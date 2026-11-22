@@ -39,7 +39,7 @@ export type SyncRequest = { cursor: number; changes: AnyRec[] };
  * the APP wrote a record the protocol forbids, and saying "too long" about
  * one of those sends the user hunting for a length problem that is not there.
  */
-export type RejectReason = 'bad_id' | 'bad_type' | 'bad_updated' | 'too_large';
+export type RejectReason = 'bad_id' | 'bad_type' | 'bad_updated' | 'too_large' | 'bad_document';
 
 export type SyncResponse = {
   cursor: number;
@@ -99,7 +99,7 @@ export function protocolFault(rec: AnyRec): RejectReason | null {
 }
 
 /** spec/protocol.json `rejectReasons`, in its order. */
-export const REJECT_REASONS: readonly RejectReason[] = ['bad_id', 'bad_type', 'bad_updated', 'too_large'];
+export const REJECT_REASONS: readonly RejectReason[] = ['bad_id', 'bad_type', 'bad_updated', 'too_large', 'bad_document'];
 
 export class SyncEngine {
   private recs = new Map<string, AnyRec>();
@@ -162,27 +162,27 @@ export class SyncEngine {
   }
 
   /** One round trip: push everything dirty, take the server's tail, advance. */
-  async sync(transport: Transport): Promise<void> {
+  async sync(transport: Transport, validate = protocolFault): Promise<void> {
     // Drains in as many round trips as it takes. A backlog bigger than the
     // limit used to be permanent; now it is merely several requests, and the
     // loop stops the moment a round is not full — which is every ordinary
     // sync, where one round carries everything and the second would be empty.
     for (;;) {
-      const more = await this.syncOnce(transport);
+      const more = await this.syncOnce(transport, validate);
       if (!more) return;
     }
   }
 
   /** One round trip. Returns true when a FULL batch went out, so there may
    *  be more waiting behind it. */
-  private async syncOnce(transport: Transport): Promise<boolean> {
+  private async syncOnce(transport: Transport, validate: typeof protocolFault): Promise<boolean> {
     // A record that breaks the protocol is not sent: it is refused HERE, by
     // id and reason, and stays dirty — exactly what a server refusal does,
     // without the case where the server cannot name it.
     const local = new Map<string, RejectReason>();
     for (const id of this.dirty.keys()) {
       const rec = this.recs.get(id);
-      const fault = rec ? protocolFault(rec) : null;
+      const fault = rec ? validate(rec) : null;
       if (fault) local.set(id, fault);
     }
     const batch = [...this.dirty.keys()].filter((id) => !local.has(id)).slice(0, SYNC_MAX_BATCH);

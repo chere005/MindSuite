@@ -32,6 +32,7 @@ import { EditExit } from '../components/EditExit';
 import { RecipeEditor } from './RecipeEditor';
 import { ItemModal } from '../components/ItemModal';
 import { NoteBodyInput, type NoteInputReveal } from '../components/NoteBodyInput';
+import { NoteAttachments } from '../components/NoteAttachments';
 
 // Half, as written, and double — the three a cook actually asks for.
 // The id stays ASCII: it reaches native as an accessibility identifier, and
@@ -1326,6 +1327,13 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               )}
             </Pressable>
           )}
+
+          <NoteAttachments key={open.id} note={open} onChange={(change) => mutate((e) => {
+            const current = e.get(open.id);
+            if (current?.type !== 'note') return;
+            const document = current.payload.document ?? { version: 1, text: { bytes: 0, parts: [] }, attachments: [] };
+            e.put({ ...current, payload: { ...current.payload, document: { ...document, attachments: change(document.attachments) } } });
+          })} />
 
           {recipeOpen && (
             <RecipeEditor note={open} onClose={() => setRecipeOpen(false)} />

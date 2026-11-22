@@ -80,6 +80,8 @@ match ((string) ($in['action'] ?? '')) {
     'shared_pull'     => handle_shared_pull($cfg, $in),
     'shared_put'      => handle_shared_put($cfg, $in),
     'sync'            => handle_sync($cfg, $in),
+    'note_part_put'   => handle_note_part_put($cfg, $in),
+    'note_part_get'   => handle_note_part_get($cfg, $in),
     // Public, and deliberately: the MealMind deploy asks this before it ships,
     // so a client can never go out in front of an API that would silently
     // merge its records into CalMind's store. See handle_spaces().

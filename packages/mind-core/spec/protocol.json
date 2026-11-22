@@ -26,7 +26,8 @@
     "bad_id",
     "bad_type",
     "bad_updated",
-    "too_large"
+    "too_large",
+    "bad_document"
   ],
   "rejectReasonsSource": "app.php handle_sync — `rejectedWhy` maps each rejected id to one of these, so a client can say WHY a record stayed on the device (too long is the user's to fix; the rest are the app's bug)",
   "droppedResponse": "a row that carries no string id cannot be named, so the reply COUNTS it in `dropped` instead of losing it without a word; clients check id, type and updated against this contract before sending, so their own rows never land there",

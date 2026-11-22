@@ -14,6 +14,7 @@ require_once __DIR__ . '/store.php';
 require_once __DIR__ . '/records.php';
 // Public accounts (App Store strangers), off unless the instance turns them on: lib/public-accounts.php.
 require_once __DIR__ . '/public-accounts.php';
+require_once __DIR__ . '/note-documents.php';
 require_once __DIR__ . '/webauthn.php';
 // Mail is log-only unless the instance explicitly enables SMTP.
 require_once __DIR__ . '/mail.php';
@@ -501,7 +502,7 @@ const SYNC_SPACES = ['chef'];
  */
 function handle_spaces(): never
 {
-    reply(200, ['ok' => true, 'spaces' => SYNC_SPACES]);
+    reply(200, ['ok' => true, 'spaces' => SYNC_SPACES, 'note_documents' => 1]);
 }
 
 /**
@@ -873,6 +874,7 @@ function handle_delete_account(array $cfg): never
  */
 function purge_account_data(array $cfg, string $user, string $email): void
 {
+    note_parts_drop($cfg, $user);
     // Calendar caches BEFORE the records go: a subscription's events are
     // fetched through this server and cached in icscache/, under a name made
     // from the URL (and for CalDAV, this account and its credentials) — so
@@ -1252,10 +1254,11 @@ function handle_sync(array $cfg, array $in): never
         fail(400, 'batch too large');
     }
     $space = sync_space($in);
+    $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
     // The LOCK is per space as well as per user, and has to be: two apps
     // writing one lock name would serialise for no reason, and — worse — a
     // lock named for the wrong file protects nothing at all.
-    $out = rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $cursor, $changes) {
+    $out = rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents) {
         if (pa_is_owner($user)) {
             pa_require_active(pa_owner_state($cfg, $user));
         } elseif (!account_exists($cfg, $user)) {
@@ -1296,6 +1299,16 @@ function handle_sync(array $cfg, array $in): never
                 continue;
             }
             $cur = $rs->get($id);
+            if ($space === '' && ($type === 'note' || ($cur['type'] ?? null) === 'note')) {
+                $nextDoc = $type === 'note' ? ($c['payload']['document'] ?? null) : null;
+                $hasDoc = ($cur['payload']['document'] ?? null) !== null;
+                if (($hasDoc || $nextDoc !== null) && (!$documents || $nextDoc === null
+                    || !note_document_ready($cfg, $user, $nextDoc))) {
+                    $rejected[] = $id;
+                    $why[$id] = 'bad_document';
+                    continue;
+                }
+            }
             // THE TIE-BREAK, and the reason this is not just `>`.
             //
             // Strictly-newer on both sides meant an equal stamp left every
@@ -1337,9 +1350,9 @@ function handle_sync(array $cfg, array $in): never
         // index range, not a walk of the whole store.
         $tail = $rs->since($cursor);
         return ['cursor' => $rs->seq(), 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped,
-            'changes' => array_map(function ($r) {
+            'changes' => array_map(function ($r) use ($cfg, $user, $space, $documents) {
                 unset($r['seq']);
-                return $r;
+                return $space === '' ? note_wire_record($cfg, $user, $r, $documents) : $r;
             }, $tail)];
     });
     usage_log($cfg, 'sync', $user);
@@ -1467,6 +1480,9 @@ function handle_shared_pull(array $cfg, array $in): never
             $records = shared_records($cfg, $p, $space, $me);
         }
     }
+    if ($space === '' && $from !== null && ($in['note_documents'] ?? null) !== 1) {
+        $records = array_map(fn($r) => note_wire_record($cfg, $from, $r, false), $records);
+    }
     reply(200, ['ok' => true, 'partners' => $partners, 'partner' => $from, 'records' => $records]);
 }
 
@@ -1502,9 +1518,10 @@ function handle_shared_put(array $cfg, array $in): never
     }
     $share   = share_sel(share_of($cfg, $partner, $space), $me);
     $payload = is_array($c['payload'] ?? null) ? $c['payload'] : null;
+    $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
     // The lock name carries the space for the same reason handle_sync's does:
     // a lock named for the wrong file protects nothing.
-    rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload) {
+    rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload, $documents, $space) {
         if (!account_exists($cfg, $me) || !account_exists($cfg, $partner)) { fail(401, 'account no longer exists'); }
         $cur  = $rs->get($id);
         $curPayload = is_array($cur['payload'] ?? null) ? $cur['payload'] : null;
@@ -1516,6 +1533,14 @@ function handle_shared_put(array $cfg, array $in): never
         }
         if ($cur === null && $payload === null) {
             fail(400, 'nothing to write');
+        }
+        if ($space === '' && $type === 'note') {
+            $doc = $payload['document'] ?? null;
+            if (($curPayload['document'] ?? null) !== null || $doc !== null) {
+                if (!$documents || $doc === null || !note_copy_parts($cfg, $me, $partner, $doc)) {
+                    fail(409, 'update CalMind or retry uploading the note document');
+                }
+            }
         }
         // THE SAME TIE-BREAK AS sync, and it was missing here.
         //

@@ -16,6 +16,8 @@ import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
 import { SharedWrites, type SharedTrouble } from './sharedwrites';
 import { accountOptional, damagedKey, localSnapshotKey, snapshotKey, snapshotOwner } from './accountmode';
+import { checkDocumentNote, checkInlineNote, copyNoteAttachments, decodeNoteSnapshot, documentNoteForSync, documentSyncTransport, encodeNoteSnapshot, hydrateDocumentNote, noteDocumentsAvailable } from './noteDocuments';
+import { deleteNoteParts } from './notePartCache';
 
 /**
  * Storage is per-INSTANCE, because on the web it is per-ORIGIN and prod, test
@@ -51,6 +53,14 @@ const snapKey = (user: string) => snapshotKey('calmind', user, instanceTag());
  */
 const OPTIONAL = accountOptional();
 const localKey = () => localSnapshotKey('calmind', instanceTag());
+
+async function storedNoteSnapshot(key: string, raw: string | null): Promise<Snapshot | null> {
+  return raw === null ? null : decodeNoteSnapshot(key, raw);
+}
+
+async function writeNoteSnapshot(key: string, snapshot: Snapshot): Promise<void> {
+  await AsyncStorage.setItem(key, await encodeNoteSnapshot(key, snapshot));
+}
 
 /**
  * MealMind's store, read and written from here.
@@ -207,6 +217,7 @@ type Store = {
   openSignIn: () => void;
   /** Back from the sign-in card to local use. */
   closeSignIn: () => void;
+  noteDocumentScope: string;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -299,13 +310,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // loss there is: everything keeps working, and then a reload comes back
     // to yesterday. Storage refuses for ordinary reasons — a full quota, a
     // browser wiping site data — so say it rather than carry on as if saved.
-    const snapshot = JSON.stringify(engineRef.current.toSnapshot());
+    const snapshot = engineRef.current.toSnapshot();
     if (user === LOCAL_USER) {
       // Local mode: one key, and no MealMind space (local mode does not read
       // it). On the same terms as below: a refusal is said, never swallowed.
       persistQueue.current = persistQueue.current.then(async () => {
         if (holdLocalRef.current) { setPersistFailed(true); return; }
-        const ok = await AsyncStorage.setItem(localKey(), snapshot).then(() => true, () => false);
+        const ok = await writeNoteSnapshot(localKey(), snapshot).then(() => true, () => false);
         setPersistFailed(!ok);
       });
       return persistQueue.current;
@@ -313,7 +324,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const chefSnapshot = JSON.stringify(chefRef.current.toSnapshot());
     persistQueue.current = persistQueue.current.then(async () => {
       const results = await Promise.allSettled([
-        AsyncStorage.setItem(snapKey(user), snapshot),
+        writeNoteSnapshot(snapKey(user), snapshot),
         AsyncStorage.setItem(chefSnapKey(user), chefSnapshot),
       ]);
       setPersistFailed(results.some((result) => result.status === 'rejected'));
@@ -337,14 +348,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         put: async (partner, record) => {
           const s = sessionRef.current;
           if (!s) throw new Error('signed out');
-          await apiPost(s.serverUrl, { action: 'shared_put', partner, record }, s.token);
+          const documents = await noteDocumentsAvailable(s);
+          if (!documents && checkInlineNote(record) === 'bad_document') throw new Error('The server does not support note attachments yet.');
+          const next = documents ? await documentNoteForSync(snapKey(snapshotOwner(s)), s, record) : record;
+          await apiPost(s.serverUrl, { action: 'shared_put', partner, record: next, ...(documents ? { note_documents: 1 } : {}) }, s.token);
         },
         pull: async () => {
           const s = sessionRef.current;
           if (!s) throw new Error('signed out');
-          return apiPost<{ partners: PartnerBadge[]; partner: string | null; records: AnyRec[] }>(
-            s.serverUrl, { action: 'shared_pull' }, s.token,
+          const documents = await noteDocumentsAvailable(s);
+          const response = await apiPost<{ partners: PartnerBadge[]; partner: string | null; records: AnyRec[] }>(
+            s.serverUrl, { action: 'shared_pull', ...(documents ? { note_documents: 1 } : {}) }, s.token,
           );
+          return documents ? { ...response, records: await Promise.all(response.records.map((record) =>
+            hydrateDocumentNote(snapKey(snapshotOwner(s)), s, record, response.partner ?? undefined))) } : response;
         },
       },
       {
@@ -410,7 +427,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       unreadable = true;
     }
-    const parsed = unreadable ? ({ kind: 'damaged' } as const) : parseSnapshot(raw);
+    const parsed = unreadable ? ({ kind: 'damaged' } as const) : await storedNoteSnapshot(key, raw)
+      .then((snap) => parseSnapshot(snap === null ? null : JSON.stringify(snap)))
+      .catch(() => ({ kind: 'damaged' } as const));
     holdLocalRef.current = false;
     if (parsed.kind === 'damaged') {
       const moved = !unreadable && raw !== null
@@ -476,7 +495,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // for the life of the page — a worse bug than the pile-up it prevents.
     try {
     try {
-      await engine.sync(syncTransport(s));
+      if (await noteDocumentsAvailable(s)) {
+        if (sessionRef.current !== s) return;
+        await engine.sync(documentSyncTransport(snapKey(snapshotOwner(s)), s), checkDocumentNote);
+      } else {
+        if (sessionRef.current !== s) return;
+        await engine.sync(syncTransport(s), checkInlineNote);
+      }
       if (sessionRef.current !== s) return;
       hydratedRef.current = true; // the server has spoken — seeding is safe now
       // Signed in from local mode: only now does this device know every
@@ -685,7 +710,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    */
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
-    const onStorage = (ev: StorageEvent) => {
+    const onStorage = async (ev: StorageEvent) => {
       const s = sessionRef.current;
       // Local mode is a store of its own, on the same terms (no MealMind space).
       // TODO(local mode): a second tab still in local mode after this one
@@ -702,11 +727,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!target) return;
       let snap: Snapshot | null = null;
       try {
-        snap = JSON.parse(ev.newValue) as Snapshot;
+        snap = ev.key === chefSnapKey(user) ? JSON.parse(ev.newValue) as Snapshot : await storedNoteSnapshot(ev.key!, ev.newValue);
       } catch {
         return; // a corrupt snapshot is a cache problem, not a merge input
       }
-      if (!snap || !Array.isArray(snap.recs)) return;
+      if (sessionRef.current !== s || (!s && !localRef.current) || !snap || !Array.isArray(snap.recs)) return;
       if (target.mergeSnapshot(snap)) {
         refresh();
         persistNow(user); // the union, so a reload right now loses neither tab
@@ -732,12 +757,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const raw = await AsyncStorage.getItem(localKey()).catch(() => undefined);
       // Unreadable or damaged bytes stay exactly where they are: local mode
       // moves them aside, and this must not be the step that loses them.
-      const parsed = raw === undefined ? null : parseSnapshot(raw);
+      const parsed = raw === undefined ? null : await storedNoteSnapshot(localKey(), raw)
+        .then((snap) => parseSnapshot(snap === null ? null : JSON.stringify(snap))).catch(() => null);
       if (!parsed || parsed.kind !== 'ok') return;
       local = parsed.snap;
     }
+    await copyNoteAttachments(localKey(), snapKey(user), local.recs);
     const out = await adoptLocalStore(engineRef.current, local, {
-      writeAccount: (json) => AsyncStorage.setItem(snapKey(user), json),
+      writeAccount: (json) => writeNoteSnapshot(snapKey(user), JSON.parse(json) as Snapshot),
       removeLocal: () => AsyncStorage.removeItem(localKey()),
     }, { keepLocal });
     pendingFoldRef.current = out.adopted.size > 0 ? out.adopted : null;
@@ -778,7 +805,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // never sign in on that device again. It is a cache; drop it.
       let restored: unknown = null;
       try {
-        restored = snap ? JSON.parse(snap) : null;
+        restored = await storedNoteSnapshot(snapKey(owner), snap);
       } catch {
         restored = null;
       }
@@ -871,6 +898,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // after the server has confirmed account deletion.
       await Promise.all([
         AsyncStorage.removeItem(snapKey(user)).catch(() => {}),
+        deleteNoteParts(snapKey(user)).catch(() => {}),
         AsyncStorage.removeItem(chefSnapKey(user)).catch(() => {}),
       ]);
     }
@@ -927,7 +955,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const snap = await AsyncStorage.getItem(snapKey(owner)).catch(() => null);
           let parsed: unknown = null;
           try {
-            parsed = snap ? JSON.parse(snap) : null;
+            parsed = await storedNoteSnapshot(snapKey(owner), snap);
           } catch {
             // The snapshot is a CACHE of what the server holds. Losing it
             // costs a resync, which the sync below does anyway.
@@ -1000,7 +1028,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [sharedRecs, sharedPartner, sharedPartnerLabel]);
 
   return (
-    <Ctx.Provider value={{ ready, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn }}>
+    <Ctx.Provider value={{ ready, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey() }}>
       {children}
     </Ctx.Provider>
   );
