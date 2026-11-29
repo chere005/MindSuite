@@ -45,6 +45,7 @@ export function PaneCard({
   headProps,
   maxHeight,
   onHeight,
+  onNatural,
   children,
 }: {
   /** The two cards the Calendar screen supplies: their room comes from the shell. */
@@ -57,8 +58,14 @@ export function PaneCard({
   /** Spelled out by each caller (`{ testID: 'cal-pane-day-head' }`), which is how the testID sweep finds the name. */
   headProps?: { testID: string };
   maxHeight?: number;
-  /** The card's drawn height, as laid out. */
+  /** The card's drawn height, as laid out (the Add card's: it is never cut). */
   onHeight?: (h: number) => void;
+  /**
+   * The card's natural height (header, content, border), for a card whose
+   * room the shell decides itself: the editor's. Its content, not its drawn
+   * box, so it is the same however short the card is cut.
+   */
+  onNatural?: (h: number) => void;
   /** A function gets `onContent`, to hand to the body scroll's onContentSizeChange. */
   children: React.ReactNode | ((onContent: (h: number) => void) => React.ReactNode);
 }) {
@@ -71,8 +78,10 @@ export function PaneCard({
   const natural = bodyH === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + bodyH) + 2;
   const { report } = ctx;
   useEffect(() => {
-    if (id && natural !== null) report(id, natural);
-  }, [id, natural, report]);
+    if (natural === null) return;
+    if (id) report(id, natural);
+    onNatural?.(natural);
+  }, [id, natural, report, onNatural]);
   const edit = tone === 'edit' && !bare;
   const pc = paneColors();
   return (

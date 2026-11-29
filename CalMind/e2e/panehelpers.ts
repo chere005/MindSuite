@@ -104,6 +104,30 @@ export async function openFirstEvent(page: Page) {
   await expect(page.getByTestId('wide-detail').getByPlaceholder(/What\?/)).toHaveValue(LONG_TITLES[0]!);
 }
 
+/**
+ * An imported calendar with one event today, "Team sync" 2-3pm in Room 4,
+ * served from a stubbed feed: its rows open the read-only card. Call before
+ * the first navigation's API calls matter (the route stays for the page).
+ */
+export async function subscribeTeamSync(page: Page) {
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const now = new Date();
+  const ymd = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}`;
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:ts@feed', 'SUMMARY:Team sync', `DTSTART:${ymd}T140000`, `DTEND:${ymd}T150000`, 'LOCATION:Room 4', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  await page.route('**/api/index.php', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown> | null;
+    if (body?.action === 'calsub_fetch') { await route.fulfill({ json: { ok: true, ics, cached: false } }); return; }
+    if (body?.action === 'calsub_discover') { await route.fulfill({ json: { ok: true, calendars: [] } }); return; }
+    await route.fallback();
+  });
+  await page.getByTestId('pick-calendar').click();
+  await page.getByTestId('manage-calendars-row').click();
+  await page.getByTestId('calsub-url').fill('webcal://feeds.example.com/team.ics');
+  await page.getByTestId('calsub-add').click();
+  await page.getByText('Done', { exact: true }).click();
+  await expect(page.getByTestId('dp-sub-body').filter({ hasText: 'Team sync' })).toBeVisible();
+}
+
 export async function useTheme(page: Page, theme: 'midnight' | 'sage') {
   await page.getByTestId('topbar-sync').click();
   await page.getByText('Settings', { exact: true }).click();

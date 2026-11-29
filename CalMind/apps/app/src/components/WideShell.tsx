@@ -79,40 +79,35 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   // Keep drafts and the picked kind as quick add moves between panes and tabs.
   const add = useQuickAddState();
 
-  // The pane's height budget: the well's height, the Add card's, the open
-  // item's (only meaningful while it is shorter than the room it was given),
-  // and the day and Coming up cards' own content, reported by the cards.
+  // The pane's height budget: the well's height, the Add card's, and the
+  // natural height of the open item, the day and Coming up, each reported by
+  // its card from its content (not its drawn box), so it is the same however
+  // short the card is cut and the plan never chases its own output. A short
+  // item (a reminder, a read-only event) then reserves only what it needs,
+  // and the day and Coming up stay beside it while they fit.
   const [wellH, setWellH] = useState(0);
   const [addH, setAddH] = useState(ADD_ESTIMATE);
-  const [editorSeen, setEditorSeen] = useState<{ key: string; h: number } | null>(null);
+  // The last item's, until the one just opened has been measured: a better
+  // guess than the event form's full minimum, and corrected a frame later.
+  const [editorNatural, setEditorNatural] = useState<number | null>(null);
   const [nat, setNat] = useState<{ day?: number; upcoming?: number }>({});
   const report = useCallback((id: 'day' | 'upcoming', n: number) => {
     setNat((p) => (p[id] === n ? p : { ...p, [id]: n }));
   }, []);
-  const detailKey = useRef<string | undefined>(undefined);
-  detailKey.current = detail.item?.key;
-  const onEditorHeight = useCallback((h: number) => {
-    setEditorSeen((p) => (p && p.key === detailKey.current && p.h === h ? p : { key: detailKey.current ?? '', h }));
-  }, []);
-  const budget = {
-    avail: wellH - 2 * PANE_PAD,
-    gap: PANE_GAP,
-    add: addH,
-    day: { min: DAY_MIN, natural: nat.day ?? DAY_MIN },
-    upcoming: resting?.upcoming ? { min: UPCOMING_MIN, natural: nat.upcoming ?? UPCOMING_MIN } : null,
-  };
-  // The editor's own max does not depend on its height, so plan once without
-  // it to learn the room it was given, then decide whether what was measured
-  // is the form's real height (shorter than that room) or just the room.
-  const first = planPane({ ...budget, editor: detail.item ? { min: EDITOR_MIN, natural: null } : null });
-  const seen = editorSeen && editorSeen.key === detail.item?.key ? editorSeen.h : null;
-  const editorNatural = seen !== null && seen < first.editorMax - 1 ? seen : null;
   const plan = wellH > 0
-    ? planPane({ ...budget, editor: detail.item ? { min: EDITOR_MIN, natural: editorNatural } : null })
+    ? planPane({
+      avail: wellH - 2 * PANE_PAD,
+      gap: PANE_GAP,
+      add: addH,
+      editor: detail.item ? { min: EDITOR_MIN, natural: editorNatural } : null,
+      day: { min: DAY_MIN, natural: nat.day ?? DAY_MIN },
+      upcoming: resting?.upcoming ? { min: UPCOMING_MIN, natural: nat.upcoming ?? UPCOMING_MIN } : null,
+    })
     : null;
 
   const quickAdd = <QuickAdd tab={section} onNoteCreated={onNoteCreated} state={add} inCalendarPane={calendarPane} onHeight={setAddH} />;
-  const editor = detail.item && <DetailBody item={detail.item} />;
+  const item = detail.item;
+  const editor = item && ((onContent: (h: number) => void) => <DetailBody item={item} onContent={onContent} />);
 
   // Esc closes the pane (web), unless a picker or menu window is open over it.
   // One listener for the screen's life, reading the CURRENT close through a
@@ -166,7 +161,7 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
                 headProps={{ testID: 'cal-pane-editor-head' }}
                 header={<Text accessibilityRole="header" style={s.paneEditTitle}>{detail.item?.type === 'edit' ? 'Editing' : 'Read-only'}</Text>}
                 maxHeight={calendarPane ? plan?.editorMax : undefined}
-                onHeight={calendarPane ? onEditorHeight : undefined}
+                onNatural={calendarPane ? setEditorNatural : undefined}
               >
                 {editor}
               </PaneCard>

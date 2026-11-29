@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DAY_MIN, EDITOR_MIN, UPCOMING_MIN } from '../apps/app/src/components/panecards';
-import { LONG_TITLES, cardBoxes, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, useTheme, type Box } from './panehelpers';
+import { LONG_TITLES, cardBoxes, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, subscribeTeamSync, useTheme, type Box } from './panehelpers';
 
 /**
  * The Calendar's right pane at desktop width: a column of cards on a recessed
@@ -251,6 +251,83 @@ test('a short window: the editor keeps its priority, Coming up then the day give
   await editor.getByText('Save', { exact: true }).click();
   await expect(page.getByTestId('cal-pane-editor')).toHaveCount(0);
   await expect(page.getByTestId('cell-line').filter({ hasText: 'Planning review, rescheduled' }).first()).toBeVisible();
+});
+
+test('a short item (a read-only event, a reminder) reserves only its own height: the day and Coming up stay while they fit', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await signup(page);
+  await seedDays(page);
+  await subscribeTeamSync(page);
+  const items = {
+    readonly: page.getByTestId('dp-sub-body').filter({ hasText: 'Team sync' }),
+    reminder: page.getByTestId('dp-rem-body').filter({ hasText: 'Renew the parking permit' }),
+  };
+  for (const [name, row] of Object.entries(items)) {
+    // At the default window the row just clicked stays where it is: its day card is not taken away.
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await settle(page);
+    await row.click();
+    await expect(page.getByTestId('cal-pane-editor')).toBeVisible();
+    if (name === 'readonly') await expect(page.getByTestId('detail-title')).toHaveText('Team sync');
+    else await expect(page.getByTestId('wide-detail').getByPlaceholder(/What\?/)).toHaveValue(/Renew the parking permit/);
+    await settle(page);
+    await expect(page.getByTestId('cal-pane-day'), `${name}: the day stays at 1280x820`).toBeVisible();
+    await expect(row, `${name}: the row clicked is still there`).toBeVisible();
+    expect(await clippedBy(page, 'cal-pane-editor'), `${name}: the item is whole`).toBeLessThanOrEqual(1);
+
+    // The rule, with the item's own height as the editor's need, at a run of window heights.
+    const seen: Record<number, Id[]> = {};
+    for (const height of [560, 640, 720, 820, 900, 1000, 1200]) {
+      await resize(page, { width: 1280, height });
+      const boxes = await cardBoxes(page);
+      const well = (await page.getByTestId('cal-pane-cards').boundingBox())!;
+      const shown = IDS.filter((id) => boxes[id]);
+      seen[height] = shown;
+      const avail = well.height - 2 * PANE_PAD;
+      const add = boxes['cal-pane-add']!.height;
+      const item = boxes['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
+      expect(item, `${name}: shorter than an event form`).toBeLessThan(EDITOR_MIN);
+      const need = (day: boolean, up: boolean) => add + item + (day ? DAY_MIN : 0) + (up ? UPCOMING_MIN : 0) + PANE_GAP * (1 + (day ? 1 : 0) + (up ? 1 : 0));
+      // Within a pixel of rounding either way: a card is shown exactly when its minimum fits.
+      if (need(true, true) <= avail - 2) expect(shown, `${name} h${height}: room for every card`).toEqual([...IDS]);
+      if (need(true, false) <= avail - 2) expect(shown, `${name} h${height}: room for the day`).toContain('cal-pane-day');
+      if (need(true, true) > avail + 2) expect(shown, `${name} h${height}: no room for Coming up`).not.toContain('cal-pane-upcoming');
+      if (need(true, false) > avail + 2) expect(shown, `${name} h${height}: no room for the day`).not.toContain('cal-pane-day');
+      expectStack(boxes, well, shown);
+      if (boxes['cal-pane-day']) {
+        expect(boxes['cal-pane-day'].height, `${name} h${height}: day minimum`).toBeGreaterThanOrEqual(DAY_MIN - 1);
+        expect(await clippedBy(page, 'cal-pane-editor'), `${name} h${height}: the item is not cut for the day`).toBeLessThanOrEqual(1);
+      }
+      if (boxes['cal-pane-upcoming']) expect(boxes['cal-pane-upcoming'].height, `${name} h${height}: Coming up minimum`).toBeGreaterThanOrEqual(UPCOMING_MIN - 1);
+    }
+    // An event's form would have dropped the day at 820 (see the short-window test); a short item does not.
+    expect(seen[820], `${name} at 820`).toContain('cal-pane-day');
+    expect(seen[1200], `${name} at 1200`).toEqual([...IDS]);
+    if (name === 'reminder') {
+      // The form grows once it is open (made an event: its time, end and calendar): the plan follows its
+      // content, so at 820 the day now gives way to the taller form, which keeps its whole minimum.
+      await resize(page, { width: 1280, height: 820 });
+      const form = page.getByTestId('cal-pane-editor');
+      const before = (await cardBoxes(page))['cal-pane-editor']!.height;
+      await form.getByRole('button', { name: 'Event', exact: true }).click();
+      await settle(page);
+      const grown = (await cardBoxes(page))['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
+      expect(grown, 'the form grew').toBeGreaterThan(before + 20);
+      const boxes = await cardBoxes(page);
+      const avail = (await page.getByTestId('cal-pane-cards').boundingBox())!.height - 2 * PANE_PAD;
+      expect(boxes['cal-pane-editor']!.height, 'and has its minimum').toBeGreaterThanOrEqual(Math.min(grown, EDITOR_MIN) - 1);
+      expect(boxes['cal-pane-add']!.height + grown + DAY_MIN + 2 * PANE_GAP, 'grown past the room for the day').toBeGreaterThan(avail + 2);
+      await expect(page.getByTestId('cal-pane-day')).toHaveCount(0);
+      for (const label of ['Save', 'Cancel']) await expect(form.getByText(label, { exact: true })).toBeInViewport({ ratio: 1 });
+      // Taller again, and the day returns beside the grown form, which stays whole.
+      await resize(page, { width: 1280, height: 1000 });
+      await expect(page.getByTestId('cal-pane-day')).toBeVisible();
+      expect(await clippedBy(page, 'cal-pane-editor')).toBeLessThanOrEqual(1);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('cal-pane-editor')).toHaveCount(0);
+  }
 });
 
 test('a window too short for the form: the editor card scrolls inside, and Save is still reachable', async ({ page }) => {

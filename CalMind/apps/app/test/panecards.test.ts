@@ -89,6 +89,36 @@ describe('planPane', () => {
     expect(p.editorMax).toBeGreaterThanOrEqual(529);
   });
 
+  test('a short item (read-only event, reminder) reserves only its own height, so the day and Coming up stay', () => {
+    // A read-only imported event, about 340 tall, at a 1280x820 window: Add, it, the day's minimum and a
+    // gap are 657 of the 796, so the day stays (it was just clicked); all four minimums are 801, so
+    // Coming up gives way here, but not at 876.
+    const ro = { ...withEditor(796, 340), upcoming: { min: UPCOMING_MIN, natural: 300 } };
+    const p = planPane(ro);
+    expect(p).toMatchObject({ showEditor: true, showDay: true, showUpcoming: false });
+    expect(p.editorMax).toBeGreaterThanOrEqual(340);
+    expect(p.dayMax).toBe(280);
+    expect(planPane({ ...ro, avail: 876 })).toMatchObject({ showDay: true, showUpcoming: true });
+    expect(planPane({ ...ro, avail: ADD + 340 + DAY_MIN + UPCOMING_MIN + 3 * PANE_GAP })).toMatchObject({ showDay: true, showUpcoming: true });
+    expect(planPane({ ...ro, avail: ADD + 340 + DAY_MIN + UPCOMING_MIN + 3 * PANE_GAP - 1 })).toMatchObject({ showDay: true, showUpcoming: false });
+    expect(planPane({ ...ro, avail: ADD + 340 + DAY_MIN + 2 * PANE_GAP - 1 })).toMatchObject({ showDay: false, showUpcoming: false });
+    // A reminder's form, 446 tall, at the same window: the day fits beside it (143 + 446 + 150 + 24 = 763).
+    const rem = planPane(withEditor(796, 446));
+    expect(rem).toMatchObject({ showDay: true, showUpcoming: false });
+    expect(rem.editorMax).toBeGreaterThanOrEqual(446);
+    // Not yet measured, an item counts as an event form: the day gives way to it at that window.
+    expect(planPane(withEditor(796, null))).toMatchObject({ showDay: false });
+  });
+
+  test('an item is never cut below its own height to make room for a card under it', () => {
+    for (const natural of [200, 315, 340, 446, 519, 520, 529, 700]) {
+      for (let avail = ADD + 40; avail <= 2200; avail += 3) {
+        const p = planPane(withEditor(avail, natural));
+        if (p.showDay) expect(p.editorMax, `natural ${natural}, avail ${avail}`).toBeGreaterThanOrEqual(Math.min(natural, EDITOR_MIN));
+      }
+    }
+  });
+
   test('nothing open: the day takes what it needs first, capped so Coming up is not starved', () => {
     const roomy = planPane(resting(1000));
     expect(roomy).toMatchObject({ showEditor: false, showDay: true, showUpcoming: true, editorMax: 0 });
@@ -118,7 +148,7 @@ describe('planPane', () => {
 
   test('every plan fits its column, and a card that is shown at one height is shown at any taller one', () => {
     for (const editor of [false, true]) {
-      for (const natural of [null, 300, 529, 900]) {
+      for (const natural of [null, 300, 340, 446, 529, 900]) {
         let day = false;
         let up = false;
         for (let avail = ADD + 40; avail <= 2200; avail += 7) {

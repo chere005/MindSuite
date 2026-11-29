@@ -9,7 +9,10 @@
  *
  *   - Add is always there. Then the editor, then the day, then Coming up.
  *   - Every card shown holds at least its minimum height; the day and Coming
- *     up shrink to it (scrolling inside) before anything is dropped.
+ *     up shrink to it (scrolling inside) before anything is dropped. A card
+ *     whose content is shorter than its minimum needs only its content: a
+ *     reminder or a read-only event reserves its own height, not an event
+ *     form's.
  *   - Only when the minimums of what is shown do not fit is a card dropped:
  *     Coming up first, then the day. The editor and Add never go.
  *   - Room beyond the minimums goes in the same priority order, each card up
@@ -57,9 +60,9 @@ export type PanePlanInput = {
   /** The Add card's height. */
   add: number;
   /**
-   * The open item's card, or null when nothing is open. `natural` is null when
-   * the form is taller than the room it was given (its real height is unknown
-   * and it simply takes what it can), else its measured height.
+   * The open item's card, or null when nothing is open. `natural` is its
+   * content's measured height, or null before it has been measured (it then
+   * counts as `min`).
    */
   editor: { min: number; natural: number | null } | null;
   day: PaneCardSize;
@@ -78,6 +81,7 @@ export type PanePlan = {
 };
 
 export function planPane(i: PanePlanInput): PanePlan {
+  const editorMin = i.editor ? Math.min(i.editor.min, i.editor.natural ?? Infinity) : 0;
   const dayMin = Math.min(i.day.min, i.day.natural);
   const upMin = i.upcoming ? Math.min(i.upcoming.min, i.upcoming.natural) : 0;
 
@@ -85,7 +89,7 @@ export function planPane(i: PanePlanInput): PanePlan {
   let showDay = true;
   const need = () => {
     const cards = 1 + (i.editor ? 1 : 0) + (showDay ? 1 : 0) + (showUpcoming ? 1 : 0);
-    return i.add + (i.editor ? i.editor.min : 0) + (showDay ? dayMin : 0) + (showUpcoming ? upMin : 0) + i.gap * (cards - 1);
+    return i.add + editorMin + (showDay ? dayMin : 0) + (showUpcoming ? upMin : 0) + i.gap * (cards - 1);
   };
   // Coming up gives way first, then the day.
   if (need() > i.avail && showUpcoming) showUpcoming = false;
