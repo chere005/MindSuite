@@ -94,17 +94,17 @@ echo "CalMind app sign-in, mode by mode\n";
 // ---------------------------------------------------------------- site lib missing
 $missing = boot(['CALMIND_DATA_DIR' => $scratch . '/data-missing', 'CALMIND_SITE_LIB' => $scratch . '/no-such-lib']);
 $secrets = [];
-t('site lib missing: signin_info says legacy, signin_redeem says it needs the shared sign-in (no shared flag)', function () use ($missing) {
-    $i = call($missing, ['action' => 'signin_info']);
-    eq([200, ['ok' => true, 'shared' => false, 'app_signin' => false]], [$i['status'], $i['body']], 'info');
-    $r = call($missing, ['action' => 'signin_redeem', 'code' => str_repeat('a', 64), 'code_verifier' => str_repeat('v', 43), 'redirect_uri' => CM]);
-    eq([400, 'app sign-in needs the shared sign-in'], [$r['status'], $r['body']['error'] ?? null], 'redeem');
-    ok(!array_key_exists('shared', $r['body']), 'a legacy refusal says nothing of shared sign-in');
+t('site lib missing: signin_info and signin_redeem are 503 shared (there is no other sign-in)', function () use ($missing) {
+    foreach ([['action' => 'signin_info'], ['action' => 'signin_redeem', 'code' => str_repeat('a', 64), 'code_verifier' => str_repeat('v', 43), 'redirect_uri' => CM]] as $body) {
+        $r = call($missing, $body);
+        eq([503, ['ok' => false, 'error' => 'sign-in unavailable', 'shared' => true]], [$r['status'], $r['body']], $body['action']);
+    }
 });
 
 if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php') || !is_file($siteLib . '/mindsuite-app-signin.php')) {
-    $skipped = true;
-    echo "  SKIPPED: the on, held, capped and unreadable modes (set CALMIND_SITE_LIB_TEST to a seancheren-site lib directory that has mindsuite-app-signin.php)\n";
+    // The shared sign-in is CalMind's only sign-in: without the site lib nothing but the 503 above can be tested.
+    fwrite(STDERR, "these tests need the site library: set CALMIND_SITE_LIB_TEST to a seancheren-site lib directory that has mindsuite-app-signin.php\n");
+    exit(2);
 } else {
     require_once $siteLib . '/mindsuite-auth.php';
     require_once $siteLib . '/mindsuite-passkeys.php';
@@ -165,10 +165,10 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php') || !is_fi
         eq(200, $l['status'], 'login still shared: ' . $l['raw']);
     });
 
-    t('off: the instance is not switched on, so signin_info answers legacy and signin_redeem refuses', function () use ($port) {
+    t('off: the instance is not switched on, so signin_info and signin_redeem are 503 shared', function () use ($port) {
         site([]);
-        eq(['ok' => true, 'shared' => false, 'app_signin' => false], call($port, ['action' => 'signin_info'])['body'], 'info');
-        eq(400, call($port, ['action' => 'signin_redeem', 'code' => str_repeat('a', 64), 'code_verifier' => str_repeat('v', 43), 'redirect_uri' => CM])['status'], 'redeem');
+        eq([503, true], (fn($r) => [$r['status'], $r['body']['shared'] ?? null])(call($port, ['action' => 'signin_info'])), 'info');
+        eq([503, true], (fn($r) => [$r['status'], $r['body']['shared'] ?? null])(call($port, ['action' => 'signin_redeem', 'code' => str_repeat('a', 64), 'code_verifier' => str_repeat('v', 43), 'redirect_uri' => CM])), 'redeem');
         site(ON);
     });
 
@@ -219,7 +219,7 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php') || !is_fi
         eq('invalid request', $bad['body']['error'] ?? null, 'no fields at all');
     });
 
-    t('on: a mealmind code needs space chef; with the mealmind hold the chef space is legacy while calmind still redeems', function () use ($port, $mint, $redeem, $row, &$secrets) {
+    t('on: a mealmind code needs space chef; with the mealmind hold the chef space is off (503) while calmind still redeems', function () use ($port, $mint, $redeem, $row, &$secrets) {
         $code = $mint('mealmind', CHEF);
         eq(400, $redeem($port, $code, ['redirect_uri' => CHEF])['status'], 'without space the app is calmind');
         $code = $mint('mealmind', CHEF);
@@ -228,11 +228,11 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php') || !is_fi
         $secrets[] = (string) $r['body']['token'];
         eq('calmind', $row((string) $r['body']['token'])['scope'] ?? null, 'a chef-space token keeps the calmind scope');
         site(ON + ['mindsuite_auth_hold' => ['test' => ['mealmind']]]);
-        eq(['ok' => true, 'shared' => false, 'app_signin' => false], call($port, ['action' => 'signin_info', 'space' => 'chef'])['body'], 'chef info while mealmind is held');
+        eq(['ok' => false, 'error' => 'sign-in unavailable', 'shared' => true], call($port, ['action' => 'signin_info', 'space' => 'chef'])['body'], 'chef info while mealmind is held');
         eq(true, call($port, ['action' => 'signin_info'])['body']['app_signin'], 'calmind info is unaffected');
         $code = $mint('mealmind', CHEF);
         $h = $redeem($port, $code, ['redirect_uri' => CHEF, 'space' => 'chef']);
-        eq([400, false], [$h['status'], array_key_exists('shared', $h['body'])], 'chef redeem while held');
+        eq([503, true], [$h['status'], $h['body']['shared'] ?? null], 'chef redeem while held');
         site(ON);
         $r = $redeem($port, $mint());
         eq(200, $r['status'], 'calmind redeems');
@@ -278,7 +278,7 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php') || !is_fi
 
 foreach (glob($scratch . '/server-*.log') ?: [] as $log) {
     $text = trim((string) file_get_contents($log));
-    $noise = preg_replace('/^.*(Development Server|Accepted|Closing|\[\d{3}\]: POST|calmind shared sign-in: |Closed without sending a request).*$/m', '', $text);
+    $noise = preg_replace('/^.*(Development Server|Accepted|Closing|\[\d{3}\]: POST|calmind shared sign-in(?: unavailable)?: |Closed without sending a request).*$/m', '', $text);
     if (trim((string) $noise) !== '') { $fail++; echo "  \033[31m✗ server log has warnings: " . substr(trim((string) $noise), 0, 400) . "\033[0m\n"; }
 }
 echo "\n$pass passed, $fail failed" . ($skipped ? ' (shared modes SKIPPED)' : '') . "\n";

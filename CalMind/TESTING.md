@@ -44,10 +44,12 @@ The three that gate a deploy, spelled out:
 
 ```sh
 npm -w @calmind/core test     # core: vitest, ~1s
-php server/tools/test.php     # server: real php -S + HTTP on a scratch dir, ~10s
+php server/tools/test.php     # server: real php -S + HTTP on a scratch dir, ~10s; every server suite needs the site lib
+                              #   (shared sign-in is the only sign-in: CALMIND_SITE_LIB_TEST=<seancheren-site>/lib, default
+                              #   the checkout beside this repository's; server/tools/shared-fixture.php enrols the accounts)
 php server/tools/mail-test.php # mail transport vs a fake local SMTP server (canon test)
-php server/tools/mail-app-test.php # CalMind's mail hooks (recovery code, meeting replies) on that transport
-php server/tools/abuse-test.php # recover / meetreq_create / meetreq_mail limits, the address-independent caps (every request sends its own forged address), fail-closed counter stores (unreadable, empty, not JSON, wrong shape, undecryptable, unwritable, unlockable), timing (also under Apache + php-cgi, the host's model), no code in logs, one answer for a wrong, expired or missing code; with a site lib, shared-mode recover through the site's worker (never CalMind's SMTP, the site's mail gate, the account's allowance across spellings and forged addresses, real = made-up under Apache + php-cgi) (npm run test:server runs all four)
+php server/tools/mail-app-test.php # CalMind's mail hooks (meeting replies) on that transport
+php server/tools/abuse-test.php # meetreq_create / meetreq_mail limits, the address-independent caps (every request sends its own forged address), fail-closed counter stores (unreadable, empty, not JSON, wrong shape, undecryptable, unwritable, unlockable), the worker binary (npm run test:server runs these and the rest); recover and reset only answer "reset at /account/" now (test.php, shared-login-test.php, contract-test.php)
 npm run test:contract         # black-box API contract on a fresh local server
 npx playwright test           # gestures: the EXPORTED app + real API, real mouse, ~30s
                               #   (npm run export:web first — export PLUS the head
@@ -967,7 +969,7 @@ of the above are ruled out.
 
 ## server/ mail — lib/mail.php against a fake SMTP server (`server/tools/mail-test.php`, canon; `mail-app-test.php`, CalMind's)
 
-Flag `mail_enabled` off opens no connection. On: STARTTLS or implicit TLS with authentication and reported refusals (`mail-test.php`); recovery and meeting delivery (`mail-app-test.php`). Missing credentials, untrusted certificates, invalid headers and failed login are rejected. Tests cover timeouts, dot-stuffing and message encoding against a disposable local SMTP server; no real mail is sent. Hardening cases, each run against a deliberate break of the code it covers (overall deadline, fwrite failure, STARTTLS guard, secret scrubbing, size limits, TLS 1.2 floor, strict reply codes, address shape, port-465 switch, NUL and HELO handling, final-dot check, 8BITMIME): a server dripping a byte every 300 ms is cut off at six times `smtp_timeout`; plaintext slipped in behind the 220 to STARTTLS is refused before the handshake; a server echoing the AUTH blob, user and password leaves none of them (plain or base64, any length) in the log; a body over 256 KiB, a subject or name over 255 bytes is refused without the body in the log; a TLS 1.1-only server is refused; reply lines over 2048 bytes, over 64 lines or with two codes, `250queued`, RCPT 251/450/550 and a 550/451 after the final dot all fail.
+Flag `mail_enabled` off opens no connection. On: STARTTLS or implicit TLS with authentication and reported refusals (`mail-test.php`); meeting delivery (`mail-app-test.php`). Missing credentials, untrusted certificates, invalid headers and failed login are rejected. Tests cover timeouts, dot-stuffing and message encoding against a disposable local SMTP server; no real mail is sent. Hardening cases, each run against a deliberate break of the code it covers (overall deadline, fwrite failure, STARTTLS guard, secret scrubbing, size limits, TLS 1.2 floor, strict reply codes, address shape, port-465 switch, NUL and HELO handling, final-dot check, 8BITMIME): a server dripping a byte every 300 ms is cut off at six times `smtp_timeout`; plaintext slipped in behind the 220 to STARTTLS is refused before the handshake; a server echoing the AUTH blob, user and password leaves none of them (plain or base64, any length) in the log; a body over 256 KiB, a subject or name over 255 bytes is refused without the body in the log; a TLS 1.1-only server is refused; reply lines over 2048 bytes, over 64 lines or with two codes, `250queued`, RCPT 251/450/550 and a 550/451 after the final dot all fail.
 
 ## apps/app — the web build in shared sign-in mode (`apps/app/test/sharedlogin.test.ts`, vitest)
 
@@ -990,7 +992,8 @@ referrer, and by the five-second mark for a browser without one); a shared sign-
 form; a cookie that now belongs to somebody else never carries the page's write (the work stays in its own snapshot);
 and held, where CalMind keeps its form and a bearer token. The last case flips one line of the scratch site config
 between `on` and `held` on the same server, so the other cases cannot be vacuous. "Off" and "site lib missing" answer the
-legacy way and are what the whole gesture suite runs against (no site lib is set there), so this config does not repeat them.
+503 now (shared sign-in is the only sign-in). The gesture suite (`playwright.config.ts`) still signs up through the app's
+form against an API with no site lib, which the retire track's API answers 503: it needs a shared-sign-in fixture (TODO).
 `e2e-shared/appsignin.spec.ts` is app sign-in in the same harness (`CALMIND_E2E_SHARED_PORT=8905 npx playwright test -c
 playwright.shared.config.ts e2e-shared/appsignin.spec.ts`; the router also serves the real `/account/app/`). The desktop shell
 is faked at ONE seam, `window.__TAURI__.core.invoke`: node answers `signin_listen` with a real loopback http server, runs

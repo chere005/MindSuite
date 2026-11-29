@@ -7,6 +7,7 @@
 $root = dirname(__DIR__);
 date_default_timezone_set('America/Chicago');
 require_once $root . '/lib/records.php';
+require_once __DIR__ . '/shared-fixture.php';
 if (!defined('SYNC_SPACES')) { define('SYNC_SPACES', ['chef']); }
 
 $servers = [];
@@ -19,10 +20,14 @@ register_shutdown_function(function () use (&$servers, &$scratchDirs) {
 /** A php -S on a fresh data dir with $env; returns [port, data dir]. */
 function boot(array $env): array
 {
-    global $root, $servers, $scratchDirs;
+    global $root, $servers, $scratchDirs, $FX;
     $dir = sys_get_temp_dir() . '/calmind-public-test-' . getmypid() . '-' . count($servers);
     @mkdir($dir, 0700, true);
     $scratchDirs[] = $dir;
+    // Household accounts are the suite's shared sign-in (shared-fixture.php), the only household sign-in.
+    $fx = fx_shared($dir . '-site');
+    $scratchDirs[] = $dir . '-site';
+    $env = array_merge($fx['env'], $env);
     $sock = stream_socket_server('tcp://127.0.0.1:0');
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
@@ -30,7 +35,16 @@ function boot(array $env): array
         [1 => ['file', '/dev/null', 'w'], 2 => ['file', $dir . '/server.log', 'w']], $pipes, null,
         array_merge(getenv(), ['CALMIND_DATA_DIR' => $dir], $env));
     for ($i = 0; $i < 100; $i++) { $c = @fsockopen('127.0.0.1', $port, $x, $y, 0.2); if ($c) { fclose($c); break; } usleep(100000); }
+    $FX[$port] = $fx;
     return [$port, $dir];
+}
+
+/** A household account enrolled in the server's shared store (as /account/ would), signed in through the API's password login. */
+function household(int $port, string $user, string $email, string $password): array
+{
+    global $FX;
+    if (!fx_account($FX[$port]['acfg'], $user, $password, $email)) { throw new RuntimeException("enrol $user"); }
+    return call($port, ['action' => 'login', 'username' => $user, 'password' => $password]);
 }
 
 function call(int $port, array $body, string $token = ''): array
@@ -71,7 +85,8 @@ t('off: public credentials are refused without opening a database or falling thr
     eq(403, call($offPort, ['action' => 'public_signup'] + $fields)['status'], 'public sign-up');
     eq(403, call($offPort, ['action' => 'signup', 'public' => true] + $fields)['status'], 'earlier public sign-up');
     eq(403, call($offPort, ['action' => 'public_login'] + $fields)['status'], 'public sign-in');
-    eq(200, call($offPort, ['action' => 'signup'] + $fields)['status'], 'household name remains free');
+    $h = call($offPort, ['action' => 'signup'] + $fields);
+    eq([403, 'sign-up is closed'], [$h['status'], $h['body']['error'] ?? null], 'nor through the household sign-up, which is closed (accounts come from /account/)');
     ok(!is_file($offDir . '/records.sqlite'), 'no database was opened');
 });
 
@@ -83,8 +98,8 @@ $tok = '';
 $owner = '';
 
 t('a household account still signs up and syncs beside them', function () use ($port, $rec) {
-    $h = call($port, ['action' => 'signup', 'username' => 'sam', 'email' => 'sam@example.com', 'password' => 'sampassword']);
-    eq(200, $h['status'], 'household sign-up');
+    $h = household($port, 'sam', 'sam@example.com', 'sampassword');
+    eq(200, $h['status'], 'household sign-in');
     eq(401, call($port, ['action' => 'public_login', 'username' => 'sam', 'password' => 'sampassword'])['status'], 'public form cannot sign into a household account');
     eq(200, call($port, ['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('h1')]], $h['body']['token'])['status'], 'household sync');
 });
@@ -218,7 +233,7 @@ t('household and public credentials with the same display name stay separate', f
     $reset();
     $fields = ['username' => 'max', 'email' => 'max@example.com', 'password' => 'maxpassword'];
     $public = call($port, ['action' => 'public_signup'] + $fields)['body'];
-    $private = call($port, ['action' => 'signup'] + $fields)['body'];
+    $private = household($port, $fields['username'], $fields['email'], $fields['password'])['body'];
     ok(!isset($private['account_id']), 'household session stays a household session');
     foreach (['', 'chef'] as $space) {
         $sync = ['action' => 'sync', 'cursor' => 0, 'space' => $space];
