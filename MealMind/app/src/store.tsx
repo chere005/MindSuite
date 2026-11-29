@@ -9,6 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetMealStorage, readMealStorage } from './storage';
+import { openAccountCache, retryHeld, writeAccountSnapshot, type AccountHold } from './snaphold';
 import { watchForUpdate } from './update';
 import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, shareOf, undeleted, type AnyRec, type Rec, type Snapshot } from '@calmind/core';
 import { apiPost, SYNC_SPACE, type Session, syncTransport, ApiError, restoreWebSession } from './api';
@@ -58,6 +59,9 @@ const instanceTag = (): string => {
  */
 const SESSION_KEY = `mealmind.session@${instanceTag()}`;
 const snapKey = (user: string) => snapshotKey('mealmind', user, instanceTag());
+/** How many launches/sign-ins in a row storage refused to read the account
+ *  snapshot (snaphold.ts); reset by a read that works. */
+const snapRefusedKey = (user: string) => `mealmind.snapRefused.${user}@${instanceTag()}`;
 
 /**
  * No-account LOCAL MODE (account-optional builds only; see accountmode.ts):
@@ -180,6 +184,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const pendingFoldRef = useRef<Set<string> | null>(null);
   /** The local key must go once an account snapshot holding the merge is on disk. */
   const pendingLocalClearRef = useRef(false);
+  /** The signed-in account's snapshot key, when storage refused to read it
+   *  at sign-in or launch (snaphold.ts). The engine started empty, so saving
+   *  it would write over bytes never read, unsent edits and all: nothing
+   *  writes that key while held, and the device says it is not saving.
+   *  persistNow reads it again before each save and lifts the hold once it
+   *  reads; failing that, the next launch reads it again. */
+  const holdAccountRef = useRef<AccountHold>({ held: false });
+  /** syncSoon, for persistNow (declared before it): held edits merged back
+   *  in are dirty and owed to the server now. */
+  const syncSoonRef = useRef<() => void>(() => {});
 
   // Seeding starters against an EMPTY engine that simply hasn't pulled yet would
   // duplicate everything the server already holds — normalize only runs once the
@@ -207,14 +221,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // loss there is: everything keeps working, and then a reload comes back
     // to yesterday. Storage refuses for ordinary reasons — a full quota, a
     // browser wiping site data — so say it rather than carry on as if saved.
-    const snapshot = JSON.stringify(engineRef.current.toSnapshot());
+    let snapshot = JSON.stringify(engineRef.current.toSnapshot());
     const write = persistQueue.current
       .catch(() => {})
-      .then(() => {
+      .then(async () => {
         // Local bytes this device could not read or move aside are never
         // written over (enterLocal); saying so is the failure below.
         if (local && holdLocalRef.current) throw new Error('local store held');
-        return AsyncStorage.setItem(local ? localKey() : snapKey(user), snapshot);
+        if (local) return AsyncStorage.setItem(localKey(), snapshot);
+        // An account key held for an unread snapshot: try the read again
+        // first. Once it reads, its bytes (unsent edits and all) are merged
+        // into the engine, the hold lifts and this save writes the union,
+        // owed to the server now rather than at the next poll. While it is
+        // still held the write is refused, which is persistFailed below.
+        if (await retryHeld(snapKey(user), snapRefusedKey(user), holdAccountRef.current, engineRef.current)) {
+          snapshot = JSON.stringify(engineRef.current.toSnapshot());
+          refresh();
+          syncSoonRef.current();
+        }
+        return writeAccountSnapshot(snapKey(user), snapshot, holdAccountRef.current);
       });
     persistQueue.current = write
       .then(async () => {
@@ -226,7 +251,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => setPersistFailed(true));
-  }, []);
+  }, [refresh]);
 
   // The partner's lists: the pulled copy with my unsettled writes laid over it
   // (see sharedwrites.ts). THE SPACE rides on the sharing calls as well as on
@@ -276,6 +301,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const clearSession = useCallback(() => {
     engineRef.current = new SyncEngine();
     hydratedRef.current = false;
+    holdAccountRef.current = { held: false };
     setSessionState(null);
     setRecs([]);
     setPartners([]);
@@ -440,6 +466,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     clearTimeout(timers.current.sync);
     timers.current.sync = setTimeout(() => void syncNow(), 800);
   }, [syncNow]);
+  syncSoonRef.current = syncSoon;
 
   // session in a ref so the periodic sync closure never goes stale.
   sessionRef.current = session;
@@ -541,7 +568,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       local = parsed.snap;
     }
     const out = await adoptLocalStore(engineRef.current, local, {
-      writeAccount: (json) => AsyncStorage.setItem(snapKey(user), json),
+      writeAccount: (json) => writeAccountSnapshot(snapKey(user), json, holdAccountRef.current),
       removeLocal: () => AsyncStorage.removeItem(localKey()),
     }, { keepLocal });
     pendingFoldRef.current = out.adopted.size > 0 ? out.adopted : null;
@@ -574,19 +601,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s))
         .then(() => setPersistFailed(false))
         .catch(() => setPersistFailed(true));
-      const snap = await readMealStorage(snapKey(owner));
       // The PARSE needs guarding as much as the read did — guarding only the
       // read was this same bug one layer in. A corrupt snapshot threw here,
       // signIn threw, and Login showed 'something went wrong' every single
       // time, forever, because the bad bytes are still on disk. You could
-      // never sign in on that device again. It is a cache; drop it.
-      let restored: unknown = null;
-      try {
-        restored = snap ? JSON.parse(snap) : null;
-      } catch {
-        restored = null;
-      }
-      engineRef.current = SyncEngine.fromSnapshot(restored as never);
+      // never sign in on that device again. It is a cache; drop it
+      // (readCachedSnapshot). A REFUSED read is held, not dropped.
+      engineRef.current = await openAccountCache(snapKey(owner), snapRefusedKey(owner), holdAccountRef.current);
+      if (holdAccountRef.current.held) setPersistFailed(true);
       if (OPTIONAL) await adoptLocal(owner, localSnap, keepLocal);
       hydratedRef.current = engineRef.current.toSnapshot().cursor > 0;
       } catch (e) {
@@ -672,6 +694,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // The account is gone on the server; its local cache must not survive
       // sign-out or be restored if the same username is later registered.
       await forgetMealStorage(snapKey(user));
+      await AsyncStorage.removeItem(snapRefusedKey(user)).catch(() => {});
     }
     await forgetSession();
     clearSession();
@@ -681,8 +704,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setSession = useCallback(async (s: Session) => {
     // Same rule: a refreshed token must reach memory even if the disk will
     // not take it, or the app keeps using the old one it can no longer save.
+    // Saved, but a key still held for an unread snapshot is still not saving.
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s))
-      .then(() => setPersistFailed(false))
+      .then(() => setPersistFailed(holdAccountRef.current.held))
       .catch(() => setPersistFailed(true));
     setSessionState(s);
   }, []);
@@ -722,16 +746,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         if (s) {
           const owner = snapshotOwner(s);
-          const snap = await readMealStorage(snapKey(owner));
-          let parsed: unknown = null;
-          try {
-            parsed = snap ? JSON.parse(snap) : null;
-          } catch {
-            // The snapshot is a CACHE of what the server holds. Losing it
-            // costs a resync, which the sync below does anyway.
-            parsed = null;
-          }
-          engineRef.current = SyncEngine.fromSnapshot(parsed as never);
+          // The snapshot is a CACHE of what the server holds. Losing it
+          // costs a resync, which the sync below does anyway; one storage
+          // refused to read is held instead (snaphold.ts).
+          engineRef.current = await openAccountCache(snapKey(owner), snapRefusedKey(owner), holdAccountRef.current);
+          if (holdAccountRef.current.held) setPersistFailed(true);
           // A local store still on disk beside a session: a sign-in from
           // local mode that did not finish. Finish it (a no-op if it had).
           if (OPTIONAL) await adoptLocal(owner, null, false);
