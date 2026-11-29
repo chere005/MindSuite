@@ -7,9 +7,6 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 
 # Working on CalMind
 
-The baseline for all of the owner's repos lives in ~/GIT/AgentSuite/AGENTS.md
-and is imported here; this file holds only what is true of THIS repo.
-
 Calendar/reminders/notes/habits/recipes app. Docs: `ARCHITECTURE.md` (map), `TESTING.md`, `PARITY.md`, `TODO.md` (live list; holds suite counts — write no number in prose).
 
 ## Rules

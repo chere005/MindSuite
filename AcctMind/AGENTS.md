@@ -7,9 +7,6 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 
 # Working on AcctMind
 
-The baseline for all of the owner's repos lives in ~/GIT/AgentSuite/AGENTS.md
-and is imported here; this file holds only what is true of THIS repo.
-
 The owner's ledger, CalMind's architecture (`~/GIT/CalMind`). See README.md, ARCHITECTURE.md, TESTING.md.
 
 ## Rules

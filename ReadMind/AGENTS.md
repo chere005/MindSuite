@@ -7,9 +7,6 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 
 # Working on ReadMind
 
-The baseline for all of the owner's repos lives in ~/GIT/AgentSuite/AGENTS.md
-and is imported here; this file holds only what is true of THIS repo.
-
 ## Rules
 
 - Web only: `public/index.php` renders everything, `lib/app.php` is the whole lib. This file wins over `ARCHITECTURE.md` on conflict.

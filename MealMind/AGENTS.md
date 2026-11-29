@@ -7,9 +7,6 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 
 # Working in MealMind
 
-The baseline for all of the owner's repos lives in ~/GIT/AgentSuite/AGENTS.md
-and is imported here; this file holds only what is true of THIS repo.
-
 CalMind's recipes + shopping list + pantry, on CalMind's server and accounts. Its ids that store data or identify an installed app are `chef`/`mealmind` (below). A CLONE of CalMind's `apps/app` and `packages/core` (upstream `../CalMind`; the synced server lives THERE). See `README.md`, `ARCHITECTURE.md`.
 
 ## Rules
