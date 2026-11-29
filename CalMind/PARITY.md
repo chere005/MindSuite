@@ -2321,7 +2321,8 @@ JSON the wrist would be pushed, answers with the row's id applied precisely
 as store.tsx's onWatchTick applies it, syncs through core's own SyncEngine —
 and then the browser reloads and watches the done row leave the list. Every
 step is the real code; only WatchConnectivity itself (native, seam-checked)
-is out of frame. Opt-in like the live passkey spec: CALMIND_LIVE=1.
+is out of frame. Opt-in like the live passkey spec: CALMIND_LIVE_URL (plus CALMIND_LIVE_USER
+and CALMIND_LIVE_PASSWORD for a remote target; TESTING.md).
 
 ### Subheaders, first-order, and five scaling bugs off his own cards, 2026-08-19 evening
 
