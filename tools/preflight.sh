@@ -52,9 +52,11 @@ node --check tools/minisign-verify.mjs
 # the shared updater and the feed tools: cargo builds of the harness crate, under the heavy-build lock
 bash tools/ci/test-updater.sh
 bash tools/ci/test-publish-update.sh
-# MindSuite Desktop (Electron shell): updater, guard, feed, publisher and entitlement tests need no install; the release tools are syntax-checked
-node --test Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs
+# MindSuite Desktop (Electron shell): updater, guard, feed, publishers (Mac and Windows/Linux), platform choices, staging from
+# the pinned checkouts and entitlement tests need no install; the release tools are syntax-checked
+node --test Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs
 node --check Desktop/tools/release-lib.cjs
+node --check Desktop/tools/release-ci.cjs
 node --check Desktop/tools/release-mac.cjs
 node --check Desktop/tools/publish-desktop.cjs
 bash -n Desktop/tools/mac-sign-install.sh
