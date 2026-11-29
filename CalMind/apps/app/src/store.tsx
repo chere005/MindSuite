@@ -340,11 +340,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return persistQueue.current;
     }
     let chefSnapshot = JSON.stringify(chefRef.current.toSnapshot());
+    // Taken now, when the save is queued: a sign-out or another sign-in that
+    // swaps these refs while this save waits must not lift its hold or merge
+    // one account's bytes into another account's engine.
+    const queuedHold = holdAccountRef.current;
+    const engine = engineRef.current;
+    const chefEngine = chefRef.current;
     persistQueue.current = persistQueue.current.then(async () => {
       // A key held for an unread snapshot: try the read again first. Once it
       // reads, its bytes (unsent edits and all) are merged into the engine,
       // the hold lifts, and this save writes the union.
-      const held = holdAccountRef.current;
+      let held = queuedHold;
       if (held.mine || held.chef) {
         const [mine, chef] = await Promise.all([
           held.mine ? readCachedSnapshot(snapKey(user)) : null,
@@ -352,25 +358,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ]);
         let merged = false;
         if (mine && !mine.unreadable) {
-          if (mine.snap) engineRef.current.mergeSnapshot(mine.snap as never);
+          if (mine.snap) engine.mergeSnapshot(mine.snap as never);
           merged = true;
         }
         if (chef && !chef.unreadable) {
-          if (chef.snap) chefRef.current.mergeSnapshot(chef.snap as never);
+          if (chef.snap) chefEngine.mergeSnapshot(chef.snap as never);
           merged = true;
         }
         if (merged) {
-          holdAccountRef.current = { mine: !!mine?.unreadable, chef: !!chef?.unreadable };
-          if (!holdAccountRef.current.mine && !holdAccountRef.current.chef) {
+          held = { mine: !!mine?.unreadable, chef: !!chef?.unreadable };
+          const current = holdAccountRef.current === queuedHold;
+          if (current) holdAccountRef.current = held;
+          if (!held.mine && !held.chef) {
             await AsyncStorage.removeItem(snapRefusedKey(user)).catch(() => {});
           }
-          snapshot = JSON.stringify(engineRef.current.toSnapshot());
-          chefSnapshot = JSON.stringify(chefRef.current.toSnapshot());
-          refresh();
-          syncSoonRef.current();
+          snapshot = JSON.stringify(engine.toSnapshot());
+          chefSnapshot = JSON.stringify(chefEngine.toSnapshot());
+          if (current) { refresh(); syncSoonRef.current(); }
         }
       }
-      const now = holdAccountRef.current;
+      const now = held;
       const results = await Promise.allSettled([
         now.mine ? Promise.reject(new Error('held: unread snapshot')) : AsyncStorage.setItem(snapKey(user), snapshot),
         now.chef ? Promise.reject(new Error('held: unread snapshot')) : AsyncStorage.setItem(chefSnapKey(user), chefSnapshot),
