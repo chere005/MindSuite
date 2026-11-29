@@ -14,9 +14,10 @@
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
-import { ACCOUNTS, API, BASE, ORIGIN, SESSION_KEY, phpEnv } from './port';
+import { ACCOUNTS, API, BASE, ORIGIN, RESET_OUTBOX, SESSION_KEY, phpEnv } from './port';
 import { writeSite } from './site';
 
 test.describe.configure({ mode: 'serial' });
@@ -158,6 +159,52 @@ test('desktop path, end to end: Sign in opens the account page in the system bro
     const asCookie = await d.appCtx.request.post(API, { data: { action: 'whoami' }, headers: { Cookie: `MSSESS=${stored.token}` } });
     expect(asCookie.status()).toBe(401);
     // The system browser is signed in at the suite, the app is signed in with its own token: signing the app out leaves the browser alone.
+    expect(d.shell.commands).toEqual(['signin_listen', 'open_in_browser', 'signin_wait']);
+  } finally { await d.close(); }
+});
+
+test('desktop path, Forgot password?: the account page opens at "Recover your account", the emailed code sets a new password, and signing in there comes back to the app signed in', async ({ browser }) => {
+  const d = await desktopApp(browser);
+  try {
+    const seen = watch(d.app);
+    await d.app.goto(BASE);
+    await expect(d.app.getByTestId('app-signin-recover')).toBeVisible({ timeout: 15_000 });
+    await d.app.getByTestId('app-signin-recover').click();
+    await expect.poll(() => d.shell.systemPage !== null).toBe(true);
+    const sys = d.shell.systemPage!;
+    await sys.waitForURL(/\/account\/\?view=recover&next=/);
+    const next = new URL(sys.url()).searchParams.get('next') ?? '';
+    expect(next, 'next is the app sign-in page, path only').toMatch(/^\/account\/app\/\?app=calmind&redirect_uri=/);
+    await expect(sys.getByRole('heading', { name: 'Recover your account' })).toBeVisible();
+    const ask = sys.locator('form', { has: sys.getByRole('button', { name: 'Email me a code' }) });
+    await ask.getByLabel('Username').fill('rory');
+    await ask.getByRole('button', { name: 'Email me a code' }).click();
+    await sys.waitForURL((u) => u.pathname === '/account/' && u.searchParams.get('next') === next);
+    const jobs = readFileSync(RESET_OUTBOX, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { kind: string; to?: string; body?: string });
+    const mail = jobs.reverse().find((j) => j.kind === 'mail' && j.to === 'rory@example.invalid');
+    const code = /^Code: ([A-Z2-9-]{14})$/m.exec(mail?.body ?? '')?.[1];
+    expect(code, 'the account page mailed a code').toBeTruthy();
+    await sys.goto(`${ORIGIN}/account/?view=recover&next=${encodeURIComponent(next)}`);
+    const finish = sys.locator('form', { has: sys.getByRole('button', { name: 'Set the new password' }) });
+    if (!(await finish.isVisible())) await sys.getByText('Already have a code?').click();
+    await finish.getByLabel('Username').fill('rory');
+    await finish.getByLabel('Code').fill(code!.toLowerCase());
+    await finish.getByLabel('New password').fill('rory-reset-password');
+    await finish.getByRole('button', { name: 'Set the new password' }).click();
+    await sys.waitForURL((u) => u.pathname === '/account/' && u.searchParams.get('next') === next);
+    const form = sys.locator('form', { has: sys.getByRole('button', { name: 'Sign in', exact: true }) });
+    await form.getByLabel('Username').fill('rory');
+    await form.getByLabel('Password').fill('rory-reset-password');
+    await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(sys.getByRole('heading', { name: 'Continue to CalMind as rory?' })).toBeVisible();
+    await sys.getByRole('button', { name: 'Continue to CalMind', exact: true }).click();
+    await sys.waitForURL(new RegExp(`^http://127\\.0\\.0\\.1:${d.shell.port}/signin\\?`));
+    await expect(d.app.getByTestId('tab-reminders')).toBeVisible({ timeout: 15_000 });
+    const stored = JSON.parse((await d.app.evaluate((k) => localStorage.getItem(k), SESSION_KEY)) as string) as { token: string; username: string; suite?: boolean };
+    expect([stored.username, stored.suite]).toEqual(['rory', true]);
+    expect(JSON.parse(php('store-row.php', stored.token))).toEqual({ scope: 'calmind', user: 'rory' });
+    expect(seen.map((s) => s.action), 'no password or reset ever went through the app').not.toContain('login');
+    expect(seen.map((s) => s.action)).not.toContain('reset');
     expect(d.shell.commands).toEqual(['signin_listen', 'open_in_browser', 'signin_wait']);
   } finally { await d.close(); }
 });

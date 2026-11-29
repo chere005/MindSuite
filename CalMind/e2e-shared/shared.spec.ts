@@ -159,6 +159,10 @@ test('the account page sends them back and the API still refuses: the card, neve
   await expect(page.getByPlaceholder('Username')).toHaveCount(0);
   await page.waitForTimeout(1_500);
   expect(page.url(), 'it stayed put: no second redirect').toBe(BASE);
+  // The card's "Forgot password?" is the same account page at "Recover your account", next kept.
+  await page.getByTestId('shared-recover').click();
+  await page.waitForURL((u) => u.pathname === '/account/' && u.searchParams.get('view') === 'recover' && u.searchParams.get('next') === '/calmind/');
+  await page.goBack();
   await page.getByTestId('shared-signin').click();       // the person may still choose to go
   await page.waitForURL(/\/account\/\?next=/);
 });
