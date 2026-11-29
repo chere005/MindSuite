@@ -25,7 +25,7 @@ $__libDir = null;
 foreach ($__cands as $__c) { if (is_file($__c . '/app.php')) { $__libDir = $__c; break; } }
 require_once $__libDir . '/app.php';
 require_once $__libDir . '/richtext.php';   // note-body toolbar + sanitiser
-require_login('ReadMind');   // the shared sign-in's door or the legacy form (lib/app.php, bm_gate()); past this line a reader is signed in
+require_login('ReadMind');   // the shared sign-in's door (lib/app.php, bm_gate()); past this line a reader is signed in
 
 $cfg       = app_config();
 $booksFile = user_data_file($cfg['data_dir'], 'books');       // array of book cards
@@ -577,9 +577,7 @@ $csrf  = htmlspecialchars($_SESSION['csrf'], ENT_QUOTES);
 
 // One-time greeting on a fresh login (GET only — POSTs redirect before here).
 $greet = false;
-if (bm_signout() === null) {
-    if (empty($_SESSION['rm_greeted'])) { $_SESSION['rm_greeted'] = true; $greet = true; }
-} else {
+{
     // Under the shared sign-in there is no PHP session of ours to remember it in, so a cookie of the browser's session
     // does: a short tag of the reader's name, nothing that opens anything. It shows again after the browser is closed.
     $tag = substr(hash('sha256', 'greeted|' . (string) current_user()), 0, 16);
@@ -643,16 +641,14 @@ function books_header(string $titleHtml, bool $withEdit = false): void
         <div class="ms-app-user">
           <button type="button" class="ms-app-account" id="userBtn" aria-haspopup="menu" aria-controls="userMenu" aria-expanded="false"><span class="ms-app-account-face"><span class="ms-app-account-label"><?= e(current_user() ?? '') ?></span><span class="ms-app-caret" aria-hidden="true">&#9662;</span></span></button>
           <div class="ms-app-menu" id="userMenu" role="menu" aria-labelledby="userBtn" hidden>
-            <?php if ($so !== null): ?><a class="ms-app-menu-row" href="<?= e($so['next']) ?>">Account</a><?php endif; ?>
+            <a class="ms-app-menu-row" href="<?= e($so['next']) ?>">Account</a>
             <button type="button" class="ms-app-menu-row" id="setBtn">Settings</button>
-            <?php if ($so !== null): ?>
             <form method="post" action="<?= e($so['action']) ?>">
               <input type="hidden" name="action" value="logout">
               <input type="hidden" name="next" value="<?= e($so['next']) ?>">
               <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf'] ?? '') ?>">
               <button class="ms-app-menu-row" type="submit">Sign out</button>
             </form>
-            <?php else: ?><a class="ms-app-menu-row" href="?logout">Log out</a><?php endif; ?>
           </div>
         </div>
       </div>

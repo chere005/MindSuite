@@ -31,7 +31,7 @@ core package. One page renders everything and one lib backs it.
 
     public/index.php     the whole UI — shelves, book page, notes, themes, all of it
     public/icon-*.png    the touch/app icons the page links
-    lib/app.php          config, instance detection, the CalMind-backed login,
+    lib/app.php          config, instance detection, the shared sign-in gate,
                          the settings window, two-press delete, keep-edit-mode
     lib/store.php        encrypted-at-rest JSON: store_read() / store_write()
     lib/richtext.php     the note-body allowlist sanitiser and its toolbar
@@ -46,32 +46,13 @@ core package. One page renders everything and one lib backs it.
 There is no package manager, no build step and no generated file anywhere in
 it: what you edit is what runs.
 
-## The login is CalMind's
+## The login is the suite's
 
-This app has no account store, no signup flow and no password to hash, on
-purpose. A username and password are proven by POSTing CalMind's own `login`
-action — the same call every CalMind client makes — and the session keeps only
-the verdict. The token that comes back is dropped at the door: this app talks
-to no API afterwards, so holding a credential it never uses would be pure
-liability.
-
-Two consequences worth knowing before you debug a sign-in:
-
-- **CalMind going down takes sign-IN down and nothing else.** The token is
-  checked at login, not per request, so an open session keeps working. Equally,
-  a sign-in needs that instance's CalMind reachable — the app can be perfectly
-  fine and the login still refuse, for a reason that is not in this repo.
-- **Each instance signs in against its own CalMind** (prod → seancheren.com,
-  test → test., dev → dev.), and the session cookie is per instance
-  (`BMSESS`, `BMSESS_TEST`, `BMSESS_DEV`). A sandbox login can never be a
-  production one, and being signed into production says nothing about the
-  sandboxes.
-
-Password work belongs in CalMind, and the settings window says so instead of
-offering a password form. One account system for the suite is the goal — the owner,
-2026-08-23: "really core should be providing authentication for all apps".
-Until core does, CalMind's API is the nearest thing to it, and `lib/app.php` is
-the single file where that switch happens.
+This app has no account store, no signup flow and no password to hash, on purpose. Sign-in is the suite's shared
+sign-in, the only one there is: the site library's door (`mss_app_gate_with`) is asked on every request and names the
+signed-in account, or ends the request (303 to `/account/?next=`, 401 for a background call, 503 when sign-in is
+unavailable). The old login through CalMind's API (`calmind_login`, the `bm_user`/`bm_pass` form and its PHP session)
+is retired.
 
 ## Three instances, one source tree
 
