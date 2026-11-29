@@ -45,10 +45,6 @@
           "tag": "windows-v0.3.0"
         }
       }
-    },
-    "CoreMind": {
-      "repo": "MindSuite",
-      "tag": "CoreMind/2.0.0"
     }
   }
 }
