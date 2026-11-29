@@ -13,12 +13,10 @@ declare(strict_types=1);
  *   php server/tools/test.php
  *   SUITE_LIB=/path/to/seancheren-site/lib php server/tools/test.php
  *
- * Two halves. The first is the doorway on its own legacy sign-in (the suite's
- * session and accounts). The second is the suite's shared sign-in, through the
- * same index.php and the site library's own door (mss_app_gate): off, held in
- * several spellings, malformed holds, another instance only, a library older
- * than the door; on with no session, with a session, with no second door, and
- * on but unable to work (closed, never the legacy form). Every server is a
+ * Two halves. The first is the doorway on a scratch instance that is not switched on: a 503, never a form, and the shell
+ * never handed out. The second is the suite's shared sign-in, the only sign-in, through the same index.php and the site
+ * library's own door (mss_app_gate): off, held in several spellings, malformed holds, another instance only, a library
+ * older than the door (all a 503); on with no session, with a session, with no second door, and on but unable to work. Every server is a
  * PHP built-in server on a port the OS hands out, so none of the suite's
  * reserved lane ports is ever taken (PORT=<n> pins the first one).
  *
@@ -53,13 +51,8 @@ copy("$root/server/public/index.php", "$web/index.php");
 file_put_contents("$tmp/shell/app.html", "<!doctype html><head><title>AcctMind</title></head><div id=\"root\">ACCTMIND-SHELL</div>");
 file_put_contents("$web/_expo/bundle.js", "console.log('bundle')");
 
-// Seed one account through the suite's own API, so the store is written the
-// way the suite writes it rather than the way this file imagines it does.
-putenv("SUITE_DATA_DIR=$tmp/data");
-require_once $lib . '/auth.php';
-$cfg = app_config();
-accounts_save($cfg, ['tester' => ['password' => 'correct horse']]);
-auth_password_set($cfg, 'tester', 'correct horse');
+// A legacy account store left in the data directory (the suite's old accounts.json): nothing may read it.
+file_put_contents("$tmp/data/accounts.json", json_encode(['tester' => ['password' => password_hash('correct horse', PASSWORD_BCRYPT, ['cost' => 4])]]));
 
 // ------------------------------------------------------------------ the server
 $env = "SUITE_DATA_DIR=$tmp/data ACCTMIND_LIB=" . escapeshellarg($lib)
@@ -101,73 +94,13 @@ echo "server suite (real suite lib at $lib)\n";
 
 $jar = "$tmp/cookies.txt";
 
-// --- signed out ------------------------------------------------------------
+// --- not switched on: no sign-in at all -----------------------------------------
 [$code, , $body] = req('/');
-check('signed out: answers 401, not 200', $code === 401, "got $code");
-check('signed out: the app shell is NOT sent', !str_contains($body, 'ACCTMIND-SHELL'));
-check('signed out: a login form is', str_contains($body, 'password') && str_contains($body, '<form'));
-
-// --- wrong password --------------------------------------------------------
-[$code, , $body] = req('/', ['username' => 'tester', 'password' => 'wrong'], $jar);
-check('wrong password: refused', $code === 401, "got $code");
-check('wrong password: no shell', !str_contains($body, 'ACCTMIND-SHELL'));
-check('wrong password: says so', str_contains($body, 'Invalid username or password'));
-
-// --- unknown user tells you nothing extra ----------------------------------
-[, , $body2] = req('/', ['username' => 'nobody-at-all', 'password' => 'wrong'], "$tmp/j2.txt");
-check('an unknown username gets the SAME message as a wrong password',
-    str_contains($body2, 'Invalid username or password'));
-
-// --- right password --------------------------------------------------------
-[$code, $head, ] = req('/', ['username' => 'tester', 'password' => 'correct horse'], $jar);
-check('right password: redirects rather than rendering', $code === 302, "got $code");
-check('right password: redirects back to AcctMind, not the calendar',
-    (bool) preg_match('~^Location:\s*/\s*$~mi', $head), trim($head));
-
-// --- a PLAINTEXT stored password authenticates NOBODY ----------------------
-//
-// This block used to assert the opposite: plaintext signs in and upgrades to
-// a hash on the way through. That was the 2026-08-20 migration's contract,
-// and the migration is OVER — on 2026-08-23 every store was converted and
-// verified and the suite's auth_password_check stopped accepting a non-hash
-// at all (the owner: "blow away all plaintext passwords... are all auth for all
-// app capable of only dealing with hashed passwords from now on?"). This door
-// requires the suite's lib, so it inherits that refusal — and this test now
-// proves the refusal REACHES the door, because a hand-edited plaintext line
-// silently working again is exactly the regression worth an alarm.
-$pwFile = auth_passwords_file($cfg);
-$own = store_read($pwFile);
-$own['tester'] = 'correct horse';          // as the old store held one
-store_write($pwFile, $own);
-$legacyJar = "$tmp/j3.txt";
-[$code, , ] = req('/', ['username' => 'tester', 'password' => 'correct horse'], $legacyJar);
-check('a plaintext stored password is refused, even when typed correctly', $code === 401, "got $code");
-$after = (string) (store_read($pwFile)['tester'] ?? '');
-check('…and the refusal is not a silent rewrite — the bad value is left for a human',
-    $after === 'correct horse', 'was: ' . substr($after, 0, 12));
-// Restore the account to the shape every account has now, and prove that
-// shape opens the door — the pair is the whole contract.
-$own = store_read($pwFile);
-$own['tester'] = password_hash('correct horse', PASSWORD_DEFAULT);
-store_write($pwFile, $own);
-[$code, , ] = req('/', ['username' => 'tester', 'password' => 'correct horse'], $legacyJar);
-check('the same password as a stored hash signs in', $code === 302, "got $code");
-
-// --- signed in -------------------------------------------------------------
-[$code, $head, $body] = req('/', null, $jar);
-check('signed in: 200', $code === 200, "got $code");
-check('signed in: the shell is served', str_contains($body, 'ACCTMIND-SHELL'));
-check('signed in: the shell is told not to cache', (bool) preg_match('~Cache-Control:.*no-cache~i', $head));
-check('signed in: nosniff is set', (bool) preg_match('~X-Content-Type-Options:\s*nosniff~i', $head));
-
-// --- the session is what carries it ---------------------------------------
-[$code, , $body] = req('/');                       // no jar: a different visitor
-check('another visitor with no cookie is still signed out', $code === 401 && !str_contains($body, 'ACCTMIND-SHELL'));
-
-// --- logout ----------------------------------------------------------------
-req('/?logout=1', null, $jar);
+check('off: answers 503, not a form', $code === 503 && !str_contains($body, 'password') && !str_contains($body, 'ACCTMIND-SHELL'), "got $code");
+[$code, , $body] = req('/', ['username' => 'tester', 'password' => 'correct horse'], $jar);
+check('off: a posted password signs nobody in', $code === 503 && !str_contains($body, 'ACCTMIND-SHELL'), "got $code");
 [$code, , $body] = req('/', null, $jar);
-check('after logout: signed out again', $code === 401 && !str_contains($body, 'ACCTMIND-SHELL'));
+check('off: and the jar opens nothing afterwards', $code === 503 && !str_contains($body, 'ACCTMIND-SHELL'), "got $code");
 
 // --- no path hands out the shell to a stranger ----------------------------
 //
@@ -183,16 +116,6 @@ foreach (['/app.html', '/index.html', '/../shell/app.html', '/?logout=0'] as $pa
 }
 check('the shell file is not in the web root at all', !is_file("$web/app.html") && !is_file("$web/index.html"));
 
-// --- a missing shell is loud ----------------------------------------------
-// Sign back in first: the logout above emptied the jar, and a 401 here would
-// pass this check for entirely the wrong reason.
-req('/', ['username' => 'tester', 'password' => 'correct horse'], $jar);
-rename("$tmp/shell/app.html", "$tmp/shell/app.html.moved");
-[$code, , $body] = req('/', null, $jar);
-check('a missing shell is a 500 that says what is missing',
-    $code === 500 && str_contains($body, 'app shell is missing'), "got $code");
-rename("$tmp/shell/app.html.moved", "$tmp/shell/app.html");
-
 // =============================================================================
 // The suite's shared sign-in, through the same index.php
 //
@@ -204,7 +127,7 @@ rename("$tmp/shell/app.html.moved", "$tmp/shell/app.html");
 // COPY of the site library (never the live configuration or a real store).
 //
 //   A. Off, held (several spellings), malformed holds, another instance only,
-//      a library older than the door: the legacy sign-in, exactly as before.
+//      a library older than the door: a 503, never a form (there is no legacy sign-in).
 //   B. On, no session: a 303 to /account/?next=, nothing of ours served, no PHP
 //      session, no store written; the return target is never the visitor's.
 //   C. On, a session: the shell, kept out of caches; no PHP session; `?logout`
@@ -249,7 +172,7 @@ $libMain = "$sx/lib"; $libOld = "$sx/lib-older"; $libOdd = "$sx/lib-odd"; $libBa
 $copyLib($libMain); $copyLib($libOld, 'older'); $copyLib($libOdd, 'odd'); $copyLib($libBare, 'bare');
 $legacyHash = password_hash('legacy-secret', PASSWORD_BCRYPT, ['cost' => 4]);
 $configure = function (array $extra = []) use ($libMain, $libOld, $libOdd, $libBare, $legacyAccounts, $legacyHash): void {
-    $config = array_replace(['users' => ['alex' => $legacyHash, 'sam' => $legacyHash], 'data_dir' => $legacyAccounts, 'data_key' => 'disposable-fixture-key',
+    $config = array_replace(['data_dir' => $legacyAccounts, 'data_key' => 'disposable-fixture-key',
         'timezone' => 'America/Chicago', 'base' => '', 'people' => ['owner' => 'alex', 'partner' => 'sam']], $extra);
     $config = array_filter($config, fn($v) => $v !== null);        // a null in $extra removes the key (the people list missing)
     foreach ([$libMain, $libOld, $libOdd, $libBare] as $to) { file_put_contents("$to/config.php", '<?php return ' . var_export($config, true) . ';'); }
@@ -303,23 +226,15 @@ try {
     $nextUrl = '/account/?next=%2FAcctMind%2F';
     $form = ['Content-Type: application/x-www-form-urlencoded'];
 
-    // ==== A. Legacy, in every way AcctMind keeps it ====
+    // ==== A. No sign-in of AcctMind's own: every mode that used to be legacy is a 503 ====
     $legacy = function (string $why, int $port) use ($legacyId, $form): void {
         $page = http($port, 'GET', '/AcctMind/');
-        expect($page['status'] === 401 && str_contains($page['body'], 'name="password"') && str_contains($page['body'], '<form') && !str_contains($page['body'], 'ACCTMIND-SHELL-SHARED') && $page['location'] === null,
-            "$why: the page is the sign-in form, 401, no redirect and no shell (got {$page['status']})");
-        $wrong = http($port, 'POST', '/AcctMind/', $form, http_build_query(['username' => 'alex', 'password' => 'not-it']));
-        expect($wrong['status'] === 401 && str_contains($wrong['body'], 'Invalid username or password.') && !str_contains($wrong['body'], 'ACCTMIND-SHELL-SHARED'), "$why: a wrong password is refused by the doorway's own form");
+        expect($page['status'] === 503 && !str_contains($page['body'], 'name="password"') && !str_contains($page['body'], 'ACCTMIND-SHELL-SHARED') && $page['location'] === null && $page['cookies'] === [],
+            "$why: the page is a 503, no form, no shell, no session (got {$page['status']})");
         $in = http($port, 'POST', '/AcctMind/', $form, http_build_query(['username' => 'alex', 'password' => 'legacy-secret']));
-        expect($in['status'] === 302 && $in['location'] === '/AcctMind/' && $in['cookies'] !== [], "$why: the right password signs in with a redirect back to the page and a PHP session cookie (got {$in['status']})");
-        $app = http($port, 'GET', '/AcctMind/', cookie_header($in['cookies']));
-        expect($app['status'] === 200 && str_contains($app['body'], 'ACCTMIND-SHELL-SHARED') && ($app['headers']['cache-control'][0] ?? '') === 'no-cache', "$why: the shell opens, told to revalidate (no-cache, not the shared mode's no-store)");
-        $out = http($port, 'GET', '/AcctMind/?logout=1', cookie_header($in['cookies']));
-        expect($out['status'] === 302 && $out['location'] === '/AcctMind/', "$why: ?logout=1 ends the PHP session and goes back to the page");
-        expect(http($port, 'GET', '/AcctMind/', cookie_header($in['cookies']))['status'] === 401, "$why: and the session is gone");
-        // The control for part D: a PHP session on disk opens the legacy door and only the legacy door.
+        expect($in['status'] === 503 && $in['cookies'] === [], "$why: a posted password signs nobody in (got {$in['status']})");
         $disk = http($port, 'GET', '/AcctMind/', ['Cookie: PHPSESSID=' . $legacyId]);
-        expect($disk['status'] === 200 && str_contains($disk['body'], 'ACCTMIND-SHELL-SHARED'), "$why: a PHP session on disk opens the page, as it always did");
+        expect($disk['status'] === 503 && !str_contains($disk['body'], 'ACCTMIND-SHELL-SHARED'), "$why: a PHP session on disk opens nothing");
     };
     $configure();
     $legacy('shared sign-in off (no instance list)', $plain);
@@ -532,20 +447,20 @@ try {
                 "a door that gives $why: a $method is a 503, no form, no shell, no cookie (got {$r['status']}: " . substr($r['body'], 0, 100) . ')');
         }
     }
-    expect(str_contains((string) @file_get_contents("$sx/odd-errors.log"), 'AcctMind shared sign-in gave an unusable answer'), 'and the refusal is logged, so a mystery 503 can be told from an outage');
+    expect(str_contains((string) @file_get_contents("$sx/odd-errors.log"), 'AcctMind shared sign-in is unavailable (no door, or an unusable answer)'), 'and the refusal is logged, so a mystery 503 can be told from an outage');
     file_put_contents($answerFile, json_encode(['user' => 'alex', 'csrf' => str_repeat('c', 64)]));
     $r = http($odd, 'GET', '/AcctMind/');
     expect($r['status'] === 200 && str_contains($r['body'], 'ACCTMIND-SHELL-SHARED') && ($r['headers']['cache-control'][0] ?? '') === 'no-store, private', 'with a sound answer the same library opens the shell (control)');
     file_put_contents($answerFile, 'null');
     $r = http($odd, 'GET', '/AcctMind/');
-    expect($r['status'] === 401 && str_contains($r['body'], 'name="password"'), 'a door that answers null is the legacy sign-in (control)');
+    expect($r['status'] === 503 && !str_contains($r['body'], 'name="password"'), 'a door that answers null (an older library\'s "off") is a 503 too, never a form');
     // The account library behind the door is gone while the instance is on: a fatal, which the host shows as a 500 with no text.
     [$servers[], $bare] = start_server($sweb, $serverEnv(['ACCTMIND_LIB' => $libBare, 'ACCTMIND_SHELL' => $shell]), 'bare', $sx, ['-d', 'display_errors=0']);
     $r = http($bare, 'GET', '/AcctMind/', [], null, true);
     expect(in_array($r['status'], [500, 503], true) && !str_contains($r['body'], 'name="password"') && !str_contains($r['body'], 'ACCTMIND-SHELL-SHARED') && $r['cookies'] === [], "the instance is on but its account library is missing: closed, no form, no shell (got {$r['status']})");
     $configure();
     $r = http($bare, 'GET', '/AcctMind/', [], null, true);
-    expect($r['status'] === 401 && str_contains($r['body'], 'name="password"'), 'the same library with the instance off never reaches for it: the legacy form (control)');
+    expect(in_array($r['status'], [500, 503], true) && !str_contains($r['body'], 'name="password"') && !str_contains($r['body'], 'ACCTMIND-SHELL-SHARED'), 'the same library with the instance off: closed, never a form');
     $configure($on);
     // No site library at all: the doorway cannot start and says so (this was already so), and never offers a form of its own.
     [$servers[], $nolib] = start_server($sweb, $serverEnv(['ACCTMIND_LIB' => "$sx/nowhere", 'ACCTMIND_SHELL' => $shell]), 'nolib', $sx);

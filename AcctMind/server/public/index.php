@@ -10,34 +10,12 @@ declare(strict_types=1);
  * the app at all, and it reuses the live suite's sign-in to decide: the same
  * accounts, the same session cookie, no second password to keep.
  *
- * Two modes, and the site's library chooses between them on every request
- * (seancheren-site docs/MINDSUITE-LOGIN.md, "The app entry points"):
- *
- *   · SHARED — the suite's one sign-in is switched on for this instance and
- *     AcctMind is not on hold there. `mss_app_gate('acctmind')` is asked first.
- *     No session ends the request with a 303 to /account/?next=, where the
- *     person signs in (this app has no sign-in form of its own in this mode and
- *     serves no POST); a session of the owner or the partner (the private
- *     config's `people`) opens the shell, any other account gets a 403 with only
- *     a Sign out form. A shared instance whose store
- *     cannot be read is a 503, never the legacy path, and the legacy PHP session
- *     is neither started nor read, so there is no second door.
- *   · LEGACY — the gate answers null (the instance is off, AcctMind is held, a
- *     hold is malformed) or the site library is older than the gate and has no
- *     such function. The doorway below runs exactly as it always did.
- *
- * How the legacy reuse works, and why it is only these few lines:
- *
- *   · The suite's production session cookie is set at path '/', so a page at
- *     /AcctMind is already inside its scope. Someone signed into the suite is
- *     signed in here, with nothing to hand between them.
- *   · `render_login()` posts to `_self_path()` — the URL it was rendered at —
- *     so the form submits back HERE. That is why this file handles the POST
- *     itself instead of calling `require_login()`: that function redirects a
- *     fresh sign-in to LOGIN_LANDING (/calmind/calendar/), which would bounce
- *     someone off AcctMind at the one moment they were trying to reach it.
- *     Everything else — the account store, the form, the session — is the
- *     suite's.
+ * The suite's one sign-in is the only sign-in (seancheren-site docs/MINDSUITE-LOGIN.md, "The app entry points"):
+ * `mss_app_gate('acctmind')` is asked first, on every request. No session ends the request with a 303 to
+ * /account/?next=, where the person signs in (this app has no sign-in form of its own and serves no POST); a session of
+ * the owner or the partner (the private config's `people`) opens the shell, any other account gets a 403 with only a
+ * Sign out form. An instance that is off, AcctMind held, a store that cannot be read, or a site library older than the
+ * door (no such function) is a 503: there is no legacy doorway any more, and no PHP session is started or read.
  *
  * What this DOES NOT gate: the JavaScript bundle under _expo/, which Apache
  * serves directly. That is deliberate and safe — the bundle is program text
@@ -85,36 +63,17 @@ if (!is_file($lib . '/auth.php')) {
 }
 require_once $lib . '/auth.php';
 
-/**
- * `e()` — HTML escaping, which `render_login()` calls but `auth.php` does not
- * define.
- *
- * An implicit contract of the suite, found the hard way: every app in
- * seancheren-site defines its own `e()` at the top of its page, and
- * `render_login()` simply assumes the caller did. Without this, the login
- * screen dies halfway through its own <head> with "Call to undefined
- * function e()" — a fatal that renders as a broken page rather than an error,
- * because the status line has already gone out.
- *
- * Guarded, so that a future suite version which does define it wins instead
- * of colliding.
- */
+/** `e()` — HTML escaping for the stranger's refusal page below; guarded, so a suite version that defines one wins. */
 if (!function_exists('e')) {
     function e(?string $s): string { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); }
 }
 
 // ------------------------------------------------------------------- shared
 //
-// The suite's one door for an app, asked BEFORE anything of this file's own
-// runs and before any session is read or started. `null` is "keep your legacy
-// sign-in" (the instance is not switched on, AcctMind is on hold there, a hold
-// is malformed, or the site library is older than the door and has no such
-// function), and the legacy doorway below then runs unchanged. Anything else
-// is a signed-in person: the gate ENDS the request itself for everyone who is
-// not (a 303 to /account/?next=, a 403 for a post that fails its checks, a 503
-// when the shared store cannot be read), so a request that gets past it is
-// signed in. The gate only says who; this page then admits the owner and the
-// partner alone (`people` below).
+// The suite's one door for an app, asked BEFORE anything of this file's own runs and before any session is read or
+// started. It ENDS the request itself for everyone who is not signed in (a 303 to /account/?next=, a 403 for a post
+// that fails its checks, a 503 when sign-in is unavailable), so a request that gets past it is signed in. The gate only
+// says who; this page then admits the owner and the partner alone (`people` below).
 
 /** Stop with a plain-text refusal that no cache may keep. */
 function acctmind_refuse(int $status, string $text): never {
@@ -172,13 +131,12 @@ function acctmind_stranger(string $csrf): never {
 }
 
 $gate = function_exists('mss_app_gate') ? mss_app_gate('acctmind', ['next' => acctmind_page_path()]) : null;
-
-if ($gate !== null) {
-    // An answer without an account or a token is not an answer: close, do not guess.
-    if (!(is_string($gate['user'] ?? null) && $gate['user'] !== '' && is_string($gate['csrf'] ?? null) && $gate['csrf'] !== '')) {
-        error_log('AcctMind shared sign-in gave an unusable answer');
-        acctmind_refuse(503, "AcctMind: sign-in is temporarily unavailable.\n");
-    }
+// No door (an older site library), or an answer without an account or a token (an older library's "off"): close, do not guess.
+if (!is_array($gate) || !(is_string($gate['user'] ?? null) && $gate['user'] !== '' && is_string($gate['csrf'] ?? null) && $gate['csrf'] !== '')) {
+    error_log('AcctMind shared sign-in is unavailable (no door, or an unusable answer)');
+    acctmind_refuse(503, "AcctMind: sign-in is temporarily unavailable.\n");
+}
+{
     // This page hands over a shell and nothing else: no sign-in is posted here (that is the account page's), and
     // `?logout` is not served (a GET must not end a session; signing out is a post to the account page).
     if (!in_array(strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')), ['GET', 'HEAD'], true)) {
@@ -193,88 +151,6 @@ if ($gate !== null) {
         acctmind_refuse(503, "AcctMind is temporarily unavailable.\n");
     }
     if (!in_array($gate['user'], $people, true)) { acctmind_stranger($gate['csrf']); }
-}
-
-// ------------------------------------------------------------------- legacy
-//
-// The doorway as it was before the shared sign-in: the suite's own session and
-// accounts. It runs only when the gate above answered null.
-if ($gate === null) {
-    // ----------------------------------------------------------------- session
-    session_boot();
-
-    /** This page's own URL, for redirects that must stay on AcctMind. */
-    $self = strtok((string) ($_SERVER['REQUEST_URI'] ?? '/'), '?');
-
-    if (isset($_GET['logout'])) {
-        usage_log('logout');
-        $_SESSION = [];
-        session_destroy();
-        header('Location: ' . $self);
-        exit;
-    }
-
-    // ------------------------------------------------------------------- login
-    //
-    // The same check the suite makes, against the same store, landing back here.
-    $error = '';
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST'
-        && isset($_POST['username'], $_POST['password'])) {
-        $cfg  = app_config();
-        $user = (string) $_POST['username'];
-        $pass = (string) $_POST['password'];
-        $want = auth_password_for($cfg, $user);
-
-        // auth_password_check, NOT hash_equals against the stored value.
-        //
-        // This door used to compare the stored string to the typed one directly,
-        // which was right while the suite stored passwords as typed. The suite
-        // hashed them on 2026-08-20 ("Passwords are hashed, and every existing one
-        // upgrades on its next login"), so auth_password_for() now hands back a
-        // bcrypt hash and that comparison is false for EVERY correct password.
-        //
-        // Worse than a plain break, it was a staggered one: the suite rewrites a
-        // password as a hash the next time its owner signs in THERE, so each
-        // account kept working here until the day its owner logged into the main
-        // site, and then stopped — with the door reporting "Invalid username or
-        // password", which is what a wrong password looks like.
-        //
-        // The lib's own function is the check, and it handles both spellings: a
-        // real hash gets password_verify, a legacy plaintext a constant-time
-        // compare plus the upgrade flag. Same call the suite's own login makes.
-        [$ok, $needsUpgrade] = $want === null ? [false, false] : auth_password_check($want, $pass);
-        if ($ok) {
-            // UPGRADE ON LOGIN, as the suite does it: the one moment the plaintext
-            // is in hand and known to be right. Without this an account that signs
-            // in here and nowhere else would keep its plaintext for ever.
-            if ($needsUpgrade) {
-                auth_password_set($cfg, $user, $pass);
-            }
-            // A new id on sign-in, so a session id someone else already holds
-            // cannot be promoted to an authenticated one.
-            session_regenerate_id(true);
-            $_SESSION['auth'] = true;
-            $_SESSION['user'] = $user;
-            usage_log('login', $user);
-            // POST -> redirect -> GET: a reload after signing in must not re-post
-            // the password.
-            header('Location: ' . $self);
-            exit;
-        }
-
-        usage_log('login_fail', $user);
-        // One message for both cases. Saying "no such user" tells anyone asking
-        // which usernames exist.
-        $error = 'Invalid username or password.';
-    }
-
-    if (empty($_SESSION['auth'])) {
-        // 401, not 200: a signed-out fetch of this page should read as refused,
-        // and an uptime check should not call the login screen a healthy app.
-        http_response_code(401);
-        render_login('AcctMind', $error);
-        exit;
-    }
 }
 
 // ------------------------------------------------------------------- serve
@@ -295,11 +171,10 @@ header('Content-Type: text/html; charset=utf-8');
 // cached forever, so a stale shell is a phone running last week's app. Behind
 // the shared sign-in it is also kept out of every cache, shared ones included,
 // as the gate does for the suite's other pages.
-header('Cache-Control: ' . ($gate !== null ? 'no-store, private' : 'no-cache'));
+header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
-if ($gate === null) { readfile($shell); }
-else {
+{
     $cfg = app_config();
     $accountUrl = mss_account_url($cfg, $_SERVER, acctmind_page_path());
     $account = ['username' => $gate['user'], 'csrf' => $gate['csrf'], 'accountUrl' => $accountUrl,
