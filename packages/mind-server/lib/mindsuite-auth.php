@@ -229,7 +229,64 @@ function msa_dummy_verify(string $password, bool $count = false): int
     return $runs;
 }
 
-/** Create an account when the caller supplies this deployment's configured invite. */
+/** The reserved-names file of this store: names of legacy accounts that were never imported, kept from strangers. */
+function msa_reserved_path(array $cfg): string
+{
+    return $cfg['data_dir'] . '/reserved-names.json';
+}
+
+/** The reserved digests (sha256 of the lowercase name). A missing file is none; a present but unreadable or malformed one throws. */
+function msa_reserved_digests(array $cfg): array
+{
+    $file = msa_reserved_path($cfg);
+    clearstatcache(true, $file);
+    if (!file_exists($file)) { return []; }
+    $raw = @file_get_contents($file);
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    $list = is_array($data) && ($data['version'] ?? null) === 1 && is_array($data['names'] ?? null) && array_values($data['names']) === $data['names'] ? $data['names'] : null;
+    if ($list === null) { throw new RuntimeException('MindSuite reserved names could not be read.'); }
+    foreach ($list as $digest) {
+        if (!is_string($digest) || preg_match('/\A[a-f0-9]{64}\z/', $digest) !== 1) { throw new RuntimeException('MindSuite reserved names could not be read.'); }
+    }
+    return $list;
+}
+
+/** The digest a name is reserved under. */
+function msa_reserved_digest(string $user): string
+{
+    return hash('sha256', strtolower($user));
+}
+
+/**
+ * Is this name reserved (a legacy account's name that was never imported)? No account may start under it by sign-up. A missing
+ * file means nothing is reserved; a file that is present but unreadable or malformed throws, so callers answer 503, never "free".
+ */
+function msa_name_reserved(array $cfg, string $username): bool
+{
+    $user = msa_normalize_username($username);
+    if ($user === null) { return false; }
+    return in_array(msa_reserved_digest($user), msa_reserved_digests($cfg), true);
+}
+
+/**
+ * Add reserved digests (sha256 of the lowercase name, 64 hex) to the store's list: merged with what is there under the store
+ * lock, written atomically, then read back and checked. A malformed digest, an unreadable existing file or a read-back that
+ * lacks a digest throws. Idempotent.
+ */
+function msa_reserve_names(array $cfg, array $digests): void
+{
+    foreach ($digests as $digest) {
+        if (!is_string($digest) || preg_match('/\A[a-f0-9]{64}\z/', $digest) !== 1) { throw new InvalidArgumentException('Invalid reserved-name digest.'); }
+    }
+    msa_lock($cfg, static function () use ($cfg, $digests): void {
+        $all = array_values(array_unique(array_merge(msa_reserved_digests($cfg), $digests)));
+        sort($all);
+        \MindSuite\Files\atomic_write(msa_reserved_path($cfg), json_encode(['version' => 1, 'names' => $all], JSON_THROW_ON_ERROR) . "\n");
+        if (array_diff($digests, msa_reserved_digests($cfg)) !== []) { throw new RuntimeException('MindSuite reserved names did not read back.'); }
+    });
+}
+
+/** Create an account when the caller supplies this deployment's configured invite. A deleted or reserved name is refused. */
 function msa_signup(array $cfg, string $username, string $email, string $password, string $invite): bool
 {
     $user = msa_normalize_username($username);
@@ -244,6 +301,10 @@ function msa_signup(array $cfg, string $username, string $email, string $passwor
         if (isset($db['accounts'][$user])) { return false; }
         if (msa_name_deleted($db, $user)) {
             error_log('mindsuite sign-up refused: ' . $user . ' was deleted by its owner');
+            return false;
+        }
+        if (msa_name_reserved($cfg, $user)) {
+            error_log('mindsuite sign-up refused: ' . $user . ' is a reserved legacy name');
             return false;
         }
         $db['accounts'][$user] = ['email' => $email, 'hash' => $hash, 'created' => time()];

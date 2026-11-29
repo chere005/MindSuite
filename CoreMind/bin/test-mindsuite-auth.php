@@ -1582,6 +1582,32 @@ try {
     $web3 = lg($cfg, 'owner', 'changed-pass', 'web', 'a');
     check(msa_account_set_email($cfg, msa_session($cfg, bearer($web3['token']), []), 'again@example.test', $stamp) === null,
         'a password change between re-auth and change refuses it');
+
+    // Reserved names: legacy accounts that were never imported keep their name from strangers.
+    $cfg = $fresh([]) + ['invite_code' => 'fixture-invite'];
+    $up = static fn(string $name) => msa_signup($cfg, $name, 'n@example.test', 'new-password', 'fixture-invite');
+    check(!file_exists(msa_reserved_path($cfg)) && !msa_name_reserved($cfg, 'legacyname') && $up('freename'), 'with no reserved-names file nothing is reserved');
+    msa_reserve_names($cfg, [hash('sha256', 'legacyname')]);
+    check(msa_name_reserved($cfg, 'LegacyName') && !$up('LEGACYNAME') && !msa_account_exists($cfg, 'legacyname'), 'a reserved name is refused by sign-up with the right invite, in any case');
+    check($up('othername') && msa_account_exists($cfg, 'othername'), 'a name that is not reserved still signs up');
+    msa_reserve_names($cfg, [hash('sha256', 'second'), hash('sha256', 'legacyname')]);
+    msa_reserve_names($cfg, [hash('sha256', 'second')]);
+    $list = json_decode(file_get_contents(msa_reserved_path($cfg)), true)['names'];
+    check(count($list) === 2 && msa_name_reserved($cfg, 'legacyname') && msa_name_reserved($cfg, 'second') && (fileperms(msa_reserved_path($cfg)) & 0777) === 0600,
+        'reserving merges, survives a second call without duplicates, and the file is 0600');
+    check(refused(fn() => msa_reserve_names($cfg, ['not-a-digest'])) && count(msa_reserved_digests($cfg)) === 2, 'a malformed digest is refused and nothing is written');
+    $saved = file_get_contents(msa_reserved_path($cfg));
+    foreach (['', 'not json', '[]', '{"version":1,"names":"x"}', '{"version":1,"names":["short"]}', '{"version":2,"names":[]}', '{"version":1,"names":{"a":"' . str_repeat('a', 64) . '"}}'] as $bad) {
+        file_put_contents(msa_reserved_path($cfg), $bad);
+        check(refused(fn() => msa_name_reserved($cfg, 'anyname')) && refused(fn() => $up('anyname')) && !msa_account_exists($cfg, 'anyname') &&
+            refused(fn() => msa_reserve_names($cfg, [hash('sha256', 'third')])) && file_get_contents(msa_reserved_path($cfg)) === $bad,
+            'a malformed reserved-names file throws, never reads as empty, and is not overwritten');
+    }
+    file_put_contents(msa_reserved_path($cfg), $saved);
+    chmod(msa_reserved_path($cfg), 0000);
+    $unreadable = @file_get_contents(msa_reserved_path($cfg)) === false;
+    if ($unreadable) { check(refused(fn() => msa_name_reserved($cfg, 'anyname')), 'an unreadable reserved-names file throws'); }
+    chmod(msa_reserved_path($cfg), 0600);
 } finally {
     erase($dir);
 }
