@@ -227,27 +227,30 @@ function recover_code_hash(array $cfg, string $user, string $code): string
  */
 function mail_spawn(array $cfg, array $job): bool
 {
-    $bin = mail_php_bin($cfg);
-    $env = [];
-    foreach (getenv() as $k => $v) {   // a CGI request env would make php-cgi think it is serving a request
-        if (!preg_match('/^(GATEWAY_INTERFACE|REQUEST_METHOD|SCRIPT_(FILENAME|NAME)|PATH_(INFO|TRANSLATED)|QUERY_STRING|CONTENT_(LENGTH|TYPE)|REDIRECT_.*|HTTP_.*|REMOTE_.*|SERVER_.*|PHP_SELF|DOCUMENT_ROOT)$/', (string) $k)) { $env[$k] = $v; }
-    }
-    $ok = false;
-    if ($bin !== null && function_exists('proc_open')) {
-        $p = @proc_open(['/bin/sh', '-c', '"$@" 0<&3 3<&- >/dev/null 2>&1 &', 'sh', $bin, '-q', '-f', __DIR__ . '/mail-worker.php'],
-            [3 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, '/', $env);
-        if (is_resource($p)) {
-            @fwrite($pipes[3], json_encode($job));
-            fclose($pipes[3]);
-            proc_close($p);          // only the short-lived sh: the worker is already detached
-            $ok = true;
-        }
-    }
+    $ok = worker_spawn($cfg, __DIR__ . '/mail-worker.php', $job);
     if (!$ok && ($job['kind'] ?? '') === 'code') {
         $line = date('c') . '  user=' . preg_replace('/[^\w.@-]/', '_', (string) $job['user']) . "  NOT SENT (cannot start the mail worker)\n";
         mail_log_write($cfg, 'mail.log', $line);
     }
     return $ok;
+}
+
+/** mail_spawn's detached `php -f $script` with the job on its stdin; false when no process could be started. */
+function worker_spawn(array $cfg, string $script, array $job): bool
+{
+    $bin = mail_php_bin($cfg);
+    $env = [];
+    foreach (getenv() as $k => $v) {   // a CGI request env would make php-cgi think it is serving a request
+        if (!preg_match('/^(GATEWAY_INTERFACE|REQUEST_METHOD|SCRIPT_(FILENAME|NAME)|PATH_(INFO|TRANSLATED)|QUERY_STRING|CONTENT_(LENGTH|TYPE)|REDIRECT_.*|HTTP_.*|REMOTE_.*|SERVER_.*|PHP_SELF|DOCUMENT_ROOT)$/', (string) $k)) { $env[$k] = $v; }
+    }
+    if ($bin === null || !function_exists('proc_open')) { return false; }
+    $p = @proc_open(['/bin/sh', '-c', '"$@" 0<&3 3<&- >/dev/null 2>&1 &', 'sh', $bin, '-q', '-f', $script],
+        [3 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, '/', $env);
+    if (!is_resource($p)) { return false; }
+    @fwrite($pipes[3], json_encode($job, JSON_UNESCAPED_SLASHES));
+    fclose($pipes[3]);
+    proc_close($p);          // only the short-lived sh: the worker is already detached
+    return true;
 }
 
 /**
@@ -661,6 +664,8 @@ function suite_auth(array $cfg, ?string $app = null): array
         // Optional: a site lib that predates app sign-in has nothing to redeem (signin_info says so). Never part of $files or
         // SUITE_FUNCS: either would turn the whole API legacy against an older site lib.
         if (is_file($lib . '/mindsuite-app-signin.php')) { require_once $lib . '/mindsuite-app-signin.php'; }
+        // Optional the same way: a site lib without the shared reset core answers recover "unavailable" (suite_reset_on).
+        if (is_file($lib . '/mindsuite-reset-core.php')) { require_once $lib . '/mindsuite-reset-core.php'; }
         foreach (SUITE_FUNCS as $fn) { if (!function_exists($fn)) { return $memo[$key] = $legacy; } }
         $site = suite_site_config($cfg, $lib);
     } catch (Throwable $e) {
@@ -700,6 +705,35 @@ function suite_site_config(array $cfg, string $lib): array
     $dir = getenv('SUITE_DATA_DIR');
     if (is_string($dir) && $dir !== '') { $site['data_dir'] = $dir; }
     return $site;
+}
+
+/**
+ * Is the emailed reset code offered in shared mode? Only while the SITE's mail is on (`mail_enabled` exactly true in its
+ * config, never CalMind's own) and its lib carries the shared reset core (msr_*). Off, recover and reset answer
+ * "unavailable" for every name and write nothing: never the legacy recover.json path.
+ */
+function suite_reset_on(array $suite): bool
+{
+    return ($suite['site']['mail_enabled'] ?? null) === true && function_exists('msr_request') && function_exists('msr_finish')
+        && function_exists('msa_reset_identity');
+}
+
+/**
+ * Hand one reset job ({"kind":"mail",...} or {"kind":"none"}) to the SITE's lib/mindsuite-reset-worker.php, the way the
+ * site's own /account/ does: a detached process that loads the site's config and mail transport (no name clash with
+ * CalMind's), so the code goes out with the site's sender and gate. Called once for every request, whatever the name.
+ * A scratch run (SUITE_DATA_DIR and SUITE_MINDSUITE_RESET_OUTBOX, never on the host) appends the job to that file instead,
+ * as the site's mss_reset_send() does, so no test process mails anyone.
+ */
+function suite_reset_send(array $cfg, array $job): void
+{
+    $outbox = getenv('SUITE_MINDSUITE_RESET_OUTBOX');
+    if (!str_starts_with(__DIR__, '/home/protected/') && getenv('SUITE_DATA_DIR') && is_string($outbox) && $outbox !== '') {
+        file_put_contents($outbox, json_encode($job, JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
+        return;
+    }
+    $ok = worker_spawn($cfg, suite_lib_dir($cfg) . '/mindsuite-reset-worker.php', $job);
+    if (!$ok && ($job['kind'] ?? '') === 'mail') { mail_log_write($cfg, 'mail.log', date('c') . "  shared reset code NOT SENT (cannot start the mail worker)\n"); }
 }
 
 /** The library config of a shared answer, or 503 when its store or key cannot be read. */
@@ -1067,6 +1101,11 @@ function handle_change_password(array $cfg, array $in): never
  * status, body and work whether the account exists, was throttled, or is made up:
  * the throttle, the recover-file rewrite and the usage line happen in every case
  * and the mail goes out from a detached worker (mail_spawn), never inside the request. Which usernames exist is nobody's business.
+ *
+ * Shared mode is the suite's ONE reset code (the site's lib/mindsuite-reset-core.php, msr_*), the same one /account/
+ * "Recover your account" sends: one state file beside the store, one 12-character format, one set of per-account and
+ * site-wide limits, the site's mail gate and worker. Nothing here decides by address or IP, and recover.json is not touched.
+ * The mail tells the person to finish at /account/ (an old build's 6-digit field cannot take the code; reset below still can).
  */
 function handle_recover(array $cfg, array $in): never
 {
@@ -1074,19 +1113,19 @@ function handle_recover(array $cfg, array $in): never
     $ip   = (string) ($_SERVER['REMOTE_ADDR'] ?? '-');
     $suite = suite_auth($cfg);
     if ($suite['shared']) {
-        // The shared store holds the account and its address (msa_account_email: null for an unknown name and for one
-        // without an address alike). Names are case-insensitive there, so the code and its limits key on the canonical
-        // name: 'Alex' and 'alex' are one account and must not get two allowances.
-        $acfg  = suite_cfg($suite);
-        $canon = msa_normalize_username($user);
-        $email = $canon !== null ? msa_account_email($acfg, $canon) : null;
-        if ($canon !== null) { $user = $canon; }
-        $row   = $email !== null ? ['email' => $email] : null;
-    } else {
-        $acc  = store_read($cfg, accounts_file($cfg));
-        $row  = preg_match(USERNAME_RE, $user) ? ($acc[$user] ?? null) : null;
+        $acfg = suite_cfg($suite);
+        if (!suite_reset_on($suite)) { fail_shared(403, SUITE_RESET_OFF); }
+        try {
+            msr_request($acfg, $user, true, static fn(array $job) => suite_reset_send($cfg, $job), time(), $acfg['origin'] . '/account/');
+        } catch (Throwable $e) {
+            error_log('calmind shared reset: ' . get_class($e));
+            fail_shared(503, 'sign-in unavailable');
+        }
+        usage_log($cfg, 'recover', msa_normalize_username($user) ?? $user);
+        reply(200, ['ok' => true]);
     }
-    $shared = $suite['shared'];
+    $acc  = store_read($cfg, accounts_file($cfg));
+    $row  = preg_match(USERNAME_RE, $user) ? ($acc[$user] ?? null) : null;
     $addr = is_array($row) ? strtolower((string) ($row['email'] ?? '')) : '';
     $rules = [
         ['key' => 'ip:' . hash('sha256', $ip), 'max' => RECOVER_IP_HOUR, 'always' => true],
@@ -1105,14 +1144,11 @@ function handle_recover(array $cfg, array $in): never
     $granted = $capped && abuse_take($cfg, 'recover', $rules);
     $send    = null;
     $code    = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-    with_lock($cfg, 'recover', function () use ($cfg, $user, $code, $row, $granted, $shared, &$send) {
+    with_lock($cfg, 'recover', function () use ($cfg, $user, $code, $row, $granted, &$send) {
         $r = store_read($cfg, recover_file($cfg));
         foreach ($r as $k => $p) { if ((int) ($p['expires'] ?? 0) < time()) { unset($r[$k]); } }
         if ($row !== null && $granted) {
             $r[$user] = ['hash' => recover_code_hash($cfg, $user, $code), 'expires' => time() + RECOVER_TTL, 'tries' => 0];
-            // A code says which store it was mailed from: one issued for the legacy account never resets the shared
-            // one, nor the other way round, across a switch or a hold.
-            if ($shared) { $r[$user]['shared'] = true; }
             $send = (string) $row['email'];
         }
         store_write($cfg, recover_file($cfg), $r);   // written in every case: same work
@@ -1122,26 +1158,45 @@ function handle_recover(array $cfg, array $in): never
     reply(200, ['ok' => true]);
 }
 
+/** Shared mode with the site's mail off or a site lib without the reset core: the same words for every name. */
+const SUITE_RESET_OFF = 'Email reset is not available here. Ask the operator to unlock your account or to set a new password for you.';
+/** One answer for a wrong, used, expired or missing code (and an unknown name): it never says whether the account exists. */
+const RESET_CODE_BAD = "that code doesn't match or has expired. Ask for a new one";
+
 function handle_reset(array $cfg, array $in): never
 {
     $user = (string) ($in['username'] ?? '');
     $code = trim((string) ($in['code'] ?? ''));
     $pass = (string) ($in['password'] ?? '');
-    if (strlen($pass) < 6) { fail(400, 'password: at least 6 characters'); }
     $suite  = suite_auth($cfg);
-    $shared = $suite['shared'];
-    if ($shared) {
-        suite_cfg($suite);
-        if (strlen($pass) > 72) { fail(400, 'password: at most 72 characters'); }   // msa_valid_new_password, checked before the code is spent
-        $user = msa_normalize_username($user) ?? $user;
+    if ($suite['shared']) {
+        // msr_finish: the new password checked before the code is spent; the code checked under the site's limits; then
+        // msa_reset_password with the code's issue time and account stamp, in one locked write: the new hash, EVERY
+        // session of the account revoked (scoped ones, so imported phone tokens too), the generation raised, every lock
+        // cleared, the account's other codes voided. Then one fresh token for this device.
+        $acfg = suite_cfg($suite);
+        if (!suite_reset_on($suite)) { fail_shared(403, SUITE_RESET_OFF); }
+        try {
+            $r = msr_finish($acfg, $user, $code, $pass, true, time());
+        } catch (Throwable $e) {
+            error_log('calmind shared reset: ' . get_class($e));
+            fail_shared(503, 'sign-in unavailable');
+        }
+        if ($r === 'password') { fail(400, 'password: 6 to 72 characters'); }
+        if ($r !== 'ok') { fail(403, RESET_CODE_BAD); }
+        $user = (string) msa_normalize_username($user);
+        usage_log($cfg, 'reset', $user);
+        reply(200, ['ok' => true, 'token' => suite_issue($acfg, $user, $pass, $suite), 'username' => $user]);
     }
-    with_lock($cfg, 'recover', function () use ($cfg, $user, $code, $shared) {
+    if (strlen($pass) < 6) { fail(400, 'password: at least 6 characters'); }
+    with_lock($cfg, 'recover', function () use ($cfg, $user, $code) {
         $r = store_read($cfg, recover_file($cfg));
         $p = $r[$user] ?? null;
-        if (!$p || (int) $p['expires'] < time() || (int) $p['tries'] >= RECOVER_TRIES || !empty($p['shared']) !== $shared) {
+        // A row an older deploy mailed for the shared store (`shared`) never resets the legacy account, across a hold.
+        if (!$p || (int) $p['expires'] < time() || (int) $p['tries'] >= RECOVER_TRIES || !empty($p['shared'])) {
             unset($r[$user]);
             store_write($cfg, recover_file($cfg), $r);
-            fail(403, 'that code expired — start again');
+            fail(403, RESET_CODE_BAD);
         }
         // Codes issued before the hash-at-rest change (15 minute life) carry `code`.
         $good = isset($p['hash'])
@@ -1150,19 +1205,11 @@ function handle_reset(array $cfg, array $in): never
         if (!$good) {
             $r[$user]['tries'] = (int) $p['tries'] + 1;
             store_write($cfg, recover_file($cfg), $r);
-            fail(403, 'that code doesn\'t match');
+            fail(403, RESET_CODE_BAD);
         }
         unset($r[$user]);
         store_write($cfg, recover_file($cfg), $r);
     });
-    if ($shared) {
-        // One locked write in the library: the new hash, EVERY session of the account revoked (scoped ones, so imported
-        // phone tokens too), the revocation generation raised, every lock cleared. Then one fresh token for this device.
-        $acfg = suite_cfg($suite);
-        if (!msa_reset_password($acfg, $user, $pass)) { fail(403, 'that account no longer exists'); }
-        usage_log($cfg, 'reset', $user);
-        reply(200, ['ok' => true, 'token' => suite_issue($acfg, $user, $pass, $suite), 'username' => $user]);
-    }
     with_lock($cfg, 'accounts', function () use ($cfg, $user, $pass) {
         $acc = store_read($cfg, accounts_file($cfg));
         if (!isset($acc[$user])) { fail(403, 'that account no longer exists'); }

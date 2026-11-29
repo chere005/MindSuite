@@ -89,6 +89,9 @@ function site(array $cfg): void
 }
 const KEY = 'calmind-shared-test-key';
 const ON = ['mindsuite_auth_instances' => ['test'], 'mindsuite_auth_keys' => ['test' => KEY]];
+// The API's words, pinned here so a change to them is a deliberate one (lib/app.php SUITE_RESET_OFF, RESET_CODE_BAD).
+const SUITE_RESET_OFF_WORDS = 'Email reset is not available here. Ask the operator to unlock your account or to set a new password for you.';
+const RESET_CODE_BAD_WORDS = "that code doesn't match or has expired. Ask for a new one";
 
 /** The legacy store, read the way the server reads it (encrypted at rest). */
 function legacy(string $dir, string $file): array
@@ -134,12 +137,24 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php')) {
     $skipped = true;
     echo "  SKIPPED: off, on, held and unreadable modes (set CALMIND_SITE_LIB_TEST to a seancheren-site lib directory)\n";
 } else {
+    // Two views of the site lib, as links to its files: one WITH the shared reset core (the site's own copy, or this
+    // repository's canon file while the site checkout predates it) and one WITHOUT it (an older site lib).
+    $resetLib = $scratch . '/sitelib-reset';
+    $oldLib = $scratch . '/sitelib-old';
+    foreach ([$resetLib, $oldLib] as $dir) {
+        mkdir($dir, 0700);
+        foreach (glob($siteLib . '/*') ?: [] as $f) { if (basename($f) !== 'mindsuite-reset-core.php') { symlink($f, $dir . '/' . basename($f)); } }
+    }
+    $core = is_file($siteLib . '/mindsuite-reset-core.php') ? $siteLib . '/mindsuite-reset-core.php' : dirname($root, 2) . '/packages/mind-server/lib/mindsuite-reset-core.php';
+    symlink($core, $resetLib . '/mindsuite-reset-core.php');
+    $outbox = $scratch . '/reset-outbox.jsonl';
     require_once $siteLib . '/mindsuite-auth.php';
     require_once $siteLib . '/mindsuite-passkeys.php';
+    require_once $resetLib . '/mindsuite-reset-core.php';
     $data = $scratch . '/data';
     site([]);
-    $port = boot(['CALMIND_DATA_DIR' => $data, 'CALMIND_SITE_LIB' => $siteLib, 'CALMIND_SITE_CONFIG' => $siteConfig,
-        'SUITE_DATA_DIR' => $scratch . '/site']);
+    $port = boot(['CALMIND_DATA_DIR' => $data, 'CALMIND_SITE_LIB' => $resetLib, 'CALMIND_SITE_CONFIG' => $siteConfig,
+        'SUITE_DATA_DIR' => $scratch . '/site', 'SUITE_MINDSUITE_RESET_OUTBOX' => $outbox]);
     // The store the API opens on: the same instance, key and root, so the harness can plant what the importer plants.
     $acfg = msa_app_config('test', ON + ['mindsuite_store_root' => $scratch . '/site/protected'], 'calmind', '/', true);
     // An instance is switched on only over an initialised store (the importer makes it); an empty one here.
@@ -294,38 +309,220 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php')) {
         eq(200, call($port, ['action' => 'login', 'username' => 'alex', 'password' => $alexPw])['status'], 'the current password still signs in');
     });
 
-    t('on: recover mails the shared store\'s address; reset revokes every session and signs this device in', function () use ($port, $data, $plant, &$alex) {
+    // ------------------------------------------------------------ on: the suite's one reset code (msr_*, the site's mail gate)
+    $mailOn = ON + ['mail_enabled' => true];
+    /** The reset jobs the API (or the harness, standing in for /account/) handed to the site's worker, in order. */
+    $jobs = function () use ($outbox): array {
+        return array_values(array_filter(array_map(fn($l) => json_decode($l, true), @file($outbox, FILE_IGNORE_NEW_LINES) ?: []), 'is_array'));
+    };
+    /** The newest mailed code for an address, as the mail shows it (ABCD-EFGH-JKLM), or ''. */
+    $mailed = function (string $to) use ($jobs): string {
+        $code = '';
+        foreach ($jobs() as $j) {
+            if (($j['kind'] ?? '') === 'mail' && ($j['to'] ?? '') === $to && preg_match('/^Code: ([A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4})$/m', (string) $j['body'], $m)) { $code = $m[1]; }
+        }
+        return $code;
+    };
+    /** /account/'s "Recover your account", in-process on the same store: the site's wrapper is msr_request with its own URL. */
+    $accountDoor = function (string $user) use ($acfg, $outbox): void {
+        ok(msr_request($acfg, $user, true, static function (array $job) use ($outbox): void {
+            file_put_contents($outbox, json_encode($job, JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
+        }, time(), 'https://test.seancheren.com/account/'), '/account/ request');
+    };
+    $resetState = $acfg['data_dir'] . '/reset.json';
+    /** Forget the reset limits between cases (the state file is the canon's; the harness owns this scratch store). */
+    $freshLimits = function () use ($resetState): void { @unlink($resetState); };
+
+    t('on, site mail off: recover and reset answer "unavailable" for every name; nothing written, no job, no legacy row', function () use ($port, $data, $outbox, $resetState) {
+        site(ON);
+        $before = (string) @file_get_contents($outbox);
+        $replies = [];
+        foreach (['ALEX', 'outsider', 'not a name!'] as $u) { $replies[] = call($port, ['action' => 'recover', 'username' => $u]); }
+        foreach ($replies as $r) { eq([403, true, SUITE_RESET_OFF_WORDS], [$r['status'], $r['body']['shared'] ?? null, $r['body']['error'] ?? null], 'recover'); }
+        eq($replies[0]['raw'], $replies[1]['raw'], 'the same bytes for a real and a made-up name');
+        $r = call($port, ['action' => 'reset', 'username' => 'alex', 'code' => 'AAAA-BBBB-CCCC', 'password' => 'reset-passw0rd']);
+        eq([403, SUITE_RESET_OFF_WORDS], [$r['status'], $r['body']['error'] ?? null], 'reset');
+        eq($before, (string) @file_get_contents($outbox), 'no job');
+        ok(!is_file($resetState), 'no reset state');
+        ok(legacy($data, 'recover.json') === [], 'no legacy recover row');
+    });
+
+    t('on: recover answers the same for a real, an unknown, an address-less and an invalid name, one job each, the code made by the canon', function () use ($port, $acfg, $data, $jobs, $mailed, $freshLimits, $mailOn) {
+        site($mailOn);
+        $freshLimits();
+        msa_lock($acfg, function () use ($acfg) { $db = msa_store_read($acfg); $db['accounts']['noaddr'] = ['hash' => password_hash('noaddr-pw', PASSWORD_BCRYPT), 'created' => time()]; msa_store_write($acfg, $db); });
+        $n = count($jobs());
+        $limiters = array_map(fn($f) => (string) @file_get_contents($data . '/' . $f), ['abuse-recover.json', 'caps-recover.json']);
+        $replies = [];
+        foreach (['ALEX', 'outsider', 'noaddr', str_repeat('x', 300)] as $u) { $replies[] = call($port, ['action' => 'recover', 'username' => $u]); }
+        foreach ($replies as $i => $r) { eq([200, $replies[0]['raw']], [$r['status'], $r['raw']], "reply $i"); }
+        eq(['ok' => true], $replies[0]['body'], 'body');
+        $new = array_slice($jobs(), $n);
+        eq(['mail', 'none', 'none', 'none'], array_map(fn($j) => $j['kind'] ?? '', $new), 'one job per request, mail only for the real one');
+        eq('alex@example.invalid', $new[0]['to'] ?? null, 'to the shared store\'s address');
+        eq('Your MindSuite reset code', $new[0]['subject'] ?? null, 'the canon subject');
+        ok(str_contains((string) $new[0]['body'], 'at https://test.seancheren.com/account/ under "Recover your account"'), 'the mail sends the person to this instance\'s /account/: ' . $new[0]['body']);
+        ok(str_contains((string) $new[0]['body'], 'MindSuite account "alex"'), 'it names the canonical account');
+        ok($mailed('alex@example.invalid') !== '', 'a 12-character code');
+        ok(legacy($data, 'recover.json') === [], 'recover.json untouched in shared mode');
+        eq($limiters, array_map(fn($f) => (string) @file_get_contents($data . '/' . $f), ['abuse-recover.json', 'caps-recover.json']), 'no IP, address or CalMind cap rule counted');
+    });
+
+    t('on: a wrong code and a missing one get the same 403; the 12-character code resets once (lower case, dashes), revokes every session, clears the lock', function () use ($port, $acfg, $plant, $mailed, &$alex) {
         $imp = $plant('alex', 'calmind');
-        $before = count(codes($data));
-        $known = call($port, ['action' => 'recover', 'username' => 'ALEX']);
-        $unknown = call($port, ['action' => 'recover', 'username' => 'outsider']);
-        eq([200, $known['raw']], [$unknown['status'], $unknown['raw']], 'identical replies');
-        $code = wait_code($data, $before);
-        ok($code !== '', 'a code was issued for the shared account');
-        ok(str_contains((string) file_get_contents($data . '/mail.log'), 'user=alex '), 'keyed on the canonical name');
-        eq(403, call($port, ['action' => 'reset', 'username' => 'alex', 'code' => '000000', 'password' => 'reset-passw0rd'])['status'], 'wrong code');
-        $r = call($port, ['action' => 'reset', 'username' => 'Alex', 'code' => $code, 'password' => 'reset-passw0rd']);
+        $full = $plant('alex', '');
+        $code = $mailed('alex@example.invalid');
+        $wrong = call($port, ['action' => 'reset', 'username' => 'alex', 'code' => 'AAAA-BBBB-CCCC', 'password' => 'reset-passw0rd']);
+        $none = call($port, ['action' => 'reset', 'username' => 'outsider', 'code' => 'AAAA-BBBB-CCCC', 'password' => 'reset-passw0rd']);
+        $empty = call($port, ['action' => 'reset', 'username' => 'noaddr', 'password' => 'reset-passw0rd']);
+        eq([403, RESET_CODE_BAD_WORDS], [$wrong['status'], $wrong['body']['error'] ?? null], 'wrong code');
+        eq($wrong['raw'], $none['raw'], 'an unknown name answers the same bytes');
+        eq($wrong['raw'], $empty['raw'], 'no code at all answers the same bytes');
+        eq(400, call($port, ['action' => 'reset', 'username' => 'alex', 'code' => $code, 'password' => 'short'])['status'], 'a refused password spends nothing');
+        // Lock the account wide first: the reset is the way out of it.
+        msa_lock($acfg, function () use ($acfg) { $db = msa_store_read($acfg); $db['accounts']['alex']['wide'] = ['until' => time() + 3600]; msa_store_write($acfg, $db); });
+        $r = call($port, ['action' => 'reset', 'username' => 'Alex', 'code' => strtolower($code), 'password' => 'reset-passw0rd']);
         eq(200, $r['status'], 'reset ' . $r['raw']);
         eq('alex', $r['body']['username'] ?? null, 'canonical');
-        eq(401, call($port, ['action' => 'whoami'], bearer($imp))['status'], 'imported token revoked');
+        ok(!isset(msa_store_read($acfg)['accounts']['alex']['wide']), 'the account-wide lock is cleared');
+        eq(401, call($port, ['action' => 'whoami'], bearer($imp))['status'], 'imported (scoped) token revoked');
+        eq(401, call($port, ['action' => 'whoami'], ['Cookie' => 'MSSESS_TEST=' . $full])['status'], 'browser session revoked');
         eq(401, call($port, ['action' => 'whoami'], bearer($alex))['status'], 'earlier token revoked');
         $alex = (string) $r['body']['token'];
         eq(200, call($port, ['action' => 'whoami'], bearer($alex))['status'], 'the reset token works');
         eq(403, call($port, ['action' => 'reset', 'username' => 'alex', 'code' => $code, 'password' => 'again-passw0rd'])['status'], 'a code works once');
+        eq(200, call($port, ['action' => 'login', 'username' => 'alex', 'password' => 'reset-passw0rd'])['status'], 'the new password signs in');
     });
 
-    t('a reset code mailed for the legacy account never resets the shared one', function () use ($port, $data, $account) {
+    t('on: one code for both doors: /account/\'s code resets through the API, the API\'s through /account/, one budget', function () use ($port, $acfg, $account, $jobs, $mailed, $accountDoor, $freshLimits) {
+        $freshLimits();
+        $account('dora', 'dora-first-pw');
+        $accountDoor('dora');
+        $r = call($port, ['action' => 'reset', 'username' => 'dora', 'code' => $mailed('dora@example.invalid'), 'password' => 'dora-second-pw']);
+        eq(200, $r['status'], '/account/ code through the API ' . $r['raw']);
+        $freshLimits();
+        eq(200, call($port, ['action' => 'recover', 'username' => 'dora'])['status'], 'API recover');
+        eq('ok', msr_finish($acfg, 'dora', $mailed('dora@example.invalid'), 'dora-third-pw', true, time()), 'API code through /account/');
+        eq(200, call($port, ['action' => 'login', 'username' => 'dora', 'password' => 'dora-third-pw'])['status'], 'that password signs in');
+        // The account's hourly budget (MSR_ACCOUNT_HOUR) is one for both doors: API + /account/ + API, then nothing more from either.
+        $freshLimits();
+        $n = count($jobs());
+        $state = function (int $back) use ($acfg): void {   // step past the minimum gap between two codes
+            msr_locked($acfg, time(), static function (array $s) use ($back): array {
+                foreach ($s['sent'] as $k => $ts) { $s['sent'][$k] = array_map(fn($t) => $t - $back, $ts); }
+                return $s;
+            });
+        };
+        call($port, ['action' => 'recover', 'username' => 'dora']); $state(MSR_GAP + 1);
+        $accountDoor('dora'); $state(MSR_GAP + 1);
+        call($port, ['action' => 'recover', 'username' => 'dora']); $state(MSR_GAP + 1);
+        $accountDoor('dora'); $state(MSR_GAP + 1);
+        $r = call($port, ['action' => 'recover', 'username' => 'dora']);
+        eq(200, $r['status'], 'a limited request answers the same');
+        eq(['mail', 'mail', 'mail', 'none', 'none'], array_map(fn($j) => $j['kind'] ?? '', array_slice($jobs(), $n)), 'three sends an hour across both doors');
+    });
+
+    t('on: a code from before a password change at /account/ is refused; a passkeys-only account resets', function () use ($port, $acfg, $account, $mailed, $freshLimits) {
+        $freshLimits();
+        $account('pia', 'pia-first-pw');
+        eq(200, call($port, ['action' => 'recover', 'username' => 'pia'])['status'], 'recover');
+        $old = $mailed('pia@example.invalid');
+        // /account/'s password change moves the stored hash (and so the account's reset stamp): the same write, in-process.
+        msa_lock($acfg, function () use ($acfg) { $db = msa_store_read($acfg); $db['accounts']['pia']['hash'] = password_hash('pia-changed-pw', PASSWORD_BCRYPT); msa_store_write($acfg, $db); });
+        eq([403, RESET_CODE_BAD_WORDS], [($r = call($port, ['action' => 'reset', 'username' => 'pia', 'code' => $old, 'password' => 'pia-hijack-pw']))['status'], $r['body']['error'] ?? null], 'stale code');
+        eq(200, call($port, ['action' => 'login', 'username' => 'pia', 'password' => 'pia-changed-pw'])['status'], 'the changed password stands');
+        $freshLimits();
+        $account('kip', 'kip-unused-pw');
+        msa_lock($acfg, function () use ($acfg) { $db = msa_store_read($acfg); $db['accounts']['kip']['password_login'] = false; msa_store_write($acfg, $db); });
+        eq(200, call($port, ['action' => 'recover', 'username' => 'kip'])['status'], 'recover a passkeys-only account');
+        $r = call($port, ['action' => 'reset', 'username' => 'kip', 'code' => $mailed('kip@example.invalid'), 'password' => 'kip-new-passw0rd']);
+        eq(200, $r['status'], 'passkeys-only reset ' . $r['raw']);
+        eq(200, call($port, ['action' => 'login', 'username' => 'kip', 'password' => 'kip-new-passw0rd'])['status'], 'and its new password signs in');
+    });
+
+    t('on: forged client addresses change nothing: the limits are the account\'s, whoever asks', function () use ($port, $account, $jobs, $freshLimits) {
+        $freshLimits();
+        $account('fay', 'fay-pw-123');
+        $n = count($jobs());
+        for ($i = 0; $i < 3; $i++) { call($port, ['action' => 'recover', 'username' => 'fay'], ['X-Forwarded-For' => "203.0.113.$i"]); }
+        eq(['mail', 'none', 'none'], array_map(fn($j) => $j['kind'] ?? '', array_slice($jobs(), $n)), 'the gap holds whatever address is claimed');
+    });
+
+    t('on: the reset state is encrypted beside the store, with no name, address or code in it', function () use ($resetState, $mailed) {
+        $raw = (string) file_get_contents($resetState);
+        foreach (['fay', 'dora', 'alex', '@example.invalid', str_replace('-', '', $mailed('alex@example.invalid'))] as $needle) { ok(!str_contains($raw, $needle), "no $needle in reset.json"); }
+        eq('0600', substr(sprintf('%o', fileperms($resetState)), -4), 'reset.json mode');
+    });
+
+    t('on: a damaged reset state fails closed (503), spends nothing and never falls back to recover.json', function () use ($port, $data, $resetState, $jobs) {
+        $keep = (string) file_get_contents($resetState);
+        file_put_contents($resetState, 'garbage');
+        try {
+            $n = count($jobs());
+            eq([503, true], [($r = call($port, ['action' => 'recover', 'username' => 'fay']))['status'], $r['body']['shared'] ?? null], 'recover');
+            eq(503, call($port, ['action' => 'reset', 'username' => 'fay', 'code' => 'AAAA-BBBB-CCCC', 'password' => 'fay-new-pw'])['status'], 'reset');
+            eq($n, count($jobs()), 'no job');
+            ok(legacy($data, 'recover.json') === [], 'no legacy row');
+        } finally {
+            file_put_contents($resetState, $keep);
+        }
+    });
+
+    t('on: a site lib without the reset core: recover and reset "unavailable", the API stays shared, other actions work', function () use ($scratch, $oldLib, $siteConfig, $outbox, $mailOn, &$alex) {
+        $old = boot(['CALMIND_DATA_DIR' => $scratch . '/data', 'CALMIND_SITE_LIB' => $oldLib, 'CALMIND_SITE_CONFIG' => $siteConfig,
+            'SUITE_DATA_DIR' => $scratch . '/site', 'SUITE_MINDSUITE_RESET_OUTBOX' => $outbox]);
+        site($mailOn);
+        $before = (string) @file_get_contents($outbox);
+        eq([403, true, SUITE_RESET_OFF_WORDS], [($r = call($old, ['action' => 'recover', 'username' => 'alex']))['status'], $r['body']['shared'] ?? null, $r['body']['error'] ?? null], 'recover');
+        eq(403, call($old, ['action' => 'reset', 'username' => 'alex', 'code' => 'AAAA-BBBB-CCCC', 'password' => 'reset-passw0rd'])['status'], 'reset');
+        eq($before, (string) @file_get_contents($outbox), 'no job');
+        eq('alex', call($old, ['action' => 'whoami'], bearer($alex))['body']['username'] ?? null, 'still the shared door');
+        eq(200, call($old, ['action' => 'login', 'username' => 'alex', 'password' => 'reset-passw0rd'])['status'], 'password sign-in still works');
+    });
+
+    t('held: calmind (and the chef space with mealmind) on hold keeps the legacy 6-digit path', function () use ($port, $data, $jobs, $mailOn) {
+        site([]);
+        eq(200, call($port, ['action' => 'signup', 'username' => 'Hal', 'email' => 'hal@example.invalid', 'password' => 'hal-legacy-pw'])['status'], 'legacy Hal');
+        foreach ([[[], 'calmind'], [['space' => 'chef'], 'mealmind']] as [$extra, $app]) {
+            site($mailOn + ['mindsuite_auth_hold' => ['test' => [$app]]]);
+            $n = count($jobs());
+            $before = count(codes($data));
+            @unlink($data . '/abuse-recover.json');   // the legacy per-name gap would hold the second app's request back
+            eq(200, call($port, ['action' => 'recover', 'username' => 'Hal'] + $extra)['status'], "$app held: legacy recover");
+            $code = wait_code($data, $before);
+            ok(preg_match('/^\d{6}$/', $code) === 1, "$app held: a legacy 6-digit code");
+            eq($n, count($jobs()), "$app held: nothing for the shared worker");
+            $r = call($port, ['action' => 'reset', 'username' => 'Hal', 'code' => $code === '000000' ? '111111' : '000000', 'password' => 'hal-legacy-pw'] + $extra);
+            eq([403, RESET_CODE_BAD_WORDS], [$r['status'], $r['body']['error'] ?? null], "$app held: one message for a wrong code");
+            eq(200, call($port, ['action' => 'reset', 'username' => 'Hal', 'code' => $code, 'password' => 'hal-legacy-pw'] + $extra)['status'], "$app held: the legacy code resets");
+        }
+        site(ON);
+    });
+
+    t('a reset code mailed for the legacy account never resets the shared one', function () use ($port, $data, $account, $mailOn) {
         site([]);                                            // off: a lowercase legacy account, so only the code's mode can tell
         eq(200, call($port, ['action' => 'signup', 'username' => 'ben', 'email' => 'ben@example.invalid', 'password' => 'ben-legacy-pw'])['status'], 'legacy ben');
         $before = count(codes($data));
         eq(200, call($port, ['action' => 'recover', 'username' => 'ben'])['status'], 'legacy recover');
         $code = wait_code($data, $before);
         ok($code !== '', 'legacy code');
-        site(ON);
+        site($mailOn);
         $account('ben', 'ben-shared-pw');
         eq(403, call($port, ['action' => 'reset', 'username' => 'ben', 'code' => $code, 'password' => 'hijack-passw0rd'])['status'], 'legacy code in shared mode');
         eq(401, call($port, ['action' => 'login', 'username' => 'ben', 'password' => 'hijack-passw0rd'])['status'], 'password unchanged');
         eq(200, call($port, ['action' => 'login', 'username' => 'ben', 'password' => 'ben-shared-pw'])['status'], 'the shared password still signs in');
+        site(ON);
+    });
+
+    t('a shared row an older deploy left in recover.json never resets the legacy account across a hold', function () use ($port, $data) {
+        site([]);
+        $cfg = ['data_dir' => $data];
+        $r = store_read($cfg, $data . '/recover.json');
+        $r['Hal'] = ['hash' => hash_hmac('sha256', "Hal\0" . '424242', store_key($cfg)), 'expires' => time() + 600, 'tries' => 0, 'shared' => true];
+        store_write($cfg, $data . '/recover.json', $r);
+        eq([403, RESET_CODE_BAD_WORDS], [($x = call($port, ['action' => 'reset', 'username' => 'Hal', 'code' => '424242', 'password' => 'hijack-pw']))['status'], $x['body']['error'] ?? null], 'refused');
+        eq(200, call($port, ['action' => 'login', 'username' => 'Hal', 'password' => 'hal-legacy-pw'])['status'], 'the legacy password stands');
+        site(ON);
     });
 
     t('on: neither a calmind token nor a browser cookie alone can enroll a shared-account passkey', function () use ($port, $plant, $csrfOf, &$alex) {
@@ -552,7 +749,7 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php')) {
 foreach (glob($scratch . '/server-*.log') ?: [] as $log) {
     $text = trim((string) file_get_contents($log));
     // The unreadable-store cases log their reason on purpose (one line each, class and message, no secret).
-    $noise = preg_replace('/^.*(Development Server|Accepted|Closing|\[\d{3}\]: POST|calmind shared sign-in: |Closed without sending a request).*$/m', '', $text);
+    $noise = preg_replace('/^.*(Development Server|Accepted|Closing|\[\d{3}\]: POST|calmind shared sign-in: |Closed without sending a request|calmind shared reset: ).*$/m', '', $text);
     if (trim((string) $noise) !== '') { $fail++; echo "  \033[31m✗ server log has warnings: " . substr(trim((string) $noise), 0, 400) . "\033[0m\n"; }
 }
 echo "\n$pass passed, $fail failed" . ($skipped ? ' (shared modes SKIPPED)' : '') . "\n";

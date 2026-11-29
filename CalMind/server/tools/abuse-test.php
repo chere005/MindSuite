@@ -83,6 +83,7 @@ function start(string $mode, array $env = [], string $web_kind = 'builtin', arra
         foreach (['mpm_prefork', 'authz_core', 'unixd', 'alias', 'mime', 'actions', 'cgi', 'dir', 'env', 'log_config'] as $m) {
             $conf .= "LoadModule {$m}_module $mods/mod_$m.so\n";
         }
+        foreach ($opts['pass_env'] ?? [] as $name) { $conf .= "PassEnv $name\n"; }
         $conf .= "ScriptAlias /cgi-bin/ \"$dir/cgi-bin/\"\n<Directory \"$dir/cgi-bin\">\nRequire all granted\nOptions +ExecCGI\n</Directory>\n"
                . "<Directory \"$dir/public\">\nRequire all granted\nAllowOverride None\nAddHandler application/x-php .php\nAction application/x-php /cgi-bin/php\nCGIPassAuth On\n</Directory>\n";
         file_put_contents("$dir/httpd.conf", $conf);
@@ -275,7 +276,15 @@ t('an expired code is refused (15 minute life kept)', function () use ($S) {
     $db = store_read($S['cfg'], $f);
     $db['ben']['expires'] = time() - 1;
     store_write($S['cfg'], $f, $db);
-    eq(403, call($S, ['action' => 'reset', 'username' => 'ben', 'code' => $code, 'password' => 'expired-pw-1'])['status']);
+    $expired = call($S, ['action' => 'reset', 'username' => 'ben', 'code' => $code, 'password' => 'expired-pw-1']);
+    eq(403, $expired['status']);
+    // One message for an expired, a wrong and a missing code: the answer never says whether a code was mailed to the name.
+    call($S, ['action' => 'recover', 'username' => 'eve']);
+    $wrong = call($S, ['action' => 'reset', 'username' => 'eve', 'code' => '000000' === code_from($S, 'eve@example.com') ? '111111' : '000000', 'password' => 'never-pw-1']);
+    $missing = call($S, ['action' => 'reset', 'username' => 'nobody-here', 'code' => '123456', 'password' => 'never-pw-1']);
+    eq([403, "that code doesn't match or has expired. Ask for a new one"], [$wrong['status'], $wrong['body']['error'] ?? null], 'wrong code');
+    eq($wrong['raw'], $missing['raw'], 'a name with no code answers the same bytes');
+    eq($wrong['raw'], $expired['raw'], 'an expired code answers the same bytes');
 });
 
 t('no mail for a missing user; the reply is byte-identical for existing, missing, throttled and malformed names', function () use ($S) {
@@ -988,27 +997,38 @@ t('caps: a refused call counts nothing, whichever counter is the full one', func
 
 /**
  * The same app with the site's shared sign-in switched on (CALMIND_SITE_LIB_TEST names a seancheren-site lib; its library
- * is loaded in-process as on the host, over a scratch store and config). Returns [server, library config], or null.
+ * is loaded in-process as on the host, over a scratch store and config). CalMind's OWN mail is on (the fake SMTP), so a
+ * shared reset that went through CalMind's transport would show there. The lib is seen through links to its files plus the
+ * shared reset core (the site's copy, or this repository's canon file while the checkout predates it). `$siteMail` is the
+ * SITE's mail_enabled; `$outbox` catches the reset jobs instead of the site's worker. Returns [server, library config], or null.
  */
-function start_shared(): ?array
+function start_shared(bool $siteMail = true, string $web = 'builtin', bool $outbox = true): ?array
 {
     global $ROOT;
     $lib = rtrim((string) (getenv('CALMIND_SITE_LIB_TEST') ?: dirname($ROOT, 3) . '/seancheren-site/lib'), '/');   // default: the site checkout beside this repository's
     if ($lib === '' || !is_file($lib . '/mindsuite-auth.php')) { return null; }
     $site = sys_get_temp_dir() . '/abusetest-site-' . getmypid() . '-' . bin2hex(random_bytes(3));
     mkdir($site . '/protected', 0700, true);
+    mkdir($site . '/lib', 0700);
+    foreach (glob($lib . '/*') ?: [] as $f) { if (basename($f) !== 'mindsuite-reset-core.php') { symlink($f, "$site/lib/" . basename($f)); } }
+    $core = is_file("$lib/mindsuite-reset-core.php") ? "$lib/mindsuite-reset-core.php" : dirname($ROOT, 2) . '/packages/mind-server/lib/mindsuite-reset-core.php';
+    symlink($core, "$site/lib/mindsuite-reset-core.php");
     file_put_contents("$site/config.php", '<?php return ' . var_export(['base' => 'test', 'mindsuite_auth_instances' => ['test'],
-        'mindsuite_auth_keys' => ['test' => 'abuse-test-key']], true) . ';');
+        'mindsuite_auth_keys' => ['test' => 'abuse-test-key'], 'mail_enabled' => $siteMail], true) . ';');
     require_once $lib . '/mindsuite-auth.php';
+    require_once "$site/lib/mindsuite-reset-core.php";
     $acfg = msa_app_config('test', ['mindsuite_auth_instances' => ['test'], 'mindsuite_auth_keys' => ['test' => 'abuse-test-key'],
         'mindsuite_store_root' => "$site/protected"], 'calmind', '/', true);
     \MindSuite\Files\ensure_directory($acfg['data_dir']);
     msa_lock($acfg, fn() => msa_store_write($acfg, ['version' => 1, 'accounts' => [], 'sessions' => [], 'passkeys' => [], 'challenges' => []]));
-    $s = start('ok', ['CALMIND_SITE_LIB' => $lib, 'CALMIND_SITE_CONFIG' => "$site/config.php", 'SUITE_DATA_DIR' => $site]);
+    // Under Apache the CGI gets only what PassEnv names; config keys carry the lib and config there (env is off-host only).
+    $env = ['SUITE_DATA_DIR' => $site] + ($outbox ? ['SUITE_MINDSUITE_RESET_OUTBOX' => "$site/outbox.jsonl"] : []);
+    $s = start('ok', $env + ['CALMIND_SITE_LIB' => "$site/lib", 'CALMIND_SITE_CONFIG' => "$site/config.php"], $web,
+        ['cfg' => ['calmind_site_lib' => "$site/lib", 'calmind_site_config' => "$site/config.php"], 'pass_env' => array_keys($env)]);
     global $SERVERS;
     $SERVERS[array_key_last($SERVERS)]['extra'] = $site;
     register_shutdown_function(fn() => exec('rm -rf ' . escapeshellarg($site)));
-    return [$s, $acfg];
+    return [$s + ['site' => $site], $acfg];
 }
 function shared_account(array $acfg, string $user, string $email, string $password): void
 {
@@ -1028,8 +1048,30 @@ function shared_token(array $acfg, string $user): string
     });
     return $tok;
 }
+/** The reset jobs handed to the site's worker (the outbox), in order. */
+function shared_jobs(array $S): array
+{
+    return array_values(array_filter(array_map(fn($l) => json_decode($l, true), @file($S['site'] . '/outbox.jsonl', FILE_IGNORE_NEW_LINES) ?: []), 'is_array'));
+}
+function shared_code(array $S, string $to): ?string
+{
+    $code = null;
+    foreach (shared_jobs($S) as $j) {
+        if (($j['kind'] ?? '') === 'mail' && ($j['to'] ?? '') === $to && preg_match('/^Code: ([A-Z2-9-]{14})$/m', (string) $j['body'], $m)) { $code = $m[1]; }
+    }
+    return $code;
+}
+/** Step the reset state's clock back past the minimum gap between two codes for one account. */
+function shared_gap(array $acfg): void
+{
+    msr_locked($acfg, time(), static function (array $s): array {
+        foreach ($s['sent'] as $k => $ts) { $s['sent'][$k] = array_map(fn($t) => $t - MSR_GAP - 1, $ts); }
+        return $s;
+    });
+}
+const SHARED_CODE_BAD = "that code doesn't match or has expired. Ask for a new one";
 
-t('shared: recover mails the shared store\'s address (never the legacy one); the code resets once and revokes every session', function () {
+t('shared: the reset goes to the site\'s worker with the shared store\'s address, never CalMind\'s SMTP; the code resets once and revokes every session', function () {
     $st = start_shared();
     if ($st === null) { echo "       SKIPPED (set CALMIND_SITE_LIB_TEST)\n"; return; }
     [$S, $acfg] = $st;
@@ -1044,11 +1086,17 @@ t('shared: recover mails the shared store\'s address (never the legacy one); the
     $miss = call($S, ['action' => 'recover', 'username' => 'outsider']);
     eq([200, ['ok' => true]], [$r['status'], $r['body']]);
     eq($r['raw'], $miss['raw'], 'an unknown name answers byte for byte the same');
-    eq(1, wait_to($S, 'ana@example.com', 1), 'mailed to the shared address');
-    eq(0, delivered($S)['ana2@example.com'] ?? 0, 'never the legacy address');
-    $code = code_from($S, 'ana@example.com');
-    ok($code !== null, 'code in the mail');
-    eq(403, call($S, ['action' => 'reset', 'username' => 'ana', 'code' => $code === '000000' ? '111111' : '000000', 'password' => 'reset-pw-1'])['status'], 'wrong code');
+    eq(['mail', 'none'], array_map(fn($j) => $j['kind'] ?? '', shared_jobs($S)), 'one job per request');
+    eq('ana@example.com', shared_jobs($S)[0]['to'] ?? null, 'to the shared address');
+    usleep(800000);
+    eq(0, count(sessions($S)), 'nothing through CalMind\'s own SMTP, though CalMind\'s mail is on');
+    ok(!is_file($S['data'] . '/recover.json') || store_read($S['cfg'], $S['data'] . '/recover.json') === [], 'no legacy recover row');
+    $code = shared_code($S, 'ana@example.com');
+    ok($code !== null, 'code in the job');
+    $bad = call($S, ['action' => 'reset', 'username' => 'ana', 'code' => 'AAAA-BBBB-CCCC', 'password' => 'reset-pw-1']);
+    $none = call($S, ['action' => 'reset', 'username' => 'outsider', 'password' => 'reset-pw-1']);
+    eq([403, SHARED_CODE_BAD], [$bad['status'], $bad['body']['error'] ?? null], 'wrong code');
+    eq($bad['raw'], $none['raw'], 'no code and an unknown name answer the same');
     $ok = call($S, ['action' => 'reset', 'username' => 'Ana', 'code' => $code, 'password' => 'reset-pw-1']);
     eq(200, $ok['status'], 'reset ' . $ok['raw']);
     eq(401, call($S, ['action' => 'whoami'], $imported)['status'], 'the imported token is revoked');
@@ -1057,16 +1105,55 @@ t('shared: recover mails the shared store\'s address (never the legacy one); the
     eq(200, call($S, ['action' => 'login', 'username' => 'ana', 'password' => 'reset-pw-1'])['status'], 'the new password signs in');
     ok(password_verify('legacy-pw-1', store_read($S['cfg'], $S['data'] . '/accounts.json')['ana']['hash']), 'the legacy password is untouched (a rollback falls back to it)');
 
-    // The per-username cap keys on the canonical name: three spellings are one account and get one allowance.
-    throttle_reset($S);
+    // The account's allowance keys on the canonical name, and no client address counts: four spellings from four
+    // "different" addresses are one account, three codes an hour.
     shared_account($acfg, 'bob', 'bob@example.com', 'shared-pw-2');
-    foreach (['bob', 'BOB', 'Bob', 'bOb'] as $spelling) {
-        call($S, ['action' => 'recover', 'username' => $spelling]);
-        throttle_backdate($S, 61, ['a:']);
-        usleep(250000);
+    foreach (['bob', 'BOB', 'Bob', 'bOb'] as $i => $spelling) {
+        call($S, ['action' => 'recover', 'username' => $spelling], '', "203.0.113.$i");
+        shared_gap($acfg);
     }
-    usleep(1500000);
-    eq(3, delivered($S)['bob@example.com'] ?? 0, 'three mails, not four, across spellings');
+    eq(3, count(array_filter(shared_jobs($S), fn($j) => ($j['to'] ?? '') === 'bob@example.com')), 'three codes, not four, across spellings and addresses');
+    ok(!is_file($S['data'] . '/abuse-recover.json') && !is_file($S['data'] . '/caps-recover.json'), 'no IP, address or CalMind cap table in shared mode');
+});
+
+t('shared: the site\'s mail off means "unavailable" for every name, though CalMind\'s own mail is on; nothing sent or written', function () {
+    $st = start_shared(false);
+    if ($st === null) { echo "       SKIPPED (set CALMIND_SITE_LIB_TEST)\n"; return; }
+    [$S, $acfg] = $st;
+    shared_account($acfg, 'cy', 'cy@example.com', 'shared-pw-3');
+    $real = call($S, ['action' => 'recover', 'username' => 'cy']);
+    $made = call($S, ['action' => 'recover', 'username' => 'nobody']);
+    eq([403, true], [$real['status'], $real['body']['shared'] ?? null], 'unavailable');
+    eq($real['raw'], $made['raw'], 'the same for every name');
+    eq(403, call($S, ['action' => 'reset', 'username' => 'cy', 'code' => 'AAAA-BBBB-CCCC', 'password' => 'reset-pw-3'])['status'], 'reset too');
+    usleep(800000);
+    eq([], shared_jobs($S), 'no job');
+    eq(0, count(sessions($S)), 'no SMTP session');
+    ok(!is_file($acfg['data_dir'] . '/reset.json'), 'no reset state');
+    ok(!is_file($S['data'] . '/recover.json') || store_read($S['cfg'], $S['data'] . '/recover.json') === [], 'no legacy recover row');
+});
+
+t('shared, CGI host model (Apache + php-cgi): the site\'s real worker starts for every name; real = made-up in time; the send is logged without the code', function () {
+    $st = start_shared(true, 'apache', false);
+    if ($st === null) { echo "       SKIPPED (set CALMIND_SITE_LIB_TEST)\n"; return; }
+    [$A, $acfg] = $st;
+    shared_account($acfg, 'cgi', 'cgi@example.com', 'shared-pw-4');
+    $samples = ['existing' => [], 'missing' => []];
+    for ($i = 0; $i < 8; $i++) {
+        @unlink($acfg['data_dir'] . '/reset.json');      // a fresh allowance each round, so "existing" really sends
+        $samples['existing'][] = call($A, ['action' => 'recover', 'username' => 'cgi'])['secs'];
+        $samples['missing'][]  = call($A, ['action' => 'recover', 'username' => "nobody$i"])['secs'];
+    }
+    $med = function (array $a) { sort($a); return $a[intdiv(count($a), 2)]; };
+    $m = array_map($med, $samples);
+    fwrite(STDERR, sprintf("       shared CGI medians ms: existing %.1f  missing %.1f\n", $m['existing'] * 1000, $m['missing'] * 1000));
+    ok(abs($m['existing'] - $m['missing']) < 0.05, 'existing vs missing differ by ' . round(abs($m['existing'] - $m['missing']) * 1000) . ' ms');
+    // The site's worker (a scratch run: mail forced off) writes its line to the site's mail.log: the recipient and subject.
+    $log = '';
+    for ($i = 0; $i < 60 && substr_count($log, 'cgi@example.com') < 8; $i++) { usleep(100000); $log = (string) @file_get_contents($A['site'] . '/mail.log'); }
+    eq(8, substr_count($log, 'would have emailed cgi@example.com: Your MindSuite reset code'), "the site's worker sent each one: $log");
+    ok(!str_contains($log, 'nobody') && preg_match('/[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}/', $log) !== 1, "no made-up name and no code in: $log");
+    eq(0, count(sessions($A)), 'nothing through CalMind\'s own SMTP');
 });
 
 $pass = $fail = 0;

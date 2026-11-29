@@ -47,7 +47,7 @@ npm -w @calmind/core test     # core: vitest, ~1s
 php server/tools/test.php     # server: real php -S + HTTP on a scratch dir, ~10s
 php server/tools/mail-test.php # mail transport vs a fake local SMTP server (canon test)
 php server/tools/mail-app-test.php # CalMind's mail hooks (recovery code, meeting replies) on that transport
-php server/tools/abuse-test.php # recover / meetreq_create / meetreq_mail limits, the address-independent caps (every request sends its own forged address), fail-closed counter stores (unreadable, empty, not JSON, wrong shape, undecryptable, unwritable, unlockable), timing (also under Apache + php-cgi, the host's model), no code in logs (npm run test:server runs all four)
+php server/tools/abuse-test.php # recover / meetreq_create / meetreq_mail limits, the address-independent caps (every request sends its own forged address), fail-closed counter stores (unreadable, empty, not JSON, wrong shape, undecryptable, unwritable, unlockable), timing (also under Apache + php-cgi, the host's model), no code in logs, one answer for a wrong, expired or missing code; with a site lib, shared-mode recover through the site's worker (never CalMind's SMTP, the site's mail gate, the account's allowance across spellings and forged addresses, real = made-up under Apache + php-cgi) (npm run test:server runs all four)
 npm run test:contract         # black-box API contract on a fresh local server
 npx playwright test           # gestures: the EXPORTED app + real API, real mouse, ~30s
                               #   (npm run export:web first — export PLUS the head

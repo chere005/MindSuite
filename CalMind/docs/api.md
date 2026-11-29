@@ -106,11 +106,29 @@ overrides it, `''` keeps the instance legacy). CalMind never copies the library.
   - `signup` closes with `mindsuite_signup_closed` (in **both** modes, so the
     import runs on closed stores); a name that is still a legacy CalMind account,
     in any case, is never signed up to someone new.
-  - `recover`/`reset`: the address is the shared store's (`msa_account_email`);
-    limits and the code store are the legacy ones, keyed on the canonical
-    (lowercase) name; a code remembers which mode issued it and only works in
-    that mode; a good reset calls `msa_reset_password` (every session revoked,
-    scoped ones too) and returns a fresh token. The legacy password is untouched.
+  - `recover`/`reset`: the suite's ONE reset code, the same one `/account/`
+    "Recover your account" sends (the site's `lib/mindsuite-reset-core.php`,
+    `msr_*`, loaded optionally beside the auth library): one state file beside
+    the store (`reset.json`, encrypted), a 12-character code that works once
+    for 30 minutes, the per-account and site-wide limits, and nothing decided
+    by address or IP (no `abuse_take`, no CalMind cap, no `recover.json`). It
+    is offered only while the SITE's `mail_enabled` is exactly true (never
+    CalMind's own) and its lib carries the core; otherwise both actions answer
+    `403` `{shared: true}` "Email reset is not available here…" for every name
+    and write nothing. `recover` is `{ok:true}` for every name and hands one job
+    to the site's `lib/mindsuite-reset-worker.php` (its config and transport);
+    the mail tells the person to finish at this instance's `/account/`. `reset`
+    takes that code from either door (case and dashes do not matter): `400`
+    "password: 6 to 72 characters" spends nothing; a wrong, used, expired or
+    missing code and an unknown name are one `403` "that code doesn't match or
+    has expired. Ask for a new one"; a good one sets the password with the
+    code's issue time and account stamp (`msa_reset_password`: every session
+    revoked, scoped ones too, every lock cleared; a passkeys-only account can
+    reset) and returns a fresh token. A store or reset state that cannot be
+    read is `503`. The legacy password is untouched. An old build's 6-digit
+    field cannot take the code; its mail sends it to `/account/`, and new
+    builds open "Forgot password?" there (`/account/?view=recover&next=` the
+    app sign-in page).
   - `change_password` is refused (`403`, `shared: true`) for a `calmind`
     token and a cookie alike: a scoped token is not an account credential
     (MINDSUITE-LOGIN.md), so the password changes at `/account/`. Nothing
@@ -154,6 +172,8 @@ The **web build** (`apps/app/src/api.ts`, `screens/Login.tsx`; MealMind's copy i
 
 A native or desktop app on a shared server shows no username or password form: one "Sign in" opens the site's `/account/app/` in the system's authentication browser (iOS ASWebAuthenticationSession, Android Custom Tabs, the desktop's default browser), where the person signs in as on the web (password, passkey, a password manager) and confirms. The site hands back ONE code to the app's own return address (`com.seancheren.calmind:/signin`, `com.seancheren.mealmind:/signin`, or `http://127.0.0.1:<port>/signin` on desktop) bound to a PKCE S256 challenge; the app redeems it here for the same `calmind`-scoped bearer `login` gives. The code half is the site library's `lib/mindsuite-app-signin.php` (64 hex, 120 s, one attempt, stored as sha256 only, bound to the app, the return address, the challenge, the confirming browser session and the account's revocation generation); the page is described in the site's `docs/MINDSUITE-LOGIN.md`.
 
+"Forgot password?" under Sign in is the same hand-off starting on "Recover your account": the app opens `<instance>/account/?view=recover&next=<the /account/app/ path and query>` (`authorizeUrl(…, 'recover')`), the person sets a new password there with the emailed code and signs in, and the account page sends them on to `/account/app/`, which returns to the app exactly as Sign in does. The web build's "Sign in on the account page" card has the same link (`recoverPage`: `/account/?view=recover`, its `next` kept).
+
 - `signin_info` (public) answers `{ ok, shared, app_signin }`. `shared: false` is the legacy mode; `app_signin: false` on a shared server is a site lib that predates the feature. In both the app keeps its form. A server too old to know the action answers `400 unknown action`, which the app reads the same way. A shared server whose store cannot be read answers `503` with `shared: true`.
 - `signin_redeem` (public) takes `{ code, code_verifier, redirect_uri }` (and MealMind's `space: 'chef'`, which makes it follow the `mealmind` hold and register the code as MealMind's) and answers `{ ok, token, username }`. A legacy server answers `400 app sign-in needs the shared sign-in` with no `shared` flag; an older site lib `503 shared`; a bad shape `400 invalid request`; a code that is expired, spent, bound to another app, address, verifier or browser session, or whose account signed out everywhere meanwhile `400 that sign-in expired; try again` (all shared). Redeeming a spent code ends the session it made. The cap is below and is taken before the code is looked at, so a refusal leaves a valid code unspent.
 - Nothing logs a code, verifier or token; the usage log records `app_signin` or `app_signin_fail` and, for the first, the user.
@@ -181,8 +201,8 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 | `signin_info` | — | `{ shared, app_signin }`: does this server take app sign-in (see above). |
 | `signin_redeem` | — | `{ code, code_verifier, redirect_uri }` from `/account/app/` -> `{ token, username }`, a `calmind`-scoped bearer. Shared sign-in only. |
 | `change_password` | Bearer | Set a new password; revokes all tokens. Shared sign-in: `403`, change it at `/account/`. |
-| `recover` | — | Email a 6-digit reset code (15 min, 5 tries; hashed at rest). Always `{ok:true}`; 60 s and 3/h per username, 3/h per address, 10/h per IP (a speed bump), plus the address-independent caps below; mail sent by a detached worker (never inside the request: the host is CGI). |
-| `reset` | — | Code + new password; revokes all tokens. |
+| `recover` | — | Legacy mode (shared mode: above). Email a 6-digit reset code (15 min, 5 tries; hashed at rest). Always `{ok:true}`; 60 s and 3/h per username, 3/h per address, 10/h per IP (a speed bump), plus the address-independent caps below; mail sent by a detached worker (never inside the request: the host is CGI). |
+| `reset` | — | Code + new password; revokes all tokens. A wrong, used, expired or missing code is one `403` ("that code doesn't match or has expired. Ask for a new one"), so the answer never says whether a code was mailed to the name. |
 | `passkey_register_begin` / `_finish` | Bearer | Add a passkey. |
 | `passkey_login_begin` / `_finish` | — | Sign in with a passkey → `{ token }`. |
 | `passkey_list` / `passkey_remove` | Bearer | Manage passkeys. |
