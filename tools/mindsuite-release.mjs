@@ -247,7 +247,7 @@ function takenVersions(git) {
 
 /**
  * Other MindSuite release lanes running now, from `ps -axo pid=,ppid=,command=` output: the
- * shells running an app's tools/dtp.sh or tdtp.sh, or CoreMind's bin/dtp.sh, that are not this
+ * shells running an app's tools/dtp.sh or tdtp.sh, or the suite's tools/suite/dtp.sh, that are not this
  * process or one of its ancestors (the lane that called us). `cwdOf(pid)` names each one's folder,
  * and `sameRepo(dir)` keeps those in a checkout of this repository.
  */

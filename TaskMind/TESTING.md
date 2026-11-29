@@ -1,6 +1,6 @@
 # Verification
 
-All tests use disposable fixtures: a temporary data directory, the site's account library on a scratch shared store with its own test accounts, no production traffic and no network (a build fetches its dependencies; a test never does). During development run focused checks; run the full lists below once, at the end. In a worktree set `TASKMIND_TEST_SITE_LIB=<seancheren-site>/lib` and `COREMIND_REPO=<CoreMind>`.
+All tests use disposable fixtures: a temporary data directory, the site's account library on a scratch shared store with its own test accounts, no production traffic and no network (a build fetches its dependencies; a test never does). During development run focused checks; run the full lists below once, at the end. In a worktree set `TASKMIND_TEST_SITE_LIB=<seancheren-site>/lib`.
 
 - `npm test` = `typecheck`, `check:limits`, `test:core`, `test:server`, `test:native`, `test:deploy`:
   - `check:limits`: `server/lib/limits.php` equals what `tools/gen-limits.mjs` writes from `model.ts` (caps, roles, the matrix, the id shape, error statuses; regenerate with `node tools/gen-limits.mjs`, never by hand).

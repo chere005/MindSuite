@@ -57,8 +57,8 @@
 # background job: the lock is held in the name of $$, which a subshell shares
 # with its parent.
 #
-# MIND_HEAVY_LOCK moves the lock, and exists for the proofs in CoreMind's
-# bin/check-heavy-lock.sh, which must not queue behind (or block) a real
+# MIND_HEAVY_LOCK moves the lock, and exists for the proofs in the suite's
+# tools/suite/check-heavy-lock.sh, which must not queue behind (or block) a real
 # build. A lane never sets it: two builds with two locks are two builds that
 # overlap.
 

@@ -1,13 +1,13 @@
 #!/bin/sh
 # No account name or person name in any tracked file, path, commit message or history.
 #
-#   sh CoreMind/bin/check-names.sh tree [--ratchet REV|auto] [--files-only] [-- pathspec...]
-#   sh CoreMind/bin/check-names.sh literals [--ratchet REV|auto] [-- pathspec...]
-#   sh CoreMind/bin/check-names.sh staged
-#   sh CoreMind/bin/check-names.sh message FILE
-#   sh CoreMind/bin/check-names.sh history REV... [--not REV...]
-#   sh CoreMind/bin/check-names.sh mirror DIR
-#   sh CoreMind/bin/check-names.sh --self-test
+#   sh tools/suite/check-names.sh tree [--ratchet REV|auto] [--files-only] [-- pathspec...]
+#   sh tools/suite/check-names.sh literals [--ratchet REV|auto] [-- pathspec...]
+#   sh tools/suite/check-names.sh staged
+#   sh tools/suite/check-names.sh message FILE
+#   sh tools/suite/check-names.sh history REV... [--not REV...]
+#   sh tools/suite/check-names.sh mirror DIR
+#   sh tools/suite/check-names.sh --self-test
 #
 # Needles live in an untracked list (MIND_NEEDLES, else ~/Library/Application Support/MindSuite/needles.txt,
 # built by needles-init.sh). Output is path:line, a rule and a needle number (#k) only: never a needle, never a
@@ -21,23 +21,23 @@
 #
 # Exit: 0 clean, 1 findings, 2 cannot run (no needle list and MIND_NAMES_OPTIONAL is not 1, bad arguments).
 # literals needs no needle list (an id in a person context must be a placeholder, a generic word or a role word). The
-# placeholders are the tracked CoreMind/bin/placeholder-ids.txt: one `handle  # reason` per line, optionally scoped to
+# placeholders are the tracked tools/suite/placeholder-ids.txt: one `handle  # reason` per line, optionally scoped to
 # path globs (its header says how to register one). A registered handle that is a needle fails `literals`, so a real
 # id cannot be registered. Syntactic non-literals are skipped: acc[$user] = ..., typeof user === 'string', the field
 # names of a record held by a singular key, a /users path segment, "$id@x.com", scheme://u:password@, ${KEEP:-0}, KEEP=1.
-# Strict zero (no ratchet) when MIND_NAMES_STRICT=1 or CoreMind/bin/names-strict exists.
+# Strict zero (no ratchet) when MIND_NAMES_STRICT=1 or tools/suite/names-strict exists.
 set -e
 MIND_CALLER_PWD=$(pwd -P)
 export MIND_CALLER_PWD
-cd "$(dirname "$0")/.."
-. bin/python.sh
+cd "$(dirname "$0")/../.."
+. tools/suite/python.sh
 mind_python || exit 1
 exec $MIND_PYTHON - "$@" <<'PY'
 import base64, binascii, fnmatch, hashlib, os, re, shutil, struct, subprocess, sys, tempfile, unicodedata, zlib
 from collections import Counter
 
-HERE = os.getcwd()                     # CoreMind
-SUITE = os.path.dirname(HERE)
+HERE = os.getcwd()                     # the suite root
+SUITE = HERE
 CALLER = os.environ.get('MIND_CALLER_PWD') or HERE
 ENV = None                             # self-test swaps in a clean environment
 TOK = re.compile(r'[A-Za-z0-9_]+')
@@ -338,10 +338,10 @@ def scan_tree(repo, rev, ok, S):
 
 
 def load_exempt():
-    """pathspecs in CoreMind/bin/names-ratchet-exempt.txt: ratchet runs ignore them, strict zero never does."""
+    """pathspecs in tools/suite/names-ratchet-exempt.txt: ratchet runs ignore them, strict zero never does."""
     out = []
     try:
-        for l in open(os.path.join(HERE, 'bin', 'names-ratchet-exempt.txt')):
+        for l in open(os.path.join(HERE, 'tools', 'suite', 'names-ratchet-exempt.txt')):
             l = l.strip()
             if l and not l.startswith('#'):
                 out.append(l)
@@ -363,7 +363,7 @@ MARKER_DIR = None                      # self-test points this at a scratch dir,
 
 
 def strict_mode():
-    marker = os.path.join(MARKER_DIR or HERE, 'bin', 'names-strict')
+    marker = os.path.join(MARKER_DIR or HERE, 'tools', 'suite', 'names-strict')
     return os.environ.get('MIND_NAMES_STRICT') == '1' or os.path.exists(marker)
 
 
@@ -371,11 +371,11 @@ def strict_mode():
 # An account-like id (a bare word) is a finding when it is the VALUE of a person key (owner, partner, createdBy, user,
 # username, ...), an element of a person list (partners, members, KEEP), a key of a users map, a by= value, the
 # <id> of records-<id>.json / prefs-<id>.json or the local part of an example.com address, unless it is a placeholder
-# (CoreMind/bin/placeholder-ids.txt), a generic word, or built only from those. Syntactic non-literals are not values
+# (tools/suite/placeholder-ids.txt), a generic word, or built only from those. Syntactic non-literals are not values
 # and are skipped: a subscript ($acc[$user] = ...), a typeof comparison, the field names of a record held by a
 # singular key, a URL path segment (/users), an interpolated variable ($u@x.com), a URL password, a KEEP flag
 # ($KEEP, ${KEEP:-0}, KEEP=1) or a trailing comment.
-PH_FILE = os.path.join('bin', 'placeholder-ids.txt')
+PH_FILE = os.path.join('tools', 'suite', 'placeholder-ids.txt')
 PH_TABLE = None
 GENERIC = set('''admin root test tester user users username usernames system demo default guest unknown anonymous anon none
 null undefined me self other others someone nobody x y z a b c id uid name names you noreply info support hello foo bar
@@ -408,7 +408,7 @@ def parse_placeholders(src):
         if not line or line.startswith('#'):
             continue
         m = PH_ENTRY.match(line)
-        where = 'CoreMind/bin/placeholder-ids.txt:%d' % n
+        where = 'tools/suite/placeholder-ids.txt:%d' % n
         if not m:
             raise Fail('%s: not `handle  # reason` or `handle @ glob...  # reason` (lowercase handle, 2-41 characters of a-z 0-9 _ . -)' % where)
         h, globs, reason = m.group(1), m.group(2), m.group(3).strip()
@@ -565,7 +565,7 @@ def need_s(optional_ok=True):
     if ns is None:
         if optional_ok and os.environ.get('MIND_NAMES_OPTIONAL') == '1':
             return None
-        raise Fail('no needle list (run CoreMind/bin/needles-init.sh, or set MIND_NEEDLES)')
+        raise Fail('no needle list (run tools/suite/needles-init.sh, or set MIND_NEEDLES)')
     return Matcher(ns, load_allow(needle_path()))
 
 
@@ -655,7 +655,7 @@ def cmd_literals(args):
     mp = S.mask if S else (lambda x: x)
     bad = placeholder_needle_hits(S) if S else []      # a registered handle that is a needle: never allowed
     for ln, idx in bad:
-        print('  FAIL CoreMind/bin/placeholder-ids.txt:%d - names/placeholder #%d' % (ln, idx))
+        print('  FAIL tools/suite/placeholder-ids.txt:%d - names/placeholder #%d' % (ln, idx))
     if ratchet is not None and not strict_mode():
         bref = resolve(repo, ratchet)
         base = scan_literals(repo, bref, ok)
@@ -991,14 +991,14 @@ def self_test():
     commit('copy only')
     rc, out = cli('tree', '--ratchet', 'base')
     check('ratchet: a copy raises counts', rc == 1 and 'rose' in out)
-    os.makedirs(os.path.join(MARKER_DIR, 'bin'))
-    open(os.path.join(MARKER_DIR, 'bin', 'names-strict'), 'w').close()
-    check('marker: bin/names-strict turns a ratchet run strict', cli('tree', '--ratchet', 'HEAD')[0] == 1)
-    os.remove(os.path.join(MARKER_DIR, 'bin', 'names-strict'))
+    os.makedirs(os.path.join(MARKER_DIR, 'tools', 'suite'))
+    open(os.path.join(MARKER_DIR, 'tools', 'suite', 'names-strict'), 'w').close()
+    check('marker: tools/suite/names-strict turns a ratchet run strict', cli('tree', '--ratchet', 'HEAD')[0] == 1)
+    os.remove(os.path.join(MARKER_DIR, 'tools', 'suite', 'names-strict'))
     check('marker: without it the same run is a ratchet', cli('tree', '--ratchet', 'HEAD')[0] == 0)
     exdir = os.path.join(root, 'ex')
-    os.makedirs(os.path.join(exdir, 'bin'))
-    open(os.path.join(exdir, 'bin', 'names-ratchet-exempt.txt'), 'w').write('# copy\ncopy.txt\n')
+    os.makedirs(os.path.join(exdir, 'tools', 'suite'))
+    open(os.path.join(exdir, 'tools', 'suite', 'names-ratchet-exempt.txt'), 'w').write('# copy\ncopy.txt\n')
     real_here, HERE = HERE, exdir
     rc, out = cli('tree', '--ratchet', 'base')
     check('ratchet: an exempt path is not counted', rc == 0)
@@ -1130,8 +1130,8 @@ def self_test():
                  '@12@': 'tor' + 'mak', '@13@': 'quen' + 'lo', '@14@': 'sab' + 'ruk', '@15@': 'wen' + 'dro', '@16@': 'hal' + 'vek',
                  '@17@': 'pel' + 'drix', '@18@': 'gar' + 'moth'})
     ph_dir = os.path.join(root, 'ph')
-    os.makedirs(os.path.join(ph_dir, 'bin'))
-    reg = os.path.join(ph_dir, 'bin', 'placeholder-ids.txt')
+    os.makedirs(os.path.join(ph_dir, 'tools', 'suite'))
+    reg = os.path.join(ph_dir, 'tools', 'suite', 'placeholder-ids.txt')
     open(reg, 'w').write('# test registry\nalex   # the owner placeholder in the fixtures\nsam    # the partner placeholder in the fixtures\n'
                          'bob    # a third placeholder person in the fixtures\nviewer # member role value in the fixtures\n'
                          'locky  # throwaway account of the lockout tests\nghost  @ neg/vend/* # dummy name used by a vendored example\n')

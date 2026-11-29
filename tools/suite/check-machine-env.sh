@@ -1,13 +1,13 @@
 #!/bin/sh
 # Do the lanes refuse, naming the file or key, when .local/machine.env is absent or incomplete?
 #
-#   sh bin/check-machine-env.sh
+#   sh tools/suite/check-machine-env.sh
 #
 # Runs each app's tools/build-platforms.sh from a scratch copy against a made-up
 # machine.env (MIND_MACHINE_ENV). Nothing is built: the lane must stop before any build.
 set -e
-cd "$(dirname "$0")/.."
-PARENT="${MIND_DIR:-$(cd .. && pwd)}"
+cd "$(dirname "$0")/../.."
+PARENT="${MIND_DIR:-$(pwd)}"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/machineenv.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 PASS=0; FAIL=0; SKIP=0
@@ -58,18 +58,18 @@ for APP in CalMind MealMind AcctMind PlanMind TaskMind; do
   run env MIND_MACHINE_ENV="$TMP/absent.env" sh tools/build-platforms.sh --ios --dry-run >/dev/null 2>&1 \
     && ok "$APP --ios --dry-run needs no machine file" || bad "$APP dry run failed without a machine file"
 done
-# the CoreMind fallback lane refuses before its macOS stage, not after it
-echo "== CoreMind fallback lane"
+# the suite's fallback lane (tools/suite/build-platforms.sh) refuses before its macOS stage, not after it
+echo "== suite fallback lane"
 # macOS targets Apple Silicon only: off an arm64 host the lane refuses --mac
 # ("macOS builds require Apple Silicon.") before it reads the machine file, so
 # this ordering can only be proved where `uname -m` says arm64, as the lane checks.
 if [ "$(uname -m)" != arm64 ]; then
   skip "fallback lane names the missing file before the macOS stage (host is $(uname -m), not arm64; --mac is Apple Silicon only)"
 else
-C="$TMP/coremind"; mkdir -p "$C/bin" "$TMP/suite/CalMind/tools"
-cp bin/build-platforms.sh "$C/bin/"; for F in gh-bot heavy-lock machine-env tdtp; do cp "$PARENT/CalMind/tools/$F.sh" "$TMP/suite/CalMind/tools/"; done
+C="$TMP/fallback"; mkdir -p "$C/tools/suite" "$TMP/suite/CalMind/tools"
+cp tools/suite/build-platforms.sh "$C/tools/suite/"; for F in gh-bot heavy-lock machine-env tdtp; do cp "$PARENT/CalMind/tools/$F.sh" "$TMP/suite/CalMind/tools/"; done
 ( cd "$C" && MIND_DIR="$TMP/suite" HOME="$TMP/home" MIND_HEAVY_LOCK="$TMP/lock" MIND_MACHINE_ENV="$TMP/absent.env" \
-  sh bin/build-platforms.sh CalMind --mac --ios ) >"$TMP/out" 2>&1 \
+  sh tools/suite/build-platforms.sh CalMind --mac --ios ) >"$TMP/out" 2>&1 \
   && bad "fallback lane ran without a machine file" \
   || { grep -q 'absent.env does not exist' "$TMP/out" && ! grep -q 'macOS' "$TMP/out" \
        && ok "fallback lane names the missing file before the macOS stage" || bad "fallback lane: $(head -3 "$TMP/out")"; }

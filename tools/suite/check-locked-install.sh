@@ -1,22 +1,22 @@
 #!/bin/sh
-# Does bin/build-platforms.sh's devicectl_install name a locked phone?
+# Does tools/suite/build-platforms.sh's devicectl_install name a locked phone?
 #
-#   sh bin/check-locked-install.sh
-#   sh bin/check-locked-install.sh CalMind MealMind AcctMind PlanMind TaskMind
+#   sh tools/suite/check-locked-install.sh
+#   sh tools/suite/check-locked-install.sh CalMind MealMind AcctMind PlanMind TaskMind
 #
 # Extracts the marked helper block and runs it against a STUB devicectl
 # (MIND_DEVICECTL) — no phone, no Xcode, nothing outside a scratch directory.
 # Named consumers must carry the same block in their platform script. Set
-# MIND_DIR if those checkouts are outside CoreMind's parent directory.
+# MIND_DIR if those checkouts are not in this suite checkout.
 set -e
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/lockedcheck.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
 bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; }
 extract_helper() { sed -n '/^# >>> locked-device install/,/^# <<< locked-device install/p' "$1"; }
-extract_helper bin/build-platforms.sh > "$TMP/helper.sh"
+extract_helper tools/suite/build-platforms.sh > "$TMP/helper.sh"
 [ -s "$TMP/helper.sh" ] || { echo "helper block not found" >&2; exit 1; }
 . "$TMP/helper.sh"
 
@@ -25,7 +25,7 @@ for consumer in "$@"; do
     CalMind|MealMind|AcctMind|PlanMind|TaskMind) ;;
     *) echo "unknown locked-install consumer: $consumer" >&2; exit 1 ;;
   esac
-  script="${MIND_DIR:-..}/$consumer/tools/build-platforms.sh"
+  script="${MIND_DIR:-.}/$consumer/tools/build-platforms.sh"
   if [ ! -f "$script" ]; then
     bad "$consumer: platform script missing"
   elif ! sh -n "$script"; then

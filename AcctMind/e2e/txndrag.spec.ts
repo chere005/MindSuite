@@ -5,7 +5,7 @@
  * sections and dragging items". An account is this screen's section, and
  * until today each one owned its own drag over its own rows, so a row could
  * be reordered but never re-filed. The screen runs ONE drag over every drawn
- * entry now, and core's `rowslots.ts` — the bytes CoreMind canon and three
+ * entry now, and core's `rowslots.ts` — the bytes suite canon and three
  * sibling apps carry — turns the boundary a finger lands on into an account
  * and a neighbour.
  *

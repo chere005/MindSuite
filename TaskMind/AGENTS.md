@@ -11,7 +11,7 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 Private team task app (projects, tasks, subtasks, assignees, list and board, My tasks, comments, GitHub sync) for the owner and the partner now and a full team later. It graduates the interim page at seancheren.com/taskmind/. Read `README.md` for architecture and commands, `docs/GRADUATION.md` for what is ported and what is next.
 
 - Behavior lives in `packages/core` and `server/lib`, with disposable regression fixtures. Views contain plumbing.
-- The parser uses `@mind/core`; other CoreMind files are copied byte for byte; `tools/shared-files.json` is the contract.
+- The parser uses `@mind/core`; other shared files are copied byte for byte; `tools/shared-files.json` is the contract.
 - Reuse seancheren-site's configured accounts and session. A site account is not a membership: every data request independently authorizes a workspace member (`team_member`, read on every call). Never add signup, public sharing, or a client-side-only access gate.
 - Roles, the permission matrix and caps have one source, `packages/core/src/model.ts`; `server/lib/limits.php` is generated (`node tools/gen-limits.mjs`, `npm run check:limits`), never hand-edited.
 - A hidden button is not authorization: the server answers the same matrix. A private project, its tasks, comments and events are never sent to someone not on it, and an id the viewer cannot see answers like one that does not exist.

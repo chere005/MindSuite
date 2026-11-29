@@ -6,16 +6,16 @@ No account name and no person's name may appear in a tracked file, a path, a tes
 
 | Check | What it covers | Needs |
 | --- | --- | --- |
-| `CoreMind/bin/check-personal-data.sh` | device ids, team ids, mail addresses, home paths, machine values, local digest list | local lists, skipped without |
-| `CoreMind/bin/check-names.sh tree` | every tracked file and path at `HEAD` against the needle list | the needle list |
-| `CoreMind/bin/check-names.sh literals` | an account-like id in a person context (`owners`, `partner`, `createdBy`, `users` map keys, `by=`, `KEEP`, `records-<x>.json`, `<x>@example.com`) that is not in `CoreMind/bin/placeholder-ids.txt` | nothing, so CI runs it |
+| `tools/suite/check-personal-data.sh` | device ids, team ids, mail addresses, home paths, machine values, local digest list | local lists, skipped without |
+| `tools/suite/check-names.sh tree` | every tracked file and path at `HEAD` against the needle list | the needle list |
+| `tools/suite/check-names.sh literals` | an account-like id in a person context (`owners`, `partner`, `createdBy`, `users` map keys, `by=`, `KEEP`, `records-<x>.json`, `<x>@example.com`) that is not in `tools/suite/placeholder-ids.txt` | nothing, so CI runs it |
 | `check-names.sh staged` / `message` / `history` / `mirror` | a commit's change, its message, whole ancestry including tags, ref names and every blob | the needle list |
 
 `check-names.sh` prints `path:line`, a rule and a needle number (`#k`) only. It never prints a needle or the matched token; a path that contains one is shown with `<NAME>` in its place.
 
 ## Needle list
 
-The list is untracked and lives outside every repository: `~/Library/Application Support/MindSuite/needles.txt` (mode 600), or the file named by `MIND_NEEDLES`. `sh CoreMind/bin/needles-init.sh` builds it from the local scrub-rule files and the `PERSON_*` values of the apps' `.local/machine.env`, and prints only a count. Beside it, `needle-allow.sha256` holds hashes of lowercase tokens, or of `path NUL line`, that may pass (for example the site's domain). Nothing name-derived is ever tracked: no hash list either, because a list of short-name digests is a dictionary oracle.
+The list is untracked and lives outside every repository: `~/Library/Application Support/MindSuite/needles.txt` (mode 600), or the file named by `MIND_NEEDLES`. `sh tools/suite/needles-init.sh` builds it from the local scrub-rule files and the `PERSON_*` values of the apps' `.local/machine.env`, and prints only a count. Beside it, `needle-allow.sha256` holds hashes of lowercase tokens, or of `path NUL line`, that may pass (for example the site's domain). Nothing name-derived is ever tracked: no hash list either, because a list of short-name digests is a dictionary oracle.
 
 ## Matching
 
@@ -27,7 +27,7 @@ The list is untracked and lives outside every repository: `~/Library/Application
 
 ## Ratchet, then strict
 
-Until the strict marker `CoreMind/bin/names-strict` exists, `preflight` runs `tree` and `literals` with `--ratchet auto`: the per-needle count at `HEAD` may not exceed the count at `git merge-base HEAD main`, computed live (no baseline file; on `main` itself the base is `HEAD^`; with no `main` or `origin/main` it exits 2; the summary prints the resolved commit), so moves and copy-then-delete steps pass. Paths listed in `CoreMind/bin/names-ratchet-exempt.txt` are skipped by every ratchet run (a copy that lands before its original is deleted, as in monorepo W2 P2.1; remove the line in the wave that deletes the original); strict zero ignores that file. `staged` allows a net added-minus-removed of 0 or less per needle and 0 in the path of an added file. `message` and `history` are hard gates; `message` reads every line, `#` lines too (they stay in the stored message with `-m`/`-F`), except git's own editor-template file listings of paths in the change, and `commit -v` diff text counts. With the marker (or `MIND_NAMES_STRICT=1`) every rule requires zero. The marker is committed: `preflight` now runs `tree` and `literals` without `--ratchet`, and pre-commit (`staged`), commit-msg (`message`) and pre-push (`history`) require zero.
+Until the strict marker `tools/suite/names-strict` exists, `preflight` runs `tree` and `literals` with `--ratchet auto`: the per-needle count at `HEAD` may not exceed the count at `git merge-base HEAD main`, computed live (no baseline file; on `main` itself the base is `HEAD^`; with no `main` or `origin/main` it exits 2; the summary prints the resolved commit), so moves and copy-then-delete steps pass. Paths listed in `tools/suite/names-ratchet-exempt.txt` are skipped by every ratchet run (a copy that lands before its original is deleted, as in monorepo W2 P2.1; remove the line in the wave that deletes the original); strict zero ignores that file. `staged` allows a net added-minus-removed of 0 or less per needle and 0 in the path of an added file. `message` and `history` are hard gates; `message` reads every line, `#` lines too (they stay in the stored message with `-m`/`-F`), except git's own editor-template file listings of paths in the change, and `commit -v` diff text counts. With the marker (or `MIND_NAMES_STRICT=1`) every rule requires zero. The marker is committed: `preflight` now runs `tree` and `literals` without `--ratchet`, and pre-commit (`staged`), commit-msg (`message`) and pre-push (`history`) require zero.
 
 ## Hooks
 
@@ -35,4 +35,4 @@ Until the strict marker `CoreMind/bin/names-strict` exists, `preflight` runs `tr
 
 ## After publishing
 
-Clone the public repository anonymously with `git clone --mirror` into a fresh directory and run `sh CoreMind/bin/check-names.sh mirror DIR` (all refs, including `refs/pull/*`), then scan the repository's description, topics, releases, issues and pull requests through the API.
+Clone the public repository anonymously with `git clone --mirror` into a fresh directory and run `sh tools/suite/check-names.sh mirror DIR` (all refs, including `refs/pull/*`), then scan the repository's description, topics, releases, issues and pull requests through the API.

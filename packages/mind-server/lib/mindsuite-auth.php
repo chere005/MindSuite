@@ -22,6 +22,11 @@ const MSA_LOCKOUT_KEEP = 24 * 60 * 60;
  */
 const MSA_WIDE_TRIES = 30;
 const MSA_DUMMY_PASSWORD = '$2y$12$O9mGwh2/svFzhHPhWyK2TOr.Ov6lAhkUPfK8oHNQwJ4ek4tL6cPtq';
+/**
+ * The bcrypt cost of every hash this library makes. Production leaves it at PHP's own default; a test suite defines it
+ * lower before loading the library, and the dummy verify follows it so unknown and known accounts still cost the same.
+ */
+if (!defined('MSA_BCRYPT_COST')) { define('MSA_BCRYPT_COST', PASSWORD_BCRYPT_DEFAULT_COST); }
 
 /** Resolve a trusted deployment environment into its own store and cookie. */
 function msa_config(
@@ -97,42 +102,6 @@ function msa_normalize_username(string $name): ?string
 {
     $name = strtolower($name);
     return preg_match('/\A[a-z0-9_-]{2,20}\z/', $name) === 1 ? $name : null;
-}
-
-/** Report identities from username lists only. Keep original spellings for collision review. */
-function msa_migration_report(array $sources): array
-{
-    $accounts = [];
-    $invalid = [];
-    ksort($sources, SORT_STRING);
-    foreach ($sources as $source => $usernames) {
-        if (!is_string($source) || !is_array($usernames) || !array_is_list($usernames)) {
-            throw new InvalidArgumentException('MindSuite auth inventory requires named username lists.');
-        }
-        foreach ($usernames as $username) {
-            if (!is_string($username)) { throw new InvalidArgumentException('MindSuite auth inventory requires usernames.'); }
-        }
-        sort($usernames, SORT_STRING);
-        foreach (array_unique($usernames, SORT_STRING) as $username) {
-            $name = msa_normalize_username($username);
-            if ($name === null) {
-                $invalid[] = ['source' => $source, 'username' => $username];
-                continue;
-            }
-            $accounts[$name] ??= ['username' => $name, 'sources' => [], 'spellings' => []];
-            $accounts[$name]['sources'][] = $source;
-            $accounts[$name]['spellings'][] = $username;
-        }
-    }
-    ksort($accounts, SORT_STRING);
-    foreach ($accounts as &$row) {
-        $row['sources'] = array_values(array_unique($row['sources']));
-        $row['spellings'] = array_values(array_unique($row['spellings']));
-        sort($row['spellings'], SORT_STRING);
-        $row['collision'] = count($row['spellings']) > 1;
-    }
-    unset($row);
-    return ['accounts' => array_values($accounts), 'invalid' => $invalid];
 }
 
 /** Deleted names must be a valid map on reads and writes; an absent field is the older store shape. */
@@ -225,9 +194,19 @@ function msa_dummy_verify(string $password, bool $count = false): int
 {
     static $runs = 0;
     if ($count) { return $runs; }
+    static $dummy = null;
     $runs++;
-    msa_verify_password($password, MSA_DUMMY_PASSWORD);
+    // The stored constant is a cost-12 hash, so at cost 12 (PHP 8.4+'s default, and production's) an unknown name pays exactly
+    // what a real one does. At any other cost (the test suites' 4) one is made on first use: that request pays an extra hash.
+    $dummy ??= MSA_BCRYPT_COST === 12 ? MSA_DUMMY_PASSWORD : msa_password_hash(bin2hex(random_bytes(16)));
+    msa_verify_password($password, $dummy);
     return $runs;
+}
+
+/** Hash a password with bcrypt at MSA_BCRYPT_COST. */
+function msa_password_hash(string $password): string
+{
+    return password_hash($password, PASSWORD_BCRYPT, ['cost' => MSA_BCRYPT_COST]);
 }
 
 /** The reserved-names file of this store: names of legacy accounts that were never imported, kept from strangers. */
@@ -296,7 +275,7 @@ function msa_signup(array $cfg, string $username, string $email, string $passwor
         $code === '' || !hash_equals($code, $invite)) {
         return false;
     }
-    $hash = password_hash($password, PASSWORD_BCRYPT);
+    $hash = msa_password_hash($password);
     return msa_lock($cfg, function () use ($cfg, $user, $email, $hash): bool {
         $db = msa_store_read($cfg);
         if (isset($db['accounts'][$user])) { return false; }
@@ -776,7 +755,7 @@ function msa_change_password(array $cfg, array $session, string $old, string $ne
         if (msa_verify_password($old, $hash)) { $matched = $hash; break; }
     }
     if ($matched === null) { return false; }
-    $newHash = password_hash($new, PASSWORD_BCRYPT);
+    $newHash = msa_password_hash($new);
     return msa_lock($cfg, function () use ($cfg, $session, $hashes, $newHash): bool {
         $db = msa_store_read($cfg);
         if (!msa_session_full($db, $session)) { return false; }
@@ -922,7 +901,7 @@ function msa_admin_set_hash(array $cfg, string $username, string $hash): bool
 function msa_reset_password(array $cfg, string $username, string $newPassword, ?int $codeIssuedAt = null, ?string $accountStamp = null): bool
 {
     if (!msa_valid_new_password($newPassword)) { return false; }
-    $hash = password_hash($newPassword, PASSWORD_BCRYPT);
+    $hash = msa_password_hash($newPassword);
     $user = msa_normalize_username($username);
     if ($user === null || !is_string($hash) || (password_get_info($hash)['algoName'] ?? null) !== 'bcrypt') { return false; }
     return msa_lock($cfg, function () use ($cfg, $user, $hash, $codeIssuedAt, $accountStamp): bool {

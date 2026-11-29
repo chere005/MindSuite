@@ -11,8 +11,8 @@ password=$(openssl rand -hex 32)
 echo "::add-mask::$password"
 umask 077
 trap 'rm -f "$certificate"' EXIT
-# shellcheck source=../../CoreMind/bin/python.sh
-. "$(dirname "$0")/../../CoreMind/bin/python.sh"
+# shellcheck source=../suite/python.sh
+. "$(dirname "$0")/../suite/python.sh"
 mind_python
 $MIND_PYTHON -c 'import base64, os, sys; sys.stdout.buffer.write(base64.b64decode(os.environ["APPLE_CERTIFICATE"], validate=True))' > "$certificate"
 security create-keychain -p "$password" "$keychain"

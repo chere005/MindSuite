@@ -318,7 +318,7 @@ function TransactionsBody({
    * Each account owned its own `useRowDrag` until today, over its own rows,
    * so "somewhere else" was not a place the gesture could express. One hook
    * over one list is what makes it one, and core's `rowslots.ts` — the same
-   * bytes CoreMind canon and three sibling apps carry — is what turns the
+   * bytes suite canon and three sibling apps carry — is what turns the
    * boundary a finger lands on into an account and a neighbour. Its two
    * rules, both about the HEADING: the list is exactly what is DRAWN (a
    * folded account contributes its heading and none of its rows), and the

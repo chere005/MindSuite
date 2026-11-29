@@ -87,8 +87,8 @@ describe('a backlog larger than the server will take', () => {
     expect(eng.hasPending(), 'and the refused work is still owed').toBe(true);
   });
 
-  // The batch limit is a CONTRACT term — spec/protocol.json, which CoreMind
-  // holds canonically. Core is held to it, and so is the server; before this
+  // The batch limit is a CONTRACT term — packages/mind-core/spec/protocol.json,
+  // held canonically there. Core is held to it, and so is the server; before this
   // the number lived in app.php alone and core was compared against that file
   // by whoever happened to have it on disk.
   //

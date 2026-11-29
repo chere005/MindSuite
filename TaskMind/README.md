@@ -12,7 +12,7 @@ The app has a workspace API for projects, tasks, subtasks, assignees, comments, 
 
 ## Development
 
-Requires Node 24+, PHP 8.2+ with OpenSSL and mbstring (and `php-cgi` next to it, for the gate and entrypoint tests), and sibling `seancheren-site` and `CoreMind` checkouts (in a worktree, point at them with `TASKMIND_TEST_SITE_LIB=<seancheren-site>/lib` and `COREMIND_REPO=<CoreMind>`). `check:core` compares the shared files that `tools/shared-files.json` lists for TaskMind.
+Requires Node 24+, PHP 8.2+ with OpenSSL and mbstring (and `php-cgi` next to it, for the gate and entrypoint tests), and a sibling `seancheren-site` checkout (in a worktree, point at it with `TASKMIND_TEST_SITE_LIB=<seancheren-site>/lib`). `check:core` compares the shared files that `tools/shared-files.json` lists for TaskMind.
 
 ```sh
 npm ci
@@ -28,7 +28,7 @@ The preview (and the e2e server) run on the suite's shared sign-in with disposab
 
 ## Architecture
 
-`packages/core` holds the typed contract, the access rules, the session screen selection and the in-memory delta merge. It has no DOM, clock or storage. `app/` renders the shell and sends all requests through `api.ts`. `release.ts` and `watch.ts` handle session loss and release changes. `colors.ts` and the CoreMind copy of `theme.ts` provide the theme.
+`packages/core` holds the typed contract, the access rules, the session screen selection and the in-memory delta merge. It has no DOM, clock or storage. `app/` renders the shell and sends all requests through `api.ts`. `release.ts` and `watch.ts` handle session loss and release changes. `colors.ts` and the shared copy of `theme.ts` provide the theme.
 
 `server/public/TaskMind/api.php` and `index.php` are thin entrypoints over `server/lib`: `taskmind.php` (the team, the gate, the session reply, the release stamp), `store.php` (the encrypted store), `workspace.php` (access, state and deltas), `operations.php` (workspace edits), `error.php` (`RequestError`), `login_limit.php`, `staging.php`, `bootstrap.php`, `atomic.php` (a shared copy, listed in `tools/shared-files.json`) and the generated `limits.php` (`node tools/gen-limits.mjs`; never hand-edit). All of it stays flat in `server/lib` so the deploy audit passes unchanged.
 
@@ -38,7 +38,7 @@ An open page notices a new release: `api.php` names the release that answered in
 
 Storage is one AES-256-GCM file outside the web root, `workspace.enc` (plaintext `v: 1`), with its key beside it. Writes serialize through the suite's checked lock/atomic-file helpers (`packages/mind-server/lib/atomic.php`, copied here). After each write `workspace.version` (the number and a newline, readable by group `web`) names the version the file holds, so `deploy.sh` can refuse to point the site at a release that cannot read it; the first write that stores a newer version keeps the old file's exact bytes once as `workspace.v<old>.enc.bak` and refuses to write when a different backup is already there. The encrypted login-attempt ledger (`attempts.enc`) lives beside it.
 
-CoreMind is not a runtime dependency. Exact copies are listed in the suite's `tools/shared-files.json`: themes (`app/theme.ts`), atomic storage and its checks (`server/lib/atomic.php`, `server/tools/atomic-test.php`), Tauri `build.rs`, the shared updater (`native/src-tauri/src/updater.rs`), the signed-install script (`tools/mac-sign-install.sh`), the release-run follower (`tools/gh-bot.sh`), the heavy-build lock, the machine-env loader and its sample, and the tdtp wrapper. AgentSuite is installed through its normal managed installer.
+The shared code is not a runtime dependency. Exact copies are listed in the suite's `tools/shared-files.json`: themes (`app/theme.ts`), atomic storage and its checks (`server/lib/atomic.php`, `server/tools/atomic-test.php`), Tauri `build.rs`, the shared updater (`native/src-tauri/src/updater.rs`), the signed-install script (`tools/mac-sign-install.sh`), the release-run follower (`tools/gh-bot.sh`), the heavy-build lock, the machine-env loader and its sample, and the tdtp wrapper. AgentSuite is installed through its normal managed installer.
 
 ## Privacy
 

@@ -1,6 +1,6 @@
 # MindSuite
 
-Public source for CalMind, MealMind, PlanMind, TaskMind, ReadMind, AcctMind and CoreMind. Each project keeps its own package manager and toolchain. All seven use one Git checkout.
+Public source for CalMind, MealMind, PlanMind, TaskMind, ReadMind and AcctMind, and the shared code and tooling they release with. Each project keeps its own package manager and toolchain. All of it uses one Git checkout.
 
 [MindSuite for macOS](Desktop/README.md) opens local CalMind and ScrollMind in one workspace, with split view and tabs for the suite's web apps.
 
@@ -15,4 +15,13 @@ From the suite root:
 
 New tags are `AppName/x.y.0`; the next release of an app is the next minor above its latest tag. This repository is a fresh start: history before the monorepo consolidation lives in the apps' original repositories, and the first tags here (`AppName/x.y.0`) mark the versions the apps had when it began. See [docs/CONTINUATION.md](docs/CONTINUATION.md) for the state of work in progress.
 
-AgentSuite supplies the pre-push hook. With a sibling AgentSuite checkout, install it with `git config core.hooksPath "$(cd ../AgentSuite && pwd)/githooks"`. For a different layout, set `AGENTSUITE_DIR` before preflight.
+## Shared code and tooling
+
+- `packages/mind-core` (`@mind/core`) holds the shared TypeScript; `packages/mind-server` the shared PHP and its tests; `tools/shared-files.json` every other byte-identical file, kept identical by `tools/check-shared.mjs`. Change a shared file at its origin, then run the check; it names the copies that drifted.
+- `tools/suite` holds the release orchestration (`dtp.sh`, `deploy.sh`, `plan.sh`), the fallback platform builder the apps' copies come from, and the suite's guards (names, personal data, machine env, locked installs, owed installs). Its rules are in [tools/suite/AGENTS.md](tools/suite/AGENTS.md), the release doctrine in [docs/SUITE-RELEASE.md](docs/SUITE-RELEASE.md).
+- `npm ci --prefix tools/suite` installs the tsc and vitest `@mind/core` borrows; then `npm test` runs the shared PHP storage, auth and mail suites and `@mind/core`'s tests, and `npm run typecheck` its typecheck.
+- CoreMind, the separate component that held this tooling, was folded into the suite root on 2026-11-29; its `CoreMind/x.y.0` tags stay as history.
+
+The code is BSD 3-Clause licensed; see [LICENSE](LICENSE). Feel free to clone the suite and copy the shared code into your own apps. This is a personal project to have some fun with Claude Code, which generated essentially all of the code.
+
+The suite's hooks are in `tools/githooks`: the name checks on every commit and push, and the public-remote ref guard. Install them with `git config core.hooksPath "$(pwd)/tools/githooks"` from the suite root; its pre-push runs AgentSuite's pre-push (quiet CI) first, found in a sibling AgentSuite checkout or at `AGENTSUITE_DIR`.

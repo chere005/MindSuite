@@ -1,14 +1,14 @@
 #!/bin/sh
 # Does retry-installs.sh record, retry, supersede and survive a bad state file?
 #
-#   sh bin/check-retry-installs.sh
-#   sh bin/check-retry-installs.sh CalMind MealMind AcctMind PlanMind TaskMind   (also: each carries the same bytes)
+#   sh tools/suite/check-retry-installs.sh
+#   sh tools/suite/check-retry-installs.sh CalMind MealMind AcctMind PlanMind TaskMind   (also: each carries the same bytes)
 #
 # Runs against a STUB devicectl (MIND_DEVICECTL) and a scratch state directory
 # (MIND_OWED_DIR): no phone, no Xcode, nothing outside a scratch directory.
 set -e
-cd "$(dirname "$0")/.."
-SCRIPT="$PWD/bin/retry-installs.sh"
+cd "$(dirname "$0")/../.."
+SCRIPT="$PWD/tools/suite/retry-installs.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/owedcheck.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 PASS=0; FAIL=0
@@ -22,9 +22,9 @@ for consumer in "$@"; do
     *) echo "unknown consumer: $consumer" >&2; exit 1 ;;
   esac
   DESC="$consumer: carries the same retry-installs.sh"
-  check cmp -s "$SCRIPT" "${MIND_DIR:-..}/$consumer/tools/retry-installs.sh"
+  check cmp -s "$SCRIPT" "${MIND_DIR:-.}/$consumer/tools/retry-installs.sh"
   DESC="$consumer: platform script calls owed_installs"
-  check grep -q 'owed_installs record' "${MIND_DIR:-..}/$consumer/tools/build-platforms.sh"
+  check grep -q 'owed_installs record' "${MIND_DIR:-.}/$consumer/tools/build-platforms.sh"
 done
 
 export MIND_OWED_DIR="$TMP/state"

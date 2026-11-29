@@ -9,12 +9,9 @@
  * remains is enough CBOR to walk a COSE key, and enough DER to hand that key
  * to openssl.
  *
- * The RP id and origin are derived from the request rather than configured.
- * That is deliberate: a wrong RP id is invisible until every passkey on every
- * device stops working at once, and asking the owner to edit a config file on the
- * host to match the domain it is already being served from is a step that can
- * only be got wrong. Config may still override both, for a host that fronts
- * the app under a different name.
+ * Nothing here picks the RP id or origin: they come from the deployment's
+ * config (msa_passkey_scope in mindsuite-passkeys.php), never from request
+ * headers.
  */
 
 const WEBAUTHN_CHALLENGE_TTL = 300;      // five minutes to finish a ceremony
@@ -256,52 +253,4 @@ function authdata_parse(string $auth): array
     }
     $out['cose'] = $key;
     return $out;
-}
-
-// ---------------------------------------------------------------- relying party
-
-function webauthn_rp_id(array $cfg): string
-{
-    if (($cfg['rp_id'] ?? '') !== '') {
-        return (string) $cfg['rp_id'];
-    }
-    $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-    return strtolower(explode(':', $host)[0]);
-}
-
-/**
- * The origin the browser will claim. Derived, like the RP id — but the port
- * is kept, because `php -S 127.0.0.1:8080` is a different origin from
- * 127.0.0.1 and the test run is the one place that matters.
- */
-function webauthn_origin(array $cfg): string
-{
-    if (($cfg['origin'] ?? '') !== '') {
-        return (string) $cfg['origin'];
-    }
-    $host   = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-    $https  = ($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off';
-    $scheme = $https ? 'https' : 'http';
-    return $scheme . '://' . $host;
-}
-
-/**
- * localhost is a secure context for WebAuthn even over http, and it is where
- * the test run lives. Everything else must be https, or the ceremony the
- * browser ran was not the one we think we are checking.
- */
-function webauthn_origin_ok(string $claimed, string $expected): bool
-{
-    if (hash_equals($expected, $claimed)) {
-        return true;
-    }
-    $c = parse_url($claimed);
-    $e = parse_url($expected);
-    if (!is_array($c) || !is_array($e)) {
-        return false;
-    }
-    $localhost = fn(?string $h) => $h === 'localhost' || $h === '127.0.0.1';
-    return $localhost($c['host'] ?? null)
-        && $localhost($e['host'] ?? null)
-        && ($c['port'] ?? null) === ($e['port'] ?? null);
 }

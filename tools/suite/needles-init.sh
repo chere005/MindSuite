@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the local needle list for check-names.sh. Prints a count, never a value.
 #
-#   sh CoreMind/bin/needles-init.sh
+#   sh tools/suite/needles-init.sh
 #
 # Writes ~/Library/Application Support/MindSuite/needles.txt (mode 600, outside every repo) from:
 #   - the name rules of the local scrub-rule files (MIND_SCRUB_DIR, default ~/GIT/MindSuite):
@@ -11,8 +11,8 @@
 #   - the PERSON_* and PHONE*_PERSON values of every <app>/.local/machine.env there.
 # Re-run after the scrub files change. MIND_NEEDLES_OUT overrides the output path.
 set -e
-cd "$(dirname "$0")/.."
-. bin/python.sh
+cd "$(dirname "$0")/../.."
+. tools/suite/python.sh
 mind_python || exit 1
 exec $MIND_PYTHON - "$@" <<'PY'
 import glob, os, re, sys

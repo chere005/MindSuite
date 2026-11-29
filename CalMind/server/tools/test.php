@@ -14,11 +14,6 @@ $root    = dirname(__DIR__);
 $tzCfg = is_file($root . '/lib/config.php') ? require $root . '/lib/config.php' : [];
 date_default_timezone_set((string) ($tzCfg['timezone'] ?? 'America/Chicago'));
 
-
-// Constants only, no state: webauthn.php defines no globals and touches
-// nothing, so requiring it here lets a spec name WEBAUTHN_MAX_CHALLENGES
-// rather than hardcoding a number that would silently drift from the server's.
-require_once $root . '/lib/webauthn.php';
 // The data files are ENCRYPTED (store.php, ENC1: + AES). Reading one with
 // json_decode returns null, and a spec that then counted `?: []` would pass on
 // an empty array while proving nothing — which is exactly how the first
@@ -759,33 +754,6 @@ for ($i = 0; $i < 40; $i++) {
     eq(160, (int) (store_read($cfg, $file)['n'] ?? 0), 'every increment survived — four writers, forty each');
 });
 
-t('the origin check gives its exception to localhost ONLY', function () {
-    // webauthn_origin_ok had no direct test, and the passkey spec above cannot
-    // stand in for one: this harness EXPECTS http://127.0.0.1:$port, and the
-    // foreign origin it tries differs in port as well as host, so the port
-    // comparison refuses it and the host restriction is never exercised.
-    // Widening the localhost test to `fn($h) => true` therefore passed the
-    // whole suite while accepting https://evil.example as
-    // https://calmind.example — found by mutation, 2026-08-11.
-    //
-    // The exception exists because a browser at http://localhost:8081 and one
-    // at http://127.0.0.1:8081 are the same place, and dev moves between them.
-    // Everything about that is narrow on purpose: same port, and both ends
-    // one of those two names.
-    ok(webauthn_origin_ok('https://calmind.example', 'https://calmind.example'), 'an exact match is fine');
-    ok(!webauthn_origin_ok('https://evil.example', 'https://calmind.example'), 'a different host is not, ports or no ports');
-    ok(!webauthn_origin_ok('https://calmind.example.evil', 'https://calmind.example'), 'nor a suffix of the real one');
-    ok(!webauthn_origin_ok('http://calmind.example', 'https://calmind.example'), 'nor the same host over http');
-
-    ok(webauthn_origin_ok('http://127.0.0.1:8081', 'http://localhost:8081'), 'localhost and 127.0.0.1 are the same place');
-    ok(webauthn_origin_ok('http://localhost:8081', 'http://127.0.0.1:8081'), 'in either direction');
-    ok(!webauthn_origin_ok('http://localhost:3000', 'http://localhost:8081'), 'but not across ports');
-    ok(!webauthn_origin_ok('http://evil.example:8081', 'http://localhost:8081'), 'and the exception is for those two names only');
-
-    ok(!webauthn_origin_ok('', 'https://calmind.example'), 'an empty origin is refused');
-    ok(!webauthn_origin_ok('not a url', 'https://calmind.example'), 'and so is nonsense');
-});
-
 t('a redirect resolves to the address it actually means', function () {
     // The redirect branch had NO cover: mutation replaced the recursive call
     // with a function that does not exist and every spec still passed, because
@@ -1000,42 +968,8 @@ t("the server's day is Chicago's, not UTC", function () {
 
 // ---------------------------------------------------------------- passkeys
 //
-// Passkeys are the suite's (the shared store's ceremonies, tested in the site and CoreMind); CalMind keeps only the CBOR
-// reader of the canon webauthn.php, whose bounds are checked here in-process.
-
-t('CBOR bounds reject unsafe integers, offsets, nesting and containers', function () {
-    $max = PHP_INT_SIZE === 8 ? "\x1b" . pack('J', PHP_INT_MAX) : "\x1a" . pack('N', PHP_INT_MAX);
-    eq(PHP_INT_MAX, cbor_decode($max), 'largest supported unsigned integer');
-    eq(PHP_INT_MIN, cbor_decode(chr(ord($max[0]) | 0x20) . substr($max, 1)), 'smallest supported negative integer');
-    $off = 1;
-    eq([1 => [false, true, null, 'x']], cbor_decode("\x00\xa1\x01\x84\xf4\xf5\xf6\x61x\x00", $off), 'nested data at an offset');
-    eq(9, $off, 'consumes one item');
-
-    $large = "\x99\x08\x00" . str_repeat("\xf6", 2048);
-    foreach ([
-        ['rewinding byte string', hex2bin('825bfffffffffffffff6'), 'integer out of range'],
-        ['overflowing integer', hex2bin('1b8000000000000000'), 'integer out of range'],
-        ['overflowing negative integer', hex2bin('3bffffffffffffffff'), 'integer out of range'],
-        ['truncated integer', "\x1b\x01", 'ran off the end'],
-        ['truncated text', "\x62x", 'ran off the end'],
-        ['impossible array', "\x9a\x7f\xff\xff\xff\xf6", 'array length exceeds bounds'],
-        ['impossible map', "\xa2\x00\xf6", 'map length exceeds bounds'],
-        ['nested item budget', "\x82" . $large . $large, 'array length exceeds bounds'],
-        ['excessive nesting', str_repeat("\x81", 16) . "\xf6", 'nesting limit exceeded'],
-        ['container map key', "\xa1\x80\xf6", 'invalid map key'],
-        ['duplicate map key', "\xa2\x01\xf6\x01\xf6", 'invalid map key'],
-    ] as [$label, $bin, $why]) {
-        $rejection = '';
-        try { cbor_decode($bin); }
-        catch (RuntimeException $e) { $rejection = $e->getMessage(); }
-        eq('cbor: ' . $why, $rejection, $label);
-    }
-    $off = -1;
-    $rejection = '';
-    try { cbor_decode("\xf6", $off); }
-    catch (RuntimeException $e) { $rejection = $e->getMessage(); }
-    eq('cbor: ran off the end', $rejection, 'negative initial offset');
-});
+// Passkeys are the suite's (the shared store's ceremonies and the canon webauthn.php's CBOR bounds are tested in
+// packages/mind-server/tools); what is left here is the password way in through the API.
 
 $pkUser = 'pk' . substr((string) time(), -6);
 signup($pkUser, $pkUser . '@example.com', 'passkeypw');

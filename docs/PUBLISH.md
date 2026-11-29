@@ -22,10 +22,10 @@ All of these must hold on `main` before the root is made. `squash-reroot.sh` its
 versions its tags claim, and that the identity and messages are name-free; the rest is yours to run.
 
 ```
-sh CoreMind/bin/check-names.sh tree            # 0, strict (CoreMind/bin/names-strict is committed)
-sh CoreMind/bin/check-names.sh literals        # 0
-sh CoreMind/bin/check-personal-data.sh         # "N value(s) ..., N digest(s) ..., 0 finding(s)" with N > 0 for both
-test -f CoreMind/bin/names-strict              # the strict flip is committed
+sh tools/suite/check-names.sh tree            # 0, strict (tools/suite/names-strict is committed)
+sh tools/suite/check-names.sh literals        # 0
+sh tools/suite/check-personal-data.sh         # "N value(s) ..., N digest(s) ..., 0 finding(s)" with N > 0 for both
+test -f tools/suite/names-strict              # the strict flip is committed
 sh tools/preflight.sh                          # green; then the full suite once, logs under ~/GIT/mono-evidence/N7/
 python3 ~/GIT/AgentSuite/tools/check-workflows.py .   # "5 workflow(s) follow the quiet-CI contract"
 git remote                                     # prints nothing: the checkout has no remote yet
@@ -40,14 +40,14 @@ Without them the scans cannot run, and they exit 2 (nothing is claimed) rather t
 
 | File | Used by | If it is missing |
 | --- | --- | --- |
-| `CoreMind/.local/personal-data.sha256` (in the checkout that runs the scan, or the main checkout a worktree hangs off) | `check-personal-data.sh`, `public-scan.sh` | copy it; it is never committed (a tracked digest list is a dictionary oracle) |
+| `.local/personal-data.sha256` at the suite root (in the checkout that runs the scan, or the main checkout a worktree hangs off) | `check-personal-data.sh`, `public-scan.sh` | copy it; it is never committed (a tracked digest list is a dictionary oracle) |
 | `~/Library/Application Support/MindSuite/needle-allow.sha256` | `check-names.sh` | copy it: it holds the allowlist lines (lockfile integrity hashes, the domain token, copyright and author lines) that keep the scan at zero |
-| `~/Library/Application Support/MindSuite/needles.txt` (mode 600) | `check-names.sh` | rebuild: `sh CoreMind/bin/needles-init.sh` |
+| `~/Library/Application Support/MindSuite/needles.txt` (mode 600) | `check-names.sh` | rebuild: `sh tools/suite/needles-init.sh` |
 | `.local-scrub-rules-usernames.txt` and `.local-scrub-rules.txt` in the old checkout root (or `MIND_SCRUB_DIR`) | `needles-init.sh` | copy them BEFORE the old checkout is deleted: the needle list cannot be rebuilt without them |
 | `<App>/.local/machine.env` for AcctMind, CalMind, MealMind, PlanMind, TaskMind, and each app's `deploy.conf` (CalMind: `server/deploy.conf`) | `check-personal-data.sh` compares every tracked byte with their values | copy them from the old checkout; the clean checkout has none, so its machine-value rule reads 0 values until they are there |
 | `.private-targets` (optional) | the lanes | only if private lane targets are used |
 
-Check: `sh CoreMind/bin/check-personal-data.sh` must print `... compared, N digest(s) from 1 local hash list(s), 0 finding(s)`
+Check: `sh tools/suite/check-personal-data.sh` must print `... compared, N digest(s) from 1 local hash list(s), 0 finding(s)`
 with the first N above zero.
 
 ## 3. Make the root `[agent]`
@@ -59,6 +59,9 @@ holds the older history only. Keep a bundle of it before the root replaces `main
 mkdir -p "$HOME/MindSuiteMigrationBackup/$(date +%F)"
 git bundle create "$HOME/MindSuiteMigrationBackup/$(date +%F)/MindSuite-clean-pre-publish.bundle" --all
 ```
+
+The 2026-11-12 publication ran (CoreMind has since been folded into the suite root, and `squash-reroot.sh` no longer
+takes a CoreMind marker):
 
 ```
 sh tools/publish/squash-reroot.sh \
@@ -160,7 +163,7 @@ GitHub-side text (counts only, through the same checker):
   gh api repos/OWNER/MindSuite/actions/workflows --jq '.workflows[].name'
   gh api 'repos/OWNER/MindSuite/actions/runs?per_page=100' --jq '.workflow_runs[].display_title'
 } > "$W/meta.txt"
-sh CoreMind/bin/check-names.sh message "$W/meta.txt"                        # 0 hit(s)
+sh tools/suite/check-names.sh message "$W/meta.txt"                        # 0 hit(s)
 ```
 
 ## 8. Flip public and scan as a stranger `[owner]` then `[agent]`
@@ -170,8 +173,8 @@ gh repo edit OWNER/MindSuite --visibility public --accept-visibility-change-cons
 sh tools/publish/public-scan.sh --url https://github.com/OWNER/MindSuite.git --expect-commits 1
 curl -fsS https://github.com/OWNER/MindSuite -o "$W/page.html"
 curl -fsS https://raw.githubusercontent.com/OWNER/MindSuite/main/README.md -o "$W/readme.md"
-sh CoreMind/bin/check-names.sh message "$W/page.html"                       # 0 hit(s)
-sh CoreMind/bin/check-names.sh message "$W/readme.md"                       # 0 hit(s)
+sh tools/suite/check-names.sh message "$W/page.html"                       # 0 hit(s)
+sh tools/suite/check-names.sh message "$W/readme.md"                       # 0 hit(s)
 ```
 
 `--url` is an anonymous https clone (no credentials, no user git config); it exits 2 if the repository is still private.
@@ -218,7 +221,7 @@ refuses everything else (fail closed):
 | Ref | Who pushes it |
 | --- | --- |
 | `refs/heads/main` | step 6, every lane (`git push --atomic origin main refs/tags/<tag>`), and `tools/mindsuite-release.mjs` (`<sha>:refs/heads/main` with its MindSuite tag, also run by the NoteMind, ScrollMind and DisplayMind releases) |
-| `refs/tags/<App>/<x.y.z>`, App one of AcctMind, CalMind, MealMind, CoreMind, PlanMind, ReadMind, TaskMind | the app's lane (three numeric parts, nothing after them) |
+| `refs/tags/<App>/<x.y.z>`, App one of AcctMind, CalMind, MealMind, PlanMind, ReadMind, TaskMind (and CoreMind, whose existing tags are history: it was folded into the suite root on 2026-11-29 and tags nothing new) | the app's lane (three numeric parts, nothing after them) |
 | `refs/tags/MindSuite/<x.y.z>` | `tools/mindsuite-release.mjs`, after every app release (the suite's own version) |
 | `refs/heads/preflight/<acctmind\|calmind\|mealmind>/<sha>` (7 to 40 hex digits) | that app's `tools/preflight.sh`, which also deletes it |
 
@@ -261,8 +264,9 @@ git diff --stat                            # 6 files changed, 6 insertions(+), 6
 The content of the old `CalMind 1.60.0` (the iOS title-field fix), `1.61.0` and `1.62.0` (the mail work and the
 address-independent caps) is already in the clean tree; nothing else shipped from the old repository after the seed. The site (a separate repository) released
 0.58.0 and 0.59.0 in the same window; its `tools/mindsuite-canon.sha256` pins equal this tree's canon files, and its
-canon-equality test reads the canon from `COREMIND_DIR`, which must point at the shared server package once the canon
-directory is gone.
+canon-equality test reads the canon from `dirname($COREMIND_DIR)/packages/mind-server/lib`; since CoreMind/ was folded
+into the suite root (2026-11-29), `COREMIND_DIR` must name a directory directly under the MindSuite root (e.g.
+`<MindSuite>/tools`); no site change is required.
 
 ## Signing, installers and updates
 

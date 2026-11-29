@@ -1,14 +1,14 @@
-# CoreMind: the map and the doctrine
+# Suite release: the map and the doctrine
 
-**This is a personal project to have some fun with claude code, which generated essentially all of the code, and the rest of this readme:**
+The long form of the suite's shared tooling, written for agents and humans
+both: what is in `tools/suite`, how a release moves, and why. How to WORK
+there — the standing rules — is [tools/suite/AGENTS.md](../tools/suite/AGENTS.md);
+nothing below contradicts it.
 
-This is the long form of [README.md](README.md), written for agents and humans
-both: what is in here, how it moves, and why. How to WORK in here — the
-standing rules, the traps — is [AGENTS.md](AGENTS.md); nothing below
-contradicts it.
-
-CoreMind is the suite's release orchestration (`bin/`) and its docs. It ships
-to no platform and nothing imports it. The code the apps share is not here.
+`tools/suite` holds the suite's release orchestration, the platform-build
+origin and the guards. It ships to no platform and nothing imports it.
+CoreMind/ held it until 2026-11-29, when it was folded into the suite root; its
+`CoreMind/x.y.0` tags stay as history.
 
 ## Shared code
 
@@ -19,8 +19,8 @@ Three homes, all at the suite root:
   `file:` link and reach a module through a one-line stub in their own
   `packages/core/src` (`export * from '@mind/core/<name>'`);
   `test/facade.test.ts` pins each app's stubs and the package's closed import
-  graph. It has no dependencies of its own and borrows CoreMind's tsc and
-  vitest (`npm run check:mind-core` at the root).
+  graph. It has no dependencies of its own and borrows the tsc and vitest
+  installed in `tools/suite` (`npm run check:mind-core` at the root).
 - `packages/mind-server`: the origin of the shared PHP files and their tests.
   Never deployed from there; each app deploys its own copy.
 - `tools/shared-files.json`: every other byte-identical file, as groups of one
@@ -33,12 +33,10 @@ Three homes, all at the suite root:
 A shared fix lands at the origin, `--fix` copies the same bytes over the
 copies, and `check:shared` proves it. CalMind's and AcctMind's release lanes
 refuse on a red group; PlanMind and TaskMind run it as `check:core`; the core
-lane runs it before tagging. `bin/check-drift.sh` is a compatibility shim over
-it for seancheren-site's board sync, which parses its last line
-(`<N> consumer(s): <D> drifted, 0 copies owed, <F> failures`); delete it when
-the site reads check-shared. The site asks per app only when
-`consumers/<App>.tsv` exists, so with the manifests deleted its board gets the
-CoreMind line and role `none` for the five apps until the site changes.
+lane runs it before anything downstream ships. `tools/suite/check-drift.sh` is a
+compatibility shim over it for seancheren-site's board sync, which parses its
+last line (`<N> consumer(s): <D> drifted, 0 copies owed, <F> failures`); delete
+it when the site reads check-shared.
 
 Per-app seams, so a shared body never forks for a value:
 
@@ -70,8 +68,7 @@ Per-app seams, so a shared body never forks for a value:
 | TaskMind | a private web app on PlanMind's pattern, with macOS, iOS and Android shells |
 
 MyCalMind (CalMind with the server taken out) is paused and not in this
-checkout; the repo-root docs/CONTINUATION.md records where its copy-down comes
-from on resume.
+checkout.
 
 AcctMind takes the fold rule through `@mind/core/folds` (its
 `packages/core/src/folds.ts` is the one-line stub) and carries the drag rule
@@ -85,45 +82,47 @@ PlanMind and TaskMind are web apps first (vite and TypeScript, behaviour in
 the same private HTTPS app, so they share only a few files: the themes, the
 atomic storage helper and its check, the Tauri `build.rs` and the release
 helpers. Neither is a private target in the `.private-targets` sense: their
-lanes are tracked here, and `bin/plan.sh` orders TaskMind after PlanMind.
+lanes are tracked here, and `tools/suite/plan.sh` orders TaskMind after PlanMind.
 
 ### Private targets
 
 Targets the owner keeps private are listed, one name per line, in an
-untracked, gitignored `.private-targets` at the checkout root (default: none;
+untracked, gitignored `.private-targets` at the suite root (default: none;
 the file is per machine). They share no file in `tools/shared-files.json`;
-`bin/plan.sh` appends them after the public targets, and `bin/deploy.sh` /
-`bin/dtp.sh` run their own `tools/` lane.
+`tools/suite/plan.sh` appends them after the public targets, and `tools/suite/deploy.sh` /
+`tools/suite/dtp.sh` run their own `tools/` lane.
 
 ## The map
 
 ```
-bin/plan.sh       The release graph (ORDER, downstream_of); sourced, never run.
-bin/deploy.sh     Deploy the suite, or one target and its downstream.
-bin/dtp.sh        The suite orchestrator behind `npm run dtp` / `tdtp`.
-bin/check-drift.sh  Shim over ../tools/check-shared.mjs (see Shared code).
-bin/check-heavy-lock.sh  The proofs of the heavy-build lock
+tools/suite/plan.sh       The release graph (ORDER, downstream_of); sourced, never run.
+tools/suite/deploy.sh     Deploy the suite, or one target and its downstream.
+tools/suite/dtp.sh        The suite orchestrator behind `npm run dtp` / `tdtp`.
+tools/suite/check-drift.sh  Shim over tools/check-shared.mjs (see Shared code).
+tools/suite/check-heavy-lock.sh  The proofs of the heavy-build lock
                   (CalMind/tools/heavy-lock.sh): each guarantee shown
                   holding, then broken out of a copy and shown caught.
-bin/build-platforms.sh  The fallback platform builder (see Platforms).
-bin/check-*.sh    The release-plan, locked-install, machine-env,
-                  personal-data and names checks.
+tools/suite/build-platforms.sh  The fallback platform builder (see Platforms).
+tools/suite/retry-installs.sh   Origin of every app's owed-install retry.
+tools/suite/check-*.sh    The release-plan, locked-install, retry-installs,
+                  machine-env, personal-data and names checks (preflight runs them).
+packages/mind-server/tools/test-mindsuite-*.php  The shared-auth suites.
 ```
 
 ## Checking
 
 ```sh
-npm install
+npm ci --prefix tools/suite   # the tsc and vitest packages/mind-core borrows
 npm test          # PHP storage, auth and mail suites, then @mind/core's suite
 npm run typecheck # @mind/core
-npm run check     # every shared-files.json group, against its origin
-sh bin/check-heavy-lock.sh   # after a change to the heavy-build lock (~2 min)
+npm run check:shared          # every shared-files.json group, against its origin
+sh tools/suite/check-heavy-lock.sh   # after a change to the heavy-build lock (~2.5 min)
 ```
 
 ## Deploying
 
-CoreMind ships to no server and no store. Its lane copies nothing into the
-apps: it checks `@mind/core` and `tools/shared-files.json`, then tags itself.
+The core step ships to no server and no store, and tags nothing. It copies
+nothing into the apps: it checks `@mind/core` and `tools/shared-files.json`.
 
 ```sh
 npm run deploy -- all                # core's checks, then every app, in order
@@ -148,8 +147,8 @@ Both edges are real, not tidy:
 - **MealMind has no server.** It syncs through CalMind's API in the `chef`
   space, and its own deploy REFUSES to ship unless the live API reports that
   space. CalMind must land first. That ordering used to live in somebody's
-  memory; it lives in `bin/plan.sh` now, which `bin/deploy.sh` and
-  `bin/dtp.sh` both source — and that is the whole point.
+  memory; it lives in `tools/suite/plan.sh` now, which `tools/suite/deploy.sh`
+  and `tools/suite/dtp.sh` both source — and that is the whole point.
 
 `AcctMind`, `PlanMind` and `TaskMind` depend only on core, not on each other. A
 private target is independent as well, for the reasons above.
@@ -164,16 +163,16 @@ each one's own lane runs it.
 ```sh
 npm run dtp -- all --platforms                         # release each app, platforms and all
 npm run dtp -- all                                     # the web only — the flag is the switch
-(cd ../MealMind && sh tools/build-platforms.sh --ios)  # one app, one platform, by hand
+(cd MealMind && sh tools/build-platforms.sh --ios)     # one app, one platform, by hand
 ```
 
-**Who builds what is a rule with one home: AGENTS.md's Platforms section.**
-CoreMind owns the ORDER and the pass-through; each app owns its own artifacts.
-`bin/build-platforms.sh` is still here, but as the FALLBACK for a checkout
+**Who builds what is a rule with one home: tools/suite/AGENTS.md's Platforms section.**
+The suite owns the ORDER and the pass-through; each app owns its own artifacts.
+`tools/suite/build-platforms.sh` is still here, but as the FALLBACK for a checkout
 predating 2026-08-23 — `npm run dtp` calls it for no app today.
 
 The machinery is still shared; it just stopped being one script. Each app's
-copy came down from `bin/build-platforms.sh`, comments and all, the way the
+copy came down from `tools/suite/build-platforms.sh`, comments and all, the way the
 other shared tool scripts do — because a device build, unlike a production document
 root (the one thing that must never be built from a variable), has no
 destination to get wrong. When the fallback does run, a platform failure is
@@ -185,7 +184,7 @@ reuses the version; the device builds run after the push, where a phone that is
 not plugged in is reported and nothing more.
 
 **One heavy build at a time is enforced among the builds that take the
-lock.** Every platform block in `bin/build-platforms.sh` — the Mac bundle, the
+lock.** Every platform block in `tools/suite/build-platforms.sh` — the Mac bundle, the
 iOS build, the Android build — runs under `heavy_lock` from
 `CalMind/tools/heavy-lock.sh`, a lock every app carries byte for byte as
 `tools/heavy-lock.sh`.
@@ -196,8 +195,8 @@ whose it is, on the terminal; a holder that died is
 taken over; a wait past 30 minutes fails the step rather than hanging the lane.
 Overlap is what turned a 246 s AcctMind lane into a 1574 s one on 2026-09-30,
 the night two sessions built at once (gradle 95 s → 412 s); waiting for the
-other build costs only its remaining minutes. AGENTS.md's Platforms section
-has the details and the proofs.
+other build costs only its remaining minutes. tools/suite/AGENTS.md's Platforms
+section has the details, and `tools/suite/check-heavy-lock.sh` the proofs.
 
 What takes it today: every app's `tools/build-platforms.sh` (PlanMind's and
 TaskMind's too, each carrying the lock byte for byte), MyCalMind's
@@ -219,7 +218,7 @@ debug build would. This paragraph said the opposite until 2026-08-23.
 ## Releasing the whole suite
 
 ```sh
-npm run dtp -- all       # deploy, tag, push — every repo, core first
+npm run dtp -- all       # deploy, tag, push — every app, core's checks first
 npm run tdtp -- all      # the same, with the full test run in each lane
 npm run dtp -- CalMind   # CalMind and its downstream
 ```

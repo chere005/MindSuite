@@ -35,8 +35,8 @@
     "./types": "./src/types.ts"
   },
   "scripts": {
-    "typecheck": "node ../../CoreMind/node_modules/typescript/bin/tsc -p .",
-    "test": "node ../../CoreMind/node_modules/vitest/vitest.mjs run --no-cache",
+    "typecheck": "node ../../tools/suite/node_modules/typescript/bin/tsc -p .",
+    "test": "node ../../tools/suite/node_modules/vitest/vitest.mjs run --no-cache",
     "check": "npm run typecheck && npm test"
   }
 }

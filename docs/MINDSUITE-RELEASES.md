@@ -16,6 +16,10 @@ Independent platform releases live under an app's optional `platforms` map. For 
 `platforms.windows.tag` while preserving DisplayMind's existing `v1.0.0` Mac release. Platform
 versions advance independently; release notes identify the platform explicitly.
 
+CoreMind, the suite's shared tooling, was folded into the MindSuite root on 2026-11-29 (`tools/suite`,
+`packages/mind-server/tools`) and left `mindsuite.json`; its last tag is `CoreMind/2.0.0`, and the Suite lines
+below that name it are history.
+
 <!-- releases: newest first; written by tools/mindsuite-release.mjs -->
 
 ## MindSuite 1.30.0 (2026-11-29)

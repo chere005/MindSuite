@@ -1,11 +1,13 @@
 <?php
 declare(strict_types=1);
 
-// The shared reset-code core (packages/mind-server/lib/mindsuite-reset-core.php). Run: php CoreMind/bin/test-mindsuite-reset.php
+// The shared reset-code core (packages/mind-server/lib/mindsuite-reset-core.php). Run: php packages/mind-server/tools/test-mindsuite-reset.php
 // A scratch store under the system temp dir, removed at the end. Accounts are the placeholders alex, sam and keyonly.
 // With the arguments `child <store root> <key> <now>` it is the second process of the lock case.
 
-require_once __DIR__ . '/../../packages/mind-server/lib/mindsuite-reset-core.php';
+// Cheap bcrypt for the library's own hashes and its dummy verify; production keeps PHP's default cost.
+define('MSA_BCRYPT_COST', 4);
+require_once __DIR__ . '/../lib/mindsuite-reset-core.php';
 
 $GLOBALS['checklog'] = '';
 function check(bool $ok, string $description): void

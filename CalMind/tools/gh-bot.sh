@@ -1,5 +1,5 @@
 #!/bin/sh
-# gh-bot — find and follow the runs github-actions[bot] does for this repo (CoreMind canon; copy, never edit a copy).
+# gh-bot — find and follow the runs github-actions[bot] does for this repo (suite canon, origin CalMind; copy, never edit a copy).
 #
 # Quiet CI (AgentSuite/ci.md): a run a person starts only hands the work to the bot, so the run that builds anything is
 # the bot's. These are the two questions a lane asks about it.

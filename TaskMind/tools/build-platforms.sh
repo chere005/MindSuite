@@ -13,7 +13,7 @@
 #
 # What a run still owes is listed on the way out (stderr, and TASKMIND_OWED_FILE when dtp.sh sets it): a build that failed
 # or never started, and every phone that was offline or locked and so was skipped with a warning (not a failure of the run).
-# Every build block runs under the suite's heavy-build lock (tools/heavy-lock.sh, CoreMind canon): one heavy build at a time.
+# Every build block runs under the suite's heavy-build lock (tools/heavy-lock.sh, suite canon): one heavy build at a time.
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
@@ -47,7 +47,7 @@ if [ "$IOS" = 1 ] && [ "$DRY" = 0 ]; then
   machine_load "$(pwd)" && machine_require APPLE_TEAM_ID TASKMIND_PHONES || exit 1
   [ -n "${IOS_PHONES:-}" ] || IOS_PHONES=$(machine_phones taskmind) || exit 1
 fi
-# >>> locked-device install (bin/check-locked-install.sh extracts this block)
+# >>> locked-device install (tools/suite/check-locked-install.sh extracts this block)
 # devicectl_run is the one seam to devicectl; MIND_DEVICECTL replaces it in
 # tests. devicectl_install runs an install, twice at most (the first call
 # routinely times out enabling developer disk image services), prints
@@ -56,7 +56,7 @@ fi
 # caller's generic "paired/registered?" guess to mislead. Status = the install's.
 devicectl_run() { ${MIND_DEVICECTL:-xcrun devicectl} "$@"; }
 devicectl_install() { # udid bundle [label]
-  _DL=$(mktemp "${TMPDIR:-/tmp}/coremind-install.XXXXXX")
+  _DL=$(mktemp "${TMPDIR:-/tmp}/mind-install.XXXXXX")
   if devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1 \
      || devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1; then
     cat "$_DL"; rm -f "$_DL"; return 0
@@ -70,7 +70,7 @@ devicectl_install() { # udid bundle [label]
 }
 # <<< locked-device install
 
-# Owed installs (tools/retry-installs.sh, shared byte for byte from CoreMind/bin): an install that failed, or a phone that
+# Owed installs (tools/retry-installs.sh, shared byte for byte from tools/suite): an install that failed, or a phone that
 # was away, is recorded with a saved copy of the build and retried when the phone is back; bookkeeping never fails the lane.
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$ROOT/tools/retry-installs.sh" "$@" || true; }
 # What devicectl says when a phone is simply not there to install onto (anything else is a real failure and fails the run).

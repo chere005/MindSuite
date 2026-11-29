@@ -251,7 +251,7 @@ grep -q 'more than one' "$tmp/out" || fail 'ambiguity not reported'
 reset; expect_fail 'a partial identity name' bash "$SCRIPT" --identity 'Developer ID Application' --no-install --out "$tmp/out-dir" "$tmp/in/Example.app"
 reset; expect_fail 'a hash' bash "$SCRIPT" --identity 1111111111111111111111111111111111111111 --no-install --out "$tmp/out-dir" "$tmp/in/Example.app"
 reset; expect_fail 'no identity and no team' env MIND_MACHINE_ENV="$tmp/missing.env" bash "$SCRIPT" --no-install --out "$tmp/out-dir" "$tmp/in/Example.app"
-OTHER_TEAM=OTHERTEAM1   # not written as a team assignment: CoreMind/bin/check-personal-data.sh flags those
+OTHER_TEAM=OTHERTEAM1   # not written as a team assignment: tools/suite/check-personal-data.sh flags those
 reset; expect_fail 'identity of another team' env "APPLE_TEAM_ID=$OTHER_TEAM" bash "$SCRIPT" --identity "$FULL" --no-install --out "$tmp/out-dir" "$tmp/in/Example.app"
 reset; printf 'MAC_SIGN_IDENTITY="%s"\nNOTARY_PROFILE=Other\n' "$FULL" > "$tmp/machine2.env"
 env MIND_MACHINE_ENV="$tmp/machine2.env" bash "$SCRIPT" --no-install --out "$tmp/out-dir" "$tmp/in/Example.app" > "$tmp/out" 2>&1 || fail 'machine.env identity failed'

@@ -34,7 +34,7 @@
 # with an empty list, and one line says so.
 # MIND_DEVICECTL replaces `xcrun devicectl`, as in build-platforms.sh (tests).
 #
-# This file is shared byte for byte (tools/shared-files.json; origin CoreMind/bin).
+# This file is shared byte for byte (tools/shared-files.json; origin tools/suite).
 command -v python3 >/dev/null 2>&1 || { echo "retry-installs: python3 not found" >&2; exit 0; }
 exec python3 -I - "$@" <<'PY'
 import fcntl, glob, json, os, re, shlex, shutil, subprocess, sys, tempfile, time, zipfile, plistlib
