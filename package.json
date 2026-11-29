@@ -9,7 +9,7 @@
     "test": "npm run test:storage && npm run test:auth && npm run test:mail && npm --prefix packages/mind-core test",
     "typecheck": "npm --prefix packages/mind-core run typecheck",
     "test:storage": "php packages/mind-server/tools/atomic-test.php",
-    "test:auth": "php packages/mind-server/tools/test-mindsuite-auth.php && php packages/mind-server/tools/test-mindsuite-passwordless.php && php packages/mind-server/tools/test-mindsuite-reset.php",
+    "test:auth": "php packages/mind-server/tools/test-mindsuite-auth.php && php packages/mind-server/tools/test-mindsuite-passwordless.php && php packages/mind-server/tools/test-mindsuite-reset.php && php packages/mind-server/tools/webauthn-test.php",
     "test:mail": "php packages/mind-server/tools/mail-test.php",
     "deploy": "sh tools/suite/deploy.sh",
     "dtp": "sh tools/suite/dtp.sh",

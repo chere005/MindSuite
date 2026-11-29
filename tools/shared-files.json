@@ -32,11 +32,6 @@
       "copies": ["CalMind/server/lib/mail.php"]
     },
     {
-      "id": "mind-server-lib-webauthn-php",
-      "origin": "packages/mind-server/lib/webauthn.php",
-      "copies": ["CalMind/server/lib/webauthn.php"]
-    },
-    {
       "id": "mind-server-tools-atomic-test-php",
       "origin": "packages/mind-server/tools/atomic-test.php",
       "copies": ["CalMind/server/tools/atomic-test.php", "PlanMind/server/tools/atomic-test.php", "TaskMind/server/tools/atomic-test.php"]
