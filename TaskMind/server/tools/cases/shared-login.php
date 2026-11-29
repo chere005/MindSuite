@@ -111,7 +111,7 @@ $copy($lib); $copy($old, 'older'); $copy($odd, 'odd');
 $legacyHash = password_hash('legacy-secret', PASSWORD_BCRYPT, ['cost' => 4]);
 $configure = function (array $extra = []) use ($lib, $old, $odd, $accounts, $legacyHash): void {
     // The scratch server drops taskmind_owners and the keys (a fixture run does, see auth.php): the team is made by this case, in the workspace itself.
-    $config = ['users' => ['alex' => $legacyHash, 'sam' => $legacyHash, 'max' => $legacyHash, 'outsider' => $legacyHash, 'otto' => $legacyHash], 'data_dir' => $accounts, 'data_key' => 'disposable-fixture-key',
+    $config = ['data_dir' => $accounts, 'data_key' => 'disposable-fixture-key',
         'timezone' => 'America/Chicago', 'base' => '', 'taskmind_owners' => ['alex'], 'taskmind_seed_admin' => 'sam'] + $extra;
     foreach ([$lib, $old, $odd] as $to) { file_put_contents($to . '/config.php', '<?php return ' . var_export($config, true) . ';'); }
 };
@@ -121,14 +121,13 @@ $preamble = '$case = json_decode((string)file_get_contents(getenv("SL_CASE")), t
 foreach (['index', 'api'] as $page) {
     file_put_contents($docroot . "/TaskMind/$page.php", '<?php ' . $preamble . 'require ' . var_export(realpath(__DIR__ . "/../../public/TaskMind/$page.php"), true) . ';');
 }
-// tm_login() and tm_gate() called directly (nothing in the entry points calls tm_login() in shared mode; this is the guard behind that): the same
-// bootstrap, a posted username and password, and what the function says.
+// tm_gate() and the account lookup called directly, and a probe that TaskMind has no password check of its own left.
 file_put_contents($docroot . '/TaskMind/direct.php', '<?php ' . $preamble
     . 'require getenv("TASKMIND_LIB_DIR") . "/bootstrap.php"; header("Content-Type: text/plain"); $_POST = ["username" => "alex", "password" => "legacy-secret"]; '
     . 'if (isset($_GET["session"])) { tm_gate(); echo json_encode([session_status() === PHP_SESSION_ACTIVE, $_SESSION]); exit; } '
     . 'if (isset($_GET["lazy"])) { tm_gate(); $f = $_GET["lazy"]; $kept = file_get_contents($f); file_put_contents($f, "not a store"); try { echo tm_accounts() instanceof \\Closure ? "closure" : "list"; } catch (\\Throwable $e) { echo "threw " . get_class($e); } file_put_contents($f, $kept); exit; } '
     . 'if (isset($_GET["accounts"])) { try { $names = array_keys(tm_shared_accounts()); sort($names); echo "accounts " . implode(",", $names); } catch (\\TaskMind\\RequestError $e) { echo "refused " . $e->status . " " . $e->errorCode . " " . $e->getMessage(); } exit; } '
-    . 'try { echo tm_login($store) ? "signed in" : "declined"; } catch (\\TaskMind\\RequestError $e) { echo "refused " . $e->status . " " . $e->errorCode; }');
+    . 'echo function_exists("tm_login") || function_exists("tm_users") ? "a password door is left" : "no password door";');
 // The shared store: five accounts (the team's, a member to remove, a stranger's and one nobody has added) and what each can present, made by the library itself in a process of its own.
 file_put_contents($sb . '/seed.php', <<<'PHP'
 <?php
@@ -172,56 +171,16 @@ try {
     [$servers[], $plain] = sl_server($docroot, $env, 'plain', $sb);
     [$servers[], $scratch] = sl_server($docroot, $env + ['SUITE_DATA_DIR' => $accounts, 'SUITE_MINDSUITE_AUTH_TEST' => '1'], 'scratch', $sb);
 
-    // ==== 1. The legacy sign-in, unchanged, in every way TaskMind keeps it ====
-    $legacy = function (string $why, int $port) use ($legacyId, $legacyCsrf, $team, $legacyData) {
+    // ==== 1. No sign-in of TaskMind's own: off, held, a malformed hold, another instance only, an older library are all a 503 ====
+    $legacy = function (string $why, int $port) use ($legacyId, $legacyData) {
         $page = sl_http($port, 'GET', '/TaskMind/');
-        check($page['status'] === 200 && str_contains($page['body'], 'name="password"') && !str_contains($page['body'], 'id="app"'), "$why: the page asks for a password, as before");
-        check($page['location'] === null && preg_match('/^PHPSESSID=/', (string)$page['cookie']) === 1, "$why: and starts the PHP session, as before");
-        check(preg_match('/name="csrf" value="([a-f0-9]{64})"/', $page['body'], $m) === 1, "$why: the form carries the session's token");
-        $cookie = $page['cookie']; $csrf = $m[1];
-        $api = sl_http($port, 'GET', '/TaskMind/api.php', SL_JSON);
-        check($api['status'] === 401 && (sl_json($api)['error'] ?? '') === 'Sign in to open TaskMind.' && (sl_json($api)['code'] ?? '') === 'unauthorized', "$why: the API asks to sign in in its own words (401 unauthorized)");
-        $form = ['Content-Type: application/x-www-form-urlencoded', ...sl_cookie($cookie)];
-        $wrong = sl_http($port, 'POST', '/TaskMind/', $form, http_build_query(['csrf' => $csrf, 'username' => 'alex', 'password' => 'not-it']));
-        check($wrong['status'] === 200 && str_contains($wrong['body'], 'Unable to sign in with those details.'), "$why: a wrong password is refused by the app's own form");
-        $missing = sl_http($port, 'POST', '/TaskMind/', $form, http_build_query(['csrf' => ($csrf[0] === 'a' ? 'b' : 'a') . substr($csrf, 1), 'username' => 'alex', 'password' => 'legacy-secret']));
-        check($missing['status'] === 403 && str_contains($missing['body'], 'Your session changed. Reload before saving.'), "$why: a post with the wrong token is a 403 (got {$missing['status']}: " . substr(strip_tags($missing['body']), 0, 200) . ')');
-        // An account that is not on the team: the password is right, the team gate says no, and no app is sent.
-        $out = sl_http($port, 'POST', '/TaskMind/', $form, http_build_query(['csrf' => $csrf, 'username' => 'outsider', 'password' => 'legacy-secret']));
-        check($out['status'] === 303 && $out['location'] === './', "$why: an account off the team signs in with its password, as before");
-        $stranger = sl_http($port, 'GET', '/TaskMind/', sl_cookie($out['cookie'] ?? $cookie));
-        check($stranger['status'] === 403 && str_contains($stranger['body'], 'TaskMind is for members of its team.') && !str_contains($stranger['body'], 'id="app"') && !str_contains($stranger['body'], 'app.js'), "$why: and the team gate shows it the form with the reason, no app");
-        check(sl_http($port, 'GET', '/TaskMind/api.php', sl_cookie($out['cookie'] ?? $cookie))['status'] === 403, "$why: the API says 403 to it");
-        $page = sl_http($port, 'GET', '/TaskMind/');
-        $cookie = $page['cookie']; preg_match('/name="csrf" value="([a-f0-9]{64})"/', $page['body'], $m); $csrf = $m[1];
-        $form = ['Content-Type: application/x-www-form-urlencoded', ...sl_cookie($cookie)];
-        $in = sl_http($port, 'POST', '/TaskMind/', $form, http_build_query(['csrf' => $csrf, 'username' => 'Alex ', 'password' => 'legacy-secret']));
-        check($in['status'] === 303 && $in['location'] === './', "$why: the right password signs in with a 303 back to the page");
-        $cookie = $in['cookie'] ?? $cookie;
-        $app = sl_http($port, 'GET', '/TaskMind/', sl_cookie($cookie));
-        check($app['status'] === 200 && str_contains($app['body'], 'id="app"') && !str_contains($app['body'], 'data-signout-action') && !str_contains($app['body'], 'name="password"'), "$why: the app opens, and Sign out stays a post to this page (no account-page attributes)");
-        $data = sl_http($port, 'GET', '/TaskMind/api.php', sl_cookie($cookie));
-        $token = sl_json($data)['csrf'] ?? '';
-        check($data['status'] === 200 && (sl_json($data)['me'] ?? '') === 'alex' && (sl_json($data)['role'] ?? '') === 'owner' && preg_match('/^[a-f0-9]{64}$/', $token) === 1, "$why: the API answers for alex, the owner");
-        // Legacy mode checks the legacy account list: an account only the shared store holds is unknown here (and never added).
-        $addGuest = sl_http($port, 'POST', '/TaskMind/api.php', [...SL_JSON, ...sl_cookie($cookie), 'X-CSRF-Token: ' . $token], json_encode(['op' => 'member.add', 'data' => ['id' => 'guest'], 'requestId' => 'legacy-guest', 'base' => 1]));
-        check($addGuest['status'] === 400 && (sl_json($addGuest)['error'] ?? '') === 'Choose an existing site account.', "$why: adding an account only the shared store has is refused by the legacy list (got {$addGuest['status']}: " . substr($addGuest['body'], 0, 120) . ')');
-        // ...while an account the legacy list holds is added, as before (then the team is put back for the next run).
-        $addLegacy = sl_http($port, 'POST', '/TaskMind/api.php', [...SL_JSON, ...sl_cookie($cookie), 'X-CSRF-Token: ' . $token], json_encode(['op' => 'member.add', 'data' => ['id' => 'otto'], 'requestId' => 'legacy-otto', 'base' => sl_json(sl_http($port, 'GET', '/TaskMind/api.php?view=workspace', sl_cookie($cookie)))['state']['rev']]));
-        check($addLegacy['status'] === 200 && (sl_json($addLegacy)['ok'] ?? null) === true, "$why: an account the legacy list holds is added (got {$addLegacy['status']}: " . substr($addLegacy['body'], 0, 120) . ')');
-        $team($legacyData, harness_member('alex', 'owner'), harness_member('sam', 'member'));
-        $noToken = sl_http($port, 'POST', '/TaskMind/api.php', [...SL_JSON, ...sl_cookie($cookie)], json_encode(['op' => 'project.add', 'data' => ['name' => 'X']]));
-        check($noToken['status'] === 403 && (sl_json($noToken)['code'] ?? '') === 'csrf', "$why: a write without the token is refused in the app's own shape (403 csrf)");
-        $bye = sl_http($port, 'POST', '/TaskMind/', ['Content-Type: application/x-www-form-urlencoded', ...sl_cookie($cookie)], http_build_query(['csrf' => $token, 'action' => 'logout']));
-        check($bye['status'] === 303 && $bye['location'] === './', "$why: Sign out ends the PHP session");
-        check(sl_http($port, 'GET', '/TaskMind/api.php', sl_cookie($cookie))['status'] === 401, "$why: and the API refuses it afterwards");
-        $inside = sl_http($port, 'GET', '/TaskMind/direct.php?session=1');
-        $held = json_decode($inside['body'], true);
-        check(($held[0] ?? null) === true && array_keys($held[1] ?? []) === ['csrf'] && preg_match('/^[a-f0-9]{64}$/', (string)$held[1]['csrf']) === 1, "$why: the PHP session is active and holds its own token only, nobody signed in: " . $inside['body']);
-        check(sl_http($port, 'GET', '/TaskMind/direct.php')['body'] === 'signed in', "$why: tm_login() itself still checks a password and signs in");
-        // The session file written above: alex's, with auth and the right token: the legacy door itself still opens (the control for part 6).
-        $pre = sl_http($port, 'GET', '/TaskMind/api.php', ['Cookie: PHPSESSID=' . $legacyId]);
-        check($pre['status'] === 200 && (sl_json($pre)['me'] ?? '') === 'alex' && sl_json($pre)['csrf'] === $legacyCsrf, "$why: a PHP session on disk opens the API as its account, with its own token");
+        check($page['status'] === 503 && !str_contains($page['body'], 'name="password"') && !str_contains($page['body'], 'id="app"'), "$why: the page is a 503 with no form (got {$page['status']})");
+        check(!isset($page['headers']['set-cookie']), "$why: and starts no PHP session");
+        check(sl_http($port, 'GET', '/TaskMind/api.php', SL_JSON)['status'] === 503, "$why: the API is a 503 too");
+        $in = sl_http($port, 'POST', '/TaskMind/', ['Content-Type: application/x-www-form-urlencoded'], http_build_query(['username' => 'alex', 'password' => 'legacy-secret']));
+        check($in['status'] === 503 && !isset($in['headers']['set-cookie']), "$why: a posted password signs nobody in (503, no session)");
+        check(sl_http($port, 'GET', '/TaskMind/api.php', ['Cookie: PHPSESSID=' . $legacyId])['status'] === 503, "$why: a PHP session on disk opens nothing");
+        check(!is_file($legacyData . '/login-caps.json'), "$why: no limiter ledger is written");
     };
     $configure([]);
     $legacy('shared sign-in off (no instance list)', $plain);
@@ -238,6 +197,9 @@ try {
     $configure($on);
     $setCase($old, $legacyData);
     $legacy('on, but the site library has no door yet (an older library)', $plain);
+    file_put_contents($legacyData . '/staging-users.json', json_encode(['alex' => $legacyHash]));
+    $legacy('on, an older library and a staging-users.json in the data dir (never read)', $plain);
+    unlink($legacyData . '/staging-users.json');
     $setCase($lib, $data);
 
     // ==== 2. On, no session ====
@@ -421,7 +383,7 @@ try {
     $inside = sl_http($scratch, 'GET', '/TaskMind/direct.php?session=1', sl_cookie($alex));
     check($inside['body'] === json_encode([false, ['auth' => true, 'user' => 'alex', 'csrf' => $session['alex']['csrf']]]), 'in shared mode no PHP session is active: the request\'s signed-in state is a plain array built from the gate\'s answer (alex and the shared session\'s token): ' . $inside['body']);
     $direct = sl_http($scratch, 'GET', '/TaskMind/direct.php', sl_cookie($alex));
-    check($direct['body'] === 'refused 403 forbidden', 'and tm_login() itself refuses to check a password: ' . $direct['body']);
+    check($direct['body'] === 'no password door', 'and TaskMind has no password check of its own (tm_login and tm_users are gone): ' . $direct['body']);
     check(!is_file($data . '/attempts.enc'), 'the app\'s password limiter was never reached');
     // A session the account page signed out is gone: revoke it in the store the way /account/ does, then ask again.
     file_put_contents($sb . '/revoke.php', '<?php [, $lib, $dir, $token] = $argv; require $lib . "/mindsuite-auth.php"; $cfg = msa_config("prod", "disposable-site-auth-fixture", $dir . "/protected"); $s = msa_session($cfg, ["REMOTE_ADDR" => "203.0.113.1"], ["MSSESS" => $token]); msa_revoke($cfg, $s); echo "revoked";');
