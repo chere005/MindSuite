@@ -27,13 +27,14 @@ mod mobile;
 use protocol::Nav;
 
 /// What a shell is: its app name at the site, its display name, its bundle identifier (the phone's return scheme), the one
-/// address it opens, and the label of its window.
+/// address it opens, the path the site's native cookie is fixed to (MSA_NATIVE_WEB_PATHS), and the label of its window.
 #[derive(Clone, Debug)]
 pub struct Shell {
     pub app: &'static str,
     pub name: &'static str,
     pub identifier: &'static str,
     pub start: Url,
+    pub native_path: &'static str,
     pub window: &'static str,
 }
 
@@ -183,6 +184,10 @@ async fn sign_in<R: Runtime>(app: AppHandle<R>, shell: Shell) {
 }
 
 async fn attempt<R: Runtime>(app: &AppHandle<R>, shell: &Shell, me: u64) -> Outcome {
+    // A build that opens another path (TaskMind's /TaskMind/) can never use the cookie: say so without spending a code.
+    if shell.start.path() != shell.native_path {
+        return Outcome::Failed;
+    }
     let Ok(pkce) = protocol::new_pkce() else { return Outcome::Failed };
     let origin = shell.origin();
     // 1. The browser half: a return address and what came back to it.

@@ -1,4 +1,7 @@
-use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Url, WebviewWindowBuilder};
+#[cfg(test)]
+use tauri_plugin_mind_signin::protocol::{self, Nav};
+use tauri_plugin_mind_signin::Shell;
 
 // The shared updater (a byte copy of CalMind's): macOS and Windows have a feed entry; the Linux and mobile builds
 // do not compile it (its plugins are macOS/Windows dependencies in Cargo.toml).
@@ -36,23 +39,26 @@ fn approved_start(url: &Url) -> bool {
         && url.fragment().is_none()
 }
 
-// The shared sign-in page lives beside the app, on the same origin. Exactly this path, a query allowed, never a fragment.
-const ACCOUNT_PATH: &str = "/account/";
+const APP: &str = "taskmind";
 
-// The remote page has no native IPC permissions. Restrict navigations as well:
-// the build's own origin, inside the app's own path, plus the sign-in page at exactly /account/.
+// The shell as the sign-in plugin sees it. The site fixes the native cookie to /taskmind/ (MSA_NATIVE_WEB_PATHS), so only a
+// build that opens exactly that path can sign in.
+fn shell(start: Url) -> Shell {
+    Shell { app: APP, name: "TaskMind", identifier: "com.seancheren.taskmind", start, native_path: "/taskmind/", window: "main" }
+}
+
+// The remote page has no native IPC permissions, and its navigations are judged by the sign-in plugin: the build's own
+// origin, inside the app's own path, plus this app's neutral sign-in status page. An account page is never rendered here:
+// the gate's /account/?next= shows the status page, its "Sign in" runs the system-browser sign-in, and any other account
+// page opens in the system browser. So a password is never typed into this window.
+#[cfg(test)]
+fn nav(start: &Url, url: &Url) -> Nav {
+    protocol::classify(start, APP, url)
+}
+
+#[cfg(test)]
 fn allowed_url(start: &Url, url: &Url) -> bool {
-    url.scheme() == start.scheme()
-        && url.host_str() == start.host_str()
-        && url.port_or_known_default() == start.port_or_known_default()
-        && url.username().is_empty()
-        && url.password().is_none()
-        && {
-            let base = start.path().trim_end_matches('/');
-            url.path() == base
-                || url.path().starts_with(&format!("{base}/"))
-                || (url.path() == ACCOUNT_PATH && url.fragment().is_none())
-        }
+    nav(start, url) == Nav::Allow
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -60,19 +66,23 @@ pub fn run() {
     let start: Url = START.parse().expect("TASKMIND_APP_URL is not a URL");
     assert!(approved_start(&start), "TASKMIND_APP_URL is not an approved TaskMind address");
     tauri::Builder::default()
+        .plugin(tauri_plugin_mind_signin::init())
         .setup(move |app| {
             // Before the window is built, so the window gets the "Check for Updates..." menu item. A config that is
             // not the strict one leaves the updater off and the app unaffected.
             #[cfg(any(target_os = "macos", windows))]
             updater::init(app, updater::Options::default())?;
-            let origin = start.clone();
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(start.clone()))
+            let shell = shell(start.clone());
+            // The first launch of this build opens the status page, purges the old full-account cookie, then the app.
+            let window = WebviewWindowBuilder::new(app, "main", tauri_plugin_mind_signin::first_url(app.handle(), &shell))
                 .title("TaskMind")
-                .on_navigation(move |url| allowed_url(&origin, url));
+                .on_navigation(tauri_plugin_mind_signin::navigation(app.handle().clone(), shell.clone()))
+                .on_page_load(tauri_plugin_mind_signin::page_load(shell.clone()));
             // A phone's webview fills the screen; a desktop-sized frame there lays the page out 1120pt wide, off the screen.
             #[cfg(desktop)]
             let window = window.inner_size(1120.0, 820.0).min_inner_size(360.0, 540.0);
-            window.build()?;
+            let window = window.build()?;
+            tauri_plugin_mind_signin::started(&window, &shell);
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -122,13 +132,27 @@ mod tests {
     }
 
     #[test]
-    fn the_sign_in_page_is_reachable_on_the_same_origin_only() {
+    fn account_pages_are_never_rendered_in_the_webview() {
         for start in ["https://seancheren.com/taskmind/", "https://seancheren.com/TaskMind/", "https://test.seancheren.com/TaskMind/"] {
             let start = url(start);
             let host = start.host_str().unwrap().to_string();
-            for path in ["/account/", "/account/?next=%2FTaskMind%2F", "/account/?"] {
+            for (path, want) in [
+                ("/account/", Nav::OpenExternal),
+                ("/account/?", Nav::OpenExternal),
+                ("/account/?view=passkeys", Nav::OpenExternal),
+                ("/account/?next=%2FTaskMind%2F", Nav::ShowSignin),
+                ("/account/?native_signin=taskmind", Nav::StartSignin),
+                ("/account/?native_signed_out=taskmind", Nav::ShowSignin),
+                ("/account/?native_signin=planmind", Nav::Deny),
+                ("/account/app/native.php?app=taskmind", Nav::Allow),
+                ("/account/app/native.php?app=taskmind&status=waiting", Nav::Allow),
+                ("/account/app/native.php?app=taskmind&status=error", Nav::Allow),
+                ("/account/app/native.php?app=planmind", Nav::Deny),
+                ("/account/app/?app=taskmind", Nav::Deny),
+                ("/account/app/session.php", Nav::Deny),
+            ] {
                 let input = format!("https://{host}{path}");
-                assert!(allowed_url(&start, &url(&input)), "{input}");
+                assert_eq!(nav(&start, &url(&input)), want, "{input}");
             }
             for path in [
                 "/account", "/accounts/", "/account/evil", "/account/evil/", "/account/../x", "/account/%2e%2e/x", "/account/..%2fx", "/account%2f", "/account%2F",
@@ -136,38 +160,46 @@ mod tests {
             ] {
                 let input = format!("https://{host}{path}");
                 assert!(!allowed_url(&start, &url(&input)), "{input}");
+                assert!(!matches!(nav(&start, &url(&input)), Nav::StartSignin | Nav::OpenExternal), "{input}");
             }
             let other = [
                 format!("http://{host}/account/"),
                 format!("https://{host}:8443/account/"),
                 format!("https://user@{host}/account/"),
-                format!("https://user:pw@{host}/account/"),
+                format!("https://user:pw@{host}/account/?native_signin=taskmind"),
                 format!("https://{host}@evil.example/account/"),
                 format!("https://evil.example@{host}/account/"),
                 format!("https://{host}.evil.example/account/"),
                 format!("https://evil.example/account/?h={host}"),
-                format!("https://evil.example/account/"),
+                format!("https://evil.example/account/?native_signin=taskmind"),
             ];
             for input in other {
-                let allowed = allowed_url(&start, &url(&input));
                 // userinfo forms keep the username, so they are refused even when the host part matches.
-                assert!(!allowed, "{input}");
+                assert_eq!(nav(&start, &url(&input)), Nav::Deny, "{input}");
             }
         }
         // the other deployment's host is not reachable from a test build, nor the reverse
-        assert!(!allowed_url(&url("https://test.seancheren.com/TaskMind/"), &url("https://seancheren.com/account/")));
-        assert!(!allowed_url(&url("https://seancheren.com/taskmind/"), &url("https://test.seancheren.com/account/")));
+        assert_eq!(nav(&url("https://test.seancheren.com/TaskMind/"), &url("https://seancheren.com/account/")), Nav::Deny);
+        assert_eq!(nav(&url("https://seancheren.com/taskmind/"), &url("https://test.seancheren.com/account/")), Nav::Deny);
         // start addresses do not widen
         assert!(!approved_start(&url("https://seancheren.com/account/")));
+    }
+
+    #[test]
+    fn the_shell_names_this_app_and_its_native_path() {
+        let s = shell(url(PRODUCTION));
+        assert_eq!((s.app, s.identifier, s.native_path), ("taskmind", "com.seancheren.taskmind", "/taskmind/"));
+        assert_eq!(s.start.path(), "/taskmind/", "the production build opens the path its native cookie is fixed to");
     }
 
     #[cfg(debug_assertions)]
     #[test]
     fn the_local_preview_may_reach_its_own_sign_in_page_only() {
         let start = url("http://127.0.0.1:8870/TaskMind/");
-        assert!(allowed_url(&start, &url("http://127.0.0.1:8870/account/")));
-        assert!(!allowed_url(&start, &url("http://127.0.0.1:8871/account/")));
-        assert!(!allowed_url(&start, &url("https://127.0.0.1:8870/account/")));
+        assert_eq!(nav(&start, &url("http://127.0.0.1:8870/account/?native_signin=taskmind")), Nav::StartSignin);
+        assert_eq!(nav(&start, &url("http://127.0.0.1:8870/account/")), Nav::OpenExternal);
+        assert_eq!(nav(&start, &url("http://127.0.0.1:8871/account/")), Nav::Deny);
+        assert_eq!(nav(&start, &url("https://127.0.0.1:8870/account/")), Nav::Deny);
     }
 
     #[test]
