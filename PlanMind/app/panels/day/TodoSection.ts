@@ -1,12 +1,13 @@
 import {
-  CAPS, counter, dayLabel, dayView, fullOwnerOnEdit, newOwners, rowDone, textLimit, todoCounter, todoSlots,
+  CAPS, counter, dayLabel, dayView, fullOwnerOnEdit, newOwners, rowDone, textLimit, todoBefore, todoBucket, todoCounter, todoSlots, todoStep,
   type BlankAim, type DayView, type Task, type TodoRow,
 } from '../../../packages/core/src/planner';
-import { RESTORED, cancel, commit, countHtml, deleteHtml, errorHtml, fieldName, paintSession, press, q, textHtml, unpress, wireRow, type Host, type Plan } from '../../inplace/Inline';
+import { RESTORED, cancel, commit, countHtml, deleteHtml, errorHtml, fieldName, paintSession, press, q, redraw, textHtml, unpress, wireRow, type Host, type Plan } from '../../inplace/Inline';
 import { createCarry } from '../../inplace/carry';
 import { unsentRest, type Session } from '../../inplace/session';
 import { esc, type PanelContext } from '../../panelContext';
 import { bothButton, mountBlanks, newName, ownerColor, seatRow } from '../BlankSlots';
+import { attachRowDrag } from '../RowDrag';
 import type { Kit } from '../DayPanel';
 import { edits, NONE, type DayFields, type DayMeta } from './edits';
 
@@ -61,12 +62,15 @@ const wentChip = (day: string) => `→ ${dayLabel(day, { weekday: 'short' })} ${
  * The circle of a row that points at the day its to-do was done on (`wentTo`) is unchecked and does nothing here: the to-do is done, on that day
  * (aria-disabled keeps it in the reading order, and its name says so). It is not a write control, so the shell never disables it.
  */
+/** A row that can be dragged to another place (#135): an open to-do of this day's own list. A carried row is another day's, a done row and one done on another day are stacked by the view. */
+const movable = (row: TodoRow) => !rowDone(row) && !row.carried && !row.wentTo;
+
 const rowShell = (kit: Kit, row: TodoRow, inner: string, editing = false) => {
   const { item, color, linked, wentTo } = row, done = rowDone(row);
   const circle = wentTo
     ? `<input type="checkbox" class="day-circle" data-c="${color}" aria-disabled="true" aria-label="${esc(`Done on ${dayLabel(wentTo, { weekday: 'short', month: 'short', day: 'numeric' })}: ${item.title}`)}">`
     : `<input type="checkbox" class="day-circle" data-c="${color}"${done ? ' checked' : ''} aria-label="${done ? 'Reopen' : 'Complete'} ${esc(item.title)}">`;
-  return `<li class="day-task${done ? ' day-done' : ''}${editing ? ' day-editing' : ''}" data-id="${esc(item.id)}" data-row="todo"${wentTo ? ' data-went' : ''}${editing ? ` data-editing data-key="${keyOf(item.id)}"` : ''}>
+  return `<li class="day-task${done ? ' day-done' : ''}${editing ? ' day-editing' : ''}" data-id="${esc(item.id)}" data-row="todo"${wentTo ? ' data-went' : ''}${movable(row) && !editing ? ' data-drag' : ''}${editing ? ` data-editing data-key="${keyOf(item.id)}"` : ''}>
   ${circle}
   ${inner}
   <span class="day-who sr-only" data-c="${color}">${esc(linked ? 'Both' : kit.nameOf(item.owners[0]))}</span></li>`;
@@ -221,6 +225,21 @@ export function mount(panel: HTMLElement, ctx: PanelContext, kit: Kit): () => vo
   const unmountBlanks = blanks ? mountBlanks(ctx, {
     list: blanks, slot: '.day-free', typed: () => (title?.value ?? todoAdd.title).trim() !== '', focusAdd: () => title?.focus(), open: (aim, slot, onAdd) => openNew(aim, Number(slot.dataset.slot), onAdd),
   }) : () => {};
+  // Drag a to-do by its words to another place among this day's own open to-dos (RowDrag): one moveTodo, with the neighbour from the whole list of the day.
+  const detachDrag = blanks ? attachRowDrag(blanks, {
+    pick: target => {
+      const li = target.closest<HTMLElement>('.day-task-title, .day-from')?.closest<HTMLElement>('li[data-drag]');
+      if (!li) { return null; }
+      const rows = [...blanks.querySelectorAll<HTMLElement>(':scope > li[data-drag]')];
+      return { el: li, rows, from: rows.indexOf(li), frame: blanks };
+    },
+    drop: (li, from, to) => {
+      const rows = [...blanks.querySelectorAll<HTMLElement>(':scope > li[data-drag]')].map(r => r.dataset.id!);
+      const task = ctx.session.tasks.find(t => t.id === li.dataset.id);
+      if (!task || rows[from] !== task.id) { return; }
+      void moveTask(ctx, task, todoBefore(rows, todoBucket(ctx.session.tasks, 'day', ctx.date), task.id, to), to + 1);
+    },
+  }) : () => {};
   section.querySelectorAll<HTMLElement>('.day-more').forEach(button => button.addEventListener('click', () => { carry.drop(); shown = button.dataset.list as Shown; ctx.rerender(); }));
 
   /** A new to-do over a blank slot: its id is made once, so a retried add is the same add. The add field lets go first (the panel is not drawn under it). */
@@ -240,8 +259,19 @@ export function mount(panel: HTMLElement, ctx: PanelContext, kit: Kit): () => vo
 
   const s = edits.current;
   if (s?.meta.kind === 'todo') { (s.meta.stored ? mountEdit : mountNew)(panel, ctx, kit, s); }
-  return unmountBlanks;
+  return () => { unmountBlanks(); detachDrag(); };
 }
+
+/** One moveTodo, laid over the screen at once (a refused one is put back and the banner says why). Resolves with whether it went through. */
+async function moveTask(ctx: PanelContext, task: Task, before: string | null | undefined, place: number): Promise<boolean> {
+  if (before === undefined) { return false; }
+  const result = await ctx.send({ action: 'moveTodo', id: task.id, revision: task.revision, before }, { optimistic: true });
+  if (result.ok) { ctx.announce(`${task.title} moved to place ${place}.`); }
+  return result.ok;
+}
+
+/** This day's own open to-dos in their order (no carried or done row): what Alt+Up and Alt+Down step through. */
+const ownOpen = (ctx: PanelContext) => dayView(ctx.input, ctx.date).todosOpen.filter(movable).map(r => r.item.id);
 
 /** A new to-do being written over a blank slot: Enter or the focus leaving adds it, Escape gives the blank back. */
 function mountNew(panel: HTMLElement, ctx: PanelContext, kit: Kit, s: DaySession) {
@@ -346,7 +376,16 @@ function mountEdit(panel: HTMLElement, ctx: PanelContext, kit: Kit, s: DaySessio
     cancel: () => cancel(host),
     press: () => press(host, () => { const t = task(); return t ? { action: 'delete', id: t.id, revision: s.stale ? t.revision : s.meta.revision, confirm: true } : null; }, 'todo:add'),
     unpress: refocus => unpress(host, refocus),
+    alt: event => void step(event.key === 'ArrowDown' ? 1 : -1),
   });
+  /** Alt+Up and Alt+Down: one place up or down among this day's own open to-dos, the text typed staying in the field. */
+  async function step(direction: -1 | 1) {
+    const t = task();
+    if (!t || s.saving || t.done || t.date !== ctx.date) { return; }
+    const order = ownOpen(ctx), at = order.indexOf(t.id);
+    if (at < 0) { return; }
+    if (await moveTask(ctx, t, todoStep(order, todoBucket(ctx.session.tasks, 'day', ctx.date), t.id, direction), at + direction + 1)) { s.meta.revision += 1; redraw(host); }
+  }
   paint();
   if (s.focus) {
     s.focus = false;

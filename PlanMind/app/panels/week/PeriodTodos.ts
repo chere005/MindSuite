@@ -3,12 +3,13 @@
  * order from the top, the blank lines under them and the done rows (crossed out) stacked at the bottom of the same list, a colored circle for each item's owner (Both color when linked; the name is there for a screen reader), the add field on
  * the first blank line and faint circles on the blank ones. Week and Month share it. No caps beyond the data limits; the server answers `limit` and the banner says so.
  */
-import { counter, dayLabel, monthView, newOwners, periodBlankLines, periodStart, textLimit, weekView, type BlankAim, type ListId, type Owners, type Task, type TodoRow } from '../../../packages/core/src/planner';
-import { RESTORED, cancel, commit, countHtml, deleteHtml, errorHtml, fieldName, paintSession, press, q, textHtml, unpress, wireRow, type Host, type Plan } from '../../inplace/Inline';
+import { counter, dayLabel, monthView, newOwners, periodBlankLines, periodStart, textLimit, todoBefore, todoBucket, todoStep, weekView, type BlankAim, type ListId, type Owners, type Task, type TodoRow } from '../../../packages/core/src/planner';
+import { RESTORED, cancel, commit, countHtml, deleteHtml, errorHtml, fieldName, paintSession, press, q, redraw, textHtml, unpress, wireRow, type Host, type Plan } from '../../inplace/Inline';
 import { createCarry } from '../../inplace/carry';
 import { createEdits, unsentRest, type Session } from '../../inplace/session';
 import { esc, type PanelContext, type Unmount } from '../../panelContext';
 import { bothButton, mountBlanks, newName, ownerColor, seatRow } from '../BlankSlots';
+import { attachRowDrag } from '../RowDrag';
 
 export type TodoScope = 'week' | 'month';
 
@@ -53,7 +54,7 @@ const GHOST = '<span class="wm-ghost" aria-hidden="true"></span>';
 const blankLine = (line: number) => `<li class="wm-free" data-slot="${line}" aria-hidden="true">${GHOST}</li>`;
 const newKey = (line: number) => `wm:todo:new:${line}`;
 
-const rowShell = (ctx: PanelContext, { item, color }: TodoRow, inner: string, editing = false) => `<li class="wm-todo${item.done ? ' done' : ''}${editing ? ' wm-editing' : ''}" data-id="${esc(item.id)}" data-c="${color}"${editing ? ` data-editing data-key="${keyOf(item.id)}"` : ''}>
+const rowShell = (ctx: PanelContext, { item, color }: TodoRow, inner: string, editing = false) => `<li class="wm-todo${item.done ? ' done' : ''}${editing ? ' wm-editing' : ''}" data-id="${esc(item.id)}" data-c="${color}"${!item.done && !editing ? ' data-drag' : ''}${editing ? ` data-editing data-key="${keyOf(item.id)}"` : ''}>
   <input type="checkbox" class="wm-check"${item.done ? ' checked' : ''} aria-label="${item.done ? 'Reopen' : 'Complete'} ${esc(item.title)}">
   ${inner}
   <span class="wm-owner sr-only">${esc(ownerName(ctx, item.owners))}</span></li>`;
@@ -153,7 +154,21 @@ export function mountTodos(root: HTMLElement, ctx: PanelContext, scope: TodoScop
     const id = (event.target as HTMLElement).closest<HTMLElement>('.wm-todo')?.dataset.id;
     return ctx.session.tasks.find(t => t.id === id);
   };
+  const drags: (() => void)[] = [];
   root.querySelectorAll<HTMLElement>('.wm-todos').forEach(list => {
+    // Drag an open to-do by its words to another place among the open ones (RowDrag): one moveTodo, the neighbour from the whole week or month.
+    const movables = () => [...list.querySelectorAll<HTMLElement>(':scope > li[data-drag]')];
+    drags.push(attachRowDrag(list, {
+      pick: target => {
+        const li = target.closest<HTMLElement>('button.wm-todo-title')?.closest<HTMLElement>('li[data-drag]');
+        const rows = movables();
+        return li ? { el: li, rows, from: rows.indexOf(li), frame: list } : null;
+      },
+      drop: (li, from, to) => {
+        const rows = movables().map(r => r.dataset.id!), task = ctx.session.tasks.find(t => t.id === li.dataset.id);
+        if (task && rows[from] === task.id) { void moveTask(ctx, scope, task, todoBefore(rows, todoBucket(ctx.session.tasks, scope, ctx.date), task.id, to), to + 1); }
+      },
+    }));
     list.addEventListener('change', event => {
       const task = found(event), box = event.target as HTMLInputElement;
       if (!task || box.type !== 'checkbox') { return; }
@@ -188,7 +203,15 @@ export function mountTodos(root: HTMLElement, ctx: PanelContext, scope: TodoScop
   // A to-do given another week or month is not in this list any more: the keyboard goes to the add field.
   const back = edits.takeBack();
   if (back) { (root.querySelector<HTMLElement>(`:is(button,input)[data-key="${back}"]`) ?? (back.startsWith('wm:todo:') ? root.querySelector<HTMLElement>(`input[data-key="${ADD_KEY}"]`) : null))?.focus({ preventScroll: true }); }
-  return unmountBlanks;
+  return () => { unmountBlanks(); drags.forEach(off => off()); };
+}
+
+/** One moveTodo, laid over the screen at once (a refused one is put back and the banner says why). Resolves with whether it went through. */
+async function moveTask(ctx: PanelContext, scope: TodoScope, task: Task, before: string | null | undefined, place: number): Promise<boolean> {
+  if (before === undefined || task.scope !== scope) { return false; }
+  const result = await ctx.send({ action: 'moveTodo', id: task.id, revision: task.revision, before }, { optimistic: true });
+  if (result.ok) { ctx.announce(`${task.title} moved to place ${place}.`); }
+  return result.ok;
 }
 
 /** A new to-do being written over a blank line: Enter or the focus leaving adds it, Escape gives the blank back. */
@@ -287,7 +310,17 @@ function mountEdit(root: HTMLElement, ctx: PanelContext, scope: TodoScope, s: Ed
     cancel: () => cancel(host),
     press: () => press(host, () => { const t = task(); return t ? { action: 'delete', id: t.id, revision: s.stale ? t.revision : s.meta.revision, confirm: true } : null; }, ADD_KEY),
     unpress: refocus => unpress(host, refocus),
+    alt: event => void step(event.key === 'ArrowDown' ? 1 : -1),
   });
+  /** Alt+Up and Alt+Down: one place up or down among the open to-dos of this week or month, the text typed staying in the field. */
+  async function step(direction: -1 | 1) {
+    const t = task();
+    if (!t || s.saving || t.done || t.date !== ctx.date) { return; }
+    const view = scope === 'week' ? weekView(ctx.input, ctx.date) : monthView(ctx.input, ctx.date);
+    const order = view.todosOpen.map(r => r.item.id), at = order.indexOf(t.id);
+    if (at < 0) { return; }
+    if (await moveTask(ctx, scope, t, todoStep(order, todoBucket(ctx.session.tasks, scope, ctx.date), t.id, direction), at + direction + 1)) { s.meta.revision += 1; redraw(host); }
+  }
   paint();
   if (s.focus) {
     s.focus = false;

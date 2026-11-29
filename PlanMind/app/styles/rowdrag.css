@@ -1,0 +1,5 @@
+/* Drag to reorder a to-do or a priority (app/panels/RowDrag.ts): the lifted row dims and rides the pointer above its neighbours, which stay put; one line in the accent shows where it would land. */
+li[data-drag] :is(.day-task-title,.day-from,.wm-todo-title),.day-prow button.day-cell:not(.day-blank){-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+[data-lifting]{position:relative;z-index:6;opacity:.62;box-shadow:0 6px 18px rgba(0,0,0,.28);border-radius:6px;transition:none}
+li[data-lifting]{background:var(--surface)}
+.row-drop{position:fixed;z-index:60;height:2px;border-radius:1px;background:var(--accent);pointer-events:none;box-shadow:0 0 0 1px var(--accent-soft)}

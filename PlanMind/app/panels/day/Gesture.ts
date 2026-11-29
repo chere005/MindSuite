@@ -37,7 +37,7 @@ export type GestureHandlers = {
  * to `target` (it captures the pointer), wherever the pointer is on the screen or beyond the window. Returns the way to
  * cancel it from the outside.
  */
-export function followPointer(target: HTMLElement, down: PointerEvent, h: GestureHandlers): () => void {
+export function followPointer(target: HTMLElement, down: PointerEvent, h: GestureHandlers, options: { scroller?: HTMLElement | null } = {}): () => void {
   let done = false;
   let scrollFrame = 0;
   try { target.setPointerCapture(down.pointerId); } catch { /* the pointer is already gone; pointercancel or up ends it */ }
@@ -92,8 +92,8 @@ export function followPointer(target: HTMLElement, down: PointerEvent, h: Gestur
   // A scroll while the button is down (a wheel, the page moving under a still pointer) shifts the grid, not the pointer: the
   // preview and the label follow what is under the pointer now, so the drop lands where the block was shown.
   const scrolled = () => h.move(last);
-  // A held finger cannot swipe the timeline, so approaching either edge pans it while the same drag stays active.
-  const timeline = down.pointerType === 'touch' ? target.closest<HTMLElement>('.day-timeline') : null;
+  // A held finger cannot swipe the timeline (or the list a row is dragged in), so approaching either edge pans it while the same drag stays active.
+  const timeline = down.pointerType === 'touch' ? (options.scroller !== undefined ? options.scroller : target.closest<HTMLElement>('.day-timeline')) : null;
   if (timeline) {
     const pan = () => {
       const { top, bottom } = timeline.getBoundingClientRect();

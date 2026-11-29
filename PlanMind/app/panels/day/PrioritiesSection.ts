@@ -1,11 +1,12 @@
 import {
-  CAPS, arrangePriorities, counter, dayView, newOwners, pickSlots, suggestSlots, textLimit,
+  CAPS, counter, dayView, newOwners, pickSlots, priorityMoves, suggestSlots, textLimit,
   type DayView, type Lane, type ListId, type Priority, type PriorityCell,
 } from '../../../packages/core/src/planner';
 import { RESTORED, cancel, commit, countHtml, deleteHtml, errorHtml, fieldName, paintSession, press, q, redraw, textHtml, unpress, wireRow, type Host, type Plan } from '../../inplace/Inline';
 import type { Session } from '../../inplace/session';
 import { esc, type PanelContext } from '../../panelContext';
 import type { Kit } from '../DayPanel';
+import { attachRowDrag } from '../RowDrag';
 import { edits, NONE, type DayFields, type DayMeta } from './edits';
 
 type DaySession = Session<DayFields, DayMeta>;
@@ -17,7 +18,7 @@ const blankKey = (listId: ListId, line: number) => `priority:new:${listId}:${lin
 const cellHtml = (cell: PriorityCell, ctx: PanelContext, kit: Kit) => {
   const text = cell.item.text;
   const who = cell.linked ? 'Both' : kit.nameOf(cell.item.owners[0]);
-  return `<button type="button" class="day-cell ${kit.lane(cell.lane, cell.span)}" data-c="${cell.color}" data-id="${esc(cell.item.id)}" data-key="${keyOf(cell.item.id)}" data-lane="${cell.lane}" data-line="${cell.line}" aria-label="${esc(`Priority ${cell.line}: ${text}, ${who}`)}" title="${esc(text)}"><span>${esc(text)}</span></button>`;
+  return `<button type="button" class="day-cell ${kit.lane(cell.lane, cell.span)}" data-c="${cell.color}" data-id="${esc(cell.item.id)}" data-key="${keyOf(cell.item.id)}" data-lane="${cell.lane}" data-span="${cell.span}" data-line="${cell.line}" aria-label="${esc(`Priority ${cell.line}: ${text}, ${who}`)}" title="${esc(text)}"><span>${esc(text)}</span></button>`;
 };
 
 /** An empty cell: a tap makes a priority for that lane's list on that line (the middle third of a row of two, in the Both view, one for both). */
@@ -25,7 +26,7 @@ const blankHtml = (kit: Kit, lane: Lane, index: number, line: number) =>
   `<button type="button" class="day-cell day-blank ${kit.lane(index)}" data-key="${blankKey(lane.listId, line)}" data-lane="${index}" data-line="${line}" aria-label="${esc(`Add priority ${line} for ${lane.name}`)}"></button>`;
 
 /** The cell being edited: its text becomes a field of the same size; the counter, Move up and down and Delete join it. */
-const editCellHtml = (cell: PriorityCell, s: DaySession, kit: Kit) => `<div class="day-cell day-editing ${kit.lane(cell.lane, cell.span)}" data-editing data-c="${cell.color}" data-id="${esc(cell.item.id)}" data-key="${keyOf(cell.item.id)}" data-lane="${cell.lane}" data-line="${cell.line}">
+const editCellHtml = (cell: PriorityCell, s: DaySession, kit: Kit) => `<div class="day-cell day-editing ${kit.lane(cell.lane, cell.span)}" data-editing data-c="${cell.color}" data-id="${esc(cell.item.id)}" data-key="${keyOf(cell.item.id)}" data-lane="${cell.lane}" data-span="${cell.span}" data-line="${cell.line}">
   ${textHtml(fieldName(`Edit priority ${cell.line}`, cell.item.text), s.draft.text, 'day-cell-input')}${countHtml()}
   <span class="ip-moves"><button type="button" class="day-move" data-ip="up" aria-label="Move up">↑</button><button type="button" class="day-move" data-ip="down" aria-label="Move down">↓</button></span>
   ${deleteHtml('priority', cell.item.text, s.confirm)}${errorHtml(s.error)}</div>`;
@@ -112,6 +113,7 @@ export function mount(panel: HTMLElement, ctx: PanelContext, kit: Kit): void {
   const hideGhost = () => { ghostAt = ''; ghost?.remove(); ghost = null; };
   section.addEventListener('mousemove', event => {
     const target = event.target as HTMLElement, cells = target.closest<HTMLElement>('.day-pcells');
+    if (target.closest('[data-lifting]')) { hideGhost(); return; }
     const at = cells ? aim(cells, target, event.clientX) : null;
     if (!cells || !at) { hideGhost(); return; }
     const where = `${at.line}:${at.lane}:${at.span}`;
@@ -160,8 +162,41 @@ export function mount(panel: HTMLElement, ctx: PanelContext, kit: Kit): void {
     ctx.rerender();
   });
 
+  // Drag a priority to another line of its list (RowDrag): the lines between shift by one, an empty line absorbs the gap (core
+  // arrangePriorities), one movePriorities write. A linked priority drawn as one cell across both lanes moves in both lists, so it stays one cell.
+  const lines = section.querySelector<HTMLElement>('.day-prows');
+  if (lines) {
+    attachRowDrag(lines, {
+      pick: target => {
+        const cell = target.closest<HTMLElement>('button.day-cell:not(.day-blank)');
+        const rows = [...lines.querySelectorAll<HTMLElement>(':scope > .day-prow')];
+        const from = Number(cell?.dataset.line) - 1;
+        return cell && rows[from] ? { el: cell, rows, from, frame: lines } : null;
+      },
+      drop: (cell, _from, to) => {
+        const item = ctx.session.priorities.find(p => p.id === cell.dataset.id);
+        if (item) { void movePriority(ctx, item, laneLists(ctx, cell), to + 1); }
+      },
+    });
+  }
+
   const s = edits.current;
   if (s?.meta.kind === 'priority') { mountEdit(panel, ctx, kit, s); }
+}
+
+/** The lists a priority cell moves in: its lane's, and the next lane's too when it is one cell across both (a linked priority on the same line of both lists). */
+const laneLists = (ctx: PanelContext, cell: HTMLElement): ListId[] => {
+  const lane = Number(cell.dataset.lane), span = Number(cell.dataset.span);
+  return (span === 2 ? [ctx.lanes[lane], ctx.lanes[lane + 1]] : [ctx.lanes[lane]]).filter(Boolean).map(l => l.listId);
+};
+
+/** One movePriorities write to put `item` on `toLine`, laid over the screen at once. Resolves with whether it went through. */
+async function movePriority(ctx: PanelContext, item: Priority, listIds: ListId[], toLine: number): Promise<boolean> {
+  const write = priorityMoves(ctx.session.priorities, ctx.date, listIds, item.id, toLine);
+  if (!write) { return false; }
+  const result = await ctx.send({ action: 'movePriorities', ...write }, { optimistic: true });
+  if (result.ok) { ctx.announce(`Priority moved to line ${toLine}.`); }
+  return result.ok;
 }
 
 function mountEdit(panel: HTMLElement, ctx: PanelContext, kit: Kit, s: DaySession) {
@@ -206,15 +241,16 @@ function mountEdit(panel: HTMLElement, ctx: PanelContext, kit: Kit, s: DaySessio
   };
   const host: Host<DayFields, DayMeta> = { ctx, edits, s, root: () => root, paint, plan, swap, button: stored ? keyOf(id) : s.key };
   s.release = () => void commit(host, 'leave');
-  /** One line up or down in this list only: its own write, the text typed stays in the field. */
+  /** One line up or down: its own write, the text typed stays in the field. A cell across both lanes moves in both lists, as a drag does. */
   async function move(direction: number) {
     const now = item();
     if (!now || s.saving || ctx.busy) { return; }
-    const batch = arrangePriorities(ctx.session.priorities, ctx.date, listId, id, lineNow() + direction);
-    if (!batch.length) { return; }
+    const to = lineNow() + direction;
+    const write = priorityMoves(ctx.session.priorities, ctx.date, laneLists(ctx, root!), id, to);
+    if (!write) { return; }
     s.error = '';
-    const result = await ctx.send({ action: 'movePriorities', date: ctx.date, listId, moves: batch });
-    if (result.ok) { s.meta.revision += 1; ctx.announce(`Priority moved to line ${lineNow() + direction}.`); redraw(host); }
+    const result = await ctx.send({ action: 'movePriorities', ...write });
+    if (result.ok) { s.meta.revision += 1; ctx.announce(`Priority moved to line ${to}.`); redraw(host); }
     else if (!result.skipped) { s.error = result.message; ctx.announce(result.message); paint(); }
   }
   wireRow(root, {
