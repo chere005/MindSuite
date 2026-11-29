@@ -99,6 +99,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -248,7 +250,7 @@ jobs:
           MINDSUITE_SCROLLMIND_SOURCE: ${{ runner.temp }}/ScrollMind
         run: |
           set -euo pipefail
-          if [ "$PREFLIGHT" = true ]; then node stage-local.cjs; else node stage-local.cjs --release; fi
+          if [ "$PREFLIGHT" = true ]; then node stage-local.cjs --for "$PLATFORM"; else node stage-local.cjs --release --for "$PLATFORM"; fi
           if [ "$PLATFORM" = win32 ]; then
             node node_modules/electron-builder/cli.js --win nsis --x64 --publish never
           else

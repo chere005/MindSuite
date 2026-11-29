@@ -29,6 +29,8 @@ They are built by `.github/workflows/desktop-release.yml` on GitHub runners for 
 MINDSUITE_NOTEMIND_SOURCE=../../NoteMind MINDSUITE_SCROLLMIND_SOURCE=../../ScrollMind npm run build:windows   # or build:linux
 ```
 
+Each runs only on its own system: the hosted apps' native parts (ScrollMind's `scroll-pen`, NoteMind's koffi build) are the host's, so the stage (`--for win32|linux`) refuses to make a Windows or Linux build on a Mac.
+
 `npm run build:windows` makes `dist/MindSuite-<v>-x64-setup.exe` (NSIS, per user, not Authenticode signed by decision); `npm run build:linux` makes `dist/MindSuite-<v>-x86_64.AppImage` and `dist/MindSuite-<v>-amd64.deb`. `node tools/release-ci.cjs assemble|publish` writes and publishes their feed documents (`latest.yml`, `latest-linux.yml`).
 
 ## Signed release (local only)

@@ -80,7 +80,7 @@ test('Windows and Linux are x64 installers named as the release tools expect, un
   assert.equal(pkg.build.nsis.perMachine, false, 'a per-user install updates without elevation');
   assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
   assert.ok(pkg.build.linux.maintainer, 'a .deb needs a maintainer');
-  assert.match(pkg.scripts['build:windows'], /stage-local\.cjs && electron-builder --win nsis --x64 /);
-  assert.match(pkg.scripts['build:linux'], /stage-local\.cjs && electron-builder --linux AppImage deb --x64 /);
+  assert.match(pkg.scripts['build:windows'], /stage-local\.cjs --for win32 && electron-builder --win nsis --x64 /);
+  assert.match(pkg.scripts['build:linux'], /stage-local\.cjs --for linux && electron-builder --linux AppImage deb --x64 /);
   assert.doesNotMatch(JSON.stringify(pkg.build.win), /certificate|sign/i);
 });

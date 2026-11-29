@@ -5,11 +5,13 @@
 // Two sources, one result:
 //   macOS (default there): the INSTALLED NoteMind.app and ScrollMind.app, which must be intact, pinned and signed by a
 //     Developer ID (with --release: notarized and hardened too).
-//   Windows and Linux (default there; MINDSUITE_STAGE_FROM=source anywhere): Git checkouts of NoteMind and ScrollMind at
+//   Windows and Linux: Git checkouts of NoteMind and ScrollMind at
 //     the commit runtime-pins.json pins, with no tracked file changed. MINDSUITE_NOTEMIND_SOURCE is a NoteMind checkout
 //     after `npm run build` (its dist/NoteMind/resources/app is what a NoteMind install runs); MINDSUITE_SCROLLMIND_SOURCE
 //     is a ScrollMind checkout (its runtime files are plain source, nothing is built).
 // CalMind is its web export in both cases (CalMind/apps/app/dist, or MINDSUITE_CALMIND_DIST).
+// The stage is for the platform it runs on: the hosted apps carry native parts (scroll-pen, NoteMind's koffi build) of the
+// host, so `--for <platform>` (the build:* scripts pass it) refuses any other, and the Mac never stages from checkouts.
 
 const { access, chmod, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } = require('node:fs/promises');
 const { createHash } = require('node:crypto');
@@ -142,7 +144,7 @@ async function stageInstalled(build, { env, release }) {
   };
 }
 
-/** Windows and Linux (or MINDSUITE_STAGE_FROM=source): the pinned checkouts. */
+/** Windows and Linux: the pinned checkouts. */
 async function stageCheckouts(build, { env, run = git }) {
   if (!env.MINDSUITE_NOTEMIND_SOURCE || !env.MINDSUITE_SCROLLMIND_SOURCE) {
     throw new Error('Set MINDSUITE_NOTEMIND_SOURCE and MINDSUITE_SCROLLMIND_SOURCE to checkouts of the pinned NoteMind and ScrollMind (runtime-pins.json).');
@@ -170,7 +172,10 @@ async function stageCheckouts(build, { env, run = git }) {
 
 async function stage({ platform = process.platform, env = process.env, argv = process.argv, run = git, target = join(__dirname, 'runtime') } = {}) {
   const release = argv.includes('--release') || env.MINDSUITE_STAGE_RELEASE === '1';
-  const fromSource = env.MINDSUITE_STAGE_FROM === 'source' || platform !== 'darwin';
+  const forIndex = argv.indexOf('--for');
+  const wanted = forIndex >= 0 ? argv[forIndex + 1] : platform;
+  if (wanted !== platform) throw new Error(`a ${wanted} build is staged on ${wanted}, not on ${platform}: the hosted apps' native parts are the host's (the release workflow builds it)`);
+  const fromSource = platform !== 'darwin';
   const calmind = resolve(env.MINDSUITE_CALMIND_DIST || join(__dirname, '../CalMind/apps/app/dist'));
   const html = await readFile(join(calmind, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/src="\/calmind\/([^"]+\.js)"/g)].map((match) => match[1]);

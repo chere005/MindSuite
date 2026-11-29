@@ -186,7 +186,8 @@ test('the release workflow builds both platforms with these tools, smokes the pa
   }
   assert.match(text, /electron-builder\/cli\.js --win nsis --x64 --publish never/);
   assert.match(text, /electron-builder\/cli\.js --linux AppImage deb --x64 --publish never/);
-  assert.match(text, /node stage-local\.cjs --release/);
+  assert.match(text, /node stage-local\.cjs --release --for "\$PLATFORM"/);
+  assert.match(text, /\n  prepare:\n(?:    .*\n)*?    permissions:\n      contents: read\n    outputs:/, 'prepare only reads');
   assert.match(text, /node test\/smoke\.cjs dist\/win-unpacked\/MindSuite\.exe/);
   assert.match(text, /xvfb-run -a node test\/smoke\.cjs dist\/linux-unpacked\/mindsuite/);
   assert.match(text, /release-ci\.cjs assemble --platform "\$PLATFORM"/);

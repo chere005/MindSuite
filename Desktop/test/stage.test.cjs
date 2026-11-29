@@ -1,6 +1,6 @@
 'use strict';
 
-// stage-local.cjs from pinned checkouts: the path Windows and Linux builds take (and MINDSUITE_STAGE_FROM=source here).
+// stage-local.cjs from pinned checkouts: the path Windows and Linux builds take.
 // Disposable Git repositories stand in for NoteMind and ScrollMind; only `git rev-parse HEAD` is answered with the pin.
 
 const test = require('node:test');
@@ -38,7 +38,7 @@ function fixture() {
   const app = join(note, 'dist/NoteMind/resources/app');
   write(join(app, 'package.json'), JSON.stringify({ name: 'notemind', version: pins.notemind.version, main: 'src/main.cjs' }));
   for (const file of ['src/main.cjs', 'src/index.html', 'node_modules/koffi/index.js', 'LICENSE', 'THIRD-PARTY-NOTICES.txt']) write(join(app, file), file);
-  const env = { MINDSUITE_STAGE_FROM: 'source', MINDSUITE_CALMIND_DIST: calmind, MINDSUITE_SCROLLMIND_SOURCE: scroll, MINDSUITE_NOTEMIND_SOURCE: note };
+  const env = { MINDSUITE_CALMIND_DIST: calmind, MINDSUITE_SCROLLMIND_SOURCE: scroll, MINDSUITE_NOTEMIND_SOURCE: note };
   return { root, scroll, note, env, target: join(root, 'out', 'runtime') };
 }
 
@@ -53,7 +53,7 @@ test('Windows and Linux stage the pinned checkouts into the same runtime layout 
   fs.mkdirSync(join(f.root, 'out'));
   try {
     for (const platform of ['win32', 'linux']) {
-      const manifest = await stage({ platform, env: { ...f.env, MINDSUITE_STAGE_FROM: '' }, argv: ['--release'], run: pinned(f), target: f.target });
+      const manifest = await stage({ platform, env: f.env, argv: ['--release', '--for', platform], run: pinned(f), target: f.target });
       assert.equal(manifest.source, 'git');
       assert.equal(manifest.platform, platform);
       assert.equal(manifest.release, true);
@@ -85,6 +85,9 @@ test('a checkout that is not exactly the pinned commit, or lacks the NoteMind bu
     fs.rmSync(join(f.note, 'dist'), { recursive: true });
     await assert.rejects(stage({ platform: 'win32', env: f.env, argv: [], run: pinned(f), target: f.target }), /npm run build in the NoteMind checkout/);
     await assert.rejects(stage({ platform: 'win32', env: { ...f.env, MINDSUITE_NOTEMIND_SOURCE: '' }, argv: [], run: pinned(f), target: f.target }), /MINDSUITE_NOTEMIND_SOURCE/);
+    // the hosted apps' native parts are the host's: a Windows or Linux stage on another system is refused before anything is read
+    await assert.rejects(stage({ platform: 'darwin', env: f.env, argv: ['--for', 'linux'], run: pinned(f), target: f.target }), /a linux build is staged on linux, not on darwin/);
+    await assert.rejects(stage({ platform: 'linux', env: f.env, argv: ['--for', 'win32'], run: pinned(f), target: f.target }), /a win32 build is staged on win32/);
     assert.equal(fs.existsSync(f.target), false, 'nothing half-staged is left');
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });

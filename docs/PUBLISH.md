@@ -463,7 +463,8 @@ builds installed, and it is kept honest like this:
 - What went in is recorded in `Resources/mindsuite-local/MANIFEST.json` inside the app (versions, team, SHA-256 of NoteMind's tree,
   of ScrollMind's `app.asar` and `scroll-pen`, of the CalMind export) and copied into `release.json`.
 - `runtime-pins.json` also pins each app's public repository, tag and commit. Windows and Linux stage from those checkouts
-  instead (`MINDSUITE_NOTEMIND_SOURCE`, `MINDSUITE_SCROLLMIND_SOURCE`; `MINDSUITE_STAGE_FROM=source` forces it on a Mac): the
+  instead (`MINDSUITE_NOTEMIND_SOURCE`, `MINDSUITE_SCROLLMIND_SOURCE`; `--for <platform>` refuses any other host, and the Mac
+  never stages from checkouts, because the hosted apps' native parts are the host's): the
   commit must be the pinned one with no tracked file changed, ScrollMind's runtime files are its tracked `src/` files (the
   same 26 files as the installed 2.2.0's `app.asar`, compared byte for byte on 2026-11-29), and NoteMind's are its
   `npm run build` output `dist/NoteMind/resources/app`. `MANIFEST.json` then records `source: git`, the platform, the tags,
@@ -509,8 +510,10 @@ Every platform (`Desktop/platform.cjs` picks the updater: Squirrel.Mac, NSIS, Ap
 `Desktop/updater.cjs`: a look 20 s after launch and every 12 hours, a `Check for Updates…` item in the MindSuite menu (Help on
 Windows and Linux) (and in NoteMind's Help menu while NoteMind is the active tab), one prompt
 per version, download only after Download, restart only after Restart to Update (the workspaces are flushed first;
-`autoInstallOnAppQuit` is off). It is off unless the running copy is packaged, arm64, in a place it can be replaced (not a dmg, not
-translocated) and signed by a Developer ID with the hardened runtime. `update-guard.cjs` runs BEFORE the zip is handed to
+`autoInstallOnAppQuit` is off). On macOS it is off unless the running copy is packaged, arm64, in a place it can be replaced (not a
+dmg, not translocated) and signed by a Developer ID with the hardened runtime. On Windows and Linux it is off unless the copy is
+packaged, x64, and the NSIS install (its `Uninstall MindSuite.exe` beside the exe), an AppImage (`$APPIMAGE`) or the dpkg-owned
+`/opt/MindSuite` copy (`updater.updateEligibility`, `platform.updaterKind`). `update-guard.cjs` runs BEFORE the zip is handed to
 Squirrel.Mac (`GuardedMacUpdater.updateDownloaded`, a method of the pinned electron-updater 6.8.12): the zip holds only
 `MindSuite.app`, which verifies (`codesign --deep --strict`), is `com.seancheren.mindsuite`, is signed by the same team as the
 running copy, is hardened and timestamped, is exactly the version the feed announced and newer than the running one, and is
@@ -523,8 +526,9 @@ copy and a loopback feed on 127.0.0.1, `node test/update-e2e.cjs --app <signed M
 
 ### Windows and Linux
 
-Decided by the owner on 2026-11-29: MindSuite Desktop ships on Windows and Linux as well as macOS. x64 only (the hosted NoteMind
-and ScrollMind release x64 only; arm64 Windows and Linux are not built). Installers are NOT Authenticode signed, as for every suite
+Decided by the owner on 2026-11-29: MindSuite Desktop ships on Windows and Linux as well as macOS. x64 only (NoteMind releases for Windows
+x64 only and ScrollMind for x64; the Linux hosted NoteMind is built from the pinned source here, with no upstream Linux release
+behind it; arm64 Windows and Linux are not built). Installers are NOT Authenticode signed, as for every suite
 app; updates rest on HTTPS and the SHA-512 in the feed document.
 
 | Platform | Files on `MindSuiteDesktop/<v>` and the feed | Feed document | Updates |
@@ -538,11 +542,12 @@ An unpacked folder does not update itself, and Windows and Linux arm64 copies sa
 `.github/workflows/desktop-release.yml` (quiet CI: handoff, bot-only jobs, `continue-on-error`, self-retry up to three runs):
 `prepare` checks the tag against `Desktop/package.json` and the notes file, and skips a platform whose live feed document already
 announces the version; `build` (windows-latest, ubuntu-latest) clones NoteMind and ScrollMind at the pinned tag and checks the
-commit, builds NoteMind, exports CalMind, runs `npm run check`, stages with `--release`, runs electron-builder, runs the hidden
+commit, builds NoteMind, exports CalMind, runs `npm run check`, stages with `--release --for <platform>`, runs electron-builder, runs the hidden
 integration smoke (`test/smoke.cjs`) against the packaged app, then `tools/release-ci.cjs assemble` and `publish`. `publish`
 refuses a scratch build, files that do not match their checksums or feed, a version not newer than the live feed document, a
-missing tag or notes; it then creates the release page (`--latest=false`) or joins the one the Mac half made (adding only missing
-files, refusing a file with other bytes), creates the feed release if needed, uploads the installers, the feed document LAST,
+missing tag or notes; it then creates the release page (`--latest=false`) or joins the one the Mac half made (adding missing files and
+replacing this platform's files left by an earlier attempt, which the older live feed shows were never announced; a draft left by
+an interrupted create is published once its files are in), creates the feed release if needed, uploads the installers, the feed document LAST,
 reads it back and prunes that platform's installers beyond the newest two. The two halves never touch each other's files.
 Preflight: `gh workflow run desktop-release.yml --ref main -f preflight=true` builds and smokes both, publishes nothing.
 
@@ -551,7 +556,8 @@ app menu; the ScrollMind pen helper and its Input Monitoring prompt are macOS on
 the standalone NoteMind (`%LOCALAPPDATA%\Programs\NoteMind\NoteMind.exe` on Windows; none on Linux, where that one command
 fails with an error); the ScrollMind lease process inherits `--no-sandbox` when the app was started with it (an AppImage on a
 system that restricts unprivileged user namespaces, such as Ubuntu 24.04, needs that flag or the .deb, which installs an
-AppArmor profile).
+AppArmor profile). AppImageUpdater relaunches the new AppImage with no arguments, so before Restart to Update an AppImage started
+with `--no-sandbox` sets `ELECTRON_DISABLE_SANDBOX=1`, which the relaunch inherits (`platform.keepNoSandbox`).
 
 ### First launch of the signed app
 
