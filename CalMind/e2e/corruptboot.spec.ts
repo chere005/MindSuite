@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { SESSION_KEY, snapshotKey } from './port';
-import { enroll, expectSignedOut } from './account';
+import { enroll, expectSignedOut, plantAccount, uniqueUser } from './account';
 
 /**
  * Storage keys carry an INSTANCE TAG since 2026-08-20 — prod, test and dev
@@ -28,7 +28,11 @@ import { enroll, expectSignedOut } from './account';
  * sign-in. Neither is worth an app that will not start.
  */
 test('a session and snapshot that will not parse still let the app start', async ({ page }) => {
-  await page.goto('.');
+  // The shared store exists on every real instance; on a fresh scratch server it exists only once an account does, and a
+  // missing store answers 503 (fail closed). Plant one so this spec does not depend on running after another.
+  await plantAccount(page.request, uniqueUser('cb'));
+  // Storage is per origin: set it from /account/ (no app code runs there), so no redirect of the app's races the next goto.
+  await page.goto('/account/');
   await page.evaluate(([session, snapshot]) => {
     localStorage.setItem(session, '{"token":"abc",BROKEN');
     localStorage.setItem(snapshot, '{{{not json');
