@@ -15,4 +15,7 @@ process.env.TZ = 'America/Chicago';
 
 // No `vitest/config` import: this package has no node_modules of its own (the
 // runner lives in tools/suite/node_modules), so a bare specifier would not resolve.
-export default {};
+// Worker threads, not forked processes: process start-up dominated the run. They
+// share this process, so the TZ pin above holds; a test that changes process-wide
+// state (env, TZ, cwd) would leak to other files here, and none does.
+export default { test: { pool: 'threads' } };
