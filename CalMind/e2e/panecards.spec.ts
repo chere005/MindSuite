@@ -512,6 +512,28 @@ test('below 1180 px an open reminder keeps the whole pane: no cards around it', 
   expect(save.y).toBeLessThan(box.y + box.height);
 });
 
+// At 1180 px and wider only Calendar and Reminders open items, both into their
+// card columns; Notes and Habits have no column (no well, no cards, quick add
+// under Notes' own top bar), and an item open on Reminders does not follow a
+// switch to them.
+test('at 1440 px Notes and Habits get no card column, and an open reminder does not follow them', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signup(page);
+  await page.getByTestId('tab-reminders').click();
+  await page.getByTestId('quick-add').fill('Buy milk');
+  await page.getByTestId('quick-add').press('Enter');
+  await page.getByTestId('rem-body').filter({ hasText: 'Buy milk' }).first().click();
+  await expect(page.getByTestId('rem-pane-editor')).toBeVisible();
+  const none = ['cal-pane-cards', 'cal-pane-add', 'cal-pane-editor', 'rem-pane-cards', 'rem-pane-add', 'rem-pane-editor', 'wide-item', 'wide-detail'];
+  await page.getByTestId('tab-notes').click();
+  await expect(page.getByTestId('wide-main').getByTestId('quick-add'), 'Notes keeps quick add under its top bar').toBeVisible();
+  for (const id of none) await expect(page.getByTestId(id), `Notes: ${id}`).toHaveCount(0);
+  await page.getByTestId('tab-habits').click();
+  await expect(page.getByTestId('quick-add')).toHaveCount(0);
+  for (const id of none) await expect(page.getByTestId(id), `Habits: ${id}`).toHaveCount(0);
+});
+
 test("the day card's edit mode: the row controls cover the row on the card's own fill, not a darker patch", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 1200 });

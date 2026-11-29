@@ -7,18 +7,23 @@
  * built from core's remindersAhead. A row opens its reminder in the editor
  * card, as a Coming up row does on the Calendar.
  *
- * The cards are memoised on what they show, so the store hands WideShell the
- * same object while the list re-renders around it (an inline edit, a drag) and
- * the pane does not rebuild them.
+ * The cards are memoised on what they show (each row's id, text, due and
+ * time), not on the store's records: ticking an undated reminder, a drag or a
+ * write in another section hands WideShell the same object and the pane does
+ * not rebuild. A row opens by id, so it always opens the record as it is now.
+ *
+ * A row's date chip is the list's own (reminderrows.ts' `dueChip`), so a late
+ * one reads "Sat, Nov 28 · 9am" in both places.
  */
 import { useEffect, useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { dayHeading, remindersAhead, timeLabel, type Rec, type RemindersAhead } from '@calmind/core';
+import { dayHeading, remindersAhead, type Rec, type RemindersAhead } from '@calmind/core';
 import { themed, T } from '../theme';
 import { Scroll } from '../ui';
 import { CalGlyph, TickBoxGlyph } from './KindIcons';
 import { PaneCard } from './PaneCard';
 import { setRestingPane, type PaneCards } from './restpane';
+import { dueChip, shownKey } from './reminderrows';
 
 type ReminderRec = Rec<'reminder'>;
 
@@ -35,25 +40,34 @@ export function useReminderPane({ on, recs, folders, today, clock24, onOpen }: {
   clock24: boolean;
   onOpen: (r: ReminderRec) => void;
 }) {
-  // Reached through a ref: the screen's handler is a new closure every render.
+  // Reached through refs: the screen's handler is a new closure every render,
+  // and a row opens the record as the store holds it at the click.
   const open = useRef(onOpen);
   open.current = onOpen;
+  const latest = useRef(recs);
+  latest.current = recs;
   const ahead = useMemo<RemindersAhead | null>(
     () => (on ? remindersAhead(recs as Parameters<typeof remindersAhead>[0], today, { folders: folders.map((f) => f.id) }) : null),
     [on, recs, folders, today],
   );
+  const shown = ahead ? shownKey(ahead) : null;
+  const aheadNow = useRef(ahead);
+  aheadNow.current = ahead;
   const cards = useMemo<PaneCards | null>(() => {
+    const ahead = aheadNow.current;
     if (!ahead) return null;
+    const openId = (id: string) => {
+      const r = (latest.current as readonly { id: string; type?: string }[]).find((x) => x.id === id && x.type === 'reminder');
+      if (r) open.current(r as ReminderRec);
+    };
     const row = (r: ReminderRec, up: boolean, chip: string, late = false) => (
-      <Pressable key={r.id} testID={up ? 'rem-up-row' : 'rem-today-row'} onPress={() => open.current(r)} style={s.row}>
+      <Pressable key={r.id} testID={up ? 'rem-up-row' : 'rem-today-row'} onPress={() => openId(r.id)} style={s.row}>
         <TickBoxGlyph size={14} color={late ? T.overdue : T.dim} />
         <Text numberOfLines={1} style={s.rowText}>{r.payload.text}</Text>
-        {chip !== '' && <Text style={[s.chip, late && s.chipLate]}>{chip}</Text>}
+        {chip !== '' && <Text testID="rem-pane-due" style={[s.chip, late && s.chipLate]}>{chip}</Text>}
       </Pressable>
     );
-    const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const when = (r: ReminderRec, withDate: boolean) =>
-      [withDate ? shortDate(r.payload.due!) : '', timeLabel(r.payload.time, clock24)].filter(Boolean).join(' ');
+    const when = (r: ReminderRec, withDate: boolean) => dueChip(r.payload, clock24, { date: withDate, repeat: false });
     const both = ahead.overdue.length > 0 && ahead.today.length > 0;
     const head = (label: string, late: boolean) => (
       <View testID={late ? 'rem-today-head-late' : 'rem-today-head-due'} style={s.head}>
@@ -127,7 +141,9 @@ export function useReminderPane({ on, recs, folders, today, clock24, onOpen }: {
         </PaneCard>
       ) : null,
     };
-  }, [ahead, today, clock24]);
+    // `shown` stands for `ahead`'s content; `ahead` itself is a new object on every store write.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, today, clock24]);
   useEffect(() => { setRestingPane(cards); }, [cards]);
   useEffect(() => () => setRestingPane(null), []);
 }

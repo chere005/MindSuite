@@ -41,6 +41,7 @@ import { useSectionDrag, type SectionSlot } from '../components/sectiondrag';
 import { ItemSheet } from '../components/DetailPane';
 import { useWide } from '../components/WideFrame';
 import { useReminderPane } from '../components/ReminderPane';
+import { dueChip } from '../components/reminderrows';
 import { useToast } from '../components/Toast';
 import { CircleBtn, ConfirmDelete, Field, FoldCaret, Pill, Scroll, WebHitSlop } from '../ui';
 import { useFolds } from '../folds';
@@ -911,12 +912,8 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
     const { due, time, repeat, done } = r.payload;
     if (!due && !time && !repeat) return null;
     const overdue = !done && due !== null && due < today;
-    const bits = [
-      due ? new Date(`${due}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '',
-      timeLabel(time, clock24),
-      repeatLabel(repeat),
-    ].filter(Boolean);
-    return <Text style={[s.chip, overdue && s.chipOverdue, rolled && s.chipRolled]}>{bits.join(' · ')}</Text>;
+    // The same words as the wide pane's rows (reminderrows.ts).
+    return <Text testID="rem-due" style={[s.chip, overdue && s.chipOverdue, rolled && s.chipRolled]}>{dueChip(r.payload, clock24)}</Text>;
   })();
   return (
         <View>

@@ -106,7 +106,9 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   // Only the cards this section made: a tab switch must not borrow the last one's.
   const stored = useRestingPane();
   const resting = stored && stored.section === cardSection ? stored : null;
-  // Keep drafts and the picked kind as quick add moves between panes and tabs.
+  // Keep the draft as quick add moves between panes and tabs, and the picked
+  // kind as it moves between panes on one tab; another tab starts at its own
+  // kind (Reminders' Add card is a reminder even after Event on the Calendar).
   const add = useQuickAddState();
 
   // The pane's height budget: the well's height, the Add card's, and the
@@ -130,8 +132,10 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
       gap: PANE_GAP,
       add: addH,
       editor: detail.item ? { min: EDITOR_MIN, natural: editorNatural } : null,
-      // Reminders may have no Today card; until a screen has said, reserve one.
-      day: resting && resting.day === null ? null : { min: DAY_MIN, natural: nat.day ?? DAY_MIN },
+      // Reminders may have no Today card, so only the Calendar reserves its day
+      // card before its screen has handed one over (a reserved card that never
+      // draws would squeeze an open editor for a frame).
+      day: (resting ? resting.day === null : cardSection !== 'calendar') ? null : { min: DAY_MIN, natural: nat.day ?? DAY_MIN },
       upcoming: resting?.upcoming ? { min: UPCOMING_MIN, natural: nat.upcoming ?? UPCOMING_MIN } : null,
     })
     : null;
@@ -299,7 +303,8 @@ type QuickAddState = ReturnType<typeof useQuickAddState>;
 function useQuickAddState() {
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
-  const [picked, setPicked] = useState<AddKind | null>(null);
+  // The kind picked by hand, and the section it was picked on.
+  const [picked, setPicked] = useState<{ kind: AddKind; tab: Section } | null>(null);
   return { text, setText, err, setErr, picked, setPicked };
 }
 
@@ -316,7 +321,7 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
   const inPane = paneIds !== null;
   const toast = useToast();
   const { text, setText, err, setErr, picked, setPicked } = state;
-  const kind: AddKind = picked ?? (tab === 'reminders' ? 'reminder' : tab === 'notes' ? 'note' : 'event');
+  const kind: AddKind = picked && picked.tab === tab ? picked.kind : tab === 'reminders' ? 'reminder' : tab === 'notes' ? 'note' : 'event';
   const { file } = useAddLine(kind);
   const submit = () => {
     const res = file({ kind, text, date0: tab === 'calendar' ? calSelectedDay() : null });
@@ -353,7 +358,7 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
                   accessibilityLabel={k.label}
                   // RNW drops `title`; set the web hover title on the node.
                   ref={(el) => { (el as unknown as { setAttribute?: (n: string, v: string) => void } | null)?.setAttribute?.('title', k.label); }}
-                  onPress={() => setPicked(k.id)}
+                  onPress={() => setPicked({ kind: k.id, tab })}
                   style={[s.kindBtn, on && s.kindBtnOn]}
                 >
                   <Icon size={18} color={color} />

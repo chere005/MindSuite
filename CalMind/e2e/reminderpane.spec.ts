@@ -49,6 +49,13 @@ test('at 1280×820 Reminders has the card column: Add, Today, Coming up, and the
   await expect(todayCard.getByTestId('rem-today-row')).toHaveCount(4);
   await expect(todayCard.getByTestId('rem-today-row').first()).toContainText(LONG_REMINDERS[0]!);
   await expect(page.getByTestId('rem-pane-today-head')).toContainText('4');
+  // A late row's date reads as the list's chip does ("Sat, Nov 28 · 9am"), not a shorter form of its own.
+  const lateChip = todayCard.getByTestId('rem-today-row').filter({ hasText: 'Pay the water bill' }).getByTestId('rem-pane-due');
+  const listChip = page.getByTestId('rem-row').filter({ hasText: 'Pay the water bill' }).getByTestId('rem-due');
+  await expect(lateChip).toHaveText(/^\S+, .+ · 9am$/);
+  expect(await lateChip.textContent()).toBe(await listChip.textContent());
+  // Under DUE TODAY the day is the heading's, so a row carries its time alone.
+  await expect(todayCard.getByTestId('rem-today-row').filter({ hasText: 'Water the plants' }).getByTestId('rem-pane-due')).toHaveCount(0);
   // Coming up: two dates, three rows; untimed first within a day.
   const up = page.getByTestId('rem-pane-upcoming');
   await expect(up.getByTestId('rem-up-day')).toHaveCount(2);
@@ -107,9 +114,21 @@ test('at 1280×820 Reminders has the card column: Add, Today, Coming up, and the
   await page.getByTestId('tab-calendar').click();
   await expect(page.getByTestId('cal-pane-cards')).toBeVisible();
   await expect(page.getByTestId('rem-pane-cards')).toHaveCount(0);
+  // Event picked on the Calendar's Add card stays the Calendar's: Reminders' is still a reminder.
+  await page.getByTestId('quick-kind-event').click();
+  await expect(page.getByTestId('cal-pane-add-head')).toHaveText('Add event');
   await toReminders(page);
   await expect(page.getByTestId('cal-pane-day')).toHaveCount(0);
   await expect(page.getByTestId('rem-pane-today')).toBeVisible();
+  await expect(page.getByTestId('rem-pane-add-head')).toHaveText('Add reminder');
+  await expect(page.getByTestId('quick-kind-reminder')).toHaveAttribute('aria-checked', 'true');
+  // And a kind picked here is kept here, as the field moves panes.
+  await page.getByTestId('quick-kind-note').click();
+  await expect(page.getByTestId('rem-pane-add-head')).toHaveText('Add note');
+  await page.setViewportSize(NARROW_WIDE);
+  await expect(page.getByTestId('quick-kind-note')).toHaveAttribute('aria-checked', 'true');
+  await page.setViewportSize(WIDE);
+  await expect(page.getByTestId('rem-pane-add-head')).toHaveText('Add note');
   expect(errors).toEqual([]);
 });
 
