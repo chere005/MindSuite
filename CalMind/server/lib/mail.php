@@ -26,10 +26,9 @@
  * is refused and logged without the body.
  *
  * This is the suite canon copy. CalMind carries it byte for byte
- * (server/lib/mail.php, a shared-files.json group); seancheren-site keeps the same file
- * in lib/mail.php (a check-only consumer, not a suite clone: it copies and
- * proves canon in its own repo, by hand). The transport below the "transport" rule is the
- * whole file's behaviour; a change lands in canon first, then in both.
+ * (server/lib/mail.php, a shared-files.json group), and so does seancheren-site
+ * (lib/mail.php, an external entry that check-shared --external compares). A
+ * change lands in canon first, then in both.
  *
  * Never logged: the password in ANY encoding (plain, the base64 of the AUTH blob
  * or of each LOGIN step), the user name in a failure reason, the message body.

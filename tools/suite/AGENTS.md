@@ -19,7 +19,7 @@ Release orchestration, the platform-build origin and the suite's guards. Everyth
 - **The core lane ships and tags nothing:** it runs `check:mind-core` and `tools/check-shared.mjs` (`--full`: also root `npm test` and `typecheck`), then refuses if `packages/` or `tools/` or a `downstream_of core` app has uncommitted tracked changes. `dtp.sh core` still ships the downstream apps after it unless `--only`; `deploy.sh core` drops apps that were there only by cascade.
 - **A lane's non-zero exit means "shipped, a build is owed", not "stopped".** `dtp.sh` folds it into `PLATFORM_BAD`, continues, and ends non-zero itself. **The TAG is the evidence, never the exit code:** a tag the lane itself made, absent before it ran. A lane that failed BEFORE its tag stops everything; so does one killed by a signal (exit >128).
 - **`check-drift.sh` is a shim** for seancheren-site's `tools/taskmind-sync`, which parses its last line (`<N> consumer(s): <D> drifted, 0 copies owed, <F> failures`); delete it once that reader runs `check-shared` directly.
-- **Mail is off by default:** `packages/mind-server/lib/mail.php` is the one SMTP transport (strict `mail_enabled`), tested by `packages/mind-server/tools/mail-test.php` against a fake local SMTP server; CalMind carries it byte for byte, seancheren-site keeps a hand-copied twin (not listed).
+- **Mail is off by default:** `packages/mind-server/lib/mail.php` is the one SMTP transport (strict `mail_enabled`), tested by `packages/mind-server/tools/mail-test.php` against a fake local SMTP server; CalMind and seancheren-site (an `external` entry) carry it byte for byte.
 
 ## Commands (from the suite root)
 
