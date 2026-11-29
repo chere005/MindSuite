@@ -4,7 +4,7 @@
 #   for a remote named by `git config --get-all mindsuite.publicRemote` (a remote name or url), fail closed:
 #     - only these remote refs may be written:
 #         refs/heads/main
-#         refs/tags/<App>/<x.y.z>   App = AcctMind CalMind MealMind CoreMind PlanMind ReadMind TaskMind MindSuiteDesktop (the lanes' tags)
+#         refs/tags/<App>/<x.y.z>   App = AcctMind CalMind MealMind PlanMind ReadMind TaskMind MindSuiteDesktop (the lanes' tags), CoreMind (history only: folded into the suite 2026-11-29)
 #                                   or MindSuite (the suite's own version, tools/mindsuite-release.mjs)
 #         refs/heads/preflight/<app>/<sha7..40>   (the lanes' throwaway preflight branches)
 #       never a <App>/legacy/<version> marker, any other branch or tag, or an old-style tag;
@@ -22,7 +22,7 @@ done
 if [ -n "$agent" ]; then
   printf '%s\n' "$refs" | sh "$agent" "$remote" "$url" || exit 1
 fi
-check="$root/CoreMind/bin/check-names.sh"
+check="$root/tools/suite/check-names.sh"
 [ -f "$check" ] || exit 0
 public=0
 for p in $(git config --get-all mindsuite.publicRemote); do

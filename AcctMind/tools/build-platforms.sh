@@ -12,21 +12,21 @@
 #   sh tools/build-platforms.sh --dry-run    print the plan
 #
 # Flags compose, and naming none means all three — the same positive selection
-# CoreMind's script uses, because zeroing the OTHERS per flag does not compose
+# the suite's script uses, because zeroing the OTHERS per flag does not compose
 # past two.
 #
 # WHY THIS LIVES HERE. Until 2026-08-23 these three builds lived only in
-# CoreMind's shared bin/build-platforms.sh (its AcctMind row: apps/app,
+# CoreMind's bin/build-platforms.sh, now tools/suite/ (its AcctMind row: apps/app,
 # @acctmind/desktop, iOS installs to the phone), so this repo's own lane
 # shipped the web, dispatched Windows CI, and stopped — a release could tag
 # and push with the Mac bundle still built from whatever was last lying
 # around. MealMind's did exactly that, and the fix is suite-wide on the owner's
 # word (2026-08-23): "all apps should have a deploy on their own mechanism
 # inside their repo". So the machinery is HERE, the dtp lane runs it, and
-# CoreMind orchestrates ACROSS apps by calling each app's own lane rather
+# the suite lane orchestrates ACROSS apps by calling each app's own lane rather
 # than reaching into it.
 #
-# This is a copy-down, like packages/core — CoreMind's script is the origin
+# This is a copy-down, like packages/core — tools/suite/build-platforms.sh is the origin
 # and its comments are the record of what each line cost to learn. Keep them.
 set -e
 cd "$(dirname "$0")/.."
@@ -116,13 +116,13 @@ fi
 # whose it is, instead of running beside it.
 #
 # It sees only builds that TAKE it: the suite's build-platforms.sh, MyCalMind's
-# deploy-device.sh, AcctMind's building smoke and CoreMind's fallback. Any other
+# deploy-device.sh, AcctMind's building smoke and the suite's fallback. Any other
 # app's own build script, a hand-typed xcodebuild/gradle/cargo and an Xcode
 # window's build are not seen.
 #
 # Taken around each BLOCK, because a block is the unit the lane runs one at a
 # time (--mac before the tag, --ios and --android after the push), the same
-# shape as CoreMind's bin/build-platforms.sh. Let go explicitly at each
+# shape as the suite's tools/suite/build-platforms.sh. Let go explicitly at each
 # block's end; every `exit 1` inside one lets go through the helper's EXIT
 # trap, and a kill -9 through the next waiter's takeover. desktop/smoke.sh
 # takes it too, but only when it builds — under the macOS block it is called
@@ -130,7 +130,7 @@ fi
 # would wait for itself).
 . "$ROOT/tools/heavy-lock.sh"
 
-# >>> locked-device install (bin/check-locked-install.sh extracts this block)
+# >>> locked-device install (tools/suite/check-locked-install.sh extracts this block)
 # devicectl_run is the one seam to devicectl; MIND_DEVICECTL replaces it in
 # tests. devicectl_install runs an install, twice at most (the first call
 # routinely times out enabling developer disk image services), prints
@@ -139,7 +139,7 @@ fi
 # caller's generic "paired/registered?" guess to mislead. Status = the install's.
 devicectl_run() { ${MIND_DEVICECTL:-xcrun devicectl} "$@"; }
 devicectl_install() { # udid bundle [label]
-  _DL=$(mktemp "${TMPDIR:-/tmp}/coremind-install.XXXXXX")
+  _DL=$(mktemp "${TMPDIR:-/tmp}/mind-install.XXXXXX")
   if devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1 \
      || devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1; then
     cat "$_DL"; rm -f "$_DL"; return 0
@@ -153,7 +153,7 @@ devicectl_install() { # udid bundle [label]
 }
 # <<< locked-device install
 
-# Owed installs (tools/retry-installs.sh, shared byte for byte from CoreMind/bin): an install that failed, or a phone that
+# Owed installs (tools/retry-installs.sh, shared byte for byte from tools/suite): an install that failed, or a phone that
 # was away, is recorded with a saved copy of the build and retried when the phone is back; bookkeeping never fails the lane.
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$ROOT/tools/retry-installs.sh" "$@" || true; }
 

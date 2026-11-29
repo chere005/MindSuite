@@ -14,8 +14,6 @@
 /ReadMind/config.php
 /AcctMind/deploy.conf
 /AcctMind/apps/app/.env.local
-/CoreMind/.status-phase
-/CoreMind/.private-targets
 
 # Machine- and person-specific files, anywhere in the tree. Never committed.
 node_modules/

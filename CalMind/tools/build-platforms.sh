@@ -12,7 +12,7 @@
 #   sh tools/build-platforms.sh --dry-run    print the plan
 #
 # Flags compose, and naming none means all three — the same positive selection
-# CoreMind's script uses, because zeroing the OTHERS per flag does not compose
+# the suite's script uses, because zeroing the OTHERS per flag does not compose
 # past two.
 #
 # WHY THIS LIVES HERE. These builds were CoreMind's alone
@@ -21,10 +21,10 @@
 # first: a release tagged and pushed while its Mac bundle stayed a day
 # behind, built before the Pantry tab existed. The owner, 2026-08-23: "all apps
 # should have a deploy on their own mechanism inside their repo" — so the
-# machinery is HERE, the dtp lane runs it, and CoreMind orchestrates ACROSS
+# machinery is HERE, the dtp lane runs it, and the suite lane orchestrates ACROSS
 # apps by calling each app's own lane rather than reaching into it.
 #
-# This is a copy-down, like packages/core — CoreMind's script is the origin
+# This is a copy-down, like packages/core — tools/suite/build-platforms.sh is the origin
 # and its comments are the record of what each line cost to learn. Keep them.
 set -e
 cd "$(dirname "$0")/.."
@@ -84,7 +84,7 @@ fi
 
 # ------------------------------------------------------------ one at a time
 # Every platform block below runs under the suite's heavy-build lock,
-# tools/heavy-lock.sh — CoreMind canon, copied down byte for byte, so it is
+# tools/heavy-lock.sh — suite canon, copied down byte for byte, so it is
 # sourced here and never edited here. "Never two heavy builds at once" was a
 # rule every AGENTS.md stated and nothing kept: on 2026-09-30 one session's
 # gradle ran beside another's xcodebuild and an AcctMind lane took 1574 s
@@ -93,7 +93,7 @@ fi
 # saying whose it is, instead of running beside it.
 #
 # It sees only builds that TAKE it: the suite's build-platforms.sh, MyCalMind's
-# deploy-device.sh, AcctMind's building smoke and CoreMind's fallback. Other
+# deploy-device.sh, AcctMind's building smoke and the suite's fallback. Other
 # lockless builds, the TestMindSuite forks, a hand-typed xcodebuild/gradle/cargo and an Xcode
 # window's build are not seen.
 #
@@ -105,7 +105,7 @@ fi
 # through the next waiter's takeover.
 . "$ROOT/tools/heavy-lock.sh"
 
-# >>> locked-device install (bin/check-locked-install.sh extracts this block)
+# >>> locked-device install (tools/suite/check-locked-install.sh extracts this block)
 # devicectl_run is the one seam to devicectl; MIND_DEVICECTL replaces it in
 # tests. devicectl_install runs an install, twice at most (the first call
 # routinely times out enabling developer disk image services), prints
@@ -114,7 +114,7 @@ fi
 # caller's generic "paired/registered?" guess to mislead. Status = the install's.
 devicectl_run() { ${MIND_DEVICECTL:-xcrun devicectl} "$@"; }
 devicectl_install() { # udid bundle [label]
-  _DL=$(mktemp "${TMPDIR:-/tmp}/coremind-install.XXXXXX")
+  _DL=$(mktemp "${TMPDIR:-/tmp}/mind-install.XXXXXX")
   if devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1 \
      || devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1; then
     cat "$_DL"; rm -f "$_DL"; return 0
@@ -128,7 +128,7 @@ devicectl_install() { # udid bundle [label]
 }
 # <<< locked-device install
 
-# Owed installs (tools/retry-installs.sh, shared byte for byte from CoreMind/bin): an install that failed, or a phone that
+# Owed installs (tools/retry-installs.sh, shared byte for byte from tools/suite): an install that failed, or a phone that
 # was away, is recorded with a saved copy of the build and retried when the phone is back; bookkeeping never fails the lane.
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$ROOT/tools/retry-installs.sh" "$@" || true; }
 

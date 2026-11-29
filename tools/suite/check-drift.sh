@@ -1,21 +1,20 @@
 #!/bin/sh
 # Compatibility shim: the old canon drift check, now a wrapper over check-shared.
 #
-#   sh bin/check-drift.sh                   every group in tools/shared-files.json
-#   sh bin/check-drift.sh CalMind MealMind  only groups with a member under those apps
+#   sh tools/suite/check-drift.sh                   every group in tools/shared-files.json
+#   sh tools/suite/check-drift.sh CalMind MealMind  only groups with a member under those apps
 #
-# CoreMind holds no canon and no per-app manifests any more: tools/shared-files.json
+# There is no canon tree and no per-app manifest: tools/shared-files.json
 # lists the byte-identical copies and tools/check-shared.mjs compares them. This
 # script keeps only the interface seancheren-site's tools/taskmind-sync reads. It
-# runs `node ../tools/check-shared.mjs` (one --app per name given), prints that
+# runs `node tools/check-shared.mjs` (one --app per name given), prints that
 # output, and ends with the legacy line
 #
 #   <N> consumer(s): <D> drifted, 0 copies owed, <F> failures
 #
-# What the reader gets now: taskmind-sync calls this script with no name for
-# CoreMind itself, and with an app name only for an app whose
-# consumers/<App>.tsv exists. Those manifests are deleted, so until the site
-# changes its board shows the CoreMind line and role "none" for the five apps.
+# Until 2026-11-29 this was CoreMind/bin/check-drift.sh, the path taskmind-sync
+# still looks for; that reader must be pointed here (or at check-shared) before
+# its board shows the suite line again.
 #
 # N is the number of apps checked (all five when none are named), and "copies
 # owed" is always 0: there is no `owed` mode. D and F are check-shared's own
@@ -23,12 +22,12 @@
 # app, and a group that two named apps share is printed under both. Each distinct
 # FAIL line is counted once, so naming every app reports what naming none does.
 # The exit status is check-shared's; a run that prints no summary counts as a
-# failure, and so does a nonzero exit with a clean summary. The suite root is the
-# directory above this one, so MIND_DIR is not read. Delete this file once the
+# failure, and so does a nonzero exit with a clean summary. The suite root is two
+# directories above this one, so MIND_DIR is not read. Delete this file once the
 # site reads check-shared directly.
 set -u
-cd "$(dirname "$0")/.."
-CHECK=../tools/check-shared.mjs
+cd "$(dirname "$0")/../.."
+CHECK=tools/check-shared.mjs
 APPS="CalMind MealMind AcctMind PlanMind TaskMind"
 
 # A named app that is not one of the five is a typo, and a typo must not exit 0

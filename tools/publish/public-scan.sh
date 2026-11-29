@@ -35,7 +35,7 @@ PUBLISH_CALLER_PWD=$(pwd -P)
 export PUBLISH_CALLER_PWD
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
 cd "$ROOT"
-. CoreMind/bin/python.sh
+. tools/suite/python.sh
 mind_python || exit 2
 exec $MIND_PYTHON - "$ROOT" "$@" <<'PY'
 import os, re, shutil, subprocess, sys, tempfile
@@ -44,11 +44,12 @@ from collections import Counter
 ROOT = sys.argv[1]
 ARGS = sys.argv[2:]
 CALLER = os.environ.get('PUBLISH_CALLER_PWD') or os.getcwd()
-CHECK_NAMES = os.path.join(ROOT, 'CoreMind', 'bin', 'check-names.sh')
-CHECK_PD = os.path.join(ROOT, 'CoreMind', 'bin', 'check-personal-data.sh')
-PYSH = os.path.join(ROOT, 'CoreMind', 'bin', 'python.sh')
-APPS = ('AcctMind', 'CalMind', 'MealMind', 'CoreMind', 'PlanMind', 'ReadMind', 'TaskMind')
-KNOWN = APPS + ('packages', 'tools', 'docs', '.github')
+CHECK_NAMES = os.path.join(ROOT, 'tools', 'suite', 'check-names.sh')
+CHECK_PD = os.path.join(ROOT, 'tools', 'suite', 'check-personal-data.sh')
+PYSH = os.path.join(ROOT, 'tools', 'suite', 'python.sh')
+APPS = ('AcctMind', 'CalMind', 'MealMind', 'PlanMind', 'ReadMind', 'TaskMind')
+# CoreMind/ was folded into the suite root on 2026-11-29; older history still carries it.
+KNOWN = APPS + ('CoreMind', 'packages', 'tools', 'docs', '.github')
 FAIL = re.compile(r'^\s+FAIL (.+):(\d+) - (\S+)(?: #(\d+))?\s*$')
 PDFAIL = re.compile(r'^\s+FAIL b/([0-9a-f]+)\.txt:(\d+) — (.*?)\s*$')
 
@@ -233,12 +234,12 @@ def blob_oids(mirror, first):
 
 def personal_data(mirror, work, first, oids):
     suite = os.path.join(work, 'pd')
-    os.makedirs(os.path.join(suite, 'CoreMind', 'bin'))
+    os.makedirs(os.path.join(suite, 'tools', 'suite'))
     os.makedirs(os.path.join(suite, 'b'))
     if run(['git', 'init', '-q', suite], env=GENV)[0] != 0:
         raise Stop('git init failed')
-    shutil.copy(CHECK_PD, os.path.join(suite, 'CoreMind', 'bin', 'check-personal-data.sh'))
-    shutil.copy(PYSH, os.path.join(suite, 'CoreMind', 'bin', 'python.sh'))
+    shutil.copy(CHECK_PD, os.path.join(suite, 'tools', 'suite', 'check-personal-data.sh'))
+    shutil.copy(PYSH, os.path.join(suite, 'tools', 'suite', 'python.sh'))
     # the checker finds its inputs next to the suite it scans: link this checkout's untracked ones in
     roots = [ROOT]
     common = git(ROOT, 'rev-parse', '--git-common-dir', check=False).strip()
@@ -254,14 +255,16 @@ def personal_data(mirror, work, first, oids):
                 if os.path.isfile(src) and not os.path.exists(dst):
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     os.symlink(src, dst)
-        src, dst = os.path.join(r, 'CoreMind', '.local', 'personal-data.sha256'), os.path.join(suite, 'CoreMind', '.local', 'personal-data.sha256')
-        if os.path.isfile(src) and not os.path.exists(dst):
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            os.symlink(src, dst)
-    sample = os.path.join(ROOT, 'CoreMind', 'canon', 'tools', 'machine.env.sample')
+        dst = os.path.join(suite, '.local', 'personal-data.sha256')
+        # the root list, or where it sat before the fold (CoreMind/.local)
+        for src in (os.path.join(r, '.local', 'personal-data.sha256'), os.path.join(r, 'CoreMind', '.local', 'personal-data.sha256')):
+            if os.path.isfile(src) and not os.path.exists(dst):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                os.symlink(src, dst)
+    sample = os.path.join(ROOT, 'CalMind', 'tools', 'machine.env.sample')
     if os.path.isfile(sample):
-        dst = os.path.join(suite, 'CoreMind', 'canon', 'tools', 'machine.env.sample')
-        os.makedirs(os.path.dirname(dst))
+        dst = os.path.join(suite, 'CalMind', 'tools', 'machine.env.sample')
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy(sample, dst)
     # every blob the checker would read (it skips binary files and files over 4 MB)
     p = subprocess.Popen(['git', '-C', mirror, 'cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -288,7 +291,7 @@ def personal_data(mirror, work, first, oids):
         p.wait()
     if written and run(['git', '-C', suite, 'add', 'b'], env=GENV)[0] != 0:
         raise Stop('git add failed in the scratch suite')
-    rc, out, err = run(['sh', os.path.join(suite, 'CoreMind', 'bin', 'check-personal-data.sh')], cwd=suite, env=NENV)
+    rc, out, err = run(['sh', os.path.join(suite, 'tools', 'suite', 'check-personal-data.sh')], cwd=suite, env=NENV)
     summary = [l for l in out.split('\n') if l.startswith('check-personal-data:')]
     if rc == 2 or not summary:
         raise Stop('check-personal-data could not run')
@@ -298,7 +301,7 @@ def personal_data(mirror, work, first, oids):
         raise Stop('unreadable check-personal-data summary')
     values, note = int(m.group(1)), m.group(2)
     if 'no local hash list' in note:
-        raise Stop('the local digest list is missing (CoreMind/.local/personal-data.sha256 or MIND_PERSONAL_HASHES): that rule would be skipped, so nothing is claimed')
+        raise Stop('the local digest list is missing (.local/personal-data.sha256 or MIND_PERSONAL_HASHES): that rule would be skipped, so nothing is claimed')
     if values == 0:
         raise Stop('no local machine files were found (<App>/.local/machine.env or MIND_MACHINE_ENV): the machine-value rule would be blind, so nothing is claimed')
     hits = []

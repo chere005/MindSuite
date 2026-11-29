@@ -1,9 +1,9 @@
 # Find a working Python 3 (sourced, POSIX sh). Suite-level helper, not canon:
 # sourced by tools/preflight.sh, tools/ci/macos-signing.sh and
-# CoreMind/bin/check-personal-data.sh. MealMind keeps its own copy as
+# tools/suite/check-personal-data.sh. MealMind keeps its own copy as
 # MealMind/tools/python.sh (app-owned, no manifest row).
 #
-#   . CoreMind/bin/python.sh
+#   . tools/suite/python.sh
 #   mind_python || exit 1
 #   $MIND_PYTHON - "$@" <<'PY'      # unquoted on purpose: it may be "py -3"
 #

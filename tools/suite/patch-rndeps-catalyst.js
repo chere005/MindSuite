@@ -68,7 +68,7 @@ if (!match) {
 // exactly what happened the first time this script was written (it parsed
 // fine as JS, and still corrupted the .pbxproj).
 const repair =
-  `\\n      # ${REPAIR_MARKER}: see bin/patch-rndeps-catalyst.js for why this lives here.\\n` +
+  `\\n      # ${REPAIR_MARKER}: see tools/suite/patch-rndeps-catalyst.js for why this lives here.\\n` +
   '      MACCAT=\\"$PODS_ROOT/ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/ios-arm64_x86_64-maccatalyst/ReactNativeDependencies.framework\\"\\n' +
   '      if [ -d \\"$MACCAT\\" ] && [ ! -L \\"$MACCAT/ReactNativeDependencies\\" ]; then\\n' +
   '        rm -rf \\"$MACCAT/ReactNativeDependencies\\" \\"$MACCAT/Resources\\" \\"$MACCAT/Versions/Current\\" \\"$MACCAT\\"/ReactNativeDependencies_*.bundle \\"$MACCAT/Versions/A\\"/ReactNativeDependencies_*.bundle\\n' +

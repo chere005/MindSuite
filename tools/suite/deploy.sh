@@ -1,26 +1,26 @@
 #!/bin/sh
 # Deploy the suite — one target, or all of it, with DOWNSTREAM CASCADE.
 #
-#   sh bin/deploy.sh all                 core, then every app, in order
-#   sh bin/deploy.sh core                core's checks; the apps only if named
-#   sh bin/deploy.sh CalMind             CalMind — and then MealMind, which needs it
-#   sh bin/deploy.sh --only MealMind     MealMind alone, cascade suppressed
-#   sh bin/deploy.sh all --dry-run       every step, writing nothing
-#   sh bin/deploy.sh all --plan          resolve the order and stop
+#   sh tools/suite/deploy.sh all                 core, then every app, in order
+#   sh tools/suite/deploy.sh core                core's checks; the apps only if named
+#   sh tools/suite/deploy.sh CalMind             CalMind — and then MealMind, which needs it
+#   sh tools/suite/deploy.sh --only MealMind     MealMind alone, cascade suppressed
+#   sh tools/suite/deploy.sh all --dry-run       every step, writing nothing
+#   sh tools/suite/deploy.sh all --plan          resolve the order and stop
 #
 # CORE copies nothing: its step runs @mind/core's own checks and the
 # shared-files comparison (the same two the dtp core lane runs), so a bare
 # `core` never cascades into the apps by itself.
 #
 # THE GRAPH — its edges, and why each one is real rather than tidy — lives in
-# bin/plan.sh, which this script and bin/dtp.sh both source.
+# tools/suite/plan.sh, which this script and tools/suite/dtp.sh both source.
 #
 # Flags: --quick (the fast gates where an app has them) · --dry-run
 #        --only <target> (no cascade)
 set -e
-cd "$(dirname "$0")/.."
-PARENT="${MIND_DIR:-$(cd .. && pwd)}"
-. bin/plan.sh
+cd "$(dirname "$0")/../.."
+PARENT="${MIND_DIR:-$(pwd)}"
+. tools/suite/plan.sh
 
 QUICK=""; DRY=0; ONLY=0; PLANONLY=0; WANT=""
 while [ $# -gt 0 ]; do
@@ -81,8 +81,8 @@ for T in $PLAN; do
       # The same two checks as the dtp core lane, from the suite root one
       # directory up. Both only read, so --dry-run runs them as they are; under
       # `set -e` either failing stops the deploy before any app is reached.
-      npm --prefix .. run -s check:mind-core
-      node ../tools/check-shared.mjs
+      npm run -s check:mind-core
+      node tools/check-shared.mjs
       # Core wrote nothing (CORE_WROTE=0 in the old protocol), so every consumer
       # is exactly as it was and the apps that follow are here on their own
       # merit or not at all.
@@ -116,7 +116,7 @@ for T in $PLAN; do
       ( cd "$R" && ./deploy.sh all $DRYFLAG )
       ;;
     *)
-      # A private target (.private-targets, read by bin/plan.sh); anything
+      # A private target (.private-targets, read by tools/suite/plan.sh); anything
       # else is refused. No server and no store: the local install IS the
       # deploy. --quick is accepted there and does nothing if it has no fast
       # gate to skip.

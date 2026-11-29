@@ -14,5 +14,5 @@
 process.env.TZ = 'America/Chicago';
 
 // No `vitest/config` import: this package has no node_modules of its own (the
-// runner lives in CoreMind/node_modules), so a bare specifier would not resolve.
+// runner lives in tools/suite/node_modules), so a bare specifier would not resolve.
 export default {};

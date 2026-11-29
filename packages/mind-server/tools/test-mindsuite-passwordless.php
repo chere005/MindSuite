@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/../../packages/mind-server/lib/mindsuite-passkeys.php';
+require_once __DIR__ . '/../lib/mindsuite-passkeys.php';
 function assert_ok(bool $ok, string $why): void { if (!$ok) { throw new RuntimeException($why); } echo "ok - $why\n"; }
 $dir = sys_get_temp_dir() . '/mindsuite-passwordless-' . bin2hex(random_bytes(8));
 mkdir($dir, 0700);

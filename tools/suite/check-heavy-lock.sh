@@ -1,7 +1,7 @@
 #!/bin/sh
 # Does the heavy-build lock still do what CalMind/tools/heavy-lock.sh says?
 #
-#   sh bin/check-heavy-lock.sh
+#   sh tools/suite/check-heavy-lock.sh
 #
 # Every case runs the REAL helper, under each shell the lanes might be run
 # with (`sh`, which is bash here, and dash when it is installed — the helper
@@ -20,8 +20,8 @@
 # About two and a half minutes, most of it the holds the cases wait out.
 # Run it after any change to the helper; nothing in a lane runs it.
 set -e
-cd "$(dirname "$0")/.."
-HELPER="$(cd .. && pwd)/CalMind/tools/heavy-lock.sh"
+cd "$(dirname "$0")/../.."
+HELPER="$(pwd)/CalMind/tools/heavy-lock.sh"
 [ -f "$HELPER" ] || { echo "check-heavy-lock: $HELPER is missing: nothing to prove" >&2; exit 1; }
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/heavylock.XXXXXX")
 KIDS=""
@@ -448,7 +448,7 @@ PY
 # catch, are skipped OUT LOUD and counted. With no working Python at all the
 # cases still run, and fail, as they always did.
 PTY=yes
-. bin/python.sh
+. tools/suite/python.sh
 if ! mind_python; then
   MIND_PYTHON=python3
 elif ! $MIND_PYTHON -c 'import os, pty, termios; os.fork' >/dev/null 2>&1; then

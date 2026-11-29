@@ -1,18 +1,18 @@
 #!/bin/sh
 # dtp the suite — deploy, tag, push, across every repo, in dependency order.
 #
-#   sh bin/dtp.sh all                every repo, core first
-#   sh bin/dtp.sh CalMind            CalMind — and MealMind, which depends on it
-#   sh bin/dtp.sh --only AcctMind    that one alone
-#   sh bin/dtp.sh all --plan         resolve the order and stop
-#   sh bin/dtp.sh all --full         tdtp: the full test run in each lane
-#   sh bin/dtp.sh all --platforms    …and build the platforms too: the macOS
+#   sh tools/suite/dtp.sh all                every repo, core first
+#   sh tools/suite/dtp.sh CalMind            CalMind — and MealMind, which depends on it
+#   sh tools/suite/dtp.sh --only AcctMind    that one alone
+#   sh tools/suite/dtp.sh all --plan         resolve the order and stop
+#   sh tools/suite/dtp.sh all --full         tdtp: the full test run in each lane
+#   sh tools/suite/dtp.sh all --platforms    …and build the platforms too: the macOS
 #                                    bundle and the iOS build on the phone
 #
 # WHERE A PLATFORM BUILD ACTUALLY HAPPENS depends on the app, and that rule has
 # one home now: AGENTS.md's Platforms section. Short version — an app carrying
 # its own tools/build-platforms.sh ships itself and gets --platforms passed
-# through to its lane; bin/build-platforms.sh is the fallback for one that does
+# through to its lane; tools/suite/build-platforms.sh is the fallback for one that does
 # not, which is none of the six apps today. Detected, not listed: see
 # SELF_SHIPS in the lane below.
 #
@@ -22,20 +22,21 @@
 # target, named in .private-targets, rides along: it carries no canon, so
 # `core` never cascades into it, and its own build IS its deploy — its lane
 # takes --web as a no-op rather than as "skip the platform build".) This adds exactly two
-# things: the ORDER (bin/plan.sh's graph, the one bin/deploy.sh sources too) and
+# things: the ORDER (tools/suite/plan.sh's graph, the one tools/suite/deploy.sh sources too) and
 # the fact that stopping at a failure leaves everything after it unshipped
 # rather than half-shipped in an order nobody chose.
 #
-# CORE's lane is different, because CoreMind ships to no server: it copies
-# nothing into the apps. It runs @mind/core's own checks and the shared-files
-# comparison (tools/check-shared.mjs), refuses to go on if any tracked file
-# changed while it did, then tags and pushes itself. A consumer left with
-# uncommitted changes stops the run — the apps below it would otherwise be
-# tagged as the release that was checked while not being it.
+# CORE's lane is different: it ships nothing and tags nothing. It runs
+# @mind/core's own checks and the shared-files comparison
+# (tools/check-shared.mjs), and refuses to go on if a tracked file under the
+# suite's shared paths or in a downstream app changed while it did — the apps
+# below it would otherwise be tagged as the release that was checked while not
+# being it. (Until 2026-11-29 the shared tooling lived in a CoreMind/ folder
+# whose lane also tagged CoreMind/x.y.0; those tags stay as history.)
 set -e
-cd "$(dirname "$0")/.."
-PARENT="${MIND_DIR:-$(cd .. && pwd)}"
-. bin/plan.sh
+cd "$(dirname "$0")/../.."
+PARENT="${MIND_DIR:-$(pwd)}"
+. tools/suite/plan.sh
 
 FULL=0; ONLY=0; PLANONLY=0; PLATFORMS=0; WANT=""
 while [ $# -gt 0 ]; do
@@ -64,10 +65,9 @@ echo "==> $LANE plan:$PLAN"
 echo ""
 echo "==> pre-flight"
 for T in $PLAN; do
-  # `core` is THIS checkout — resolved from the script, not by guessing a
-  # directory called CoreMind next door. Those can be two different repos, and
-  # then the branch and clean checks pass on one while the tag lands on the
-  # other.
+  # `core` is THIS checkout, the suite root this script sits in — resolved
+  # from the script, not from MIND_DIR, so the branch and clean checks read
+  # the tree the core checks will read.
   case "$T" in core) R="$(pwd)" ;; *) R="$PARENT/$T" ;; esac
   [ -d "$R" ] || { echo "  no checkout at $R" >&2; exit 1; }
   B=$(git -C "$R" rev-parse --abbrev-ref HEAD)
@@ -92,24 +92,23 @@ for T in $PLAN; do
   echo "──────────────────────────────── $LANE $T"
   case "$T" in
     core)
-      # tdtp means the tests run. Without this a bare core lane tags and pushes
-      # having run only the checks below.
+      # tdtp means the tests run. Without this a bare core lane passes having
+      # run only the checks below.
       if [ "$FULL" = 1 ]; then
-        echo "==> CoreMind's own suite"
+        echo "==> the suite's shared tests"
         npm test
         npm run -s typecheck
       fi
       # Core copies nothing into the apps: the TypeScript lives once in
       # packages/mind-core and the byte-identical files are listed in
-      # tools/shared-files.json. The lane CHECKS both, from the suite root one
-      # directory up (check-shared resolves its own root), and `set -e` stops
-      # the run on either — nothing is tagged.
-      npm --prefix .. run -s check:mind-core
-      node ../tools/check-shared.mjs
+      # tools/shared-files.json. The lane CHECKS both, and `set -e` stops the
+      # run on either — nothing downstream ships.
+      npm run -s check:mind-core
+      node tools/check-shared.mjs
       # Nothing above writes a tracked file. A tree that is dirty now was dirty
-      # when the checks read it, so what they proved is not what a tag names.
-      if [ -n "$(git status --porcelain --untracked-files=no -- .)" ]; then
-        echo "CoreMind itself is dirty after the checks — look" >&2; exit 1
+      # when the checks read it, so what they proved is not what ships next.
+      if [ -n "$(git status --porcelain --untracked-files=no -- packages tools)" ]; then
+        echo "the suite's shared paths (packages/, tools/) are dirty after the checks — look" >&2; exit 1
       fi
       for C in $(downstream_of core); do
         [ -d "$PARENT/$C" ] || continue
@@ -122,30 +121,7 @@ for T in $PLAN; do
           exit 1
         fi
       done
-      VER=$(node -p "require('./package.json').version")
-      if git show-ref --verify --quiet "refs/tags/CoreMind/$VER" ||
-         git show-ref --verify --quiet "refs/tags/CoreMind/legacy-origin/$VER" ||
-         git show-ref --verify --quiet "refs/tags/CoreMind/legacy/$VER"; then
-        NEW=$(echo "$VER" | awk -F. '{printf "%d.%d.0", $1, $2+1}')
-        perl -i -pe "s|\"version\": \"\Q$VER\E\"|\"version\": \"$NEW\"|" package.json
-        grep -q "\"version\": \"$NEW\"" package.json \
-          || { echo "guard: package.json does not carry $NEW" >&2; exit 1; }
-        git commit -q -m "CoreMind $NEW" --only -- package.json
-        VER="$NEW"
-      fi
-      TAG="CoreMind/$VER"
-      git tag -a "$TAG" -m "CoreMind $VER"
-      if ! git push --atomic origin main "refs/tags/$TAG"; then
-        git tag -d "$TAG" >/dev/null
-        echo "CoreMind's push was rejected — nothing tagged. Pull and re-run." >&2
-        exit 1
-      fi
-      echo "==> CoreMind $VER tagged and pushed"
-      # MindSuite's minor follows every release here too (../tools/mindsuite-release.mjs);
-      # a miss is reported at the end, and the batch goes on: CoreMind is tagged either way.
-      node "${MINDSUITE_RELEASE_TOOL:-../tools/mindsuite-release.mjs}" record CoreMind "$TAG" ||
-        { echo "   MindSuite does not name $TAG yet; from the suite root: node tools/mindsuite-release.mjs record CoreMind $TAG" >&2
-          PLATFORM_BAD="$PLATFORM_BAD CoreMind"; }
+      echo "==> core checks passed (core tags nothing)"
       ;;
     *)
       R="$PARENT/$T"
@@ -158,7 +134,7 @@ for T in $PLAN; do
       #
       # Detected rather than listed. MealMind grew the file first
       # (2026-08-23, morning); CalMind, AcctMind and MyCalMind grew theirs the
-      # same day — every app ships itself now, and bin/build-platforms.sh
+      # same day — every app ships itself now, and tools/suite/build-platforms.sh
       # below is the fallback for a checkout that predates that.
       SELF_SHIPS=0
       [ -f "$R/tools/build-platforms.sh" ] && SELF_SHIPS=1
@@ -249,7 +225,7 @@ for T in $PLAN; do
       # Rust build or a phone did not cooperate. The run still ends non-zero,
       # so "it all worked" cannot be read off the exit status.
       if [ "$PLATFORMS" = 1 ] && [ "$SELF_SHIPS" = 0 ] && [ "$T" != "MyCalMind" ]; then
-        if sh bin/build-platforms.sh "$T"; then
+        if sh tools/suite/build-platforms.sh "$T"; then
           PLATFORM_OK="$PLATFORM_OK $T"
         else
           echo "   PLATFORM BUILD FAILED for $T — the release itself shipped" >&2

@@ -1,0 +1,10 @@
+{
+  "name": "mindsuite-tools",
+  "private": true,
+  "description": "The suite's Node toolchain: packages/mind-core borrows tsc, vitest and @types/node from here (npm ci in tools/suite).",
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "typescript": "6.0.3",
+    "vitest": "3.2.7"
+  }
+}

@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../packages/mind-server/lib/mindsuite-passkeys.php';
-require_once __DIR__ . '/../../packages/mind-server/lib/mindsuite-app-signin.php';
+require_once __DIR__ . '/../lib/mindsuite-passkeys.php';
+require_once __DIR__ . '/../lib/mindsuite-app-signin.php';
 
 /** Results are held until the end: the cookie renewal cases need headers not to have been sent. */
 $GLOBALS['checklog'] = '';
@@ -73,7 +73,7 @@ try {
     foreach ([$suite . '/tools', $suite . '/packages/mind-server/lib', $suite . '/app', $siteRepo . '/lib'] as $made) {
         mkdir($made, 0700, true);
     }
-    copy(__DIR__ . '/../../tools/check-shared.mjs', $suite . '/tools/check-shared.mjs');
+    copy(__DIR__ . '/../../../tools/check-shared.mjs', $suite . '/tools/check-shared.mjs');
     file_put_contents($suite . '/tools/shared-files.json', json_encode([
         'version' => 1,
         'groups' => [['id' => 'fixture-atomic', 'origin' => 'packages/mind-server/lib/atomic.php', 'copies' => ['app/atomic.php']]],
@@ -570,14 +570,14 @@ try {
     // guarded requires: an app that already loaded its own copies of atomic.php and webauthn.php (other paths, same bytes)
     $own = $dir . '/own-copies';
     mkdir($own, 0700);
-    copy(__DIR__ . '/../../packages/mind-server/lib/atomic.php', $own . '/atomic.php');
-    copy(__DIR__ . '/../../packages/mind-server/lib/webauthn.php', $own . '/webauthn.php');
+    copy(__DIR__ . '/../lib/atomic.php', $own . '/atomic.php');
+    copy(__DIR__ . '/../lib/webauthn.php', $own . '/webauthn.php');
     $probe = 'require ' . var_export($own . '/atomic.php', true) . '; require ' . var_export($own . '/webauthn.php', true) .
-        '; require ' . var_export(__DIR__ . '/../../packages/mind-server/lib/mindsuite-passkeys.php', true) . '; echo "loaded";';
+        '; require ' . var_export(__DIR__ . '/../lib/mindsuite-passkeys.php', true) . '; echo "loaded";';
     exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($probe) . ' 2>&1', $out, $st);
     check($st === 0 && implode('', $out) === 'loaded', 'the library loads after the app loaded its own atomic.php and webauthn.php');
     $out = [];
-    exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require ' . var_export(__DIR__ . '/../../packages/mind-server/lib/mindsuite-passkeys.php', true) . '; require ' . var_export($own . '/atomic.php', true) . ';') . ' 2>&1', $out, $st);
+    exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require ' . var_export(__DIR__ . '/../lib/mindsuite-passkeys.php', true) . '; require ' . var_export($own . '/atomic.php', true) . ';') . ' 2>&1', $out, $st);
     check($st !== 0, 'control: a later second copy of atomic.php still redeclares (the guard is what made the case above pass)');
 
     // session scope
@@ -610,7 +610,7 @@ try {
     check(msa_user($cfg, bearer($scoped['token']), []) === null, 'a scoped row unused for a year is dead');
 
     // cookie sessions slide and the cookie is re-issued once it is past half its life (over real HTTP: the CLI keeps no header list)
-    file_put_contents($dir . '/session.php', '<?php require ' . var_export(__DIR__ . '/../../packages/mind-server/lib/mindsuite-auth.php', true) .
+    file_put_contents($dir . '/session.php', '<?php require ' . var_export(__DIR__ . '/../lib/mindsuite-auth.php', true) .
         '; $c = msa_config("dev", getenv("KEY"), getenv("DIR")); $s = msa_session($c); header("Content-Type: text/plain"); echo json_encode($s === null ? null : ["renewed" => $s["renewed"], "user" => $s["user"]]);');
     $sock = stream_socket_server('tcp://127.0.0.1:0');
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
@@ -890,7 +890,7 @@ try {
     $web = lg($cfg, 'sample', 'password');
     $holder = fopen($cfg['data_dir'] . '/auth.lock', 'c');
     flock($holder, LOCK_SH);
-    $child = 'require ' . var_export(__DIR__ . '/../../packages/mind-server/lib/mindsuite-auth.php', true) . '; $c = msa_config("dev", ' . var_export($key, true) . ', ' . var_export($dir, true) . ');' .
+    $child = 'require ' . var_export(__DIR__ . '/../lib/mindsuite-auth.php', true) . '; $c = msa_config("dev", ' . var_export($key, true) . ', ' . var_export($dir, true) . ');' .
         ' echo msa_user($c, ["HTTP_AUTHORIZATION" => "Bearer ' . $web['token'] . '"], []) ?? "none";';
     $proc = proc_open([PHP_BINARY, '-r', $child], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $deadline = microtime(true) + 8;
@@ -1227,7 +1227,7 @@ try {
 
     // the deletion re-reads the store under the lock: another writer that held the lock first is not overwritten or ignored
     $raceChild = static function (array $session, string $client) use ($key, $dir): string {
-        return 'require ' . var_export(__DIR__ . '/../../packages/mind-server/lib/mindsuite-auth.php', true) . ';' .
+        return 'require ' . var_export(__DIR__ . '/../lib/mindsuite-auth.php', true) . ';' .
             '$c = msa_config("dev", ' . var_export($key, true) . ', ' . var_export($dir, true) . ');' .
             'echo msa_account_delete($c, ' . var_export($session, true) . ', "password", "sample", ' . var_export($client, true) . ') ? "deleted" : "refused";';
     };

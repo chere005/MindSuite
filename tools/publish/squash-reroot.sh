@@ -15,7 +15,7 @@
 #   --export DIR        a new bare repository holding exactly what would be pushed: refs/heads/main and the --tag tags,
 #                       nothing else (scan it with tools/publish/public-scan.sh --from DIR before any push)
 #   --replace           move an existing branch, marker or tag of that name (default: refuse)
-#   --rehearsal         accept a tree without CoreMind/bin/names-strict (the N7 flip). A rehearsal root is never published.
+#   --rehearsal         accept a tree without tools/suite/names-strict (the N7 flip). A rehearsal root is never published.
 #
 # The root commit:
 #   - tree = the tree of REV, byte for byte; no parent.
@@ -24,7 +24,7 @@
 #     off: the machine's own identity, signing key and hooks never reach the commit. The email must be a noreply address
 #     and must differ from the machine's configured identity. Timestamps are UTC (PUBLISH_DATE="<epoch> +0000" to pin one).
 #   - message: "MindSuite: initial public commit".
-#   - identity, message and tag messages go through CoreMind/bin/check-names.sh message first (exit 2 without a needle
+#   - identity, message and tag messages go through tools/suite/check-names.sh message first (exit 2 without a needle
 #     list: fail closed).
 #
 # Old tags: none is carried. The seed tags (and every tag that points into the old history) stay behind; this script never
@@ -34,7 +34,7 @@
 set -eu
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)
-CHECK="$ROOT/CoreMind/bin/check-names.sh"
+CHECK="$ROOT/tools/suite/check-names.sh"
 CALLER=$(pwd -P)
 
 REPO=
@@ -64,8 +64,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -f "$CHECK" ] || cant "CoreMind/bin/check-names.sh is missing next to this script"
-. "$ROOT/CoreMind/bin/python.sh"
+[ -f "$CHECK" ] || cant "tools/suite/check-names.sh is missing next to this script"
+. "$ROOT/tools/suite/python.sh"
 mind_python || cant "no Python 3"
 
 if [ -z "$REPO" ]; then
@@ -84,11 +84,11 @@ g() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTE
 SRC=$(git -C "$REPO" rev-parse --verify -q "$FROM^{commit}") || die "$FROM is not a commit in $REPO"
 T=$(git -C "$REPO" rev-parse "$SRC^{tree}")
 
-if ! git -C "$REPO" cat-file -e "$SRC:CoreMind/bin/names-strict" 2>/dev/null; then
+if ! git -C "$REPO" cat-file -e "$SRC:tools/suite/names-strict" 2>/dev/null; then
   if [ "$REHEARSAL" = 1 ]; then
-    echo "squash-reroot: REHEARSAL - $FROM has no CoreMind/bin/names-strict (the strict flip is not done); this root must not be published"
+    echo "squash-reroot: REHEARSAL - $FROM has no tools/suite/names-strict (the strict flip is not done); this root must not be published"
   else
-    die "$FROM has no CoreMind/bin/names-strict: the strict flip (N7) is not done. Pass --rehearsal only for a dry run."
+    die "$FROM has no tools/suite/names-strict: the strict flip (N7) is not done. Pass --rehearsal only for a dry run."
   fi
 fi
 
@@ -148,7 +148,7 @@ if None in vs or len(set(vs)) != 1:
 print(vs[0])
 PY
 )
-APPS=' AcctMind CalMind MealMind CoreMind PlanMind ReadMind TaskMind '
+APPS=' AcctMind CalMind MealMind PlanMind ReadMind TaskMind '
 
 # $1 = APP/X.Y.Z -> prints "APP X.Y.Z"; refuses anything the tree does not carry
 claim() {

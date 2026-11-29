@@ -1,8 +1,8 @@
 #!/bin/sh
 # Does any tracked file carry a device, a team, a person or a machine path?
 #
-#   sh bin/check-personal-data.sh              check the tracked files of this suite checkout
-#   sh bin/check-personal-data.sh --self-test  prove the check on a scratch repo (no real data read)
+#   sh tools/suite/check-personal-data.sh              check the tracked files of this suite checkout
+#   sh tools/suite/check-personal-data.sh --self-test  prove the check on a scratch repo (no real data read)
 #
 # Machine- and person-specific values live in the untracked
 # <app>/.local/machine.env (CalMind/tools/machine-env.sh). This check fails when a
@@ -15,22 +15,24 @@
 #     checkout and of the main checkout a worktree hangs off, plus MIND_MACHINE_ENV; and
 #     the values in the apps' deploy.conf files)
 #   - any whitespace-free token whose SHA-256 is listed in a LOCAL, untracked hash list
-#     (CoreMind/.local/personal-data.sha256 of this checkout or of the main checkout a worktree hangs
+#     (.local/personal-data.sha256 at the suite root of this checkout or of the main checkout a worktree hangs
 #     off, or the file named by MIND_PERSONAL_HASHES). The list is never committed: a tracked list of
 #     plain SHA-256 digests of short names is a dictionary-attack oracle, so a checkout without the
 #     file (CI, a fresh clone) skips this one rule and says so.
 #   - a tracked file that is itself a list of value digests (5 or more lines that are a bare SHA-256)
 # Output never prints a matched personal value, only file:line and which rule matched.
 set -e
-cd "$(dirname "$0")/.."
-. bin/python.sh
+cd "$(dirname "$0")/../.."
+. tools/suite/python.sh
 mind_python || exit 1
 exec $MIND_PYTHON - "$@" <<'PY'
 import hashlib, os, re, subprocess, sys, tempfile
 
-HERE = os.getcwd()                       # CoreMind
-SUITE = os.path.dirname(HERE)
-HASH_NAME = os.path.join('CoreMind', '.local', 'personal-data.sha256')
+HERE = os.getcwd()                       # the suite root
+SUITE = HERE
+HASH_NAME = os.path.join('.local', 'personal-data.sha256')
+# Where the list sat before CoreMind was folded into the suite root (2026-11-29); still read if present.
+LEGACY_HASH_NAME = os.path.join('CoreMind', '.local', 'personal-data.sha256')
 DIGEST_LINE = re.compile(r'^[0-9a-fA-F]{64}(\s|$)')
 
 UDID = re.compile(r'(?<![0-9A-Za-z])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}(?![0-9A-Za-z])')
@@ -79,7 +81,7 @@ def env_values(path, only=None):
 
 
 def local_roots(root):
-    roots = [os.path.dirname(root) if os.path.basename(root) == 'CoreMind' else root]
+    roots = [root]
     try:
         common = subprocess.run(['git', '-C', root, 'rev-parse', '--git-common-dir'], capture_output=True, text=True).stdout.strip()
         if common:
@@ -94,7 +96,7 @@ def local_roots(root):
 def local_value_files(root):
     files = []
     for r in local_roots(root):
-        for app in ('CalMind', 'MealMind', 'AcctMind', 'PlanMind', 'TaskMind', 'ReadMind', 'CoreMind'):
+        for app in ('CalMind', 'MealMind', 'AcctMind', 'PlanMind', 'TaskMind', 'ReadMind'):
             files.append(os.path.join(r, app, '.local', 'machine.env'))
             files.append(os.path.join(r, app, 'deploy.conf'))
             files.append(os.path.join(r, app, 'server', 'deploy.conf'))
@@ -104,7 +106,7 @@ def local_value_files(root):
 
 
 def hash_files(root):
-    files = [os.path.join(r, HASH_NAME) for r in local_roots(root)]
+    files = [os.path.join(r, n) for r in local_roots(root) for n in (HASH_NAME, LEGACY_HASH_NAME)]
     if os.environ.get('MIND_PERSONAL_HASHES'):
         files.append(os.environ['MIND_PERSONAL_HASHES'])
     return files
@@ -219,12 +221,12 @@ def self_test():
     # the hash list is local: found beside a checkout (or named by the environment), absent means skipped
     home = tempfile.mkdtemp(prefix='personaldata.home.')
     subprocess.run(['git', 'init', '-q', home], check=True)
-    os.makedirs(os.path.join(home, 'CoreMind', '.local'))
+    os.makedirs(os.path.join(home, '.local'))
     got, found = load_hashes(home)
     good = not got and not found
     ok = ok and good
     print('  %s %s' % ('ok  ' if good else 'FAIL', 'no local hash list: nothing loaded, nothing fails'))
-    open(os.path.join(home, 'CoreMind', '.local', 'personal-data.sha256'), 'w').write('# comment\n' + h + '  Quuxington\n')
+    open(os.path.join(home, '.local', 'personal-data.sha256'), 'w').write('# comment\n' + h + '  Quuxington\n')
     got, found = load_hashes(home)
     good = got == {h} and len(found) == 1
     ok = ok and good

@@ -355,9 +355,9 @@
     },
     {
       "id": "tools-retry-installs-sh",
-      "origin": "CoreMind/bin/retry-installs.sh",
+      "origin": "tools/suite/retry-installs.sh",
       "copies": ["CalMind/tools/retry-installs.sh", "MealMind/tools/retry-installs.sh", "AcctMind/tools/retry-installs.sh", "PlanMind/tools/retry-installs.sh", "TaskMind/tools/retry-installs.sh"],
-      "note": "Owed iOS installs: record, clear and retry (see CoreMind/AGENTS.md)."
+      "note": "Owed iOS installs: record, clear and retry (see tools/suite/AGENTS.md)."
     },
     {
       "id": "tools-machine-env-sample",

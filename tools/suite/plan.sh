@@ -1,5 +1,5 @@
-# The suite's release graph — SOURCED, never run. bin/deploy.sh and bin/dtp.sh
-# both read it (`. bin/plan.sh`, before their flag loops, because `all` reads
+# The suite's release graph — SOURCED, never run. tools/suite/deploy.sh and tools/suite/dtp.sh
+# both read it (`. tools/suite/plan.sh`, before their flag loops, because `all` reads
 # $ORDER there), so the order a deploy and a dtp ship in cannot disagree. It
 # used to be two identical copies held together by a same-commit rule.
 #
@@ -11,8 +11,8 @@
 #   core ──▶ CalMind, MealMind, AcctMind, PlanMind, TaskMind
 #       Canon IS those repos' source. Change it and their builds change, so
 #       shipping core without shipping them means the canonical bytes are
-#       live nowhere. bin/deploy.sh fires this cascade only when core
-#       actually wrote something; bin/dtp.sh always ships it, because its
+#       live nowhere. tools/suite/deploy.sh fires this cascade only when core
+#       actually wrote something; tools/suite/dtp.sh always ships it, because its
 #       core lane refuses a propagation that wrote anything.
 #
 #   CalMind ──▶ MealMind
@@ -30,7 +30,7 @@
 PUBLIC_ORDER="core CalMind MealMind AcctMind PlanMind TaskMind ReadMind"
 
 # PRIVATE TARGETS. A target its owner keeps out of this repo is named, one per
-# line, in an UNTRACKED file `.private-targets` at the CoreMind checkout root
+# line, in an UNTRACKED file `.private-targets` at the suite root
 # (gitignored; blank lines and `#` comments are ignored; no file = none). Each
 # is appended to the order AFTER the public targets, so a run's sequence is the
 # same as if it were listed here. The file is per machine. PRIVATE_TARGETS_FILE

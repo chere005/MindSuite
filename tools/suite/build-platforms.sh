@@ -5,7 +5,7 @@
 #
 # THE FALLBACK, AND THE ORIGIN. An app with its own tools/build-platforms.sh
 # owns its artifacts and its lane builds them in the right places — the desktop
-# bundle before the tag, the devices after the push — so bin/dtp.sh passes
+# bundle before the tag, the devices after the push — so tools/suite/dtp.sh passes
 # --platforms through and never calls this for it. MealMind moved that way on
 # 2026-08-23, after a release tagged and pushed while its Mac bundle stayed a
 # day behind and had never heard of the Pantry tab; CalMind, AcctMind and
@@ -16,11 +16,11 @@
 # the table below stays complete rather than trimmed to whoever still needs it.
 # A fix learned here is a copy-down into four repos, like packages/core.
 #
-#   sh bin/build-platforms.sh CalMind              all three, for that app
-#   sh bin/build-platforms.sh CalMind --mac        just the desktop bundle
-#   sh bin/build-platforms.sh CalMind --ios        just the phones
-#   sh bin/build-platforms.sh CalMind --android    just the emulator
-#   sh bin/build-platforms.sh CalMind --dry-run    print the plan
+#   sh tools/suite/build-platforms.sh CalMind              all three, for that app
+#   sh tools/suite/build-platforms.sh CalMind --mac        just the desktop bundle
+#   sh tools/suite/build-platforms.sh CalMind --ios        just the phones
+#   sh tools/suite/build-platforms.sh CalMind --android    just the emulator
+#   sh tools/suite/build-platforms.sh CalMind --dry-run    print the plan
 #
 # Flags compose: `--ios --android` is those two, `--mac` alone is just that
 # one. No flag at all means all three.
@@ -49,8 +49,8 @@
 # below and by MyCalMind's own withMacCatalyst config plugin.
 set -e
 BIN_DIR="$(cd "$(dirname "$0")" && pwd)"
-cd "$BIN_DIR/.."
-PARENT="${MIND_DIR:-$(cd .. && pwd)}"
+cd "$BIN_DIR/../.."
+PARENT="${MIND_DIR:-$(pwd)}"
 
 # ------------------------------------------------------------------- argv
 # Positive selection: naming a platform selects ONLY the named ones; naming
@@ -175,7 +175,7 @@ fi
 # the helper's EXIT trap, and a kill -9 through the next waiter's takeover.
 . "$PARENT/CalMind/tools/heavy-lock.sh"
 
-# >>> locked-device install (bin/check-locked-install.sh extracts this block)
+# >>> locked-device install (tools/suite/check-locked-install.sh extracts this block)
 # devicectl_run is the one seam to devicectl; MIND_DEVICECTL replaces it in
 # tests. devicectl_install runs an install, twice at most (the first call
 # routinely times out enabling developer disk image services), prints
@@ -184,7 +184,7 @@ fi
 # caller's generic "paired/registered?" guess to mislead. Status = the install's.
 devicectl_run() { ${MIND_DEVICECTL:-xcrun devicectl} "$@"; }
 devicectl_install() { # udid bundle [label]
-  _DL=$(mktemp "${TMPDIR:-/tmp}/coremind-install.XXXXXX")
+  _DL=$(mktemp "${TMPDIR:-/tmp}/mind-install.XXXXXX")
   if devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1 \
      || devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1; then
     cat "$_DL"; rm -f "$_DL"; return 0
@@ -316,13 +316,13 @@ if [ "$WANT_MAC" = 1 ]; then
       # ReactNativeDependencies.xcframework (folly/glog/boost — React
       # Native's third-party C++ deps) has NO source-build option and DOES
       # ship a maccatalyst slice, but that slice's bundle is malformed —
-      # see bin/patch-rndeps-catalyst.js for the full story and why the fix
+      # see tools/suite/patch-rndeps-catalyst.js for the full story and why the fix
       # has to be baked into its own "Replace React Native Dependencies"
       # build phase rather than just applied once before this build.
       node "$(dirname "$0")/patch-rndeps-catalyst.js" "$ROOT/$APPDIR/ios/Pods/Pods.xcodeproj/project.pbxproj" \
         || { echo "[$APP] could not patch ReactNativeDependencies' Catalyst bundle" >&2; exit 1; }
 
-      LOG=$(mktemp "${TMPDIR:-/tmp}/coremind-mac.XXXXXX")
+      LOG=$(mktemp "${TMPDIR:-/tmp}/mind-mac.XXXXXX")
       # arm64-only: see the ExpoModulesCore note above — there is no x86_64
       # Catalyst slice to link against either, so an x86_64 build attempt
       # fails deterministically, not intermittently. This machine is Apple
@@ -441,7 +441,7 @@ if [ "$WANT_IOS" = 1 ] && [ "$IOS_INSTALL" = 0 ]; then
   SCHEME=$(basename "$IOS_WS" .xcworkspace)
   DERIVED="$BUILD_SCRATCH/derived-platforms"
   echo "    workspace: $(basename "$IOS_WS")  scheme: $SCHEME"
-  LOG=$(mktemp "${TMPDIR:-/tmp}/coremind-ios.XXXXXX")
+  LOG=$(mktemp "${TMPDIR:-/tmp}/mind-ios.XXXXXX")
   if ! xcodebuild -workspace "$IOS_WS" -scheme "$SCHEME" -configuration Release \
       -destination "generic/platform=iOS" -derivedDataPath "$DERIVED" \
       -allowProvisioningUpdates build >"$LOG" 2>&1; then
@@ -470,8 +470,8 @@ if [ "$WANT_IOS" = 1 ] && [ "$IOS_INSTALL" = 1 ]; then
   # above keeps working when it is pasted into the environment.
   IOS_PHONES=$(printf '%s\n' "${IOS_PHONES:-$APP_PHONES}" | sed 's/#.*//')
 
-  DEVJSON=$(mktemp "${TMPDIR:-/tmp}/coremind-devices.XXXXXX")
-  DEVLIST=$(mktemp "${TMPDIR:-/tmp}/coremind-ios-eligible.XXXXXX")
+  DEVJSON=$(mktemp "${TMPDIR:-/tmp}/mind-devices.XXXXXX")
+  DEVLIST=$(mktemp "${TMPDIR:-/tmp}/mind-ios-eligible.XXXXXX")
   TAB=$(printf '\t')
   xcrun devicectl list devices --json-output "$DEVJSON" >/dev/null 2>&1 \
     || { echo "devicectl cannot list devices — is Xcode installed?" >&2; exit 1; }
@@ -555,7 +555,7 @@ PY
   [ -n "$UDID" ] || {
     echo "[$APP] no usable iPhone: not one of the phones this app belongs on is reachable" >&2
     while IFS="$TAB" read -r U N; do echo "    seen: $N" >&2; done < "$DEVLIST"
-    echo "  Plug one in, or name it:  IOS_DEVICE='Some iPhone' sh bin/build-platforms.sh $APP --ios" >&2
+    echo "  Plug one in, or name it:  IOS_DEVICE='Some iPhone' sh tools/suite/build-platforms.sh $APP --ios" >&2
     rm -f "$DEVLIST"; exit 1
   }
   # ONE build for all of them. xcodebuild needs a single concrete destination
@@ -582,7 +582,7 @@ PY
   DERIVED="$BUILD_SCRATCH/derived-platforms"
   echo "    workspace: $(basename "$IOS_WS")  scheme: $SCHEME"
 
-  LOG=$(mktemp "${TMPDIR:-/tmp}/coremind-ios.XXXXXX")
+  LOG=$(mktemp "${TMPDIR:-/tmp}/mind-ios.XXXXXX")
   # -destination with a SPECIFIC device, never -sdk: -sdk overrides SDKROOT for
   # every target in the scheme, so a watch complication compiles against the
   # iOS SDK and fails on code that is perfectly correct.
@@ -631,7 +631,7 @@ PY
   WATCHAPP=$(ls -d "$BUNDLE"/Watch/*.app 2>/dev/null | head -1)
   if [ -n "$WATCHAPP" ]; then
     echo "==> [$APP] watch app"
-    WJSON=$(mktemp "${TMPDIR:-/tmp}/coremind-watch.XXXXXX")
+    WJSON=$(mktemp "${TMPDIR:-/tmp}/mind-watch.XXXXXX")
     xcrun devicectl list devices --json-output "$WJSON" >/dev/null 2>&1 || true
     WUDID=$(python3 - "$WJSON" <<'PY'
 import json, sys
@@ -686,7 +686,7 @@ if [ "$WANT_ANDROID" = 1 ]; then
     [ -n "$AVD" ] || { echo "[$APP] no Android emulator running and no bootable AVD found — is one configured?" >&2; exit 1; }
     echo "    booting $AVD"
     nohup emulator -avd "$AVD" -no-snapshot-load -no-boot-anim -netdelay none -netspeed full \
-      >"/tmp/coremind-emulator-$AVD.log" 2>&1 &
+      >"/tmp/mind-emulator-$AVD.log" 2>&1 &
     disown
     i=0
     while [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]; do

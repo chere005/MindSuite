@@ -12,10 +12,10 @@
 #   sh tools/build-platforms.sh --dry-run    print the plan
 #
 # Flags compose, and naming none means all three — the same positive selection
-# CoreMind's script uses, because zeroing the OTHERS per flag does not compose
+# the suite's script uses, because zeroing the OTHERS per flag does not compose
 # past two.
 #
-# WHY THIS LIVES HERE. It was CoreMind's `bin/build-platforms.sh` alone, a
+# WHY THIS LIVES HERE. It was CoreMind's `bin/build-platforms.sh` (now `tools/suite/`) alone, a
 # table-driven script covering four apps, and this repo's own dtp shipped the
 # web and nothing else. That arrangement had a hole you could not see from
 # inside either repo: a MealMind release could complete, tag and push while
@@ -27,10 +27,10 @@
 #
 # The owner, same day: "This repo should be able to ship itself (and needed
 # dependencies) on its own... coremind is to ship all apps simultaneously."
-# So the machinery is HERE, the lane runs it, and CoreMind orchestrates ACROSS
+# So the machinery is HERE, the lane runs it, and the suite lane orchestrates ACROSS
 # apps by calling each app's own lane rather than reaching into it.
 #
-# This is a copy-down, like packages/core — CoreMind's script is the origin and
+# This is a copy-down, like packages/core — tools/suite/build-platforms.sh is the origin and
 # its comments are the record of what each line cost to learn. Keep them.
 set -e
 cd "$(dirname "$0")/.."
@@ -91,7 +91,7 @@ fi
 # never here. "One heavy build at a time" was a
 # rule this file's own comments and every AGENTS.md stated and nothing kept:
 # the lane runs its blocks one after another, but another session's lane, or
-# CoreMind's fallback, could not see them. On 2026-09-30 one session's gradle
+# the suite's fallback, could not see them. On 2026-09-30 one session's gradle
 # ran beside another's xcodebuild and an AcctMind lane took 1574 s instead of
 # 246. Now a block that finds the lock HELD by another build — this repo's or
 # another's, this session's or not — waits for it, saying whose it is,
@@ -100,7 +100,7 @@ fi
 # It sees ONLY builds that take the lock — the scripts that source canon's
 # helper: as of 2026-10-01 the platform blocks of AcctMind, CalMind, MealMind
 # and MyCalMind, MyCalMind's deploy-device.sh, AcctMind's desktop smoke and
-# CoreMind's fallback bin/build-platforms.sh. It looks for no xcodebuild,
+# the suite's fallback tools/suite/build-platforms.sh. It looks for no xcodebuild,
 # gradle or cargo process, so a block here still starts beside, unseen:
 # another app's builds and tests, a TestMindSuite fork's
 # lane (qdtp, after every feature), and any build run by hand — this repo's
@@ -116,7 +116,7 @@ fi
 # helper's EXIT trap, and a kill -9 through the next waiter's takeover.
 . "$ROOT/tools/heavy-lock.sh"
 
-# >>> locked-device install (bin/check-locked-install.sh extracts this block)
+# >>> locked-device install (tools/suite/check-locked-install.sh extracts this block)
 # devicectl_run is the one seam to devicectl; MIND_DEVICECTL replaces it in
 # tests. devicectl_install runs an install, twice at most (the first call
 # routinely times out enabling developer disk image services), prints
@@ -125,7 +125,7 @@ fi
 # caller's generic "paired/registered?" guess to mislead. Status = the install's.
 devicectl_run() { ${MIND_DEVICECTL:-xcrun devicectl} "$@"; }
 devicectl_install() { # udid bundle [label]
-  _DL=$(mktemp "${TMPDIR:-/tmp}/coremind-install.XXXXXX")
+  _DL=$(mktemp "${TMPDIR:-/tmp}/mind-install.XXXXXX")
   if devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1 \
      || devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1; then
     cat "$_DL"; rm -f "$_DL"; return 0
@@ -139,13 +139,13 @@ devicectl_install() { # udid bundle [label]
 }
 # <<< locked-device install
 
-# Owed installs (tools/retry-installs.sh, shared byte for byte from CoreMind/bin): an install that failed, or a phone that
+# Owed installs (tools/retry-installs.sh, shared byte for byte from tools/suite): an install that failed, or a phone that
 # was away, is recorded with a saved copy of the build and retried when the phone is back; bookkeeping never fails the lane.
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$ROOT/tools/retry-installs.sh" "$@" || true; }
 
 # The export the desktop shell stages: a CLEAN one, plus the head patch.
 #
-# THE PATCH IS NOT OPTIONAL, and this is the bug that was here. CoreMind's mac
+# THE PATCH IS NOT OPTIONAL, and this is the bug that was here. the suite fallback's mac
 # path ran `export:web` alone, so the Mac bundle carried the bare export —
 # while the site and the Windows CI bundle both carry the PATCHED index.html.
 # `root .github/workflows/mealmind-release.yml` says why in as many words: the

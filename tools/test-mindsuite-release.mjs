@@ -414,7 +414,7 @@ test('other lanes: running dtp shells in this repo, never this process or its ca
     '  300   200 node tools/mindsuite-release.mjs record CalMind CalMind/2.1.0',
     '  400     1 sh tools/dtp.sh --mac --ios',           // another lane, in this repo
     '  500     1 sh dtp.sh --full',                      // tdtp's exec, in this repo
-    '  600     1 sh CoreMind/bin/dtp.sh all',            // the orchestrator, elsewhere
+    '  600     1 sh tools/suite/dtp.sh all',         // the orchestrator, elsewhere
     '  700     1 sh tools/dtp.sh',                       // DisplayMind's lane: another repo
     '  800     1 vim tools/dtp.sh',
   ].join('\n');
