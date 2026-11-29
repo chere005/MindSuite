@@ -930,6 +930,7 @@ function handle_sync(array $cfg, array $in): never
             fail(401, 'account no longer exists');
         }
         $rejected = [];
+        $docWrites = false;
         $why      = [];   // id => one of spec/protocol.json rejectReasons
         $dropped  = 0;    // rows with no string id to name them by
         foreach ($changes as $c) {
@@ -967,11 +968,17 @@ function handle_sync(array $cfg, array $in): never
             if ($space === '' && ($type === 'note' || ($cur['type'] ?? null) === 'note')) {
                 $nextDoc = $type === 'note' ? ($c['payload']['document'] ?? null) : null;
                 $hasDoc = ($cur['payload']['document'] ?? null) !== null;
-                if (($hasDoc || $nextDoc !== null) && (!$documents || $nextDoc === null
-                    || !note_document_ready($cfg, $user, $nextDoc))) {
+                $ready = $documents && $nextDoc !== null ? note_document_ready($cfg, $user, $nextDoc) : null;
+                if (($hasDoc || $nextDoc !== null) && $ready === null) {
                     $rejected[] = $id;
                     $why[$id] = 'bad_document';
                     continue;
+                }
+                // Stored as the canonical manifest with no inline body: the text lives in the parts, once.
+                if ($ready !== null) {
+                    $c['payload']['document'] = $ready;
+                    $c['payload']['body'] = '';
+                    $docWrites = true;
                 }
             }
             // THE TIE-BREAK, and the reason this is not just `>`.
@@ -1014,12 +1021,14 @@ function handle_sync(array $cfg, array $in): never
         // Only the rows past the client's cursor: in the database that is an
         // index range, not a walk of the whole store.
         $tail = $rs->since($cursor);
-        return ['cursor' => $rs->seq(), 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped,
+        return ['cursor' => $rs->seq(), 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped, 'docWrites' => $docWrites,
             'changes' => array_map(function ($r) use ($cfg, $user, $space, $documents) {
                 unset($r['seq']);
                 return $space === '' ? note_wire_record($cfg, $user, $r, $documents) : $r;
             }, $tail)];
     });
+    if ($out['docWrites'] ?? false) { note_parts_gc($cfg, $user); }
+    unset($out['docWrites']);
     usage_log($cfg, 'sync', $user);
     // `rejectedWhy` is an OBJECT even when empty: json_encode([]) is `[]`, and
     // a client indexing it by id should never meet an array.
@@ -1202,9 +1211,12 @@ function handle_shared_put(array $cfg, array $in): never
         if ($space === '' && $type === 'note') {
             $doc = $payload['document'] ?? null;
             if (($curPayload['document'] ?? null) !== null || $doc !== null) {
-                if (!$documents || $doc === null || !note_copy_parts($cfg, $me, $partner, $doc)) {
+                $ready = $documents && $doc !== null ? note_copy_parts($cfg, $me, $partner, $doc) : null;
+                if ($ready === null) {
                     fail(409, 'update CalMind or retry uploading the note document');
                 }
+                $payload['document'] = $ready;
+                $payload['body'] = '';
             }
         }
         // THE SAME TIE-BREAK AS sync, and it was missing here.

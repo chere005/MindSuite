@@ -39,37 +39,130 @@ function note_content_parts(mixed $content, int $limit): ?array
     return $parts;
 }
 
-/** Validate the complete manifest without trusting any supplied path, MIME, or size. */
-function note_document_parts(mixed $document): ?array
+const NOTE_ATTACHMENT_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf', 'text/plain'];
+/** Unreferenced parts younger than this survive GC: a client uploads parts before the sync that names them. */
+const NOTE_PART_GRACE = 3600;
+
+/** The per-account part cap (instance config `note_part_cap`; tests shrink it through CALMIND_NOTE_PART_CAP). */
+function note_part_cap(array $cfg): int
+{
+    return max(1, (int) ($cfg['note_part_cap'] ?? (getenv('CALMIND_NOTE_PART_CAP') ?: NOTE_MAX_ACCOUNT_PARTS)));
+}
+
+/** GC's grace in seconds (config `note_part_grace`; tests set CALMIND_NOTE_PART_GRACE=0). */
+function note_part_grace(array $cfg): int
+{
+    $env = getenv('CALMIND_NOTE_PART_GRACE');
+    return max(0, (int) ($cfg['note_part_grace'] ?? ($env !== false && $env !== '' ? $env : NOTE_PART_GRACE)));
+}
+
+/** Valid UTF-8 (the whole string, not a prefix), with no C0/C1 controls when $line. */
+function note_utf8(string $text, bool $line = false): bool
+{
+    if (preg_match('//u', $text) !== 1) { return false; }
+    return !$line || preg_match('/[\x{0}-\x{1f}\x{7f}-\x{9f}]/u', $text) !== 1;
+}
+
+/**
+ * The manifest rebuilt from a fixed list of keys, or null when malformed. Nothing else a client sends inside
+ * `document` is stored: no inline text, no paths, no extra fields that would ride the record to other devices.
+ */
+function note_document_canonical(mixed $document): ?array
 {
     if (!is_array($document) || ($document['version'] ?? null) !== 1
         || !is_array($document['attachments'] ?? null) || !array_is_list($document['attachments'])
         || count($document['attachments']) > NOTE_MAX_ATTACHMENTS) { return null; }
-    $parts = note_content_parts($document['text'] ?? null, NOTE_DOCUMENT_BYTES);
-    if ($parts === null) { return null; }
+    if (note_content_parts($document['text'] ?? null, NOTE_DOCUMENT_BYTES) === null) { return null; }
     $total = $document['text']['bytes'];
+    $out = ['version' => 1, 'text' => ['bytes' => $document['text']['bytes'], 'parts' => $document['text']['parts']], 'attachments' => []];
     foreach ($document['attachments'] as $attachment) {
         $asset = note_content_parts($attachment, NOTE_ATTACHMENT_BYTES);
         if ($asset === null || $asset === [] || !is_string($attachment['name'] ?? null)
-            || $attachment['name'] === '' || strlen($attachment['name']) > 255
-            || !is_string($attachment['mime'] ?? null)
-            || !in_array($attachment['mime'], ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf', 'text/plain'], true)) { return null; }
+            || $attachment['name'] === '' || strlen($attachment['name']) > 255 || !note_utf8($attachment['name'], true)
+            || !is_string($attachment['mime'] ?? null) || !in_array($attachment['mime'], NOTE_ATTACHMENT_MIMES, true)) { return null; }
         $total += $attachment['bytes'];
         if ($total > NOTE_DOCUMENT_BYTES) { return null; }
-        array_push($parts, ...$asset);
+        $out['attachments'][] = ['name' => $attachment['name'], 'mime' => $attachment['mime'],
+            'bytes' => $attachment['bytes'], 'parts' => $attachment['parts']];
+    }
+    return $out;
+}
+
+/** Every [hash, size] a manifest names (text first), or null for a malformed manifest. */
+function note_document_parts(mixed $document): ?array
+{
+    $document = note_document_canonical($document);
+    if ($document === null) { return null; }
+    $parts = note_content_parts($document['text'], NOTE_DOCUMENT_BYTES);
+    foreach ($document['attachments'] as $attachment) {
+        array_push($parts, ...note_content_parts($attachment, NOTE_ATTACHMENT_BYTES));
     }
     return $parts;
 }
 
-/** A manifest is publishable only once all its immutable parts are in the owner's store. */
-function note_document_ready(array $cfg, string $owner, mixed $document): bool
+/** The text a manifest names, read back from the owner's parts, or null when a part is missing. */
+function note_document_text(array $cfg, string $owner, array $document): ?string
 {
-    $parts = note_document_parts($document);
-    if ($parts === null) { return false; }
-    foreach ($parts as [$hash, $size]) {
-        if (!is_file(note_part_file($cfg, $owner, $hash, $size))) { return false; }
+    $text = '';
+    foreach (note_content_parts($document['text'], NOTE_DOCUMENT_BYTES) ?? [] as [$hash, $size]) {
+        $part = note_part_read($cfg, $owner, $hash, $size);
+        if ($part === null) { return null; }
+        $text .= base64_decode($part, true);
     }
-    return true;
+    return $text;
+}
+
+/**
+ * The canonical manifest when it is publishable: all its immutable parts are in the owner's store and its text is
+ * whole UTF-8 (parts split anywhere, so the check is on the joined text, never per part). Null otherwise.
+ */
+function note_document_ready(array $cfg, string $owner, mixed $document): ?array
+{
+    $document = note_document_canonical($document);
+    if ($document === null) { return null; }
+    foreach (note_document_parts($document) as [$hash, $size]) {
+        if (!is_file(note_part_file($cfg, $owner, $hash, $size))) { return null; }
+    }
+    $text = note_document_text($cfg, $owner, $document);
+    return $text !== null && note_utf8($text) ? $document : null;
+}
+
+/** The parts any live note of the owner names, as a set of filenames. */
+function note_parts_referenced(array $cfg, string $owner): array
+{
+    $keep = [];
+    foreach (rs_view($cfg, $owner, '')->all('note') as $record) {
+        if (!empty($record['deleted'])) { continue; }
+        foreach (note_document_parts($record['payload']['document'] ?? null) ?? [] as [$hash, $size]) {
+            $keep[$hash . '.' . $size . '.json'] = true;
+        }
+    }
+    return $keep;
+}
+
+/**
+ * Delete parts no live note names and older than $grace seconds: an edited note's old revisions and a deleted
+ * note's content. Caller holds the owner's part lock. Returns how many parts are left.
+ */
+function note_parts_gc_locked(array $cfg, string $owner, int $grace): int
+{
+    $files = glob(note_parts_dir($cfg, $owner) . '/*.json') ?: [];
+    $keep = note_parts_referenced($cfg, $owner);
+    $cutoff = time() - $grace;
+    $left = 0;
+    foreach ($files as $file) {
+        if (!isset($keep[basename($file)]) && (int) @filemtime($file) <= $cutoff && @unlink($file)) { continue; }
+        $left++;
+    }
+    return $left;
+}
+
+/** After a document write: collect once the store is three quarters of its cap, so old revisions do not fill the cap. */
+function note_parts_gc(array $cfg, string $owner): void
+{
+    $dir = note_parts_dir($cfg, $owner);
+    if (!is_dir($dir) || count(glob($dir . '/*.json') ?: []) < intdiv(note_part_cap($cfg) * 3, 4)) { return; }
+    with_lock($cfg, 'note-parts-' . hash('sha256', $owner), fn() => note_parts_gc_locked($cfg, $owner, note_part_grace($cfg)));
 }
 
 /** Do not return bytes that fail the content-address check. */
@@ -98,8 +191,12 @@ function handle_note_part_put(array $cfg, array $in): never
         if (!account_exists($cfg, $owner)) { fail(401, 'account no longer exists'); }
         $dir = note_parts_dir($cfg, $owner);
         $path = note_part_file($cfg, $owner, $hash, $size);
-        if (is_file($path)) { return; }
-        if (count(glob($dir . '/*.json') ?: []) >= NOTE_MAX_ACCOUNT_PARTS) { fail(413, 'note document storage is full'); }
+        // An existing part is touched: a client re-offering it is about to name it, so GC's grace starts again.
+        if (is_file($path)) { @touch($path); return; }
+        if (count(glob($dir . '/*.json') ?: []) >= note_part_cap($cfg)
+            && note_parts_gc_locked($cfg, $owner, note_part_grace($cfg)) >= note_part_cap($cfg)) {
+            fail(413, 'note document storage is full');
+        }
         store_write($cfg, $path, ['data' => $data]);
     });
     reply(200, ['ok' => true]);
@@ -168,22 +265,31 @@ function note_wire_record(array $cfg, string $owner, array $record, bool $docume
     return ['payload' => $payload] + $record;
 }
 
-/** Called only after the write has passed the note's existing sharing checks. */
-function note_copy_parts(array $cfg, string $from, string $to, mixed $document): bool
+/**
+ * Called only after the write has passed the note's existing sharing checks. Returns the canonical manifest once every
+ * part is in the note owner's store, or null.
+ */
+function note_copy_parts(array $cfg, string $from, string $to, mixed $document): ?array
 {
+    $document = note_document_canonical($document);
+    if ($document === null) { return null; }
     $parts = note_document_parts($document);
-    if ($parts === null) { return false; }
-    return with_lock($cfg, 'note-parts-' . hash('sha256', $to), function () use ($cfg, $from, $to, $parts) {
+    $copied = with_lock($cfg, 'note-parts-' . hash('sha256', $to), function () use ($cfg, $from, $to, $parts) {
         if (!account_exists($cfg, $to)) { return false; }
-        $remaining = NOTE_MAX_ACCOUNT_PARTS - count(glob(note_parts_dir($cfg, $to) . '/*.json') ?: []);
+        $missing = array_values(array_filter($parts, fn($p) => !is_file(note_part_file($cfg, $to, $p[0], $p[1]))));
+        $count = count(glob(note_parts_dir($cfg, $to) . '/*.json') ?: []);
+        if ($missing !== [] && $count + count($missing) > note_part_cap($cfg)) {
+            $count = note_parts_gc_locked($cfg, $to, note_part_grace($cfg));
+        }
+        if ($count + count($missing) > note_part_cap($cfg)) { return false; }
         foreach ($parts as [$hash, $size]) {
             $path = note_part_file($cfg, $to, $hash, $size);
-            if (is_file($path)) { continue; }
+            if (is_file($path)) { @touch($path); continue; }
             $data = note_part_read($cfg, $from, $hash, $size);
-            if ($data === null || $remaining <= 0) { return false; }
+            if ($data === null) { return false; }
             store_write($cfg, $path, ['data' => $data]);
-            $remaining--;
         }
         return true;
     });
+    return $copied ? note_document_ready($cfg, $to, $document) : null;
 }
