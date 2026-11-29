@@ -430,6 +430,13 @@
       "note": "Shared password and session library."
     },
     {
+      "id": "site-lib-mindsuite-reset-core-php",
+      "origin": "packages/mind-server/lib/mindsuite-reset-core.php",
+      "repo": "seancheren-site",
+      "path": "lib/mindsuite-reset-core.php",
+      "note": "Shared emailed reset-code core (one state file, one code format, one set of limits)."
+    },
+    {
       "id": "site-lib-mindsuite-passkeys-php",
       "origin": "packages/mind-server/lib/mindsuite-passkeys.php",
       "repo": "seancheren-site",
