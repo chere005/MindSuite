@@ -2,7 +2,7 @@
  * Hand the person a file — the WEB half, which is also the desktop half:
  * the Tauri shells serve this same bundle.
  *
- * CoreMind canon's `savefile.web.ts` byte for byte in everything that
+ * the suite canon's `savefile.web.ts` byte for byte in everything that
  * matters, and the note there is the one worth keeping: the object URL is
  * revoked on a DELAY, because revoking it synchronously races the start of
  * the download in WebKit and hands the person an empty file.

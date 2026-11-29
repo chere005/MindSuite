@@ -1,7 +1,7 @@
 /**
  * Where a dragged row lands — the half of the drag a screen used to decide.
  *
- * `rowslots.ts` is CoreMind canon, byte-identical with the copy CalMind,
+ * `rowslots.ts` is suite canon, byte-identical with the copy CalMind,
  * MealMind and MyCalMind carry (consumers/AcctMind.tsv, `exact`), and it
  * arrived here on 2026-09-21 with the owner's "make it possible to drag items
  * between sections and folders in budget". The rule it states is the one

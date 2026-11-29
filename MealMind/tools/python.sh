@@ -1,5 +1,5 @@
 # Find a working Python 3 (sourced, POSIX sh). MealMind's own copy, used by
-# deploy.sh; not canon. The suite's root scripts use CoreMind/bin/python.sh.
+# deploy.sh; not canon. The suite's root scripts use tools/suite/python.sh.
 #
 #   . tools/python.sh
 #   mind_python || exit 1

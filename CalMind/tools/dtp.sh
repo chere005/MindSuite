@@ -53,8 +53,8 @@
 # the hole that leaves first: a release tagged and pushed while the Mac
 # bundle stayed a day behind. The owner, 2026-08-23: "all apps should have a
 # deploy on their own mechanism inside their repo" — so tools/
-# build-platforms.sh is this repo's, this lane runs it, and CoreMind
-# orchestrates ACROSS apps by calling each app's own lane.
+# build-platforms.sh is this repo's, this lane runs it, and the suite lane
+# (tools/suite/dtp.sh) orchestrates ACROSS apps by calling each app's own lane.
 #
 # WHICH PLATFORMS: naming one selects only it. Naming none means all three
 # for tdtp and NONE for dtp. `--web` is how you say "the release and no

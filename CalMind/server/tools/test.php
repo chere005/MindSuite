@@ -1000,7 +1000,7 @@ t("the server's day is Chicago's, not UTC", function () {
 
 // ---------------------------------------------------------------- passkeys
 //
-// Passkeys are the suite's (the shared store's ceremonies, tested in the site and CoreMind); CalMind keeps only the CBOR
+// Passkeys are the suite's (the shared store's ceremonies, tested in the site and packages/mind-server/tools); CalMind keeps only the CBOR
 // reader of the canon webauthn.php, whose bounds are checked here in-process.
 
 t('CBOR bounds reject unsafe integers, offsets, nesting and containers', function () {

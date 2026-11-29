@@ -26,7 +26,7 @@
 # by searching: several identities coexist on the machine and codesign picks wrongly among a partial match.
 # Order: --identity, $MIND_SIGN_IDENTITY, MAC_SIGN_IDENTITY in .local/machine.env; else the single
 # "Developer ID Application" identity whose team is APPLE_TEAM_ID (env or .local/machine.env), passed on by its
-# full name. No tracked file carries the name or the team (CoreMind/bin/check-personal-data.sh).
+# full name. No tracked file carries the name or the team (tools/suite/check-personal-data.sh).
 #
 # THE INPUT IS NEVER MODIFIED: the work happens on a copy (the build's own .app stays as the build left it).
 #

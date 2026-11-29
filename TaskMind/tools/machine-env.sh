@@ -13,7 +13,7 @@
 # which is how a test points a lane at its disposable fixture). It is plain
 # sh: KEY=value lines. tools/machine.env.sample shows every key with
 # placeholder values; copy it to .local/machine.env and fill it in. The
-# file is gitignored, and CoreMind's check-personal-data.sh fails if any value
+# file is gitignored, and tools/suite/check-personal-data.sh fails if any value
 # in it appears in a tracked file.
 #
 # A lane that needs a value and has no file STOPS and says which key and which

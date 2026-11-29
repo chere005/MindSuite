@@ -24,8 +24,8 @@ import { newId, tickId, prefsId } from '../src/types';
 import { REC_ID_PATTERN, REC_TYPE_PATTERN, REJECT_REASONS } from '../src/sync';
 
 /**
- * The rule, taken from the CONTRACT — spec/protocol.json, which CoreMind holds
- * canonically and both this repo and MealMind carry.
+ * The rule, taken from the CONTRACT — packages/mind-core/spec/protocol.json, held
+ * canonically there, and both this repo and MealMind carry.
  *
  * It used to be read out of server/lib/app.php, and MealMind's copy of this
  * file had to reach into THIS repo across the filesystem to run at all. The
