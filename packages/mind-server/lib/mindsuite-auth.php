@@ -835,7 +835,7 @@ function msa_reset_identity(array $cfg, string $username): ?array
 
 /**
  * Change the signed-in person's email address, the address resets go to. The caller proves the request first (a fresh password
- * through msa_account_reauth, or a passkey 'email' proof, either of which hands back the account's reset stamp) and confirms the
+ * through msa_account_reauth, or a passkey 'email' proof whose stamp msa_passkey_manage_finish hands back by reference; the stamp stays server-side) and confirms the
  * new address with a code of its own; this function authenticates nobody. Needs a full credential and the stamp from that proof:
  * a password change, a sign-out-everywhere, a passkey change or another address change in between refuses it. The address must
  * be valid (FILTER_VALIDATE_EMAIL), at most 254 bytes, without NUL. In one write under the store lock it sets `email` and

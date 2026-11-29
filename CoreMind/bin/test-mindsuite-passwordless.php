@@ -81,7 +81,7 @@ try {
         msa_login($cfg, 'owner', 'replacement-password', '', '') !== null, 'a passkey can set a password and enable both sign-in methods');
     assert_ok($finish('password_off', $sign($begin('password_off'))) !== null, 'both sign-in methods can switch back to passkeys only');
     // The 'email' purpose: proof only, bound to session, user, gen and purpose, for a passkeys-only account too.
-    $mf = static fn(string $purpose, array $answer) => msa_passkey_manage_finish($cfg, $session, $purpose, $answer);
+    $mf = static function (string $purpose, array $answer, ?string &$stamp = null) use ($cfg, &$session) { return msa_passkey_manage_finish($cfg, $session, $purpose, $answer, $stamp); };
     $email = ['email' => 'new-owner@example.invalid', 'confirm' => '1'];
     $d = $begin('delete');
     assert_ok($mf('email', $sign($d) + $email) === null, "a 'delete' challenge cannot prove for 'email'");
@@ -100,12 +100,13 @@ try {
     $stale = msa_store_read($cfg); $stale['accounts']['owner']['gen'] = msa_account_gen($stale, 'owner') + 1; msa_store_write($cfg, $stale);
     assert_ok($mf('email', $a + $email) === null, "'email' is bound to the account generation");
     $before = msa_store_read($cfg)['accounts']['owner'];
-    $r = $mf('email', ($a = $sign($begin('email'))) + $email);
-    assert_ok(!msa_password_enabled($before) && $r !== null && $r['ok'] === true && $r['stamp'] === msa_reset_identity($cfg, 'owner')['stamp'] &&
+    $r = $mf('email', ($a = $sign($begin('email'))) + $email, $proofStamp);
+    assert_ok($r === ['ok' => true] && !str_contains(json_encode($r), $proofStamp), "an 'email' proof answers ok alone: the reset stamp never reaches the browser");
+    assert_ok(!msa_password_enabled($before) && $proofStamp === msa_reset_identity($cfg, 'owner')['stamp'] &&
         array_diff_key(msa_store_read($cfg)['accounts']['owner'], ['x' => 1]) === $before, "a passkeys-only account proves for 'email', and the proof changes no account field");
-    assert_ok($mf('email', $a + $email) === null, "an 'email' proof is single use");
-    assert_ok(msa_account_set_email($cfg, $session, 'new-owner@example.invalid', $r['stamp'])['user'] === 'owner' &&
-        msa_account_email($cfg, 'owner') === 'new-owner@example.invalid' && msa_account_set_email($cfg, $session, 'again@example.invalid', $r['stamp']) === null,
+    assert_ok($mf('email', $a + $email, $again) === null && $again === null, "an 'email' proof is single use, and a refusal hands out no stamp");
+    assert_ok(msa_account_set_email($cfg, $session, 'new-owner@example.invalid', $proofStamp)['user'] === 'owner' &&
+        msa_account_email($cfg, 'owner') === 'new-owner@example.invalid' && msa_account_set_email($cfg, $session, 'again@example.invalid', $proofStamp) === null,
         'the proof stamp changes the address once, then is stale');
     $stamp = msa_reset_identity($cfg, 'owner')['stamp'];
     assert_ok(msa_reset_password($cfg, 'owner', 'recovery-password', time(), $stamp) && msa_login($cfg, 'owner', 'recovery-password', '', '') !== null, 'fresh stamped email recovery enables a password and revokes old sessions');

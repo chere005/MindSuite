@@ -306,7 +306,8 @@ function msa_passkey_can_remove(array $db, array $session, string $id): bool
 
 /**
  * The account actions a fresh passkey proof can authorize. 'delete' deletes the account (the only way for a passkeys-only one);
- * 'email' is proof only, answering the reset stamp msa_account_set_email needs, so a passkeys-only account can change its address.
+ * 'email' is proof only, so a passkeys-only account can change its address: its result is ['ok' => true] alone, and the reset
+ * stamp msa_account_set_email needs comes back only through manage_finish's by-reference $stamp, for the server to keep.
  */
 const MSA_PASSKEY_PURPOSES = ['register', 'remove', 'password', 'password_off', 'delete', 'email'];
 
@@ -349,9 +350,14 @@ function msa_passkey_password_update(array &$db, array $session, string $hash, b
     return msa_issue_session($db, $user, $device, time());
 }
 
-/** Verify a one-use assertion and apply its exact account action atomically; a cookie alone authorizes none of these. */
-function msa_passkey_manage_finish(array $cfg, array $session, string $purpose, array $input): ?array
+/**
+ * Verify a one-use assertion and apply its exact account action atomically; a cookie alone authorizes none of these. For a
+ * successful 'email' proof, $stamp receives the account's reset stamp, read under the same lock; it is never in the returned
+ * array (which handlers send to the browser), and the caller keeps it server-side for msa_account_set_email. Null otherwise.
+ */
+function msa_passkey_manage_finish(array $cfg, array $session, string $purpose, array $input, ?string &$stamp = null): ?array
 {
+    $stamp = null;
     if (!in_array($purpose, MSA_PASSKEY_PURPOSES, true) || !is_string($session['id'] ?? null)) { return null; }
     $new = $input['password'] ?? '';
     if ($purpose === 'password' && (!is_string($new) || !msa_valid_new_password($new))) { return null; }
@@ -371,7 +377,7 @@ function msa_passkey_manage_finish(array $cfg, array $session, string $purpose, 
     try { $data = msa_passkey_authdata($cfg, $bytes, 'manage'); }
     catch (RuntimeException | TypeError) { return null; }
     if ($data === null || ($data['flags'] & 0x40) !== 0) { return null; }
-    return msa_lock($cfg, function () use ($cfg, $session, $purpose, $input, $hash, $proof, $id, $bytes, $json, $signature, $data): ?array {
+    return msa_lock($cfg, function () use ($cfg, $session, $purpose, $input, $hash, $proof, $id, $bytes, $json, $signature, $data, &$stamp): ?array {
         $db = msa_store_read($cfg);
         if (!msa_session_full($db, $session) || ($proof['user'] ?? null) !== $session['user'] ||
             ($proof['gen'] ?? null) !== msa_account_gen($db, $session['user'])) { return null; }
@@ -391,7 +397,7 @@ function msa_passkey_manage_finish(array $cfg, array $session, string $purpose, 
             unset($db['passkeys'][$proof['target']]);
             $db['accounts'][$session['user']]['gen'] = msa_account_gen($db, $session['user']) + 1;
         } elseif ($purpose === 'email') {
-            $result['stamp'] = msa_reset_stamp($cfg, $db, $session['user']);   // proof only: msa_account_set_email makes the change
+            $stamp = msa_reset_stamp($cfg, $db, $session['user']);   // proof only, server-side: msa_account_set_email makes the change
         } elseif ($purpose === 'delete') {
             $counts = msa_account_delete_rows($db, $session['user'], time());
         } else {
