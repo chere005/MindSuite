@@ -12,5 +12,7 @@ export default defineConfig({
     // Phone runs every spec too: the shell has to fit 375x812.
     { name: 'phone', use: { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } },
   ],
-  webServer: { command: 'node tools/preview.mjs', env: { TASKMIND_PORT: String(port) }, url: `${origin}/TaskMind/`, reuseExistingServer: false, timeout: 30000 },
+  webServer: { command: 'node tools/preview.mjs', env: { TASKMIND_PORT: String(port) }, url: `${origin}/TaskMind/`, reuseExistingServer: false, timeout: 30000,
+    // SIGTERM, not the default SIGKILL: tools/preview.mjs stops PHP and removes its scratch directory on the way out.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 } },
 });
