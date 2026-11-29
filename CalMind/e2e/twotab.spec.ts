@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * TWO TABS, not two devices.
@@ -16,13 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
  */
 async function signup(page: Page): Promise<string> {
   const user = `tt${String(Date.now()).slice(-7)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }
@@ -56,8 +51,14 @@ test('two offline tabs do not overwrite each other in the snapshot', async ({ pa
   await addReminder(tabB, 'written in tab B');
   await page.waitForTimeout(1_500);
 
-  // Still offline, so the server cannot rescue either of them: whatever is in
-  // the snapshot IS the whole of what survives a reload.
+  // Tab B closes while still offline, so its own memory can never send its
+  // row: whatever is in the shared snapshot IS the whole of what survives.
+  // Then the network comes back for the reload — on the shared sign-in a
+  // browser's session is the suite cookie, and the app opens an account only
+  // once the server confirms it — and the reloaded tab sends what its
+  // snapshot holds. A snapshot that lost tab B's row loses it for good.
+  await tabB.close();
+  await context.setOffline(false);
   await page.reload();
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-reminders').click();

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * The app at DESKTOP width.
@@ -20,13 +21,7 @@ const PHONE = { width: 420, height: 900 };
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `desk${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   // The sidebar's section items carry the tab bar's test ids.
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;

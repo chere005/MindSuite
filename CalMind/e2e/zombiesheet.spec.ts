@@ -29,17 +29,12 @@
  * mutation is reachable from behind a modal to schedule an earlier sync.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { enroll, signIn } from './account';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `zs${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }
@@ -64,10 +59,7 @@ test('a sheet whose record was deleted elsewhere leaves, and cannot put it back'
   // only every 30s, so a race here shows up as B never seeing the row at all.
   await a.waitForTimeout(3_000);
 
-  await b.goto('.');
-  await b.getByPlaceholder('Username').fill(user);
-  await b.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await b.getByText('Sign in', { exact: true }).click();
+  await signIn(b, user);
   await expect(b.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await b.getByTestId('tab-reminders').click();
   await expect(b.getByText('call the vet')).toBeVisible({ timeout: 20_000 });

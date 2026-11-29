@@ -4,9 +4,14 @@ import { e2eServer } from './e2e/serve.cjs';
 
 /**
  * The gesture harness — the teeth for TESTING.md's by-eye column. Serves the
- * exported web app + real PHP API from one php -S (e2e/router.php) against a
- * scratch data dir, then drives real mouse events at it. `npm run test:e2e`
- * exports first; a stale dist/ is the usual reason a spec disagrees with dev.
+ * exported web app + real PHP API + the site's real /account/ page from one
+ * php -S (e2e/router.php) against scratch data dirs, then drives real mouse
+ * events at it. Accounts come through the suite's shared sign-in, the app's
+ * only one: e2e/account.ts plants each spec's in the scratch shared store and
+ * signs it in at /account/. The site lib is CALMIND_SITE_LIB_TEST, else the
+ * seancheren-site checkout beside this repository's (e2e/serve.cjs).
+ * `npm run test:e2e` exports first; a stale dist/ is the usual reason a spec
+ * disagrees with dev.
  *
  * ONE SERVER PER PORT. The deploy runs this suite as parallel shards (server/
  * deploy.sh), each with CALMIND_E2E_PORT set to its own port — so the port,

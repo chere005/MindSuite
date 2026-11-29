@@ -52,7 +52,7 @@ npm run export:web                       # export + tools/patch-web-html.mjs —
 ```
 
 - Core vitest runs under `TZ=America/Chicago`, pinned in `packages/core/vitest.config.ts`, so bare `vitest` is pinned too (unpinned, date tests turn red after 7pm). `php server/tools/test.php`: all-or-nothing, boots its own `php -S` on a scratch dir; never run beside another suite.
-- Playwright drives `apps/app/dist`, not source: `e2e/freshness.ts` refuses a stale export, so re-run `npm run export:web` after any edit. One worker, 420×900 Chromium, `php -S` on 8790, wiped data dir.
+- Playwright drives `apps/app/dist`, not source: `e2e/freshness.ts` refuses a stale export, so re-run `npm run export:web` after any edit. One worker, 420×900 Chromium, `php -S` on 8790, wiped data dir; accounts come through the site's real `/account/` (`e2e/account.ts`), so the run needs the seancheren-site lib (`CALMIND_SITE_LIB_TEST`, else the sibling checkout; set it in a worktree).
 - Deploy shards e2e: 8790, 8793 (8794 with `CALMIND_E2E_SHARDS=3`), WebKit on 8791; each has its own server, data dir, `test-results-<port>`. Specs take ports from `e2e/port.ts`, never literals (`e2e/portguard.spec.ts` fails on one).
 - Nothing else may hold 8790/8791/8793/8794 during a deploy (AcctMind's harness uses 8791); two runs on one port fight.
 - No lint script; the deploy runs `find server -name '*.php' -print0 | xargs -0 -n1 php -l`. `npx playwright install webkit` once before `npm run test:webkit`.

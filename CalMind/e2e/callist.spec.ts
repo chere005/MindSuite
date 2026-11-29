@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * The calendar's THIRD view (the owner, 2026-08-20: "swiping up again should go to
@@ -13,13 +14,7 @@ import { test, expect, type Page } from '@playwright/test';
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `cl${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }

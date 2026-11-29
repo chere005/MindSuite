@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * A note too long to save can be SPLIT, not only shortened by hand (#75).
@@ -14,13 +15,7 @@ const BODY = Array.from({ length: 100 }, (_, i) => `${i} ${PARA.repeat(10)}`).jo
 
 async function writeLongNote(page: Page, title: string) {
   const user = `split${Date.now()}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   await page.getByTestId('tab-notes').click();

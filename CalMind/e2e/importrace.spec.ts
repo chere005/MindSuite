@@ -30,6 +30,7 @@
  * screen said "no bug" three times while testing nothing.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 const LD = JSON.stringify({
   '@context': 'https://schema.org',
@@ -43,13 +44,7 @@ const PAGE = `<html><head><script type="application/ld+json">${LD}</script></hea
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `ir${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;
 }

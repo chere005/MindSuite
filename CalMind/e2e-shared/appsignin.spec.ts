@@ -282,40 +282,19 @@ test('the Cancel pill in the app stops the wait and brings the Sign in card back
   } finally { await d.close(); }
 });
 
-test('held: the API answers legacy, so the card shows the old form and nothing opens', async ({ browser }) => {
+test('held: sign-in is unavailable, so the card says so, draws no form and opens nothing', async ({ browser }) => {
+  // There is no legacy sign-in to fall back to: a held CalMind answers 503 shared. (The two cases that proved the old
+  // form re-checked the mode before posting a password went with it: no server answers legacy any more.)
   writeSite('held');
   const d = await desktopApp(browser);
   try {
     await d.app.goto(BASE);
-    await expect(d.app.getByPlaceholder('Username')).toBeVisible({ timeout: 15_000 });
+    await expect(d.app.getByTestId('shared-retry')).toBeVisible({ timeout: 15_000 });
+    await expect(d.app.getByPlaceholder('Username')).toHaveCount(0);
     await expect(d.app.getByTestId('app-signin')).toHaveCount(0);
     expect(d.shell.commands).toEqual([]);
   } finally { await d.close(); writeSite('on'); }
 });
-
-for (const refusal of ['offline', 'unavailable'] as const) {
-  test(`a legacy form does not submit a password when its fresh mode check is ${refusal}`, async ({ browser }) => {
-    writeSite('held');
-    const d = await desktopApp(browser);
-    const calls = watch(d.app);
-    try {
-      await d.app.goto(BASE);
-      await expect(d.app.getByPlaceholder('Username')).toBeVisible();
-      await d.app.getByPlaceholder('Username').fill('alex');
-      await d.app.getByPlaceholder('Password', { exact: true }).fill(ACCOUNTS.alex);
-      await d.app.route(API, async route => {
-        if (route.request().postDataJSON().action !== 'signin_info') return route.continue();
-        if (refusal === 'offline') return route.abort();
-        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, shared: true, error: 'Sign-in is unavailable right now.' }) });
-      });
-      await d.app.getByText('Sign in', { exact: true }).click();
-      await expect(d.app.getByText(refusal === 'offline'
-        ? 'Could not reach the server. Check your connection and try again.'
-        : 'Sign-in is unavailable right now.', { exact: true })).toBeVisible();
-      expect(calls.filter(call => call.action === 'login')).toEqual([]);
-    } finally { await d.close(); writeSite('on'); }
-  });
-}
 
 test('screens: the confirm page and the account page it sends people to, midnight and sage, phone and desktop; the app\'s sign-in cards', async ({ browser }, testInfo) => {
   const shot = (page: Page, name: string) => page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: false });

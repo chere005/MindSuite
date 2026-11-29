@@ -78,8 +78,8 @@ what's broken. After uploading, it proves the page it just served.
 costs seconds stays — lint, both typechecks, core, server — and the
 full gesture+WebKit gate (about six minutes since it went to parallel
 shards on 2026-10-01; eleven and a half before) becomes a ~40s spot test
-(sign up, land on the calendar, add a reminder into a section, against the
-exported dist).
+(a fresh account signed in through `/account/`, land on the calendar, add a
+reminder into a section, against the exported dist).
 "dtp" means this lane; "tdtp" means the full one, and it is where anything
 the quick lane let through gets caught. A red spot test still ships nothing.
 
@@ -992,8 +992,8 @@ referrer, and by the five-second mark for a browser without one); a shared sign-
 form; a cookie that now belongs to somebody else never carries the page's write (the work stays in its own snapshot);
 and held, where CalMind keeps its form and a bearer token. The last case flips one line of the scratch site config
 between `on` and `held` on the same server, so the other cases cannot be vacuous. "Off" and "site lib missing" answer the
-503 now (shared sign-in is the only sign-in). The gesture suite (`playwright.config.ts`) still signs up through the app's
-form against an API with no site lib, which the retire track's API answers 503: it needs a shared-sign-in fixture (TODO).
+503 now (shared sign-in is the only sign-in): held is the app's "sign-in unavailable" card with Try again and no form. The
+gesture suite (`playwright.config.ts`) signs in the same real way (below, "e2e/").
 `e2e-shared/appsignin.spec.ts` is app sign-in in the same harness (`CALMIND_E2E_SHARED_PORT=8905 npx playwright test -c
 playwright.shared.config.ts e2e-shared/appsignin.spec.ts`; the router also serves the real `/account/app/`). The desktop shell
 is faked at ONE seam, `window.__TAURI__.core.invoke`: node answers `signin_listen` with a real loopback http server, runs
@@ -1055,8 +1055,30 @@ download boundary and larger responses and XML are refused.
 
 ## e2e/ — gestures under a real mouse (Playwright)
 
-The suite's by-eye column, given teeth: every spec signs up its own account
-against a scratch API, so state never leaks. Covered: sign-up → Calendar
+The suite's by-eye column, given teeth: every spec gets its own fresh
+account against a scratch API, so state never leaks. ACCOUNTS COME THROUGH
+THE SHARED SIGN-IN, the app's only one: `e2e/router.php` serves the exported
+app, the real API and the site checkout's real `/account/` page (plus
+`/account/app/`), `e2e/serve.cjs` gives each server a scratch CalMind data
+dir, a scratch site data dir (the shared store) and a scratch site config with
+no hold, under the site's fixture switch (`SUITE_MINDSUITE_AUTH_TEST=1`), and
+`e2e/account.ts` is the one helper: `signup()`/`enroll()` plant a unique
+account in the scratch store (the router's `POST /__e2e/account`, as
+`/account/`'s enrollment would leave it; there is no other way to make one)
+and sign it in through the app, the account page's form and back to the
+calendar; `signIn()` is a second device of the same person; `bearer()` and
+`sessionBearer()` are the API's own login, for specs that seed through the API
+as a native client does; `expectSignedOut()` is "on to /account/, or the app's
+card when offline". The site lib is `CALMIND_SITE_LIB_TEST`, else the
+seancheren-site checkout beside this repository's; without one the run stops
+before the first spec. Specs of the legacy form were rewritten to the shared
+behaviour: Delete account is not offered and `delete_account` answers 403
+(`deleteaccount.spec.ts`); a password changed at `/account/` signs the other
+device out, and this one has to sign in again too (`revoked.spec.ts`); a passkey is added and used on the account
+page (`passkey.spec.ts`; the app's own passkey section and its "could not
+check" case are gone); an offline boot opens the app's card and keeps the
+unconfirmed account closed, its snapshot kept (`offlineboot.spec.ts`).
+Covered: sign-up → Calendar
 landing; add + tick; manager drag reorder surviving reload; two-press
 delete; long-press inline edit; page edit mode's gate (absent → revealed →
 Escape); row/section/cross-folder/empty-section drags (measured, entered
@@ -1132,11 +1154,11 @@ balancer meets more than two chips, and the only one that would catch a screen
 that goes blank or throws at size.
 
 A session dying underneath you is covered too (`e2e/revoked.spec.ts`): the
-server revokes other devices' tokens on a password change — its own rule, with
-its own test — and this is the OTHER end, which had never run. The second
-device's next sync comes back 401 and it must return to the login, not treat a
+account page ends every session of the account on a password change — the site's rule,
+with its own test — and this is the OTHER end, which had never run. The second
+device's next call comes back 401 and it must return to the sign-in, not treat a
 dead token as "offline" and keep taking edits that can never land. The device
-that made the change keeps working.
+that made the change signs in again with the new password.
 
 One spec guards the others: `e2e/testids.spec.ts` checks that every testID any
 spec reaches for is actually rendered somewhere in the app. A misspelled testID

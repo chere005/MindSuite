@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * An armed delete belongs to the note it was armed on.
@@ -16,13 +17,7 @@ import { expect, test } from '@playwright/test';
 test('arming delete on one note does not prime it on the next', async ({ page }) => {
   test.setTimeout(60_000);
   const user = `arm${Date.now()}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-notes').click();
 

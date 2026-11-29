@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * A row that looks tappable all over, and is not.
@@ -22,13 +23,7 @@ import { expect, test, type Page } from '@playwright/test';
  */
 async function notesWithOne(page: Page): Promise<void> {
   const user = `rd${String(Date.now()).slice(-7)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-notes').click();
   await page.getByTestId('secadd-General').first().click();
@@ -87,13 +82,7 @@ test('the whole height of a reminder row answers a long press', async ({ page })
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1160, height: 800 });
   const user = `rd${String(Date.now()).slice(-7)}b`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('secadd-General').first().click();

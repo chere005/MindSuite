@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { SESSION_KEY, snapshotKey } from './port';
+import { enroll, expectSignedOut } from './account';
 
 /**
  * Storage keys carry an INSTANCE TAG since 2026-08-20 — prod, test and dev
@@ -32,10 +33,11 @@ test('a session and snapshot that will not parse still let the app start', async
     localStorage.setItem(session, '{"token":"abc",BROKEN');
     localStorage.setItem(snapshot, '{{{not json');
   }, [SESSION_KEY, snapshotKey('someone')]);
-  await page.reload();
+  // The app again (a signed-out browser was sent on to /account/, which shares the origin and so the storage).
+  await page.goto('.');
 
-  // The login card, not a blank screen and not a spinner that never ends.
-  await expect(page.getByText('Sign up', { exact: true })).toBeVisible({ timeout: 15_000 });
+  // Signed out (on to /account/), not a blank screen and not a spinner that never ends.
+  await expectSignedOut(page, 15_000);
 
   // And the unparseable session is GONE, so the next launch is clean rather
   // than meeting the same bytes again.
@@ -46,13 +48,7 @@ test('a session and snapshot that will not parse still let the app start', async
 test('a good session with a corrupt snapshot signs in and resyncs', async ({ page }) => {
   // Sign up for real so the session is genuine, then damage only the cache.
   const u = `boot${Date.now()}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(u);
-  await page.getByPlaceholder('Email').fill(`${u}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, u);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 15_000 });
 
   // The app's own snapshot, under exactly the name about to be damaged, on

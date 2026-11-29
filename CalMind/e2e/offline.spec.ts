@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll, signIn } from './account';
 
 /**
  * The promise the whole store design exists for: this is a LOCAL-FIRST app.
@@ -13,13 +14,7 @@ import { expect, test, type Page } from '@playwright/test';
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `off${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;
 }
@@ -73,9 +68,7 @@ test('an edit made offline survives a reload and syncs when the server comes bac
   const fresh = await context.browser()!.newContext();
   const p2 = await fresh.newPage();
   await p2.goto(page.url().split('?')[0]!);
-  await p2.getByPlaceholder('Username').fill(user);
-  await p2.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await p2.getByText('Sign in', { exact: true }).click();
+  await signIn(p2, user);
   await expect(p2.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await p2.getByTestId('tab-reminders').click();
   await expect(p2.getByTestId('rem-row').filter({ hasText: 'made while offline' })).toBeVisible({ timeout: 20_000 });

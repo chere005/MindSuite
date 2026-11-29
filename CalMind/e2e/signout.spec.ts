@@ -9,8 +9,8 @@
  * That leaves the token sitting on disk, which is normally harmless because
  * the server revokes it — and that is worth testing rather than believing,
  * so the first test drives exactly that: removeItem throws, the token stays,
- * and the next launch still lands on the login page because the server says
- * no. It passes with and without the fix below; it is here to pin the reason
+ * and the next launch still lands on the sign-in (/account/) because the
+ * server says no. It passes with and without the fix below; it is here to pin the reason
  * the leftover is usually fine.
  *
  * OFFLINE there is no server to say no. That is the second test, and it is
@@ -23,6 +23,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { SESSION_KEY } from './port';
+import { enroll, expectSignedOut } from './account';
 
 /**
  * Storage keys carry an INSTANCE TAG since 2026-08-20 — prod, test and dev
@@ -34,13 +35,7 @@ import { SESSION_KEY } from './port';
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `so${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;
 }
@@ -61,8 +56,8 @@ async function refuseToDeleteTheSession(page: Page) {
 async function logOut(page: Page, user: string) {
   await page.getByTestId('topbar-sync').click();
   await page.getByText('Sign out', { exact: true }).click();
-  // This run is signed out either way — memory is cleared regardless.
-  await expect(page.getByText('Sign up', { exact: true })).toBeVisible({ timeout: 10_000 });
+  // This run is signed out either way — memory is cleared regardless (and the browser is sent to /account/).
+  await expectSignedOut(page);
 }
 
 test('online, the server refuses the leftover token', async ({ page }) => {
@@ -74,9 +69,9 @@ test('online, the server refuses the leftover token', async ({ page }) => {
   const onDisk = await page.evaluate((k) => localStorage.getItem(k), SESSION_KEY);
   expect(onDisk, 'the session should still be on disk; the removal was refused').not.toBeNull();
 
-  await page.reload();
-  await expect(page.getByText('Sign up', { exact: true })).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('tab-reminders')).toBeHidden();
+  // The next launch: the app again (Log out left this browser on /account/).
+  await page.goto('.');
+  await expectSignedOut(page);
 });
 
 test('offline, a refused delete must still not sign you back in', async ({ page }) => {
@@ -86,9 +81,9 @@ test('offline, a refused delete must still not sign you back in', async ({ page 
 
   // No server to revoke anything. The device is the only authority left.
   await page.route('**/api/**', (r) => r.abort());
-  await page.reload();
+  await page.goto('.');
 
   // Before the fix this showed the account: tab bar visible, snapshot loaded.
-  await expect(page.getByText('Sign up', { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expectSignedOut(page);
   await expect(page.getByTestId('tab-reminders')).toBeHidden();
 });

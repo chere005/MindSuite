@@ -1,7 +1,7 @@
 /**
  * The web build on the suite's shared sign-in, in a real browser, against the REAL CalMind API and the REAL /account/ page
- * (e2e-shared/router.php). The gesture suite runs against a server with no site lib, so it is the legacy sign-in's proof;
- * this file is the shared one's: the redirect out, the cookie session back, the CSRF header on writes, a Log out that
+ * (e2e-shared/router.php). The gesture suite signs in through the same page (e2e/account.ts) to reach every screen; this
+ * file is the sign-in's own proof: the redirect out, the cookie session back, the CSRF header on writes, a Log out that
  * sticks, and a cookie that changes under the page.
  *
  * Accounts are placeholders planted in the shared store (e2e-shared/seed.php); nothing here touches a real site.
@@ -217,28 +217,21 @@ test('another tab signs in as somebody else: this page never writes into their a
   expect(await a.evaluate((k) => localStorage.getItem(k), snapshotKey('alex'))).toContain('for alex only');
 });
 
-test('held: CalMind keeps its own sign-in form and a bearer token, with no redirect', async ({ page }) => {
+test('held: CalMind\'s sign-in is unavailable, with its words and no form to fall back to', async ({ page }) => {
+  // There is no legacy sign-in any more: a held CalMind answers 503 shared, and the web build says so and draws no form.
   writeSite('held');
-  const seen = watch(page);
   await page.goto(BASE);
-  await expect(page.getByPlaceholder('Username')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('sign-in unavailable')).toBeVisible({ timeout: 15_000 });
   expect(page.url()).toBe(BASE);
-  const user = `held${String(Date.now()).slice(-9)}`;
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
-  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 15_000 });
-  const session = JSON.parse((await sessionOf(page))!) as { token: string };
-  expect(session.token).toMatch(/^[a-f0-9]{64}$/);
-  await expect.poll(() => seen.some((s) => s.action === 'sync' && s.authorization === `Bearer ${session.token}`)).toBe(true);
-  expect(seen.some((s) => s.csrf !== undefined), 'no CSRF header on the bearer path').toBe(false);
-  await expect(page.getByTestId('tab-reminders')).toBeVisible();
+  await expect(page.getByPlaceholder('Username')).toHaveCount(0);
+  await expect(page.getByTestId('shared-retry')).toBeVisible();
+  // Lifted, the same Try again goes on to the account page.
+  writeSite('on');
+  await page.getByTestId('shared-retry').click();
+  await page.waitForURL(/\/account\/\?next=/);
 });
 
-test('the harness is not vacuous: held really is legacy and on really is shared (same server, one config line apart)', async ({ page }) => {
+test('the harness is not vacuous: held really is unavailable and on really is shared (same server, one config line apart)', async ({ page }) => {
   const asked = async () => page.evaluate(async (api) => {
     const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'whoami' }) });
     return { status: r.status, body: await r.json() };
@@ -250,5 +243,5 @@ test('the harness is not vacuous: held really is legacy and on really is shared 
   writeSite('on');
   expect(await asked()).toEqual({ status: 401, body: { ok: false, error: 'auth required', shared: true } });
   writeSite('held');
-  expect(await asked()).toEqual({ status: 401, body: { ok: false, error: 'auth required' } });
+  expect(await asked()).toEqual({ status: 503, body: { ok: false, error: 'sign-in unavailable', shared: true } });
 });

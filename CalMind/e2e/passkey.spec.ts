@@ -1,8 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LOCALHOST_BASE } from './port';
+import { enroll, expectSignedOut, signIn, PASSWORD } from './account';
 
 /**
- * A passkey, driven through a real ceremony.
+ * A passkey, driven through a real ceremony, on the suite's shared sign-in.
+ *
+ * Passkeys are the suite's: they are added and used on the site's /account/
+ * page, and the app's Settings has no passkey section of its own (nor its
+ * sign-in card a passkey button). So the ceremony is the account page's, and
+ * what this proves of the app is the wiring around it: a passkey added there
+ * signs this browser into the app with no username typed, and the password
+ * still does. (The app's own passkey section, and its "could not check"
+ * state when the list did not load, went with the legacy sign-in.)
  *
  * It runs against http://localhost rather than the harness's usual 127.0.0.1,
  * because WebAuthn forbids an IP address as a relying-party id — a rule worth
@@ -37,81 +46,50 @@ async function virtualAuthenticator(page: Page): Promise<void> {
   });
 }
 
-test('a passkey is added, signs in with no username, and the password still works', async ({ page }) => {
+test('a passkey added at /account/ signs the app in with no username, and the password still works', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await virtualAuthenticator(page);
 
   const user = `pk${Date.now()}`;
-  await page.goto(BASE);
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
-  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+  await enroll(page, user, { at: BASE });
 
-  // Add one from Settings.
+  // The app offers none of its own.
   await page.getByTestId('topbar-sync').click();
   await page.getByText('Settings', { exact: true }).click();
-  await expect(page.getByTestId('passkey-section')).toBeVisible();
-  await page.getByTestId('passkey-add').click();
-  await expect(page.getByText('Passkey added')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('passkey-remove')).toHaveCount(1);
+  await expect(page.getByTestId('export-data'), 'the Settings card is open').toBeVisible();
+  await expect(page.getByTestId('passkey-section')).toHaveCount(0);
 
-  // Sign out, then back in with no username and no password typed anywhere.
+  // Add one where the suite keeps them: prove the password, then the ceremony.
+  await page.goto(new URL('/account/?next=/calmind/', BASE).href);
+  const verify = page.locator('#passkey-verify-password');
+  await verify.getByLabel('Current password').fill(PASSWORD);
+  await verify.getByRole('button', { name: 'Verify password to add a passkey' }).click();
+  await page.locator('#passkey-add').click();
+  // Listed: the page reloads with the new passkey's row and the way to add another with it.
+  await expect(page.getByRole('button', { name: 'Verify existing passkey to add another' })).toBeVisible({ timeout: 20_000 });
+
+  // Sign out in the app, then back in with no username and no password typed anywhere.
+  await page.goto(BASE);
+  await page.getByTestId('topbar-sync').click();
   await page.getByText('Sign out', { exact: true }).click();
-  await expect(page.getByTestId('passkey-signin')).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('passkey-signin').click();
+  await expectSignedOut(page);
+  await page.locator('#passkey-login').click();
+  await page.waitForURL(BASE, { timeout: 20_000 });
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('topbar-sync').first()).toBeVisible();
 
   // The password is still a way in — a passkey is an addition, and a device
-  // left at home must not lock anyone out of their own account.
-  await page.getByTestId('topbar-sync').click();
-  await page.getByText('Settings', { exact: true }).click();
-  await page.getByText('Sign out', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByText('Sign in', { exact: true }).click();
-  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+  // left at home must not lock anyone out of their own account. Another
+  // browser, with no authenticator: here the account page's passkey autofill
+  // would sign in before the password was typed.
+  const other = await browser.newContext();
+  try {
+    await signIn(await other.newPage(), user, { at: BASE });
+  } finally { await other.close(); }
 });
 
-test('a browser with no authenticator is not offered one', async ({ page }) => {
-  // No virtual authenticator here on purpose: the button must not appear at
-  // all rather than appear and then explain it cannot help.
+test('a signed-out browser is sent to the account page, and the app draws no passkey button of its own', async ({ page }) => {
   await page.goto(BASE);
-  await expect(page.getByText('Sign in', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  await expectSignedOut(page);
+  expect(page.url()).toContain('/account/?next=');
   await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
-});
-
-test('an unreachable server does not report "no passkeys"', async ({ page }) => {
-  // An empty list and an unknown list look identical on screen, and the second
-  // one invites you to add a key you may already have. This account has none
-  // either way — what is being tested is that the app admits it does not know.
-  test.setTimeout(90_000);
-  await virtualAuthenticator(page);
-  const user = `pku${String(Date.now()).slice(-6)}`;
-  await page.goto(BASE);
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
-  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
-
-  await page.route('**/api/index.php', (route, req) => {
-    const body = req.postData() ?? '';
-    if (body.includes('passkey_list')) return route.abort();
-    return route.continue();
-  });
-
-  await page.getByTestId('topbar-sync').click();
-  await page.getByText('Settings', { exact: true }).click();
-  await expect(page.getByTestId('passkey-section')).toBeVisible();
-  await expect(
-    page.getByTestId('passkey-unknown'),
-    'it says it could not check, rather than showing an empty list',
-  ).toBeVisible({ timeout: 15_000 });
 });

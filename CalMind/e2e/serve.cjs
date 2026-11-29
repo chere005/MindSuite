@@ -1,7 +1,7 @@
 /** Disposable PHP server shared by the Chromium and WebKit harnesses. */
 const { spawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
-const { mkdtempSync, realpathSync, rmSync } = require('node:fs');
+const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { createConnection, createServer } = require('node:net');
 const { tmpdir } = require('node:os');
 const { basename, dirname, join, resolve } = require('node:path');
@@ -9,14 +9,28 @@ const { basename, dirname, join, resolve } = require('node:path');
 const channel = (id) => process.platform === 'win32'
   ? `\\\\.\\pipe\\calmind-e2e-${id}` : join(tmpdir(), `cm-e2e-${id}.sock`);
 
-function e2eServer(port) {
+/**
+ * The site lib the shared sign-in is read from: CALMIND_SITE_LIB_TEST (the variable the server suites and e2e-shared read),
+ * else a seancheren-site checkout beside this repository's. There is no other sign-in, so without one the run stops here.
+ */
+function siteLib() {
+  const lib = resolve(process.env.CALMIND_SITE_LIB_TEST || join(__dirname, '../../../seancheren-site/lib'));
+  if (!existsSync(join(lib, 'mindsuite-site-auth.php'))) {
+    throw new Error(`the gesture harness signs in through the suite's shared sign-in and needs the site lib: set CALMIND_SITE_LIB_TEST to a seancheren-site lib directory (looked in ${lib})`);
+  }
+  return lib;
+}
+
+/** The Playwright config of one harness server. `opts.loopbackCookie`: see e2e/router.php (WebKit only). */
+function e2eServer(port, opts = {}) {
+  siteLib();
   const id = randomBytes(12).toString('hex');
   return {
     metadata: { calmindServerId: id },
     globalTeardown: './e2e/serve.cjs',
     webServer: {
       command: 'node e2e/serve.cjs',
-      env: { CALMIND_E2E_PORT: String(port), CALMIND_E2E_SERVER_ID: id },
+      env: { CALMIND_E2E_PORT: String(port), CALMIND_E2E_SERVER_ID: id, ...(opts.loopbackCookie ? { CALMIND_E2E_LOOPBACK_COOKIE: '1' } : {}) },
       url: `http://127.0.0.1:${port}/calmind/`,
       reuseExistingServer: false,
       timeout: 15_000,
@@ -50,7 +64,26 @@ function serve() {
   const root = realpathSync(tmpdir());
   const prefix = `calmind-e2e-${port}-`;
   const data = mkdtempSync(join(root, prefix));
-  const env = { ...process.env, CALMIND_DATA_DIR: data, CALMIND_MEETREQ_USER: 'alex' };
+  // One scratch world per server: CalMind's data, the site's data (the shared store lives under it) and the scratch site
+  // config the API and the site's pages read (no hold: CalMind follows the shared sign-in). SUITE_MINDSUITE_AUTH_TEST is the site's fixture
+  // switch: the instance is on with a disposable key, and this loopback origin is the relying party. The reset outbox
+  // catches what /account/ would mail. Nothing here reads or writes a real site config or store.
+  mkdirSync(join(data, 'calmind'), { mode: 0o700 });
+  mkdirSync(join(data, 'site'), { mode: 0o700 });
+  // Instance `test`, not prod: the site's passkey and password pages refuse a loopback relying party on prod. The site's
+  // own pages read the same file (SUITE_CONFIG_FILE), so the account page and the API open the same store.
+  writeFileSync(join(data, 'site-config.php'), "<?php return ['base' => 'test', 'mindsuite_auth_hold' => []];");
+  const env = {
+    ...process.env,
+    CALMIND_DATA_DIR: join(data, 'calmind'),
+    CALMIND_MEETREQ_USER: 'alex',
+    CALMIND_SITE_LIB: siteLib(),
+    CALMIND_SITE_CONFIG: join(data, 'site-config.php'),
+    SUITE_CONFIG_FILE: join(data, 'site-config.php'),
+    SUITE_DATA_DIR: join(data, 'site'),
+    SUITE_MINDSUITE_AUTH_TEST: '1',
+    SUITE_MINDSUITE_RESET_OUTBOX: join(data, 'site', 'reset-outbox.jsonl'),
+  };
   delete env.PHP_CLI_SERVER_WORKERS; // Own one PHP process on every platform.
   const control = createServer({ allowHalfOpen: true });
   const clients = new Set();
@@ -99,4 +132,5 @@ function serve() {
 
 module.exports = stopServer;
 module.exports.e2eServer = e2eServer;
+module.exports.siteLib = siteLib;
 if (require.main === module) serve();
