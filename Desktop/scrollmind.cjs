@@ -18,8 +18,11 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
   let store, view, pen, copy, copyTimer, closeReply, clipboardFixture = '';
   const main = file => require(join(root, 'src/main', file));
   const hasLease = () => lease.exitCode === null && lease.signalCode === null;
+  let releasing = false;
+  lease.once('exit', (code, signal) => { if (!releasing) console.error(`MindSuite: the ScrollMind lease ended on its own (${signal || code})`); });
   async function release() {
     if (!hasLease()) return;
+    releasing = true;
     const exited = once(lease, 'exit');
     lease.stdin.end();
     await exited;
@@ -55,7 +58,8 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
     function handle(channel, callback) {
       ipcMain.handle(channel, (event, ...args) => {
         if (!hasLease() || event.sender !== contents || event.senderFrame !== contents.mainFrame) {
-          throw new Error('The ScrollMind workspace is unavailable.');
+          const why = !hasLease() ? 'its lease ended' : event.sender !== contents ? 'another page asked' : 'a subframe asked';
+          throw new Error(`The ScrollMind workspace is unavailable (${why}).`);
         }
         const result = callback(...args);
         if (changesWriting.has(channel)) Promise.resolve(result).then(() => copy.changed(), () => {});
