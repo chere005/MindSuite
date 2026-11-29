@@ -1,0 +1,9 @@
+/* Drag to reorder a to-do or a priority (app/panels/RowDrag.ts): the lifted row dims (its words, over an opaque row, so the row it passes stays readable) and rides the pointer above its neighbours, which stay put; one line in the accent shows where it would land: under the lifted row, which is drawn a little narrower (RowDrag's scale), so the line's dotted ends show on either side and it never crosses the words. */
+li[data-drag] :is(.day-task-title,.day-from,.wm-todo-title),.day-prow button.day-cell:not(.day-blank){-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+[data-lifting]{position:relative;z-index:7;box-shadow:0 6px 18px rgba(0,0,0,.3);border-radius:6px;transition:none}
+[data-lifting]>*{opacity:.72}
+li[data-lifting]{background:var(--surface-2)}
+.day-tasks,.day-prows,.wm-todos{position:relative}
+.row-drop{position:absolute;z-index:5;list-style:none;margin:0;padding:0;height:2px;border-radius:1px;background:var(--accent);pointer-events:none}
+.row-drop::before,.row-drop::after{content:'';position:absolute;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.row-drop::before{left:-4px}.row-drop::after{right:-4px}

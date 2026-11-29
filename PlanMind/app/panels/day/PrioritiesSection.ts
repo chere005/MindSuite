@@ -2,10 +2,11 @@ import {
   CAPS, arrangePriorities, counter, dayView, newOwners, pickSlots, suggestSlots, textLimit,
   type DayView, type Lane, type ListId, type Priority, type PriorityCell,
 } from '../../../packages/core/src/planner';
-import { RESTORED, cancel, commit, countHtml, deleteHtml, errorHtml, fieldName, paintSession, press, q, redraw, textHtml, unpress, wireRow, type Host, type Plan } from '../../inplace/Inline';
+import { RESTORED, cancel, commit, countHtml, deleteHtml, errorHtml, fieldName, idle, paintSession, press, q, redraw, textHtml, unpress, wireRow, type Host, type Plan } from '../../inplace/Inline';
 import type { Session } from '../../inplace/session';
 import { esc, type PanelContext } from '../../panelContext';
 import type { Kit } from '../DayPanel';
+import { attachRowDrag, stillSaving } from '../RowDrag';
 import { edits, NONE, type DayFields, type DayMeta } from './edits';
 
 type DaySession = Session<DayFields, DayMeta>;
@@ -82,9 +83,9 @@ export const keys = (view: DayView) => view.priorities.flatMap(row => row.cells.
 /** A blank line of the Both view is cut in thirds across its width: the outer ones are the two lanes, the middle one is a priority for both. */
 type Aim = { lane: number; span: 1 | 2; line: number; /** The blank cells it covers, first to last. */ from: HTMLElement; to: HTMLElement };
 
-export function mount(panel: HTMLElement, ctx: PanelContext, kit: Kit): void {
+export function mount(panel: HTMLElement, ctx: PanelContext, kit: Kit): () => void {
   const section = panel.querySelector<HTMLElement>('.day-prio');
-  if (!section) { return; }
+  if (!section) { return () => {}; }
 
   /**
    * What a pointer at `clientX` over a row's cells would make, or null when there is nothing to make there. Two blank cells in the
@@ -112,6 +113,7 @@ export function mount(panel: HTMLElement, ctx: PanelContext, kit: Kit): void {
   const hideGhost = () => { ghostAt = ''; ghost?.remove(); ghost = null; };
   section.addEventListener('mousemove', event => {
     const target = event.target as HTMLElement, cells = target.closest<HTMLElement>('.day-pcells');
+    if (target.closest('[data-lifting]')) { hideGhost(); return; }
     const at = cells ? aim(cells, target, event.clientX) : null;
     if (!cells || !at) { hideGhost(); return; }
     const where = `${at.line}:${at.lane}:${at.span}`;
@@ -160,8 +162,46 @@ export function mount(panel: HTMLElement, ctx: PanelContext, kit: Kit): void {
     ctx.rerender();
   });
 
+  // Drag a priority to another line of its list (RowDrag): the lines between shift by one, an empty line absorbs the gap (core
+  // arrangePriorities), one movePriorities write, as Move up and Move down do. Only the list of the lane it was grabbed in changes: a priority
+  // for both of us keeps the other person's line (UX-NOTES), so one cell across both lanes moves in the left lane's list, the signed-in person's.
+  // The priorities are read at the press: what the drop writes is that day's lines as the dragger saw them, so a line changed elsewhere meanwhile is
+  // refused (stale) and put back, not overwritten.
+  const lines = section.querySelector<HTMLElement>('.day-prows');
+  let held: readonly Priority[] = [];
+  const detachDrag = lines ? attachRowDrag(lines, {
+    pick: target => {
+      held = ctx.session.priorities;
+      const cell = target.closest<HTMLElement>('button.day-cell:not(.day-blank)');
+      const rows = [...lines.querySelectorAll<HTMLElement>(':scope > .day-prow')];
+      const from = Number(cell?.dataset.line) - 1;
+      return cell && rows[from] ? { el: cell, rows, from, frame: lines } : null;
+    },
+    ready: () => !ctx.busy,
+    refuse: () => stillSaving(ctx),
+    drop: (cell, _from, to) => {
+      const item = held.find(p => p.id === cell.dataset.id);
+      const lane = ctx.lanes[Number(cell.dataset.lane)];
+      if (item && lane) { void movePriority(ctx, held, item, lane.listId, to + 1); }
+    },
+  }) : () => {};
+
   const s = edits.current;
   if (s?.meta.kind === 'priority') { mountEdit(panel, ctx, kit, s); }
+  return detachDrag;
+}
+
+/**
+ * One movePriorities write to put `item` on `toLine`, from the lines in `seen` (at their revisions: a line changed since is refused as stale), laid over
+ * the screen at once. A save the press itself started goes first. Resolves with whether it went through.
+ */
+async function movePriority(ctx: PanelContext, seen: readonly Priority[], item: Priority, listId: ListId, toLine: number): Promise<boolean> {
+  await idle(ctx);
+  const moves = arrangePriorities(seen, ctx.date, listId, item.id, toLine);
+  if (!moves.length) { return false; }
+  const result = await ctx.send({ action: 'movePriorities', date: ctx.date, listId, moves }, { optimistic: true });
+  if (result.ok) { ctx.announce(`Priority moved to line ${toLine}.`); }
+  return result.ok;
 }
 
 function mountEdit(panel: HTMLElement, ctx: PanelContext, kit: Kit, s: DaySession) {
