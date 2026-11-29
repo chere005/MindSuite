@@ -78,7 +78,7 @@ test('a checkout that is not exactly the pinned commit, or lacks the NoteMind bu
   fs.mkdirSync(join(f.root, 'out'));
   try {
     const real = async (dir, args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
-    await assert.rejects(stage({ platform: 'linux', env: f.env, argv: [], run: real, target: f.target }), /not the pinned v2\.2\.0/);
+    await assert.rejects(stage({ platform: 'linux', env: f.env, argv: [], run: real, target: f.target }), new RegExp('not the pinned v' + pins.scrollmind.version.replace(/\./g, '\\.')));
     fs.appendFileSync(join(f.scroll, 'src/renderer/app.mjs'), '// changed');
     await assert.rejects(inspectCheckout(f.scroll, 'scrollmind', { run: pinned(f) }), /changed tracked files/);
     execFileSync('git', ['-C', f.scroll, 'checkout', '-q', '--', '.']);
