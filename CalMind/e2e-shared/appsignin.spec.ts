@@ -327,6 +327,10 @@ test('screens: the confirm page and the account page it sends people to, midnigh
     await page.waitForURL(/\/account\/\?next=/);
     await expect(page.locator('#account-for-app')).toBeVisible();
     await shot(page, `account-banner-midnight-${tag}`);
+    // Where "Forgot password?" lands: the same page at "Recover your account", the app sign-in kept in next.
+    await page.goto(pageUrl().url.replace(/^(.*?\/account\/)(app\/\?.*)$/, (_m, base: string, rest: string) => `${base}?view=recover&next=${encodeURIComponent(new URL(base + rest).pathname + new URL(base + rest).search)}`));
+    await expect(page.getByRole('heading', { name: 'Recover your account' })).toBeVisible();
+    await shot(page, `account-recover-midnight-${tag}`);
     await ctx.close();
   }
   for (const theme of ['midnight', 'sage']) {
