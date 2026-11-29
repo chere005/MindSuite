@@ -2086,7 +2086,7 @@ t_entrypoints() {
   # each release runs with its own lib, whatever any pointer says
   ln -s ".planmind/$s2" "$PUB/PlanMind"; ln -s "releases/$s2" "$PROT/current"; echo "$s2" > "$PROT/previous"
   o=$(run_entry "$PUB/.planmind/$s1/api.php" $T_H GET)
-  check 'api.php of release 1 answers 401' test "$(printf '%s\n' "$o" | h_status)" = 401
+  check 'api.php of release 1 answers 403 for a session that is no one of the two (the site gate answers a signed-out one itself)' test "$(printf '%s\n' "$o" | h_status)" = 403
   check 'api.php of release 1 runs the lib of release 1' test "$(printf '%s\n' "$o" | h_get X-Fake-Lib)" = $s1
   check 'api.php of release 1 names release 1' test "$(printf '%s\n' "$o" | h_get X-PlanMind-Release)" = $s1
   check 'a pointer naming release 2 (link, current, previous) does not change that: the pair is the directory' test "$(printf '%s\n' "$o" | h_get X-Fake-Lib)" = $s1
@@ -2112,7 +2112,7 @@ t_entrypoints() {
   check 'index.php without the two people answers 503 with no page' sh -c 'test "$(printf "%s\n" "$1" | sed -n "s/^Status: \([0-9]*\).*/\1/p")" = 503 && ! printf "%s\n" "$1" | grep -q "<html"' _ "$o"
   # the instance comes from the host name
   o=$(run_entry "$PPUB/.planmind/$s4/api.php" seancheren.com GET)
-  check 'a production release uses /home/protected/planmind (no -test)' test "$(printf '%s\n' "$o" | h_get X-Fake-Lib)" = $s4 -a "$(printf '%s\n' "$o" | h_status)" = 401
+  check 'a production release uses /home/protected/planmind (no -test)' test "$(printf '%s\n' "$o" | h_get X-Fake-Lib)" = $s4 -a "$(printf '%s\n' "$o" | h_status)" = 403
   o=$(run_entry "$PPUB/.planmind/$s4/api.php" $T_H GET)
   check 'the same release asked as the test host looks in planmind-test and fails closed' test "$(printf '%s\n' "$o" | h_status)" = 503
   o=$(run_entry "$PUB/.planmind/$s1/api.php" dev.seancheren.com GET)
@@ -2131,7 +2131,7 @@ t_entrypoints() {
   # PLANMIND_LIB_DIR (the local preview and the e2e) wins, and then there is no release header
   mkdir -p "$F/envlib"; fake_bootstrap | sed "s#basename(dirname(__DIR__))#'ENV'#" > "$F/envlib/bootstrap.php"
   o=$(run_entry "$PUB/.planmind/$bad/api.php" $T_H GET PLANMIND_LIB_DIR="$F/envlib")
-  check 'PLANMIND_LIB_DIR is used in any directory' test "$(printf '%s\n' "$o" | h_get X-Fake-Lib)" = ENV -a "$(printf '%s\n' "$o" | h_status)" = 401
+  check 'PLANMIND_LIB_DIR is used in any directory' test "$(printf '%s\n' "$o" | h_get X-Fake-Lib)" = ENV -a "$(printf '%s\n' "$o" | h_status)" = 403
   o=$(run_entry "$PUB/.planmind/$s1/api.php" $T_H GET PLANMIND_LIB_DIR="$F/envlib")
   check 'PLANMIND_LIB_DIR wins over the lib of a stamp-named directory' test "$(printf '%s\n' "$o" | h_get X-Fake-Lib)" = ENV
   check 'and then api.php sends no X-PlanMind-Release' test -z "$(printf '%s\n' "$o" | h_get X-PlanMind-Release)"
