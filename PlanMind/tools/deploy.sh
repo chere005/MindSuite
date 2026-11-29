@@ -729,6 +729,13 @@ npm run build
 # --quick is dtp's (the owner, 2026-11-02: dtp is the fast lane, tdtp the thorough one): the whole browser suite was 16 of a dtp's 18
 # minutes, so dtp runs the spot test instead. It proves the bundle boots against the real API on both projects, the API refuses
 # without a session, and one account's write reaches the other's open page. tdtp runs every spec.
+# The e2e serves the sibling site checkout's lib/ and public/account/ live: record which state it was, and warn off a clean main.
+SITE_REV=$(node --input-type=module -e "import { siteRevision } from './tools/fixture.mjs'; console.log(siteRevision())")
+printf 'e2e site checkout: %s\n' "$SITE_REV"
+case "$SITE_REV" in
+  *'(main, clean)') ;;
+  *) printf 'warning: the e2e runs against a site checkout that is not a clean main; the gate may pass against an unreleased site\n' >&2 ;;
+esac
 if [ "$QUICK" = 1 ]; then
   npm run test:e2e -- e2e/planner.spec.ts --grep 'private API|a poll brings in'
 else

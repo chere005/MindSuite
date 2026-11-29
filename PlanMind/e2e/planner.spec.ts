@@ -420,7 +420,7 @@ test.describe('shell', () => {
     const owner = await apiLogin(baseURL!, OWNER);
     const title = unique('Private');
     await addTodo(page, title);
-    await page.route(isApi, route => isGet(route) ? route.fulfill({ status: 401, json: { error: 'Sign in to open PlanMind.', code: 'unauthorized' } }) : route.continue());
+    await page.route(isApi, route => isGet(route) ? route.fulfill({ status: 401, json: { ok: false, signin: '/account/?next=%2FPlanMind%2F' } }) : route.continue());
     await page.clock.runFor(POLL);
     await expect(page.getByRole('heading', { name: 'Sign in again', exact: true })).toBeVisible();
     await expect(page.locator('#app')).not.toContainText(title);

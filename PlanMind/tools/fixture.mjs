@@ -20,6 +20,15 @@ export function siteLib() {
   const candidates = [path.resolve(root, '../seancheren-site/lib'), path.resolve(root, '../../seancheren-site/lib'), ...(main ? [path.resolve(main, '../seancheren-site/lib')] : [])];
   return candidates.find(c => existsSync(path.join(c, 'auth.php'))) ?? candidates[0];
 }
+/** Which site checkout state the fixture serves (`lib/` and `public/account/` run live from it): its HEAD, branch and whether it has uncommitted changes. */
+export function siteRevision(lib = siteLib()) {
+  const git = args => spawnSync('git', args, { cwd: path.dirname(path.resolve(lib)), encoding: 'utf8' });
+  const head = git(['rev-parse', '--short=12', 'HEAD']);
+  if (head.status !== 0) return 'not a git checkout';
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+  const dirty = git(['status', '--porcelain', '--', 'lib', 'public']).stdout.trim() !== '';
+  return `${head.stdout.trim()} (${branch}${dirty ? ', uncommitted changes in lib/ or public/' : ', clean'})`;
+}
 /** The two accounts the fixtures are written for, as the config's `people` names them: the v2 store fixture's person lists (order 0 the partner's, 1 the owner's), as server/tools/fixture-people.php reads them. */
 export function fixturePeople() {
   const store = JSON.parse(readFileSync(path.join(root, 'server/tools/fixtures/v2-store.json'), 'utf8'));
