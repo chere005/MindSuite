@@ -1,7 +1,7 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { periodStart } from '../packages/core/src/planner';
-import { apiLogin, farDate, isPhone, login, resetPrefs, showTodos, type Api } from './helpers';
-import { OWNER, PARTNER } from './people';
+import { apiLogin, farDate, isPhone, login, pickList, resetPrefs, showTodos, type Api } from './helpers';
+import { OWNER, OWNER_NAME, PARTNER } from './people';
 
 // Drag to reorder (#135, the owner 2026-11-29): Day to-dos, Day priorities, Week to-dos. A mouse presses and moves; a finger presses, holds
 // 0.4 s, then drags. The row rides the pointer, one line shows where it lands, the release writes the order (moveTodo, movePriorities) and the
@@ -51,6 +51,18 @@ async function drag(page: Page, phone: boolean, from: Locator, to: Locator, dy =
     await page.mouse.up();
   }
 }
+
+/** The client asks the server again now (a page coming back to the screen polls), and has the answer. */
+async function pollNow(page: Page) {
+  const answered = page.waitForResponse(r => r.url().includes('api.php') && r.request().method() === 'GET');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await answered;
+}
+const addTodos = async (api: Api, scope: string, date: string, titles: string[], owners: string[] = [OWNER]) => {
+  const ids: Record<string, string> = {};
+  for (const title of titles) { ids[title] = crypto.randomUUID(); await ok(api, { action: 'add', kind: 'todo', id: ids[title], scope, date, owners, title }); }
+  return ids;
+};
 
 const titles = (page: Page, list = '.day-tasks') => page.locator(`${list} li[data-drag]`).evaluateAll(rows => rows.map(r => r.querySelector('button')!.textContent));
 
@@ -173,5 +185,116 @@ test.describe('drag to reorder', () => {
       await expect(page.locator('.day-task.day-editing')).toHaveCount(0);
       expect(await storedOrder(owner, date)).toEqual(['Second', 'First', 'Third']);
     } finally { await clearDay(owner, date); await owner.dispose(); }
+  });
+
+  test('a to-do changed elsewhere while it is held is not overwritten: the drop is refused as stale and the order stays', async ({ page, baseURL }, info) => {
+    const phone = isPhone(info.project.name), owner = await apiLogin(baseURL!, OWNER), partner = await apiLogin(baseURL!, PARTNER), date = farDate(phone ? 711 : 710);
+    try {
+      const ids = await addTodos(owner, 'day', date, ['Alpha', 'Bravo', 'Charlie']);
+      await login(page); await openDay(page, date, phone);
+      const row = (title: string) => page.locator('.day-tasks li[data-drag]', { has: page.getByRole('button', { name: `Edit ${title}`, exact: true }) });
+      await expect.poll(() => titles(page)).toEqual(['Alpha', 'Bravo', 'Charlie']);
+      // While Charlie is held, the other person renames it and this page takes that in (a poll): the drop still carries what was lifted.
+      await drag(page, phone, row('Charlie').locator('button'), row('Alpha'), -4, async () => {
+        await ok(partner, { action: 'edit', kind: 'todo', id: ids.Charlie, revision: 1, date, owners: [OWNER], title: 'Charlie, theirs' });
+        await pollNow(page);
+      });
+      await expect(page.getByRole('alert')).toContainText('changed on another device');
+      expect(await storedOrder(owner, date)).toEqual(['Alpha', 'Bravo', 'Charlie, theirs']);
+      await expect.poll(() => titles(page)).toEqual(['Alpha', 'Bravo', 'Charlie, theirs']);
+    } finally { await clearDay(owner, date); await owner.dispose(); await partner.dispose(); }
+  });
+
+  test('what does not move: done rows neither lift nor take a drop; the row being edited takes a drop but does not lift', async ({ page, baseURL }, info) => {
+    test.skip(isPhone(info.project.name), 'the desktop rules; the phone shares them');
+    const owner = await apiLogin(baseURL!, OWNER), date = farDate(712);
+    try {
+      const ids = await addTodos(owner, 'day', date, ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Finished']);
+      await ok(owner, { action: 'complete', id: ids.Finished, revision: 1, done: true });
+      await login(page); await openDay(page, date, false);
+      const row = (title: string) => page.locator('.day-tasks li[data-row="todo"]', { has: page.getByRole('button', { name: `Edit ${title}`, exact: true }) });
+      await expect.poll(() => titles(page)).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta']);
+      await expect(page.locator('.day-tasks li.day-done')).toHaveCount(1);
+      await expect(page.locator('.day-tasks li.day-done[data-drag]')).toHaveCount(0);
+
+      // A press on a done row lifts nothing.
+      const done = page.locator('.day-tasks li.day-done button').first(), top = await centre(row('Alpha'));
+      const at = await centre(done);
+      await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x, top.y, { steps: 8 });
+      await expect(page.locator('[data-lifting]')).toHaveCount(0);
+      await page.mouse.up();
+
+      // Alpha dragged far below the last open row stops above the done row (the end of the open ones).
+      await drag(page, false, row('Alpha').locator('button'), done, 20);
+      await expect.poll(() => storedOrder(owner, date)).toEqual(['Bravo', 'Charlie', 'Delta', 'Alpha', 'Finished']);
+
+      // Bravo is being edited: Delta can land right above it, and Bravo's own field is not a handle.
+      await row('Bravo').locator('button').click();
+      const field = page.locator('.day-task.day-editing input.day-task-title');
+      await expect(field).toBeFocused();
+      await expect(field).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+      await drag(page, false, row('Delta').locator('button'), page.locator('.day-task.day-editing'), -6);
+      await expect.poll(() => storedOrder(owner, date)).toEqual(['Delta', 'Bravo', 'Charlie', 'Alpha', 'Finished']);
+      await expect(page.locator('#live')).toContainText('Delta moved above Bravo');
+    } finally { await clearDay(owner, date); await owner.dispose(); }
+  });
+
+  test('a list showing one person only: rows it does not show keep their place in the whole day\'s order', async ({ page, baseURL }, info) => {
+    test.skip(isPhone(info.project.name), 'the rule is the same on a phone');
+    const owner = await apiLogin(baseURL!, OWNER), partner = await apiLogin(baseURL!, PARTNER), date = farDate(713);
+    try {
+      await addTodos(owner, 'day', date, ['Mine one']);
+      await addTodos(partner, 'day', date, ['Hers'], [PARTNER]);
+      await addTodos(owner, 'day', date, ['Mine two', 'Mine three']);
+      await login(page); await openDay(page, date, false);
+      await pickList(page, OWNER_NAME);
+      const row = (title: string) => page.locator('.day-tasks li[data-drag]', { has: page.getByRole('button', { name: `Edit ${title}`, exact: true }) });
+      await expect.poll(() => titles(page)).toEqual(['Mine one', 'Mine two', 'Mine three']);
+      // Mine one to the end of what is shown: it goes after Mine three, and Hers stays between Mine one's old neighbours, before Mine two.
+      await drag(page, false, row('Mine one').locator('button'), row('Mine three'), 6);
+      await expect.poll(() => titles(page)).toEqual(['Mine two', 'Mine three', 'Mine one']);
+      await expect.poll(() => storedOrder(owner, date)).toEqual(['Hers', 'Mine two', 'Mine three', 'Mine one']);
+      // Mine three to the top of what is shown: before Mine two, so after Hers.
+      await drag(page, false, row('Mine three').locator('button'), row('Mine two'), -6);
+      await expect.poll(() => storedOrder(owner, date)).toEqual(['Hers', 'Mine three', 'Mine two', 'Mine one']);
+    } finally { await clearDay(owner, date); await owner.dispose(); await partner.dispose(); }
+  });
+
+  test('Month to-dos drag; in a Week to-do\'s field quick Alt+Down presses step one at a time and the save after them is not stale', async ({ page, baseURL }, info) => {
+    test.skip(isPhone(info.project.name), 'a keyboard and a mouse');
+    const owner = await apiLogin(baseURL!, OWNER), month = periodStart(farDate(720), 'month'), monday = periodStart(farDate(730), 'week');
+    try {
+      await addTodos(owner, 'month', month, ['Paint', 'Plan', 'Prune']);
+      await addTodos(owner, 'week', monday, ['One', 'Two', 'Three', 'Four']);
+      await login(page);
+      const list = 'ul.wm-todos[aria-label="To-do"]';
+      const row = (title: string) => page.locator(`${list} li[data-drag]`, { hasText: title });
+
+      await page.getByRole('button', { name: 'Month', exact: true }).click();
+      await page.locator('#jump-date').fill(month);
+      await expect.poll(() => titles(page, list)).toEqual(['Paint', 'Plan', 'Prune']);
+      await drag(page, false, row('Prune').locator('button'), row('Paint'), -4);
+      await expect.poll(() => titles(page, list)).toEqual(['Prune', 'Paint', 'Plan']);
+      await expect.poll(() => storedOrder(owner, month, 'month')).toEqual(['Prune', 'Paint', 'Plan']);
+
+      await page.getByRole('button', { name: 'Week', exact: true }).click();
+      await page.locator('#jump-date').fill(monday);
+      await expect.poll(() => titles(page, list)).toEqual(['One', 'Two', 'Three', 'Four']);
+      await page.getByRole('button', { name: 'Edit One', exact: true }).click();
+      const field = page.locator('.wm-todo.wm-editing input.wm-todo-title');
+      await expect(field).toBeFocused();
+      // Three presses as fast as a repeating key: they wait in line, each a step from where the last landed.
+      await field.press('Alt+ArrowDown'); await field.press('Alt+ArrowDown'); await field.press('Alt+ArrowDown');
+      await expect.poll(() => storedOrder(owner, monday, 'week')).toEqual(['Two', 'Three', 'Four', 'One']);
+      await expect(page.locator('#live')).toContainText('One moved below Four');
+      await page.locator('.wm-todo.wm-editing input.wm-todo-title').press('Alt+ArrowUp');
+      await expect.poll(() => storedOrder(owner, monday, 'week')).toEqual(['Two', 'Three', 'One', 'Four']);
+      // Then the title, saved with Enter: no "changed on another device".
+      await page.locator('.wm-todo.wm-editing input.wm-todo-title').fill('One, renamed');
+      await page.locator('.wm-todo.wm-editing input.wm-todo-title').press('Enter');
+      await expect(page.locator('.wm-todo.wm-editing')).toHaveCount(0);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      await expect.poll(() => storedOrder(owner, monday, 'week')).toEqual(['Two', 'Three', 'One, renamed', 'Four']);
+    } finally { await clearDay(owner, month, 'month'); await clearDay(owner, monday, 'week'); await owner.dispose(); }
   });
 });
