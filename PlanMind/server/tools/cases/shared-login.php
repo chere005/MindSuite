@@ -11,6 +11,7 @@ declare(strict_types=1);
 //   4. On, an account that is not one of the two people: 403 before the planner store is opened.
 //   5. On, no second door: a legacy PHP session, a bearer, a scoped (CalMind) token as bearer or cookie, a post to the page: all refused.
 //   6. On, but the store, the key or the people cannot be had: 503, never the legacy path.
+//   7. On, an installed shell's native_planmind cookie: Sign out posts native_signout to this page, Account is the plain account page.
 
 $source = getenv('PLANMIND_TEST_SITE_LIB') ?: '';
 if ($source === '') {
@@ -141,6 +142,9 @@ foreach (['alex', 'sam', 'outsider'] as $name) {
     $out[$name] = msa_login($cfg, $name, $name . '-password-1', 'Firefox', '203.0.113.1');
 }
 $out['alex-calmind'] = msa_login($cfg, 'alex', 'alex-password-1', 'phone', '203.0.113.1', 'calmind');
+// The app credentials an installed shell holds (what /account/app/session.php mints): scope native_planmind, cookie MSSESS_APP_planmind.
+$out['alex-native'] = msa_login($cfg, 'alex', 'alex-password-1', 'PlanMind native webview', '203.0.113.1', 'native_planmind');
+$out['outsider-native'] = msa_login($cfg, 'outsider', 'outsider-password-1', 'PlanMind native webview', '203.0.113.1', 'native_planmind');
 echo json_encode($out);
 PHP);
 $seeded = sl_run([PHP_BINARY, ...sl_php_flags(), $sb . '/seed.php', $lib, $accounts]);
@@ -327,6 +331,26 @@ try {
     check(sl_http($scratch, 'GET', '/PlanMind/api.php', ['Cookie: MSSESS=' . $spare['token']])['status'] === 200, 'the spare session opens the API');
     check(trim(sl_run([PHP_BINARY, ...sl_php_flags(), $sb . '/revoke.php', $lib, $accounts, $spare['token']])) === 'revoked', 'and is revoked (what Sign out at the account page does)');
     check(sl_http($scratch, 'GET', '/PlanMind/api.php', ['Cookie: MSSESS=' . $spare['token']])['status'] === 401 && sl_http($scratch, 'GET', '/PlanMind/', ['Cookie: MSSESS=' . $spare['token']])['status'] === 303, 'a revoked session opens neither the API nor the page');
+
+    // ==== 7. On, an installed shell (the native_planmind cookie at /PlanMind/) ====
+    $nativeAlex = 'MSSESS_APP_planmind=' . $session['alex-native']['token'];
+    $page = sl_http($scratch, 'GET', '/PlanMind/', ['Cookie: ' . $nativeAlex]);
+    check($page['status'] === 200 && str_contains($page['body'], 'id="app"'), 'the shell\'s app cookie opens the app');
+    check(str_contains($page['body'], 'id="app" data-signout-action="/PlanMind/" data-signout-op="native_signout" data-account-href="/account/">'), 'Sign out posts native_signout to this page, and Account is the plain account page');
+    check(!str_contains($page['body'], 'data-signout-next') && !str_contains($page['body'], 'target='), 'with no return target and nothing that opens a new window');
+    $data = sl_json(sl_http($scratch, 'GET', '/PlanMind/api.php', ['Cookie: ' . $nativeAlex]));
+    check(($data['user'] ?? '') === 'alex' && ($data['csrf'] ?? '') === $session['alex-native']['csrf'], 'the API answers for alex with the app session\'s own token');
+    $outsider = sl_http($scratch, 'GET', '/PlanMind/', ['Cookie: MSSESS_APP_planmind=' . $session['outsider-native']['token']]);
+    check($outsider['status'] === 403 && str_contains($outsider['body'], 'action="/PlanMind/"') && str_contains($outsider['body'], 'name="action" value="native_signout"')
+        && !str_contains($outsider['body'], 'name="next"') && str_contains($outsider['body'], 'name="csrf" value="' . $session['outsider-native']['csrf'] . '"'), 'a stranger in a shell gets a Sign out that ends the app session at this page');
+    $form = ['Content-Type: application/x-www-form-urlencoded', 'Cookie: ' . $nativeAlex, 'Origin: http://127.0.0.1:' . $scratch];
+    check(sl_http($scratch, 'POST', '/PlanMind/', $form, http_build_query(['action' => 'native_signout', 'csrf' => $session['alex']['csrf']]))['status'] === 403, 'native_signout with another session\'s token is a 403');
+    check(sl_http($scratch, 'GET', '/PlanMind/api.php', ['Cookie: ' . $nativeAlex])['status'] === 200, 'and the app session stays');
+    $out = sl_http($scratch, 'POST', '/PlanMind/', $form, http_build_query(['action' => 'native_signout', 'csrf' => $session['alex-native']['csrf']]));
+    check($out['status'] === 303 && $out['location'] === '/account/?native_signed_out=planmind', 'native_signout with its token ends at the shell\'s signed-out address: ' . $out['status'] . ' ' . $out['location']);
+    check(str_starts_with((string)($out['headers']['set-cookie'][0] ?? ''), 'MSSESS_APP_planmind=deleted;'), 'and clears the app cookie');
+    check(sl_http($scratch, 'GET', '/PlanMind/api.php', ['Cookie: ' . $nativeAlex])['status'] === 401, 'the app session is revoked');
+    check(sl_http($scratch, 'GET', '/PlanMind/api.php', sl_cookie($alex))['status'] === 200, 'and the browser\'s own session is untouched');
 
     // ==== 6. On, but it cannot work: fail closed, never legacy ====
     $store = $accounts . '/protected/mindsuite-auth/auth.json';

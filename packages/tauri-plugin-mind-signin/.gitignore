@@ -1,0 +1,9 @@
+# tauri-plugin's build copies tauri-api in beside the native halves on every mobile build.
+/ios/.tauri/
+/ios/.build/
+/ios/Package.resolved
+/android/.tauri/
+/android/build/
+/target/
+/permissions/
+/.tauri/

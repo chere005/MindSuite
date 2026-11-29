@@ -18,4 +18,10 @@ describe('where Sign out posts', () => {
   it('sends no next when the page names an action but no return target', () => {
     expect(signOutPlan('tok', { signoutAction: '/account/' })).toEqual({ action: '/account/', fields: [['csrf', 'tok'], ['action', 'logout']] });
   });
+
+  it('posts native_signout to the page itself in an installed shell, and takes no other operation from the page', () => {
+    expect(signOutPlan('tok', { signoutAction: '/taskmind/', signoutOp: 'native_signout' })).toEqual({ action: '/taskmind/', fields: [['csrf', 'tok'], ['action', 'native_signout']] });
+    expect(signOutPlan('tok', { signoutAction: '/account/', signoutOp: 'delete' })).toEqual({ action: '/account/', fields: [['csrf', 'tok'], ['action', 'logout']] });
+    expect(signOutPlan('tok', { signoutOp: 'native_signout' })).toEqual({ action: './', fields: [['csrf', 'tok'], ['action', 'logout']] });
+  });
 });

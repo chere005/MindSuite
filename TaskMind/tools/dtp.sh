@@ -65,7 +65,7 @@ LAST_TAG=$(git describe --tags --abbrev=0 --match 'TaskMind/[0-9]*.[0-9]*.[0-9]*
 RELEASE_INPUTS=1
 if [ -n "$LAST_TAG" ] &&
     git diff --quiet "$LAST_TAG" HEAD -- ':(top).github/workflows/taskmind-release.yml' &&
-    git diff --quiet "$LAST_TAG" HEAD -- ':(top)TaskMind/native' ':(top)tools/ci'; then
+    git diff --quiet "$LAST_TAG" HEAD -- ':(top)TaskMind/native' ':(top)packages/tauri-plugin-mind-signin' ':(top)tools/ci'; then
   RELEASE_INPUTS=0
 fi
 if [ "$SKIP_PREFLIGHT" = 1 ]; then
