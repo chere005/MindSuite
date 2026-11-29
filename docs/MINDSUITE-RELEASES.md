@@ -6,7 +6,113 @@ release bumps the MindSuite minor and adds an entry here naming the app tag it m
 version is tagged `MindSuite/<x.y.z>` in this repo. `tools/mindsuite-release.mjs` writes both
 files; the app release lanes call it after their own tag is pushed.
 
+MindSuiteDesktop (the Electron shell in `Desktop/`) is part of the suite from its first signed release. `mindsuite.json` carries it
+at `MindSuiteDesktop/0.3.0`, the unsigned local build that was never tagged, so that the first signed release is recorded as an
+advance: `node tools/mindsuite-release.mjs record MindSuiteDesktop MindSuiteDesktop/<x.y.0>` after its tag is on origin
+(see docs/PUBLISH.md, MindSuite Desktop).
+
+Independent platform releases live under an app's optional `platforms` map. For example,
+`record DisplayMind windows-v0.3.0 --platform windows --app-repo <DisplayMind checkout>` records
+`platforms.windows.tag` while preserving DisplayMind's existing `v1.0.0` Mac release. Platform
+versions advance independently; release notes identify the platform explicitly.
+
 <!-- releases: newest first; written by tools/mindsuite-release.mjs -->
+
+## MindSuite 1.20.0 (2026-11-25)
+
+Matches PlanMind 1.4.0: `PlanMind/1.4.0`.
+
+Suite: CalMind 2.4.0 · MealMind 2.3.0 · PlanMind 1.4.0 · TaskMind 1.1.0 · AcctMind 1.2.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.4.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · DisplayMind (Windows) 0.3.0 · CoreMind 2.0.0.
+
+## MindSuite 1.19.0 (2026-11-25)
+
+Matches DisplayMind (Windows) 0.3.0: `windows-v0.3.0` (DisplayMind repo).
+
+Suite: CalMind 2.4.0 · MealMind 2.3.0 · PlanMind 1.3.0 · TaskMind 1.1.0 · AcctMind 1.2.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.4.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · DisplayMind (Windows) 0.3.0 · CoreMind 2.0.0.
+
+## MindSuite 1.18.0 (2026-11-25)
+
+Matches PlanMind 1.3.0: `PlanMind/1.3.0`.
+
+Suite: CalMind 2.4.0 · MealMind 2.3.0 · PlanMind 1.3.0 · TaskMind 1.1.0 · AcctMind 1.2.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.4.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.17.0 (2026-11-25)
+
+Matches MindSuiteDesktop 0.4.0: `MindSuiteDesktop/0.4.0`.
+
+Suite: CalMind 2.4.0 · MealMind 2.3.0 · PlanMind 1.2.0 · TaskMind 1.1.0 · AcctMind 1.2.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.4.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.16.0 (2026-11-25)
+
+Matches TaskMind 1.1.0: `TaskMind/1.1.0`.
+
+Suite: CalMind 2.4.0 · MealMind 2.3.0 · PlanMind 1.2.0 · TaskMind 1.1.0 · AcctMind 1.2.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.3.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.15.0 (2026-11-25)
+
+Matches CalMind 2.4.0: `CalMind/2.4.0`.
+
+Suite: CalMind 2.4.0 · MealMind 2.3.0 · PlanMind 1.2.0 · TaskMind 1.0.0 · AcctMind 1.2.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.3.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.14.0 (2026-11-25)
+
+Matches AcctMind 1.2.0: `AcctMind/1.2.0`.
+
+Suite: CalMind 2.3.0 · MealMind 2.3.0 · PlanMind 1.2.0 · TaskMind 1.0.0 · AcctMind 1.2.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.3.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.13.0 (2026-11-25)
+
+Matches MealMind 2.3.0: `MealMind/2.3.0`.
+
+Suite: CalMind 2.3.0 · MealMind 2.3.0 · PlanMind 1.2.0 · TaskMind 1.0.0 · AcctMind 1.1.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.3.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.12.0 (2026-11-25)
+
+Matches ReadMind 1.1.0: `ReadMind/1.1.0`.
+
+Suite: CalMind 2.3.0 · MealMind 2.2.0 · PlanMind 1.2.0 · TaskMind 1.0.0 · AcctMind 1.1.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · MindSuiteDesktop 0.3.0 · ReadMind 1.1.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.11.0 (2026-11-25)
+
+Matches ScrollMind 2.2.0: `v2.2.0` (ScrollMind repo).
+
+Suite: CalMind 2.3.0 · MealMind 2.2.0 · PlanMind 1.2.0 · TaskMind 1.0.0 · AcctMind 1.1.0 · NoteMind 1.2.0 · ScrollMind 2.2.0 · ReadMind 1.0.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.10.0 (2026-11-25)
+
+Matches PlanMind 1.2.0: `PlanMind/1.2.0`.
+
+Suite: CalMind 2.3.0 · MealMind 2.2.0 · PlanMind 1.2.0 · TaskMind 1.0.0 · AcctMind 1.1.0 · NoteMind 1.2.0 · ScrollMind 2.0.0 · ReadMind 1.0.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.9.0 (2026-11-25)
+
+Matches NoteMind 1.2.0: `v1.2.0` (NoteMind repo).
+
+Suite: CalMind 2.3.0 · MealMind 2.2.0 · PlanMind 1.1.0 · TaskMind 1.0.0 · AcctMind 1.1.0 · NoteMind 1.2.0 · ScrollMind 2.0.0 · ReadMind 1.0.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.8.0 (2026-11-23)
+
+Matches AcctMind 1.1.0: `AcctMind/1.1.0`.
+
+Suite: CalMind 2.3.0 · MealMind 2.2.0 · PlanMind 1.1.0 · TaskMind 1.0.0 · AcctMind 1.1.0 · NoteMind 1.1.0 · ScrollMind 2.0.0 · ReadMind 1.0.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.7.0 (2026-11-23)
+
+Matches PlanMind 1.1.0: `PlanMind/1.1.0`.
+
+Suite: CalMind 2.3.0 · MealMind 2.2.0 · PlanMind 1.1.0 · TaskMind 1.0.0 · AcctMind 1.0.0 · NoteMind 1.1.0 · ScrollMind 2.0.0 · ReadMind 1.0.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.6.0 (2026-11-23)
+
+Matches CalMind 2.3.0: `CalMind/2.3.0`.
+
+Suite: CalMind 2.3.0 · MealMind 2.2.0 · PlanMind 1.0.0 · TaskMind 1.0.0 · AcctMind 1.0.0 · NoteMind 1.1.0 · ScrollMind 2.0.0 · ReadMind 1.0.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
+
+## MindSuite 1.5.0 (2026-11-23)
+
+Matches MealMind 2.2.0: `MealMind/2.2.0`.
+
+Suite: CalMind 2.2.0 · MealMind 2.2.0 · PlanMind 1.0.0 · TaskMind 1.0.0 · AcctMind 1.0.0 · NoteMind 1.1.0 · ScrollMind 2.0.0 · ReadMind 1.0.0 · DisplayMind 1.0.0 · CoreMind 2.0.0.
 
 ## MindSuite 1.4.0 (2026-11-22)
 

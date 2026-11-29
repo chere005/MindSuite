@@ -28,6 +28,27 @@ const todos = (page: Page) => page.locator('.day-todo [data-kind=todos]');
 test.afterEach(async ({ baseURL }) => { await resetPrefs(baseURL!); });
 
 test.describe('Day panel, desktop', () => {
+  test('the current-time line moves with the household clock and follows the overnight schedule', async ({ page }) => {
+    await page.clock.install({ time: new Date('2027-01-14T14:00:00Z') });
+    await login(page);
+    const line = page.locator('.day-now');
+    const position = () => line.evaluate(node => parseFloat((node as HTMLElement).style.top));
+    await expect(line).toBeVisible();
+    await expect(line).toHaveCSS('opacity', '0.72');
+    expect(await position()).toBeCloseTo(100 / 14, 2);
+    await page.clock.fastForward(60_000);
+    await expect.poll(position).toBeCloseTo(61 * 100 / (14 * 60), 2);
+    await openDay(page, '2027-01-13');
+    await expect(line).toBeHidden();
+
+    await page.clock.setSystemTime(new Date('2027-01-14T08:00:00Z'));
+    await page.locator('.day-half button[data-half="pm"]').click();
+    await expect(line).toBeVisible();
+    expect(await position()).toBeCloseTo(5 * 100 / 14, 2);
+    await openDay(page, '2027-01-14');
+    await expect(line).toBeHidden();
+  });
+
   test('two columns, the signed-in person first, and blocks sit on their start and length', async ({ page, baseURL }) => {
     const owner = await apiLogin(baseURL!, OWNER), date = farDate(100);
     await add(owner, { action: 'add', kind: 'event', date, owners: [OWNER], text: 'Dentist', start: 540, length: 60 });
@@ -389,9 +410,12 @@ test.describe('Day panel, desktop', () => {
       expect((await dinner.boundingBox())!.width).toBeGreaterThan(lanes.width - 6);
       expect((await owner.snapshot()).priorities.find((p: { text: string }) => p.text === 'Family dinner')).toMatchObject({ owners: [OWNER, PARTNER], slots: { [PARTNER]: 2, [OWNER]: 2 } });
       // Editing it changes the words for both lists and keeps both owners; the field is as wide as the cell it replaces.
+      // Measured before the press: the redraw that opens the field can come before the next call, and the cell it replaces is gone then.
+      const was = (await dinner.boundingBox())!;
       await dinner.click();
       const dinnerField = field(page, 'Edit priority 2: Family dinner');
-      const [was, now] = [(await dinner.boundingBox())!, (await page.locator('.day-cell.day-editing').boundingBox())!];
+      await expect(dinnerField).toBeVisible();
+      const now = (await page.locator('.day-cell.day-editing').boundingBox())!;
       expect(Math.abs(now.width - was.width)).toBeLessThanOrEqual(2);
       expect(Math.abs(now.y - was.y)).toBeLessThanOrEqual(2);
       await dinnerField.fill('Family dinner out');
