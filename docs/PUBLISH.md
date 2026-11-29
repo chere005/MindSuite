@@ -464,7 +464,8 @@ builds installed, and it is kept honest like this:
 - `runtime-pins.json` also pins each app's public repository, tag and commit. Windows and Linux stage from those checkouts
   instead (`MINDSUITE_NOTEMIND_SOURCE`, `MINDSUITE_SCROLLMIND_SOURCE`; `--for <platform>` refuses any other host, and the Mac
   never stages from checkouts, because the hosted apps' native parts are the host's): the
-  commit must be the pinned one with no tracked file changed, ScrollMind's runtime files are its tracked `src/` files (the
+  commit must be the pinned one; ScrollMind's checkout must have no tracked file changed (NoteMind's build rewrites its own
+  icons and bundles, so the workflow checks NoteMind is clean right after the clone, before that build); ScrollMind's runtime files are its tracked `src/` files (the
   same 26 files as the installed 2.3.0's `app.asar`, compared byte for byte on 2026-11-29), and NoteMind's are its
   `npm run build` output `dist/NoteMind/resources/app`. `MANIFEST.json` then records `source: git`, the platform, the tags,
   commits and tree digests. A pin bump changes all three platforms at once.

@@ -84,13 +84,18 @@ async function inspectInstalled(app, name, release) {
 
 const git = async (dir, args) => (await exec('git', ['-C', dir, ...args], { maxBuffer: 64 * 1024 * 1024 })).stdout;
 
-/** A checkout of a hosted app: exactly the pinned commit, no tracked file changed. Returns { commit, tag }. */
-async function inspectCheckout(dir, name, { run = git } = {}) {
+/**
+ * A checkout of a hosted app: exactly the pinned commit, and (unless `built`) no tracked file changed. Returns { commit, tag }.
+ * NoteMind's own `npm run build` regenerates tracked files (its icons, worker bundles), so its checkout is `built`: the
+ * release workflow checks it is clean right after the clone, before that build, and stages only the build's output.
+ */
+async function inspectCheckout(dir, name, { run = git, built = false } = {}) {
   const pin = pins[name];
   const commit = (await run(dir, ['rev-parse', 'HEAD'])).trim();
   if (commit !== pin.commit) throw new Error(`The ${name} checkout is at ${commit.slice(0, 12)}, not the pinned ${pin.tag} (${pin.commit.slice(0, 12)}; runtime-pins.json).`);
-  const changed = (await run(dir, ['status', '--porcelain', '--untracked-files=no'])).trim();
-  if (changed) throw new Error(`The ${name} checkout has changed tracked files (${changed.split('\n').map(line => line.slice(3)).join(', ')}); stage only the pinned ${pin.tag} as it is.`);
+  if (built) return { commit, tag: pin.tag };
+  const changed = (await run(dir, ['status', '--porcelain', '--untracked-files=no'])).split('\n').filter(Boolean).map(line => line.slice(3));
+  if (changed.length) throw new Error(`The ${name} checkout has changed tracked files (${changed.join(', ')}); stage only the pinned ${pin.tag} as it is.`);
   return { commit, tag: pin.tag };
 }
 
@@ -157,7 +162,7 @@ async function stageCheckouts(build, { env, run = git }) {
   const scrollDir = await copyScrollMind(tracked, file => readFile(join(scrollRoot, ...file.split('/'))), build, pkg.version);
 
   const noteRoot = resolve(env.MINDSUITE_NOTEMIND_SOURCE);
-  const noteFacts = await inspectCheckout(noteRoot, 'notemind', { run });
+  const noteFacts = await inspectCheckout(noteRoot, 'notemind', { run, built: true });
   const noteBuilt = join(noteRoot, 'dist/NoteMind/resources/app');
   try { await access(join(noteBuilt, 'package.json')); } catch {
     throw new Error(`${noteBuilt} is missing: run npm ci, node node_modules/electron/install.js and npm run build in the NoteMind checkout first.`);

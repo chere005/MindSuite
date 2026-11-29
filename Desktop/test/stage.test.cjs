@@ -80,8 +80,14 @@ test('a checkout that is not exactly the pinned commit, or lacks the NoteMind bu
     const real = async (dir, args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
     await assert.rejects(stage({ platform: 'linux', env: f.env, argv: [], run: real, target: f.target }), new RegExp('not the pinned v' + pins.scrollmind.version.replace(/\./g, '\\.')));
     fs.appendFileSync(join(f.scroll, 'src/renderer/app.mjs'), '// changed');
-    await assert.rejects(inspectCheckout(f.scroll, 'scrollmind', { run: pinned(f) }), /changed tracked files/);
+    await assert.rejects(inspectCheckout(f.scroll, 'scrollmind', { run: pinned(f) }), /changed tracked files \(src\/renderer\/app\.mjs\)/);
     execFileSync('git', ['-C', f.scroll, 'checkout', '-q', '--', '.']);
+    // NoteMind's build rewrites tracked files (icons, bundles): its checkout is held to the pinned commit only.
+    const noteTracked = execFileSync('git', ['-C', f.note, 'ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean)[0];
+    fs.appendFileSync(join(f.note, noteTracked), '\n');
+    assert.deepEqual(await inspectCheckout(f.note, 'notemind', { run: pinned(f), built: true }), { commit: pins.notemind.commit, tag: pins.notemind.tag });
+    await assert.rejects(inspectCheckout(f.note, 'notemind', { run: pinned(f) }), /changed tracked files/);
+    execFileSync('git', ['-C', f.note, 'checkout', '-q', '--', '.']);
     fs.rmSync(join(f.note, 'dist'), { recursive: true });
     await assert.rejects(stage({ platform: 'win32', env: f.env, argv: [], run: pinned(f), target: f.target }), /npm run build in the NoteMind checkout/);
     await assert.rejects(stage({ platform: 'win32', env: { ...f.env, MINDSUITE_NOTEMIND_SOURCE: '' }, argv: [], run: pinned(f), target: f.target }), /MINDSUITE_NOTEMIND_SOURCE/);

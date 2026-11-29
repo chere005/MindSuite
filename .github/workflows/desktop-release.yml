@@ -219,7 +219,13 @@ jobs:
           for app in notemind scrollmind; do
             read -r repo tag commit < <(node -p "const p = require('./Desktop/runtime-pins.json')['$app']; [p.repo, p.tag, p.commit].join(' ')")
             dir="$RUNNER_TEMP/$repo"
-            git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" "https://github.com/${OWNER}/${repo}.git" "$dir"
+            # Exact bytes (no CRLF on Windows): ScrollMind's tracked files are staged as they are, NoteMind is built from them.
+            git -c advice.detachedHead=false -c core.autocrlf=false clone --quiet --depth 1 --branch "$tag" "https://github.com/${OWNER}/${repo}.git" "$dir"
+            git -C "$dir" config core.autocrlf false
+            if [ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]; then
+              echo "::error title=Dirty checkout::${repo} ${tag} has changed tracked files right after the clone."
+              exit 1
+            fi
             head=$(git -C "$dir" rev-parse HEAD)
             if [ "$head" != "$commit" ]; then
               echo "::error title=Pin mismatch::${repo} ${tag} is ${head}, but Desktop/runtime-pins.json pins ${commit}."
