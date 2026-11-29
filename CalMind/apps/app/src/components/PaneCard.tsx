@@ -91,12 +91,29 @@ export function PaneCard({
           {header}
         </View>
       ) : false}
-      <View style={bare ? s.bareBody : s.body}>
-        {typeof children === 'function' ? children(setBodyH) : children}
-      </View>
+      <PaneBody bare={bare} onContent={setBodyH}>{children}</PaneBody>
     </View>
   );
 }
+
+/**
+ * The card's body, memoised: the card's own measuring (header and content
+ * heights) and the shell's budget changes re-render the card's chrome, and
+ * must not rebuild what it holds. The day card's body is the whole day panel,
+ * and rebuilding it on every measure undid the 2.3.0 render savings. It only
+ * renders again when its owner hands it new children.
+ */
+const PaneBody = React.memo(function PaneBody({ bare, onContent, children }: {
+  bare: boolean;
+  onContent: (h: number) => void;
+  children: React.ReactNode | ((onContent: (h: number) => void) => React.ReactNode);
+}) {
+  return (
+    <View style={bare ? s.bareBody : s.body}>
+      {typeof children === 'function' ? children(onContent) : children}
+    </View>
+  );
+});
 
 /**
  * The column the cards stand in: the well. Measured, because the budget is a
