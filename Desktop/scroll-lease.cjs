@@ -22,7 +22,9 @@ function runLease(app) {
 }
 
 function acquireLease(app, profile) {
-  const args = app.isPackaged ? [flag] : [app.getAppPath(), flag];
+  // A copy started with --no-sandbox (an AppImage where Chromium's sandbox is unavailable) starts its lease the same way.
+  const sandbox = process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : [];
+  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), flag, ...sandbox];
   const child = spawn(process.execPath, args, {
     stdio: ['pipe', 'pipe', 'ignore'],
     env: { ...process.env, MINDSUITE_SCROLL_PROFILE: profile },

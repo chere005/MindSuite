@@ -7,6 +7,7 @@ const { createRequire } = require('node:module');
 const { dirname, extname, join, sep } = require('node:path');
 const { compileFunction } = require('node:vm');
 const { acquireLease } = require('./scroll-lease.cjs');
+const { noteMindExecutable } = require('./platform.cjs');
 
 // The native preload and renderer run unchanged. Only NoteMind's main-process
 // modules receive the suite's window, application lifecycle and IPC objects.
@@ -105,7 +106,8 @@ async function openNoteMind(parent, root, profile, { attach, detach, activate, c
   if (testing) Object.assign(env, { NOTEMIND_DATA: profile, NOTEMIND_TEST_NO_PAD: '1', NOTEMIND_PEN: 'off' });
   const noteProcess = Object.create(process, {
     env: { value: env }, argv: { value: [process.execPath, '--workspace'] },
-    execPath: { value: '/Applications/NoteMind.app/Contents/MacOS/NoteMind' },
+    // A project window opens in the standalone NoteMind (none on Linux, where spawning it fails with a message).
+    execPath: { value: noteMindExecutable(process.platform) ?? 'NoteMind' },
   });
 
   let workspace, noteMenu, finishRequest, cleanupStarted = false, cleaned = false;

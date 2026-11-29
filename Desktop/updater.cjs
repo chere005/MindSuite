@@ -1,9 +1,11 @@
 'use strict';
 
-// MindSuite updates itself on macOS from ONE fixed feed: the generic electron-updater provider reads latest-mac.yml from the
-// `MindSuiteDesktop-updates` release of the public MindSuite repository (build.publish writes that address into the app as
-// Resources/app-update.yml). The github provider is not used on purpose: it follows the repository's "Latest" release, which
-// moves between the suite's apps. Windows has no installer yet, so there is no Windows updater (docs/PUBLISH.md).
+// MindSuite updates itself from ONE fixed feed: the generic electron-updater provider reads the platform's feed document
+// (latest-mac.yml, latest.yml for Windows, latest-linux.yml) from the `MindSuiteDesktop-updates` release of the public
+// MindSuite repository (the tracked app-update.yml, packed into the app's resources). The github provider is not used on
+// purpose: it follows the repository's "Latest" release, which moves between the suite's apps. macOS updates go through
+// update-guard.cjs before Squirrel.Mac; the Windows installer is unsigned by the suite's decision, so Windows and Linux
+// updates rest on HTTPS and the SHA-512 in the feed (docs/PUBLISH.md).
 //
 // Updates are asked for, never pushed: a look shortly after launch and every 12 hours, one prompt per version per launch, a
 // download only after "Download", and the restart only after "Restart to Update". Before the download is handed to
@@ -14,12 +16,23 @@ const { compareVersions, readSignature, verifyUpdateZip } = require('./update-gu
 const FIRST_CHECK_MS = 20_000;
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
 
-/** Can this copy replace itself? Only a Developer ID signed, packaged arm64 Mac install in a place it can be swapped. */
-function updateEligibility({ platform, arch = 'arm64', packaged, testing, feedOverride, hasFeedFile, bundle, signature }) {
+/**
+ * Can this copy replace itself? macOS: only a Developer ID signed, packaged arm64 install in a place it can be swapped.
+ * Windows: the packaged x64 install the NSIS installer made. Linux: a packaged x64 AppImage or .deb (`kind`, from
+ * platform.updaterKind); an unpacked folder does not update.
+ */
+function updateEligibility({ platform, arch = 'arm64', packaged, testing, feedOverride, hasFeedFile, bundle, signature, kind = null }) {
   const signed = Boolean(signature?.developerId && !signature.adhoc && signature.team && signature.hardened);
   if (testing && !feedOverride) return { ok: false, why: 'Updates are off while testing.' };
   if (!packaged) return { ok: false, why: 'Updates are off in development builds.' };
-  if (platform !== 'darwin') return { ok: false, why: 'MindSuite updates itself on macOS only.' };
+  if (platform === 'win32' || platform === 'linux') {
+    if (arch !== 'x64') return { ok: false, why: 'MindSuite updates itself on x64 Windows and Linux only.' };
+    if (!feedOverride && !hasFeedFile) return { ok: false, why: 'This copy has no update feed.' };
+    if (platform === 'win32' && kind !== 'nsis') return { ok: false, why: 'Only the installed copy updates itself.' };
+    if (platform === 'linux' && kind !== 'appimage' && kind !== 'deb') return { ok: false, why: 'Install the AppImage or the .deb to update MindSuite.' };
+    return { ok: true };
+  }
+  if (platform !== 'darwin') return { ok: false, why: 'MindSuite does not update itself on this system.' };
   if (arch !== 'arm64') return { ok: false, why: 'MindSuite updates itself on Apple silicon only.' };
   if (!feedOverride && !hasFeedFile) return { ok: false, why: 'This copy has no update feed.' };
   if (typeof bundle !== 'string' || !bundle.endsWith('.app') || bundle.startsWith('/Volumes/') || bundle.includes('/AppTranslocation/')) {
@@ -59,6 +72,17 @@ function guardedMacUpdater(MacUpdater, { verify, getRunning, notarized = 'requir
       return super.updateDownloaded(zipFileInfo, event);
     }
   };
+}
+
+/**
+ * The electron-updater instance for this platform. `kind` is platform.updaterKind's answer; `updates` is the
+ * electron-updater module (a stand-in in tests); `mac` carries guardedMacUpdater's options.
+ */
+function platformUpdater(kind, updates, { options, mac } = {}) {
+  if (kind === 'mac') return new (guardedMacUpdater(updates.MacUpdater, mac))(options);
+  const classes = { nsis: 'NsisUpdater', appimage: 'AppImageUpdater', deb: 'DebUpdater' };
+  if (!classes[kind]) throw new Error('This copy of MindSuite has no updater.');
+  return new updates[classes[kind]](options);
 }
 
 const oneLine = error => String(error?.message ?? error).split('\n')[0].slice(0, 300);
@@ -141,6 +165,6 @@ function createUpdater({
 }
 
 module.exports = {
-  updateEligibility, loopbackFeed, checkFeedFile, guardedMacUpdater, createUpdater, readSignature, verifyUpdateZip,
+  updateEligibility, loopbackFeed, checkFeedFile, guardedMacUpdater, platformUpdater, createUpdater, readSignature, verifyUpdateZip,
   FIRST_CHECK_MS, CHECK_EVERY_MS,
 };
