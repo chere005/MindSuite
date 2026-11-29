@@ -1,0 +1,324 @@
+# MindSuite Desktop for Windows (NSIS exe) and Linux (AppImage + deb), x64, for a pushed tag MindSuiteDesktop/<x.y.z> or a
+# manual run naming one. The Mac half (signed, notarized dmg and zip, latest-mac.yml) is built and published locally by
+# Desktop/tools/release-mac.cjs and publish-desktop.cjs; both halves put their files on the same release page
+# MindSuiteDesktop/<version> and their own feed document on the fixed feed release MindSuiteDesktop-updates, so neither
+# waits for the other (docs/PUBLISH.md, "MindSuite Desktop").
+#
+#   prepare  (ubuntu)   the tag equals Desktop/package.json's version; a release needs Desktop/docs/releases/<version>.md;
+#                       a platform whose live feed document already announces this version is not built again.
+#   build    (windows-latest, ubuntu-latest)  the pinned NoteMind and ScrollMind (Desktop/runtime-pins.json: tag and
+#                       commit) from their public repositories, NoteMind built; the CalMind web export; Desktop's unit
+#                       tests; the stage (stage-local.cjs --release, from the checkouts); electron-builder; the hidden
+#                       integration smoke against the packaged app (test/smoke.cjs); tools/release-ci.cjs assemble, then
+#                       publish (release page files, installers, the feed document LAST, pruning).
+#   finish   (ubuntu)   both feed documents announce the version, or the workflow dispatches itself again (input attempt,
+#                       at most 3 runs) and builds only what is missing.
+#
+# Installers are NOT Authenticode signed (the suite's decision); updates rest on HTTPS and the SHA-512 in the feed.
+# NO actions/upload-artifact or download-artifact: release assets only (AgentSuite/ci.md).
+#
+# PREFLIGHT (workflow_dispatch with preflight=true): the same builds and smoke on the dispatched commit; nothing is published.
+#
+# QUIET CI (AgentSuite/ci.md; `python3 ../AgentSuite/tools/check-workflows.py .`): a run a person starts only runs
+# `handoff`, which re-dispatches this workflow as github-actions[bot]; every real job runs only in the bot's run and is
+# continue-on-error. Retry by dispatching (gh workflow run desktop-release.yml --ref <tag> -f tag=<tag>), never a re-run.
+name: MindSuite Desktop Release
+
+on:
+  push:
+    tags: ["MindSuiteDesktop/[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing tag to release, e.g. MindSuiteDesktop/0.5.0. Optional in preflight mode."
+        required: false
+        type: string
+      preflight:
+        description: "Preflight: build and smoke everything, publish nothing"
+        required: false
+        default: false
+        type: boolean
+      attempt:
+        description: "Set by the release itself when it retries a missing platform (1 = the first run)"
+        required: false
+        default: "1"
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: ${{ github.triggering_actor != 'github-actions[bot]' && format('handoff-{0}', github.run_id) || format('desktop-{0}{1}', inputs.preflight && 'preflight-' || 'release-', inputs.tag || github.sha) }}
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+  REQ_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  PREFLIGHT: ${{ inputs.preflight == true && 'true' || 'false' }}
+
+jobs:
+  # A person's run does only this: hand the same work to the bot (see QUIET CI above). Identical in every workflow.
+  handoff:
+    name: Hand off to the bot
+    if: github.triggering_actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUTS: ${{ toJSON(inputs) }}
+      PUSH_INPUTS: ${{ github.ref_type == 'tag' && format('{{"tag":"{0}"}}', github.ref_name) || '{}' }}
+    steps:
+      - name: Dispatch this workflow as github-actions[bot]
+        shell: bash
+        run: |
+          set -euo pipefail
+          wf="${GITHUB_WORKFLOW_REF%%@*}"; wf="${wf##*/}"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then json="$INPUTS"; else json="$PUSH_INPUTS"; fi
+          [ -n "$json" ] && [ "$json" != null ] || json='{}'
+          json=$(jq -c 'with_entries(select(.value != null) | .value |= tostring)' <<< "$json")
+          echo "dispatching $wf at $GITHUB_REF_NAME with $json"
+          for i in 1 2 3 4 5; do
+            if gh workflow run "$wf" --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" --json <<< "$json"; then
+              echo "### Handed off to github-actions[bot]" >> "$GITHUB_STEP_SUMMARY"
+              echo "The work runs in the bot's run of $wf on $GITHUB_REF_NAME (Actions tab)." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((i * 10))
+          done
+          echo "::error title=Handoff failed::could not dispatch $wf; nothing was built"
+          exit 1
+
+  prepare:
+    name: Tag, notes and what to build
+    if: github.triggering_actor == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      matrix: ${{ steps.need.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.preflight == true && github.sha || format('refs/tags/{0}', env.REQ_TAG) }}
+          persist-credentials: false
+
+      - name: The tag is Desktop's version, and a release has its notes
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./Desktop/package.json').version")
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error title=Not a version::Desktop/package.json says '$version', not <major>.<minor>.<patch>."
+            exit 1
+          fi
+          tag="$REQ_TAG"
+          if [ -z "$tag" ] && [ "$PREFLIGHT" = true ]; then tag="MindSuiteDesktop/$version"; fi
+          if [ "$tag" != "MindSuiteDesktop/$version" ]; then
+            echo "::error title=Tag and version differ::The tag is '$tag' but Desktop/package.json says $version (expected MindSuiteDesktop/$version)."
+            exit 1
+          fi
+          if [ "$PREFLIGHT" != true ] && ! grep -q '[^[:space:]]' "Desktop/docs/releases/${version}.md" 2>/dev/null; then
+            echo "::error title=No release notes::Desktop/docs/releases/${version}.md is missing or empty."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # A platform is done when its live feed document announces this version. Preflight builds both.
+      - name: What still needs building
+        id: need
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          feed="https://github.com/${GH_REPO}/releases/download/MindSuiteDesktop-updates"
+          entries=()
+          for p in "win32 windows-latest latest.yml" "linux ubuntu-latest latest-linux.yml"; do
+            set -- $p
+            live=""
+            if [ "$PREFLIGHT" != true ]; then
+              live=$(curl -fsSL "$feed/$3" 2>/dev/null | sed -n 's/^version: *//p' | head -1 || true)
+            fi
+            if [ "$live" = "$VERSION" ]; then
+              echo "$1: the live $3 already announces $VERSION"
+            else
+              entries+=("{\"platform\":\"$1\",\"os\":\"$2\"}")
+            fi
+          done
+          matrix="[$(IFS=,; echo "${entries[*]}")]"
+          echo "build: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.platform }} installers
+    needs: prepare
+    if: needs.prepare.outputs.matrix != '' && needs.prepare.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      PLATFORM: ${{ matrix.platform }}
+      OWNER: ${{ github.repository_owner }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - name: Prepare must have succeeded
+        run: '[ -n "$VERSION" ] || { echo "::error::prepare did not produce a version"; exit 1; }'
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ inputs.preflight == true && github.sha || format('refs/tags/{0}', needs.prepare.outputs.tag) }}
+          persist-credentials: false
+
+      # Chromium's sandbox needs unprivileged user namespaces, which Ubuntu 24.04 restricts through AppArmor.
+      - name: Linux display and sandbox
+        if: matrix.platform == 'linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
+
+      # CalMind's own release builds its export with Node 22.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: CalMind/package-lock.json
+      - name: Export CalMind for the web
+        working-directory: CalMind
+        run: |
+          npm ci
+          npm run export:web
+
+      # NoteMind's and ScrollMind's own releases build with Node 24; so does Desktop here.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+
+      - name: The pinned NoteMind and ScrollMind
+        run: |
+          set -euo pipefail
+          for app in notemind scrollmind; do
+            read -r repo tag commit < <(node -p "const p = require('./Desktop/runtime-pins.json')['$app']; [p.repo, p.tag, p.commit].join(' ')")
+            dir="$RUNNER_TEMP/$repo"
+            git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" "https://github.com/${OWNER}/${repo}.git" "$dir"
+            head=$(git -C "$dir" rev-parse HEAD)
+            if [ "$head" != "$commit" ]; then
+              echo "::error title=Pin mismatch::${repo} ${tag} is ${head}, but Desktop/runtime-pins.json pins ${commit}."
+              exit 1
+            fi
+            echo "${repo} ${tag} at ${head}"
+          done
+
+      - name: Build NoteMind
+        working-directory: ${{ runner.temp }}/NoteMind
+        run: |
+          set -euo pipefail
+          npm ci
+          node node_modules/electron/install.js
+          if [ "$PLATFORM" = linux ]; then xvfb-run -a npm run build; else npm run build; fi
+          test -f dist/NoteMind/resources/app/package.json
+
+      - name: Desktop's tests
+        working-directory: Desktop
+        run: |
+          npm ci
+          npm run check
+
+      - name: Stage and package
+        working-directory: Desktop
+        env:
+          MINDSUITE_NOTEMIND_SOURCE: ${{ runner.temp }}/NoteMind
+          MINDSUITE_SCROLLMIND_SOURCE: ${{ runner.temp }}/ScrollMind
+        run: |
+          set -euo pipefail
+          if [ "$PREFLIGHT" = true ]; then node stage-local.cjs --for "$PLATFORM"; else node stage-local.cjs --release --for "$PLATFORM"; fi
+          if [ "$PLATFORM" = win32 ]; then
+            node node_modules/electron-builder/cli.js --win nsis --x64 --publish never
+          else
+            node node_modules/electron-builder/cli.js --linux AppImage deb --x64 --publish never
+          fi
+          ls -l dist
+
+      # The packaged app, hidden, with disposable data: CalMind, ScrollMind and NoteMind open locally, write, close and restore.
+      - name: Smoke the packaged app
+        working-directory: Desktop
+        run: |
+          set -euo pipefail
+          if [ "$PLATFORM" = win32 ]; then
+            node test/smoke.cjs dist/win-unpacked/MindSuite.exe
+          else
+            xvfb-run -a node test/smoke.cjs dist/linux-unpacked/mindsuite
+          fi
+
+      - name: Assemble the release files
+        working-directory: Desktop
+        run: node tools/release-ci.cjs assemble --platform "$PLATFORM" --repo "$GH_REPO" ${{ inputs.preflight == true && '--scratch' || '' }}
+
+      - name: Publish (release page, installers, then the feed document)
+        if: env.PREFLIGHT != 'true'
+        working-directory: Desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/release-ci.cjs publish --platform "$PLATFORM" --repo "$GH_REPO"
+
+  finish:
+    name: Both feeds announce the version, or run again
+    needs: [prepare, build]
+    if: ${{ always() && github.triggering_actor == 'github-actions[bot]' && inputs.preflight != true && needs.prepare.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      ATTEMPT: ${{ inputs.attempt || '1' }}
+      MAX_ATTEMPTS: "3"
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: The Windows and Linux feeds, or a retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          feed="https://github.com/${GH_REPO}/releases/download/MindSuiteDesktop-updates"
+          missing=""
+          for doc in latest.yml latest-linux.yml; do
+            live=$(curl -fsSL "$feed/$doc" 2>/dev/null | sed -n 's/^version: *//p' | head -1 || true)
+            [ "$live" = "$VERSION" ] || missing="$missing $doc"
+          done
+          if [ -z "$missing" ]; then
+            echo "### ${TAG}: Windows and Linux are published" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Not yet announcing ${VERSION}:${missing}"
+          wf="${GITHUB_WORKFLOW_REF%%@*}"; wf="${wf##*/}"
+          if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+            next=$((ATTEMPT + 1))
+            gh workflow run "$wf" --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f "tag=$TAG" -f "attempt=$next"
+            echo "### Run $ATTEMPT of $MAX_ATTEMPTS left${missing} behind; run $next builds it" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### ${TAG} still lacks${missing} after ${MAX_ATTEMPTS} runs" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Release incomplete::${TAG} lacks${missing} after ${MAX_ATTEMPTS} runs."
+            exit 1
+          fi

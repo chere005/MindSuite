@@ -1,7 +1,7 @@
 {
 	"name": "mindsuite-desktop",
 	"productName": "MindSuite",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"private": true,
 	"description": "The MindSuite desktop workspace.",
 	"author": {
@@ -13,14 +13,16 @@
 		"start": "npm run stage:mac && electron .",
 		"check": "node --test test/*.test.cjs",
 		"build:mac": "npm run stage:mac && electron-builder --mac dir --arm64 --publish never",
-		"build:windows": "electron-builder --win nsis --x64 --arm64 --publish never",
-		"build:linux": "electron-builder --linux AppImage deb --x64 --arm64 --publish never",
+		"build:windows": "node stage-local.cjs --for win32 && electron-builder --win nsis --x64 --publish never",
+		"build:linux": "node stage-local.cjs --for linux && electron-builder --linux AppImage deb --x64 --publish never",
 		"stage:mac": "node stage-local.cjs",
 		"test:mac": "node test/smoke.cjs",
 		"release:mac": "node tools/release-mac.cjs",
 		"publish:mac": "node tools/publish-desktop.cjs",
 		"install:mac": "sh tools/mac-sign-install.sh --install-prebuilt dist/release/signed/MindSuite.app",
-		"test:update": "node test/update-e2e.cjs"
+		"test:update": "node test/update-e2e.cjs",
+		"test:smoke": "node test/smoke.cjs",
+		"release:ci": "node tools/release-ci.cjs"
 	},
 	"dependencies": {
 		"electron-updater": "6.8.12"
@@ -57,23 +59,65 @@
 			"notarize": false,
 			"extendInfo": {
 				"NSCameraUsageDescription": "NoteMind uses the camera to capture pages and pictures."
-			},
-			"extraResources": [
-				{
-					"from": "runtime",
-					"to": "mindsuite-local"
-				},
-				{
-					"from": "app-update.yml",
-					"to": "app-update.yml"
-				}
-			]
+			}
 		},
 		"win": {
-			"artifactName": "${productName}-${version}-Setup.${ext}"
+			"target": [
+				{
+					"target": "nsis",
+					"arch": [
+						"x64"
+					]
+				}
+			],
+			"artifactName": "MindSuite-${version}-x64-setup.${ext}"
 		},
 		"linux": {
-			"category": "Office"
+			"target": [
+				{
+					"target": "AppImage",
+					"arch": [
+						"x64"
+					]
+				},
+				{
+					"target": "deb",
+					"arch": [
+						"x64"
+					]
+				}
+			],
+			"category": "Office",
+			"executableName": "mindsuite",
+			"maintainer": "MindSuite",
+			"synopsis": "The MindSuite desktop workspace.",
+			"syncDesktopName": true
+		},
+		"extraResources": [
+			{
+				"from": "runtime",
+				"to": "mindsuite-local"
+			},
+			{
+				"from": "app-update.yml",
+				"to": "app-update.yml"
+			}
+		],
+		"nsis": {
+			"oneClick": true,
+			"perMachine": false,
+			"runAfterFinish": true,
+			"deleteAppDataOnUninstall": false,
+			"shortcutName": "MindSuite",
+			"differentialPackage": false
+		},
+		"appImage": {
+			"artifactName": "MindSuite-${version}-x86_64.${ext}"
+		},
+		"deb": {
+			"artifactName": "MindSuite-${version}-amd64.${ext}"
 		}
-	}
+	},
+	"license": "BSD-3-Clause",
+	"desktopName": "mindsuite.desktop"
 }

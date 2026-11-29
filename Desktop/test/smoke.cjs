@@ -5,15 +5,20 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { mkdtemp, mkdir, realpath, rm, stat } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
+const { join, resolve, sep } = require('node:path');
+
+// The hidden integration smoke, on macOS, Windows and Linux (CI runs it on the packaged Windows and Linux builds):
+//   node test/smoke.cjs [<packaged MindSuite executable>]
 
 const directory = resolve(__dirname, '..');
 const supplied = process.argv[2];
 const electron = supplied ? resolve(supplied) : require('electron');
 const appArgs = supplied ? [] : [directory];
+// Hosted runners are slower than a developer's Mac; there every wait gets three times as long.
+const patience = process.env.CI ? 3 : 1;
 
 async function waitFor(fn, description) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 100 * patience; attempt++) {
     const value = await fn();
     if (value) return value;
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -26,7 +31,7 @@ async function evaluate(target, expression) {
   await once(ws, 'open', { signal: AbortSignal.timeout(5000) });
   try {
     return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('CDP evaluation timed out: ' + expression)), 10000);
+      const timer = setTimeout(() => reject(new Error('CDP evaluation timed out: ' + expression)), 10000 * patience);
       ws.addEventListener('close', () => {
         clearTimeout(timer);
         reject(new Error('CDP target closed: ' + expression));
@@ -82,7 +87,7 @@ async function closeAndCheck(running, scroll) {
 }
 
 async function main() {
-  const root = await mkdtemp(join(tmpdir(), 'mindsuite-mac-smoke-'));
+  const root = await mkdtemp(join(tmpdir(), 'mindsuite-smoke-'));
   let running;
   try {
     await mkdir(join(root, 'profile'));
@@ -119,7 +124,7 @@ async function main() {
     await evaluate(scroll, 'document.getElementById("new-scroll").click()');
     await waitFor(() => evaluate(scroll, 'window.scrollmind.workspaceState().then(s => s.scrolls.length === 2)'), 'a saved second scroll');
     const info = await evaluate(scroll, 'window.scrollmind.getAppInfo()');
-    assert(info.dataPath.startsWith(join(root, 'documents/ScrollMind') + '/'));
+    assert(info.dataPath.startsWith(join(root, 'documents', 'ScrollMind') + sep), info.dataPath);
     await stat(info.dataPath);
     console.log('The bundled panes share a split view and the ScrollMind editor wrote a local document.');
     await evaluate(shell, 'window.suite.select("notemind", "right")');
@@ -144,7 +149,7 @@ async function main() {
     const catalog = await evaluate(note, 'window.notemind.listSheets()');
     assert(Array.isArray(catalog.pages));
     await proveExclusive(root, 'notes-profile');
-    const file = join(root, 'documents/Fixture.nm');
+    const file = join(root, 'documents', 'Fixture.nm');
     const doc = { path: file, text: '# Local NoteMind fixture', title: 'Fixture', assets: {} };
     const saved = await evaluate(note, 'window.notemind.save(' + JSON.stringify(doc) + ')');
     assert.equal(saved.path, await realpath(file));
@@ -175,7 +180,7 @@ async function main() {
     const reopenedDocument = await evaluate(reopenedNote, 'window.notemind.openPath(' + JSON.stringify(file) + ')');
     assert.match(reopenedDocument.text, /Local NoteMind fixture/);
     await closeAndCheck(running, reopened);
-    console.log('Hidden Mac smoke passed: three local apps, exclusive workspaces, split layout and restart.');
+    console.log(`Hidden ${process.platform} smoke passed: three local apps, exclusive workspaces, split layout and restart.`);
   } catch (error) {
     if (running) console.error(running.log());
     throw error;

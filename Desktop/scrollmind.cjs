@@ -5,6 +5,7 @@ const { once } = require('node:events');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { acquireLease } = require('./scroll-lease.cjs');
+const { inputMonitoringSettings, scrollPenHelper } = require('./platform.cjs');
 
 const changesWriting = new Set(['notebook:save', 'scroll:save-changes', 'scroll:open',
   'workspace:switch', 'workspace:new', 'workspace:rename', 'workspace:delete',
@@ -113,13 +114,16 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
 
     await contents.loadFile(join(root, 'src/renderer/index.html'));
     const { createNativePen, pagePoint, RELEASED } = main('native-pen.cjs');
+    const penHelper = scrollPenHelper(process.platform, root);
     if (!testing) {
-      const { penAccessPrompt } = main('pen-access.cjs');
-      let asked = false;
       copyTimer = setTimeout(() => { void copy.sync(); }, 20000);
       copyTimer.unref();
+    }
+    if (!testing && penHelper) {
+      const { penAccessPrompt } = main('pen-access.cjs');
+      let asked = false;
       pen = createNativePen({
-        file: join(root, 'scroll-pen'),
+        file: penHelper,
         onAccess(status) {
           const prompt = penAccessPrompt(status);
           if (!prompt || asked || window.isDestroyed()) return;
@@ -128,9 +132,10 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
             type: 'info', message: prompt.message, detail: prompt.detail.replaceAll('ScrollMind', 'MindSuite'),
             buttons: prompt.buttons, defaultId: 0, cancelId: 1, noLink: true,
           }).then(async ({ response }) => {
-            if (prompt.opensSettings && response === 0) {
+            const settings = inputMonitoringSettings(process.platform);
+            if (prompt.opensSettings && response === 0 && settings) {
               await pen?.requestAccess();
-              await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent');
+              await shell.openExternal(settings);
             }
           }).catch(() => {});
         },

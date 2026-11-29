@@ -12,6 +12,7 @@ const { configurePermissions, external, lockWebContents, preferences } = require
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
 const picker = require('./picker.js');
 const updater = require('./updater.cjs');
+const platform = require('./platform.cjs');
 
 // The one fixed feed (package.json build.publish writes it into the app as Resources/app-update.yml).
 const FEED = 'https://github.com/chere005/MindSuite/releases/download/MindSuiteDesktop-updates';
@@ -62,7 +63,7 @@ function start() {
   });
 
   function publishMenu(noteMenu = note?.menu) {
-    if (!isMac || !suiteMenu) return;
+    if (!suiteMenu) return;
     const menu = state.active === 'notemind' && !editingPicker && noteMenu ? noteMenu : suiteMenu;
     if (Menu.getApplicationMenu() !== menu) Menu.setApplicationMenu(menu);
   }
@@ -137,13 +138,13 @@ function start() {
   }
 
   async function createView(key) {
-    if (isMac && key === 'scrollmind') {
+    if (key === 'scrollmind') {
       const root = join(runtime, 'scrollmind');
       if (!existsSync(join(root, 'src/renderer/index.html'))) throw new Error('The bundled ScrollMind files are missing.');
       scroll = await openScrollMind(window, root, join(app.getPath('documents'), 'ScrollMind'), { testing });
       return attach(key, scroll.view);
     }
-    if (isMac && key === 'notemind') {
+    if (key === 'notemind') {
       const root = join(runtime, 'notemind');
       const profile = testing ? join(fixture, 'notes-profile') : join(app.getPath('appData'), 'NoteMind');
       if (!existsSync(join(root, 'src/index.html'))) throw new Error('The bundled NoteMind files are missing.');
@@ -159,7 +160,7 @@ function start() {
       });
       return;
     }
-    const isLocalCalMind = isMac && key === 'calmind';
+    const isLocalCalMind = key === 'calmind';
     if (isLocalCalMind && !existsSync(join(runtime, 'calmind/index.html'))) {
       throw new Error('The bundled CalMind export is missing.');
     }
@@ -233,22 +234,24 @@ function start() {
     const feed = testing ? updater.loopbackFeed(process.env.MINDSUITE_UPDATE_FEED) : null;
     const bundle = isMac ? join(app.getPath('exe'), '../../..') : '';
     const signature = isMac && app.isPackaged ? updater.readSignature(bundle) : null;
+    const kind = platform.updaterKind(process.platform, { exists: existsSync });
     const eligible = updater.updateEligibility({
       platform: process.platform, arch: process.arch, packaged: app.isPackaged, testing, feedOverride: Boolean(feed),
-      hasFeedFile: app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')), bundle, signature,
+      hasFeedFile: app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')), bundle, signature, kind,
     });
     if (!eligible.ok) { updatesOffReason = eligible.why; return; }
     try {
       if (!feed) {
         updater.checkFeedFile(readFileSync(join(process.resourcesPath, 'app-update.yml'), 'utf8'), FEED);
       }
-      const { MacUpdater } = require('electron-updater');
-      const Guarded = updater.guardedMacUpdater(MacUpdater, {
-        verify: updater.verifyUpdateZip,
-        getRunning: () => ({ version: app.getVersion(), team: signature.team }),
-        notarized: feed && process.env.MINDSUITE_UPDATE_UNNOTARIZED === '1' ? 'skip' : 'required',
+      const autoUpdater = updater.platformUpdater(kind, require('electron-updater'), {
+        options: feed ? { provider: 'generic', url: feed } : undefined,
+        mac: {
+          verify: updater.verifyUpdateZip,
+          getRunning: () => ({ version: app.getVersion(), team: signature?.team }),
+          notarized: feed && process.env.MINDSUITE_UPDATE_UNNOTARIZED === '1' ? 'skip' : 'required',
+        },
       });
-      const autoUpdater = new Guarded(feed ? { provider: 'generic', url: feed } : undefined);
       if (feed) autoUpdater.forceDevUpdateConfig = true;
       const answers = feed ? (process.env.MINDSUITE_UPDATE_ANSWERS || '').split(',').filter(Boolean).map(Number) : null;
       updates = updater.createUpdater({
@@ -300,8 +303,9 @@ function start() {
       if (suiteMenu) Menu.setApplicationMenu(suiteMenu);
       window = null;
       if (installing && updates) {
-        // The workspaces are flushed and closed; hand over to Squirrel.Mac, which quits the app and swaps the copy.
+        // The workspaces are flushed and closed; hand over to the platform's installer (Squirrel.Mac, NSIS, AppImage, dpkg).
         setImmediate(() => {
+          platform.keepNoSandbox(process.platform);
           try { updates.quitAndInstall(!testing); } catch (error) { logUpdate('error', `install failed: ${error?.message ?? error}`); app.quit(); }
         });
       } else if (quitting || testing) setImmediate(() => app.quit());
@@ -322,11 +326,9 @@ function start() {
     configurePermissions(session.defaultSession);
     if (testing) session.defaultSession.webRequest.onBeforeRequest((details, callback) =>
       callback({ cancel: /^https?:/.test(details.url) }));
-    if (isMac) {
-      calmindSession = session.fromPartition('persist:calmind-local');
-      configurePermissions(calmindSession);
-      installCalMindProtocol(calmindSession, join(runtime, 'calmind'), { offline: testing });
-    }
+    calmindSession = session.fromPartition('persist:calmind-local');
+    configurePermissions(calmindSession);
+    installCalMindProtocol(calmindSession, join(runtime, 'calmind'), { offline: testing });
 
     const actions = {
       state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,
@@ -343,23 +345,11 @@ function start() {
       });
     }
 
-    const appMenu = { label: app.name, submenu: [
-      { role: 'about' }, updateMenuItem, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
-      { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
-    ] };
-    const menu = [
-      appMenu, { role: 'editMenu' },
-      { label: 'View', submenu: [
-        splitMenuItem,
-        { type: 'separator' },
-        { label: 'Reload App', accelerator: 'CmdOrCtrl+R', click: () => {
-          if ((state.active === 'scrollmind' && scroll) || (state.active === 'notemind' && note)) return;
-          views.get(state.active)?.webContents.reload();
-        } },
-        { role: 'togglefullscreen' },
-      ] }, { role: 'windowMenu' },
-    ];
-    suiteMenu = Menu.buildFromTemplate(isMac ? menu : menu.slice(1));
+    const reloadItem = { label: 'Reload App', accelerator: 'CmdOrCtrl+R', click: () => {
+      if ((state.active === 'scrollmind' && scroll) || (state.active === 'notemind' && note)) return;
+      views.get(state.active)?.webContents.reload();
+    } };
+    suiteMenu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: app.name, splitMenuItem, updateMenuItem, reloadItem }));
     Menu.setApplicationMenu(suiteMenu);
     startUpdates();
     showWindow();

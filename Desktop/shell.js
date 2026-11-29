@@ -6,6 +6,8 @@ const split = document.querySelector('#split');
 const external = document.querySelector('#external');
 const divider = document.querySelector('#divider');
 const narrow = window.matchMedia('(max-width: 760px)');
+// The app-tab shortcut's modifier as each system names it (Option on the Mac, Alt on Windows and Linux).
+const tabModifier = /^Mac/.test(navigator.platform) ? 'Option' : 'Alt';
 const buttons = new Map();
 const rightButtons = new Map();
 const picker = window.MindSuitePicker;
@@ -89,7 +91,7 @@ function draw(state) {
         const tab = buttons.get(key), icon = rightButtons.get(key);
         const index = visible.indexOf(key);
         tab.hidden = icon.hidden = index < 0;
-        tab.title = tab.textContent + (index < 0 ? '' : ' (Option+' + (index + 1) + ')');
+        tab.title = tab.textContent + (index < 0 ? '' : ' (' + tabModifier + '+' + (index + 1) + ')');
         nav.append(tab);
         rightBar.append(icon);
       }

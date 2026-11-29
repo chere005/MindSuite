@@ -7,7 +7,7 @@ const { mkdir, mkdtemp } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
-  updateEligibility, loopbackFeed, checkFeedFile, guardedMacUpdater, createUpdater, FIRST_CHECK_MS, CHECK_EVERY_MS,
+  updateEligibility, loopbackFeed, checkFeedFile, guardedMacUpdater, platformUpdater, createUpdater, FIRST_CHECK_MS, CHECK_EVERY_MS,
 } = require('../updater.cjs');
 const { parseSignature, compareVersions, verifyUpdateBundle, verifyUpdateZip } = require('../update-guard.cjs');
 
@@ -27,6 +27,35 @@ test('only a Developer ID signed, packaged, replaceable arm64 Mac install update
     assert.equal(result.ok, false, JSON.stringify(change));
     assert.match(result.why, /\S/);
   }
+});
+
+test('Windows updates the installed x64 copy; Linux the x64 AppImage or .deb; nothing else', () => {
+  const win = { platform: 'win32', arch: 'x64', packaged: true, testing: false, feedOverride: false, hasFeedFile: true, kind: 'nsis' };
+  assert.equal(updateEligibility(win).ok, true, 'unsigned by the suite\'s decision: no signature is asked for');
+  for (const kind of ['appimage', 'deb']) assert.equal(updateEligibility({ ...win, platform: 'linux', kind }).ok, true, kind);
+  for (const change of [{ arch: 'arm64' }, { arch: 'ia32' }, { packaged: false }, { hasFeedFile: false }, { kind: null }, { kind: 'appimage' }, { testing: true }]) {
+    const result = updateEligibility({ ...win, ...change });
+    assert.equal(result.ok, false, JSON.stringify(change));
+    assert.match(result.why, /\S/);
+  }
+  assert.match(updateEligibility({ ...win, platform: 'linux', kind: null }).why, /AppImage or the \.deb/);
+  assert.equal(updateEligibility({ ...win, platform: 'linux', kind: 'nsis' }).ok, false);
+  assert.equal(updateEligibility({ ...win, platform: 'freebsd' }).ok, false);
+  assert.equal(updateEligibility({ ...win, testing: true, feedOverride: true, hasFeedFile: false }).ok, true, 'a loopback feed test');
+});
+
+test('each kind gets its electron-updater class, and the Mac one stays guarded', async () => {
+  const made = [];
+  const fake = name => class { constructor(options) { this.name = name; this.options = options; made.push(name); } };
+  const updates = { MacUpdater: class { async updateDownloaded() { return 'squirrel'; } }, NsisUpdater: fake('nsis'), AppImageUpdater: fake('appimage'), DebUpdater: fake('deb') };
+  const options = { provider: 'generic', url: 'http://127.0.0.1:1/' };
+  for (const kind of ['nsis', 'appimage', 'deb']) assert.deepEqual({ ...platformUpdater(kind, updates, { options }) }, { name: kind, options });
+  let verified = false;
+  const mac = platformUpdater('mac', updates, { mac: { verify: async () => { verified = true; }, getRunning: () => ({ version: '0.3.0', team: TEAM }) } });
+  assert.equal(await mac.updateDownloaded({}, { downloadedFile: '/u.zip' }), 'squirrel');
+  assert.equal(verified, true);
+  assert.throws(() => platformUpdater(null, updates), /no updater/);
+  assert.throws(() => platformUpdater('rpm', updates), /no updater/);
 });
 
 test('tests update only through an explicit loopback feed, and still only a signed packaged copy', () => {

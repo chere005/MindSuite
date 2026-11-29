@@ -44,7 +44,9 @@ test('release names are fixed and never use the repository-wide Latest address',
 test('the packaged feed file, the app and the release lane agree on one fixed feed', () => {
   lib.checkAppFeedFile(read('app-update.yml'), 'chere005/MindSuite');
   assert.match(read('main.cjs'), new RegExp(lib.feedUrl('chere005/MindSuite').replace(/[.]/g, '\\.')));
-  assert.ok(pkg.build.mac.extraResources.some(entry => entry.from === 'app-update.yml' && entry.to === 'app-update.yml'));
+  assert.ok(pkg.build.extraResources.some(entry => entry.from === 'app-update.yml' && entry.to === 'app-update.yml'), 'every platform carries the feed file');
+  assert.ok(pkg.build.extraResources.some(entry => entry.from === 'runtime' && entry.to === 'mindsuite-local'), 'every platform carries the hosted apps');
+  assert.equal(pkg.build.mac.extraResources, undefined);
   assert.equal(pkg.dependencies['electron-updater'], '6.8.12', 'the updater hand-off the guard overrides is pinned exactly');
   assert.equal(pkg.build.mac.identity, '-', 'electron-builder only builds; tools/mac-sign-install.sh signs');
   assert.equal(pkg.build.mac.notarize, false);
@@ -65,4 +67,20 @@ test('the hosted apps are pinned, and a release stages only notarized builds', (
   for (const pin of Object.values(pins)) assert.match(pin.version, /^\d+\.\d+\.\d+$/);
   assert.match(read('stage-local.cjs'), /notarized, hardened/);
   assert.match(read('tools/release-mac.cjs'), /'--release'/);
+});
+
+test('Windows and Linux are x64 installers named as the release tools expect, unsigned, with a per-user NSIS', () => {
+  const v = '9.8.7';
+  const name = (template, arch) => template.replaceAll('${version}', v).replaceAll('${ext}', template.includes('setup') ? 'exe' : arch);
+  assert.deepEqual(pkg.build.win.target, [{ target: 'nsis', arch: ['x64'] }]);
+  assert.deepEqual(pkg.build.linux.target, [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }]);
+  assert.deepEqual([name(pkg.build.win.artifactName)], lib.ciPlatform('win32').files(v));
+  assert.deepEqual([name(pkg.build.appImage.artifactName, 'AppImage'), name(pkg.build.deb.artifactName, 'deb')], lib.ciPlatform('linux').files(v));
+  assert.equal(pkg.build.nsis.oneClick, true);
+  assert.equal(pkg.build.nsis.perMachine, false, 'a per-user install updates without elevation');
+  assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
+  assert.ok(pkg.build.linux.maintainer, 'a .deb needs a maintainer');
+  assert.match(pkg.scripts['build:windows'], /stage-local\.cjs --for win32 && electron-builder --win nsis --x64 /);
+  assert.match(pkg.scripts['build:linux'], /stage-local\.cjs --for linux && electron-builder --linux AppImage deb --x64 /);
+  assert.doesNotMatch(JSON.stringify(pkg.build.win), /certificate|sign/i);
 });
