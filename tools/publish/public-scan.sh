@@ -8,7 +8,8 @@
 #   sh tools/publish/public-scan.sh --from PATH                         a local repository, mirrored first (the --export of squash-reroot.sh)
 #
 #   --expect-commits N     the mirror must hold exactly N commits (the first publication: 1)
-#   --expect-ref REF       (repeatable) a ref that may exist; a trailing * is a prefix. Default when none is given: refs/heads/main.
+#   --expect-ref REF       (repeatable) a ref that may exist; a trailing * is a prefix. Default when none is given: refs/heads/main,
+#                          the release tags refs/tags/<App>/<x.y.z> and the update-feed tags refs/tags/<App>-updates.
 #                          Every other ref (a second branch, a tag, refs/pull/*) counts as a hit.
 #   --allow-identity RE    every author, committer and tagger, written "Name <email>", must match RE. Default: the identity
 #                          squash-reroot.sh makes, ^MindSuite <noreply@users\.noreply\.github\.com>$ (pass the same RE
@@ -125,7 +126,7 @@ def parse_args(args):
     if sum(1 for k in ('url', 'mirror', 'from') if o[k]) != 1:
         raise Stop('give exactly one of --url, --mirror, --from')
     if not o['refs']:
-        o['refs'] = ['refs/heads/main']
+        o['refs'] = ['refs/heads/main', RELEASE_TAGS]
     try:
         re.compile(o['identity'])
     except re.error:
@@ -133,9 +134,17 @@ def parse_args(args):
     return o
 
 
+# The default's tag rule: what the release lanes push (an app or MindSuite tag x.y.z, and each updater feed's moving tag).
+RELEASE_TAGS = '<release tags>'
+RELEASE_TAG_RE = re.compile(r'refs/tags/[A-Z][A-Za-z]*(/[0-9]+\.[0-9]+\.[0-9]+|-updates)')
+
+
 def ref_allowed(ref, patterns):
     for p in patterns:
-        if p.endswith('*'):
+        if p == RELEASE_TAGS:
+            if RELEASE_TAG_RE.fullmatch(ref):
+                return True
+        elif p.endswith('*'):
             if ref.startswith(p[:-1]):
                 return True
         elif ref == p:

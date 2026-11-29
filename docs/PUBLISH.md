@@ -98,7 +98,7 @@ sh tools/publish/public-scan.sh --from "$W/export.git" --expect-commits 1
 ```
 
 Exit 0 and `RESULT: clean in every class` are required. Counts only; `--list` adds the checkers' masked file:line lines.
-Classes: `refs` (any ref but `refs/heads/main`), `shape`, `identity` (name and email of every author, committer and
+Classes: `refs` (any ref but `refs/heads/main`, the release tags `<App>/x.y.z` and the `<App>-updates` feed tags, unless `--expect-ref` names the list), `shape`, `identity` (name and email of every author, committer and
 tagger), `history` (every commit message, ref name, tag object, path name and blob), `tree` and `literals` at HEAD, and
 `personal` (check-personal-data over every blob). It always uses the checkers of this checkout, in strict mode.
 

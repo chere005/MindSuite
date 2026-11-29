@@ -114,7 +114,7 @@ check "a second run refuses without --replace" 1 -- $SQ --repo "$T/r1" --marker 
 check "--replace moves the branch and the marker" 0 -- $SQ --repo "$T/r1" --marker AcctMind/0.62.0 --replace
 
 echo "public-scan.sh"
-check "an unexpected tag is a hit (refs)" 1 -- $SC --from "$T/export.git" --expect-commits 1
+check "an unexpected tag is a hit (refs)" 1 -- $SC --from "$T/export.git" --expect-commits 1 --expect-ref refs/heads/main
 grep -q 'refs: 1 outside' "$T/out" && ok "counted under refs" || bad "counted under refs"
 check "a clean one-commit export scans clean" 0 -- $SC --from "$T/export.git" --expect-commits 1 --expect-ref refs/heads/main --expect-ref refs/tags/PlanMind/0.1.0
 grep -q 'RESULT: clean in every class' "$T/out" && ok "RESULT says clean" || bad "RESULT says clean"
@@ -122,6 +122,8 @@ check "a mirror directory is read as it is" 0 -- sh -c "git clone -q --mirror '$
 check "the wrong commit count is a hit (shape)" 1 -- $SC --from "$T/export.git" --expect-commits 2
 check "a ref outside the list is a hit (refs)" 1 -- $SC --from "$T/export.git" --expect-ref refs/heads/other
 check "a ref pattern with * is accepted" 0 -- $SC --from "$T/export.git" --expect-ref refs/heads/main --expect-ref 'refs/tags/*'
+check "the default allows main and release tags" 0 -- $SC --from "$T/export.git" --expect-commits 1
+check "the default still counts a tag that is no release" 1 -- sh -c "git -C '$T/export.git' tag -f not-a-release refs/heads/main >/dev/null && $SC --from '$T/export.git' --expect-commits 1; rc=\$?; git -C '$T/export.git' tag -d not-a-release >/dev/null; exit \$rc"
 check "a plain history with a personal author is a hit (identity)" 1 -- $SC --from "$T/r1"
 grep -q 'identity: [1-9][0-9]* of' "$T/out" && ok "identity hits are counted" || bad "identity hits are counted"
 
