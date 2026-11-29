@@ -871,7 +871,7 @@ branch in seven modules was deleted or inverted in turn and the suite re-run.
 | `server/lib/app.php` — sharing scope, auth, caps, passkeys | 22 | **2** |
 | `server/lib/fetchurl.php` — the SSRF guards and redirects | 7 | **4** |
 | `server/lib/store.php` — encryption, corrupt-file handling, the lock | 3 | **1** |
-| `server/lib/webauthn.php` — the origin check | 4 | **2** |
+| `server/lib/webauthn.php` — the origin check (removed 2026-11-29 with the function and its spec; CalMind no longer carries the file) | 4 | **2** |
 | the SWIFT the checkers extract — widget and watch | 6 | 0 |
 | `parse.ts`, `undo.ts`, `rules.ts`, `recipe.ts`, `markdown.ts`, `layout.ts` | 30 | **5** |
 

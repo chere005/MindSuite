@@ -196,7 +196,8 @@ function msa_dummy_verify(string $password, bool $count = false): int
     if ($count) { return $runs; }
     static $dummy = null;
     $runs++;
-    // The stored constant is a cost-12 hash; at any other cost one is made once, so the dummy costs what a real hash costs.
+    // The stored constant is a cost-12 hash, so at cost 12 (PHP 8.4+'s default, and production's) an unknown name pays exactly
+    // what a real one does. At any other cost (the test suites' 4) one is made on first use: that request pays an extra hash.
     $dummy ??= MSA_BCRYPT_COST === 12 ? MSA_DUMMY_PASSWORD : msa_password_hash(bin2hex(random_bytes(16)));
     msa_verify_password($password, $dummy);
     return $runs;
