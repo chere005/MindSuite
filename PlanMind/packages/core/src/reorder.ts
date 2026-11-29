@@ -1,5 +1,4 @@
-import { arrangePriorities } from './priorities';
-import { CAPS, type ListId, type Priority, type Scope, type Task } from './model';
+import { CAPS, type Scope, type Task } from './model';
 
 /**
  * Drag to reorder priorities and to-dos (#135, the owner 2026-11-29). The pointer half is app/panels/RowDrag.ts; what a drop means is here.
@@ -68,18 +67,4 @@ export function predictTodoPos(tasks: readonly Task[], id: string, before: strin
   const low = at > 0 ? pos(others[at - 1])! : 0;
   const high = at < others.length ? pos(others[at])! : low + 2 * CAPS.posGap;
   return (low + high) / 2;
-}
-
-export type PriorityMoves = { listId: ListId; moves: { id: string; revision: number; slot: number }[] };
-
-/**
- * The movePriorities write for a priority dragged (or stepped) to `toLine` in the lists it is moved in: one list for a cell in one lane, both
- * lists for a linked priority drawn as one cell across both lanes, so it stays one cell. Null when nothing moves. The first list is the write's
- * own; the second rides in `also`, all or nothing.
- */
-export function priorityMoves(items: readonly Priority[], date: string, listIds: readonly ListId[], id: string, toLine: number): { date: string; listId: ListId; moves: PriorityMoves['moves']; also?: PriorityMoves } | null {
-  const batches = listIds.map(listId => ({ listId, moves: arrangePriorities(items, date, listId, id, toLine) })).filter(b => b.moves.length > 0);
-  if (!batches.length) { return null; }
-  const [first, second] = batches;
-  return { date, listId: first.listId, moves: first.moves, ...(second ? { also: second } : {}) };
 }

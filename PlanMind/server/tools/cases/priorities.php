@@ -161,19 +161,6 @@ check($movedAlex['priorities'][$id(1)]['slots'] === ['alex' => 3, 'sam' => 2] &&
 $movedSam = $run($l, $move('sam', [$step(1, 1, 5)]), 'sam');
 check($movedSam['priorities'][$id(1)]['slots'] === ['alex' => 4, 'sam' => 5], 'and the other way round');
 refuses(fn() => $run($l, $move('sam', [$step(1, 1, 1), $step(2, 1, 2)])), 400, 'invalid'); // line 2 is Alex's single entry: not in Sam's list
-// `also`: a linked line drawn as one cell across both lanes moves in both lists in one write (#135 drag), stamped once, all or nothing.
-$one = $run($run($run(harness_db(), $add(1, ['owners' => ['sam', 'alex'], 'slots' => ['sam' => 1, 'alex' => 1]])), $add(2, ['slots' => ['alex' => 2]])), $add(3, ['owners' => ['sam'], 'slots' => ['sam' => 2]]));
-$both = $move('alex', [$step(1, 1, 2), $step(2, 1, 1)]) + ['also' => ['listId' => 'sam', 'moves' => [$step(1, 1, 2), $step(3, 1, 1)]]];
-$moved = $run($one, $both, 'sam');
-check($moved['priorities'][$id(1)]['slots'] === ['alex' => 2, 'sam' => 2] && $moved['priorities'][$id(1)]['revision'] === 2, 'a linked line moves in both lists, revision + 1 once');
-check($moved['priorities'][$id(2)]['slots'] === ['alex' => 1] && $moved['priorities'][$id(3)]['slots'] === ['sam' => 1] && $moved['revision'] === $one['revision'] + 1, 'each list\'s other line shifts, one global revision');
-check($run($moved, $both) === $moved, 'a retry of both lists at their targets is a no-op');
-refuses(fn() => $run($one, $move('alex', [$step(1, 1, 2), $step(2, 1, 1)]) + ['also' => ['listId' => 'sam', 'moves' => [$step(1, 1, 2), $step(3, 4, 1)]]]), 409, 'stale');
-refuses(fn() => $run($one, $move('alex', [$step(1, 1, 2), $step(2, 1, 1)]) + ['also' => ['listId' => 'sam', 'moves' => [$step(1, 1, 2)]]]), 409, 'slot_taken'); // Sam's line 2 not vacated
-foreach ([['listId' => 'alex', 'moves' => [$step(1, 1, 2)]], ['listId' => 'sam'], ['listId' => 'sam', 'moves' => [$step(1, 1, 2)], 'x' => 1], 'sam', [[$step(1, 1, 2)]], null] as $also) {
-    refuses(fn() => $run($one, $move('alex', [$step(1, 1, 2), $step(2, 1, 1)]) + ['also' => $also]), 400, 'invalid');
-}
-refuses(fn() => $run($one, $move('alex', [$step(1, 1, 2), $step(2, 1, 1)]) + ['also' => ['listId' => 'sam', 'moves' => [$step(2, 1, 3)]]]), 400, 'invalid'); // line 2 is not in Sam's list
 // A move into a line held by a linked item in that list is refused; the other list's lines do not matter.
 refuses(fn() => $run($l, $move('alex', [$step(2, 1, 4)])), 409, 'slot_taken');
 check($run($l, $move('alex', [$step(2, 1, 2)]))['priorities'][$id(2)]['slots'] === ['alex' => 2], 'another list\'s line is not in the way');

@@ -25,7 +25,7 @@ export function mutationKeys(mutation: Mutation): string[] {
   if (mutation.action === 'edit' && mutation.kind === 'event') { return [`event:${mutation.id}`]; }
   if (mutation.action === 'editEvents') { return mutation.edits.map(edit => `event:${edit.id}`); }
   if (mutation.action === 'moveTodo') { return [`task:${mutation.id}`]; }
-  if (mutation.action === 'movePriorities') { return [...new Set([...mutation.moves, ...(mutation.also?.moves ?? [])].map(move => `priority:${move.id}`))]; }
+  if (mutation.action === 'movePriorities') { return mutation.moves.map(move => `priority:${move.id}`); }
   return [];
 }
 
@@ -57,17 +57,13 @@ export function predict<T extends Data>(data: T, mutation: Mutation, actor: Chor
     return { ...data, tasks: data.tasks.map((t, i) => (i === at ? { ...t, pos, revision: mutation.revision + 1 } : t)) };
   }
   if (mutation.action === 'movePriorities') {
-    // Every line moved, in one list or two (`also`); a record moved in both is one change. Nothing shows when any record is past the write.
-    const batches = [{ listId: mutation.listId, moves: mutation.moves }, ...(mutation.also ? [mutation.also] : [])];
+    // Every line moved in the list; nothing shows when any record is past the write (it is all or nothing).
     const byId = new Map(data.priorities.map(p => [p.id, p]));
     const moved = new Map<string, Priority>();
-    for (const batch of batches) {
-      for (const move of batch.moves) {
-        const was = byId.get(move.id);
-        if (!was || was.revision > move.revision) { return data; }
-        const base = moved.get(move.id) ?? was;
-        moved.set(move.id, { ...base, slots: { ...base.slots, [batch.listId]: move.slot }, revision: move.revision + 1 });
-      }
+    for (const move of mutation.moves) {
+      const was = byId.get(move.id);
+      if (!was || was.revision > move.revision) { return data; }
+      moved.set(move.id, { ...was, slots: { ...was.slots, [mutation.listId]: move.slot }, revision: move.revision + 1 });
     }
     return { ...data, priorities: data.priorities.map(p => moved.get(p.id) ?? p) };
   }

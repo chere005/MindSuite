@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import type { Priority, Snapshot, Task } from '../src/model';
-import { dropIndex, predictTodoPos, priorityMoves, todoBefore, todoBucket, todoStep } from '../src/reorder';
+import { dropIndex, predictTodoPos, todoBefore, todoBucket, todoStep } from '../src/reorder';
+import { arrangePriorities } from '../src/priorities';
 import { mutationKeys, predict, predictable } from '../src/optimistic';
 
 // Drag to reorder priorities and to-dos (#135): the suite's sortable rule, moveTodo's neighbour from the whole bucket, and the
-// movePriorities write for one list or a linked cell's two, with the screen's prediction of both.
+// screen's prediction of moveTodo and movePriorities.
 const DAY = '2026-10-30';
 const stamp = { ak: 'a', createdBy: 'alex', updatedBy: 'alex', createdAt: '', updatedAt: '' };
 const task = (id: string, pos: number, over: Partial<Task> = {}): Task => ({ id, scope: 'day', date: DAY, owners: ['alex'], title: id, done: false, pos, revision: 1, ...stamp, ...over });
@@ -89,26 +90,11 @@ describe('predictTodoPos: the order the server will give', () => {
   });
 });
 
-describe('priorityMoves', () => {
-  it('one list: the array move of arrangePriorities', () => {
-    const items = [pr('p1', { alex: 1 }), pr('p2', { alex: 2 }), pr('p3', { alex: 3 })];
-    expect(priorityMoves(items, DAY, ['alex'], 'p3', 1)).toEqual({ date: DAY, listId: 'alex', moves: [{ id: 'p3', revision: 1, slot: 1 }, { id: 'p1', revision: 1, slot: 2 }, { id: 'p2', revision: 1, slot: 3 }] });
-    expect(priorityMoves(items, DAY, ['alex'], 'p1', 1)).toBeNull();
-  });
-  it('a linked cell moves in both lists, the second list in `also`', () => {
-    const items = [pr('L', { alex: 1, sam: 1 }), pr('a2', { alex: 2 }), pr('s4', { sam: 4 })];
-    expect(priorityMoves(items, DAY, ['alex', 'sam'], 'L', 3)).toEqual({
-      date: DAY, listId: 'alex', moves: [{ id: 'a2', revision: 1, slot: 1 }, { id: 'L', revision: 1, slot: 3 }],
-      also: { listId: 'sam', moves: [{ id: 'L', revision: 1, slot: 3 }] },
-    });
-  });
-});
-
 describe('the screen\'s prediction of a move', () => {
   it('moveTodo and movePriorities are predicted, keyed by every record they touch', () => {
     expect(predictable({ action: 'moveTodo', id: 'a', revision: 1, before: null })).toBe(true);
     expect(mutationKeys({ action: 'moveTodo', id: 'a', revision: 1, before: null })).toEqual(['task:a']);
-    expect(mutationKeys({ action: 'movePriorities', date: DAY, listId: 'alex', moves: [{ id: 'L', revision: 1, slot: 2 }], also: { listId: 'sam', moves: [{ id: 'L', revision: 1, slot: 2 }, { id: 's', revision: 1, slot: 1 }] } })).toEqual(['priority:L', 'priority:s']);
+    expect(mutationKeys({ action: 'movePriorities', date: DAY, listId: 'alex', moves: [{ id: 'L', revision: 1, slot: 2 }, { id: 'a', revision: 1, slot: 1 }] })).toEqual(['priority:L', 'priority:a']);
   });
   it('a to-do is drawn where it was dropped, at revision + 1; one already past the write is left alone', () => {
     const d = data([task('a', 1024), task('b', 2048), task('c', 3072)]);
@@ -118,11 +104,10 @@ describe('the screen\'s prediction of a move', () => {
     expect(predict(moved, { action: 'moveTodo', id: 'c', revision: 1, before: 'a' }, 'alex')).toBe(moved);
     expect(predict(d, { action: 'moveTodo', id: 'c', revision: 0, before: 'a' }, 'alex')).toBe(d);
   });
-  it('priority lines move in each list given, a record moved in two is one change', () => {
+  it('priority lines move in the one list; a priority for both of us keeps the other person\'s line', () => {
     const d = data([], [pr('L', { alex: 1, sam: 1 }), pr('a2', { alex: 2 }), pr('s2', { sam: 2 })]);
-    const m = priorityMoves(d.priorities, DAY, ['alex', 'sam'], 'L', 2)!;
-    const moved = predict(d, { action: 'movePriorities', ...m }, 'alex');
-    expect(moved.priorities.map(p => [p.id, p.slots, p.revision])).toEqual([['L', { alex: 2, sam: 2 }, 2], ['a2', { alex: 1 }, 2], ['s2', { sam: 1 }, 2]]);
+    const moved = predict(d, { action: 'movePriorities', date: DAY, listId: 'alex', moves: arrangePriorities(d.priorities, DAY, 'alex', 'L', 2) }, 'alex');
+    expect(moved.priorities.map(p => [p.id, p.slots, p.revision])).toEqual([['L', { alex: 2, sam: 1 }, 2], ['a2', { alex: 1 }, 2], ['s2', { sam: 2 }, 1]]);
     expect(predict(d, { action: 'movePriorities', date: DAY, listId: 'alex', moves: [{ id: 'L', revision: 0, slot: 2 }] }, 'alex')).toBe(d);
   });
 });

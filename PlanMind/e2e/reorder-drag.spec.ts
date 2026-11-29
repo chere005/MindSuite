@@ -90,7 +90,7 @@ test.describe('drag to reorder', () => {
     } finally { await clearDay(owner, date); await owner.dispose(); }
   });
 
-  test('Day priorities: a line dragged to another line shifts the lines between; a priority for both of us drawn across both lanes moves in both lists', async ({ page, baseURL }, info) => {
+  test('Day priorities: a line dragged to another line shifts the lines between; a priority for both of us moves in the dragger\'s list only', async ({ page, baseURL }, info) => {
     const phone = isPhone(info.project.name), owner = await apiLogin(baseURL!, OWNER), date = farDate(phone ? 703 : 702);
     try {
       await ok(owner, { action: 'add', kind: 'priority', id: crypto.randomUUID(), date, owners: [OWNER], slots: { [OWNER]: 1 }, text: 'One' });
@@ -106,11 +106,13 @@ test.describe('drag to reorder', () => {
       await expect(line(1).locator('button.day-cell', { hasText: 'Two' })).toBeVisible();
       await expect.poll(() => storedLines(owner, date, OWNER)).toEqual({ Two: 1, One: 2, Ours: 3 });
 
-      // The priority for both of us, one cell across both lanes on line 3, to line 1: it moves in both lists and stays one cell.
+      // The priority for both of us, one cell across both lanes on line 3, to line 1: it moves in the dragger's list only (the left lane, the
+      // signed-in person's) and keeps the other person's line, so it becomes two half cells, as Move up and Move down do (UX-NOTES).
       await drag(page, phone, cell('Ours'), line(1), -2);
       await expect.poll(() => storedLines(owner, date, OWNER)).toEqual({ Ours: 1, Two: 2, One: 3 });
-      await expect.poll(() => storedLines(owner, date, PARTNER)).toEqual({ Ours: 1, Hers: 2 });
-      await expect(line(1).locator('button.day-cell[data-span="2"]', { hasText: 'Ours' })).toBeVisible();
+      await expect.poll(() => storedLines(owner, date, PARTNER)).toEqual({ Hers: 1, Ours: 3 });
+      await expect(line(1).locator('button.day-cell[data-lane="0"]', { hasText: 'Ours' })).toBeVisible();
+      await expect(line(3).locator('button.day-cell[data-lane="1"]', { hasText: 'Ours' })).toBeVisible();
     } finally { await clearDay(owner, date); await owner.dispose(); }
   });
 
