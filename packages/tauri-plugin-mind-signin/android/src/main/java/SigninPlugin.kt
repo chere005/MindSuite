@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
+import androidx.appcompat.app.AppCompatActivity
 import androidx.browser.customtabs.CustomTabsIntent
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -101,13 +102,13 @@ class SigninPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  override fun onPause() {
+  override fun onPause(activity: AppCompatActivity) {
     synchronized(lock) { if (pending != null) leftForBrowser = true }
   }
 
   // Back from the Custom Tab without a return: the person closed it. The grace period lets SigninRedirectActivity, which
   // starts this activity again, deliver first.
-  override fun onResume() {
+  override fun onResume(activity: AppCompatActivity) {
     val armed = synchronized(lock) { pending != null && leftForBrowser }
     if (!armed) return
     main.postDelayed({

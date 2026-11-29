@@ -176,6 +176,11 @@ async fn sign_in<R: Runtime>(app: AppHandle<R>, shell: Shell) {
     if flights.generation.load(Ordering::SeqCst) != me {
         return; // a newer sign-in owns the window now
     }
+    // The desktop's browser was in front: bring the shell back once the browser half is over.
+    #[cfg(desktop)]
+    if let Some(w) = app.get_webview_window(shell.window) {
+        let _ = w.set_focus();
+    }
     match outcome {
         Outcome::Done => navigate(&app, &shell, shell.start.clone()),
         Outcome::Cancelled => navigate(&app, &shell, shell.status(None)),
