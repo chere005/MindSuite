@@ -27,8 +27,12 @@ export function splitNoteContent(bytes: Uint8Array): { content: NoteContent; chu
 
 export async function readNoteContent(content: NoteContent, read: (hash: string, size: number) => Promise<Uint8Array>): Promise<Uint8Array> {
   if (!Number.isInteger(content.bytes) || content.bytes < 0 || content.bytes > NOTE_DOCUMENT_BYTES
-      || content.parts.length !== Math.ceil(content.bytes / NOTE_PART_BYTES)) {
+      || !Array.isArray(content.parts) || content.parts.length !== Math.ceil(content.bytes / NOTE_PART_BYTES)) {
     throw new Error('Invalid note document size.');
+  }
+  // Checked before `read` sees one: a hash becomes a cache path and a request field.
+  if (!content.parts.every((hash) => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash))) {
+    throw new Error('A note document names an invalid part.');
   }
   const result = new Uint8Array(content.bytes);
   let offset = 0;

@@ -88,7 +88,7 @@ const APPS: { app: string; stubs: string[]; owns: string[] }[] = [
     app: 'CalMind',
     stubs: [
       'b64u', 'backup', 'chefdate', 'dailylog', 'day', 'folds', 'habit', 'ical', 'layout', 'localmerge',
-      'manage', 'markdown', 'notesplit', 'order', 'parse', 'pkce', 'recipe', 'repeats', 'richtext',
+      'manage', 'markdown', 'notedocument', 'notesplit', 'order', 'parse', 'pkce', 'recipe', 'repeats', 'richtext',
       'rrule', 'rules', 'search', 'sort', 'sync', 'types', 'undo', 'update', 'watch',
     ],
     owns: ['normalize'],

@@ -2034,6 +2034,9 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
               <NoteBody body={sharedScale === 1 ? openShared.payload.body : scaleRecipeBody(openShared.payload.body, sharedScale)} recipe={isRecipeNote(openShared.payload)} />
             </Pressable>
           )}
+          {/* The partner's photos, to look at: read through the share (the
+              server checks this note names the part), never edited here. */}
+          <NoteAttachments key={`sh:${openShared.id}`} note={openShared} partner={partner} />
           {/* Deleting a partner's note is a tombstone written where it
               lives, through sharedPut; the server accepts it inside the
               shared scope exactly as it accepts an edit. Same pill as my

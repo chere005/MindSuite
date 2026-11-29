@@ -19,7 +19,7 @@ export * from './manage';
 export * from './sync';
 export * from './localmerge';
 export * from './notesplit';
-export * from '@mind/core/notedocument';
+export * from './notedocument';
 export * from './update';
 export * from './layout';
 export * from './watch';

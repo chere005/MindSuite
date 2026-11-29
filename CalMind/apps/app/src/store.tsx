@@ -16,7 +16,7 @@ import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
 import { SharedWrites, type SharedTrouble } from './sharedwrites';
 import { accountOptional, damagedKey, localSnapshotKey, snapshotKey, snapshotOwner } from './accountmode';
-import { checkDocumentNote, checkInlineNote, copyNoteAttachments, decodeNoteSnapshot, documentNoteForSync, documentSyncTransport, encodeNoteSnapshot, hydrateDocumentNote, noteDocumentsAvailable } from './noteDocuments';
+import { checkDocumentNote, checkInlineNote, copyNoteAttachments, decodeNoteSnapshot, documentNoteForSync, documentSyncTransport, encodeNoteSnapshot, exportNoteAttachments, hydrateDocumentNote, NoteSnapshotHeld, noteDocumentsAvailable, type ExportedAttachment } from './noteDocuments';
 import { deleteNoteParts } from './notePartCache';
 
 /**
@@ -164,7 +164,7 @@ async function forgetSession(): Promise<void> {
  * comes back `unreadable` and the caller holds every write to that key rather
  * than save the engine it started empty over them (e2e/snapfirst.spec.ts).
  */
-async function readCachedSnapshot(key: string): Promise<{ snap: unknown; unreadable: boolean }> {
+async function readCachedSnapshot(key: string, notes = true): Promise<{ snap: unknown; unreadable: boolean }> {
   let raw: string | null;
   try {
     raw = await AsyncStorage.getItem(key);
@@ -172,9 +172,11 @@ async function readCachedSnapshot(key: string): Promise<{ snap: unknown; unreada
     return { snap: null, unreadable: true };
   }
   try {
-    return { snap: raw ? JSON.parse(raw) : null, unreadable: false };
-  } catch {
-    return { snap: null, unreadable: false };
+    return { snap: !raw ? null : notes ? await decodeNoteSnapshot(key, raw) : JSON.parse(raw), unreadable: false };
+  } catch (e) {
+    // An unsent note whose text part this device cannot read: the snapshot is the only copy of that edit, so it is
+    // held exactly like a read storage refused (noteDocuments.ts decodeNoteSnapshot), never dropped as damage.
+    return { snap: null, unreadable: e instanceof NoteSnapshotHeld };
   }
 }
 
@@ -234,6 +236,8 @@ type Store = {
   /** Back from the sign-in card to local use. */
   closeSignIn: () => void;
   noteDocumentScope: string;
+  /** Every live note's attachments with their bytes, for Settings' export (MealMind's store has none). */
+  exportAttachments: () => Promise<ExportedAttachment[]>;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -365,7 +369,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (held.mine || held.chef) {
         const [mine, chef] = await Promise.all([
           held.mine ? readCachedSnapshot(snapKey(user)) : null,
-          held.chef ? readCachedSnapshot(chefSnapKey(user)) : null,
+          held.chef ? readCachedSnapshot(chefSnapKey(user), false) : null,
         ]);
         let merged = false;
         if (mine && !mine.unreadable) {
@@ -494,9 +498,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       unreadable = true;
     }
+    // An unsent note missing a part is HELD like an unreadable key: the bytes are the only copy (decodeNoteSnapshot).
     const parsed = unreadable ? ({ kind: 'damaged' } as const) : await storedNoteSnapshot(key, raw)
       .then((snap) => parseSnapshot(snap === null ? null : JSON.stringify(snap)))
-      .catch(() => ({ kind: 'damaged' } as const));
+      .catch((e: unknown) => {
+        if (e instanceof NoteSnapshotHeld) unreadable = true;
+        return { kind: 'damaged' } as const;
+      });
     holdLocalRef.current = false;
     if (parsed.kind === 'damaged') {
       const moved = !unreadable && raw !== null
@@ -817,7 +825,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * saved over once the first sync has filled the engine from the server.
    */
   const openAccountCache = useCallback(async (owner: string) => {
-    const [mine, chef] = await Promise.all([readCachedSnapshot(snapKey(owner)), readCachedSnapshot(chefSnapKey(owner))]);
+    const [mine, chef] = await Promise.all([readCachedSnapshot(snapKey(owner)), readCachedSnapshot(chefSnapKey(owner), false)]);
     holdAccountRef.current = { mine: mine.unreadable, chef: chef.unreadable };
     if (mine.unreadable || chef.unreadable) {
       setPersistFailed(true);
@@ -1110,7 +1118,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [sharedRecs, sharedPartner, sharedPartnerLabel]);
 
   return (
-    <Ctx.Provider value={{ ready, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey() }}>
+    <Ctx.Provider value={{ ready, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
       {children}
     </Ctx.Provider>
   );

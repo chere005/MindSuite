@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { exportFilename, exportStore, exportText, prefsOf, prefsPut, splitNote, type AnyRec, type Rec } from '@calmind/core';
+import { exportFilename, exportStore, exportText, prefsOf, prefsPut, splitNote, type AnyRec, type ExportAttachment, type Rec } from '@calmind/core';
 import { changePassword, deleteAccount, logout, sharedAccount } from '../api';
 import { signInFacts } from '../appsignin';
 import { inDesktopShell, openAccountPage, returnBrowser } from '../appsignin-browser';
@@ -122,11 +122,17 @@ export function Settings({ onClose }: { onClose: () => void }) {
   // moment to offer them a copy (App Store 5.1.1(v) asks for deletion; the
   // copy is the courtesy that goes with it, #81). What the file holds is
   // core's; this is only the hand-off to the platform.
+  // Notes' attachments go in with their bytes, where this app's store holds them (MealMind's has none): a photo
+  // named only by hash is not a copy of anything. A part that cannot be read fails the export rather than drop it.
+  const exportAttachments = (store as typeof store & { exportAttachments?: () => Promise<ExportAttachment[]> }).exportAttachments;
   const exportData = () => {
     setErr('');
-    const file = exportStore(recs, session?.username ?? 'me', Date.now(),
-      chefRecs && chefRecs.length > 0 ? { chef: chefRecs } : {});
-    void saveTextFile(exportFilename(file.account, file.exported), exportText(file))
+    void (async () => {
+      const attachments = exportAttachments ? await exportAttachments() : [];
+      const file = exportStore(recs, session?.username ?? 'me', Date.now(),
+        { ...(chefRecs && chefRecs.length > 0 ? { chef: chefRecs } : {}), ...(attachments.length ? { attachments } : {}) });
+      await saveTextFile(exportFilename(file.account, file.exported), exportText(file));
+    })()
       .then(() => setMsg('Exported.'))
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : 'could not export'));
   };

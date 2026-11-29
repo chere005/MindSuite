@@ -68,4 +68,15 @@ describe('the export file', () => {
     expect('chef' in file).toBe(false);
     expect(Object.keys(file)).toEqual(['app', 'format', 'exported', 'account', 'counts', 'records']);
   });
+
+  it("carries notes' attachment bytes, live notes only, and nothing when there are none", () => {
+    const recs = [
+      { id: 'n1', type: 'note', updated: 1, payload: { title: 'photo note' } },
+      { id: 'gone', type: 'note', updated: 2, deleted: true, payload: { title: 'deleted' } },
+    ] as unknown as AnyRec[];
+    const photo = { note: 'n1', name: 'photo.jpg', mime: 'image/jpeg', bytes: 3, data: 'AAEC', extra: 'x' };
+    const file = exportStore(recs, 'alex', 0, { attachments: [photo, { ...photo, note: 'gone' }] });
+    expect(file.attachments).toEqual([{ note: 'n1', name: 'photo.jpg', mime: 'image/jpeg', bytes: 3, data: 'AAEC' }]);
+    expect('attachments' in exportStore(recs, 'alex', 0, { attachments: [] })).toBe(false);
+  });
 });

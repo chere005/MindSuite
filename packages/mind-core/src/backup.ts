@@ -40,7 +40,15 @@ export type ExportFile = {
    * given, so an export without it is byte-for-byte what it always was.
    */
   chef?: ExportSpace;
+  /**
+   * The bytes behind notes' attachments (a note's `payload.document.attachments` names them by hash only), base64,
+   * by note id, in record order. Absent when the store has none, so an export without attachments is byte-for-byte
+   * what it always was.
+   */
+  attachments?: ExportAttachment[];
 };
+
+export type ExportAttachment = { note: string; name: string; mime: string; bytes: number; data: string };
 
 /** Live records only, in a fixed order, in their sync shape. */
 function exportSpace(recs: AnyRec[]): ExportSpace {
@@ -57,7 +65,7 @@ export function exportStore(
   recs: AnyRec[],
   account: string,
   now: number = Date.now(),
-  spaces: { chef?: AnyRec[] } = {},
+  spaces: { chef?: AnyRec[]; attachments?: ExportAttachment[] } = {},
 ): ExportFile {
   const main = exportSpace(recs);
   const file: ExportFile = {
@@ -69,6 +77,12 @@ export function exportStore(
     records: main.records,
   };
   if (spaces.chef) file.chef = exportSpace(spaces.chef);
+  if (spaces.attachments?.length) {
+    const live = new Set(main.records.map((r) => r.id));
+    const kept = spaces.attachments.filter((a) => live.has(a.note))
+      .map((a) => ({ note: a.note, name: a.name, mime: a.mime, bytes: a.bytes, data: a.data }));
+    if (kept.length) file.attachments = kept;
+  }
   return file;
 }
 
