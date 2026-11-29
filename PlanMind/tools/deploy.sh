@@ -730,7 +730,7 @@ npm run build
 # minutes, so dtp runs the spot test instead. It proves the bundle boots against the real API on both projects, the API refuses
 # without a session, and one account's write reaches the other's open page. tdtp runs every spec.
 # The e2e serves the sibling site checkout's lib/ and public/account/ live: record which state it was, and warn off a clean main.
-SITE_REV=$(node --input-type=module -e "import { siteRevision } from './tools/fixture.mjs'; console.log(siteRevision())")
+SITE_REV=$(node --input-type=module -e "import { siteRevision } from './tools/fixture.mjs'; console.log(siteRevision())" 2>/dev/null) || SITE_REV='unknown'
 printf 'e2e site checkout: %s\n' "$SITE_REV"
 case "$SITE_REV" in
   *'(main, clean)') ;;
