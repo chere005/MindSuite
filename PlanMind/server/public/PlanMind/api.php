@@ -16,7 +16,7 @@ try {
     // Without the two people every other call is a 503 `unavailable` here, before any store is opened or written.
     \PlanMind\pm_people();
     $user = pm_user();
-    if ($user === null) { throw new \PlanMind\RequestError('Sign in to open PlanMind.', empty($_SESSION['auth']) ? 401 : 403); }
+    if ($user === null) { throw new \PlanMind\RequestError('Sign in to open PlanMind.', 403); }
     $method = $_SERVER['REQUEST_METHOD'];
     if ($method === 'GET' && isset($_GET['calmind'])) {
         // CalMind's events for a run of planner days: read from CalMind's own store, read-only (planner_calmind.php).

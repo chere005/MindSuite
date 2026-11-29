@@ -3,8 +3,7 @@ declare(strict_types=1);
 // The two people (server/lib/people.php). Code speaks in roles; which account holds each role comes only from the private config
 // (`people`). Missing or invalid, the planner fails closed: every planner call is a 503 `unavailable` before anything is written, the
 // store keeps its bytes and its mtime, and the public health answer says so without naming anyone.
-require_once __DIR__ . '/../../lib/staging.php';
-use function PlanMind\{allowed, fresh_db, mutate, pm_both_owners, pm_people, pm_people_configured, pm_people_use, pm_person_lists, pm_role_of, snapshot, staging_hashes};
+use function PlanMind\{allowed, fresh_db, mutate, pm_both_owners, pm_people, pm_people_configured, pm_people_use, pm_person_lists, pm_role_of, snapshot};
 
 $people = harness_people();
 [$owner, $partner] = [$people['owner'], $people['partner']];
@@ -44,7 +43,6 @@ $file = $dir . '/tasks.enc';
 touch($file, time() - 3600);
 clearstatcache();
 [$bytes, $mtime] = [file_get_contents($file), filemtime($file)];
-file_put_contents($dir . '/staging-users.json', json_encode([$owner => password_hash('x', PASSWORD_BCRYPT, ['cost' => 4])]));
 $add = ['action' => 'add', 'kind' => 'todo', 'id' => harness_id(90), 'scope' => 'day', 'date' => '2026-10-30', 'owners' => [$owner], 'title' => 'Never saved'];
 $invalid = [
     'no people in the config' => null, 'empty' => [], 'the owner only' => ['owner' => $owner], 'one account twice' => ['owner' => $owner, 'partner' => $owner],
@@ -60,7 +58,6 @@ try {
         refuses(fn() => snapshot($store->transaction('tasks', fn($db) => $db), $owner), 503, 'unavailable');
         refuses(fn() => fresh_db(), 503, 'unavailable');
         refuses(fn() => allowed($owner, [$owner => true]), 503, 'unavailable');
-        check(staging_hashes($dir, '-test') === [], "$name: nobody signs in from the staging file");
     }
 } finally {
     pm_people_use($people);
@@ -88,7 +85,7 @@ foreach (scandir($source) ?: [] as $name) {
     copy($source . '/' . $name, $site . '/' . $name);
 }
 $configure = function (?array $named) use ($site, $sandbox): void {
-    $config = ['users' => [], 'data_dir' => $sandbox . '/accounts', 'data_key' => 'disposable-fixture-key', 'timezone' => 'America/Chicago', 'base' => ''] + ($named === null ? [] : ['people' => $named]);
+    $config = ['data_dir' => $sandbox . '/accounts', 'data_key' => 'disposable-fixture-key', 'timezone' => 'America/Chicago', 'base' => ''] + ($named === null ? [] : ['people' => $named]);
     file_put_contents($site . '/config.php', '<?php return ' . var_export($config, true) . ';');
 };
 // Warnings show on stderr (which must stay empty); what the code logs on purpose goes to a file of the sandbox.
@@ -125,5 +122,7 @@ check(str_contains((string)file_get_contents($sandbox . '/errors.log'), 'PlanMin
 
 $configure(['owner' => 'alex', 'partner' => 'sam']);
 check($request('api.php', 'GET', 'health=1') === '{"peopleConfigured":true}', 'health with people: true, naming nobody');
-check($errorCode($request('api.php', 'GET')) === 'unauthorized', 'with people, an anonymous call is asked to sign in as before');
-check(str_contains($request('index.php', 'GET'), 'name="password"'), 'and the page shows the sign-in form');
+// This fixture's instance is not switched on to the shared sign-in, the only sign-in: the gate answers 503, never a form.
+check(json_decode($request('api.php', 'GET'), true) === ['ok' => false, 'error' => 'sign-in unavailable'], 'with people, sign-in off: the API is a 503 sign-in unavailable');
+$page = $request('index.php', 'GET');
+check(str_contains($page, 'MindSuite sign-in is unavailable.') && !str_contains($page, 'name="password"'), 'and the page has no sign-in form');

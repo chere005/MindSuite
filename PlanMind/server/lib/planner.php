@@ -40,7 +40,7 @@ final class RequestError extends \RuntimeException {
 /** Authenticated encryption for the shared planner and login-attempt ledger. */
 final class Store {
     public function __construct(private readonly string $dir) {}
-    /** The private directory the store keeps its files in; the sign-in caps ledger (login_limit.php) sits beside the encrypted stores. */
+    /** The private directory the store keeps its files in. */
     public function directory(): string { return $this->dir; }
     /** A key for `$purpose` derived from the store key, so a plain file can keep hashes that cannot be guessed back from a name alone. */
     public function derive(string $purpose): string { return hash_hmac('sha256', $purpose, $this->key(), true); }

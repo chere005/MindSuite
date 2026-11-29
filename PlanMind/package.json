@@ -8,7 +8,7 @@
     "build": "vite build && node tools/package.mjs",
     "typecheck": "tsc --noEmit",
     "test:core": "vitest run && npm run test:atomic",
-    "test:server": "node tools/php.mjs server/tools/test.php && node tools/php.mjs server/tools/staging-test.php",
+    "test:server": "node tools/php.mjs server/tools/test.php",
     "test:atomic": "node tools/php.mjs server/tools/atomic-test.php",
     "test:native": "sh tools/test-native.sh",
     "test:deploy": "node --test tools/test-posix-gate.mjs && sh tools/test-deploy.sh",

@@ -113,7 +113,7 @@ $copy($lib); $copy($old, true);
 $legacyHash = password_hash('legacy-secret', PASSWORD_BCRYPT, ['cost' => 4]);
 $people = ['owner' => 'alex', 'partner' => 'sam'];
 $configure = function (array $extra = [], ?array $named = ['owner' => 'alex', 'partner' => 'sam'], string $dir = '') use ($lib, $old, $accounts, $legacyHash): void {
-    $config = ['users' => ['alex' => $legacyHash, 'sam' => $legacyHash, 'outsider' => $legacyHash], 'data_dir' => $accounts, 'data_key' => 'disposable-fixture-key', 'timezone' => 'America/Chicago', 'base' => ''] + ($named === null ? [] : ['people' => $named]) + $extra;
+    $config = ['data_dir' => $accounts, 'data_key' => 'disposable-fixture-key', 'timezone' => 'America/Chicago', 'base' => ''] + ($named === null ? [] : ['people' => $named]) + $extra;
     foreach ([$lib, $old] as $to) { file_put_contents($to . '/config.php', '<?php return ' . var_export($config, true) . ';'); }
 };
 $setCase = fn(string $which, string $data) => file_put_contents($sb . '/case.json', json_encode(['lib' => $which, 'data' => $data]));
@@ -121,12 +121,11 @@ $setCase($lib, $legacyPlanner);
 foreach (['index', 'api'] as $page) {
     file_put_contents($docroot . "/PlanMind/$page.php", '<?php $case = json_decode((string)file_get_contents(getenv("SL_CASE")), true); putenv("PLANMIND_SITE_LIB=" . $case["lib"]); putenv("PLANMIND_DATA_DIR=" . $case["data"]); require ' . var_export(realpath(__DIR__ . "/../../public/PlanMind/$page.php"), true) . ';');
 }
-// pm_login() called directly (nothing in the entry points calls it in shared mode; this is the guard behind that): the same bootstrap, a posted
-// username and password, and what the function says.
+// The bootstrap called directly: what the request's signed-in state is after the gate, and that PlanMind has no password check left.
 file_put_contents($docroot . '/PlanMind/direct.php', '<?php $case = json_decode((string)file_get_contents(getenv("SL_CASE")), true); putenv("PLANMIND_SITE_LIB=" . $case["lib"]); putenv("PLANMIND_DATA_DIR=" . $case["data"]); '
-    . 'require getenv("PLANMIND_LIB_DIR") . "/bootstrap.php"; header("Content-Type: text/plain"); $_POST = ["username" => "alex", "password" => "legacy-secret"]; '
+    . 'require getenv("PLANMIND_LIB_DIR") . "/bootstrap.php"; header("Content-Type: text/plain"); '
     . 'if (isset($_GET["session"])) { pm_gate(); echo json_encode([session_status() === PHP_SESSION_ACTIVE, $_SESSION]); exit; } '
-    . 'try { echo pm_login($planStore) ? "signed in" : "declined"; } catch (\\PlanMind\\RequestError $e) { echo "refused " . $e->status . " " . $e->errorCode; }');
+    . 'echo function_exists("pm_login") || function_exists("pm_users") ? "a password door is left" : "no password door";');
 // The shared store: three accounts (the two people's and a stranger's) and what each can present, made by the library itself in a process of its own.
 file_put_contents($sb . '/seed.php', <<<'PHP'
 <?php
@@ -165,43 +164,19 @@ try {
     [$servers[], $scratch] = sl_server($docroot, $env + ['SUITE_DATA_DIR' => $accounts, 'SUITE_MINDSUITE_AUTH_TEST' => '1'], 'scratch', $sb);
     $login = fn(int $port, ?string $cookie = null, array $more = [], string $path = '/PlanMind/') => sl_http($port, 'GET', $path, [...sl_cookie($cookie), ...$more]);
 
-    // ==== 1. The legacy sign-in, unchanged, in every way PlanMind keeps it ====
-    $legacy = function (string $why, int $port) use ($legacyId, $legacyCsrf, $planner) {
+    // ==== 1. No sign-in of PlanMind's own: off, held, a malformed hold, another instance only, an older library are all a 503 ====
+    $legacy = function (string $why, int $port) use ($legacyId, $planner, $legacyPlanner) {
         $page = sl_http($port, 'GET', '/PlanMind/');
-        check($page['status'] === 200 && str_contains($page['body'], 'name="password"') && !str_contains($page['body'], 'id="app"'), "$why: the page asks for a password, as before");
-        check($page['location'] === null && preg_match('/^PHPSESSID=/', (string)$page['cookie']) === 1, "$why: and starts the PHP session, as before");
-        check(preg_match('/name="csrf" value="([a-f0-9]{64})"/', $page['body'], $m) === 1, "$why: the form carries the session's token");
-        $cookie = $page['cookie']; $csrf = $m[1];
+        check($page['status'] === 503 && !str_contains($page['body'], 'name="password"') && !str_contains($page['body'], 'id="app"'), "$why: the page is a 503 with no form (got {$page['status']})");
+        check(!isset($page['headers']['set-cookie']), "$why: and starts no PHP session");
         $api = sl_http($port, 'GET', '/PlanMind/api.php', SL_JSON);
-        check($api['status'] === 401 && (sl_json($api)['error'] ?? '') === 'Sign in to open PlanMind.' && (sl_json($api)['code'] ?? '') === 'unauthorized', "$why: the API asks to sign in in its own words (401 unauthorized)");
-        $form = ['Content-Type: application/x-www-form-urlencoded', ...sl_cookie($cookie)];
-        $wrong = sl_http($port, 'POST', '/PlanMind/', $form, http_build_query(['csrf' => $csrf, 'username' => 'alex', 'password' => 'not-it']));
-        check($wrong['status'] === 200 && str_contains($wrong['body'], 'Unable to sign in with those details.'), "$why: a wrong password is refused by the app's own form");
-        $outsider = sl_http($port, 'POST', '/PlanMind/', $form, http_build_query(['csrf' => $csrf, 'username' => 'outsider', 'password' => 'legacy-secret']));
-        check($outsider['status'] === 200 && str_contains($outsider['body'], 'Unable to sign in with those details.'), "$why: and so is a right password of someone who is not one of the two people");
-        $missing = sl_http($port, 'POST', '/PlanMind/', $form, http_build_query(['csrf' => ($csrf[0] === 'a' ? 'b' : 'a') . substr($csrf, 1), 'username' => 'alex', 'password' => 'legacy-secret']));
-        check($missing['status'] === 403 && str_contains($missing['body'], 'Your session changed. Reload before saving.'), "$why: a post with the wrong token is a 403 (got {$missing['status']}: " . substr(strip_tags($missing['body']), 0, 200) . ')');
-        $in = sl_http($port, 'POST', '/PlanMind/', $form, http_build_query(['csrf' => $csrf, 'username' => 'Alex ', 'password' => 'legacy-secret']));
-        check($in['status'] === 303 && $in['location'] === './', "$why: the right password signs in with a 303 back to the page");
-        $cookie = $in['cookie'] ?? $cookie;
-        $app = sl_http($port, 'GET', '/PlanMind/', sl_cookie($cookie));
-        check($app['status'] === 200 && str_contains($app['body'], 'id="app"') && !str_contains($app['body'], 'data-signout-action') && !str_contains($app['body'], 'name="password"'), "$why: the app opens, and Sign out stays a post to this page (no account-page attributes)");
-        $data = sl_http($port, 'GET', '/PlanMind/api.php', sl_cookie($cookie));
-        $token = sl_json($data)['csrf'];
-        check($data['status'] === 200 && sl_json($data)['user'] === 'alex' && preg_match('/^[a-f0-9]{64}$/', $token) === 1, "$why: the API answers for alex");
-        $noToken = sl_http($port, 'POST', '/PlanMind/api.php', [...SL_JSON, ...sl_cookie($cookie)], json_encode(['action' => 'savePrefs']));
-        check($noToken['status'] === 403 && (sl_json($noToken)['code'] ?? '') === 'csrf', "$why: a write without the token is refused in the app's own shape (403 csrf)");
-        $out = sl_http($port, 'POST', '/PlanMind/', $form = ['Content-Type: application/x-www-form-urlencoded', ...sl_cookie($cookie)], http_build_query(['csrf' => $token, 'action' => 'logout']));
-        check($out['status'] === 303 && $out['location'] === './', "$why: Sign out ends the PHP session");
-        check(sl_http($port, 'GET', '/PlanMind/api.php', sl_cookie($cookie))['status'] === 401, "$why: and the API refuses it afterwards");
-        $inside = sl_http($port, 'GET', '/PlanMind/direct.php?session=1');
-        $held = json_decode($inside['body'], true);
-        check(($held[0] ?? null) === true && array_keys($held[1] ?? []) === ['csrf'] && preg_match('/^[a-f0-9]{64}$/', (string)$held[1]['csrf']) === 1, "$why: the PHP session is active and holds its own token only, nobody signed in: " . $inside['body']);
-        $direct = sl_http($port, 'GET', '/PlanMind/direct.php');
-        check($direct['body'] === 'signed in', "$why: pm_login() itself still checks a password and signs in");
-        // The session file written above: alex's, with auth and the right token: the legacy door itself still opens (the control for part 5).
+        check($api['status'] === 503, "$why: the API is a 503 too (got {$api['status']})");
+        $form = ['Content-Type: application/x-www-form-urlencoded'];
+        $in = sl_http($port, 'POST', '/PlanMind/', $form, http_build_query(['username' => 'alex', 'password' => 'legacy-secret']));
+        check($in['status'] === 503 && !isset($in['headers']['set-cookie']), "$why: a posted password signs nobody in (503, no session)");
         $pre = sl_http($port, 'GET', '/PlanMind/api.php', ['Cookie: PHPSESSID=' . $legacyId]);
-        check($pre['status'] === 200 && (sl_json($pre)['user'] ?? '') === 'alex' && sl_json($pre)['csrf'] === $legacyCsrf, "$why: a PHP session on disk opens the API as its account, with its own token");
+        check($pre['status'] === 503, "$why: a PHP session on disk opens nothing");
+        check(glob($planner . '/*.enc') === [] && glob($legacyPlanner . '/*.enc') === [] && !is_file($legacyPlanner . '/login-caps.json'), "$why: no store was opened and no limiter ledger written");
     };
     $configure([]);
     $legacy('shared sign-in off (no instance list)', $plain);
@@ -218,6 +193,8 @@ try {
     $configure($on);
     $setCase($old, $legacyPlanner);
     $legacy('on, but the site library has no door yet (an older library)', $plain);
+    file_put_contents($legacyPlanner . '/staging-users.json', json_encode(['alex' => $legacyHash]));
+    $legacy('on, an older library and a staging-users.json in the store (never read)', $plain);
     $setCase($lib, $planner);
 
     // ==== 2. On, no session ====
@@ -322,7 +299,7 @@ try {
     $inside = sl_http($scratch, 'GET', '/PlanMind/direct.php?session=1', sl_cookie($alex));
     check($inside['body'] === json_encode([false, ['auth' => true, 'user' => 'alex', 'csrf' => $session['alex']['csrf']]]), 'in shared mode no PHP session is active: the request\'s signed-in state is a plain array built from the gate\'s answer (alex and the shared session\'s token): ' . $inside['body']);
     $direct = sl_http($scratch, 'GET', '/PlanMind/direct.php', sl_cookie($alex));
-    check($direct['body'] === 'refused 403 forbidden', 'and pm_login() itself refuses to check a password: ' . $direct['body']);
+    check($direct['body'] === 'no password door', 'and PlanMind has no password check of its own (pm_login and pm_users are gone): ' . $direct['body']);
     check(!is_file($planner . '/attempts.enc'), 'the app\'s password limiter was never reached');
     // A session the account page signed out is gone: revoke it in the store the way /account/ does, then ask again.
     file_put_contents($sb . '/revoke.php', '<?php [, $lib, $dir, $token] = $argv; require $lib . "/mindsuite-auth.php"; $cfg = msa_config("prod", "disposable-site-auth-fixture", $dir . "/protected"); $s = msa_session($cfg, ["REMOTE_ADDR" => "203.0.113.1"], ["MSSESS" => $token]); msa_revoke($cfg, $s); echo "revoked";');

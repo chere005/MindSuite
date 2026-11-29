@@ -3,9 +3,8 @@ declare(strict_types=1);
 // The setTheme action: the person's color theme, an account preference of the site library (theme_set / theme_get, the
 // prefs file CalMind and the suite read), not planner data. Validation, authorization of the caller, fail-closed writes,
 // then the same action against the real site library in a disposable copy, shaped like the test instance's sandbox.
-require_once __DIR__ . '/../../lib/staging.php';
 use PlanMind\RequestError;
-use function PlanMind\{allowed, both_color_get, both_color_set, op_set_both_color, op_set_theme, staging_hashes};
+use function PlanMind\{both_color_get, both_color_set, op_set_both_color, op_set_theme};
 
 $themes = ['midnight', 'sage', 'forest', 'olive'];
 $ask = fn(mixed $theme) => ['action' => 'setTheme', 'theme' => $theme];
@@ -72,13 +71,9 @@ foreach (scandir($source) ?: [] as $name) {
     if ($name === '.' || $name === '..' || preg_match('/^config(?:\.[^\/]*)?\.php$/', $name) || !is_file($source . '/' . $name)) { continue; }
     copy($source . '/' . $name, $lib . '/' . $name);
 }
-$secret = password_hash('a staging secret', PASSWORD_BCRYPT, ['cost' => 4]);
-// The test instance's sandbox config has no household accounts: its two come from staging-users.json in the planner's data directory.
-file_put_contents($lib . '/config.php', "<?php return ['users'=>[],'data_dir'=>" . var_export($data, true) . ",'data_key'=>'disposable-fixture-key','timezone'=>'America/Chicago','base'=>'/test'];");
-file_put_contents($planner . '/staging-users.json', json_encode(['alex' => $secret, 'sam' => $secret, 'outsider' => $secret]));
+// The sandbox config the site's sign-in gives the test instance: its own data directory (accounts are the shared store's).
+file_put_contents($lib . '/config.php', "<?php return ['data_dir'=>" . var_export($data, true) . ",'data_key'=>'disposable-fixture-key','timezone'=>'America/Chicago','base'=>'/test'];");
 require_once $lib . '/auth.php';
-$configured = (app_config()['users'] ?? []) + staging_hashes($planner, '-test');
-check(array_keys($configured) === ['alex', 'sam'] && allowed('alex', $configured) && allowed('sam', $configured) && !allowed('outsider', $configured), 'the sandbox allows exactly Alex and Sam, from staging');
 check(rtrim(app_config()['data_dir'], '/') === $data, 'the sandbox keeps its preferences in its own account directory');
 $known = array_keys(THEMES);
 check($known === $themes, 'the site knows exactly the four themes the app draws: ' . implode(',', $known));
