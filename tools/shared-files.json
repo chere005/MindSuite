@@ -439,13 +439,6 @@
       "note": "Shared passkey ceremonies and credential storage."
     },
     {
-      "id": "site-lib-mail-php",
-      "origin": "packages/mind-server/lib/mail.php",
-      "repo": "seancheren-site",
-      "path": "lib/mail.php",
-      "note": "The one SMTP transport (mail is off unless the instance's config turns it on)."
-    },
-    {
       "id": "site-lib-webauthn-php",
       "origin": "packages/mind-server/lib/webauthn.php",
       "repo": "seancheren-site",
