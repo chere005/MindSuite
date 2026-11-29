@@ -19,7 +19,8 @@
 # claims is the thing this repo keeps finding:
 #   · desktop 7 — needs a full Tauri release build. Counted statically below
 #     from smoke.sh's own `ok` calls, which is what the number means.
-#   · live 19 — needs the deployed test server (CALMIND_LIVE).
+#   · live 19 — needs the deployed test server (CALMIND_LIVE_URL, plus
+#     CALMIND_LIVE_USER/PASSWORD for a remote target).
 #
 #   sh tools/check-suite-counts.sh
 set -e

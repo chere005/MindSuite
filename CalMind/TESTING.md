@@ -1193,11 +1193,23 @@ account, since accounts are made by email enrollment:
 
     CALMIND_LIVE_URL=https://test.<domain>/calmind/ CALMIND_LIVE_USER=… CALMIND_LIVE_PASSWORD=… npx playwright test live-
 
-A target must be loopback or https on a `test.`/`dev.`/`staging.` host; any
-other host, production included, fails the spec file before a page opens. A
+A target must be loopback or https on a `test.` or `dev.` host, the only
+labels the site's `.htaccess` routes to their own instances (any other label,
+`staging.` included, would be served by the production root and its account
+store); any other host, production included, fails the spec file before a
+page opens. That refusal throws when `e2e/live.ts` loads, so a bad or
+production `CALMIND_LIVE_URL` left exported fails EVERY Playwright run that
+collects the live specs, the deploy gate included: unset it when done. A named
+account must have a password (the passkey spec verifies with it and removes
+its passkey with it; a passkey-only account skips with that message). A
 loopback URL naming the gesture harness (`http://localhost:<port>/calmind/`,
 host name not IP for the passkey) plants a fresh account through
 `/__e2e/account` and runs both specs locally.
+
+The passkey spec removes the passkey it added even after a mid-test failure,
+signing in with the password first if the failure left it signed out; a
+cleanup failure is logged and never hides the original error (after a passing
+run it fails the test).
 
 `e2e/live-watchtick.spec.ts` is the second live spec (2026-08-19,
 unblocked by the throwaway-account approval): the wrist's whole loop against
@@ -1207,7 +1219,8 @@ precisely as store.tsx's onWatchTick applies it, syncs through core's own
 SyncEngine, and the reloaded browser watches the done row leave the list.
 Only WatchConnectivity itself is out of frame; the swift seam checkers hold
 that end. Same opt-in and target rules; a named account keeps the one
-uniquely named reminder it adds, ticked done.
+uniquely named reminder it adds, ticked done, and the API token the spec mints
+for its sync is revoked (`logout`) at the end.
 
 SIGNING OUT is checked against a storage that will not delete —
 `e2e/signout.spec.ts`, added 2026-08-12. The two tests there are deliberately
