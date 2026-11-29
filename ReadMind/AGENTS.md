@@ -20,7 +20,7 @@ and is imported here; this file holds only what is true of THIS repo.
 
 ```
 php -S 127.0.0.1:8795 -t public     # the app; sign-in needs a reachable CalMind
-php tools/test.php                  # lint, store round-trip, the shared sign-in against a copy of the site lib (READMIND_TEST_SITE_LIB)
+php tools/test.php                  # lint, store round-trip, the shared sign-in against a copy of the site lib (READMIND_TEST_SITE_LIB; else the paired seancheren-site-<suffix> worktree, then seancheren-site; an older ?array door fails)
 ./deploy.sh | prod | all            # rsync to seancheren.com subpath /ReadMind; readmind-data* never synced
 ```
 

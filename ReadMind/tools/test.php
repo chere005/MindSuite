@@ -11,7 +11,8 @@
  * The second half drives the SHARED sign-in (seancheren-site docs/MINDSUITE-LOGIN.md, "The app entry points"):
  * the real public/index.php under PHP's built-in server against a disposable copy of the site library, with a
  * disposable store of accounts. It needs the site's lib/ directory: READMIND_TEST_SITE_LIB=<seancheren-site>/lib
- * (a seancheren-site checkout next to this repository, <parent of the repository>/seancheren-site, is found without it).
+ * (without it: the paired worktree seancheren-site-<suffix> beside a MindSuite-<suffix> worktree, then
+ * <parent of the repository>/seancheren-site; a found library whose door still declares the older `?array` fails the run).
  * Without a site library the run fails loudly on its first shared check rather than skipping the half that matters.
  */
 
@@ -252,16 +253,46 @@ t('the shelf file is the exact spelling of the account, whatever else the direct
 //   5. Shared but unable to work (store, key, library, configuration, the door's answer): 503 and nothing else, never legacy.
 //   6. The sandbox instances: where the redirect and the Log out form point under a test subdomain and a /test/ path.
 
+// The door this app calls. Its return type is `array` since the retire track (the door never answers null: off and
+// unusable both end the request); an older library declared `?array` and answered null for "off". Both are matched
+// so the copies below can rename the door whatever it declares.
+const SL_DOOR_RE = '/function mss_app_gate_with\\(array \\$site, string \\$app, array \\$opts\\): (\\??array)/';
+/** The door's declared return type in a library file's text ('array', '?array'), or null when it has no such door. */
+function sl_door_type(string $text): ?string
+{
+    return preg_match_all(SL_DOOR_RE, $text, $m) === 1 ? $m[1][0] : null;
+}
 $SITE_LIB = getenv('READMIND_TEST_SITE_LIB') ?: '';
+$siteLibWhy = '';
 if ($SITE_LIB === '') {
-    foreach ([dirname($ROOT, 2) . '/seancheren-site/lib', dirname($ROOT, 3) . '/seancheren-site/lib'] as $c) {
-        if (is_file("$c/mindsuite-site-auth.php")) { $SITE_LIB = $c; break; }
+    // A worktree named MindSuite-<suffix> pairs with the site worktree seancheren-site-<suffix> first; then the main
+    // checkout. A fallback whose door is the older `?array` one is refused out loud, never tested against silently: it is
+    // not the library this branch ships with.
+    $suffix = preg_match('/^MindSuite(-.+)$/', basename(dirname($ROOT)), $mm) ? $mm[1] : '';
+    $cands = [];
+    foreach ([dirname($ROOT, 2), dirname($ROOT, 3)] as $base) {
+        if ($suffix !== '') { $cands[] = "$base/seancheren-site$suffix/lib"; }
+        $cands[] = "$base/seancheren-site/lib";
     }
+    foreach ($cands as $c) {
+        if (!is_file("$c/mindsuite-site-auth.php")) { continue; }
+        if (sl_door_type((string) file_get_contents("$c/mindsuite-site-auth.php")) === 'array') { $SITE_LIB = $c; break; }
+        if ($siteLibWhy === '') { $siteLibWhy = "the sibling site library at '$c' has the older ?array door; set READMIND_TEST_SITE_LIB=<seancheren-site>/lib"; }
+    }
+    if ($SITE_LIB !== '') { $siteLibWhy = ''; }
 }
 $haveSiteLib = $SITE_LIB !== '' && is_file("$SITE_LIB/mindsuite-site-auth.php") && is_file("$SITE_LIB/mindsuite-auth.php")
-    && str_contains((string) file_get_contents("$SITE_LIB/mindsuite-site-auth.php"), 'function mss_app_gate_with(');
-t('the site library is there to test the shared sign-in against (set READMIND_TEST_SITE_LIB=<seancheren-site>/lib)', function () use ($haveSiteLib, $SITE_LIB) {
+    && sl_door_type((string) file_get_contents("$SITE_LIB/mindsuite-site-auth.php")) !== null;
+t('the site library is there to test the shared sign-in against (set READMIND_TEST_SITE_LIB=<seancheren-site>/lib)', function () use ($haveSiteLib, $SITE_LIB, $siteLibWhy) {
+    ok($siteLibWhy === '', $siteLibWhy);
     ok($haveSiteLib, "no site library with mss_app_gate_with() at '$SITE_LIB'");
+});
+t('the door signature is matched whether it declares array or ?array, and only once', function () {
+    $sig = 'function mss_app_gate_with(array $site, string $app, array $opts)';
+    ok(sl_door_type("<?php\n$sig: array\n{}") === 'array', 'the retire door (: array) is matched');
+    ok(sl_door_type("<?php\n$sig: ?array\n{}") === '?array', 'an older door (: ?array) is matched');
+    ok(sl_door_type("<?php\n$sig: string\n{}") === null, 'another return type is not the door');
+    ok(sl_door_type("<?php\n$sig: array\n{}\n$sig: array\n{}") === null, 'two doors are not one');
 });
 
 if ($haveSiteLib) {
@@ -336,14 +367,19 @@ function sl_copy_lib(string $source, string $to, string $variant = ''): void
     }
     $file = "$to/mindsuite-site-auth.php";
     $text = (string) file_get_contents($file);
-    $door = 'function mss_app_gate_with(array $site, string $app, array $opts): ?array';
-    ok(substr_count($text, $door) === 1, 'the door has the signature this app calls');
+    $type = sl_door_type($text);
+    ok($type !== null, 'the door has the signature this app calls');
+    // Rename the door keeping its own declared return type, so the renamed copy is the same function under another name.
+    $rename = fn (string $to) => (string) preg_replace(SL_DOOR_RE, "function $to(array \$site, string \$app, array \$opts): $type", $text, 1);
     if ($variant === 'older') {          // a library from before the door: the same files, the one entry point gone
-        file_put_contents($file, str_replace($door, 'function mss_app_gate_with_gone(array $site, string $app, array $opts): ?array', $text));
-    } elseif ($variant === 'odd') {      // a door that answers whatever odd-answer.json says
-        file_put_contents($file, str_replace($door, 'function mss_app_gate_with_real(array $site, string $app, array $opts): ?array', $text)
+        file_put_contents($file, $rename('mss_app_gate_with_gone'));
+    } elseif ($variant === 'odd') {      // a door that answers whatever odd-answer.json says, null included (an older
+        // library's "off"), so it declares ?array whatever the real door declares
+        file_put_contents($file, $rename('mss_app_gate_with_real')
             . "\nfunction mss_app_gate_with(array \$site, string \$app, array \$opts): ?array { return json_decode((string) file_get_contents(__DIR__ . '/odd-answer.json'), true); }\n");
     }
+    $out = (string) file_get_contents($file);
+    ok(sl_door_type($out) === ($variant === 'older' ? null : ($variant === 'odd' ? '?array' : $type)), "the " . ($variant ?: "plain") . " copy has exactly the door it should");
 }
 /** Write the library's configuration (read on every request): the standard one with $extra laid over it and $drop removed. */
 function sl_config(string $lib, array $extra = [], array $drop = []): void
