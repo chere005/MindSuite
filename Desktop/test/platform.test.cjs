@@ -54,7 +54,11 @@ test('each platform reads its own feed document and picks its own updater', () =
   assert.deepEqual(platform.PLATFORMS.map(platform.feedFile), ['latest-mac.yml', 'latest.yml', 'latest-linux.yml']);
   assert.equal(platform.feedFile('freebsd'), null);
   assert.equal(platform.updaterKind('darwin'), 'mac');
-  assert.equal(platform.updaterKind('win32', { env: {} }), 'nsis');
+  const installed = 'C:\\Users\\u\\AppData\\Local\\Programs\\mindsuite-desktop';
+  const nsis = file => file === `${installed}\\${platform.NSIS_UNINSTALLER}`;
+  assert.equal(platform.updaterKind('win32', { env: {}, execPath: `${installed}\\MindSuite.exe`, exists: nsis }), 'nsis');
+  assert.equal(platform.updaterKind('win32', { env: {}, execPath: 'C:\\build\\win-unpacked\\MindSuite.exe', exists: nsis }), null, 'a win-unpacked or copied folder does not update');
+  assert.equal(platform.NSIS_UNINSTALLER, `Uninstall ${JSON.parse(read('package.json')).productName}.exe`, 'electron-builder names it Uninstall <productName>.exe');
   assert.equal(platform.updaterKind('linux', { env: { APPIMAGE: '/home/u/MindSuite.AppImage' } }), 'appimage');
   const dpkg = file => file === '/var/lib/dpkg/info/mindsuite-desktop.list';
   assert.equal(platform.updaterKind('linux', { env: {}, execPath: '/opt/MindSuite/mindsuite', exists: dpkg }), 'deb');
@@ -65,10 +69,25 @@ test('each platform reads its own feed document and picks its own updater', () =
   assert.equal(platform.DEB_ROOT, `/opt/${pkg.productName}/`, 'electron-builder installs the deb under /opt/<productName>');
 });
 
+test('an AppImage started with --no-sandbox keeps it across the updater\'s relaunch', () => {
+  const env = {};
+  assert.equal(platform.keepNoSandbox('linux', { argv: ['/tmp/.mount/mindsuite', '--no-sandbox'], env }), true);
+  assert.equal(env.ELECTRON_DISABLE_SANDBOX, '1');
+  for (const [name, argv] of [['linux', ['x']], ['win32', ['x', '--no-sandbox']], ['darwin', ['x', '--no-sandbox']]]) {
+    const other = {};
+    assert.equal(platform.keepNoSandbox(name, { argv, env: other }), false);
+    assert.deepEqual(other, {});
+  }
+  assert.match(read('main.cjs'), /platform\.keepNoSandbox\(process\.platform\);\s*try \{ updates\.quitAndInstall/);
+});
+
 test('the shell opens the local apps on every platform, not only on macOS', () => {
   const main = read('main.cjs');
   assert.doesNotMatch(main, /isMac && key ===/);
   assert.doesNotMatch(main, /if \(isMac\) \{\s*calmindSession/);
   assert.match(main, /platform\.menuTemplate\(process\.platform/);
   assert.match(main, /platform\.updaterKind\(process\.platform/);
+  const shell = read('shell.js');
+  assert.match(shell, /const tabModifier = \/\^Mac\/\.test\(navigator\.platform\) \? 'Option' : 'Alt';/);
+  assert.doesNotMatch(shell, /\(Option\+/, 'tab tooltips name Alt off the Mac');
 });

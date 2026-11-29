@@ -62,14 +62,31 @@ function isDebInstall(execPath, exists) {
   return execPath.startsWith(DEB_ROOT) && exists(`/var/lib/dpkg/info/${DEB_PACKAGE}.list`);
 }
 
+/** The NSIS installer leaves its uninstaller beside the exe; a win-unpacked or copied folder has none. */
+const NSIS_UNINSTALLER = 'Uninstall MindSuite.exe';
+function isNsisInstall(execPath, exists) {
+  return exists(path.win32.join(path.win32.dirname(execPath), NSIS_UNINSTALLER));
+}
+
 /**
- * Which electron-updater class runs this copy: 'mac' (Squirrel.Mac behind update-guard.cjs), 'nsis' (the Windows
- * installer), 'appimage' (an AppImage: $APPIMAGE is set by its runtime) or 'deb' (the .deb's copy; electron-builder writes
+ * An AppImage that had to start with --no-sandbox (Ubuntu 24.04 restricts unprivileged user namespaces) is relaunched
+ * by AppImageUpdater with no arguments but this process's environment, so carry the switch over as Electron's
+ * ELECTRON_DISABLE_SANDBOX. Returns whether it did.
+ */
+function keepNoSandbox(platform, { argv = process.argv, env = process.env } = {}) {
+  if (platform !== 'linux' || !argv.includes('--no-sandbox')) return false;
+  env.ELECTRON_DISABLE_SANDBOX = '1';
+  return true;
+}
+
+/**
+ * Which electron-updater class runs this copy: 'mac' (Squirrel.Mac behind update-guard.cjs), 'nsis' (the copy the
+ * Windows installer put down, with its uninstaller beside it), 'appimage' (an AppImage: $APPIMAGE is set by its runtime) or 'deb' (the .deb's copy; electron-builder writes
  * no resources/package-type into it, so dpkg's own record decides). Anything else (an unpacked folder) does not update.
  */
 function updaterKind(platform, { env = process.env, execPath = process.execPath, exists = () => false } = {}) {
   if (platform === 'darwin') return 'mac';
-  if (platform === 'win32') return 'nsis';
+  if (platform === 'win32') return isNsisInstall(execPath, exists) ? 'nsis' : null;
   if (platform === 'linux') {
     if (env.APPIMAGE) return 'appimage';
     if (isDebInstall(execPath, exists)) return 'deb';
@@ -77,4 +94,4 @@ function updaterKind(platform, { env = process.env, execPath = process.execPath,
   return null;
 }
 
-module.exports = { PLATFORMS, DEB_PACKAGE, DEB_ROOT, isDebInstall, noteMindExecutable, scrollPenHelper, inputMonitoringSettings, menuTemplate, feedFile, updaterKind };
+module.exports = { PLATFORMS, DEB_PACKAGE, DEB_ROOT, NSIS_UNINSTALLER, isDebInstall, isNsisInstall, keepNoSandbox, noteMindExecutable, scrollPenHelper, inputMonitoringSettings, menuTemplate, feedFile, updaterKind };

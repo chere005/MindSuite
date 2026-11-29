@@ -305,6 +305,7 @@ function start() {
       if (installing && updates) {
         // The workspaces are flushed and closed; hand over to the platform's installer (Squirrel.Mac, NSIS, AppImage, dpkg).
         setImmediate(() => {
+          platform.keepNoSandbox(process.platform);
           try { updates.quitAndInstall(!testing); } catch (error) { logUpdate('error', `install failed: ${error?.message ?? error}`); app.quit(); }
         });
       } else if (quitting || testing) setImmediate(() => app.quit());
