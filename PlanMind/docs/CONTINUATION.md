@@ -30,7 +30,7 @@ The production calendar selection remains in the protected PlanMind data directo
 
 ## Open design decisions
 
-- #135 approved and built 2026-11-29 on `pm/drag-reorder` (spec 9 "Reordering by drag"); not released.
+- #135 approved and built 2026-11-29 (spec 9 "Reordering by drag"); released in 1.6.0.
 - #138 and #171 are decided (the owner, 2026-11-09): the linked-priority cap stays 18, the Both color is per person, and all-day CalMind events are a strip above the timeline. They wait for a release.
 
 ## Phone schedule choices in the menu (2026-11-10, branch fix/planmind-day-menu)
