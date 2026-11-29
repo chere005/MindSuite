@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { APPS, REGISTRY, SPACE_APPS, SUITE_ROOT, appIdProblems } from './check-app-ids.mjs';
+import { APPS, SHELLS, REGISTRY, SPACE_APPS, SUITE_ROOT, appIdProblems } from './check-app-ids.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-app-ids.mjs');
-const FILES = [REGISTRY, SPACE_APPS, ...APPS.flatMap((a) => [a.appJson, a.tauri])];
+const FILES = [REGISTRY, SPACE_APPS, ...APPS.flatMap((a) => [a.appJson, a.tauri]), ...SHELLS.flatMap((a) => [a.lib, a.tauri])];
 
 /** A disposable suite root holding copies of the real files the check reads. */
 function suite(t) {
@@ -71,6 +71,17 @@ test('a bundle id, package or desktop identifier off the scheme is reported', (t
   assert.ok(p.some((x) => /MealMind: ios\.bundleIdentifier/.test(x)), p.join('\n'));
   assert.ok(p.some((x) => /MealMind: android\.package/.test(x)), p.join('\n'));
   assert.ok(p.some((x) => /MealMind: .*tauri\.conf\.json identifier/.test(x)), p.join('\n'));
+});
+
+test('a native shell whose APP or identifier is off the registry is reported', (t) => {
+  const s = suite(t);
+  const plan = SHELLS.find((a) => a.app === 'PlanMind');
+  s.edit(plan.lib, (txt) => txt.replace(/^const APP: &str = "planmind";$/m, 'const APP: &str = "nosuchapp";'));
+  s.edit(SHELLS.find((a) => a.app === 'TaskMind').tauri, (txt) => txt.replace('"com.seancheren.taskmind"', '"com.example.other"'));
+  const p = appIdProblems(s.root);
+  assert.ok(p.some((x) => /PlanMind: .*APP 'nosuchapp' is not a client/.test(x)), p.join('\n'));
+  assert.ok(p.some((x) => /client 'planmind' is no app's/.test(x)), p.join('\n'));
+  assert.ok(p.some((x) => /TaskMind: .*identifier 'com\.example\.other' is not the registry's scheme 'com\.seancheren\.taskmind'/.test(x)), p.join('\n'));
 });
 
 test('a SUITE_SPACE_APPS app that is not a registry client is reported', (t) => {

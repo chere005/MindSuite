@@ -64,6 +64,8 @@ big        # address of the oversized-row test account
 delete     # address of the account-deletion test account
 mailer     # SMTP login of the fake mail server in the abuse tests
 guestp     # guest address in the meet-request mail tests
+guestb     # second guest address in the meet-request mail tests
+rory       # placeholder account the shared sign-in e2e recovers and resets
 #
 # --- dummy people that only appear in vendored third-party skill examples (scoped; do not use them in our own files)
 john       @ */.agents/skills/* */.claude/skills/*  # John Doe, the dummy name in the vendored skills' examples
