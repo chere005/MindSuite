@@ -13,12 +13,15 @@
  *
  * Needs `playwright-core` (or @playwright/test) and a browser: resolved from this
  * checkout, else from $PERF_PLAYWRIGHT (a node_modules dir), else a sibling
- * CalMind checkout. Serves app/dist with e2e-router.php on its own scratch data
- * dir; never touches a real server.
+ * CalMind checkout. Serves app/dist with tools/perf/router.php (e2e-router.php
+ * plus CalMind/e2e/router.php) on its own scratch data dirs, and signs in through
+ * the suite's shared sign-in: the site's real /account/ page, from the site lib
+ * at $CALMIND_SITE_LIB_TEST (else ../../seancheren-site/lib). Never touches a
+ * real server.
  */
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,9 +115,40 @@ const INIT = () => {
 };
 
 /* ---------- server ---------- */
+/**
+ * The site lib the shared sign-in (the app's only one) is read from: CALMIND_SITE_LIB_TEST, else a seancheren-site
+ * checkout beside the monorepo's. Same lookup as CalMind/e2e/serve.cjs.
+ */
+function siteLib() {
+  const lib = resolve(process.env.CALMIND_SITE_LIB_TEST || join(root, '../../seancheren-site/lib'));
+  if (!existsSync(join(lib, 'mindsuite-site-auth.php'))) {
+    throw new Error(`the bench signs in through the suite's shared sign-in and needs the site lib: set CALMIND_SITE_LIB_TEST to a seancheren-site lib directory (looked in ${lib})`);
+  }
+  return lib;
+}
+/**
+ * One scratch world, as CalMind/e2e/serve.cjs builds it: CalMind's data, the site's data (the shared store lives under
+ * it) and a scratch site config on the `test` instance with the fixture switch on. tools/perf/router.php serves MealMind
+ * plus CalMind's e2e router (API, the real /account/ pages, POST /__e2e/account). Nothing reads a real config or store.
+ */
 function startServer() {
+  const lib = siteLib();
   const data = mkdtempSync(join(tmpdir(), 'mealmind-perf-'));
-  const php = spawn('php', ['-S', `127.0.0.1:${PORT}`, 'e2e-router.php'], { cwd: root, env: { ...process.env, CALMIND_DATA_DIR: data }, stdio: 'ignore' });
+  mkdirSync(join(data, 'calmind'), { mode: 0o700 });
+  mkdirSync(join(data, 'site'), { mode: 0o700 });
+  writeFileSync(join(data, 'site-config.php'), "<?php return ['base' => 'test', 'mindsuite_auth_hold' => []];");
+  const env = {
+    ...process.env,
+    CALMIND_DATA_DIR: join(data, 'calmind'),
+    CALMIND_SITE_LIB: lib,
+    CALMIND_SITE_CONFIG: join(data, 'site-config.php'),
+    SUITE_CONFIG_FILE: join(data, 'site-config.php'),
+    SUITE_DATA_DIR: join(data, 'site'),
+    SUITE_MINDSUITE_AUTH_TEST: '1',
+    SUITE_MINDSUITE_RESET_OUTBOX: join(data, 'site', 'reset-outbox.jsonl'),
+  };
+  delete env.PHP_CLI_SERVER_WORKERS;
+  const php = spawn('php', ['-S', `127.0.0.1:${PORT}`, 'tools/perf/router.php'], { cwd: root, env, stdio: process.env.PERF_DEBUG ? 'inherit' : 'ignore' });
   return { php, data, stop() { php.kill(); try { rmSync(data, { recursive: true, force: true }); } catch {} } };
 }
 async function waitUp() {
@@ -123,19 +157,45 @@ async function waitUp() {
 }
 
 /* ---------- driving ---------- */
+const PASSWORD = 'e2epassword';
+/**
+ * A fresh account through the suite's shared sign-in, the way CalMind/e2e/account.ts does it: plant it in the scratch
+ * shared store (POST /__e2e/account), open the app, which sends a browser with no session to /account/, sign in on that
+ * real page, and come back to the app signed in (the context keeps the suite cookie for every later page). Then seed the
+ * fixture through the API with a bearer token from the API's own login, as a native client would (a browser session is
+ * the suite cookie; its stored token is only a stand-in).
+ */
 async function signupAndSeed(ctx) {
+  const user = `perf${Date.now()}`;
+  const planted = await fetch(`${BASE}/__e2e/account`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password: PASSWORD }) });
+  if (planted.status !== 200) throw new Error(`could not plant ${user}: ${planted.status} ${await planted.text()}`);
   const page = await ctx.newPage();
   await page.goto(`${BASE}/MealMind/`);
-  const user = `perf${Date.now()}`;
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByTestId('tab-shopping').waitFor({ timeout: 30000 });
+  const account = `${BASE}/account/`;
+  // Signed in: the phone tab bar, or the wide layout's sidebar (a 1280-wide default context is wide).
+  const tab = page.getByTestId('tab-shopping').or(page.getByTestId('side-shopping'));
+  const card = page.getByTestId('shared-signin');
+  for (let i = 0; !(page.url().startsWith(account) || (await tab.first().isVisible()) || (await card.isVisible())); i++) {
+    if (i > 200) throw new Error(`neither the app nor /account/ opened (at ${page.url()})`);
+    await page.waitForTimeout(100);
+  }
+  // Just sent there and back, the app shows its "Sign in on the account page" card instead of redirecting again.
+  if (!page.url().startsWith(account) && (await card.isVisible())) {
+    await card.click();
+    await page.waitForURL((u) => u.href.startsWith(account), { timeout: 20000 });
+  }
+  if (page.url().startsWith(account)) {
+    const form = page.locator('form', { has: page.getByRole('button', { name: 'Sign in', exact: true }) });
+    await form.getByLabel('Username').fill(user);
+    await form.getByLabel('Password').fill(PASSWORD);
+    await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.waitForURL((u) => !u.href.startsWith(account), { timeout: 20000 });
+  }
+  await tab.first().waitFor({ timeout: 30000 });
   await page.waitForTimeout(1500);
-  const tok = await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('mealmind.session@')) return JSON.parse(localStorage.getItem(k)).token; });
+  const login = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', username: user, password: PASSWORD }) })).json();
+  if (!login.token) throw new Error(`API login for ${user} failed: ${login.error ?? JSON.stringify(login).slice(0, 200)}`);
+  const tok = login.token;
   const post = async (changes) => (await (await fetch(API, { method: 'POST', headers: { Authorization: `Bearer ${tok}` }, body: JSON.stringify({ action: 'sync', space: 'chef', cursor: 0, changes }) })).json());
   let snap = (await post([])).changes;
   for (let i = 0; i < 30 && !(snap.some((r) => r.type === 'folder' && r.payload.pantry) && snap.some((r) => r.type === 'folder' && r.payload.shopping)); i++) { await page.waitForTimeout(1000); snap = (await post([])).changes; }
