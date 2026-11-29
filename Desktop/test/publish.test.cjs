@@ -24,7 +24,7 @@ function release({ version = '0.4.0', releaseFlag = true, mutate = () => {} } = 
   return { dir, notes };
 }
 
-function deps({ live = null, tag = true, existing = [], assets = [], pageAssets = [] } = {}) {
+function deps({ live = null, tag = true, existing = [], assets = [], pageAssets = [], draft = false } = {}) {
   const calls = [];
   let uploaded = null;
   return {
@@ -34,7 +34,7 @@ function deps({ live = null, tag = true, existing = [], assets = [], pageAssets 
         calls.push(args.join(' '));
         if (args[1] === 'view' && args.some(a => a.includes('tagName'))) {
           const there = existing.includes(args[2]);
-          return { status: there ? 0 : 1, stdout: there ? JSON.stringify({ tagName: args[2], assets: pageAssets }) : '', stderr: 'release not found' };
+          return { status: there ? 0 : 1, stdout: there ? JSON.stringify({ tagName: args[2], assets: pageAssets, isDraft: draft }) : '', stderr: 'release not found' };
         }
         if (args[1] === 'view') return { status: 0, stdout: JSON.stringify({ assets: assets.map(name => ({ name })) }), stderr: '' };
         if (args[1] === 'upload' && args.some(a => a.endsWith('latest-mac.yml'))) uploaded = fs.readFileSync(args.find(a => a.endsWith('latest-mac.yml')), 'utf8');
@@ -115,4 +115,15 @@ test('an earlier run that died after the release page is resumed at the feed, an
   const added = half.calls.filter(call => /release upload MindSuiteDesktop\/0\.4\.0/.test(call));
   assert.equal(added.length, 1);
   assert.match(added[0], /SHA256SUMS --repo o\/MindSuite$/);
+  assert.equal(half.calls.some(call => call.startsWith('release edit')), false, 'a published page is not edited');
+  // a create that died partway left a draft: its missing file goes in, then the draft is published, then the feed
+  const drafted = deps({ existing: ['MindSuiteDesktop/0.4.0', 'MindSuiteDesktop-updates'], pageAssets: page.slice(0, 2), assets: [lib.zipName('0.4.0')], draft: true });
+  const third = release();
+  const liveThird = fs.readFileSync(join(third.dir, 'latest-mac.yml'), 'utf8').replace(/0\.4\.0/g, '0.3.0');
+  drafted.deps.fetchText = (original => async url => (drafted.calls.some(call => call.includes('upload') && call.includes('latest-mac.yml')) ? original(url) : liveThird))(drafted.deps.fetchText);
+  await publish(publishArgs(third), drafted.deps);
+  const order = drafted.calls.filter(call => /release (upload|edit)/.test(call));
+  assert.match(order[0], /^release upload MindSuiteDesktop\/0\.4\.0 .*SHA256SUMS/);
+  assert.equal(order[1], 'release edit MindSuiteDesktop/0.4.0 --repo o/MindSuite --draft=false --latest=false');
+  assert.match(order[2], /^release upload MindSuiteDesktop-updates /);
 });

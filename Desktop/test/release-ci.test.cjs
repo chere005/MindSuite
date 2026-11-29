@@ -37,7 +37,7 @@ function assembled(platform, extra) {
   return { dir: out, notes };
 }
 
-function fakes({ live = null, tag = true, existing = [], pageAssets = [], feedAssets = [], createFails = false } = {}) {
+function fakes({ live = null, tag = true, existing = [], pageAssets = [], feedAssets = [], createFails = false, draft = false } = {}) {
   const calls = [];
   let uploaded = null;
   return {
@@ -45,9 +45,9 @@ function fakes({ live = null, tag = true, existing = [], pageAssets = [], feedAs
     deps: {
       gh: args => {
         calls.push(args.join(' '));
-        if (args[1] === 'view' && args.includes('tagName,assets')) {
+        if (args[1] === 'view' && args.includes('tagName,assets,isDraft')) {
           const there = existing.includes(args[2]);
-          return { status: there ? 0 : 1, stdout: there ? JSON.stringify({ assets: pageAssets }) : '', stderr: 'release not found' };
+          return { status: there ? 0 : 1, stdout: there ? JSON.stringify({ assets: pageAssets, isDraft: draft }) : '', stderr: 'release not found' };
         }
         if (args[1] === 'view' && args.includes('tagName')) return { status: existing.includes(args[2]) ? 0 : 1, stdout: '{}', stderr: '' };
         if (args[1] === 'view') return { status: 0, stdout: JSON.stringify({ assets: feedAssets.map(name => ({ name })) }), stderr: '' };
@@ -62,7 +62,7 @@ function fakes({ live = null, tag = true, existing = [], pageAssets = [], feedAs
   };
 }
 const args = (platform, release, extra = {}) => ({ platform, dir: release.dir, repo: REPO, version: V, notesFile: release.notes, ...extra });
-const writes = calls => calls.filter(call => /release (create|upload|delete-asset)/.test(call));
+const writes = calls => calls.filter(call => /release (create|upload|delete-asset|edit)/.test(call));
 
 test('assemble writes the platform feed, checksums and record for exactly the installers built', () => {
   for (const platform of ['win32', 'linux']) {
@@ -114,7 +114,7 @@ test('publish: the page, the feed release, the installers, the feed document las
   assert.equal(calls.some(call => /--latest(?!=false)/.test(call)), false);
 });
 
-test('publish joins a page the Mac half made, adds only what is missing, and refuses other bytes', async () => {
+test('publish joins a page the Mac half made, adds only what is missing, and replaces an earlier attempt\'s files', async () => {
   const release = assembled('win32');
   const exe = lib.ciPlatform('win32').files(V)[0];
   const bytes = fs.readFileSync(join(release.dir, exe));
@@ -129,9 +129,24 @@ test('publish joins a page the Mac half made, adds only what is missing, and ref
   const raced = fakes({ createFails: true, existing: ['MindSuiteDesktop-updates'], pageAssets: [] });
   await publish(args('win32', release), raced.deps);
   assert.equal(writes(raced.calls).filter(call => call.startsWith('release upload MindSuiteDesktop/0.5.0')).length, 2);
-  const other = fakes({ existing: ['MindSuiteDesktop/0.5.0'], pageAssets: [{ name: exe, size: bytes.length + 1 }] });
-  await assert.rejects(publish(args('win32', release), other.deps), /differs from this build/);
-  assert.equal(writes(other.calls).length, 0);
+  // an earlier attempt uploaded its own (rebuilt, so different) exe and died before the feed: the feed is older, so it is replaced
+  const other = fakes({ existing: ['MindSuiteDesktop/0.5.0', 'MindSuiteDesktop-updates'], pageAssets: [{ name: exe, size: bytes.length + 1 }] });
+  await publish(args('win32', release), other.deps);
+  const again = writes(other.calls);
+  assert.ok(again.some(call => new RegExp(`^release upload MindSuiteDesktop/0\\.5\\.0 .*${exe.replace(/\./g, '\\.')} --repo o/MindSuite --clobber$`).test(call)), 'the stale exe is clobbered');
+  assert.match(again.at(-1), /latest\.yml --repo o\/MindSuite --clobber$/);
+  assert.equal(again.some(call => call.startsWith('release edit')), false, 'a published page is not edited');
+});
+
+test('publish finishes a draft page that an interrupted create left behind', async () => {
+  const release = assembled('linux');
+  const left = fakes({ existing: ['MindSuiteDesktop/0.5.0', 'MindSuiteDesktop-updates'], pageAssets: [], draft: true });
+  await publish(args('linux', release), left.deps);
+  const list = writes(left.calls);
+  const edit = list.findIndex(call => call.startsWith('release edit'));
+  assert.equal(list[edit], 'release edit MindSuiteDesktop/0.5.0 --repo o/MindSuite --draft=false --latest=false');
+  assert.equal(list.slice(0, edit).every(call => call.startsWith('release upload MindSuiteDesktop/0.5.0')), true, 'published after its files are in');
+  assert.equal(edit, 3, 'AppImage, deb and checksums first');
 });
 
 test('publish refuses a scratch build, a mismatch, an older or equal version, a missing tag or notes', async () => {

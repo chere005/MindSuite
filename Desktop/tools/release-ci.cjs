@@ -118,7 +118,7 @@ async function publish({ platform, dir, repo, keep = 2, dryRun = false, version,
   };
   const file = name => path.join(dir, name);
   const pageFiles = [...installers, spec.sums];
-  const viewPage = () => gh(['release', 'view', record.tag, '--repo', repo, '--json', 'tagName,assets']);
+  const viewPage = () => gh(['release', 'view', record.tag, '--repo', repo, '--json', 'tagName,assets,isDraft']);
   let page = viewPage();
   if (page.status !== 0) {
     // The Mac half may create the page at the same moment; a failed create is resolved by looking again.
@@ -130,15 +130,19 @@ async function publish({ platform, dir, repo, keep = 2, dryRun = false, version,
     } else page = null;
   }
   if (page) {
-    let listed;
-    try { listed = JSON.parse(page.stdout).assets || []; } catch { fail(`${record.tag} has a release page that could not be read; check it with gh release view`); }
+    let listed, draft;
+    try { ({ assets: listed = [], isDraft: draft = false } = JSON.parse(page.stdout)); } catch { fail(`${record.tag} has a release page that could not be read; check it with gh release view`); }
+    // The live feed is older than this version (checked above), so nothing announces this platform's page files yet: an
+    // earlier attempt that died before its feed upload left them, and this build's (rebuilt, never byte-identical) replace them.
     for (const name of pageFiles) {
       const there = listed.find(asset => asset.name === name);
       const bytes = fs.readFileSync(file(name));
       if (!there) { doGh(['release', 'upload', record.tag, file(name), '--repo', repo], `adding ${name} to the release page`); continue; }
       const same = there.size === bytes.length && (!there.digest || there.digest === `sha256:${lib.sha256Hex(bytes)}`);
-      if (!same) fail(`${record.tag} already has a ${name} that differs from this build; versions are published once, so fix or delete it on purpose`);
+      if (!same) doGh(['release', 'upload', record.tag, file(name), '--repo', repo, '--clobber'], `replacing the unannounced ${name}`);
     }
+    // gh release create makes a draft, uploads, then publishes; a create that died partway leaves the draft behind.
+    if (draft) doGh(['release', 'edit', record.tag, '--repo', repo, '--draft=false', '--latest=false'], `publishing the draft ${record.tag}`);
     log(`${record.tag} exists; its ${platform} files are in place`);
   }
   const viewFeed = () => gh(['release', 'view', lib.FEED_TAG, '--repo', repo, '--json', 'tagName']);
