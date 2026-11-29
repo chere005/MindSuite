@@ -26,10 +26,12 @@ async function attempt(body, options = {}) {
   } finally { fake.done(); }
 }
 
-test('a lease that answers "locked" is granted and nothing is logged', async () => {
-  const { lease, reasons } = await attempt("process.stdout.write('locked\\n'); process.stdin.resume(); process.stdin.on('end', () => process.exit(0));");
-  assert.ok(lease);
-  assert.deepEqual(reasons, []);
+test('a lease that answers "locked" is granted and nothing is logged, even after other output (Windows prints a blank line first)', async () => {
+  for (const before of ['', '\\r\\n', '\\n[123:ERROR] gpu noise\\n']) {
+    const { lease, reasons } = await attempt(`process.stdout.write('${before}locked\\r\\n'); process.stdin.resume(); process.stdin.on('end', () => process.exit(0));`);
+    assert.ok(lease, JSON.stringify(before));
+    assert.deepEqual(reasons, []);
+  }
 });
 
 test('a refused lease says why: busy, an early exit with its stderr, or no answer in time', async () => {

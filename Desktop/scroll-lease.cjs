@@ -47,11 +47,15 @@ function acquireLease(app, profile, { timeout = 30000, onRefused = reason => con
       else onRefused(`${reason}${errors.trim() ? `; stderr: ${errors.trim()}` : ''}`);
       resolve(result);
     }
+    // The answer is the first "locked" or "busy" line; anything else Electron prints first (on Windows a blank line) is skipped.
     function receive(chunk) {
       output += chunk;
-      if (!output.includes('\n')) return;
-      if (output.trim() === 'locked') finish(child);
-      else { child.stdin.end(); finish(null, output.trim() === 'busy' ? 'busy' : `unexpected answer ${JSON.stringify(output.trim().slice(0, 200))}`); }
+      const lines = output.split(/\r?\n/);
+      output = lines.pop();
+      for (const line of lines.map(text => text.trim())) {
+        if (line === 'locked') return finish(child);
+        if (line === 'busy') { child.stdin.end(); return finish(null, 'busy'); }
+      }
     }
     const timer = setTimeout(() => { child.stdin.end(); finish(null, `no answer in ${timeout} ms`); }, timeout);
     child.stdout.on('data', receive);
