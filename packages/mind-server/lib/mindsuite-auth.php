@@ -68,7 +68,8 @@ function msa_app_held(array $siteConfig, string $env, string $app): bool
 
 /**
  * The auth configuration one suite app uses on this instance, or null while the instance is not switched on
- * (`mindsuite_auth_instances`) or the app is on hold (`mindsuite_auth_hold[env]`). Everything comes from the site's
+ * (`mindsuite_auth_instances`) or the app is on hold (`mindsuite_auth_hold[env]`); a caller answers null with 503, since
+ * shared sign-in is the only sign-in (no legacy store is read). Everything comes from the site's
  * private config: `mindsuite_auth_keys[env]` (required once switched on), optional `mindsuite_store_root`,
  * `mindsuite_host` / `mindsuite_origin` (fixtures), `mindsuite_invite_code`; `mindsuite_signup_closed` empties the invite.
  * `$ignoreSwitch` is for operator tools that fill a store before the instance is switched on.
