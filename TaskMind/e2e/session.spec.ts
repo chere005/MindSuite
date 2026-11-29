@@ -54,6 +54,17 @@ test.describe('private API', () => {
     expect((await request.post(API, { data: {} })).status()).toBe(401);
     const outsider = await apiLogin(baseURL!, 'outsider');
     expect((await outsider.post(API, { data: {} })).status()).toBe(403);
+    // That 403 is the token check. With the session's own token (the Sign out form on its 403 page carries it) the write reaches
+    // TaskMind's team check and is still refused, told nothing about the team.
+    const page = await outsider.get(PAGE);
+    expect(page.status()).toBe(403);
+    const token = /name="csrf" value="([^"]+)"/.exec(await page.text())?.[1];
+    expect(token).toBeTruthy();
+    const write = await outsider.post(API, { data: { action: 'anything' }, headers: { 'X-CSRF-Token': token! } });
+    expect(write.status()).toBe(403);
+    const writeBody = await write.json();
+    expect(writeBody).toMatchObject({ code: 'forbidden' });
+    expect(Object.keys(writeBody).sort()).toEqual(['code', 'error']);
     await outsider.dispose();
   });
 
