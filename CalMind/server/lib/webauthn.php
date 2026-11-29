@@ -254,26 +254,3 @@ function authdata_parse(string $auth): array
     $out['cose'] = $key;
     return $out;
 }
-
-// ---------------------------------------------------------------- relying party
-
-/**
- * localhost is a secure context for WebAuthn even over http, and it is where
- * the test run lives. Everything else must be https, or the ceremony the
- * browser ran was not the one we think we are checking.
- */
-function webauthn_origin_ok(string $claimed, string $expected): bool
-{
-    if (hash_equals($expected, $claimed)) {
-        return true;
-    }
-    $c = parse_url($claimed);
-    $e = parse_url($expected);
-    if (!is_array($c) || !is_array($e)) {
-        return false;
-    }
-    $localhost = fn(?string $h) => $h === 'localhost' || $h === '127.0.0.1';
-    return $localhost($c['host'] ?? null)
-        && $localhost($e['host'] ?? null)
-        && ($c['port'] ?? null) === ($e['port'] ?? null);
-}

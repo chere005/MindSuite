@@ -937,15 +937,6 @@ within days instead of across them, and a Codable field renamed on the wrist,
 which is the cross-language drift it exists for. `check-watch-format.sh` had
 already recorded its own proof.
 
-webauthn.php's survivors were both in `webauthn_origin_ok`, and the reason the
-passkey specs could not stand in for a direct test is worth keeping: this
-harness EXPECTS `http://127.0.0.1:$port`, and the foreign origin it tries
-differs in PORT as well as host, so the port comparison refuses it and the host
-restriction is never exercised. Widening the localhost test to `fn($h) => true`
-passed the entire suite while accepting `https://evil.example` as
-`https://calmind.example` — verified by calling the function directly, not
-inferred from the mutation surviving.
-
   · store.php's one survivor was `flock(LOCK_EX)`, and the reason it had no
     cover is worth knowing: it CANNOT be tested through the API, because
     `php -S` serialises requests by itself — a parallel HTTP test would

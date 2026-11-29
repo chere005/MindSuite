@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/mindsuite-auth.php';
 // An app that already loaded its own canon webauthn.php (another path, same bytes) must not redeclare it.
-if (!function_exists('b64u_encode') || !function_exists('webauthn_origin_ok')) {
+if (!function_exists('b64u_encode') || !function_exists('cose_to_pem')) {
     require_once __DIR__ . '/webauthn.php';
 }
 
