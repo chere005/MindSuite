@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+// Cheap bcrypt for the library's own hashes and its dummy verify; production keeps PHP's default cost.
+define('MSA_BCRYPT_COST', 4);
 require_once __DIR__ . '/../lib/mindsuite-passkeys.php';
 require_once __DIR__ . '/../lib/mindsuite-app-signin.php';
 
@@ -579,6 +581,13 @@ try {
     $out = [];
     exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require ' . var_export(__DIR__ . '/../lib/mindsuite-passkeys.php', true) . '; require ' . var_export($own . '/atomic.php', true) . ';') . ' 2>&1', $out, $st);
     check($st !== 0, 'control: a later second copy of atomic.php still redeclares (the guard is what made the case above pass)');
+
+    // bcrypt cost: this suite defines a cheap one; a caller that defines nothing gets PHP's own default, as production does
+    check(password_get_info(msa_password_hash('x'))['options']['cost'] === 4, 'with MSA_BCRYPT_COST defined, the library hashes at that cost');
+    $out = [];
+    exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require ' . var_export(__DIR__ . '/../lib/mindsuite-auth.php', true) .
+        '; echo MSA_BCRYPT_COST === PASSWORD_BCRYPT_DEFAULT_COST && password_get_info(msa_password_hash("x"))["options"]["cost"] === PASSWORD_BCRYPT_DEFAULT_COST ? "default" : "other";') . ' 2>&1', $out, $st);
+    check($st === 0 && implode('', $out) === 'default', 'without it, the library hashes at PHP\'s default bcrypt cost');
 
     // session scope
     $cfg = $fresh(['sample' => $acct('password')]);

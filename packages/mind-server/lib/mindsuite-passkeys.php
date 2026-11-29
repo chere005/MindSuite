@@ -366,7 +366,7 @@ function msa_passkey_manage_finish(array $cfg, array $session, string $purpose, 
         filter_var($input['email'], FILTER_VALIDATE_EMAIL) === false || ($input['confirm'] ?? null) !== '1')) { return null; }
     if ($purpose === 'delete' && (msa_normalize_username(is_string($input['confirm_name'] ?? null) ? trim($input['confirm_name']) : '') !== ($session['user'] ?? null) || ($input['confirm'] ?? null) !== '1')) { return null; }
     // An unusable random hash replaces the old one even for readers predating password_login.
-    $hash = in_array($purpose, ['password', 'password_off'], true) ? password_hash($purpose === 'password' ? $new : bin2hex(random_bytes(32)), PASSWORD_BCRYPT) : '';
+    $hash = in_array($purpose, ['password', 'password_off'], true) ? msa_password_hash($purpose === 'password' ? $new : bin2hex(random_bytes(32))) : '';
     $proof = null;
     $json = msa_passkey_take($cfg, $input, 'webauthn.get', $session['id'], $purpose, $proof);
     if ($json === '') { return null; }

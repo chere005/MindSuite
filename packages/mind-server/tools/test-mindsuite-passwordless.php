@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+// Cheap bcrypt for the library's own hashes and its dummy verify; production keeps PHP's default cost.
+define('MSA_BCRYPT_COST', 4);
 require_once __DIR__ . '/../lib/mindsuite-passkeys.php';
 function assert_ok(bool $ok, string $why): void { if (!$ok) { throw new RuntimeException($why); } echo "ok - $why\n"; }
 $dir = sys_get_temp_dir() . '/mindsuite-passwordless-' . bin2hex(random_bytes(8));

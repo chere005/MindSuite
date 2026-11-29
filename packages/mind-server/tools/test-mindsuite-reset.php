@@ -5,6 +5,8 @@ declare(strict_types=1);
 // A scratch store under the system temp dir, removed at the end. Accounts are the placeholders alex, sam and keyonly.
 // With the arguments `child <store root> <key> <now>` it is the second process of the lock case.
 
+// Cheap bcrypt for the library's own hashes and its dummy verify; production keeps PHP's default cost.
+define('MSA_BCRYPT_COST', 4);
 require_once __DIR__ . '/../lib/mindsuite-reset-core.php';
 
 $GLOBALS['checklog'] = '';
