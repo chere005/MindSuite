@@ -173,6 +173,31 @@ pub fn legacy_cookie_name(cookie: &str, app: &str) -> Option<String> {
 /// the shells open hosts, never a /test/ prefix). The first-run purge deletes them.
 pub const LEGACY_COOKIES: [&str; 3] = ["MSSESS", "MSSESS_TEST", "MSSESS_DEV"];
 
+/// How many times the first-run purge is tried in one launch before the shell gives up until the next launch.
+pub const PURGE_TRIES: u32 = 3;
+
+/// What the shell does after a first-run purge attempt.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AfterPurge {
+    /// The old cookies are gone: write the once-per-install marker and open the app.
+    MarkAndOpen,
+    /// The purge failed with tries left: try again.
+    Retry,
+    /// Every try this launch failed: no marker, no app. The window stays on the status page (which never carries a
+    /// full-account cookie into the app) and the next launch tries again.
+    Hold,
+}
+
+/// The first-run purge's rule, after try number `tries` (1-based): it fails closed, so a full-account cookie the purge could
+/// not delete never reaches the app and the marker is never written over it.
+pub fn after_purge<E>(result: &Result<(), E>, tries: u32) -> AfterPurge {
+    match result {
+        Ok(()) => AfterPurge::MarkAndOpen,
+        Err(_) if tries < PURGE_TRIES => AfterPurge::Retry,
+        Err(_) => AfterPurge::Hold,
+    }
+}
+
 /// What a navigation in the shell's webview does.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Nav {
@@ -413,6 +438,19 @@ mod tests {
         for name in LEGACY_COOKIES {
             assert!(!name.contains("_APP_"));
         }
+    }
+
+    #[test]
+    fn a_failed_purge_never_writes_the_marker_or_opens_the_app() {
+        let ok: Result<(), String> = Ok(());
+        let err: Result<(), String> = Err("cookies".into());
+        assert_eq!(after_purge(&ok, 1), AfterPurge::MarkAndOpen);
+        assert_eq!(after_purge(&ok, PURGE_TRIES), AfterPurge::MarkAndOpen);
+        for tries in 1..PURGE_TRIES {
+            assert_eq!(after_purge(&err, tries), AfterPurge::Retry);
+        }
+        assert_eq!(after_purge(&err, PURGE_TRIES), AfterPurge::Hold);
+        assert_eq!(after_purge(&err, PURGE_TRIES + 1), AfterPurge::Hold);
     }
 
     #[test]

@@ -24,7 +24,7 @@ mod loopback;
 #[cfg(mobile)]
 mod mobile;
 
-use protocol::Nav;
+use protocol::{AfterPurge, Nav};
 
 /// What a shell is: its app name at the site, its display name, its bundle identifier (the phone's return scheme), the one
 /// address it opens, the path the site's native cookie is fixed to (MSA_NATIVE_WEB_PATHS), and the label of its window.
@@ -92,13 +92,31 @@ pub fn started<R: Runtime>(window: &WebviewWindow<R>, shell: &Shell) {
     }
     let shell = shell.clone();
     tauri::async_runtime::spawn(async move {
-        let _ = purge_legacy(&app, &shell).await;
-        if let Some(dir) = marker.parent() {
-            let _ = std::fs::create_dir_all(dir);
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let result = purge_legacy(&app, &shell).await;
+            match protocol::after_purge(&result, tries) {
+                AfterPurge::MarkAndOpen => {
+                    mark_purged(&marker);
+                    navigate(&app, &shell, shell.start.clone());
+                    return;
+                }
+                AfterPurge::Retry => {
+                    let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(500))).await;
+                }
+                // The window stays on the status page; a sign-in from there purges again, and so does the next launch.
+                AfterPurge::Hold => return,
+            }
         }
-        let _ = std::fs::write(&marker, b"");
-        navigate(&app, &shell, shell.start.clone());
     });
+}
+
+fn mark_purged(marker: &std::path::Path) {
+    if let Some(dir) = marker.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(marker, b"");
 }
 
 /// The webview's navigation rule: true loads it, anything else is refused and its action runs beside it.
@@ -229,7 +247,13 @@ async fn attempt<R: Runtime>(app: &AppHandle<R>, shell: &Shell, me: u64) -> Outc
     if set_cookie(app, shell, &cred).await.is_err() {
         return Outcome::Failed;
     }
-    let _ = purge_legacy(app, shell).await;
+    // Fails closed: an old full-account cookie that could not be deleted keeps the app shut (the next launch purges again).
+    if purge_legacy(app, shell).await.is_err() {
+        return Outcome::Failed;
+    }
+    if let Some(marker) = purge_marker(app) {
+        mark_purged(&marker);
+    }
     Outcome::Done
 }
 
