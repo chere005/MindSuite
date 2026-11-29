@@ -16,6 +16,11 @@
  *    writes the union.
  *  - writeAccountSnapshot: every write to a held key is refused, which the
  *    store reports as persistFailed.
+ *  - persistAccount: the store's account save (retry, re-serialise after a
+ *    merge, gated write) on the hold and engine taken when the save was
+ *    QUEUED. A sign-out or sign-in swaps the store's refs while a save waits;
+ *    read late, an unheld replacement hold let the save write over the unread
+ *    bytes, and the retry could merge one account's bytes into the next one's.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SyncEngine } from '@calmind/core';
@@ -58,4 +63,29 @@ export async function retryHeld(key: string, refusedKey: string, hold: AccountHo
 
 export function writeAccountSnapshot(key: string, json: string, hold: AccountHold): Promise<void> {
   return hold.held ? Promise.reject(new Error(HELD_ERROR)) : AsyncStorage.setItem(key, json);
+}
+
+/**
+ * One account save: retry a held key, re-serialise `engine` when that merged,
+ * then the gated write. `hold` and `engine` are the ones captured when the save
+ * was queued, never re-read from the store's refs. `onMerged` runs after a
+ * merge and before the write (the store refreshes and asks for a sync there).
+ * Rejects with HELD_ERROR while the key stays held.
+ */
+export async function persistAccount(
+  key: string,
+  refusedKey: string,
+  hold: AccountHold,
+  engine: SyncEngine,
+  snapshotJson: string,
+  onMerged: () => void = () => {},
+): Promise<{ merged: boolean }> {
+  let json = snapshotJson;
+  const merged = await retryHeld(key, refusedKey, hold, engine);
+  if (merged) {
+    json = JSON.stringify(engine.toSnapshot());
+    onMerged();
+  }
+  await writeAccountSnapshot(key, json, hold);
+  return { merged };
 }

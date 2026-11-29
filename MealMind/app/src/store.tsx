@@ -9,7 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetMealStorage, readMealStorage } from './storage';
-import { openAccountCache, retryHeld, writeAccountSnapshot, type AccountHold } from './snaphold';
+import { openAccountCache, persistAccount, writeAccountSnapshot, type AccountHold } from './snaphold';
 import { watchForUpdate } from './update';
 import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, shareOf, undeleted, type AnyRec, type Rec, type Snapshot } from '@calmind/core';
 import { apiPost, SYNC_SPACE, type Session, syncTransport, ApiError, restoreWebSession } from './api';
@@ -221,7 +221,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // loss there is: everything keeps working, and then a reload comes back
     // to yesterday. Storage refuses for ordinary reasons — a full quota, a
     // browser wiping site data — so say it rather than carry on as if saved.
-    let snapshot = JSON.stringify(engineRef.current.toSnapshot());
+    // The hold and engine are taken NOW, not when the queued task runs: a
+    // sign-out or sign-in swaps both refs in the meantime, and an unheld
+    // replacement hold read late let this save write over the unread bytes.
+    const hold = holdAccountRef.current;
+    const engine = engineRef.current;
+    const snapshot = JSON.stringify(engine.toSnapshot());
     const write = persistQueue.current
       .catch(() => {})
       .then(async () => {
@@ -234,12 +239,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // into the engine, the hold lifts and this save writes the union,
         // owed to the server now rather than at the next poll. While it is
         // still held the write is refused, which is persistFailed below.
-        if (await retryHeld(snapKey(user), snapRefusedKey(user), holdAccountRef.current, engineRef.current)) {
-          snapshot = JSON.stringify(engineRef.current.toSnapshot());
+        await persistAccount(snapKey(user), snapRefusedKey(user), hold, engine, snapshot, () => {
           refresh();
           syncSoonRef.current();
-        }
-        return writeAccountSnapshot(snapKey(user), snapshot, holdAccountRef.current);
+        });
       });
     persistQueue.current = write
       .then(async () => {

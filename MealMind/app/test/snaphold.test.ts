@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { AnyRec } from '@calmind/core';
+import { SyncEngine, type AnyRec } from '@calmind/core';
 
-import { HELD_ERROR, openAccountCache, retryHeld, writeAccountSnapshot, type AccountHold } from '../src/snaphold';
+import { HELD_ERROR, openAccountCache, persistAccount, writeAccountSnapshot, type AccountHold } from '../src/snaphold';
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() },
@@ -43,27 +43,62 @@ test('a refused read is held: the empty engine never saves over the unread bytes
   expect(values.get(refusedKey)).toBe('1');
   expect(warn).toHaveBeenCalledOnce();
 
-  // The first sync fills the engine from the server; its save must not land.
-  engine.put(rec('server', 'from the server', 200), 200);
-  expect(await retryHeld(key, refusedKey, hold, engine)).toBe(false);
-  await expect(writeAccountSnapshot(key, JSON.stringify(engine.toSnapshot()), hold)).rejects.toThrow(HELD_ERROR);
+  // The first sync fills the engine from the server (its cursor past the
+  // disk's 5); the store's save after it must not land.
+  engine.mergeSnapshot({ cursor: 9, recs: [rec('server', 'from the server', 200)], dirty: [] });
+  const onMerged = vi.fn();
+  await expect(persistAccount(key, refusedKey, hold, engine, JSON.stringify(engine.toSnapshot()), onMerged))
+    .rejects.toThrow(HELD_ERROR);
+  expect(onMerged).not.toHaveBeenCalled();
   expect(values.get(key)).toBe(unsent);
 
   // A second refused launch is counted, not reset.
   await openAccountCache(key, refusedKey, { held: false }, warn);
   expect(values.get(refusedKey)).toBe('2');
 
-  // Storage reads again: the unread bytes merge in, still owed to the server.
+  // Storage reads again: the next save merges the unread bytes in, lifts the
+  // hold and writes the union (not the stale json it was handed), the unsent
+  // edit still owed to the server.
   refused.delete(key);
-  expect(await retryHeld(key, refusedKey, hold, engine)).toBe(true);
+  const stale = JSON.stringify(engine.toSnapshot());
+  expect(await persistAccount(key, refusedKey, hold, engine, stale, onMerged)).toEqual({ merged: true });
+  expect(onMerged).toHaveBeenCalledOnce();
   expect(hold.held).toBe(false);
   expect(values.has(refusedKey)).toBe(false);
-  const snap = engine.toSnapshot();
-  expect(snap.recs.map((r) => r.id).sort()).toEqual(['server', 'unsent']);
-  expect(snap.dirty).toContain('unsent');
-  expect(snap.cursor).toBe(5);
-  await writeAccountSnapshot(key, JSON.stringify(snap), hold);
-  expect(JSON.parse(values.get(key)!).recs.map((r: AnyRec) => r.id).sort()).toEqual(['server', 'unsent']);
+  const written = JSON.parse(values.get(key)!);
+  expect(written.recs.map((r: AnyRec) => r.id).sort()).toEqual(['server', 'unsent']);
+  expect(written.dirty).toContain('unsent');
+  expect(written.cursor).toBe(9); // the higher cursor, not the disk's 5
+
+  // Unheld now: a later save writes what it is handed, no retry.
+  const later = JSON.stringify(engine.toSnapshot());
+  expect(await persistAccount(key, refusedKey, hold, engine, later, onMerged)).toEqual({ merged: false });
+  expect(onMerged).toHaveBeenCalledOnce();
+  expect(values.get(key)).toBe(later);
+});
+
+test('a save queued while held stays held when sign-out swaps the refs mid-read', async () => {
+  values.set(key, unsent);
+  refused.add(key);
+  // The store's refs; sign-out replaces both with fresh, unheld ones.
+  const refs = { hold: { held: false } as AccountHold, engine: new SyncEngine() };
+  refs.engine = await openAccountCache(key, refusedKey, refs.hold, vi.fn());
+  refs.engine.put(rec('server', 'from the server', 200), 200);
+
+  // The retry's read is still in flight when sign-out lands.
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  vi.mocked(AsyncStorage.getItem).mockImplementationOnce(async () => {
+    await gate;
+    throw new Error('CursorWindow: row too big');
+  });
+  const save = persistAccount(key, refusedKey, refs.hold, refs.engine, JSON.stringify(refs.engine.toSnapshot()));
+  refs.hold = { held: false };
+  refs.engine = new SyncEngine();
+  release();
+  await expect(save).rejects.toThrow(HELD_ERROR);
+  expect(values.get(key)).toBe(unsent);
+  expect(refs.engine.all()).toEqual([]);
 });
 
 test('bytes that will not parse are a dropped damaged cache, not a hold', async () => {
