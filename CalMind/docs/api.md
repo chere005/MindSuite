@@ -45,32 +45,21 @@ valid at another. Clients pick the base in `apps/app/src/config.ts`.
 
 ## Auth
 
-A **bearer token** is 64 hex characters, issued by `signup` and `login`, stored
-only as its SHA-256 hash. Send it as `Authorization: Bearer <token>` on every
-action that needs a user. `change_password` and `reset` **revoke every token**
-the user holds. Passwords are `password_hash()` only — nothing recoverable is
-stored.
+The suite's shared sign-in (the site repo's `docs/MINDSUITE-LOGIN.md`) is the ONLY sign-in. It is loaded in-process from
+the instance's own site lib (`/home/protected/lib`, `lib-test`, `lib-dev`, derived from where `server/lib` is deployed;
+config `calmind_site_lib` overrides it, `''` switches sign-in off). CalMind never copies the library, and keeps no account
+store of its own: its old `accounts.json`, `tokens.json`, `passkeys.json`, `challenges.json`, `lockouts.json`,
+`retired-accounts.json` and `recover.json` are read by nothing (the site's `retire-legacy` archives them; the public-accounts
+module, off, still refuses a public name that was a legacy one).
 
-Five wrong passwords lock an account (`429`), on a lengthening ladder (5m, then
-10m, …) that holds against the *right* password too; an unknown username never
-locks, because locking it would confirm the name exists.
+A **bearer token** is 64 hex characters, issued by `login`, passkey sign-in and `signin_redeem`, stored only as its
+SHA-256 hash in the shared store. Send it as `Authorization: Bearer <token>`. Password sign-in through `login` stays on
+(the owner, 2026-11-28).
 
-Passkeys (WebAuthn, hand-rolled — the host has no composer) are the
-`passkey_*` actions; a passkey signs in without a username and yields the same
-kind of token.
-
-### Shared sign-in (dual mode)
-
-The suite's shared sign-in (the site repo's `docs/MINDSUITE-LOGIN.md`) is loaded
-in-process from the instance's own site lib (`/home/protected/lib`, `lib-test`,
-`lib-dev`, derived from where `server/lib` is deployed; config `calmind_site_lib`
-overrides it, `''` keeps the instance legacy). CalMind never copies the library.
-
-- **Legacy** — everything above, unchanged — while the site lib is missing or
-  older than the entry points CalMind calls, the instance is not in
-  `mindsuite_auth_instances`, or `calmind` is in `mindsuite_auth_hold[instance]`
-  (a malformed hold holds every app). Holds are read on every request: rollback
-  is `set-auth-hold <instance> calmind`, config only.
+- **Off** (503 `{ok:false, error:'sign-in unavailable', shared:true}` for every account action): the site lib is missing
+  or older than the entry points CalMind calls, the instance is not in `mindsuite_auth_instances`, `calmind` is in
+  `mindsuite_auth_hold[instance]` (a malformed hold holds every app), or the store, key or site config cannot be read. A
+  hold is a per-app off switch, read on every request; it no longer returns the API to a legacy sign-in.
   A request whose body names `space: 'chef'` (MealMind sends it on every
   action) follows `mealmind` instead, but only on the space-scoped, sign-in
   and identity actions (`SUITE_SPACE_ACTIONS` in `server/lib/app.php`:
@@ -79,38 +68,31 @@ overrides it, `''` keeps the instance legacy). CalMind never copies the library.
   `signin_info`, `signin_redeem`);
   every other action (`delete_account`, `passkey_register_*`,
   `passkey_remove`, `meetreq_*`, `calsub_*`) follows `calmind` whatever the
-  body says: `mealmind` held keeps it legacy while
+  body says: `mealmind` held switches it off while
   `calmind` is not, and `calmind` held does not hold it back. Its tokens keep
-  scope `calmind` (one API, one set of accounts; imported MealMind tokens are
-  `calmind` rows), so the scope rule below is the same for both spaces.
+  scope `calmind` (one API, one set of accounts), so the scope rule below is the same for both spaces.
   CalMind's own read-only pull of the `chef` space follows `mealmind` too:
   while the two holds differ that pull is refused and stays quiet (the last
   copy of the recipes stands, nobody is signed out) until they agree.
-- **Shared** — otherwise. The shared store is the only door: `accounts.json` and
-  `tokens.json` are never consulted for sign-in, so a legacy token gets `401`.
-  - `login`, `signup`, `reset`, `change_password` and passkey sign-in return a
-    bearer token whose session has scope `calmind`: valid for this API (and
-    MealMind's `chef` space through it), refused by every other suite app and as
-    a browser cookie. A full-account or other-scope bearer is refused here
-    (`401 bad token`). Imported legacy tokens (`tokens=1`) are such sessions.
+- **On** — otherwise. The shared store is the only door.
+  - `login` and passkey sign-in return a bearer token whose session has scope `calmind`: valid for this API (and
+    MealMind's `chef` space through it), refused by every other suite app and as a browser cookie. A full-account or
+    other-scope bearer is refused here (`401 bad token`).
   - The same-origin web build may use the suite cookie instead: refused when
     `Sec-Fetch-Site` is `cross-site`/`same-site` or `Origin` is foreign, and
     every action but `whoami` needs `X-CSRF-Token`. `whoami` on a cookie returns
     `{ username, csrf }`.
-  - Every auth error carries `shared: true` (the web build sends the person to
-    `/account/?next=`). A switched-on instance whose store, key or site config
-    cannot be read answers `503 sign-in unavailable`, never legacy.
-  - The reply shapes and the `429` wait label are the legacy ones. The lock is the
+  - Every auth error carries `shared: true` (the web build sends the person to `/account/?next=`).
+  - The `429` wait label is CalMind's. The lock is the
     library's: a per-address speed bump keyed by the site's `mss_client_address`
     (no client-supplied `X-Forwarded-For` is believed) and the account-wide lock.
-  - `signup` closes with `mindsuite_signup_closed` (in **both** modes, so the
-    import runs on closed stores); a name that is still a legacy CalMind account,
-    in any case, is never signed up to someone new.
-  - `recover`/`reset`: the address is the shared store's (`msa_account_email`);
-    limits and the code store are the legacy ones, keyed on the canonical
-    (lowercase) name; a code remembers which mode issued it and only works in
-    that mode; a good reset calls `msa_reset_password` (every session revoked,
-    scoped ones too) and returns a fresh token. The legacy password is untouched.
+  - `signup` makes no account: it needs the site's invite, which the site no longer has, so it answers `403 sign-up is
+    closed` (after the same field checks as before). Accounts come from `/account/?view=create`; `msa_signup` refuses a
+    taken, deleted or reserved legacy name whatever the door.
+  - `recover` and `reset` answer every name `403` `{shared: true}` "reset at /account/": the reset is the suite's one
+    code, asked for and finished at `/account/` ("Recover your account"), whose limits name no address. Nothing is looked
+    up, written or mailed. This build's "Forgot password?" opens `/account/?view=recover&next=` the app sign-in page; an
+    older build's 6-digit form gets the answer above, which sends it there.
   - `change_password` is refused (`403`, `shared: true`) for a `calmind`
     token and a cookie alike: a scoped token is not an account credential
     (MINDSUITE-LOGIN.md), so the password changes at `/account/`. Nothing
@@ -154,8 +136,10 @@ The **web build** (`apps/app/src/api.ts`, `screens/Login.tsx`; MealMind's copy i
 
 A native or desktop app on a shared server shows no username or password form: one "Sign in" opens the site's `/account/app/` in the system's authentication browser (iOS ASWebAuthenticationSession, Android Custom Tabs, the desktop's default browser), where the person signs in as on the web (password, passkey, a password manager) and confirms. The site hands back ONE code to the app's own return address (`com.seancheren.calmind:/signin`, `com.seancheren.mealmind:/signin`, or `http://127.0.0.1:<port>/signin` on desktop) bound to a PKCE S256 challenge; the app redeems it here for the same `calmind`-scoped bearer `login` gives. The code half is the site library's `lib/mindsuite-app-signin.php` (64 hex, 120 s, one attempt, stored as sha256 only, bound to the app, the return address, the challenge, the confirming browser session and the account's revocation generation); the page is described in the site's `docs/MINDSUITE-LOGIN.md`.
 
-- `signin_info` (public) answers `{ ok, shared, app_signin }`. `shared: false` is the legacy mode; `app_signin: false` on a shared server is a site lib that predates the feature. In both the app keeps its form. A server too old to know the action answers `400 unknown action`, which the app reads the same way. A shared server whose store cannot be read answers `503` with `shared: true`.
-- `signin_redeem` (public) takes `{ code, code_verifier, redirect_uri }` (and MealMind's `space: 'chef'`, which makes it follow the `mealmind` hold and register the code as MealMind's) and answers `{ ok, token, username }`. A legacy server answers `400 app sign-in needs the shared sign-in` with no `shared` flag; an older site lib `503 shared`; a bad shape `400 invalid request`; a code that is expired, spent, bound to another app, address, verifier or browser session, or whose account signed out everywhere meanwhile `400 that sign-in expired; try again` (all shared). Redeeming a spent code ends the session it made. The cap is below and is taken before the code is looked at, so a refusal leaves a valid code unspent.
+"Forgot password?" under Sign in is the same hand-off starting on "Recover your account": the app opens `<instance>/account/?view=recover&next=<the /account/app/ path and query>` (`authorizeUrl(…, 'recover')`), the person sets a new password there with the emailed code and signs in, and the account page sends them on to `/account/app/`, which returns to the app exactly as Sign in does. The web build's "Sign in on the account page" card has the same link (`recoverPage`: `/account/?view=recover`, its `next` kept).
+
+- `signin_info` (public) answers `{ ok, shared, app_signin }`; `shared` is always `true` now (an off server is a `503` with `shared: true`), and `app_signin: false` is a site lib that predates the feature, where the app keeps its form. A server too old to know the action answers `400 unknown action`, which the app reads the same way. A shared server whose store cannot be read answers `503` with `shared: true`.
+- `signin_redeem` (public) takes `{ code, code_verifier, redirect_uri }` (and MealMind's `space: 'chef'`, which makes it follow the `mealmind` hold and register the code as MealMind's) and answers `{ ok, token, username }`. An off server (or an older site lib) answers `503 shared`; a bad shape `400 invalid request`; a code that is expired, spent, bound to another app, address, verifier or browser session, or whose account signed out everywhere meanwhile `400 that sign-in expired; try again` (all shared). Redeeming a spent code ends the session it made. The cap is below and is taken before the code is looked at, so a refusal leaves a valid code unspent.
 - Nothing logs a code, verifier or token; the usage log records `app_signin` or `app_signin_fail` and, for the first, the user.
 
 Tests: `server/tools/shared-login-test.php` (every mode), `server/tools/app-signin-test.php` (app sign-in),
@@ -173,7 +157,7 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 
 | Action | Auth | Purpose |
 | --- | --- | --- |
-| `signup` | — | Create an account → `{ token, username }`. |
+| `signup` | — | Closed: `403 sign-up is closed` (accounts are made at `/account/`; Auth above). |
 | `login` | — | `{ username, password }` → `{ token, username }`. |
 | `public_signup` / `public_login` | — | Create or sign in to a public account when public accounts are enabled. |
 | `logout` | Bearer | Revoke the calling token. |
@@ -181,8 +165,8 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 | `signin_info` | — | `{ shared, app_signin }`: does this server take app sign-in (see above). |
 | `signin_redeem` | — | `{ code, code_verifier, redirect_uri }` from `/account/app/` -> `{ token, username }`, a `calmind`-scoped bearer. Shared sign-in only. |
 | `change_password` | Bearer | Set a new password; revokes all tokens. Shared sign-in: `403`, change it at `/account/`. |
-| `recover` | — | Email a 6-digit reset code (15 min, 5 tries; hashed at rest). Always `{ok:true}`; 60 s and 3/h per username, 3/h per address, 10/h per IP (a speed bump), plus the address-independent caps below; mail sent by a detached worker (never inside the request: the host is CGI). |
-| `reset` | — | Code + new password; revokes all tokens. |
+| `recover` | — | `403` `{shared: true}` "reset at /account/" for every name (Auth above). |
+| `reset` | — | `403` `{shared: true}` "reset at /account/" for every name and code (Auth above). |
 | `passkey_register_begin` / `_finish` | Bearer | Add a passkey. |
 | `passkey_login_begin` / `_finish` | — | Sign in with a passkey → `{ token }`. |
 | `passkey_list` / `passkey_remove` | Bearer | Manage passkeys. |
@@ -210,8 +194,6 @@ loops), and `lib/app.php` adds counters that name no address, through `cap_take(
 
 | Endpoint | Counter | Cap |
 | --- | --- | --- |
-| `recover` | whole site, every request, sent or not | 30 an hour, 100 a day |
-| `recover` | one username (all strings that are no username share one) | 6 a day (the hourly 3 and 60 s cooldown are `abuse_take`'s) |
 | `meetreq_create` | whole site | 30 an hour, 100 a day |
 | `meetreq_create` | the account asked about, whether or not it exists | 10 an hour, 30 a day |
 | `meetreq_mail` | whole site, counted only for an authorised answer about to go out | 60 an hour, 200 a day |
@@ -235,17 +217,16 @@ are unchanged; only their site-wide part was missing.
 - **Not `abuse_take()`.** That limiter is a sliding hour that keeps a row for every key it is asked about, refused ones
   included (`always`), and has no day window or site-wide key; widening it would change the 1.61.0 rules it serves.
   `cap_take()` is fixed-window and all-or-nothing, and takes its own lock (`c+`; `with_file_lock()` opens `c`).
-- **Same answer.** A capped `recover` is `{ok:true}` with no mail, exactly as a throttled one; a capped `meetreq_create` is
+- **Same answer.** A capped `meetreq_create` is
   the per-address 429 and words; a capped `meetreq_mail` is the per-account 429 and words. Whether a username exists changes
   nothing in the body, and nothing in the timing `tools/abuse-test.php` can see (it compares bytes and medians).
-- **The price.** Anyone can exhaust a cap, and honest callers are then refused until the window ends: 30 `recover` requests
-  spend the site's hour, 6 naming one username spend that account's day (whoever knows a username can keep its password from
-  being reset by mail for a day), and 10 `meetreq_create` calls aimed at the owner's page close it for the hour. Sign-in,
+- **The price.** Anyone can exhaust a cap, and honest callers are then refused until the window ends: 10 `meetreq_create`
+  calls aimed at the owner's page close it for the hour. Sign-in,
   passkeys and signed-in devices are untouched, and the operator lifts a cap by deleting `caps-<endpoint>.json`. Only the
   mail cap is out of a stranger's reach: it counts answers an authorised owner is sending, never a stranger's attempts.
-  The numbers fit a household's traffic (a handful of calls a day) with room for retries; they are the `RECOVER_*` and
-  `MEETREQ_*` constants in `lib/app.php`, to be changed together with this table and the pinned copies in `abuse-test.php`.
-- **Not changed:** the sign-in lockout is per username (not an address); `usage.log` records `REMOTE_ADDR` as attribution
+  The numbers fit a household's traffic (a handful of calls a day) with room for retries; they are the
+  `MEETREQ_*` and `SIGNIN_REDEEM_*` constants in `lib/app.php`, to be changed together with this table and the pinned copies in `abuse-test.php`.
+- **Not changed:** the sign-in lockout is the shared library's (per account, and a per-address speed bump); `usage.log` records `REMOTE_ADDR` as attribution
   only, and any request can write any address there. `meetreq_mail`'s per-IP rule still adds a row per forged address for a
   signed-in caller's attempts (no cap sits ahead of it, or a stranger's attempts would spend the owner's allowance); that
   table is bounded by the one-hour pruning and by who can sign up, not by a cap.

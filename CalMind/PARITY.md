@@ -1496,7 +1496,9 @@ sections intact, signed in and synced against the test API.
 - **The .app is ad-hoc linker-signed and Gatekeeper rejects it**
   (`code has no resources but signature indicates they must be present`). It
   runs locally and survives being copied, so this is not urgent, but it is not
-  distributable and it is not what "signed" normally means.
+  distributable and it is not what "signed" normally means. *(Fixed: the lane
+  signs with the Developer ID, notarizes and staples through
+  `tools/mac-sign-install.sh`; see ARCHITECTURE.md "Signing and installs".)*
 - Everything in TODO.md §1, unchanged.
 
 ## Iteration — two devices no longer disagree forever
@@ -2319,7 +2321,8 @@ JSON the wrist would be pushed, answers with the row's id applied precisely
 as store.tsx's onWatchTick applies it, syncs through core's own SyncEngine —
 and then the browser reloads and watches the done row leave the list. Every
 step is the real code; only WatchConnectivity itself (native, seam-checked)
-is out of frame. Opt-in like the live passkey spec: CALMIND_LIVE=1.
+is out of frame. Opt-in like the live passkey spec: CALMIND_LIVE_URL (plus CALMIND_LIVE_USER
+and CALMIND_LIVE_PASSWORD for a remote target; TESTING.md).
 
 ### Subheaders, first-order, and five scaling bugs off his own cards, 2026-08-19 evening
 

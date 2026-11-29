@@ -9,6 +9,7 @@ export * from './colors';
 export * from './placement';
 export * from './schedule';
 export * from './priorities';
+export * from './reorder';
 export * from './limits';
 export * from './views';
 export * from './chores';

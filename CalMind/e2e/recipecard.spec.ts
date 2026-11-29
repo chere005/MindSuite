@@ -5,19 +5,14 @@
  * a step turns it into a reminder defaulting to today.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 const RECIPE = '**Ingredients**\n- 2 cups flour\n- a pinch of salt\n\n**Directions**\n1. Whisk it.\n2. Fry it.';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `rc${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }

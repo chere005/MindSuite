@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { SESSION_KEY, snapshotKey } from './port';
+import { enroll, expectSignedOut, plantAccount, uniqueUser } from './account';
 
 /**
  * Storage keys carry an INSTANCE TAG since 2026-08-20 — prod, test and dev
@@ -27,15 +28,20 @@ import { SESSION_KEY, snapshotKey } from './port';
  * sign-in. Neither is worth an app that will not start.
  */
 test('a session and snapshot that will not parse still let the app start', async ({ page }) => {
-  await page.goto('.');
+  // The shared store exists on every real instance; on a fresh scratch server it exists only once an account does, and a
+  // missing store answers 503 (fail closed). Plant one so this spec does not depend on running after another.
+  await plantAccount(page.request, uniqueUser('cb'));
+  // Storage is per origin: set it from /account/ (no app code runs there), so no redirect of the app's races the next goto.
+  await page.goto('/account/');
   await page.evaluate(([session, snapshot]) => {
     localStorage.setItem(session, '{"token":"abc",BROKEN');
     localStorage.setItem(snapshot, '{{{not json');
   }, [SESSION_KEY, snapshotKey('someone')]);
-  await page.reload();
+  // The app again (a signed-out browser was sent on to /account/, which shares the origin and so the storage).
+  await page.goto('.');
 
-  // The login card, not a blank screen and not a spinner that never ends.
-  await expect(page.getByText('Sign up', { exact: true })).toBeVisible({ timeout: 15_000 });
+  // Signed out (on to /account/), not a blank screen and not a spinner that never ends.
+  await expectSignedOut(page, 15_000);
 
   // And the unparseable session is GONE, so the next launch is clean rather
   // than meeting the same bytes again.
@@ -46,13 +52,7 @@ test('a session and snapshot that will not parse still let the app start', async
 test('a good session with a corrupt snapshot signs in and resyncs', async ({ page }) => {
   // Sign up for real so the session is genuine, then damage only the cache.
   const u = `boot${Date.now()}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(u);
-  await page.getByPlaceholder('Email').fill(`${u}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, u);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 15_000 });
 
   // The app's own snapshot, under exactly the name about to be damaged, on

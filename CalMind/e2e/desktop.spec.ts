@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * The app at DESKTOP width.
@@ -20,13 +21,7 @@ const PHONE = { width: 420, height: 900 };
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `desk${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   // The sidebar's section items carry the tab bar's test ids.
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;
@@ -59,14 +54,19 @@ test('at 1280×820 the sidebar and a detail pane with the edit form', async ({ p
   expect(grid.width, 'the month grid fills the main pane').toBeGreaterThan(main.width - 40);
   expect(await overflow(page), 'no sideways scroll at desktop width').toBeLessThanOrEqual(0);
 
-  // The other sections still host their quick-add field under the top bar.
-  for (const tab of ['reminders', 'notes', 'habits']) {
+  // Notes still hosts its quick-add field under the top bar.
+  for (const tab of ['notes']) {
     await page.getByTestId(`tab-${tab}`).click();
     await expect(page.getByTestId('quick-add')).toHaveCount(1);
     const bar = (await page.getByTestId('wide-main').getByTestId('suite-topbar').first().boundingBox())!;
     const add = (await page.getByTestId('quick-add').boundingBox())!;
     expect(add.y, `${tab}: quick add under the top bar`).toBeGreaterThan(bar.y + bar.height);
   }
+  // Reminders has the Calendar's card column beside the list (the owner,
+  // 2026-11-28), quick add in its Add card: e2e/reminderpane.spec.ts.
+  await page.getByTestId('tab-reminders').click();
+  await expect(page.getByTestId('wide-rest').getByTestId('quick-add')).toBeVisible();
+  await expect(page.getByTestId('wide-main').getByTestId('quick-add')).toHaveCount(0);
   await page.getByTestId('tab-calendar').click();
   await expect(page.getByTestId('pick-calendar'), 'the picker is still drawn').toBeVisible();
   await expect(page.getByTestId('wide-rest').getByTestId('quick-add')).toBeVisible();
@@ -111,6 +111,7 @@ test('at 1280×820 the sidebar and a detail pane with the edit form', async ({ p
   await expect(pane).toBeVisible();
   await page.getByTestId('tab-habits').click();
   await expect(pane, 'switching section closes the pane').toHaveCount(0);
+  await expect(page.getByTestId('quick-add')).toHaveCount(0);
   await page.getByTestId('habit-add-Habits').first().click();
   await page.getByTestId('habit-name-field').fill('stretch');
   await page.getByTestId('habit-save').click();
@@ -157,8 +158,8 @@ test('at 1280×820 the sidebar and a detail pane with the edit form', async ({ p
   expect(errors, 'no page errors at desktop width').toEqual([]);
 });
 
-test('calendar quick add stays above the selected day and the scrolling upcoming section', async ({ page }) => {
-  await page.setViewportSize({ ...WIDE, height: 480 });
+test('calendar quick add stays pinned above an upcoming section that fits its content', async ({ page }) => {
+  await page.setViewportSize(WIDE);
   await signup(page);
 
   const pane = page.getByTestId('wide-rest');
@@ -167,10 +168,34 @@ test('calendar quick add stays above the selected day and the scrolling upcoming
   const selectedDay = pane.getByTestId('cal-pane-day');
   const upcoming = pane.getByTestId('cal-pane-upcoming');
   const agenda = upcoming.getByTestId('cal-up-scroll');
-  for (let i = 1; i <= 12; i++) {
+  // The cards are set apart by the well showing between them (a 12px gap and a
+  // border each; panecards.spec.ts holds the look in both themes).
+  const gapBetween = async (upper: Locator, lower: Locator) => {
+    const a = (await upper.boundingBox())!;
+    const b = (await lower.boundingBox())!;
+    return b.y - (a.y + a.height);
+  };
+  await expect(upcoming).toHaveCount(0);
+  expect(await gapBetween(addSection, selectedDay)).toBeCloseTo(12, 0);
+  const addAppointment = async (i: number) => {
     await add.fill(`Appointment ${i} tomorrow at 2pm`);
     await add.press('Enter');
     await expect(add).toHaveValue('');
+  };
+  await addAppointment(1);
+  const firstDay = upcoming.getByTestId('cal-up-day');
+  await expect(firstDay).toBeVisible();
+  expect(await gapBetween(addSection, selectedDay)).toBeCloseTo(12, 0);
+  expect(await gapBetween(selectedDay, upcoming)).toBeCloseTo(12, 0);
+  const shortCard = (await upcoming.boundingBox())!;
+  const firstDayBox = (await firstDay.boundingBox())!;
+  const bottomGap = shortCard.y + shortCard.height - (firstDayBox.y + firstDayBox.height);
+  expect(bottomGap).toBeGreaterThan(8);
+  expect(bottomGap).toBeLessThan(24);
+
+  await page.setViewportSize({ ...WIDE, height: 480 });
+  for (let i = 2; i <= 12; i++) {
+    await addAppointment(i);
   }
 
   await expect(upcoming.getByRole('heading', { name: 'Coming up' })).toBeVisible();

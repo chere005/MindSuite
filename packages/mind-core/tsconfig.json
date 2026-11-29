@@ -12,9 +12,9 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true,
     "types": ["node"],
-    "typeRoots": ["../../CoreMind/node_modules/@types"],
+    "typeRoots": ["../../tools/suite/node_modules/@types"],
     "paths": {
-      "vitest": ["../../CoreMind/node_modules/vitest"]
+      "vitest": ["../../tools/suite/node_modules/vitest"]
     }
   },
   "include": ["src", "test"]

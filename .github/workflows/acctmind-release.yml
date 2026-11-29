@@ -1,4 +1,4 @@
-# Releases AcctMind's desktop apps on ONE GitHub Release. A pushed version tag (bare, no "v": 0.56.0) or a manual run
+# Releases AcctMind's desktop apps on ONE GitHub Release. A pushed namespaced tag (no "v": AcctMind/0.56.0) or a manual run
 # naming an existing tag runs four jobs:
 #
 #   prepare  (ubuntu)    the tag must be the version in EVERY file that carries it (the six tools/check-version.mjs holds
@@ -11,7 +11,7 @@
 #                        asked for HERE (tauri.conf.json's bundle.targets stays app/msi/nsis: create-dmg does not work on
 #                        the Mac the release lane runs on); the signed and notarized .dmg goes into the draft.
 #   publish  (ubuntu)    every expected file is on the draft; SHA256SUMS.txt is added; then the release is published
-#                        (Latest; a version with a "-" is a pre-release). A missing file leaves it a DRAFT.
+#                        (never marked Latest: each app has its own update feed; a version with a "-" is a pre-release). A missing file leaves it a DRAFT.
 #
 # Nothing here uses actions/upload-artifact or download-artifact: the account's Actions artifact storage quota is full
 # ("Failed to CreateArtifact: Artifact storage quota has been hit" failed every desktop-windows run on 2026-10-22/23), and
@@ -38,7 +38,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "An EXISTING tag to release, e.g. 0.55.0 (also how a past version gets its first release). Blank only with preflight, which builds the dispatched ref and only checks this tag against the files."
+        description: "An EXISTING tag to release, e.g. AcctMind/0.55.0 (also how a past version gets its first release). Blank only with preflight, which builds the dispatched ref and only checks this tag against the files."
         required: false
         type: string
       preflight:
@@ -120,7 +120,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ (env.TAG != '' && inputs.preflight != true) && format('refs/tags/{0}', env.TAG) || github.sha }}
           fetch-depth: 0
@@ -193,10 +193,10 @@ jobs:
 
           ## Installing
 
-          These builds are not code-signed, so the first launch shows a warning.
+          - **macOS, Apple silicon** (`.dmg`): open the dmg and drag AcctMind to Applications. The app is signed with Developer ID, notarized and stapled, so it opens without a warning.
+          - **Windows** (`.msi` or `-setup.exe`): the installers are not Authenticode-signed, so SmartScreen says "Windows protected your PC" the first time. Choose **More info**, then **Run anyway**.
 
-          - **Windows** (`.msi` or `-setup.exe`): SmartScreen says "Windows protected your PC". Choose **More info**, then **Run anyway**.
-          - **macOS, Apple silicon** (`.dmg`): open the dmg and drag AcctMind to Applications. The app is signed with Developer ID and notarized.
+          Once installed, AcctMind updates itself from **Check for Updates** in its menu (it never checks in the background). The update archives are signed with the app's own update key.
 
           `SHA256SUMS.txt` lists the checksum of every file.
           EOF
@@ -259,15 +259,17 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.prepare.outputs.ref }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: AcctMind/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
 
       - name: Install deps
         working-directory: AcctMind
@@ -357,6 +359,20 @@ jobs:
           }
           Get-Item $files | Format-Table Name, Length
 
+      # The digest of each installer, printed into THIS RUN'S LOG right after the build. The auto-update step (tools/publish-update.sh,
+      # run locally by the lane) signs a Windows installer with the update key only if its SHA-256 is printed here by a run of
+      # this tag: Windows checks nothing but that signature, and a release token cannot edit a run log, so an installer swapped on the
+      # release after the build is never signed.
+      - name: Print the installers' digests
+        shell: bash
+        working-directory: AcctMind
+        run: |
+          set -euo pipefail
+          dir=desktop/src-tauri/target/release/bundle
+          for f in "$dir/msi/AcctMind_${VERSION}_x64_en-US.msi" "$dir/nsis/AcctMind_${VERSION}_x64-setup.exe"; do
+            printf 'MINDSUITE-DIGEST sha256 %s %s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "$(basename "$f")"
+          done
+
       # Straight to the draft release, not through upload-artifact (the Actions artifact storage quota is full).
       - name: Attach them to the draft release
         if: ${{ inputs.preflight != true }}
@@ -389,7 +405,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.prepare.outputs.ref }}
       - name: Import Developer ID signing identity
@@ -402,13 +418,14 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash tools/ci/macos-signing.sh
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: AcctMind/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          toolchain: stable
           targets: aarch64-apple-darwin
 
       - name: Install deps
@@ -449,6 +466,16 @@ jobs:
           ls -l "$dmg"
 
       # Straight to the draft release, not through upload-artifact (the Actions artifact storage quota is full).
+      # Tauri notarizes the app inside the dmg; the dmg wrapper itself is notarized and stapled here, so Gatekeeper accepts the
+      # download as it is. The next step refuses a dmg or app that is not signed, notarized, stapled and arm64.
+      - name: Notarize and staple the dmg
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: bash tools/ci/notarize-dmg.sh AcctMind/desktop/src-tauri/target/release/bundle/dmg/AcctMind_${VERSION}_aarch64.dmg
+
       - name: Verify signature and notarization
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -556,7 +583,7 @@ jobs:
           if [[ "$VERSION" == *-* ]]; then
             gh release edit "$RELEASE_TAG" --draft=false --prerelease
           else
-            gh release edit "$RELEASE_TAG" --draft=false --latest
+            gh release edit "$RELEASE_TAG" --draft=false --latest=false
           fi
           url=$(gh release view "$RELEASE_TAG" --json url --jq .url)
           echo "$url"

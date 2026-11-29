@@ -14,11 +14,6 @@ $root    = dirname(__DIR__);
 $tzCfg = is_file($root . '/lib/config.php') ? require $root . '/lib/config.php' : [];
 date_default_timezone_set((string) ($tzCfg['timezone'] ?? 'America/Chicago'));
 
-
-// Constants only, no state: webauthn.php defines no globals and touches
-// nothing, so requiring it here lets a spec name WEBAUTHN_MAX_CHALLENGES
-// rather than hardcoding a number that would silently drift from the server's.
-require_once $root . '/lib/webauthn.php';
 // The data files are ENCRYPTED (store.php, ENC1: + AES). Reading one with
 // json_decode returns null, and a spec that then counted `?: []` would pass on
 // an empty array while proving nothing — which is exactly how the first
@@ -35,6 +30,9 @@ require_once $root . '/lib/fetchurl.php';
 
 $scratch = sys_get_temp_dir() . '/calmind-api-test-' . getmypid();
 @mkdir($scratch, 0700, true);
+// The shared sign-in is the only sign-in: a scratch site config and store beside the data dir, the real site library.
+require_once __DIR__ . '/shared-fixture.php';
+$fx = fx_shared($scratch . '-site');
 
 $sock = stream_socket_server('tcp://127.0.0.1:0', $e1, $e2);
 $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
@@ -45,16 +43,14 @@ $srv = proc_open(
     // the owner's alone, so the harness has to be able to BE the owner; the
     // scratch dir is new every run, so a fixed name never collides.
     [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $scratch . '/server.log', 'w']],
-    $pipes, null, array_merge(getenv(), ['CALMIND_DATA_DIR' => $scratch, 'CALMIND_MEETREQ_USER' => 'mrowner',
-        // Mail is off here, so the harness reads reset codes from mail.log. That is the
-        // debug flag and nothing else sets it; tools/abuse-test.php runs without it.
-        'CALMIND_DEBUG_LOG_CODES' => '1'])
+    $pipes, null, array_merge(getenv(), ['CALMIND_DATA_DIR' => $scratch, 'CALMIND_MEETREQ_USER' => 'mrowner'], $fx['env'])
 );
 register_shutdown_function(function () use (&$srv, $scratch) {
     if (is_resource($srv)) { proc_terminate($srv); proc_close($srv); }
     @array_map('unlink', glob($scratch . '/*') ?: []);
     @array_map('unlink', glob($scratch . '/.*') ?: []);
     @rmdir($scratch);
+    exec('rm -rf ' . escapeshellarg($scratch . '-site'));
 });
 for ($i = 0; $i < 100; $i++) {
     $c = @fsockopen('127.0.0.1', $port, $x, $y, 0.2);
@@ -63,31 +59,6 @@ for ($i = 0; $i < 100; $i++) {
 }
 
 $pass = 0; $fail = 0;
-
-/** The mail now leaves from a detached worker after the reply, so the log line lands a moment later: wait for it. */
-function mail_log_codes(string $scratch): array
-{
-    preg_match_all('/code=(\d{6})/', (string) @file_get_contents($scratch . '/mail.log'), $m);
-    return $m[1];
-}
-function wait_for_code(string $scratch, int $before): string
-{
-    for ($i = 0; $i < 100; $i++) {
-        $c = mail_log_codes($scratch);
-        if (count($c) > $before) { return (string) end($c); }
-        usleep(50000);
-    }
-    return '';
-}
-function wait_for_log(string $scratch, string $needle): string
-{
-    for ($i = 0; $i < 100; $i++) {
-        $log = (string) @file_get_contents($scratch . '/mail.log');
-        if (str_contains($log, $needle)) { return $log; }
-        usleep(50000);
-    }
-    return (string) @file_get_contents($scratch . '/mail.log');
-}
 
 function api(array $body, string $token = ''): array
 {
@@ -132,6 +103,17 @@ function api_raw_auth(array $body, string $authHeader): array
     return ['status' => $status, 'body' => $data];
 }
 
+/**
+ * An account and a calmind-scoped token, in the shape the API's old sign-up answered: the account goes into the shared
+ * store (as /account/'s enrollment leaves it) and the token comes from the API's password `login`. 409 for a name taken.
+ */
+function signup(string $user, string $email, string $password): array
+{
+    global $fx;
+    if (!fx_account($fx['acfg'], $user, $password, $email)) { return ['status' => 409, 'body' => ['ok' => false, 'error' => 'that username is taken']]; }
+    return api(['action' => 'login', 'username' => $user, 'password' => $password]);
+}
+
 function t(string $label, callable $fn): void
 {
     global $pass, $fail;
@@ -152,117 +134,35 @@ $rec = fn(string $id, int $updated, string $text, bool $deleted = false) => [
 
 echo "\n\033[1maccounts\033[0m\n";
 $tokenA = '';
-t('signup validates and issues a token', function () use (&$tokenA) {
+t('the API makes no account: its sign-up is closed (the site holds no invite); accounts come from /account/', function () use (&$tokenA) {
     eq(400, api(['action' => 'signup', 'username' => 'x', 'email' => 'a@b.c', 'password' => 'longenough'])['status'], 'short name');
     eq(400, api(['action' => 'signup', 'username' => 'alice', 'email' => 'nope', 'password' => 'longenough'])['status'], 'bad email');
     eq(400, api(['action' => 'signup', 'username' => 'alice', 'email' => 'a@b.c', 'password' => 'tiny'])['status'], 'short pass');
     $r = api(['action' => 'signup', 'username' => 'alice', 'email' => 'alice@example.com', 'password' => 'alicepass']);
-    eq(200, $r['status'], 'good signup');
+    eq([403, 'sign-up is closed'], [$r['status'], $r['body']['error'] ?? null], 'a good sign-up is refused');
+    global $fx;
+    ok(!msa_account_exists($fx['acfg'], 'alice'), 'and makes no account');
+    $r = signup('alice', 'alice@example.com', 'alicepass');
+    eq(200, $r['status'], 'an enrolled account signs in through the API');
     ok(strlen($r['body']['token'] ?? '') === 64, 'token issued');
     $tokenA = $r['body']['token'];
-    eq(409, api(['action' => 'signup', 'username' => 'alice', 'email' => 'a@b.c', 'password' => 'longenough'])['status'], 'name taken');
 });
-t('login checks the hash, and the stored file holds no plaintext', function () use (&$tokenA) {
+t('login is the shared store\'s, the token is calmind-scoped, and no legacy file is written', function () use (&$tokenA) {
     eq(401, api(['action' => 'login', 'username' => 'alice', 'password' => 'wrong'])['status'], 'wrong pass');
     $r = api(['action' => 'login', 'username' => 'alice', 'password' => 'alicepass']);
     eq(200, $r['status'], 'right pass');
-    global $scratch;
-    require_once dirname(__DIR__) . '/lib/store.php';
-    $acc = store_read(['data_dir' => $scratch], $scratch . '/accounts.json');
-    ok(!str_contains(json_encode($acc), 'alicepass'), 'no plaintext password at rest');
-    ok(str_starts_with($acc['alice']['hash'], '$2y$') || str_starts_with($acc['alice']['hash'], '$argon2'), 'a real hash');
+    global $scratch, $fx;
+    eq('calmind', msa_store_read($fx['acfg'])['sessions'][hash('sha256', $r['body']['token'])]['scope'] ?? null, 'a calmind-scoped row');
+    foreach (['accounts.json', 'tokens.json', 'lockouts.json', 'recover.json'] as $f) { ok(!file_exists($scratch . '/' . $f), "no $f"); }
 });
 t('whoami answers the token and rejects garbage', function () use ($tokenA) {
     eq('alice', api(['action' => 'whoami'], $tokenA)['body']['username'], 'whoami');
     eq(401, api(['action' => 'whoami'], str_repeat('0', 64))['status'], 'bad token');
     eq(401, api(['action' => 'whoami'])['status'], 'no token');
 });
-t('account deletion removes account data, shared references, and credentials', function () use ($rec) {
-    global $scratch;
-    $new = api(['action' => 'signup', 'username' => 'deleteme', 'email' => 'delete@example.com', 'password' => 'deletepass']);
-    eq(200, $new['status'], 'create disposable account');
-    $token = $new['body']['token'];
-    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('own-default', 1000, 'private')]], $token);
-    api(['action' => 'sync', 'space' => 'chef', 'cursor' => 0, 'changes' => [$rec('own-chef', 1000, 'recipe')]], $token);
-    $cfg = ['data_dir' => $scratch];
-    store_write($cfg, $scratch . '/passkeys.json', [
-        'delete-key' => ['user' => 'deleteme', 'label' => 'phone'],
-        'keep-key' => ['user' => 'alice', 'label' => 'phone'],
-    ]);
-    store_write($cfg, $scratch . '/challenges.json', [
-        'delete-challenge' => ['user' => 'deleteme', 'created' => time()],
-        'keep-challenge' => ['user' => 'alice', 'created' => time()],
-    ]);
-    store_write($cfg, $scratch . '/recover.json', ['deleteme' => ['code' => '123456'], 'alice' => ['code' => '654321']]);
-    store_write($cfg, $scratch . '/lockouts.json', ['deleteme' => ['fails' => 4], 'alice' => ['fails' => 2]]);
-    rs_import($cfg, 'bob', '', ['seq' => 4, 'recs' => ['share' => [
-        'id' => 'share', 'type' => 'share', 'updated' => 1000,
-        'payload' => ['partners' => ['alice', 'deleteme'], 'labels' => ['alice' => 'A', 'deleteme' => 'D'],
-                      'sel' => ['deleteme' => ['calendars' => [], 'folders' => [], 'notefolders' => []]], 'calendars' => [], 'folders' => [], 'notefolders' => []],
-    ]]]);
-    file_put_contents($scratch . '/usage.log', "now\t1.2.3.4\tdeleteme\tlogin\nnow\t1.2.3.5\talice\tlogin\n");
-    file_put_contents($scratch . '/usage.log.1', "old\t1.2.3.4\tdeleteme\tlogin\nold\t1.2.3.5\talice\tlogin\n");
-    file_put_contents($scratch . '/mail.log', "now  to=delete@example.com  code=123456\nnow  to=alice@example.com  code=654321\n");
-    file_put_contents($scratch . '/meetreq-mail.log', "now  by=deleteme  to=x@example.com  kind=accepted  when=Tue  log-only\nnow  by=alice  to=y@example.com  kind=declined  when=  log-only\n");
-    // Two subscriptions (one of them already removed — a tombstone keeps its
-    // payload, and its cache may outlive it) and the caches they would fill,
-    // at the paths handle_calsub_fetch derives. A third cache is someone
-    // else's and must survive.
-    $subs = [
-        ['id' => 'sub-ics', 'type' => 'calsub', 'updated' => 1000, 'deleted' => true,
-         'payload' => ['url' => 'webcal://cal.example.com/secret-link.ics', 'name' => 'Work', 'color' => '#000', 'ord' => 'V']],
-        ['id' => 'sub-dav', 'type' => 'calsub', 'updated' => 1000,
-         'payload' => ['url' => 'https://dav.example.com/cal/', 'name' => 'Home', 'color' => '#111', 'ord' => 'W',
-                       'source' => 'caldav', 'username' => 'me', 'password' => 'app-secret']],
-    ];
-    api(['action' => 'sync', 'cursor' => 0, 'changes' => $subs], $token);
-    @mkdir($scratch . '/icscache', 0700, true);
-    $icsCache = $scratch . '/icscache/' . sha1('https://cal.example.com/secret-link.ics') . '.json';
-    $davCache = $scratch . '/icscache/caldav-' . hash_hmac('sha256',
-        json_encode(['deleteme', 'https://dav.example.com/cal/', 'me', 'app-secret'], JSON_THROW_ON_ERROR), store_key($cfg)) . '.json';
-    $otherCache = $scratch . '/icscache/' . sha1('https://someone-else.example.com/cal.ics') . '.json';
-    foreach ([$icsCache, $davCache, $otherCache] as $f) { store_write($cfg, $f, ['at' => time(), 'ics' => "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"]); }
-
-    eq(401, api(['action' => 'delete_account'])['status'], 'auth required');
-    eq(200, api(['action' => 'delete_account'], $token)['status'], 'delete succeeds');
-    eq(401, api(['action' => 'whoami'], $token)['status'], 'old token is invalid');
-    eq(409, api(['action' => 'signup', 'username' => 'DELETEME', 'email' => 'deleteme@example.com', 'password' => 'freshpass'])['status'], 'legacy username cannot be reassigned');
-    eq(403, api(['action' => 'reset', 'username' => 'deleteme', 'code' => '123456', 'password' => 'newpass'])['status'], 'a recovery code cannot recreate a deleted account');
-    $accounts = store_read($cfg, $scratch . '/accounts.json');
-    $tokens = store_read($cfg, $scratch . '/tokens.json');
-    ok(!isset($accounts['deleteme']), 'account is gone');
-    foreach (['', 'chef'] as $space) {
-        ok(rs_export($cfg, 'deleteme', $space) === null, "the '$space' store is gone");
-    }
-    foreach ([['passkeys.json', 'delete-key'], ['challenges.json', 'delete-challenge']] as [$f, $key]) {
-        $rows = store_read($cfg, $scratch . '/' . $f);
-        ok(!isset($rows[$key]), "$f drops deleted user's entry");
-    }
-    foreach (['recover.json', 'lockouts.json'] as $f) {
-        $rows = store_read($cfg, $scratch . '/' . $f);
-        ok(!isset($rows['deleteme']), "$f drops deleted user");
-        ok(isset($rows['alice']), "$f retains other users");
-    }
-    ok(!isset($tokens[hash('sha256', $token)]), 'bearer token is gone');
-    $bob = rs_export($cfg, 'bob', '');
-    eq(['alice'], $bob['recs']['share']['payload']['partners'], "other user's share no longer names deleted account");
-    ok(!isset($bob['recs']['share']['payload']['labels']['deleteme']), 'the deleted label is gone');
-    ok(!isset($bob['recs']['share']['payload']['sel']['deleteme']), 'the deleted selection is gone');
-    ok(!str_contains((string) file_get_contents($scratch . '/usage.log'), "\tdeleteme\t"), 'current usage log is scrubbed');
-    ok(!str_contains((string) file_get_contents($scratch . '/usage.log.1'), "\tdeleteme\t"), 'rotated usage log is scrubbed');
-    ok(!str_contains((string) file_get_contents($scratch . '/mail.log'), 'delete@example.com'), 'recovery-code log is scrubbed');
-    $mr = (string) file_get_contents($scratch . '/meetreq-mail.log');
-    ok(!str_contains($mr, 'by=deleteme'), 'meeting-request answers it sent are scrubbed');
-    ok(str_contains($mr, 'by=alice'), "and another account's are kept");
-    ok(!file_exists($icsCache), "a removed subscription's iCal cache is gone");
-    ok(!file_exists($davCache), "the CalDAV cache keyed to this account's credentials is gone");
-    ok(file_exists($otherCache), "a cache no subscription of theirs names is kept");
-    ok(str_contains((string) file_get_contents($scratch . '/mail.log'), 'alice@example.com'), 'other mail log is retained');
-    rs_drop($cfg, 'bob', '');
-});
 
 t('a name that begins with a space and a dash is refused — its CalMind file would be that space\'s store of another name', function () use ($rec) {
-    $victim = api(['action' => 'signup', 'username' => 'victim', 'email' => 'victim@example.com', 'password' => 'victimpass']);
+    $victim = signup('victim', 'victim@example.com', 'victimpass');
     eq(200, $victim['status'], 'the victim signs up');
     api(['action' => 'sync', 'space' => 'chef', 'cursor' => 0, 'changes' => [$rec('recipe1', 1000, 'private recipe')]], $victim['body']['token']);
     foreach (['chef-victim', 'CHEF-victim', 'Chef-x'] as $name) {
@@ -412,7 +312,7 @@ t('a row with no string id is COUNTED, never lost without a word', function () u
     ok(in_array('r_valid_after_dropped', array_column($r['body']['changes'], 'id'), true), 'the valid row still landed');
 });
 t("users are walls — bob never sees alice's records", function () use ($rec) {
-    $tokenB = api(['action' => 'signup', 'username' => 'bob', 'email' => 'bob@example.com', 'password' => 'bobpassword'])['body']['token'];
+    $tokenB = signup('bob', 'bob@example.com', 'bobpassword')['body']['token'];
     $r = api(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tokenB);
     eq(0, count($r['body']['changes']), 'empty for bob');
 });
@@ -453,46 +353,35 @@ t('logout revokes exactly that token', function () {
 });
 
 echo "\n\033[1mpasswords\033[0m\n";
-t('change_password needs the old one and revokes other tokens', function () use (&$tokenA) {
-    eq(403, api(['action' => 'change_password', 'old' => 'wrong', 'new' => 'alicepass2'], $tokenA)['status'], 'wrong old');
-    $stale = api(['action' => 'login', 'username' => 'alice', 'password' => 'alicepass'])['body']['token'];
+t('change_password is refused for a calmind token (403 shared: change it at /account/), and nothing changes', function () use (&$tokenA) {
     $r = api(['action' => 'change_password', 'old' => 'alicepass', 'new' => 'alicepass2'], $tokenA);
-    eq(200, $r['status'], 'change ok');
-    eq(401, api(['action' => 'whoami'], $stale)['status'], 'old session dead');
-    $tokenA = $r['body']['token'];
-    eq('alice', api(['action' => 'whoami'], $tokenA)['body']['username'], 'fresh token lives');
+    eq([403, true], [$r['status'], $r['body']['shared'] ?? null], 'refused');
+    eq('alice', api(['action' => 'whoami'], $tokenA)['body']['username'], 'the token still works');
+    eq(200, api(['action' => 'login', 'username' => 'alice', 'password' => 'alicepass'])['status'], 'the old password still signs in');
 });
-t('recover emails a code that resets the password once', function () use ($scratch) {
-    @unlink($scratch . '/abuse-recover.json'); @unlink($scratch . '/caps-recover.json');   // the throttle has its own tests (abuse-test.php)
-    eq(200, api(['action' => 'recover', 'username' => 'nobody'])['status'], 'unknown user leaks nothing');
-    $had = count(mail_log_codes($scratch));
-    api(['action' => 'recover', 'username' => 'alice']);
-    $code = wait_for_code($scratch, $had);
-    ok($code !== false, 'a code was mailed (logged)');
-    eq(403, api(['action' => 'reset', 'username' => 'alice', 'code' => '000000' === $code ? '111111' : '000000', 'password' => 'alicepass3'])['status'], 'wrong code');
-    $r = api(['action' => 'reset', 'username' => 'alice', 'code' => $code, 'password' => 'alicepass3']);
-    eq(200, $r['status'], 'right code resets');
-    eq(403, api(['action' => 'reset', 'username' => 'alice', 'code' => $code, 'password' => 'alicepass4'])['status'], 'a code is single-use');
-    eq(200, api(['action' => 'login', 'username' => 'alice', 'password' => 'alicepass3'])['status'], 'new password works');
-});
-t('five wrong codes burn the recovery — the right one no longer works', function () use ($scratch) {
-    @unlink($scratch . '/abuse-recover.json'); @unlink($scratch . '/caps-recover.json');
-    $had = count(mail_log_codes($scratch));
-    api(['action' => 'recover', 'username' => 'alice']);
-    $code = wait_for_code($scratch, $had);
-    $wrong = $code === '000000' ? '111111' : '000000';
-    for ($i = 0; $i < 5; $i++) {
-        api(['action' => 'reset', 'username' => 'alice', 'code' => $wrong, 'password' => 'alicepass9']);
+t('account deletion is refused: a suite account is deleted at /account/, never here', function () use ($rec) {
+    $new = signup('deleteme', 'delete@example.com', 'deletepass');
+    $token = $new['body']['token'];
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('own-default', 1000, 'private')]], $token);
+    eq(401, api(['action' => 'delete_account'])['status'], 'auth required');
+    $r = api(['action' => 'delete_account'], $token);
+    eq([403, true], [$r['status'], $r['body']['shared'] ?? null], 'refused, shared');
+    eq(200, api(['action' => 'whoami'], $token)['status'], 'the token still works');
+    global $scratch;
+    ok(rs_export(['data_dir' => $scratch], 'deleteme', '') !== null, 'and the records are where they were');
+});t('recover and reset answer every name "reset at /account/" (an old build\'s 6-digit form); nothing is looked up or mailed', function () use ($scratch) {
+    foreach ([['action' => 'recover', 'username' => 'alice'], ['action' => 'recover', 'username' => 'nobody'],
+              ['action' => 'reset', 'username' => 'alice', 'code' => '123456', 'password' => 'alicepass3']] as $body) {
+        $r = api($body);
+        eq([403, ['ok' => false, 'error' => 'reset at /account/', 'shared' => true]], [$r['status'], $r['body']], $body['action'] . ' ' . $body['username']);
     }
-    eq(403, api(['action' => 'reset', 'username' => 'alice', 'code' => $code, 'password' => 'alicepass9'])['status'],
-        'exhausted — even the right code is refused');
-    eq(200, api(['action' => 'login', 'username' => 'alice', 'password' => 'alicepass3'])['status'], 'the password never moved');
+    ok(!file_exists($scratch . '/recover.json') && !str_contains((string) @file_get_contents($scratch . '/mail.log'), 'alice'), 'no code file, no mail');
+    eq(200, api(['action' => 'login', 'username' => 'alice', 'password' => 'alicepass'])['status'], 'the password never moved');
 });
-
 
 echo "\n\033[1msharing\033[0m\n";
 $mkUser = function (string $name) {
-    $r = api(['action' => 'signup', 'username' => $name, 'email' => "$name@example.com", 'password' => 'longenough1']);
+    $r = signup($name, "$name@example.com", 'longenough1');
     return (string) $r['body']['token'];
 };
 $shareRec = fn(array $p, int $u = 1) => ['id' => 'share', 'type' => 'share', 'updated' => $u, 'payload' => $p];
@@ -638,7 +527,7 @@ t('per-partner sel: each partner sees THEIR selection, absence means the flat li
 
 t('an OVERSIZED record is REFUSED by name, not dropped in silence', function () {
     // Its own account: the password specs above revoke the shared token.
-    $tok = api(['action' => 'signup', 'username' => 'bigrow', 'email' => 'big@example.com', 'password' => 'bigpassword'])['body']['token'];
+    $tok = signup('bigrow', 'big@example.com', 'bigpassword')['body']['token'];
     // This used to be a spec documenting a hole: a payload over MAX_PAYLOAD
     // was skipped by the row loop and the reply was still 200 with a fresh
     // cursor, so the client cleared it from dirty and the note lived on that
@@ -669,7 +558,7 @@ t('a damaged store file refuses rather than reading as empty', function () {
     // happen. If it ever does, the failure has to be loud: an unreadable file
     // answering [] looks exactly like an account with no records, and the very
     // next sync would persist that and turn damage into deletion.
-    $tok  = api(['action' => 'signup', 'username' => 'bent', 'email' => 'bent@example.com', 'password' => 'bentpassword'])['body']['token'];
+    $tok  = signup('bent', 'bent@example.com', 'bentpassword')['body']['token'];
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [
         ['id' => 'keepme', 'type' => 'note', 'updated' => 9100,
          'payload' => ['title' => 'keep me', 'body' => '', 'date' => null,
@@ -713,22 +602,6 @@ t('a write leaves no temp files behind', function () {
     eq([], $strays, 'no .tmp residue from the atomic writes');
 });
 
-t('the mail log records whether the code could be sent, not just that it exists', function () {
-    // recover always answers ok — which usernames exist is nobody's business —
-    // so a user who never gets a code cannot be told why. The log is the only
-    // place the truth can live, and it used to say only that a code had been
-    // issued, never whether it had a hope of arriving.
-    $u = 'maily' . substr((string) time(), -5);
-    api(['action' => 'signup', 'username' => $u, 'email' => $u . '@example.com', 'password' => 'mailypassword']);
-    global $scratch;
-    @unlink($scratch . '/abuse-recover.json'); @unlink($scratch . '/caps-recover.json');
-    api(['action' => 'recover', 'username' => $u]);
-    $log = wait_for_log($scratch, 'user=' . $u);
-    ok(str_contains($log, 'user=' . $u) && !str_contains($log, $u . '@example.com'), 'the user is logged, not the address');
-    ok(str_contains($log, 'log-only') || str_contains($log, 'mailed') || str_contains($log, 'MAIL REFUSED'),
-       'and how it went: this host does not send, so log-only');
-});
-
 t('the usage log rotates instead of growing forever', function () {
     // Every device polls every thirty seconds, so this file gained a couple of
     // thousand lines a day per device and nothing ever read the whole thing to
@@ -742,12 +615,12 @@ t('the usage log rotates instead of growing forever', function () {
     ok(filesize($path) > 5 * 1024 * 1024, 'the log is over USAGE_LOG_MAX (5MB) to begin with');
 
     $u = 'rot' . substr((string) time(), -5);
-    api(['action' => 'signup', 'username' => $u, 'email' => $u . '@example.com', 'password' => 'rotpassword']);
+    signup($u, $u . '@example.com', 'rotpassword');
 
     ok(is_file($path . '.1'), 'the old log was set aside');
     ok(filesize($path) < 1024, 'and the live one starts fresh — got ' . filesize($path));
     $fresh = (string) file_get_contents($path);
-    ok(str_contains($fresh, 'signup'), 'with the action that triggered it');
+    ok(str_contains($fresh, 'login'), 'with the action that triggered it');
 });
 
 t('the URL fetcher refuses the addresses a server must never be asked for', function () {
@@ -881,33 +754,6 @@ for ($i = 0; $i < 40; $i++) {
     eq(160, (int) (store_read($cfg, $file)['n'] ?? 0), 'every increment survived — four writers, forty each');
 });
 
-t('the origin check gives its exception to localhost ONLY', function () {
-    // webauthn_origin_ok had no direct test, and the passkey spec above cannot
-    // stand in for one: this harness EXPECTS http://127.0.0.1:$port, and the
-    // foreign origin it tries differs in port as well as host, so the port
-    // comparison refuses it and the host restriction is never exercised.
-    // Widening the localhost test to `fn($h) => true` therefore passed the
-    // whole suite while accepting https://evil.example as
-    // https://calmind.example — found by mutation, 2026-08-11.
-    //
-    // The exception exists because a browser at http://localhost:8081 and one
-    // at http://127.0.0.1:8081 are the same place, and dev moves between them.
-    // Everything about that is narrow on purpose: same port, and both ends
-    // one of those two names.
-    ok(webauthn_origin_ok('https://calmind.example', 'https://calmind.example'), 'an exact match is fine');
-    ok(!webauthn_origin_ok('https://evil.example', 'https://calmind.example'), 'a different host is not, ports or no ports');
-    ok(!webauthn_origin_ok('https://calmind.example.evil', 'https://calmind.example'), 'nor a suffix of the real one');
-    ok(!webauthn_origin_ok('http://calmind.example', 'https://calmind.example'), 'nor the same host over http');
-
-    ok(webauthn_origin_ok('http://127.0.0.1:8081', 'http://localhost:8081'), 'localhost and 127.0.0.1 are the same place');
-    ok(webauthn_origin_ok('http://localhost:8081', 'http://127.0.0.1:8081'), 'in either direction');
-    ok(!webauthn_origin_ok('http://localhost:3000', 'http://localhost:8081'), 'but not across ports');
-    ok(!webauthn_origin_ok('http://evil.example:8081', 'http://localhost:8081'), 'and the exception is for those two names only');
-
-    ok(!webauthn_origin_ok('', 'https://calmind.example'), 'an empty origin is refused');
-    ok(!webauthn_origin_ok('not a url', 'https://calmind.example'), 'and so is nonsense');
-});
-
 t('a redirect resolves to the address it actually means', function () {
     // The redirect branch had NO cover: mutation replaced the recursive call
     // with a function that does not exist and every spec still passed, because
@@ -949,7 +795,7 @@ t('recipe_fetch: the ENDPOINT is behind auth and behind the address guard', func
     // became an unauthenticated proxy that fetches whatever it is told to.
     // What is being checked here is the WIRING, not the guard.
     $u = 'chef' . substr((string) mt_rand(), 0, 6);
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => $u . '@example.com', 'password' => 'recipepassword'])['body']['token'] ?? '';
+    $tok = signup($u, $u . '@example.com', 'recipepassword')['body']['token'] ?? '';
     ok($tok !== '', 'signed up for a token');
 
     // No token at all: a URL fetcher anyone can aim is the whole problem.
@@ -988,7 +834,7 @@ t('a sync SPACE is a separate store under the same login', function () use ($rec
     // record here?", because it would be — in the shared file, alongside
     // everything else.
     $u   = 'space' . substr((string) mt_rand(), 0, 6);
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => $u . '@example.com', 'password' => 'spacepassword'])['body']['token'] ?? '';
+    $tok = signup($u, $u . '@example.com', 'spacepassword')['body']['token'] ?? '';
     ok($tok !== '', 'signed up for a token');
 
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('cal1', 100, 'calmind only')]], $tok);
@@ -1122,362 +968,16 @@ t("the server's day is Chicago's, not UTC", function () {
 
 // ---------------------------------------------------------------- passkeys
 //
-// A software authenticator, so the ceremony is driven end to end rather than
-// mocked at the seam where the bugs live. It generates a real P-256 key,
-// builds real CBOR, and signs what a browser would sign.
-
-function cbor_uint_e(int $n, int $major = 0): string
-{
-    $m = $major << 5;
-    if ($n < 24)    { return chr($m | $n); }
-    if ($n < 256)   { return chr($m | 24) . chr($n); }
-    if ($n < 65536) { return chr($m | 25) . pack('n', $n); }
-    return chr($m | 26) . pack('N', $n);
-}
-function cbor_int_e(int $n): string { return $n >= 0 ? cbor_uint_e($n) : cbor_uint_e(-1 - $n, 1); }
-function cbor_bytes_e(string $b): string { return cbor_uint_e(strlen($b), 2) . $b; }
-function cbor_text_e(string $t): string { return cbor_uint_e(strlen($t), 3) . $t; }
-function cbor_map_e(array $pairs): string
-{
-    $out = cbor_uint_e(count($pairs), 5);
-    foreach ($pairs as [$k, $v]) { $out .= $k . $v; }
-    return $out;
-}
-
-/** Returns [privateKeyResource, coseKeyBytes]. */
-function fake_authenticator_key(): array
-{
-    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-    $d   = openssl_pkey_get_details($key);
-    $x   = str_pad($d['ec']['x'], 32, "\0", STR_PAD_LEFT);
-    $y   = str_pad($d['ec']['y'], 32, "\0", STR_PAD_LEFT);
-    $cose = cbor_map_e([
-        [cbor_int_e(1), cbor_int_e(2)],       // kty: EC2
-        [cbor_int_e(3), cbor_int_e(-7)],      // alg: ES256
-        [cbor_int_e(-1), cbor_int_e(1)],      // crv: P-256
-        [cbor_int_e(-2), cbor_bytes_e($x)],
-        [cbor_int_e(-3), cbor_bytes_e($y)],
-    ]);
-    return [$key, $cose];
-}
-
-function fake_authdata(string $rpId, int $flags, int $count, string $credId = '', string $cose = ''): string
-{
-    $out = hash('sha256', $rpId, true) . chr($flags) . pack('N', $count);
-    if ($credId !== '') {
-        $out .= str_repeat("\0", 16) . pack('n', strlen($credId)) . $credId . $cose;
-    }
-    return $out;
-}
-
-function fake_client_data(string $type, string $challenge, string $origin): string
-{
-    return json_encode(['type' => $type, 'challenge' => $challenge, 'origin' => $origin], JSON_UNESCAPED_SLASHES);
-}
-
-t('CBOR bounds reject unsafe integers, offsets, nesting and containers', function () {
-    $max = PHP_INT_SIZE === 8 ? "\x1b" . pack('J', PHP_INT_MAX) : "\x1a" . pack('N', PHP_INT_MAX);
-    eq(PHP_INT_MAX, cbor_decode($max), 'largest supported unsigned integer');
-    eq(PHP_INT_MIN, cbor_decode(chr(ord($max[0]) | 0x20) . substr($max, 1)), 'smallest supported negative integer');
-    $off = 1;
-    eq([1 => [false, true, null, 'x']], cbor_decode("\x00\xa1\x01\x84\xf4\xf5\xf6\x61x\x00", $off), 'nested data at an offset');
-    eq(9, $off, 'consumes one item');
-
-    $large = "\x99\x08\x00" . str_repeat("\xf6", 2048);
-    foreach ([
-        ['rewinding byte string', hex2bin('825bfffffffffffffff6'), 'integer out of range'],
-        ['overflowing integer', hex2bin('1b8000000000000000'), 'integer out of range'],
-        ['overflowing negative integer', hex2bin('3bffffffffffffffff'), 'integer out of range'],
-        ['truncated integer', "\x1b\x01", 'ran off the end'],
-        ['truncated text', "\x62x", 'ran off the end'],
-        ['impossible array', "\x9a\x7f\xff\xff\xff\xf6", 'array length exceeds bounds'],
-        ['impossible map', "\xa2\x00\xf6", 'map length exceeds bounds'],
-        ['nested item budget', "\x82" . $large . $large, 'array length exceeds bounds'],
-        ['excessive nesting', str_repeat("\x81", 16) . "\xf6", 'nesting limit exceeded'],
-        ['container map key', "\xa1\x80\xf6", 'invalid map key'],
-        ['duplicate map key', "\xa2\x01\xf6\x01\xf6", 'invalid map key'],
-    ] as [$label, $bin, $why]) {
-        $rejection = '';
-        try { cbor_decode($bin); }
-        catch (RuntimeException $e) { $rejection = $e->getMessage(); }
-        eq('cbor: ' . $why, $rejection, $label);
-    }
-    $off = -1;
-    $rejection = '';
-    try { cbor_decode("\xf6", $off); }
-    catch (RuntimeException $e) { $rejection = $e->getMessage(); }
-    eq('cbor: ran off the end', $rejection, 'negative initial offset');
-});
+// Passkeys are the suite's (the shared store's ceremonies and the canon webauthn.php's CBOR bounds are tested in
+// packages/mind-server/tools); what is left here is the password way in through the API.
 
 $pkUser = 'pk' . substr((string) time(), -6);
-$pkTok  = api(['action' => 'signup', 'username' => $pkUser, 'email' => $pkUser . '@example.com', 'password' => 'passkeypw'])['body']['token'] ?? '';
-$pkOrigin = "http://127.0.0.1:$port";
-$pkRp     = '127.0.0.1';
-[$pkKey, $pkCose] = fake_authenticator_key();
-$pkCredId = random_bytes(32);
-$pkId     = rtrim(strtr(base64_encode($pkCredId), '+/', '-_'), '=');
-$b64u     = fn(string $b) => rtrim(strtr(base64_encode($b), '+/', '-_'), '=');
-
-t('passkey registration rejects overflowing CBOR in attestation and COSE', function () use ($pkTok, $pkOrigin, $pkRp, $pkCredId, $b64u) {
-    $bad = hex2bin('825bfffffffffffffff6');
-    $embedded = cbor_map_e([
-        [cbor_text_e('fmt'), cbor_text_e('none')],
-        [cbor_text_e('attStmt'), cbor_map_e([])],
-        [cbor_text_e('authData'), cbor_bytes_e(fake_authdata($pkRp, 0x45, 0, $pkCredId, $bad))],
-    ]);
-    foreach ([$bad, $embedded] as $att) {
-        $begin = api(['action' => 'passkey_register_begin'], $pkTok);
-        eq(200, $begin['status'], 'register_begin');
-        $cd = fake_client_data('webauthn.create', $begin['body']['challenge'], $pkOrigin);
-        $fin = api([
-            'action' => 'passkey_register_finish',
-            'clientDataJSON' => $b64u($cd), 'attestationObject' => $b64u($att),
-        ], $pkTok);
-        eq(400, $fin['status'], 'malformed CBOR status');
-        eq('passkey: cbor: integer out of range', $fin['body']['error'] ?? '', 'malformed CBOR JSON error');
-    }
-});
-
-t('a passkey registers against a real ceremony', function () use ($pkTok, $pkOrigin, $pkRp, $pkCose, $pkCredId, $pkId, $b64u) {
-    $begin = api(['action' => 'passkey_register_begin'], $pkTok);
-    eq(200, $begin['status'], 'register_begin');
-    eq($pkRp, $begin['body']['rp']['id'] ?? '', 'the RP id is derived from the host');
-    $cd  = fake_client_data('webauthn.create', $begin['body']['challenge'], $pkOrigin);
-    $ad  = fake_authdata($pkRp, 0x45, 0, $pkCredId, $pkCose);
-    $att = cbor_map_e([
-        [cbor_text_e('fmt'), cbor_text_e('none')],
-        [cbor_text_e('attStmt'), cbor_map_e([])],
-        [cbor_text_e('authData'), cbor_bytes_e($ad)],
-    ]);
-    $fin = api([
-        'action' => 'passkey_register_finish', 'label' => 'test key',
-        'clientDataJSON' => $b64u($cd), 'attestationObject' => $b64u($att),
-    ], $pkTok);
-    eq(200, $fin['status'], 'register_finish: ' . json_encode($fin['body']));
-    eq($pkId, $fin['body']['id'] ?? '', 'the credential id comes back');
-
-    $list = api(['action' => 'passkey_list'], $pkTok);
-    eq(1, count($list['body']['passkeys'] ?? []), 'one passkey on the account');
-    eq('test key', $list['body']['passkeys'][0]['label'] ?? '', 'it kept its label');
-});
-
-t('registration will not take a challenge twice', function () use ($pkTok, $pkOrigin, $pkRp, $pkCose, $b64u) {
-    $begin = api(['action' => 'passkey_register_begin'], $pkTok);
-    $cd    = fake_client_data('webauthn.create', $begin['body']['challenge'], $pkOrigin);
-    $id2   = random_bytes(32);
-    $att   = cbor_map_e([
-        [cbor_text_e('fmt'), cbor_text_e('none')],
-        [cbor_text_e('attStmt'), cbor_map_e([])],
-        [cbor_text_e('authData'), cbor_bytes_e(fake_authdata($pkRp, 0x45, 0, $id2, $pkCose))],
-    ]);
-    $body = ['action' => 'passkey_register_finish', 'clientDataJSON' => $b64u($cd), 'attestationObject' => $b64u($att)];
-    eq(200, api($body, $pkTok)['status'], 'first use');
-    eq(400, api($body, $pkTok)['status'], 'the same challenge again is refused');
-    api(['action' => 'passkey_remove', 'id' => $b64u($id2)], $pkTok);
-});
-
-t('a passkey signs in without a username, and the token works', function () use ($pkKey, $pkOrigin, $pkRp, $pkId, $pkUser, $b64u) {
-    $begin = api(['action' => 'passkey_login_begin']);
-    eq(200, $begin['status'], 'login_begin needs no auth');
-    $cd = fake_client_data('webauthn.get', $begin['body']['challenge'], $pkOrigin);
-    $ad = fake_authdata($pkRp, 0x05, 1);
-    openssl_sign($ad . hash('sha256', $cd, true), $sig, $pkKey, OPENSSL_ALGO_SHA256);
-    $fin = api([
-        'action' => 'passkey_login_finish', 'id' => $pkId,
-        'clientDataJSON' => $b64u($cd), 'authenticatorData' => $b64u($ad), 'signature' => $b64u($sig),
-    ]);
-    eq(200, $fin['status'], 'login_finish: ' . json_encode($fin['body']));
-    eq($pkUser, $fin['body']['username'] ?? '', 'the authenticator said who it was');
-    $who = api(['action' => 'whoami'], $fin['body']['token']);
-    eq($pkUser, $who['body']['username'] ?? '', 'and the token it issued is a real one');
-});
-
-t('synced zero-counter passkeys sign in repeatedly, while wrong user handles and attested assertions are refused', function () use ($pkKey, $pkCose, $pkOrigin, $pkRp, $pkTok, $pkUser, $b64u) {
-    $begin = api(['action' => 'passkey_register_begin'], $pkTok);
-    $cred = random_bytes(32); $id = $b64u($cred);
-    $cd = fake_client_data('webauthn.create', $begin['body']['challenge'], $pkOrigin);
-    $att = cbor_map_e([[cbor_text_e('fmt'), cbor_text_e('none')], [cbor_text_e('attStmt'), cbor_map_e([])],
-        [cbor_text_e('authData'), cbor_bytes_e(fake_authdata($pkRp, 0x4d, 0, $cred, $pkCose))]]);
-    eq(200, api(['action' => 'passkey_register_finish', 'clientDataJSON' => $b64u($cd), 'attestationObject' => $b64u($att)], $pkTok)['status'], 'synced registration');
-    foreach ([[null, 0x0d, 200], [$b64u($pkUser), 0x0d, 200], [$b64u('another-user'), 0x0d, 401], [null, 0x4d, 400]] as [$handle, $flags, $want]) {
-        $begin = api(['action' => 'passkey_login_begin']);
-        $cd = fake_client_data('webauthn.get', $begin['body']['challenge'], $pkOrigin);
-        $ad = fake_authdata($pkRp, $flags, 0, ($flags & 0x40) ? $cred : '', ($flags & 0x40) ? $pkCose : '');
-        openssl_sign($ad . hash('sha256', $cd, true), $sig, $pkKey, OPENSSL_ALGO_SHA256);
-        $r = api(['action' => 'passkey_login_finish', 'id' => $id, 'userHandle' => $handle,
-            'clientDataJSON' => $b64u($cd), 'authenticatorData' => $b64u($ad), 'signature' => $b64u($sig)]);
-        eq($want, $r['status'], 'assertion flags/handle: ' . json_encode($r['body']));
-    }
-    api(['action' => 'passkey_remove', 'id' => $id], $pkTok);
-});
-
-t('a tampered signature, a foreign origin and a stale challenge are all refused', function () use ($pkKey, $pkOrigin, $pkRp, $pkId, $b64u) {
-    // Tampered signature.
-    $b1 = api(['action' => 'passkey_login_begin']);
-    $cd = fake_client_data('webauthn.get', $b1['body']['challenge'], $pkOrigin);
-    $ad = fake_authdata($pkRp, 0x05, 2);
-    openssl_sign($ad . hash('sha256', $cd, true), $sig, $pkKey, OPENSSL_ALGO_SHA256);
-    $bad = $sig;
-    $bad[strlen($bad) - 1] = chr(ord($bad[strlen($bad) - 1]) ^ 0x01);
-    eq(401, api(['action' => 'passkey_login_finish', 'id' => $pkId, 'clientDataJSON' => $b64u($cd),
-        'authenticatorData' => $b64u($ad), 'signature' => $b64u($bad)])['status'], 'a bent signature');
-
-    // A page on another origin, signing a genuine challenge.
-    $b2  = api(['action' => 'passkey_login_begin']);
-    $cd2 = fake_client_data('webauthn.get', $b2['body']['challenge'], 'https://evil.example');
-    $ad2 = fake_authdata($pkRp, 0x05, 3);
-    openssl_sign($ad2 . hash('sha256', $cd2, true), $sig2, $pkKey, OPENSSL_ALGO_SHA256);
-    eq(400, api(['action' => 'passkey_login_finish', 'id' => $pkId, 'clientDataJSON' => $b64u($cd2),
-        'authenticatorData' => $b64u($ad2), 'signature' => $b64u($sig2)])['status'], 'a foreign origin');
-
-    // A challenge that was already spent.
-    $b3  = api(['action' => 'passkey_login_begin']);
-    $cd3 = fake_client_data('webauthn.get', $b3['body']['challenge'], $pkOrigin);
-    $ad3 = fake_authdata($pkRp, 0x05, 4);
-    openssl_sign($ad3 . hash('sha256', $cd3, true), $sig3, $pkKey, OPENSSL_ALGO_SHA256);
-    $replay = ['action' => 'passkey_login_finish', 'id' => $pkId, 'clientDataJSON' => $b64u($cd3),
-        'authenticatorData' => $b64u($ad3), 'signature' => $b64u($sig3)];
-    eq(200, api($replay)['status'], 'the first use');
-    eq(400, api($replay)['status'], 'the replay');
-});
-
-t('a passkey that was not UNLOCKED on the device is refused', function () use ($pkKey, $pkOrigin, $pkRp, $pkId, $b64u) {
-    // POSITION IS LOAD-BEARING, twice, and both were found by getting it wrong.
-    // Placed AFTER the counter-regression spec, all three refusals still
-    // passed — for the wrong reason, because that spec REMOVES the passkey at
-    // the end and a 401 'not recognised' reads exactly like a 401 'not
-    // verified'. The positive case below is the only thing that exposed it.
-    // And that positive case signs in for real, advancing the stored
-    // signCount, so it uses 8: above this spec's own attempts, below the 9 the
-    // counter spec needs to succeed with, and above the 2 it needs refused.
-    //
-    // The flags byte carries UP (0x01, someone touched it) and UV (0x04,
-    // someone proved it was them — a face, a fingerprint, a PIN). Every other
-    // passkey spec here sends 0x05, both set, so the guard requiring them was
-    // never exercised: removing it outright failed nothing. Found by mutation,
-    // 2026-08-11.
-    //
-    // It is the server's only say in the matter. The flags come from the
-    // client, which is untrusted by definition, so "a real authenticator sets
-    // them properly" is not a check — it is a hope. Everything else about
-    // these assertions is valid: the signature is genuine, over this exact
-    // authenticator data, for a fresh challenge. Only the flags differ.
-    foreach ([[0x01, 'user present but never verified'], [0x04, 'verified but never touched'], [0x00, 'neither']] as [$flags, $why]) {
-        $begin = api(['action' => 'passkey_login_begin']);
-        $cd = fake_client_data('webauthn.get', $begin['body']['challenge'], $pkOrigin);
-        $ad = fake_authdata($pkRp, $flags, 8);
-        openssl_sign($ad . hash('sha256', $cd, true), $sig, $pkKey, OPENSSL_ALGO_SHA256);
-        $r = api([
-            'action' => 'passkey_login_finish', 'id' => $pkId,
-            'clientDataJSON' => $b64u($cd), 'authenticatorData' => $b64u($ad), 'signature' => $b64u($sig),
-        ]);
-        eq(401, $r['status'], "flags 0x" . dechex($flags) . " — $why");
-    }
-    // And the same assertion with BOTH flags set still signs in, so this is
-    // not simply "refuse everything".
-    $begin = api(['action' => 'passkey_login_begin']);
-    $cd = fake_client_data('webauthn.get', $begin['body']['challenge'], $pkOrigin);
-    $ad = fake_authdata($pkRp, 0x05, 8);
-    openssl_sign($ad . hash('sha256', $cd, true), $sig, $pkKey, OPENSSL_ALGO_SHA256);
-    eq(200, api([
-        'action' => 'passkey_login_finish', 'id' => $pkId,
-        'clientDataJSON' => $b64u($cd), 'authenticatorData' => $b64u($ad), 'signature' => $b64u($sig),
-    ])['status'], 'a properly unlocked passkey still works');
-});
-
-
-t('own-mode sign-in refuses a wrong rpIdHash, type, cross-origin, unknown id, and a counter that does not increase', function () use ($pkKey, $pkOrigin, $pkRp, $pkId, $pkTok, $b64u) {
-    // Placed after the UNLOCKED spec (stored counter 8) and before the counter
-    // spec; nothing here may succeed, so the stored counter stays 8.
-    $try = function (string $why, int $want, array $o = []) use ($pkKey, $pkOrigin, $pkRp, $pkId, $pkTok, $b64u) {
-        $begin = isset($o['regchal']) ? api(['action' => 'passkey_register_begin'], $pkTok) : api(['action' => 'passkey_login_begin']);
-        $cdArr = ['type' => $o['type'] ?? 'webauthn.get', 'challenge' => $begin['body']['challenge'], 'origin' => $pkOrigin]
-            + (isset($o['cross']) ? ['crossOrigin' => true] : []);
-        $cd = json_encode($cdArr, JSON_UNESCAPED_SLASHES);
-        $ad = fake_authdata($o['rp'] ?? $pkRp, 0x05, $o['count'] ?? 20);
-        openssl_sign($ad . hash('sha256', $cd, true), $sig, $pkKey, OPENSSL_ALGO_SHA256);
-        $r = api(['action' => 'passkey_login_finish', 'id' => $o['id'] ?? $pkId,
-            'clientDataJSON' => $b64u($cd), 'authenticatorData' => $b64u($ad), 'signature' => $b64u($sig)]);
-        eq($want, $r['status'], $why . ': ' . json_encode($r['body']));
-    };
-    $try('rpIdHash of another host', 400, ['rp' => 'evil.example']);
-    $try('rpIdHash of a www alias', 400, ['rp' => 'www.' . $pkRp]);
-    $try('webauthn.create used for a get', 400, ['type' => 'webauthn.create']);
-    $try('a cross-origin ceremony', 400, ['cross' => true]);
-    $try('an unknown credential id', 401, ['id' => $b64u(random_bytes(16))]);
-    $try('a counter equal to the stored 8', 401, ['count' => 8]);
-    $try('a counter of zero after a non-zero one', 401, ['count' => 0]);
-    $try('a lower counter', 401, ['count' => 3]);
-    $try('a registration challenge used for sign-in', 400, ['regchal' => true, 'count' => 30]);
-});
-
-t('a credential left during account deletion cannot issue a token or mutate the credential', function () use ($pkKey, $pkOrigin, $pkRp, $b64u, $scratch) {
-    $user = 'guest';
-    eq(200, api(['action' => 'signup', 'username' => $user, 'email' => $user . '@example.com', 'password' => 'test-password'])['status'], 'fixture signup');
-    $cfg = ['data_dir' => $scratch];
-    $id = $b64u(random_bytes(32));
-    $keys = store_read($cfg, $scratch . '/passkeys.json');
-    $keys[$id] = ['user' => $user, 'pem' => openssl_pkey_get_details($pkKey)['key'], 'signCount' => 0];
-    store_write($cfg, $scratch . '/passkeys.json', $keys);
-    // This is the real deletion order's intermediate state: account gone, token revocation/credential cleanup still to run.
-    $accounts = store_read($cfg, $scratch . '/accounts.json'); unset($accounts[$user]);
-    store_write($cfg, $scratch . '/accounts.json', $accounts);
-    $before = file_get_contents($scratch . '/tokens.json');
-    $begin = api(['action' => 'passkey_login_begin']);
-    $cd = fake_client_data('webauthn.get', $begin['body']['challenge'], $pkOrigin);
-    $ad = fake_authdata($pkRp, 0x05, 1);
-    openssl_sign($ad . hash('sha256', $cd, true), $sig, $pkKey, OPENSSL_ALGO_SHA256);
-    $r = api(['action' => 'passkey_login_finish', 'id' => $id,
-        'clientDataJSON' => $b64u($cd), 'authenticatorData' => $b64u($ad), 'signature' => $b64u($sig)]);
-    eq(401, $r['status'], 'a deleted account: ' . json_encode($r['body']));
-    eq($before, file_get_contents($scratch . '/tokens.json'), 'no token resurrected');
-    eq(0, store_read($cfg, $scratch . '/passkeys.json')[$id]['signCount'], 'no counter changed');
-    unset($keys[$id]); store_write($cfg, $scratch . '/passkeys.json', $keys);
-});
-
-t('a counter that goes backwards is refused, and a removed passkey stops working', function () use ($pkKey, $pkOrigin, $pkRp, $pkId, $pkTok, $b64u) {
-    // The stored counter is at 8 after the last test; 2 is a clone's answer.
-    $b1 = api(['action' => 'passkey_login_begin']);
-    $cd = fake_client_data('webauthn.get', $b1['body']['challenge'], $pkOrigin);
-    $ad = fake_authdata($pkRp, 0x05, 2);
-    openssl_sign($ad . hash('sha256', $cd, true), $sig, $pkKey, OPENSSL_ALGO_SHA256);
-    eq(401, api(['action' => 'passkey_login_finish', 'id' => $pkId, 'clientDataJSON' => $b64u($cd),
-        'authenticatorData' => $b64u($ad), 'signature' => $b64u($sig)])['status'], 'counter went backwards');
-
-    eq(200, api(['action' => 'passkey_remove', 'id' => $pkId], $pkTok)['status'], 'remove');
-    $b2  = api(['action' => 'passkey_login_begin']);
-    $cd2 = fake_client_data('webauthn.get', $b2['body']['challenge'], $pkOrigin);
-    $ad2 = fake_authdata($pkRp, 0x05, 9);
-    openssl_sign($ad2 . hash('sha256', $cd2, true), $sig2, $pkKey, OPENSSL_ALGO_SHA256);
-    eq(401, api(['action' => 'passkey_login_finish', 'id' => $pkId, 'clientDataJSON' => $b64u($cd2),
-        'authenticatorData' => $b64u($ad2), 'signature' => $b64u($sig2)])['status'], 'a removed passkey');
-});
-
-t('the challenge store cannot be grown without limit by anyone', function () use ($pkOrigin, $pkRp) {
-    // passkey_login_begin takes no token — deliberately, since asking who you
-    // are before a discoverable login would leak which names exist. That makes
-    // it the one endpoint a stranger can make write to disk, and every other
-    // request on the server reads and rewrites that same file.
-    for ($i = 0; $i < 240; $i++) {
-        api(['action' => 'passkey_login_begin']);
-    }
-    global $scratch;
-    $cfg = ['data_dir' => $scratch];
-    $all = store_read($cfg, $scratch . '/challenges.json');
-    ok(count($all) > 0, 'the challenge file is actually being read (it is encrypted)');
-    ok(count($all) <= WEBAUTHN_MAX_CHALLENGES, 'the file is capped, not merely aged out — got ' . count($all));
-    // And the cap keeps the NEWEST, so a ceremony started a moment ago still
-    // completes while the flood's own challenges are the ones evicted.
-    $begin = api(['action' => 'passkey_login_begin']);
-    $all2 = store_read($cfg, $scratch . '/challenges.json');
-    ok(isset($all2[$begin['body']['challenge']]), 'the challenge just issued survived the cap');
-});
+signup($pkUser, $pkUser . '@example.com', 'passkeypw');
 
 t('the password is still a way in', function () use ($pkUser) {
-    // Passkeys are an addition, not a replacement: losing one must not lock
-    // anyone out of their own account.
+    // Password sign-in through the API stays on (the owner, 2026-11-28): the native clients and old builds use it.
     $r = api(['action' => 'login', 'username' => $pkUser, 'password' => 'passkeypw']);
-    eq(200, $r['status'], 'password login still works after a passkey exists');
+    eq(200, $r['status'], 'password login works');
 });
 
 t('the Authorization header must BE a bearer token, not merely contain one', function () use ($pkUser) {
@@ -1498,80 +998,13 @@ t('the Authorization header must BE a bearer token, not merely contain one', fun
 });
 
 
-t('five wrong guesses lock the account — and the RIGHT password is locked too', function () use ($scratch) {
-    eq(200, api(['action' => 'signup', 'username' => 'locky', 'email' => 'locky@example.com', 'password' => 'rightpass'])['status']);
-    for ($i = 1; $i <= 5; $i++) {
-        eq(401, api(['action' => 'login', 'username' => 'locky', 'password' => 'wrong' . $i])['status'], "miss $i is an ordinary 401");
-    }
-    // The fifth miss armed the lock; from here even the true password waits.
-    $r = api(['action' => 'login', 'username' => 'locky', 'password' => 'rightpass']);
-    eq(429, $r['status'], 'the right password is refused while locked');
-    ok(str_contains((string) $r['body']['error'], 'locked for 5m'), 'the message names the wait: ' . $r['body']['error']);
-});
-
-t('an unknown username never locks — that would confirm which names exist', function () use ($scratch) {
-    for ($i = 1; $i <= 7; $i++) {
-        eq(401, api(['action' => 'login', 'username' => 'ghost', 'password' => 'x' . $i])['status'], "ghost miss $i stays a 401");
-    }
-    $db = store_read(['data_dir' => $scratch], $scratch . '/lockouts.json');
-    ok(!isset($db['ghost']), 'no lockout entry was minted for a name that does not exist');
-});
-
-t('the lock expires, and each further round holds LONGER — 5m then 10m', function () use ($scratch) {
-    $cfg = ['data_dir' => $scratch];
-    // Reach into the store the way the backend disable does — this is also
-    // the documented manual override, so the test doubles as its proof.
-    $db = store_read($cfg, $scratch . '/lockouts.json');
-    ok(isset($db['locky']) && (int) $db['locky']['until'] > time(), 'round one is held');
-    eq(1, (int) $db['locky']['rounds']);
-    $db['locky']['until'] = time() - 1;
-    store_write($cfg, $scratch . '/lockouts.json', $db);
-    // Five more misses arm round TWO, which holds twice as long.
-    for ($i = 1; $i <= 5; $i++) {
-        eq(401, api(['action' => 'login', 'username' => 'locky', 'password' => 'nope' . $i])['status']);
-    }
-    $db = store_read($cfg, $scratch . '/lockouts.json');
-    eq(2, (int) $db['locky']['rounds'], 'the ladder climbed');
-    $hold = (int) $db['locky']['until'] - time();
-    ok($hold > 9 * 60 && $hold <= 10 * 60 + 5, "round two holds ~10m (got {$hold}s)");
-    eq(429, api(['action' => 'login', 'username' => 'locky', 'password' => 'rightpass'])['status'], 'and the door is shut again');
-});
-
-t('a clean sign-in clears the ladder — consecutive is the word in the rule', function () use ($scratch) {
-    $cfg = ['data_dir' => $scratch];
-    $db  = store_read($cfg, $scratch . '/lockouts.json');
-    $db['locky']['until'] = time() - 1;    // let round two lapse
-    store_write($cfg, $scratch . '/lockouts.json', $db);
-    // Three misses, then the right password: the counter must reset, so the
-    // NEXT miss is one-of-five again rather than four-of-five.
-    for ($i = 1; $i <= 3; $i++) {
-        api(['action' => 'login', 'username' => 'locky', 'password' => 'meh' . $i]);
-    }
-    eq(200, api(['action' => 'login', 'username' => 'locky', 'password' => 'rightpass'])['status'], 'in, once the lock lapsed');
-    $db = store_read($cfg, $scratch . '/lockouts.json');
-    ok(!isset($db['locky']), 'the slate is clean — fails AND rounds');
-});
-
-t('a password reset lifts the lockout — recovery proves the mailbox', function () use ($scratch) {
-    for ($i = 1; $i <= 5; $i++) {
-        api(['action' => 'login', 'username' => 'locky', 'password' => 'bad' . $i]);
-    }
-    eq(429, api(['action' => 'login', 'username' => 'locky', 'password' => 'rightpass'])['status'], 'locked again first');
-    @unlink($scratch . '/abuse-recover.json'); @unlink($scratch . '/caps-recover.json');
-    $had = count(mail_log_codes($scratch));
-    api(['action' => 'recover', 'username' => 'locky']);
-    $code = wait_for_code($scratch, $had);
-    eq(200, api(['action' => 'reset', 'username' => 'locky', 'code' => $code, 'password' => 'freshpass1'])['status'], 'the reset itself is not gated');
-    eq(200, api(['action' => 'login', 'username' => 'locky', 'password' => 'freshpass1'])['status'], 'and the front door opens at once');
-});
-
 
 t('calsub_fetch: authed, guarded, and webcal:// means https', function () {
     // Same wiring proof as recipe_fetch's: the guard itself is tested above,
     // so what matters here is that the ENDPOINT goes through it and through
     // require_auth, rather than around either.
     $u = 'cal' . substr((string) mt_rand(), 0, 6);
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => $u . '@example.com', 'password' => 'calsubpassword'])['body']['token'] ?? '';
+    $tok = signup($u, $u . '@example.com', 'calsubpassword')['body']['token'] ?? '';
     ok($tok !== '', 'signed up for a token');
 
     eq(401, api(['action' => 'calsub_fetch', 'url' => 'https://example.com/cal.ics'])['status'], 'refused without a token');
@@ -1601,7 +1034,7 @@ t('calsub_fetch: a fresh cache answers without fetching; a stale one is the fall
     // consulted BEFORE the network: a handler that fetched first would 400 on
     // this URL instead of answering.
     $u = 'cch' . substr((string) mt_rand(), 0, 6);
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => $u . '@example.com', 'password' => 'cachepassword'])['body']['token'] ?? '';
+    $tok = signup($u, $u . '@example.com', 'cachepassword')['body']['token'] ?? '';
     $cfg = ['data_dir' => $scratch];
     $url = 'https://127.0.0.1/seeded.ics';
     $ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:seeded\r\nSUMMARY:Seeded\r\nDTSTART:20260819T170000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
@@ -1637,7 +1070,7 @@ require __DIR__ . '/caldav-tests.php';
 
 t('CalDAV API requires login and validates HTTPS, credentials and public addresses', function () {
     $u = 'dav' . substr((string) mt_rand(), 0, 6);
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => $u . '@example.com', 'password' => 'caldavpassword'])['body']['token'] ?? '';
+    $tok = signup($u, $u . '@example.com', 'caldavpassword')['body']['token'] ?? '';
     ok($tok !== '', 'disposable account has a valid token');
     eq(401, api(['action' => 'calsub_discover', 'url' => 'https://127.0.0.1/'])['status']);
     foreach (['calsub_discover', 'calsub_fetch'] as $action) {
@@ -1653,7 +1086,7 @@ t('CalDAV API requires login and validates HTTPS, credentials and public address
 
 t('CalDAV API uses encrypted credential-specific cache and retains stale calendars offline', function () use ($scratch) {
     $u = 'dvc' . substr((string) mt_rand(), 0, 6);
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => $u . '@example.com', 'password' => 'caldavpassword'])['body']['token'] ?? '';
+    $tok = signup($u, $u . '@example.com', 'caldavpassword')['body']['token'] ?? '';
     ok($tok !== '', 'disposable account has a valid token');
     $cfg = ['data_dir' => $scratch];
     $url = 'https://127.0.0.1/private-caldav/';
@@ -1673,7 +1106,7 @@ t('CalDAV API uses encrypted credential-specific cache and retains stale calenda
 
 t('the public slot list is the window minus the calendar, and only open/closed leaves', function () use ($scratch) {
     $u = 'mru' . time();
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => "$u@x.com", 'password' => 'meetreq-pw-1'])['body']['token'];
+    $tok = signup($u, "$u@x.com", 'meetreq-pw-1')['body']['token'];
     // Two events on a fixed weekday — the window varies by day now, so the
     // expectation below is only right on a 10am–8pm day. 'next monday' is
     // always strictly in the future (from a Monday it means +7), so no
@@ -1714,7 +1147,7 @@ function avail_put(string $tok, string $date, array $off, array $on, int $update
 }
 
 t('the owner sees his whole window, busy hours included; nobody else has an editor', function () {
-    $tok = api(['action' => 'signup', 'username' => 'mrowner', 'email' => 'mrowner@x.com', 'password' => 'meetreq-pw-1'])['body']['token'];
+    $tok = signup('mrowner', 'mrowner@x.com', 'meetreq-pw-1')['body']['token'];
     $d = date('Y-m-d', strtotime('next monday'));   // a 10am–8pm day
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [
         ['id' => 'av-ev1', 'type' => 'event', 'updated' => 1, 'payload' => ['text' => 'Standup', 'date' => $d, 'time' => '14:00', 'repeat' => null, 'calendarId' => 'c', 'ord' => 'a']],
@@ -1736,7 +1169,7 @@ t('the owner sees his whole window, busy hours included; nobody else has an edit
 
     // Anyone else: no editor, and no way to ask about a day of his either.
     $u2 = 'mrother' . time();
-    $t2 = api(['action' => 'signup', 'username' => $u2, 'email' => "$u2@x.com", 'password' => 'meetreq-pw-1'])['body']['token'];
+    $t2 = signup($u2, "$u2@x.com", 'meetreq-pw-1')['body']['token'];
     $other = api(['action' => 'meetreq_day', 'date' => $d], $t2);
     ok($other['body']['owner'] === false && $other['body']['slots'] === [], 'no request page behind that account, no editor');
     // The `user` parameter the PUBLIC pair honours must do nothing here.
@@ -1785,7 +1218,7 @@ t('his settings are the final say — closed hours vanish, opened clashes come b
 
 t('a create is validated against the same rule, lands as a record, and syncs back', function () use ($scratch) {
     $u = 'mrc' . time();
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => "$u@x.com", 'password' => 'meetreq-pw-1'])['body']['token'];
+    $tok = signup($u, "$u@x.com", 'meetreq-pw-1')['body']['token'];
     $d = date('Y-m-d', strtotime('+2 day'));
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [
         ['id' => 'ev1', 'type' => 'event', 'updated' => 1, 'payload' => ['text' => 'busy', 'date' => $d, 'time' => '14:00', 'repeat' => null, 'calendarId' => 'c', 'ord' => 'a']],
@@ -1847,7 +1280,7 @@ t('the window is the owner\'s week: Tuesday from 2pm, Friday and Saturday to 11p
 
 t('the create throttle holds, per IP, and the mail stub logs without sending', function () use ($scratch) {
     $u = 'mrt' . time();
-    $tok = api(['action' => 'signup', 'username' => $u, 'email' => "$u@x.com", 'password' => 'meetreq-pw-1'])['body']['token'];
+    $tok = signup($u, "$u@x.com", 'meetreq-pw-1')['body']['token'];
     // A fixed weekday again: these morning starts are only in Monday's window.
     $d = date('Y-m-d', strtotime('next monday'));
     // The bucket is emptied first, and that is not tidiness. The whole
@@ -1935,7 +1368,7 @@ t('health: mailWorker is ok|missing and nothing else, and says missing only when
     exec('rm -rf ' . escapeshellarg($dir));
 });
 
-t('an instance with no usable meetreq_user serves no request page, whatever account the caller names', function () use ($root) {
+t('an instance with no usable meetreq_user serves no request page, whatever account the caller names', function () use ($root, $fx) {
     // The key has no built-in default (an instance names its owner in config.php or the env), so a
     // host without one must fail closed: no slot list, no request written, and the `user`
     // parameter the page also accepts must not open it again. A broken value (an array, a number,
@@ -1967,7 +1400,7 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
         $proc = proc_open(
             [PHP_BINARY, '-d', 'display_errors=1', '-d', 'error_reporting=E_ALL', '-S', '127.0.0.1:' . $p, '-t', $dir . '/public'],
             [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $dir . '/server.log', 'w']],
-            $pipes, null, array_merge(getenv(), ['CALMIND_DATA_DIR' => $dir . '/data', 'CALMIND_MEETREQ_USER' => ''])
+            $pipes, null, array_merge(getenv(), ['CALMIND_DATA_DIR' => $dir . '/data', 'CALMIND_MEETREQ_USER' => ''], $fx['env'])
         );
         try {
             for ($i = 0; $i < 100; $i++) {
@@ -1987,7 +1420,8 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
                 return ['status' => $status, 'raw' => $raw, 'body' => json_decode($raw, true) ?? []];
             };
             // An account that exists, so a write would have somewhere to land.
-            eq(200, $post(['action' => 'signup', 'username' => 'alex', 'email' => 'alex@x.com', 'password' => 'meetreq-pw-1'])['status'], "$label: the instance runs");
+            fx_account($fx['acfg'], 'alex', 'meetreq-pw-1', 'alex@x.com');
+            eq(200, $post(['action' => 'login', 'username' => 'alex', 'password' => 'meetreq-pw-1'])['status'], "$label: the instance runs");
             $before = $snapshot();
             $d = date('Y-m-d', strtotime('+2 day'));
             foreach ([[], ['user' => 'alex']] as $named) {

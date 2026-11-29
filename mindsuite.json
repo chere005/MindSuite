@@ -1,45 +1,50 @@
 {
-  "version": "1.3.0",
+  "version": "1.35.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
-      "tag": "CalMind/2.1.0"
+      "tag": "CalMind/2.8.0"
     },
     "MealMind": {
       "repo": "MindSuite",
-      "tag": "MealMind/2.1.0"
+      "tag": "MealMind/2.5.0"
     },
     "PlanMind": {
       "repo": "MindSuite",
-      "tag": "PlanMind/1.0.0"
+      "tag": "PlanMind/1.6.0"
     },
     "TaskMind": {
       "repo": "MindSuite",
-      "tag": "TaskMind/1.0.0"
+      "tag": "TaskMind/1.2.0"
     },
     "AcctMind": {
       "repo": "MindSuite",
-      "tag": "AcctMind/1.0.0"
+      "tag": "AcctMind/1.3.0"
     },
     "NoteMind": {
       "repo": "NoteMind",
-      "tag": "v1.1.0"
+      "tag": "v1.3.0"
     },
     "ScrollMind": {
       "repo": "ScrollMind",
-      "tag": "v2.0.0"
+      "tag": "v2.3.0"
+    },
+    "MindSuiteDesktop": {
+      "repo": "MindSuite",
+      "tag": "MindSuiteDesktop/0.4.0"
     },
     "ReadMind": {
       "repo": "MindSuite",
-      "tag": "ReadMind/1.0.0"
+      "tag": "ReadMind/1.3.0"
     },
     "DisplayMind": {
       "repo": "DisplayMind",
-      "tag": "v1.0.0"
-    },
-    "CoreMind": {
-      "repo": "MindSuite",
-      "tag": "CoreMind/2.0.0"
+      "tag": "v1.1.0",
+      "platforms": {
+        "windows": {
+          "tag": "windows-v0.3.0"
+        }
+      }
     }
   }
 }

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { signup } from './account';
 
 /**
  * Taking a newer build without being asked, and — much more importantly —
@@ -33,8 +34,34 @@ test.describe.configure({ mode: 'serial' });
 /** The app with the updater switched on — what these tests are about. */
 const WITH_UPDATER = '.?autoupdate=1';
 
+// Each case signs in first, before it starts counting navigations: a signed-out browser is sent on to the site's
+// /account/, and the updater is the app's. And waits for the first sync: a fresh account's defaults are unsent work until
+// then, and unsent work holds every update back (store.tsx), which is a different guard from the one under test.
+async function settledAccount(page: Page): Promise<void> {
+  await signup(page, 'upd');
+  // The STORED snapshot, not the bar: the updater's check on open reads the unsent work the load restored, and a page
+  // can be gone before it stores the snapshot its first sync cleaned. So: load, let it sync, look; again if need be.
+  const stored = () => page.evaluate(() => {
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith('calmind.snapshot.'));
+    const dirty = keys.map((k) => (JSON.parse(localStorage.getItem(k) ?? '{}') as { dirty?: unknown[] }).dirty?.length ?? 0);
+    return keys.length > 0 ? dirty.reduce((a, b) => a + b, 0) : -1;
+  });
+  for (let i = 0; i < 4 && (await stored()) !== 0; i++) {
+    await page.goto('.');
+    await expect(page.getByTestId('topbar-sync').first()).toHaveAttribute('aria-label', /synced/, { timeout: 20_000 });
+    await expect.poll(stored, { timeout: 3_000 }).toBe(0).catch(() => {});
+  }
+  expect(await stored(), 'the first sync is stored').toBe(0);
+}
+
+// No service worker: signing in loads the app, which installs tools/sw.js, and the updater's index.html fetch from a page
+// the worker controls goes through the worker, where page.route() cannot see it. (Signed out, as these cases used to
+// start, no worker controlled the page yet.) offlineboot.spec.ts is the worker's own spec.
+test.use({ serviceWorkers: 'block' });
+
 test('a build the server no longer serves is replaced, once', async ({ page }) => {
   test.setTimeout(60_000);
+  await settledAccount(page);
 
   // The server is made to advertise a DIFFERENT entry bundle than the one the
   // page is running, which is exactly the shape of a deploy that has landed
@@ -53,7 +80,7 @@ test('a build the server no longer serves is replaced, once', async ({ page }) =
   page.on('framenavigated', (f) => { if (f === page.mainFrame()) navigations.push(f.url()); });
 
   await page.goto(WITH_UPDATER);
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   // It noticed and moved to a fresh URL, which is what forces a real fetch
   // rather than whatever the cache still has.
@@ -71,11 +98,12 @@ test('a build the server no longer serves is replaced, once', async ({ page }) =
 
 test('the ordinary case is no reload at all', async ({ page }) => {
   test.setTimeout(60_000);
+  await settledAccount(page);
   const navigations: string[] = [];
   page.on('framenavigated', (f) => { if (f === page.mainFrame()) navigations.push(f.url()); });
 
   await page.goto(WITH_UPDATER);
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(3_000);
 
   // One navigation: the one this test asked for. The page is running exactly
@@ -87,6 +115,7 @@ test('the ordinary case is no reload at all', async ({ page }) => {
 
 test('a half-typed field stops the update, however stale the page is', async ({ page }) => {
   test.setTimeout(60_000);
+  await settledAccount(page);
 
   // Server advertising something else, so the ONLY thing standing between
   // this page and a reload is the text in the field.
@@ -102,11 +131,11 @@ test('a half-typed field stops the update, however stale the page is', async ({ 
   page.on('framenavigated', (f) => { if (f === page.mainFrame()) navigations.push(f.url()); });
 
   await page.goto(WITH_UPDATER);
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   // The open-time check has run by now and, with every field empty, has taken
   // the new build. Get back to a settled page before the real assertion.
   await expect.poll(() => page.url(), { timeout: 10_000 }).toContain('b=');
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   const settled = navigations.length;
 
   // Clear the "already tried this build" note first. Without this the page
@@ -114,12 +143,14 @@ test('a half-typed field stops the update, however stale the page is', async ({ 
   // whether or not a half-typed field means anything — the check would be
   // testing nothing, which is the trap this suite keeps falling into.
   await page.evaluate(() => window.localStorage.removeItem('calmind.updateTried'));
-  await page.getByPlaceholder('Username').fill('half-typed');
+  await page.getByTestId('tab-reminders').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('rem-add-field').fill('half-typed');
   // Returning to the app is what triggers a check, and it is exactly when a
   // field left mid-word is still sitting there.
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForTimeout(2_000);
 
   expect(navigations.length, 'the page stayed put while a field held text').toBe(settled);
-  await expect(page.getByPlaceholder('Username'), 'and the words are still there').toHaveValue('half-typed');
+  await expect(page.getByTestId('rem-add-field'), 'and the words are still there').toHaveValue('half-typed');
 });

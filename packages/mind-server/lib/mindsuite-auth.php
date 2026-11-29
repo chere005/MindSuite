@@ -22,6 +22,11 @@ const MSA_LOCKOUT_KEEP = 24 * 60 * 60;
  */
 const MSA_WIDE_TRIES = 30;
 const MSA_DUMMY_PASSWORD = '$2y$12$O9mGwh2/svFzhHPhWyK2TOr.Ov6lAhkUPfK8oHNQwJ4ek4tL6cPtq';
+/**
+ * The bcrypt cost of every hash this library makes. Production leaves it at PHP's own default; a test suite defines it
+ * lower before loading the library, and the dummy verify follows it so unknown and known accounts still cost the same.
+ */
+if (!defined('MSA_BCRYPT_COST')) { define('MSA_BCRYPT_COST', PASSWORD_BCRYPT_DEFAULT_COST); }
 
 /** Resolve a trusted deployment environment into its own store and cookie. */
 function msa_config(
@@ -68,7 +73,8 @@ function msa_app_held(array $siteConfig, string $env, string $app): bool
 
 /**
  * The auth configuration one suite app uses on this instance, or null while the instance is not switched on
- * (`mindsuite_auth_instances`) or the app is on hold (`mindsuite_auth_hold[env]`). Everything comes from the site's
+ * (`mindsuite_auth_instances`) or the app is on hold (`mindsuite_auth_hold[env]`); a caller answers null with 503, since
+ * shared sign-in is the only sign-in (no legacy store is read). Everything comes from the site's
  * private config: `mindsuite_auth_keys[env]` (required once switched on), optional `mindsuite_store_root`,
  * `mindsuite_host` / `mindsuite_origin` (fixtures), `mindsuite_invite_code`; `mindsuite_signup_closed` empties the invite.
  * `$ignoreSwitch` is for operator tools that fill a store before the instance is switched on.
@@ -96,42 +102,6 @@ function msa_normalize_username(string $name): ?string
 {
     $name = strtolower($name);
     return preg_match('/\A[a-z0-9_-]{2,20}\z/', $name) === 1 ? $name : null;
-}
-
-/** Report identities from username lists only. Keep original spellings for collision review. */
-function msa_migration_report(array $sources): array
-{
-    $accounts = [];
-    $invalid = [];
-    ksort($sources, SORT_STRING);
-    foreach ($sources as $source => $usernames) {
-        if (!is_string($source) || !is_array($usernames) || !array_is_list($usernames)) {
-            throw new InvalidArgumentException('MindSuite auth inventory requires named username lists.');
-        }
-        foreach ($usernames as $username) {
-            if (!is_string($username)) { throw new InvalidArgumentException('MindSuite auth inventory requires usernames.'); }
-        }
-        sort($usernames, SORT_STRING);
-        foreach (array_unique($usernames, SORT_STRING) as $username) {
-            $name = msa_normalize_username($username);
-            if ($name === null) {
-                $invalid[] = ['source' => $source, 'username' => $username];
-                continue;
-            }
-            $accounts[$name] ??= ['username' => $name, 'sources' => [], 'spellings' => []];
-            $accounts[$name]['sources'][] = $source;
-            $accounts[$name]['spellings'][] = $username;
-        }
-    }
-    ksort($accounts, SORT_STRING);
-    foreach ($accounts as &$row) {
-        $row['sources'] = array_values(array_unique($row['sources']));
-        $row['spellings'] = array_values(array_unique($row['spellings']));
-        sort($row['spellings'], SORT_STRING);
-        $row['collision'] = count($row['spellings']) > 1;
-    }
-    unset($row);
-    return ['accounts' => array_values($accounts), 'invalid' => $invalid];
 }
 
 /** Deleted names must be a valid map on reads and writes; an absent field is the older store shape. */
@@ -224,12 +194,79 @@ function msa_dummy_verify(string $password, bool $count = false): int
 {
     static $runs = 0;
     if ($count) { return $runs; }
+    static $dummy = null;
     $runs++;
-    msa_verify_password($password, MSA_DUMMY_PASSWORD);
+    // The stored constant is a cost-12 hash, so at cost 12 (PHP 8.4+'s default, and production's) an unknown name pays exactly
+    // what a real one does. At any other cost (the test suites' 4) one is made on first use: that request pays an extra hash.
+    $dummy ??= MSA_BCRYPT_COST === 12 ? MSA_DUMMY_PASSWORD : msa_password_hash(bin2hex(random_bytes(16)));
+    msa_verify_password($password, $dummy);
     return $runs;
 }
 
-/** Create an account when the caller supplies this deployment's configured invite. */
+/** Hash a password with bcrypt at MSA_BCRYPT_COST. */
+function msa_password_hash(string $password): string
+{
+    return password_hash($password, PASSWORD_BCRYPT, ['cost' => MSA_BCRYPT_COST]);
+}
+
+/** The reserved-names file of this store: names of legacy accounts that were never imported, kept from strangers. */
+function msa_reserved_path(array $cfg): string
+{
+    return $cfg['data_dir'] . '/reserved-names.json';
+}
+
+/** The reserved digests (sha256 of the lowercase name). A missing file is none; a present but unreadable or malformed one throws. */
+function msa_reserved_digests(array $cfg): array
+{
+    $file = msa_reserved_path($cfg);
+    clearstatcache(true, $file);
+    if (!file_exists($file)) { return []; }
+    $raw = @file_get_contents($file);
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    $list = is_array($data) && ($data['version'] ?? null) === 1 && is_array($data['names'] ?? null) && array_values($data['names']) === $data['names'] ? $data['names'] : null;
+    if ($list === null) { throw new RuntimeException('MindSuite reserved names could not be read.'); }
+    foreach ($list as $digest) {
+        if (!is_string($digest) || preg_match('/\A[a-f0-9]{64}\z/', $digest) !== 1) { throw new RuntimeException('MindSuite reserved names could not be read.'); }
+    }
+    return $list;
+}
+
+/** The digest a name is reserved under. */
+function msa_reserved_digest(string $user): string
+{
+    return hash('sha256', strtolower($user));
+}
+
+/**
+ * Is this name reserved (a legacy account's name that was never imported)? No account may start under it by sign-up. A missing
+ * file means nothing is reserved; a file that is present but unreadable or malformed throws, so callers answer 503, never "free".
+ */
+function msa_name_reserved(array $cfg, string $username): bool
+{
+    $user = msa_normalize_username($username);
+    if ($user === null) { return false; }
+    return in_array(msa_reserved_digest($user), msa_reserved_digests($cfg), true);
+}
+
+/**
+ * Add reserved digests (sha256 of the lowercase name, 64 hex) to the store's list: merged with what is there under the store
+ * lock, written atomically, then read back and checked. A malformed digest, an unreadable existing file or a read-back that
+ * lacks a digest throws. Idempotent.
+ */
+function msa_reserve_names(array $cfg, array $digests): void
+{
+    foreach ($digests as $digest) {
+        if (!is_string($digest) || preg_match('/\A[a-f0-9]{64}\z/', $digest) !== 1) { throw new InvalidArgumentException('Invalid reserved-name digest.'); }
+    }
+    msa_lock($cfg, static function () use ($cfg, $digests): void {
+        $all = array_values(array_unique(array_merge(msa_reserved_digests($cfg), $digests)));
+        sort($all);
+        \MindSuite\Files\atomic_write(msa_reserved_path($cfg), json_encode(['version' => 1, 'names' => $all], JSON_THROW_ON_ERROR) . "\n");
+        if (array_diff($digests, msa_reserved_digests($cfg)) !== []) { throw new RuntimeException('MindSuite reserved names did not read back.'); }
+    });
+}
+
+/** Create an account when the caller supplies this deployment's configured invite. A deleted or reserved name is refused. */
 function msa_signup(array $cfg, string $username, string $email, string $password, string $invite): bool
 {
     $user = msa_normalize_username($username);
@@ -238,12 +275,16 @@ function msa_signup(array $cfg, string $username, string $email, string $passwor
         $code === '' || !hash_equals($code, $invite)) {
         return false;
     }
-    $hash = password_hash($password, PASSWORD_BCRYPT);
+    $hash = msa_password_hash($password);
     return msa_lock($cfg, function () use ($cfg, $user, $email, $hash): bool {
         $db = msa_store_read($cfg);
         if (isset($db['accounts'][$user])) { return false; }
         if (msa_name_deleted($db, $user)) {
             error_log('mindsuite sign-up refused: ' . $user . ' was deleted by its owner');
+            return false;
+        }
+        if (msa_name_reserved($cfg, $user)) {
+            error_log('mindsuite sign-up refused: ' . $user . ' is a reserved legacy name');
             return false;
         }
         $db['accounts'][$user] = ['email' => $email, 'hash' => $hash, 'created' => time()];
@@ -610,7 +651,8 @@ function msa_session_full(array $db, array $session): bool
 
 /**
  * An account's revocation generation: it rises each time every session of the account is revoked at once (sign out
- * everywhere, a password change, an operator set-hash) or its passkeys change. A plan made earlier that would add sessions for the account
+ * everywhere, a password change, an operator set-hash, an emailed reset, an address change) or its passkeys change. Signing out ONE session
+ * (msa_revoke, msa_session_revoke) does not move it. A plan made earlier that would add sessions for the account
  * (the legacy token import) checks it under the store lock and refuses when it moved, so a revocation between the
  * plan and the write is never undone by tokens the plan had not seen.
  */
@@ -631,6 +673,76 @@ function msa_revoke_all(array $cfg, array $session): void
     });
 }
 
+/**
+ * The opaque handle of one session row as one viewer sees it: an HMAC of the viewer's own session id and the row's id under the
+ * store key. It names no token and no digest, and a ref taken from one session means nothing to any other.
+ */
+function msa_session_ref(array $cfg, array $viewer, string $rowId): string
+{
+    return hash_hmac('sha256', "mindsuite-session-ref-v1\0" . (string) ($viewer['id'] ?? '') . "\0" . $rowId, $cfg['key']);
+}
+
+/**
+ * The signed-in person's live sessions, for "Signed-in devices": browser cookies, native app webviews (`native_<app>`) and app
+ * tokens (`calmind`), each as ['ref', 'device', 'scope', 'created', 'last_seen', 'current']; the caller's own row first, then the
+ * most recently used. Never a token, a digest, a CSRF secret or a cookie time. A scoped or stale context gets []. `device` is
+ * what the client said when it signed in (never authoritative), cut to 120 characters; the page escapes it. Reads only.
+ */
+function msa_session_list(array $cfg, array $session): array
+{
+    return msa_lock_shared($cfg, static function () use ($cfg, $session): array {
+        $db = msa_store_read($cfg);
+        if (!msa_session_full($db, $session)) { return []; }
+        $now = time();
+        $rows = [];
+        foreach ($db['sessions'] as $id => $row) {
+            $id = (string) $id;
+            if (($row['user'] ?? null) !== $session['user'] || msa_live_session($db, $id, $now) === null) { continue; }
+            $device = is_string($row['device'] ?? null) ? $row['device'] : '';
+            $rows[] = [
+                'ref' => msa_session_ref($cfg, $session, $id),
+                'device' => function_exists('mb_substr') ? mb_substr($device, 0, 120, 'UTF-8') : substr($device, 0, 120),
+                'scope' => (string) ($row['scope'] ?? ''),
+                'created' => (int) $row['created'],
+                'last_seen' => (int) ($row['last_seen'] ?? $row['created']),
+                'current' => hash_equals($id, (string) $session['id']),
+            ];
+        }
+        usort($rows, static fn(array $a, array $b): int => [$b['current'], $b['last_seen']] <=> [$a['current'], $a['last_seen']]);
+        return $rows;
+    });
+}
+
+/**
+ * Sign out one of the signed-in person's sessions by its ref (msa_session_list). Needs a full credential, like sign-out-everywhere.
+ * In one write under the store lock it removes the row, the passkey challenges begun from it and the app sign-in codes it
+ * confirmed that are not yet redeemed; replay ledgers stay. 'current' when the row was the caller's own (the page then clears
+ * its cookie), 'other' when another row went, null when nothing matched (a stale, forged or other account's ref, or a scoped
+ * caller). The revocation generation does NOT move: one device signing out must not void reset codes or passkey proofs.
+ */
+function msa_session_revoke(array $cfg, array $session, string $ref): ?string
+{
+    if (preg_match('/\A[a-f0-9]{64}\z/', $ref) !== 1) { return null; }
+    return msa_lock($cfg, static function () use ($cfg, $session, $ref): ?string {
+        $db = msa_store_read($cfg);
+        if (!msa_session_full($db, $session)) { return null; }
+        $hit = null;
+        foreach ($db['sessions'] as $id => $row) {
+            $id = (string) $id;
+            if (($row['user'] ?? null) === $session['user'] && hash_equals(msa_session_ref($cfg, $session, $id), $ref)) { $hit = $id; }
+        }
+        if ($hit === null) { return null; }
+        unset($db['sessions'][$hit]);
+        $db['challenges'] = array_filter($db['challenges'], static fn($row) => !is_array($row) || ($row['session'] ?? null) !== $hit);
+        if (is_array($db['app_codes'] ?? null)) {
+            $db['app_codes'] = array_filter($db['app_codes'], static fn($row) => !is_array($row) || ($row['sid'] ?? null) !== $hit);
+            if ($db['app_codes'] === []) { unset($db['app_codes']); }
+        }
+        msa_store_write($cfg, $db);
+        return hash_equals($hit, (string) $session['id']) ? 'current' : 'other';
+    });
+}
+
 /** Change a password and invalidate every old session in the same transaction. The old password may be an in-window transition one. */
 function msa_change_password(array $cfg, array $session, string $old, string $new): bool
 {
@@ -643,7 +755,7 @@ function msa_change_password(array $cfg, array $session, string $old, string $ne
         if (msa_verify_password($old, $hash)) { $matched = $hash; break; }
     }
     if ($matched === null) { return false; }
-    $newHash = password_hash($new, PASSWORD_BCRYPT);
+    $newHash = msa_password_hash($new);
     return msa_lock($cfg, function () use ($cfg, $session, $hashes, $newHash): bool {
         $db = msa_store_read($cfg);
         if (!msa_session_full($db, $session)) { return false; }
@@ -699,6 +811,37 @@ function msa_reset_identity(array $cfg, string $username): ?array
     if ($stamp === null) { return null; }
     $email = $db['accounts'][$user]['email'] ?? null;
     return ['email' => is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null, 'stamp' => $stamp];
+}
+
+/**
+ * Change the signed-in person's email address, the address resets go to. The caller proves the request first (a fresh password
+ * through msa_account_reauth, or a passkey 'email' proof whose stamp msa_passkey_manage_finish hands back by reference; the stamp stays server-side) and confirms the
+ * new address with a code of its own; this function authenticates nobody. Needs a full credential and the stamp from that proof:
+ * a password change, a sign-out-everywhere, a passkey change or another address change in between refuses it. The address must
+ * be valid (FILTER_VALIDATE_EMAIL), at most 254 bytes, without NUL. In one write under the store lock it sets `email` and
+ * `email_at` and raises the revocation generation, so every reset code for the old address, every passkey proof in flight and
+ * every pending app sign-in code is void even if the caller's own clean-up fails. Sessions stay signed in. Returns
+ * ['user', 'old' => the previous valid address or null] for the caller's notice to the old address, or null for any refusal.
+ */
+function msa_account_set_email(array $cfg, array $session, string $email, string $stamp): ?array
+{
+    if ($email === '' || strlen($email) > 254 || str_contains($email, "\0") || filter_var($email, FILTER_VALIDATE_EMAIL) === false ||
+        preg_match('/\A[a-f0-9]{64}\z/', $stamp) !== 1) {
+        return null;
+    }
+    return msa_lock($cfg, static function () use ($cfg, $session, $email, $stamp): ?array {
+        $db = msa_store_read($cfg);
+        if (!msa_session_full($db, $session)) { return null; }
+        $user = $session['user'];
+        $current = msa_reset_stamp($cfg, $db, $user);
+        if ($current === null || !hash_equals($current, $stamp)) { return null; }
+        $old = $db['accounts'][$user]['email'] ?? null;
+        $db['accounts'][$user]['email'] = $email;
+        $db['accounts'][$user]['email_at'] = time();
+        $db['accounts'][$user]['gen'] = msa_account_gen($db, $user) + 1;
+        msa_store_write($cfg, $db);
+        return ['user' => $user, 'old' => is_string($old) && filter_var($old, FILTER_VALIDATE_EMAIL) !== false ? $old : null];
+    });
 }
 
 /** Operator action: clear every lockout of one account, the account-wide lock included, for every client. False when it does not exist. */
@@ -758,7 +901,7 @@ function msa_admin_set_hash(array $cfg, string $username, string $hash): bool
 function msa_reset_password(array $cfg, string $username, string $newPassword, ?int $codeIssuedAt = null, ?string $accountStamp = null): bool
 {
     if (!msa_valid_new_password($newPassword)) { return false; }
-    $hash = password_hash($newPassword, PASSWORD_BCRYPT);
+    $hash = msa_password_hash($newPassword);
     $user = msa_normalize_username($username);
     if ($user === null || !is_string($hash) || (password_get_info($hash)['algoName'] ?? null) !== 'bcrypt') { return false; }
     return msa_lock($cfg, function () use ($cfg, $user, $hash, $codeIssuedAt, $accountStamp): bool {

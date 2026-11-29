@@ -7,7 +7,7 @@ import { devNull, tmpdir } from 'node:os';
 import path, { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { nativePath, pathProblem, validateManifest } from './check-shared.mjs';
+import { main, nativePath, pathProblem, validateManifest } from './check-shared.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-shared.mjs');
 const POSIX_ONLY = { skip: process.platform === 'win32' };
@@ -16,7 +16,7 @@ const POSIX_ONLY = { skip: process.platform === 'win32' };
 const CLEAN_ENV = { ...process.env };
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'SHARED_FILES', 'MIND_SITE_DIR']) delete CLEAN_ENV[key];
 Object.assign(CLEAN_ENV, {
-  GIT_CONFIG_GLOBAL: devNull,
+  GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : devNull,
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_AUTHOR_NAME: 'fixture',
   GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
@@ -72,10 +72,22 @@ function makeSuite(t, { files = BASIC_FILES, manifest = BASIC, git = false } = {
     put: (rel, content) => put(root, rel, content),
     git: (...args) => sh(root, 'git', ['-c', 'commit.gpgsign=false', ...args]),
     commit: () => { suite.git('add', '-A'); suite.git('commit', '-q', '-m', 'fixture'); },
-    run(args = [], { env = {}, cwd = parent, replaceEnv = false } = {}) {
-      const r = spawnSync(process.execPath, [join(root, 'tools', 'check-shared.mjs'), ...args], {
-        cwd, encoding: 'utf8', env: replaceEnv ? env : { ...CLEAN_ENV, ...env },
-      });
+    /**
+     * Runs the checker in this process through its exported main (a node start costs ~120 ms a run); `cli: true` spawns the
+     * suite's own copy as a real command instead, for the cases about the process itself (script-relative root, exit code,
+     * real stdout and stderr).
+     */
+    run(args = [], { env = {}, cwd = parent, replaceEnv = false, cli = false } = {}) {
+      const fullEnv = replaceEnv ? env : { ...CLEAN_ENV, ...env };
+      let r;
+      if (cli) {
+        r = spawnSync(process.execPath, [join(root, 'tools', 'check-shared.mjs'), ...args], { cwd, encoding: 'utf8', env: fullEnv });
+      } else {
+        let stdout = '';
+        let stderr = '';
+        const status = main(args, { env: fullEnv, cwd, root, out: (l) => { stdout += `${l}\n`; }, err: (l) => { stderr += `${l}\n`; } });
+        r = { status, stdout, stderr };
+      }
       const lines = r.stdout.split('\n').filter((l) => l !== '');
       return { status: r.status, stdout: r.stdout, stderr: r.stderr, lines, last: lines.at(-1) };
     },
@@ -109,8 +121,8 @@ test('match: identical copies pass and the last line is the summary', (t) => {
 
 test('the root comes from the script location, not the working directory', (t) => {
   const s = makeSuite(t);
-  assert.equal(s.run([], { cwd: tmpdir() }).status, 0);
-  assert.equal(s.run([], { cwd: join(s.root, 'CalMind') }).status, 0);
+  assert.equal(s.run([], { cwd: tmpdir(), cli: true }).status, 0);
+  assert.equal(s.run([], { cwd: join(s.root, 'CalMind'), cli: true }).status, 0);
 });
 
 test('drift: one changed byte fails and names the copy and its origin', (t) => {
@@ -121,6 +133,8 @@ test('drift: one changed byte fails and names the copy and its origin', (t) => {
   assert.ok(r.lines.includes('FAIL drift alpha: MealMind/lib/a.ts differs from CalMind/lib/a.ts'), r.stdout);
   assert.ok(r.lines.includes('compared 3 file(s)'), r.stdout);
   assert.equal(r.last, '2 group(s): 1 drifted, 1 failures');
+  const cli = s.run([], { cli: true }); // the command prints the same and exits 1 through process.exitCode
+  assert.deepEqual([cli.status, cli.stdout, cli.stderr], [1, r.stdout, '']);
 });
 
 test('drift: a missing trailing newline and a CRLF are drift too', (t) => {
@@ -357,7 +371,10 @@ test('unknown arguments exit 1; --help exits 0', (t) => {
     assert.equal(r.status, 1, String(args));
     assert.match(r.stderr, /check-shared:/);
   }
-  const help = s.run(['--help']);
+  const cli = s.run(['--nope'], { cli: true }); // the real exit code and stderr of the command
+  assert.equal(cli.status, 1);
+  assert.match(cli.stderr, /^check-shared: unknown argument "--nope"/);
+  const help = s.run(['--help'], { cli: true });
   assert.equal(help.status, 0);
   assert.match(help.stdout, /^usage: node tools\/check-shared\.mjs/);
 });
@@ -584,7 +601,7 @@ test('--fix fails closed when git status exits non-zero: a fake git', POSIX_ONLY
   mkdirSync(bin);
   writeFileSync(join(bin, 'git'), '#!/bin/sh\nexit 3\n');
   chmodSync(join(bin, 'git'), 0o755);
-  const r = s.run(['--fix', 'all'], { env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+  const r = s.run(['--fix', 'all'], { env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` }, cli: true });
   assert.equal(r.status, 1);
   assert.ok(r.lines.some((l) => l.startsWith('FAIL refused: git status failed (exit 3)')), r.stdout);
   assert.equal(s.read('MealMind/lib/a.ts'), 'old\n');

@@ -1,16 +1,25 @@
 /**
  * CalMind's wide (desktop-size) layout: WideFrame filled with this app's own
  * sidebar, the section's existing screen, and a detail pane. Quick add sits
- * above the calendar's day and upcoming views when they fit beside the grid.
- * The other sections host quick add under their top bar. The MindSuite bar
+ * above the Calendar's and Reminders' resting cards when the pane fits beside
+ * the main one (>= 1180 px); otherwise, and always on Notes, it sits under the
+ * section's top bar. The MindSuite bar
  * above the app only switches apps (the owner, 2026-11-21).
  *
  * Layout and wiring only. The sections are the phone's own screens at full
  * width; visibility and list choice write the same synced prefs the calendar
  * picker and folder picker write; quick-add files through addline.ts, the
  * function the Add tab uses.
+ *
+ * The Calendar's pane beside the grid is a column of cards on a recessed well
+ * (PaneCard, panecards.ts): quick add, the open item's editor, the selected
+ * day and Coming up. The editor is one more card, not a replacement for the
+ * others; only a pane too short for their minimums drops Coming up, then the
+ * day, never while there is room. Reminders has the same column (the owner,
+ * 2026-11-28): quick add, the open reminder, Today and Coming up. Each section
+ * hands its own two resting cards through restpane.ts; the planner is one.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { prefsPut, type Rec, type SearchHit } from '@calmind/core';
 import { useStore } from '../store';
@@ -26,7 +35,10 @@ import { useFolderView } from './FolderPick';
 import { DetailBody, useDetail } from './DetailPane';
 import { useToast } from './Toast';
 import { BelowTopBar } from '../chrome';
-import { useRestingPane } from './restpane';
+import { CARD_SECTIONS, useRestingPane, type CardSection } from './restpane';
+import { PaneCard, PaneCardsProvider, PaneWell } from './PaneCard';
+import { paneColors } from './panecolors';
+import { ADD_ESTIMATE, DAY_MIN, EDITOR_MIN, PANE_GAP, PANE_PAD, UPCOMING_MIN, planPane } from './panecards';
 import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame, useWide, type WideColors } from './WideFrame';
 
 /** The sidebar's search field, so the account menu's Search can focus it. */
@@ -43,6 +55,28 @@ const SECTIONS: { key: Section; label: string }[] = [
   { key: 'notes', label: 'Notes' },
   { key: 'habits', label: 'Habits' },
 ];
+
+/**
+ * The card column's own test ids, per section: the Calendar's predate the
+ * Reminders' and its specs hold them. Spelled `{ testID: '…' }` so the testID
+ * sweep (e2e/testids.spec.ts) reads each name.
+ */
+const PANE_IDS: Record<CardSection, Record<'well' | 'add' | 'addHead' | 'editor' | 'editorHead', { testID: string }>> = {
+  calendar: {
+    well: { testID: 'cal-pane-cards' },
+    add: { testID: 'cal-pane-add' },
+    addHead: { testID: 'cal-pane-add-head' },
+    editor: { testID: 'cal-pane-editor' },
+    editorHead: { testID: 'cal-pane-editor-head' },
+  },
+  reminders: {
+    well: { testID: 'rem-pane-cards' },
+    add: { testID: 'rem-pane-add' },
+    addHead: { testID: 'rem-pane-add-head' },
+    editor: { testID: 'rem-pane-editor' },
+    editorHead: { testID: 'rem-pane-editor-head' },
+  },
+};
 
 /** WideFrame's palette, read off the live theme on every render. */
 function wideColors(): WideColors {
@@ -64,13 +98,51 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   const [query, setQuery] = useState('');
   const searching = query.trim() !== '';
   const section: Section = tab === 'add' ? 'calendar' : tab;
-  const resting = useRestingPane();
   const { detailBeside } = useWide();
-  const calendarPane = section === 'calendar' && detailBeside;
-  // Keep drafts and the picked kind as quick add moves between panes and tabs.
+  // A section whose pane beside the main one is a column of cards.
+  const cardSection = detailBeside && CARD_SECTIONS.includes(section) ? section as CardSection : null;
+  const cardsPane = cardSection !== null;
+  const ids = cardSection ? PANE_IDS[cardSection] : null;
+  // Only the cards this section made: a tab switch must not borrow the last one's.
+  const stored = useRestingPane();
+  const resting = stored && stored.section === cardSection ? stored : null;
+  // Keep the draft as quick add moves between panes and tabs, and the picked
+  // kind as it moves between panes on one tab; another tab starts at its own
+  // kind (Reminders' Add card is a reminder even after Event on the Calendar).
   const add = useQuickAddState();
-  const quickAdd = <QuickAdd tab={section} onNoteCreated={onNoteCreated} state={add} inCalendarPane={calendarPane} />;
-  const editor = detail.item && <DetailBody item={detail.item} />;
+
+  // The pane's height budget: the well's height, the Add card's, and the
+  // natural height of the open item, the day and Coming up, each reported by
+  // its card from its content (not its drawn box), so it is the same however
+  // short the card is cut and the plan never chases its own output. A short
+  // item (a reminder, a read-only event) then reserves only what it needs,
+  // and the day and Coming up stay beside it while they fit.
+  const [wellH, setWellH] = useState(0);
+  const [addH, setAddH] = useState(ADD_ESTIMATE);
+  // The last item's, until the one just opened has been measured: a better
+  // guess than the event form's full minimum, and corrected a frame later.
+  const [editorNatural, setEditorNatural] = useState<number | null>(null);
+  const [nat, setNat] = useState<{ day?: number; upcoming?: number }>({});
+  const report = useCallback((id: 'day' | 'upcoming', n: number) => {
+    setNat((p) => (p[id] === n ? p : { ...p, [id]: n }));
+  }, []);
+  const plan = wellH > 0
+    ? planPane({
+      avail: wellH - 2 * PANE_PAD,
+      gap: PANE_GAP,
+      add: addH,
+      editor: detail.item ? { min: EDITOR_MIN, natural: editorNatural } : null,
+      // Reminders may have no Today card, so only the Calendar reserves its day
+      // card before its screen has handed one over (a reserved card that never
+      // draws would squeeze an open editor for a frame).
+      day: (resting ? resting.day === null : cardSection !== 'calendar') ? null : { min: DAY_MIN, natural: nat.day ?? DAY_MIN },
+      upcoming: resting?.upcoming ? { min: UPCOMING_MIN, natural: nat.upcoming ?? UPCOMING_MIN } : null,
+    })
+    : null;
+
+  const quickAdd = <QuickAdd tab={section} onNoteCreated={onNoteCreated} state={add} paneIds={ids} onHeight={setAddH} />;
+  const item = detail.item;
+  const editor = item && ((onContent: (h: number) => void) => <DetailBody item={item} onContent={onContent} />);
 
   // Esc closes the pane (web), unless a picker or menu window is open over it.
   // One listener for the screen's life, reading the CURRENT close through a
@@ -91,7 +163,8 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
 
   return (
     <WideFrame
-      colors={colors}
+      // The card column is a recessed well; every other pane keeps the surface.
+      colors={cardsPane ? { ...colors, surface: paneColors().pane } : colors}
       sidebar={<Sidebar tab={section} onTab={(t) => { setQuery(''); onTab(t); }} query={query} setQuery={setQuery} colors={colors} />}
       main={
         <View style={s.main}>
@@ -104,15 +177,34 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
           {/* Kept mounted under the results, so a section does not lose its
               place (an open day, a half-typed edit) to a search. */}
           <View style={[s.screen, searching && s.hidden]}>
-            <BelowTopBar.Provider value={calendarPane ? null : quickAdd}>{main}</BelowTopBar.Provider>
+            <BelowTopBar.Provider value={cardsPane || section === 'habits' ? null : quickAdd}>{main}</BelowTopBar.Provider>
           </View>
         </View>
       }
-      detail={(calendarPane || editor) && (
-        <View style={s.screen}>
-          {calendarPane && quickAdd}
-          {editor ?? resting}
-        </View>
+      detail={(cardsPane || editor) && (
+        // One tree for the pane whether it is a column of cards or just the
+        // open item: the item keeps its place when the window crosses
+        // 1180 px, and the form inside it is not remounted.
+        <PaneCardsProvider max={{ day: plan?.dayMax, upcoming: plan?.upcomingMax }} report={report}>
+          <PaneWell cards={cardsPane} testID={ids?.well.testID} onHeight={setWellH} ready={!cardsPane || wellH > 0}>
+            {cardsPane && quickAdd}
+            {editor ? (
+              <PaneCard
+                testID={ids ? ids.editor.testID : 'wide-item'}
+                variant={cardsPane ? 'card' : 'bare'}
+                tone="edit"
+                headProps={ids?.editorHead ?? PANE_IDS.calendar.editorHead}
+                header={<Text accessibilityRole="header" style={s.paneEditTitle}>{detail.item?.type === 'edit' ? 'Editing' : 'Read-only'}</Text>}
+                maxHeight={cardsPane ? plan?.editorMax : undefined}
+                onNatural={cardsPane ? setEditorNatural : undefined}
+              >
+                {editor}
+              </PaneCard>
+            ) : false}
+            {cardsPane && plan?.showDay ? resting?.day : false}
+            {cardsPane && plan?.showUpcoming ? resting?.upcoming : false}
+          </PaneWell>
+        </PaneCardsProvider>
       )}
       detailResting={!detail.item}
       onCloseDetail={detail.item?.onClose}
@@ -211,7 +303,8 @@ type QuickAddState = ReturnType<typeof useQuickAddState>;
 function useQuickAddState() {
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
-  const [picked, setPicked] = useState<AddKind | null>(null);
+  // The kind picked by hand, and the section it was picked on.
+  const [picked, setPicked] = useState<{ kind: AddKind; tab: Section } | null>(null);
   return { text, setText, err, setErr, picked, setPicked };
 }
 
@@ -219,12 +312,16 @@ function useQuickAddState() {
  * The Add tab, as a field: the same line, parsed and filed by the same
  * function (addline.ts), with the kind a click away.
  */
-function QuickAdd({ tab, onNoteCreated, state, inCalendarPane }: {
-  tab: Section; onNoteCreated: (id: string) => void; state: QuickAddState; inCalendarPane: boolean;
+function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
+  tab: Section; onNoteCreated: (id: string) => void; state: QuickAddState;
+  /** Set when quick add is the card column's Add card, with that column's ids. */
+  paneIds: (typeof PANE_IDS)[CardSection] | null;
+  onHeight?: (h: number) => void;
 }) {
+  const inPane = paneIds !== null;
   const toast = useToast();
   const { text, setText, err, setErr, picked, setPicked } = state;
-  const kind: AddKind = picked ?? (tab === 'reminders' ? 'reminder' : tab === 'notes' ? 'note' : 'event');
+  const kind: AddKind = picked && picked.tab === tab ? picked.kind : tab === 'reminders' ? 'reminder' : tab === 'notes' ? 'note' : 'event';
   const { file } = useAddLine(kind);
   const submit = () => {
     const res = file({ kind, text, date0: tab === 'calendar' ? calSelectedDay() : null });
@@ -234,18 +331,17 @@ function QuickAdd({ tab, onNoteCreated, state, inCalendarPane }: {
     toast(`Added ${kind}`);
     if (res.noteId) onNoteCreated(res.noteId);
   };
-  return (
-    <View testID={inCalendarPane ? 'cal-pane-add' : undefined} style={inCalendarPane ? s.paneAdd : s.addBar}>
-      {inCalendarPane && <Text accessibilityRole="header" style={s.paneAddTitle}>Add {kind}</Text>}
-      <View style={[s.addRow, inCalendarPane && s.paneAddRow]}>
+  const form = (
+    <>
+      <View style={[s.addRow, inPane && s.paneAddRow]}>
         <Field
           testID="quick-add"
           accessibilityLabel="Quick add"
           value={text}
           onChangeText={(v) => { setText(v); setErr(''); }}
           onSubmitEditing={submit}
-          placeholder={inCalendarPane ? 'e.g. “dentist Thu 2pm”' : 'Add a reminder or event, like “dentist thu 2pm”'}
-          style={[s.addField, inCalendarPane && s.paneAddField]}
+          placeholder={inPane ? 'e.g. “dentist Thu 2pm”' : 'Add a reminder or event, like “dentist thu 2pm”'}
+          style={[s.addField, inPane && s.paneAddField]}
         />
         <View testID="quick-kind" accessibilityRole="radiogroup" style={s.kindBar}>
           {KINDS.map((k, i) => {
@@ -262,7 +358,7 @@ function QuickAdd({ tab, onNoteCreated, state, inCalendarPane }: {
                   accessibilityLabel={k.label}
                   // RNW drops `title`; set the web hover title on the node.
                   ref={(el) => { (el as unknown as { setAttribute?: (n: string, v: string) => void } | null)?.setAttribute?.('title', k.label); }}
-                  onPress={() => setPicked(k.id)}
+                  onPress={() => setPicked({ kind: k.id, tab })}
                   style={[s.kindBtn, on && s.kindBtnOn]}
                 >
                   <Icon size={18} color={color} />
@@ -274,8 +370,21 @@ function QuickAdd({ tab, onNoteCreated, state, inCalendarPane }: {
         <Pill testID="quick-add-go" compact primary label="Add" onPress={submit} />
       </View>
       {err !== '' && <Text style={s.err}>{err}</Text>}
-    </View>
+    </>
   );
+  if (paneIds) {
+    return (
+      <PaneCard
+        testID={paneIds.add.testID}
+        headProps={paneIds.addHead}
+        onHeight={onHeight}
+        header={<Text accessibilityRole="header" style={s.paneAddTitle}>Add {kind}</Text>}
+      >
+        <View style={s.paneAddBody}>{form}</View>
+      </PaneCard>
+    );
+  }
+  return <View style={s.addBar}>{form}</View>;
 }
 
 const s = themed(() => StyleSheet.create({
@@ -285,8 +394,9 @@ const s = themed(() => StyleSheet.create({
   results: { flex: 1, minHeight: 0, paddingHorizontal: 16 },
   resultsHead: { color: T.text, fontSize: 18, fontWeight: '700', paddingVertical: 12 },
   addBar: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.line, gap: 4 },
-  paneAdd: { margin: 12, marginBottom: 0, padding: 12, borderWidth: 1, borderColor: T.line, borderRadius: 10, backgroundColor: T.surface2, gap: 8, flexShrink: 0 },
-  paneAddTitle: { color: T.text, fontSize: 16, fontWeight: '700' },
+  paneAddBody: { padding: 12, gap: 8 },
+  paneAddTitle: { color: T.text, fontSize: 15, fontWeight: '700' },
+  paneEditTitle: { color: T.text, fontSize: 13, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   paneAddRow: { justifyContent: 'space-between' },
   addField: { flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 200, maxWidth: 560, paddingVertical: 8, fontSize: 14, backgroundColor: T.bg },

@@ -13,7 +13,7 @@
 #
 # What a run still owes is listed on the way out (stderr, and TASKMIND_OWED_FILE when dtp.sh sets it): a build that failed
 # or never started, and every phone that was offline or locked and so was skipped with a warning (not a failure of the run).
-# Every build block runs under the suite's heavy-build lock (tools/heavy-lock.sh, CoreMind canon): one heavy build at a time.
+# Every build block runs under the suite's heavy-build lock (tools/heavy-lock.sh, suite canon): one heavy build at a time.
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
@@ -47,7 +47,7 @@ if [ "$IOS" = 1 ] && [ "$DRY" = 0 ]; then
   machine_load "$(pwd)" && machine_require APPLE_TEAM_ID TASKMIND_PHONES || exit 1
   [ -n "${IOS_PHONES:-}" ] || IOS_PHONES=$(machine_phones taskmind) || exit 1
 fi
-# >>> locked-device install (bin/check-locked-install.sh extracts this block)
+# >>> locked-device install (tools/suite/check-locked-install.sh extracts this block)
 # devicectl_run is the one seam to devicectl; MIND_DEVICECTL replaces it in
 # tests. devicectl_install runs an install, twice at most (the first call
 # routinely times out enabling developer disk image services), prints
@@ -56,7 +56,7 @@ fi
 # caller's generic "paired/registered?" guess to mislead. Status = the install's.
 devicectl_run() { ${MIND_DEVICECTL:-xcrun devicectl} "$@"; }
 devicectl_install() { # udid bundle [label]
-  _DL=$(mktemp "${TMPDIR:-/tmp}/coremind-install.XXXXXX")
+  _DL=$(mktemp "${TMPDIR:-/tmp}/mind-install.XXXXXX")
   if devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1 \
      || devicectl_run device install app --device "$1" "$2" </dev/null >"$_DL" 2>&1; then
     cat "$_DL"; rm -f "$_DL"; return 0
@@ -70,7 +70,7 @@ devicectl_install() { # udid bundle [label]
 }
 # <<< locked-device install
 
-# Owed installs (tools/retry-installs.sh, shared byte for byte from CoreMind/bin): an install that failed, or a phone that
+# Owed installs (tools/retry-installs.sh, shared byte for byte from tools/suite): an install that failed, or a phone that
 # was away, is recorded with a saved copy of the build and retried when the phone is back; bookkeeping never fails the lane.
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$ROOT/tools/retry-installs.sh" "$@" || true; }
 # What devicectl says when a phone is simply not there to install onto (anything else is a real failure and fails the run).
@@ -86,7 +86,7 @@ ANDROID_KEY_DN='CN=TaskMind, O=seancheren.com'
 if [ "$DRY" = 1 ]; then
   if [ "$MAC" = 1 ]; then
     if [ "$DEBUG" = 1 ]; then echo 'would: build a debug TaskMind app on macOS (no dmg: that needs Finder) and leave it in native/src-tauri/target/debug; nothing is installed'
-    else echo 'would: build the TaskMind app on macOS (no dmg: that needs Finder), then install only TaskMind.app'; fi
+    else echo 'would: build the TaskMind app on macOS (the dmg comes from the Release workflow), sign it with Developer ID, notarize and staple it, verify it, then install only TaskMind.app'; fi
   fi
   [ "$WINDOWS" = 0 ] || echo 'would: build TaskMind msi + exe on Windows'
   [ "$IOS" = 0 ] || echo 'would: build the signed iOS app on macOS (SPACE mounted); install onto the udids in IOS_PHONES (default: the phones listed for it in .local/machine.env), skipping with a warning any phone that is offline or locked'
@@ -131,16 +131,20 @@ if [ "$MAC" = 1 ]; then
     test -x native/src-tauri/target/debug/bundle/macos/TaskMind.app/Contents/MacOS/taskmind
     echo 'built native/src-tauri/target/debug/bundle/macos/TaskMind.app (debug; not installed)'
   else
-    # The dmg needs Finder/AppleScript and fails after a good .app; the Release workflow builds installers.
+    # The dmg is the Release workflow's (signed, notarized and stapled there); this lane builds the .app only.
     (cd native && npm run build -- --bundles app)
-    WAS_OPEN=0; if pgrep -x taskmind >/dev/null; then WAS_OPEN=1; pkill -x taskmind; sleep 1; fi
-    rm -rf /Applications/TaskMind.app
-    ditto native/src-tauri/target/release/bundle/macos/TaskMind.app /Applications/TaskMind.app
-    test -x /Applications/TaskMind.app/Contents/MacOS/taskmind
-    [ "$WAS_OPEN" = 0 ] || open /Applications/TaskMind.app
+  fi
+  heavy_unlock
+  if [ "$DEBUG" = 0 ]; then
+    # Sign with the full Developer ID name, notarize, staple, verify (arm64, team, hardened runtime), and only then replace
+    # /Applications/TaskMind.app; a running copy is quit and reopened by the script. Nothing ad hoc is ever installed. The
+    # script waits for Apple (typically 20 to 60 s), so it runs after the heavy-build lock is released.
+    # TASKMIND_INSTALL_DIR: a scratch install directory (tests, update trials); the default is the real /Applications.
+    INSTALL_DIR=${TASKMIND_INSTALL_DIR:-/Applications}
+    sh tools/mac-sign-install.sh --install-dir "$INSTALL_DIR" native/src-tauri/target/release/bundle/macos/TaskMind.app
+    test -x "$INSTALL_DIR/TaskMind.app/Contents/MacOS/taskmind"
   fi
   MAC_DONE=1
-  heavy_unlock
 fi
 if [ "$WINDOWS" = 1 ]; then
   heavy_lock 'TaskMind Windows'

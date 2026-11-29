@@ -20,7 +20,51 @@ const MSA_APP_SIGNIN_ROWS = 50;   // rows the store keeps at most (live and spen
 const MSA_APP_SIGNIN_CLIENTS = [
     'calmind' => ['name' => 'CalMind', 'scheme' => 'com.seancheren.calmind'],
     'mealmind' => ['name' => 'MealMind', 'scheme' => 'com.seancheren.mealmind'],
+    'planmind' => ['name' => 'PlanMind', 'scheme' => 'com.seancheren.planmind'],
+    'taskmind' => ['name' => 'TaskMind', 'scheme' => 'com.seancheren.taskmind'],
 ];
+
+/** Native webviews receive only an app credential. Paths are case-sensitive, fixed by the server, never a request. */
+const MSA_NATIVE_WEB_PATHS = [
+    'calmind' => '/calmind/api/', 'mealmind' => '/calmind/api/', 'planmind' => '/PlanMind/', 'taskmind' => '/taskmind/',
+];
+
+function msa_native_web_policy(array $cfg, string $app): ?array
+{
+    $path = MSA_NATIVE_WEB_PATHS[$app] ?? null;
+    if ($path === null) { return null; }
+    return ['app' => $app, 'scope' => 'native_' . $app, 'cookie' => $cfg['cookie'] . '_APP_' . $app,
+        'path' => rtrim($cfg['cookie_path'], '/') . $path];
+}
+
+/** Read the app bound to this code. Redemption below still checks and consumes under the exclusive store lock. */
+function msa_native_web_code_app(array $cfg, string $code, int $now): ?string
+{
+    if (preg_match('/\A[a-f0-9]{64}\z/', $code) !== 1) { return null; }
+    return msa_lock_shared($cfg, static function () use ($cfg, $code, $now): ?string {
+        $row = msa_app_signin_rows(msa_store_read($cfg)['app_codes'] ?? [], $now)[hash('sha256', $code)] ?? null;
+        $app = $row['app'] ?? null;
+        return is_string($app) && isset(MSA_NATIVE_WEB_PATHS[$app]) ? $app : null;
+    });
+}
+
+/** An app cookie cannot become an account cookie. Only a trusted app gate names the expected app and path. */
+function msa_native_web_session(array $cfg, string $app, array $server, array $cookies): ?array
+{
+    $policy = msa_native_web_policy($cfg, $app);
+    if ($policy === null || isset($server['HTTP_AUTHORIZATION']) || isset($server['REDIRECT_HTTP_AUTHORIZATION'])) { return null; }
+    $path = parse_url((string) ($server['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    if (!is_string($path) || !str_starts_with($path, $policy['path']) || str_contains($path, '%') || str_contains($path, '\\')
+        || preg_match('#(?:^|/)\.{1,2}(?:/|$)#', $path)) { return null; }
+    $token = $cookies[$policy['cookie']] ?? null;
+    if (!is_string($token) || preg_match('/\A[a-f0-9]{64}\z/', $token) !== 1) { return null; }
+    // Reuse canonical revocation/expiry checks, then explicitly restore COOKIE semantics so every write needs CSRF.
+    $session = msa_session($cfg, ['HTTP_AUTHORIZATION' => 'Bearer ' . $token], []);
+    if ($session === null || $session['scope'] !== $policy['scope']) { return null; }
+    $session['carrier'] = 'cookie';
+    $session['native_app'] = $app;
+    return $session;
+}
 
 /** A registered app (exact, lowercase key), or null. */
 function msa_app_signin_client(string $app): ?array
@@ -150,7 +194,7 @@ function msa_app_signin_redeem(array $cfg, string $app, string $code, string $ve
             return null;
         }
         $s = msa_issue_session($db, $row['user'], $device, time(), $scope);
-        $rows[$id] = ['spent' => hash('sha256', $s['token']), 'until' => $row['until']];
+        $rows[$id] = ['app' => $app, 'spent' => hash('sha256', $s['token']), 'until' => $row['until']];
         msa_app_signin_put($db, $rows);
         msa_store_write($cfg, $db);
         return $s;

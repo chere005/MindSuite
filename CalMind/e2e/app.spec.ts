@@ -4,6 +4,7 @@
  * signs up its own account, so state never leaks between them.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 
 /** A vertical drag in steps, from a grip, by a measured dy. */
@@ -54,13 +55,7 @@ const deIcon = (a: string[]) => a.map((t) => t.replace(/[\u{1F944}\u{1F963}\u{26
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `e2e${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;
 }
@@ -1325,7 +1320,8 @@ test('the page carries the web-app head an installed iOS PWA needs', async ({ pa
   // never pads for the notch, and iOS paints its own LIGHT status bar over
   // the top — the white strip above a dark app. The translucent style is what
   // lets the theme's own background show through that inset instead.
-  await page.goto('.');
+  // Signed in: a signed-out browser is sent on to /account/, which is the site's page, not this one.
+  await signup(page);
   const meta = (name: string) => page.locator(`meta[name="${name}"]`).getAttribute('content');
   expect(await meta('viewport')).toContain('viewport-fit=cover');
   expect(await meta('apple-mobile-web-app-status-bar-style')).toBe('black-translucent');

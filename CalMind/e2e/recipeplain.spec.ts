@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * The Recipe button pressed on a note that is not a recipe.
@@ -20,13 +21,7 @@ const PROSE = [
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `plain${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;
 }

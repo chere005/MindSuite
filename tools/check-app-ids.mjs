@@ -27,6 +27,12 @@ export const APPS = [
   { app: 'CalMind', appJson: 'CalMind/apps/app/app.json', tauri: 'CalMind/desktop/src-tauri/tauri.conf.json' },
   { app: 'MealMind', appJson: 'MealMind/app/app.json', tauri: 'MealMind/desktop/src-tauri/tauri.conf.json' },
 ];
+/** The native shells (Tauri only) that sign in through /account/app/native.php: the client key is lib.rs's `const APP`, and the
+ *  bundle identifier is that client's scheme. */
+export const SHELLS = [
+  { app: 'PlanMind', lib: 'PlanMind/native/src-tauri/src/lib.rs', tauri: 'PlanMind/native/src-tauri/tauri.conf.json' },
+  { app: 'TaskMind', lib: 'TaskMind/native/src-tauri/src/lib.rs', tauri: 'TaskMind/native/src-tauri/tauri.conf.json' },
+];
 export const REGISTRY = 'packages/mind-server/lib/mindsuite-app-signin.php';
 export const SPACE_APPS = 'CalMind/server/lib/app.php';
 
@@ -96,8 +102,19 @@ export function appIdProblems(root = SUITE_ROOT) {
     try { identifier = JSON.parse(read(root, tauri)).identifier; } catch (e) { throw new Error(`${tauri}: ${e.message}`); }
     if (identifier !== `${scheme}.desktop`) problems.push(`${app}: ${tauri} identifier '${identifier}' is not '${scheme}.desktop'`);
   }
+  for (const { app, lib, tauri } of SHELLS) {
+    const m = read(root, lib).match(/^const APP: &str = "([^"]*)";$/m);
+    if (!m) throw new Error(`${lib}: no \`const APP: &str = "...";\` line`);
+    const key = m[1];
+    slugs.add(key);
+    const client = registry.get(key);
+    let identifier;
+    try { identifier = JSON.parse(read(root, tauri)).identifier; } catch (e) { throw new Error(`${tauri}: ${e.message}`); }
+    if (!client) problems.push(`${app}: ${lib} APP '${key}' is not a client in ${REGISTRY} (MSA_APP_SIGNIN_CLIENTS)`);
+    else if (client.scheme !== identifier) problems.push(`${app}: ${tauri} identifier '${identifier}' is not the registry's scheme '${client.scheme}' for '${key}'`);
+  }
   for (const key of registry.keys()) {
-    if (!slugs.has(key)) problems.push(`${REGISTRY}: client '${key}' is no app's expo.slug (APPS in tools/check-app-ids.mjs)`);
+    if (!slugs.has(key)) problems.push(`${REGISTRY}: client '${key}' is no app's expo.slug or native shell's APP (APPS, SHELLS in tools/check-app-ids.mjs)`);
   }
   for (const { space, app } of readSpaceApps(root)) {
     if (!registry.has(app)) problems.push(`${SPACE_APPS}: SUITE_SPACE_APPS maps space '${space}' to '${app}', which is not a client in ${REGISTRY}`);
@@ -114,7 +131,7 @@ export function main({ root = SUITE_ROOT, out = console.log, err = console.error
     return 1;
   }
   for (const p of problems) err(`FAIL ${p}`);
-  out(`app ids: ${APPS.length} apps, ${problems.length} problem(s)`);
+  out(`app ids: ${APPS.length + SHELLS.length} apps, ${problems.length} problem(s)`);
   return problems.length === 0 ? 0 : 1;
 }
 

@@ -38,7 +38,7 @@ const require = createRequire(import.meta.url);
  * exactly there: version 0.13.0, plist 0.11.0, nothing shipped.
  *
  * So the plist assertion moved to the one place it means anything — a DEVICE
- * BUILD, which CoreMind's bin/build-platforms.sh performs immediately after
+ * BUILD, which the suite's tools/suite/build-platforms.sh performs immediately after
  * prebuild, via `npm run test:version:device`. That is the moment AGENTS.md's
  * story is actually about: bumping the config and building without
  * prebuilding installs a binary carrying the old number. A web deploy cannot

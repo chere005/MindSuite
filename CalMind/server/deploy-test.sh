@@ -289,11 +289,13 @@ fi
 
 # The web user must be able to CREATE the data dir's contents (it owns the data,
 # suite-style), and read lib; rsync leaves everything owned by the SSH login, so
-# hand the group over. Data contents themselves are never touched.
+# hand the group over. Data contents themselves are never touched, and the web-owned
+# 0700 legacy-auth-archive-* folders (the site's retire-legacy, 2026-11-29) are skipped: the
+# login cannot enter them, and chgrp -R stopped the deploy there.
 if [ -z "$DRY" ]; then
   echo "==> [TEST] web-user perms (lib read, data dir writable)"
   ssh "$SSH_DEST" "mkdir -p $DATA_DEST \
-    && chgrp -R web $INST_DIR \
+    && find $INST_DIR -name 'legacy-auth-archive-*' -prune -o -exec chgrp web {} + \
     && chmod -R g+rX $LIB_DEST \
     && chmod g+rwx $INST_DIR $DATA_DEST"
 fi

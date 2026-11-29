@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * A session that dies is the same ending as pressing Log out.
  *
- * Both roads land on the login card, and only one of them used to tidy up: a
- * 401 dropped the session and left the records, the partner and the THEME
+ * Both roads land on the sign-in (on the shared sign-in, /account/ and then the
+ * app's own card), and only one of them used to tidy up: a 401 dropped the session and left the records, the partner and the THEME
  * behind. The comment beside sign-out says the login page always renders
  * midnight; on the other road it did not, and rendered in the departed user's
  * colours instead.
@@ -12,13 +13,7 @@ import { expect, test } from '@playwright/test';
 test('a revoked token lands on a login page that looks like the login page', async ({ page }) => {
   test.setTimeout(90_000);
   const user = `exp${String(Date.now()).slice(-6)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   // Sage, so "still wearing the last user's colours" is visible rather than
@@ -35,13 +30,18 @@ test('a revoked token lands on a login page that looks like the login page', asy
     .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor))
     .toBe('rgb(254, 250, 224)');
 
-  // Kill the token the way the server would: every later call answers 401.
+  // Kill the session the way the shared sign-in does: every later call answers 401 shared, which sends the browser to
+  // /account/ (stubbed here: the site's page wears the site's theme, not the app's).
   await page.route('**/api/index.php', (route) =>
-    route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'bad token' }) }));
+    route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ ok: false, shared: true, error: 'auth required' }) }));
+  await page.route('**/account/**', (route) => route.fulfill({ contentType: 'text/html', body: '<main>Shared sign-in</main>' }));
   await page.evaluate(() => window.localStorage.removeItem('calmind.tab'));
   await page.getByTestId('tab-notes').click();
+  await expect(page, 'the session is gone').toHaveURL(/\/account\/\?next=/, { timeout: 30_000 });
 
-  await expect(page.getByPlaceholder('Username'), 'the session is gone').toBeVisible({ timeout: 30_000 });
+  // Back at the app, which will not bounce twice in a row: its own sign-in card, in the login page's colours.
+  await page.goto('.');
+  await expect(page.getByTestId('shared-signin'), 'the app\'s sign-in card').toBeVisible({ timeout: 20_000 });
   await expect
     .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), { timeout: 15_000 })
     .toBe('rgb(17, 17, 17)');

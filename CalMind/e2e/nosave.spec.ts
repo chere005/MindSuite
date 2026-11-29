@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * A device that cannot write its own copy.
@@ -13,13 +14,7 @@ import { expect, test } from '@playwright/test';
 test('a device that cannot save its copy says so instead of looking fine', async ({ page }) => {
   test.setTimeout(90_000);
   const user = `ns${String(Date.now()).slice(-6)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   // Make the snapshot write fail the way a full quota does. Only the snapshot:
@@ -68,13 +63,7 @@ test('…and it does say Saved when the note really is saved', async ({ page }) 
   // The half that stops "never claims saved" from passing for a footer that
   // has simply stopped saying anything useful.
   const user = `ns${String(Date.now()).slice(-7)}b`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   await page.getByTestId('tab-notes').click();

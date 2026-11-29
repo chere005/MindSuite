@@ -62,7 +62,7 @@ export function renderSession(root: HTMLElement, session: Session) {
   face.lastElementChild!.setAttribute('aria-hidden', 'true'); button.title = name; button.append(face);
   const menu = h('div', 'ms-app-menu'); menu.id = 'userMenu'; menu.hidden = true;
   const accountData = document.getElementById('app')?.dataset;
-  const account = accountData?.signoutNext || accountData?.signoutAction;
+  const account = accountData?.accountHref || accountData?.signoutNext || accountData?.signoutAction;
   if (account) { const a = h('a', 'ms-app-menu-row', 'Account'); a.href = account; menu.append(a); }
   const settings = h('button', 'ms-app-menu-row', 'Settings'); settings.type = 'button'; settings.id = 'setBtn'; menu.append(settings);
   const signout = signOut(session.csrf); signout.className = ''; signout.querySelector('button')!.className = 'ms-app-menu-row'; menu.append(signout);
@@ -88,10 +88,12 @@ export function renderSession(root: HTMLElement, session: Session) {
 /**
  * Where Sign out posts, and what. Under the suite's shared sign-in the page (server/public/TaskMind/index.php) names the account
  * page on #app (data-signout-action, data-signout-next): the form posts there, with the sign-in to return to. Without the
- * attributes it posts to this page, as it always did.
+ * attributes it posts to this page, as it always did. In an installed shell the page names itself with
+ * data-signout-op="native_signout" (the gate revokes that app session only); no other operation is taken from the page.
  */
-export function signOutPlan(csrf: string, at: { signoutAction?: string; signoutNext?: string } | undefined): { action: string; fields: [string, string][] } {
-  const fields: [string, string][] = [['csrf', csrf], ['action', 'logout']];
+export function signOutPlan(csrf: string, at: { signoutAction?: string; signoutNext?: string; signoutOp?: string } | undefined): { action: string; fields: [string, string][] } {
+  const op = at?.signoutAction && at.signoutOp === 'native_signout' ? 'native_signout' : 'logout';
+  const fields: [string, string][] = [['csrf', csrf], ['action', op]];
   if (!at?.signoutAction) return { action: './', fields };
   if (at.signoutNext) fields.push(['next', at.signoutNext]);
   return { action: at.signoutAction, fields };

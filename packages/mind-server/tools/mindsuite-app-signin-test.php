@@ -243,6 +243,70 @@ try {
     msa_store_write($cfg, $db);
     check(msa_app_signin_redeem($cfg, 'calmind', $code['code'], $verifier, $cm, '', 'calmind', time()) === null &&
         !array_key_exists('app_codes', msa_store_read($cfg)), 'a code the store no longer knows is refused and no empty table is written');
+
+    // 16. PlanMind and TaskMind are clients too, with their own schemes.
+    check(msa_app_signin_client('planmind')['scheme'] === 'com.seancheren.planmind' && msa_app_signin_client('taskmind')['name'] === 'TaskMind' &&
+        msa_app_signin_redirect_ok('planmind', 'com.seancheren.planmind:/signin') && msa_app_signin_redirect_ok('taskmind', 'http://127.0.0.1:4000/signin') &&
+        !msa_app_signin_redirect_ok('planmind', 'com.seancheren.taskmind:/signin') && !msa_app_signin_redirect_ok('taskmind', 'com.seancheren.calmind:/signin'),
+        'planmind and taskmind sign in only to their own return addresses');
+
+    // 17. The native webview policy is fixed per app, never taken from a request.
+    $cfg['cookie_path'] = '/';
+    $p = msa_native_web_policy($cfg, 'planmind');
+    check($p === ['app' => 'planmind', 'scope' => 'native_planmind', 'cookie' => $cfg['cookie'] . '_APP_planmind', 'path' => '/PlanMind/'] &&
+        msa_native_web_policy($cfg, 'taskmind')['path'] === '/taskmind/' && msa_native_web_policy($cfg, 'calmind')['path'] === '/calmind/api/' &&
+        msa_native_web_policy($cfg, 'mealmind')['path'] === '/calmind/api/' && msa_native_web_policy($cfg, 'PlanMind') === null &&
+        msa_native_web_policy($cfg, 'nosuchapp') === null, 'the native web policy table is exact');
+    $test = ['cookie_path' => '/test/'] + $cfg;
+    check(msa_native_web_policy($test, 'planmind')['path'] === '/test/PlanMind/', 'the policy path keeps the instance prefix');
+
+    // 18. The code's app is read back only for a live code, and only for an app with a webview policy.
+    $alex = $browser('alex');
+    $pm = 'com.seancheren.planmind:/signin';
+    $code = $issue($alex, 'planmind', $pm)['code'];
+    check(msa_native_web_code_app($cfg, $code, time()) === 'planmind' && msa_native_web_code_app($cfg, substr($code, 1), time()) === null &&
+        msa_native_web_code_app($cfg, str_repeat('a', 64), time()) === null &&
+        msa_native_web_code_app($cfg, $code, time() + MSA_APP_SIGNIN_TTL) === null, 'the code app is read for a live code only');
+
+    // 19. The spent marker names the app.
+    $s = msa_app_signin_redeem($cfg, 'planmind', $code, $verifier, $pm, 'PlanMind test', 'native_planmind', time());
+    $spent = msa_store_read($cfg)['app_codes'][hash('sha256', $code)] ?? null;
+    check($s !== null && ($spent['app'] ?? null) === 'planmind' && is_string($spent['spent'] ?? null) && !isset($spent['user']),
+        'a redeemed row keeps only the app, the spent token digest and its expiry');
+    check(msa_native_web_code_app($cfg, $code, time()) === 'planmind', 'a spent code still names its app, so a replay reaches the redeem and revokes');
+
+    // 20. The app cookie is honoured only on its own path, in cookie form, with CSRF semantics restored.
+    $cookieName = $cfg['cookie'] . '_APP_planmind';
+    $srv = static fn(string $uri, array $extra = []): array => ['REQUEST_URI' => $uri] + $extra;
+    $ctx = msa_native_web_session($cfg, 'planmind', $srv('/PlanMind/?view=day'), [$cookieName => $s['token']]);
+    check($ctx !== null && $ctx['user'] === 'alex' && $ctx['carrier'] === 'cookie' && $ctx['scope'] === 'native_planmind' &&
+        $ctx['native_app'] === 'planmind', 'the app cookie gives a cookie-carrier session for its app');
+    check(!msa_write_allowed($ctx, ['HTTP_SEC_FETCH_SITE' => 'same-origin'], 'native_planmind'), 'and a write without the CSRF header is refused');
+    $refused = [
+        ['taskmind', '/PlanMind/', [$cookieName => $s['token']]],
+        ['planmind', '/taskmind/', [$cookieName => $s['token']]],
+        ['planmind', '/planmind/', [$cookieName => $s['token']]],
+        ['planmind', '/PlanMind/%2e%2e/account/', [$cookieName => $s['token']]],
+        ['planmind', '/PlanMind/../account/', [$cookieName => $s['token']]],
+        ['planmind', '/PlanMind/./x', [$cookieName => $s['token']]],
+        ['planmind', '/PlanMind/a\\b', [$cookieName => $s['token']]],
+        ['planmind', '/PlanMind/', [$cfg['cookie'] => $s['token']]],
+        ['planmind', '/PlanMind/', [$cookieName => strtoupper($s['token'])]],
+        ['planmind', '/PlanMind/', []],
+    ];
+    $bad = array_filter($refused, static fn($r) => msa_native_web_session($cfg, $r[0], $srv($r[1]), $r[2]) !== null);
+    check($bad === [], 'the app cookie is refused for another app, another path, a traversal, the account cookie name or a bad token');
+    check(msa_native_web_session($cfg, 'planmind', $srv('/PlanMind/', ['HTTP_AUTHORIZATION' => 'Bearer ' . $s['token']]), [$cookieName => $s['token']]) === null &&
+        msa_native_web_session($cfg, 'planmind', $srv('/PlanMind/', ['REDIRECT_HTTP_AUTHORIZATION' => 'x']), [$cookieName => $s['token']]) === null,
+        'any Authorization header refuses the app cookie');
+    check(msa_session($cfg, [], [$cfg['cookie'] => $s['token']]) === null, 'the app token is never an account cookie');
+    $calm = msa_login($cfg, 'alex', 'password', 'CalMind', '127.0.0.1', 'calmind');
+    check(msa_native_web_session($cfg, 'planmind', $srv('/PlanMind/'), [$cookieName => $calm['token']]) === null,
+        'a token of another scope is refused as the planmind app cookie');
+    check(msa_native_web_session($test, 'planmind', $srv('/PlanMind/'), [$cookieName => $s['token']]) === null &&
+        msa_native_web_session($test, 'planmind', $srv('/test/PlanMind/'), [$cookieName => $s['token']]) !== null, 'the path check keeps the instance prefix');
+    msa_revoke($cfg, ['id' => hash('sha256', $s['token'])] + $ctx);
+    check(msa_native_web_session($cfg, 'planmind', $srv('/PlanMind/'), [$cookieName => $s['token']]) === null, 'a revoked app session is refused');
 } finally {
     if (is_dir($dir)) { erase($dir); }
 }

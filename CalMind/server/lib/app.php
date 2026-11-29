@@ -15,7 +15,6 @@ require_once __DIR__ . '/records.php';
 // Public accounts (App Store strangers), off unless the instance turns them on: lib/public-accounts.php.
 require_once __DIR__ . '/public-accounts.php';
 require_once __DIR__ . '/note-documents.php';
-require_once __DIR__ . '/webauthn.php';
 // Mail is log-only unless the instance explicitly enables SMTP.
 require_once __DIR__ . '/mail.php';
 // Built for .ics and wired to nothing for months; recipe_fetch is its first
@@ -63,15 +62,7 @@ function rec_same(array $cur, array $incoming): bool
     return json_encode(canon_value($cur['payload'] ?? null))
         === json_encode(canon_value($incoming['payload'] ?? null));
 }
-const RECOVER_TTL   = 900;                 // a code lives fifteen minutes
-const RECOVER_TRIES = 5;
-// Abuse limits on the two endpoints that send mail. Recover is public, so it is
-// throttled on every axis a sender could vary: per username, per address mailed,
-// per client IP. meetreq_mail is authenticated but sign-up is open.
-const RECOVER_COOLDOWN  = 60;   // seconds between codes for one username
-const RECOVER_USER_HOUR = 3;    // codes per username per hour
-const RECOVER_ADDR_HOUR = 3;    // codes per destination address per hour (any username)
-const RECOVER_IP_HOUR   = 10;   // recover requests per client IP per hour, sent or not
+// Abuse limits on the endpoint that sends mail (meetreq_mail is authenticated, and its answers reach any address).
 const MEETREQ_MAIL_USER_HOUR = 30;  // answers one account may mail per hour
 const MEETREQ_MAIL_IP_HOUR   = 60;  // ...and one client IP
 const MEETREQ_MAIL_ADDR_HOUR = 3;   // answers mailed to one address per hour, whoever asks (sign-up takes any address)
@@ -79,9 +70,6 @@ const MEETREQ_WHEN_RE        = '/^\d{4}-\d{2}-\d{2} \d{1,2}(:\d{2})?( ?[ap]m)?$/
 // Address-independent caps (cap_take, docs/api.md "Abuse caps"). On NearlyFreeSpeech the client chooses REMOTE_ADDR,
 // so the per-IP rules above are a speed bump; these name no address: a counter per resource (an account) and one for
 // the whole site, in fixed windows. An attacker CAN exhaust one (the documented price of having it).
-const RECOVER_GLOBAL_HOUR = 30;   // recover requests, whole site, sent or not
-const RECOVER_GLOBAL_DAY  = 100;
-const RECOVER_ACCT_DAY    = 6;    // recover requests per username per day (the hourly 3 is abuse_take's)
 const MEETREQ_GLOBAL_HOUR = 30;   // public creates, whole site
 const MEETREQ_GLOBAL_DAY  = 100;
 const MEETREQ_ACCT_HOUR   = 10;   // creates aimed at one account per hour
@@ -163,21 +151,6 @@ function usage_log(array $cfg, string $action, string $user): void
 }
 
 /**
- * Send the reset code and log THAT one was issued: time, user, address, outcome.
- * The code itself is never logged (it is a live credential for 15 minutes) unless
- * the host explicitly sets debug_log_codes=true in config or CALMIND_DEBUG_LOG_CODES=1
- * in the environment, for local testing with mail off. Nothing sets either.
- */
-function mail_code(array $cfg, string $user, string $email, string $code): void
-{
-    mail_log_secure($cfg, 'mail.log');
-    $how  = mail_delivery_status($cfg, $email, 'CalMind password reset', "Your CalMind reset code is: $code\n\nIt expires in 15 minutes.");
-    $dbg  = (($cfg['debug_log_codes'] ?? false) === true || getenv('CALMIND_DEBUG_LOG_CODES') === '1') ? "  code=$code" : '';
-    $line = date('c') . '  user=' . preg_replace('/[^\w.@-]/', '_', $user) . "  $how$dbg\n";
-    mail_log_write($cfg, 'mail.log', $line);
-}
-
-/**
  * Append to a mail log in the data dir, owner-only (0600): the files say who asked
  * for a reset or an answer. A file made earlier with looser bits is tightened on write.
  */
@@ -210,12 +183,6 @@ function mail_php_bin(array $cfg): ?string
     return null;
 }
 
-/** The reset code as stored: keyed to the user and the data key, never the code itself. */
-function recover_code_hash(array $cfg, string $user, string $code): string
-{
-    return hash_hmac('sha256', $user . "\0" . $code, store_key($cfg));
-}
-
 /**
  * Hand a job to lib/mail-worker.php and return at once: a detached `php` that
  * reads the job from its stdin (a pipe: not argv, not env, not disk) and sends. Called in
@@ -228,27 +195,25 @@ function recover_code_hash(array $cfg, string $user, string $code): string
  */
 function mail_spawn(array $cfg, array $job): bool
 {
+    return worker_spawn($cfg, __DIR__ . '/mail-worker.php', $job);
+}
+
+/** mail_spawn's detached `php -f $script` with the job on its stdin; false when no process could be started. */
+function worker_spawn(array $cfg, string $script, array $job): bool
+{
     $bin = mail_php_bin($cfg);
     $env = [];
     foreach (getenv() as $k => $v) {   // a CGI request env would make php-cgi think it is serving a request
         if (!preg_match('/^(GATEWAY_INTERFACE|REQUEST_METHOD|SCRIPT_(FILENAME|NAME)|PATH_(INFO|TRANSLATED)|QUERY_STRING|CONTENT_(LENGTH|TYPE)|REDIRECT_.*|HTTP_.*|REMOTE_.*|SERVER_.*|PHP_SELF|DOCUMENT_ROOT)$/', (string) $k)) { $env[$k] = $v; }
     }
-    $ok = false;
-    if ($bin !== null && function_exists('proc_open')) {
-        $p = @proc_open(['/bin/sh', '-c', '"$@" 0<&3 3<&- >/dev/null 2>&1 &', 'sh', $bin, '-q', '-f', __DIR__ . '/mail-worker.php'],
-            [3 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, '/', $env);
-        if (is_resource($p)) {
-            @fwrite($pipes[3], json_encode($job));
-            fclose($pipes[3]);
-            proc_close($p);          // only the short-lived sh: the worker is already detached
-            $ok = true;
-        }
-    }
-    if (!$ok && ($job['kind'] ?? '') === 'code') {
-        $line = date('c') . '  user=' . preg_replace('/[^\w.@-]/', '_', (string) $job['user']) . "  NOT SENT (cannot start the mail worker)\n";
-        mail_log_write($cfg, 'mail.log', $line);
-    }
-    return $ok;
+    if ($bin === null || !function_exists('proc_open')) { return false; }
+    $p = @proc_open(['/bin/sh', '-c', '"$@" 0<&3 3<&- >/dev/null 2>&1 &', 'sh', $bin, '-q', '-f', $script],
+        [3 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, '/', $env);
+    if (!is_resource($p)) { return false; }
+    @fwrite($pipes[3], json_encode($job, JSON_UNESCAPED_SLASHES));
+    fclose($pipes[3]);
+    proc_close($p);          // only the short-lived sh: the worker is already detached
+    return true;
 }
 
 /**
@@ -372,20 +337,11 @@ function cap_take(array $cfg, string $name, array $caps): bool
     }
 }
 
-/**
- * The address an account signed up with (the one a reset code goes to), or null. Shared sign-in keeps it in the shared
- * store; otherwise it is on the account row. Never from the request.
- */
+/** The address an account signed up with, from the shared store (the only one), or null. Never from the request. */
 function account_email(array $cfg, string $user): ?string
 {
-    $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        $e = msa_account_email(suite_cfg($suite), $user);
-        return is_string($e) && $e !== '' ? $e : null;
-    }
-    $row = store_read($cfg, accounts_file($cfg))[$user] ?? null;
-    $e = is_array($row) ? (string) ($row['email'] ?? '') : '';
-    return $e !== '' ? $e : null;
+    $e = msa_account_email(suite_cfg(suite_auth($cfg)), $user);
+    return is_string($e) && $e !== '' ? $e : null;
 }
 
 /**
@@ -434,29 +390,11 @@ function mail_delivery_status(array $cfg, string $to, string $subject, string $b
 
 // ---------------------------------------------------------------- accounts & tokens
 
+// The suite's shared store is the only account store (below). CalMind's own accounts.json, tokens.json, passkeys.json,
+// challenges.json, lockouts.json, retired-accounts.json and recover.json are retired: nothing here signs anyone in from
+// them, and the site's migration-admin.php `retire-legacy` archives them. One reader is left: the public-accounts module
+// (lib/public-accounts.php, OFF) still refuses a public name that was a legacy CalMind name; an archived file reads as empty.
 function accounts_file(array $cfg): string { return $cfg['data_dir'] . '/accounts.json'; }
-function retired_accounts_file(array $cfg): string { return $cfg['data_dir'] . '/retired-accounts.json'; }
-function tokens_file(array $cfg): string   { return $cfg['data_dir'] . '/tokens.json'; }
-function recover_file(array $cfg): string  { return $cfg['data_dir'] . '/recover.json'; }
-function lockouts_file(array $cfg): string { return $cfg['data_dir'] . '/lockouts.json'; }
-
-/**
- * Login throttling — the owner's policy, 2026-08-18: five wrong guesses lock the
- * account, and each further lockout holds longer — 5m, 10m, 1h, 2h, 3h,
- * then another hour per round. A clean sign-in (or a password reset) clears
- * the slate. There is DELIBERATELY no endpoint that lifts one — "manually
- * disable from the backend only": delete the account's entry from
- * data/lockouts.json on the server (or the file itself) and the ladder
- * starts over. bcrypt already makes each guess slow; this bounds how many
- * guesses a night can hold at all.
- */
-const LOCK_TRIES = 5;
-
-function lockout_minutes(int $round): int
-{
-    $ladder = [5, 10, 60, 120, 180];
-    return $round <= count($ladder) ? $ladder[$round - 1] : 180 + 60 * ($round - count($ladder));
-}
 
 /** '5m' under the hour, '2h' from it — the wait, sized for an error message. */
 function lock_label(int $secs): string
@@ -464,16 +402,6 @@ function lock_label(int $secs): string
     return $secs >= 3600 ? ((int) ceil($secs / 3600)) . 'h' : ((int) max(1, ceil($secs / 60))) . 'm';
 }
 
-function lockout_clear(array $cfg, string $user): void
-{
-    with_lock($cfg, 'lockouts', function () use ($cfg, $user) {
-        $db = store_read($cfg, lockouts_file($cfg));
-        if (isset($db[$user])) {
-            unset($db[$user]);
-            store_write($cfg, lockouts_file($cfg), $db);
-        }
-    });
-}
 // records_file() — one file per user per space — lives in lib/records.php with the rest of the storage seam.
 
 /**
@@ -530,49 +458,24 @@ function sync_space(array $in): string
     return $s;
 }
 
-/** A fresh bearer token for $user; only its hash is stored. */
-function token_issue(array $cfg, string $user): string
-{
-    $token = bin2hex(random_bytes(32));
-    with_lock($cfg, 'tokens', function () use ($cfg, $token, $user) {
-        $t = store_read($cfg, tokens_file($cfg));
-        $t[hash('sha256', $token)] = ['user' => $user, 'created' => time()];
-        store_write($cfg, tokens_file($cfg), $t);
-    });
-    return $token;
-}
-
-/** Every token a user holds, gone — password change and reset both call this. */
-function tokens_revoke(array $cfg, string $user): void
-{
-    with_lock($cfg, 'tokens', function () use ($cfg, $user) {
-        $t = array_filter(store_read($cfg, tokens_file($cfg)), fn($v) => ($v['user'] ?? '') !== $user);
-        store_write($cfg, tokens_file($cfg), $t);
-    });
-}
-
 function account_exists(array $cfg, string $user): bool
 {
     // Public owner IDs occupy their own namespace, including after revocation and feature switch-off.
     if (pa_is_owner($user)) { return pa_enabled($cfg) && pa_owner_state($cfg, $user) === 0; }
-    $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        // Exactly the canonical (lowercase) name: a record file is named by it, so 'Alex' must not pass for 'alex'.
-        return msa_normalize_username($user) === $user && msa_account_exists(suite_cfg($suite), $user);
-    }
-    return isset(store_read($cfg, accounts_file($cfg))[$user]);
+    $acfg = suite_cfg(suite_auth($cfg));   // loads the site library (or answers 503) before any of its functions is called
+    // Exactly the canonical (lowercase) name: a record file is named by it, so 'Alex' must not pass for 'alex'.
+    return msa_normalize_username($user) === $user && msa_account_exists($acfg, $user);
 }
 
 // ---------------------------------------------------------------- shared sign-in (MindSuite)
 //
-// Dual mode. The site's shared sign-in (the site repo's docs/MINDSUITE-LOGIN.md) is loaded IN-PROCESS from the site lib
-// of this instance; CalMind never copies the library. While that lib is missing, its instance is not switched on, or
-// calmind (mealmind, for the chef space) is on hold there (mindsuite_auth_hold), every action below runs its legacy path on accounts.json and
-// tokens.json, unchanged. Once on, the shared store is the only door: tokens.json and accounts.json are never consulted
-// for sign-in (no second door), native clients carry a bearer token whose session row has scope 'calmind' (a full-account
-// token is refused here, and a calmind token opens nothing else in the suite), and the same-origin web build may use the
-// suite cookie, with X-CSRF-Token on every action but whoami. A switched-on instance whose store or key cannot be read
-// answers 503 and never falls back to legacy.
+// The site's shared sign-in (the site repo's docs/MINDSUITE-LOGIN.md) is the ONLY sign-in. It is loaded IN-PROCESS from the
+// site lib of this instance; CalMind never copies the library. Native clients carry a bearer token whose session row has
+// scope 'calmind' (a full-account token is refused here, and a calmind token opens nothing else in the suite), and the
+// same-origin web build may use the suite cookie, with X-CSRF-Token on every action but whoami. Whenever the shared sign-in
+// cannot answer (the lib missing or older than this code, `calmind_site_lib` = '', the instance not switched on, calmind or
+// mealmind held, the store or key unreadable) every action that needs an account answers 503 `shared: true`: there is no
+// legacy store to fall back to (accounts.json, tokens.json and the rest are retired; see accounts_file()).
 //
 // The site's auth.php cannot be loaded here (it defines app_config() too), so only its three library files are, and the
 // site config is read the way its app_config() reads it.
@@ -581,16 +484,16 @@ const SUITE_APP   = 'calmind';
 const SUITE_SCOPE = 'calmind';
 /**
  * A request for another app's space follows THAT app's switch and hold: MealMind names space 'chef' on every action (its
- * api.ts), so 'mealmind' held keeps its calls on the legacy path while calmind is un-held, and calmind held does not hold
- * them back while mealmind is un-held. The scope does not follow: a chef-space token is still scope 'calmind' (the API it
- * opens is this one, on the same accounts; the importer made MealMind's legacy tokens, which live in the same tokens.json,
- * calmind-scoped), so a token's scope must still be exactly SUITE_SCOPE, whichever app's hold the request follows.
+ * api.ts), so 'mealmind' held answers its calls 503 while calmind is un-held, and calmind held does not hold them back
+ * while mealmind is un-held. The scope does not follow: a chef-space token is still scope 'calmind' (the API it
+ * opens is this one, on the same accounts, and MealMind's tokens are calmind-scoped), so a token's scope must still be
+ * exactly SUITE_SCOPE, whichever app's hold the request follows.
  */
 const SUITE_SPACE_APPS = ['chef' => 'mealmind'];
 /**
  * The only actions whose `space` picks the hold: the three whose data is scoped by space, MealMind's own recipe_fetch,
  * and the ones that carry identity only (sign-in, sign-up, recover/reset, passkey sign-in and list, change_password,
- * whoami, logout, and the two app sign-in actions signin_info and signin_redeem), so a held MealMind keeps its whole legacy sign-in. Every other action (delete_account,
+ * whoami, logout, and the two app sign-in actions signin_info and signin_redeem), so a held MealMind is off as a whole. Every other action (delete_account,
  * passkey_register_*, passkey_remove, meetreq_*, calsub_*, ...) reaches CalMind's own data or adds a way into the whole
  * account and always follows calmind's hold, so a body field can never open a second door into CalMind while the two
  * holds differ.
@@ -609,7 +512,7 @@ function suite_app(?array $in = null): string
     }
     return $app;
 }
-/** Every library function CalMind calls. A site lib without all of them is an older one: legacy, never half a door. */
+/** Every library function CalMind calls. A site lib without all of them is an older one: 503, never half a door. */
 const SUITE_FUNCS = ['mss_app_auth_config', 'mss_app_bearer_with', 'mss_client_address', 'mss_trusted_proxies',
     'msa_normalize_username', 'msa_account_exists', 'msa_account_email', 'msa_login', 'msa_lockout_until', 'msa_revoke',
     'msa_clear_cookie', 'msa_signup', 'msa_reset_password', 'msa_lock', 'msa_lock_shared', 'msa_store_read', 'msa_store_write',
@@ -617,8 +520,8 @@ const SUITE_FUNCS = ['mss_app_auth_config', 'mss_app_bearer_with', 'mss_client_a
     'msa_passkey_list', 'msa_passkey_remove'];
 
 /**
- * The directory of this instance's site lib, or '' (legacy). Config `calmind_site_lib` wins ('' turns shared sign-in off
- * for this instance whatever the site says); otherwise the deployed instance's own lib is derived from where this file
+ * The directory of this instance's site lib, or '' (none: every account action answers 503). Config `calmind_site_lib`
+ * wins ('' turns sign-in off for this instance whatever the site says); otherwise the deployed instance's own lib is derived from where this file
  * lives (deploy.sh's table: test, dev, prod), so an instance can only ever read its own site's switch and store. The
  * CALMIND_SITE_LIB environment variable is read only off the host (local runs and the test harness).
  */
@@ -637,11 +540,10 @@ function suite_lib_dir(array $cfg): string
 }
 
 /**
- * Which door this request uses, judged once per request:
- *  ['shared' => false, 'site' => site config or null]  legacy (lib missing or too old, instance off, calmind held)
- *  ['shared' => true,  'site' => site config, 'auth' => library config or null]  shared; a null 'auth' is a store or
- *  key that cannot be read, answered 503 by suite_cfg().
- * The site config is kept on the legacy answer too, for mindsuite_signup_closed (sign-up closes before the import).
+ * The shared sign-in for this request, judged once per request: ['shared' => true, 'site' => site config or null,
+ * 'auth' => library config or null]. A null 'auth' (lib missing or too old, instance off, the app held, the store or key
+ * unreadable; the reason goes to the error log) is answered 503 by suite_cfg(). 'shared' is always true: there is no
+ * legacy sign-in left to choose.
  */
 function suite_auth(array $cfg, ?string $app = null): array
 {
@@ -650,37 +552,37 @@ function suite_auth(array $cfg, ?string $app = null): array
     $app ??= suite_app();
     $key = $app . "\0" . $lib;
     if (array_key_exists($key, $memo)) { return $memo[$key]; }
-    $legacy = ['shared' => false, 'site' => null];
+    $off = static function (string $why, ?array $site = null): array {
+        error_log('calmind shared sign-in unavailable: ' . $why);
+        return ['shared' => true, 'site' => $site, 'auth' => null];
+    };
     $files = ['mindsuite-site-auth.php', 'mindsuite-auth.php', 'mindsuite-passkeys.php'];
-    if ($lib === '' || $lib[0] !== '/' || str_contains($lib, "\0")) { return $memo[$key] = $legacy; }
-    foreach ($files as $f) { if (!is_file($lib . '/' . $f)) { return $memo[$key] = $legacy; } }
+    if ($lib === '' || $lib[0] !== '/' || str_contains($lib, "\0")) { return $memo[$key] = $off('no site lib is configured'); }
+    foreach ($files as $f) { if (!is_file($lib . '/' . $f)) { return $memo[$key] = $off('the site lib lacks ' . $f); } }
     try {
-        // The site's invite code is a constant in its auth.php, which is not loaded here. CalMind's own sign-up passes the
-        // same value back (handle_signup), so a per-request random value keeps msa_signup working and leaks nothing.
+        // An older site lib names its invite constant (auth.php, not loaded here) in mss_auth_input(); a per-request random
+        // value keeps that lib loading and opens nothing (the API's sign-up needs the site's own invite, which is empty).
         if (!defined('SIGNUP_CODE')) { define('SIGNUP_CODE', bin2hex(random_bytes(16))); }
         foreach ($files as $f) { require_once $lib . '/' . $f; }
         // Optional: a site lib that predates app sign-in has nothing to redeem (signin_info says so). Never part of $files or
-        // SUITE_FUNCS: either would turn the whole API legacy against an older site lib.
+        // SUITE_FUNCS: either would turn the whole API off against an older site lib.
         if (is_file($lib . '/mindsuite-app-signin.php')) { require_once $lib . '/mindsuite-app-signin.php'; }
-        foreach (SUITE_FUNCS as $fn) { if (!function_exists($fn)) { return $memo[$key] = $legacy; } }
+        foreach (SUITE_FUNCS as $fn) { if (!function_exists($fn)) { return $memo[$key] = $off('the site lib is older than this API'); } }
         $site = suite_site_config($cfg, $lib);
     } catch (Throwable $e) {
-        // The lib is there but will not load or its config will not read: nobody can tell whether calmind is switched
-        // on, so fail closed (503), never open the legacy door on a guess.
-        error_log('calmind shared sign-in: ' . get_class($e) . ': ' . $e->getMessage());
-        return $memo[$key] = ['shared' => true, 'site' => null, 'auth' => null];
+        return $memo[$key] = $off(get_class($e) . ': ' . $e->getMessage());
     }
     try {
         $auth = mss_app_auth_config($site, $app);
-        // Switched on: the store must read with this key now, under the store's own shared lock (the library opens it
-        // 'c+'), so a damaged store, a lost key or a lock file that will not open read-write is one 503 here rather than
-        // a library throw deep inside a handler (which would come back as a 500 with the library's words).
-        if ($auth !== null) { msa_lock_shared($auth, static fn() => msa_store_read($auth)); }
+        if ($auth === null) { return $memo[$key] = $off('this instance is not switched on, or ' . $app . ' is held', $site); }
+        // The store must read with this key now, under the store's own shared lock (the library opens it 'c+'), so a damaged
+        // store, a lost key or a lock file that will not open read-write is one 503 here rather than a library throw deep
+        // inside a handler (which would come back as a 500 with the library's words).
+        msa_lock_shared($auth, static fn() => msa_store_read($auth));
     } catch (Throwable $e) {
-        error_log('calmind shared sign-in: ' . get_class($e) . ': ' . $e->getMessage());
-        return $memo[$key] = ['shared' => true, 'site' => $site, 'auth' => null];
+        return $memo[$key] = $off(get_class($e) . ': ' . $e->getMessage(), $site);
     }
-    return $memo[$key] = $auth === null ? ['shared' => false, 'site' => $site] : ['shared' => true, 'site' => $site, 'auth' => $auth];
+    return $memo[$key] = ['shared' => true, 'site' => $site, 'auth' => $auth];
 }
 
 /**
@@ -716,7 +618,7 @@ function fail_shared(int $status, string $error): never
     reply($status, ['ok' => false, 'error' => $error, 'shared' => true]);
 }
 
-/** Has the operator closed sign-up (mindsuite_signup_closed in the site config)? Honoured in both modes. */
+/** Has the operator closed sign-up (mindsuite_signup_closed in the site config)? */
 function suite_signup_closed(array $suite): bool
 {
     return is_array($suite['site'] ?? null) && !empty($suite['site']['mindsuite_signup_closed']);
@@ -758,33 +660,19 @@ function suite_session(array $suite, bool $read = false): array
     } finally {
         if ($read) { $_SERVER['REQUEST_METHOD'] = $method; }
     }
-    if ($r === null) { fail_shared(503, 'sign-in unavailable'); }   // judged on the same config: cannot happen
+    if ($r === null) { fail_shared(503, 'sign-in unavailable'); }   // an older site lib's "off"; judged on the same config, so it cannot happen
     if (empty($r['ok'])) { fail_shared((int) $r['status'], (string) $r['error']); }
     return $r;
 }
 
-/** The signed-in user, from the Authorization: Bearer header, or a 401. */
+/** The signed-in user, from the shared session (a calmind-scoped bearer or the same-origin cookie), or a 401 (503 when sign-in is unavailable). */
 function require_auth(array $cfg): string
 {
     if (pa_enabled($cfg) && ($public = pa_bearer_account($cfg)) !== null) {
         pa_require_active((int) $public['deleting']);
         return $public['owner'];
     }
-    $suite = suite_auth($cfg);
-    if ($suite['shared']) { return (string) suite_session($suite)['user']; }
-    $hdr = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
-    if (!preg_match('/^Bearer\s+([a-f0-9]{64})$/', $hdr, $m)) {
-        fail(401, 'auth required');
-    }
-    $t = store_read($cfg, tokens_file($cfg));
-    $user = $t[hash('sha256', $m[1])]['user'] ?? '';
-    if ($user === '') {
-        fail(401, 'bad token');
-    }
-    if (!account_exists($cfg, $user)) {
-        fail(401, 'account no longer exists');
-    }
-    return $user;
+    return (string) suite_session(suite_auth($cfg))['user'];
 }
 
 /** Remove exact-user lines from a plain-text log without disturbing other rows. */
@@ -817,60 +705,16 @@ function scrub_user_log(string $path, callable $matches): void
 function handle_delete_account(array $cfg): never
 {
     $user = require_auth($cfg);
-    if (suite_auth($cfg)['shared']) {
-        // The account is the suite's now, and nothing deletes a suite account (not CalMind, not /account/): a CalMind
-        // delete that removed only CalMind's files would leave a working sign-in behind the button that said "deleted".
-        usage_log($cfg, 'delete_account_refused', $user);
-        fail_shared(403, 'account deletion is not available while sign-in is shared with the suite');
-    }
-    $email = with_lock($cfg, 'accounts', function () use ($cfg, $user) {
-        $accounts = store_read($cfg, accounts_file($cfg));
-        if (!isset($accounts[$user])) { fail(401, 'account no longer exists'); }
-        $email = (string) ($accounts[$user]['email'] ?? '');
-        // Legacy snapshots are keyed by username. Reserve it before deleting credentials so a later account cannot
-        // inherit a snapshot on another installation, even if this deletion's cleanup is interrupted.
-        $retired = store_read($cfg, retired_accounts_file($cfg));
-        $retired[hash('sha256', strtolower($user))] = true;
-        store_write($cfg, retired_accounts_file($cfg), $retired);
-        unset($accounts[$user]);
-        store_write($cfg, accounts_file($cfg), $accounts);
-        return $email;
-    });
-
-    tokens_revoke($cfg, $user);
-    with_lock($cfg, 'recover', function () use ($cfg, $user) {
-        $rows = store_read($cfg, recover_file($cfg));
-        unset($rows[$user]);
-        store_write($cfg, recover_file($cfg), $rows);
-    });
-    with_lock($cfg, 'lockouts', function () use ($cfg, $user) {
-        $rows = store_read($cfg, lockouts_file($cfg));
-        unset($rows[$user]);
-        store_write($cfg, lockouts_file($cfg), $rows);
-    });
-    with_lock($cfg, 'passkeys', function () use ($cfg, $user) {
-        $rows = store_read($cfg, passkeys_file($cfg));
-        foreach ($rows as $id => $row) {
-            if (($row['user'] ?? '') === $user) { unset($rows[$id]); }
-        }
-        store_write($cfg, passkeys_file($cfg), $rows);
-    });
-    with_lock($cfg, 'challenges', function () use ($cfg, $user) {
-        $rows = store_read($cfg, challenges_file($cfg));
-        foreach ($rows as $id => $row) {
-            if (($row['user'] ?? '') === $user) { unset($rows[$id]); }
-        }
-        store_write($cfg, challenges_file($cfg), $rows);
-    });
-
-    purge_account_data($cfg, $user, $email);
-    reply(200, ['ok' => true]);
+    // The account is the suite's, and nothing deletes a suite account here: a CalMind delete that removed only CalMind's
+    // files would leave a working sign-in behind the button that said "deleted". Accounts are deleted at /account/.
+    usage_log($cfg, 'delete_account_refused', $user);
+    fail_shared(403, 'account deletion is not available while sign-in is shared with the suite');
 }
 
 /**
  * Everything an account leaves behind beyond its sign-in: calendar caches, every space's records, its name in other
- * accounts' share settings, and the lines of the logs that name it. Account deletion runs it for a legacy account and
- * for a public one (lib/public-accounts.php); the sign-in rows are each store's own business.
+ * accounts' share settings, and the lines of the logs that name it. Public-account deletion runs it (lib/public-accounts.php);
+ * the sign-in rows are each store's own business.
  */
 function purge_account_data(array $cfg, string $user, string $email): void
 {
@@ -960,257 +804,78 @@ function handle_signup(array $cfg, array $in): never
     if (!filter_var($email, FILTER_VALIDATE_EMAIL))         { fail(400, 'that email address doesn\'t look right'); }
     if (strlen($pass) < 6)                                  { fail(400, 'password: at least 6 characters'); }
     $suite = suite_auth($cfg);
-    // Closed before the import, in BOTH modes, so nobody can take a legacy owner's name in either store first.
     if (suite_signup_closed($suite)) { fail(403, 'sign-up is closed'); }
-    if ($suite['shared']) { handle_signup_shared($cfg, $suite, $user, $email, $pass); }
-    $token = with_lock($cfg, 'accounts', function () use ($cfg, $user, $email, $pass) {
-        $acc = store_read($cfg, accounts_file($cfg));
-        if (isset($acc[$user]) || isset(store_read($cfg, retired_accounts_file($cfg))[hash('sha256', strtolower($user))])) {
-            fail(409, 'that username is taken');
-        }
-        $acc[$user] = ['email' => $email, 'hash' => password_hash($pass, PASSWORD_DEFAULT), 'created' => time()];
-        store_write($cfg, accounts_file($cfg), $acc);
-        return token_issue($cfg, $user);
-    });
-    usage_log($cfg, 'signup', $user);
-    reply(200, ['ok' => true, 'token' => $token, 'username' => $user]);
+    handle_signup_shared($cfg, $suite, $user, $email, $pass);
 }
 
 function handle_login(array $cfg, array $in): never
 {
-    $suite = suite_auth($cfg);
-    if ($suite['shared']) { handle_login_shared($cfg, $suite, $in); }
-    $user = (string) ($in['username'] ?? '');
-    $pass = (string) ($in['password'] ?? '');
-    // The lockout gate comes FIRST and holds against the right password too —
-    // a lockout that only stops wrong guesses throttles nothing but typos.
-    $now   = time();
-    $until = with_lock($cfg, 'lockouts', function () use ($cfg, $user, $now) {
-        $db = store_read($cfg, lockouts_file($cfg));
-        $u  = (int) ($db[$user]['until'] ?? 0);
-        return $u > $now ? $u : 0;
-    });
-    if ($until > 0) {
-        usage_log($cfg, 'login_locked', $user);
-        fail(429, 'too many attempts — locked for ' . lock_label($until - $now));
-    }
-    $acc = store_read($cfg, accounts_file($cfg));
-    if (!isset($acc[$user]) || !password_verify($pass, $acc[$user]['hash'] ?? '')) {
-        // A miss counts against a REAL account only: an unknown name has
-        // nothing to lock, and locking it would confirm which names exist.
-        if (isset($acc[$user])) {
-            with_lock($cfg, 'lockouts', function () use ($cfg, $user, $now) {
-                $db = store_read($cfg, lockouts_file($cfg));
-                $l  = $db[$user] ?? ['fails' => 0, 'rounds' => 0, 'until' => 0];
-                $l['fails'] = (int) $l['fails'] + 1;
-                if ($l['fails'] >= LOCK_TRIES) {
-                    $l['rounds'] = (int) $l['rounds'] + 1;
-                    $l['until']  = $now + 60 * lockout_minutes((int) $l['rounds']);
-                    $l['fails']  = 0;
-                }
-                $db[$user] = $l;
-                store_write($cfg, lockouts_file($cfg), $db);
-            });
-        }
-        usage_log($cfg, 'login_fail', $user);
-        fail(401, 'wrong username or password');
-    }
-    // A clean sign-in clears the slate — "consecutive" is the word in the rule.
-    lockout_clear($cfg, $user);
-    usage_log($cfg, 'login', $user);
-    reply(200, ['ok' => true, 'token' => token_issue($cfg, $user), 'username' => $user]);
+    handle_login_shared($cfg, suite_auth($cfg), $in);
 }
 
 function handle_logout(array $cfg): never
 {
     $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        $s = suite_session($suite);
-        msa_revoke(suite_cfg($suite), $s['session']);           // this token or this browser only
-        if ($s['carrier'] === 'cookie') { msa_clear_cookie(suite_cfg($suite)); }
-        usage_log($cfg, 'logout', (string) $s['user']);
-        reply(200, ['ok' => true]);
-    }
-    $user = require_auth($cfg);
-    $hdr  = $_SERVER['HTTP_AUTHORIZATION'];
-    preg_match('/([a-f0-9]{64})$/', $hdr, $m);
-    with_lock($cfg, 'tokens', function () use ($cfg, $m) {
-        $t = store_read($cfg, tokens_file($cfg));
-        unset($t[hash('sha256', $m[1])]);
-        store_write($cfg, tokens_file($cfg), $t);
-    });
-    usage_log($cfg, 'logout', $user);
+    $s = suite_session($suite);
+    msa_revoke(suite_cfg($suite), $s['session']);           // this token or this browser only
+    if ($s['carrier'] === 'cookie') { msa_clear_cookie(suite_cfg($suite)); }
+    usage_log($cfg, 'logout', (string) $s['user']);
     reply(200, ['ok' => true]);
 }
 
 function handle_change_password(array $cfg, array $in): never
 {
-    $suite = suite_auth($cfg);
-    if ($suite['shared']) { handle_change_password_shared($cfg, $suite, $in); }
-    $user = require_auth($cfg);
-    $old  = (string) ($in['old'] ?? '');
-    $new  = (string) ($in['new'] ?? '');
-    if (strlen($new) < 6) { fail(400, 'password: at least 6 characters'); }
-    with_lock($cfg, 'accounts', function () use ($cfg, $user, $old, $new) {
-        $acc = store_read($cfg, accounts_file($cfg));
-        if (!password_verify($old, $acc[$user]['hash'] ?? '')) {
-            fail(403, 'current password is wrong');
-        }
-        $acc[$user]['hash'] = password_hash($new, PASSWORD_DEFAULT);
-        store_write($cfg, accounts_file($cfg), $acc);
-    });
-    tokens_revoke($cfg, $user);   // every other device signs in again
-    usage_log($cfg, 'change_password', $user);
-    reply(200, ['ok' => true, 'token' => token_issue($cfg, $user)]);
+    handle_change_password_shared($cfg, suite_auth($cfg), $in);
 }
 
+/** What the API says to an old build's recover and reset: the reset code is the suite's, and it is finished at /account/. */
+const RESET_AT_ACCOUNT = 'reset at /account/';
+
 /**
- * Public, so it is throttled (RECOVER_*) and answers `{ok:true}` with the same
- * status, body and work whether the account exists, was throttled, or is made up:
- * the throttle, the recover-file rewrite and the usage line happen in every case
- * and the mail goes out from a detached worker (mail_spawn), never inside the request. Which usernames exist is nobody's business.
+ * Public. The emailed reset is the suite's one reset code, asked for and finished on the account page (/account/, "Recover
+ * your account"); this build's own Forgot password? opens it. An older build's recover and reset calls (its 6-digit form) get
+ * one answer for every name, 403 `shared: true` "reset at /account/", which sends it there; nothing is looked up, written or
+ * mailed. 503 while sign-in is unavailable.
  */
 function handle_recover(array $cfg, array $in): never
 {
-    $user = substr((string) ($in['username'] ?? ''), 0, 64);
-    $ip   = (string) ($_SERVER['REMOTE_ADDR'] ?? '-');
-    $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        // The shared store holds the account and its address (msa_account_email: null for an unknown name and for one
-        // without an address alike). Names are case-insensitive there, so the code and its limits key on the canonical
-        // name: 'Alex' and 'alex' are one account and must not get two allowances.
-        $acfg  = suite_cfg($suite);
-        $canon = msa_normalize_username($user);
-        $email = $canon !== null ? msa_account_email($acfg, $canon) : null;
-        if ($canon !== null) { $user = $canon; }
-        $row   = $email !== null ? ['email' => $email] : null;
-    } else {
-        $acc  = store_read($cfg, accounts_file($cfg));
-        $row  = preg_match(USERNAME_RE, $user) ? ($acc[$user] ?? null) : null;
-    }
-    $shared = $suite['shared'];
-    $addr = is_array($row) ? strtolower((string) ($row['email'] ?? '')) : '';
-    $rules = [
-        ['key' => 'ip:' . hash('sha256', $ip), 'max' => RECOVER_IP_HOUR, 'always' => true],
-        ['key' => 'u:' . hash('sha256', $user), 'max' => RECOVER_USER_HOUR, 'gap' => RECOVER_COOLDOWN],
-    ];
-    if ($addr !== '') { $rules[] = ['key' => 'a:' . hash('sha256', $addr), 'max' => RECOVER_ADDR_HOUR]; }
-    // The caps come first and name no address: one counter for the whole site and one for the account asked about
-    // (a name that is no username shares one counter, so made-up strings add no rows). A request past a cap is
-    // answered like a throttled one and never reaches the per-address tables, which keeps them from growing
-    // by a row per forged address once the site-wide cap is spent.
-    $capped = cap_take($cfg, 'recover', [
-        ['key' => 'g', 'max' => RECOVER_GLOBAL_HOUR, 'window' => 3600],
-        ['key' => 'g', 'max' => RECOVER_GLOBAL_DAY,  'window' => 86400],
-        ['key' => 'u:' . (preg_match(USERNAME_RE, $user) ? hash('sha256', $user) : 'bad'), 'max' => RECOVER_ACCT_DAY, 'window' => 86400],
-    ]);
-    $granted = $capped && abuse_take($cfg, 'recover', $rules);
-    $send    = null;
-    $code    = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-    with_lock($cfg, 'recover', function () use ($cfg, $user, $code, $row, $granted, $shared, &$send) {
-        $r = store_read($cfg, recover_file($cfg));
-        foreach ($r as $k => $p) { if ((int) ($p['expires'] ?? 0) < time()) { unset($r[$k]); } }
-        if ($row !== null && $granted) {
-            $r[$user] = ['hash' => recover_code_hash($cfg, $user, $code), 'expires' => time() + RECOVER_TTL, 'tries' => 0];
-            // A code says which store it was mailed from: one issued for the legacy account never resets the shared
-            // one, nor the other way round, across a switch or a hold.
-            if ($shared) { $r[$user]['shared'] = true; }
-            $send = (string) $row['email'];
-        }
-        store_write($cfg, recover_file($cfg), $r);   // written in every case: same work
-    });
-    usage_log($cfg, 'recover', $user);
-    mail_spawn($cfg, $send !== null ? ['kind' => 'code', 'user' => $user, 'email' => $send, 'code' => $code] : ['kind' => 'none']);
-    reply(200, ['ok' => true]);
+    suite_cfg(suite_auth($cfg));
+    usage_log($cfg, 'recover_moved', '');
+    fail_shared(403, RESET_AT_ACCOUNT);
 }
 
 function handle_reset(array $cfg, array $in): never
 {
-    $user = (string) ($in['username'] ?? '');
-    $code = trim((string) ($in['code'] ?? ''));
-    $pass = (string) ($in['password'] ?? '');
-    if (strlen($pass) < 6) { fail(400, 'password: at least 6 characters'); }
-    $suite  = suite_auth($cfg);
-    $shared = $suite['shared'];
-    if ($shared) {
-        suite_cfg($suite);
-        if (strlen($pass) > 72) { fail(400, 'password: at most 72 characters'); }   // msa_valid_new_password, checked before the code is spent
-        $user = msa_normalize_username($user) ?? $user;
-    }
-    with_lock($cfg, 'recover', function () use ($cfg, $user, $code, $shared) {
-        $r = store_read($cfg, recover_file($cfg));
-        $p = $r[$user] ?? null;
-        if (!$p || (int) $p['expires'] < time() || (int) $p['tries'] >= RECOVER_TRIES || !empty($p['shared']) !== $shared) {
-            unset($r[$user]);
-            store_write($cfg, recover_file($cfg), $r);
-            fail(403, 'that code expired — start again');
-        }
-        // Codes issued before the hash-at-rest change (15 minute life) carry `code`.
-        $good = isset($p['hash'])
-            ? hash_equals((string) $p['hash'], recover_code_hash($cfg, $user, $code))
-            : hash_equals((string) ($p['code'] ?? ''), $code);
-        if (!$good) {
-            $r[$user]['tries'] = (int) $p['tries'] + 1;
-            store_write($cfg, recover_file($cfg), $r);
-            fail(403, 'that code doesn\'t match');
-        }
-        unset($r[$user]);
-        store_write($cfg, recover_file($cfg), $r);
-    });
-    if ($shared) {
-        // One locked write in the library: the new hash, EVERY session of the account revoked (scoped ones, so imported
-        // phone tokens too), the revocation generation raised, every lock cleared. Then one fresh token for this device.
-        $acfg = suite_cfg($suite);
-        if (!msa_reset_password($acfg, $user, $pass)) { fail(403, 'that account no longer exists'); }
-        usage_log($cfg, 'reset', $user);
-        reply(200, ['ok' => true, 'token' => suite_issue($acfg, $user, $pass, $suite), 'username' => $user]);
-    }
-    with_lock($cfg, 'accounts', function () use ($cfg, $user, $pass) {
-        $acc = store_read($cfg, accounts_file($cfg));
-        if (!isset($acc[$user])) { fail(403, 'that account no longer exists'); }
-        $acc[$user]['hash'] = password_hash($pass, PASSWORD_DEFAULT);
-        store_write($cfg, accounts_file($cfg), $acc);
-    });
-    tokens_revoke($cfg, $user);
-    // A reset proves the mailbox: whoever did it IS the owner, and the owner
-    // arriving through recovery should not stay locked out of the front door.
-    lockout_clear($cfg, $user);
-    usage_log($cfg, 'reset', $user);
-    reply(200, ['ok' => true, 'token' => token_issue($cfg, $user), 'username' => $user]);
+    suite_cfg(suite_auth($cfg));
+    usage_log($cfg, 'reset_moved', '');
+    fail_shared(403, RESET_AT_ACCOUNT);
 }
 
 function handle_whoami(array $cfg): never
 {
-    $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        $s = suite_session($suite, true);
-        // The web build's cookie session learns its CSRF secret here; a bearer needs none and is told none.
-        reply(200, ['ok' => true, 'username' => (string) $s['user']] + ($s['carrier'] === 'cookie' ? ['csrf' => (string) $s['csrf']] : []));
-    }
-    reply(200, ['ok' => true, 'username' => require_auth($cfg)]);
+    $s = suite_session(suite_auth($cfg), true);
+    // The web build's cookie session learns its CSRF secret here; a bearer needs none and is told none.
+    reply(200, ['ok' => true, 'username' => (string) $s['user']] + ($s['carrier'] === 'cookie' ? ['csrf' => (string) $s['csrf']] : []));
 }
 
-/** Shared sign-up: the suite store, CalMind's open sign-up rules, a calmind-scoped token back. */
+/** Sign-up: the suite store, a calmind-scoped token back. Open only while the site config carries an invite (it no longer does). */
 function handle_signup_shared(array $cfg, array $suite, string $user, string $email, string $pass): never
 {
     $acfg = suite_cfg($suite);
     if (strlen($pass) > 72) { fail(400, 'password: at most 72 characters'); }
     $invite = (string) ($acfg['invite_code'] ?? '');
     if ($invite === '') { fail(403, 'sign-up is closed'); }
-    // A name that is still a legacy CalMind account belongs to that person (their records-<name>.json is still on disk,
-    // whether or not the import brought the account in): it is never handed to someone new.
+    // msa_signup refuses a name that is taken, deleted, or a legacy account's name (the reserved names retire-legacy wrote,
+    // so a legacy person's records-<name>.json is never handed to someone new).
     $lower = strtolower($user);
-    foreach (array_keys(store_read($cfg, accounts_file($cfg))) as $legacy) {
-        if (strtolower((string) $legacy) === $lower) { fail(409, 'that username is taken'); }
-    }
     if (!msa_signup($acfg, $user, $email, $pass, $invite)) { fail(409, 'that username is taken'); }
     usage_log($cfg, 'signup', $lower);
     reply(200, ['ok' => true, 'token' => suite_issue($acfg, $lower, $pass, $suite), 'username' => $lower]);
 }
 
 /**
- * Shared sign-in: msa_login with scope 'calmind', so the token is a bearer for this API only. The reply and the 429's
- * wait label are the legacy ones; the lock is the library's (per address as a speed bump, account-wide for real).
+ * Password sign-in: msa_login with scope 'calmind', so the token is a bearer for this API only. The reply and the 429's
+ * wait label are the ones CalMind always gave; the lock is the library's (per address as a speed bump, account-wide for real).
  */
 function handle_login_shared(array $cfg, array $suite, array $in): never
 {
@@ -1219,7 +884,7 @@ function handle_login_shared(array $cfg, array $suite, array $in): never
     $pass   = (string) ($in['password'] ?? '');
     $client = suite_client($suite);
     $now    = time();
-    $until  = msa_lockout_until($acfg, $user, $client);   // 0 for an unknown name, as legacy: nothing to lock
+    $until  = msa_lockout_until($acfg, $user, $client);   // 0 for an unknown name: nothing to lock
     if ($until > $now) {
         usage_log($cfg, 'login_locked', $user);
         fail(429, 'too many attempts — locked for ' . lock_label($until - $now));
@@ -1570,272 +1235,54 @@ function handle_shared_put(array $cfg, array $in): never
 
 // ---------------------------------------------------------------- passkeys
 
-function passkeys_file(array $cfg): string   { return $cfg['data_dir'] . '/passkeys.json'; }
-function challenges_file(array $cfg): string { return $cfg['data_dir'] . '/challenges.json'; }
-
-/**
- * A challenge is one-time and short-lived. Storing it server-side is the whole
- * point of the ceremony: without it a replayed signature is as good as a
- * fresh one.
- */
-function challenge_issue(array $cfg, string $user = ''): string
-{
-    $c = b64u_encode(random_bytes(32));
-    with_lock($cfg, 'challenges', function () use ($cfg, $c, $user) {
-        $all = store_read($cfg, challenges_file($cfg));
-        $now = time();
-        $all = array_filter($all, fn($v) => ($v['created'] ?? 0) > $now - WEBAUTHN_CHALLENGE_TTL);
-        $all[$c] = ['user' => $user, 'created' => $now];
-        // Keep the newest by ARRIVAL, not by timestamp. A burst arrives inside
-        // the same second, so sorting on `created` orders equal keys
-        // arbitrarily and can evict the challenge issued a microsecond ago —
-        // which is the one belonging to the person actually signing in. PHP
-        // keeps insertion order, and this row was just appended.
-        if (count($all) > WEBAUTHN_MAX_CHALLENGES) {
-            $all = array_slice($all, -WEBAUTHN_MAX_CHALLENGES, null, true);
-        }
-        store_write($cfg, challenges_file($cfg), $all);
-    });
-    return $c;
-}
-
-/** Reads a challenge and burns it; null if it never existed or has expired. */
-function challenge_take(array $cfg, string $c): ?array
-{
-    return with_lock($cfg, 'challenges', function () use ($cfg, $c): ?array {
-        $all = store_read($cfg, challenges_file($cfg));
-        $row = $all[$c] ?? null;
-        unset($all[$c]);
-        store_write($cfg, challenges_file($cfg), $all);
-        if ($row === null || ($row['created'] ?? 0) <= time() - WEBAUTHN_CHALLENGE_TTL) {
-            return null;
-        }
-        return $row;
-    });
-}
-
-/** The checks both ceremonies share: the browser's own account of what it did. */
-function client_data_check(array $cfg, string $json, string $wantType): array
-{
-    $d = json_decode($json, true);
-    if (!is_array($d))                              { fail(400, 'passkey: unreadable client data'); }
-    if (($d['type'] ?? '') !== $wantType)           { fail(400, 'passkey: wrong ceremony'); }
-    if (!webauthn_origin_ok((string) ($d['origin'] ?? ''), webauthn_origin($cfg))) {
-        fail(400, 'passkey: wrong origin');
-    }
-    if (($d['crossOrigin'] ?? false) !== false)     { fail(400, 'passkey: cross-origin ceremony'); }
-    return $d;
-}
+// Passkeys are the suite's (the shared store's, through the site lib's mindsuite-passkeys.php); CalMind keeps no ceremony of its own.
 
 function handle_passkey_register_begin(array $cfg): never
 {
     $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        $s = suite_passkey_owner($suite);
-        $opts = msa_passkey_register_begin(suite_cfg($suite), $s['session']);
-        if ($opts === null) { fail_shared(403, 'passkey: add passkeys at /account/'); }
-        reply(200, ['ok' => true] + $opts);
-    }
-    $user = require_auth($cfg);
-    $mine = array_filter(store_read($cfg, passkeys_file($cfg)), fn($v) => ($v['user'] ?? '') === $user);
-    reply(200, [
-        'ok'        => true,
-        'challenge' => challenge_issue($cfg, $user),
-        'rp'        => ['id' => webauthn_rp_id($cfg), 'name' => 'CalMind'],
-        // The user handle is the username: this is a single-account-per-name
-        // app, and it is what a passkey login has to resolve back to.
-        'user'      => ['id' => b64u_encode($user), 'name' => $user, 'displayName' => $user],
-        'pubKeyCredParams' => [
-            ['type' => 'public-key', 'alg' => COSE_ES256],
-            ['type' => 'public-key', 'alg' => COSE_RS256],
-        ],
-        'authenticatorSelection' => ['residentKey' => 'required', 'userVerification' => 'required'],
-        'attestation'        => 'none',
-        'excludeCredentials' => array_values(array_map(
-            fn($id) => ['type' => 'public-key', 'id' => $id],
-            array_keys($mine),
-        )),
-    ]);
+    $s = suite_passkey_owner($suite);
+    $opts = msa_passkey_register_begin(suite_cfg($suite), $s['session']);
+    if ($opts === null) { fail_shared(403, 'passkey: add passkeys at /account/'); }
+    reply(200, ['ok' => true] + $opts);
 }
 
 function handle_passkey_register_finish(array $cfg, array $in): never
 {
     $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        $s  = suite_passkey_owner($suite);
-        $id = msa_passkey_register_finish(suite_cfg($suite), $s['session'], $in);
-        if ($id === null) { fail(400, 'passkey: not accepted'); }
-        usage_log($cfg, 'passkey_add', (string) $s['user']);
-        reply(200, ['ok' => true, 'id' => $id]);
-    }
-    $user = require_auth($cfg);
-    $clientJson = b64u_decode((string) ($in['clientDataJSON'] ?? ''));
-    $d = client_data_check($cfg, $clientJson, 'webauthn.create');
-    $row = challenge_take($cfg, (string) ($d['challenge'] ?? ''));
-    if ($row === null || ($row['user'] ?? '') !== $user) { fail(400, 'passkey: stale challenge'); }
-
-    try {
-        $att = cbor_decode(b64u_decode((string) ($in['attestationObject'] ?? '')));
-        if (!is_array($att) || !isset($att['authData'])) { fail(400, 'passkey: no authenticator data'); }
-        $auth = authdata_parse((string) $att['authData']);
-        $pem  = $auth['cose'] === null ? '' : cose_to_pem($auth['cose']);
-    } catch (RuntimeException $e) {
-        fail(400, 'passkey: ' . $e->getMessage());
-    }
-    if (!hash_equals(hash('sha256', webauthn_rp_id($cfg), true), $auth['rpIdHash'])) {
-        fail(400, 'passkey: wrong relying party');
-    }
-    // User presence AND user verification: we asked for a fingerprint or a
-    // face, and a passkey that skipped it is not the login we offered.
-    if (($auth['flags'] & 0x01) === 0 || ($auth['flags'] & 0x04) === 0) {
-        fail(400, 'passkey: not verified on the device');
-    }
-    if ($pem === '') { fail(400, 'passkey: no public key'); }
-
-    $id = b64u_encode($auth['credId']);
-    with_lock($cfg, 'passkeys', function () use ($cfg, $id, $user, $pem, $auth, $in) {
-        if (!account_exists($cfg, $user)) { fail(401, 'account no longer exists'); }
-        $all = store_read($cfg, passkeys_file($cfg));
-        if (isset($all[$id])) { fail(409, 'passkey: already registered'); }
-        $all[$id] = [
-            'user'      => $user,
-            'pem'       => $pem,
-            'signCount' => $auth['signCount'],
-            'label'     => substr(trim((string) ($in['label'] ?? 'passkey')), 0, 40),
-            'created'   => time(),
-        ];
-        store_write($cfg, passkeys_file($cfg), $all);
-    });
-    usage_log($cfg, 'passkey_add', $user);
+    $s  = suite_passkey_owner($suite);
+    $id = msa_passkey_register_finish(suite_cfg($suite), $s['session'], $in);
+    if ($id === null) { fail(400, 'passkey: not accepted'); }
+    usage_log($cfg, 'passkey_add', (string) $s['user']);
     reply(200, ['ok' => true, 'id' => $id]);
 }
 
 function handle_passkey_login_begin(array $cfg): never
 {
     $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        try { $opts = msa_passkey_login_begin(suite_cfg($suite)); }
-        catch (InvalidArgumentException) { fail_shared(503, 'sign-in unavailable'); }   // no valid relying party configured
-        reply(200, ['ok' => true] + $opts);
-    }
-    // No username: the passkey is discoverable, so the authenticator tells us
-    // who it is. Asking who they are first would leak which names exist.
-    reply(200, [
-        'ok'               => true,
-        'challenge'        => challenge_issue($cfg),
-        'rpId'             => webauthn_rp_id($cfg),
-        'userVerification' => 'required',
-    ]);
+    try { $opts = msa_passkey_login_begin(suite_cfg($suite)); }
+    catch (InvalidArgumentException) { fail_shared(503, 'sign-in unavailable'); }   // no valid relying party configured
+    reply(200, ['ok' => true] + $opts);
 }
 
 function handle_passkey_login_finish(array $cfg, array $in): never
 {
-    $suite = suite_auth($cfg);
-    if ($suite['shared']) { handle_passkey_login_finish_shared($cfg, $suite, $in); }
-    $clientJson = b64u_decode((string) ($in['clientDataJSON'] ?? ''));
-    $d = client_data_check($cfg, $clientJson, 'webauthn.get');
-    $row = challenge_take($cfg, (string) ($d['challenge'] ?? ''));
-    // A registration challenge is issued to a signed-in user; a sign-in one to nobody.
-    if ($row === null || ($row['user'] ?? '') !== '') {
-        fail(400, 'passkey: stale challenge');
-    }
-
-    $id  = (string) ($in['id'] ?? '');
-    $all = store_read($cfg, passkeys_file($cfg));
-    $key = $all[$id] ?? null;
-    if ($key === null) {
-        usage_log($cfg, 'passkey_fail', '');
-        fail(401, 'passkey: not recognised');
-    }
-
-    $authRaw = b64u_decode((string) ($in['authenticatorData'] ?? ''));
-    try {
-        $auth = authdata_parse($authRaw);
-    } catch (RuntimeException $e) {
-        fail(400, 'passkey: ' . $e->getMessage());
-    }
-    if (!hash_equals(hash('sha256', webauthn_rp_id($cfg), true), $auth['rpIdHash'])) {
-        fail(400, 'passkey: wrong relying party');
-    }
-    if (($auth['flags'] & 0x01) === 0 || ($auth['flags'] & 0x04) === 0) {
-        fail(401, 'passkey: not verified on the device');
-    }
-
-    if (($auth['flags'] & 0x40) !== 0) { fail(400, 'passkey: attested data on assertion'); }
-    $handle = $in['userHandle'] ?? null;
-    if ($handle !== null && $handle !== '' && (!is_string($handle) || !hash_equals((string) $key['user'], b64u_decode($handle)))) {
-        fail(401, 'passkey: wrong user handle');
-    }
-
-    $signed = $authRaw . hash('sha256', $clientJson, true);
-    $ok = openssl_verify($signed, b64u_decode((string) ($in['signature'] ?? '')), $key['pem'], OPENSSL_ALGO_SHA256);
-    if ($ok !== 1) {
-        usage_log($cfg, 'passkey_fail', (string) $key['user']);
-        fail(401, 'passkey: signature did not verify');
-    }
-
-    // Keep account existence, the current credential and token issuance in one account-lock interval.
-    // Deletion removes the account under that same lock before revoking tokens and removing credentials.
-    $user = (string) $key['user'];
-    $token = with_lock($cfg, 'accounts', function () use ($cfg, $id, $auth, $key, $user): string {
-        if (!account_exists($cfg, $user)) { fail(401, 'account no longer exists'); }
-        return with_lock($cfg, 'passkeys', function () use ($cfg, $id, $auth, $key, $user): string {
-            $all = store_read($cfg, passkeys_file($cfg));
-            if (!isset($all[$id]) || ($all[$id]['user'] ?? '') !== $user || ($all[$id]['pem'] ?? '') !== $key['pem']) {
-                fail(401, 'passkey: no longer registered');
-            }
-            $stored = (int) ($all[$id]['signCount'] ?? 0);
-            // Synced credentials may stay at zero forever. An established nonzero counter must still increase.
-            if ($stored > 0 && $auth['signCount'] <= $stored) {
-                usage_log($cfg, 'passkey_clone', $user);
-                fail(401, 'passkey: refused, counter went backwards');
-            }
-            $all[$id]['signCount'] = $auth['signCount'];
-            $all[$id]['used'] = time();
-            store_write($cfg, passkeys_file($cfg), $all);
-            return token_issue($cfg, $user);
-        });
-    });
-    usage_log($cfg, 'passkey_login', $user);
-    reply(200, ['ok' => true, 'token' => $token, 'username' => $user]);
+    handle_passkey_login_finish_shared($cfg, suite_auth($cfg), $in);
 }
 
 function handle_passkey_list(array $cfg): never
 {
     $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        // The library lists nothing to a calmind token: it is not an account credential.
-        reply(200, ['ok' => true, 'passkeys' => msa_passkey_list(suite_cfg($suite), suite_session($suite)['session'])]);
-    }
-    $user = require_auth($cfg);
-    $out  = [];
-    foreach (store_read($cfg, passkeys_file($cfg)) as $id => $v) {
-        if (($v['user'] ?? '') === $user) {
-            $out[] = ['id' => $id, 'label' => $v['label'] ?? 'passkey', 'created' => $v['created'] ?? 0, 'used' => $v['used'] ?? 0];
-        }
-    }
-    reply(200, ['ok' => true, 'passkeys' => $out]);
+    // The library lists nothing to a calmind token: it is not an account credential.
+    reply(200, ['ok' => true, 'passkeys' => msa_passkey_list(suite_cfg($suite), suite_session($suite)['session'])]);
 }
 
 function handle_passkey_remove(array $cfg, array $in): never
 {
     $suite = suite_auth($cfg);
-    if ($suite['shared']) {
-        $s = suite_session($suite);
-        // False for a calmind token (msa_session_full), for an unknown id and for someone else's: one answer for all.
-        if (!msa_passkey_remove(suite_cfg($suite), $s['session'], (string) ($in['id'] ?? ''))) { fail(404, 'passkey: not yours'); }
-        usage_log($cfg, 'passkey_remove', (string) $s['user']);
-        reply(200, ['ok' => true]);
-    }
-    $user = require_auth($cfg);
-    $id   = (string) ($in['id'] ?? '');
-    with_lock($cfg, 'passkeys', function () use ($cfg, $id, $user) {
-        $all = store_read($cfg, passkeys_file($cfg));
-        if (($all[$id]['user'] ?? '') !== $user) { fail(404, 'passkey: not yours'); }
-        unset($all[$id]);
-        store_write($cfg, passkeys_file($cfg), $all);
-    });
-    usage_log($cfg, 'passkey_remove', $user);
+    $s = suite_session($suite);
+    // False for a calmind token (msa_session_full), for an unknown id and for someone else's: one answer for all.
+    if (!msa_passkey_remove(suite_cfg($suite), $s['session'], (string) ($in['id'] ?? ''))) { fail(404, 'passkey: not yours'); }
+    usage_log($cfg, 'passkey_remove', (string) $s['user']);
     reply(200, ['ok' => true]);
 }
 
@@ -1883,13 +1330,12 @@ function handle_passkey_login_finish_shared(array $cfg, array $suite, array $in)
 
 // ---------------------------------------------------------------- app sign-in (native and desktop)
 
-/** Public: does this API take app sign-in? Legacy: no; shared: yes when the site lib has the code half. */
+/** Public: does this API take app sign-in? Yes when the site lib has the code half; 503 while sign-in is unavailable. */
 function handle_signin_info(array $cfg): never
 {
     $suite = suite_auth($cfg);
     $public = pa_enabled($cfg) ? ['public_accounts' => true, 'public_account_ids' => true] : [];
-    if (!$suite['shared']) { reply(200, ['ok' => true, 'shared' => false, 'app_signin' => false] + $public); }
-    suite_cfg($suite);   // 503 shared:true when the store or key cannot be read
+    suite_cfg($suite);   // 503 shared:true when sign-in is unavailable
     reply(200, ['ok' => true, 'shared' => true, 'app_signin' => function_exists('msa_app_signin_redeem')] + $public);
 }
 
@@ -1897,7 +1343,6 @@ function handle_signin_info(array $cfg): never
 function handle_signin_redeem(array $cfg, array $in): never
 {
     $suite = suite_auth($cfg);
-    if (!$suite['shared']) { fail(400, 'app sign-in needs the shared sign-in'); }
     $acfg = suite_cfg($suite);
     if (!function_exists('msa_app_signin_redeem')) { fail_shared(503, 'sign-in unavailable'); }
     $code = $in['code'] ?? null; $verifier = $in['code_verifier'] ?? null; $redirect = $in['redirect_uri'] ?? null;

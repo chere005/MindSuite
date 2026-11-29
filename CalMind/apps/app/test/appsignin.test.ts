@@ -76,6 +76,41 @@ describe('authorizeUrl', () => {
     const { flow } = await load();
     expect(flow.authorizeUrl('not a url', p)).toBeNull();
     expect(flow.authorizeUrl('file:///x', p)).toBeNull();
+    expect(flow.authorizeUrl('file:///x', p, 'recover')).toBeNull();
+  });
+  test('view recover: the instance\'s /account/ at "Recover your account", with the app/ page as a path-only next', async () => {
+    const { flow } = await load();
+    for (const [api, origin, prefix] of [
+      [API, 'https://seancheren.com', ''],
+      ['https://test.seancheren.com/calmind/api/index.php', 'https://test.seancheren.com', ''],
+      ['https://seancheren.com/test/calmind/api/index.php', 'https://seancheren.com', '/test'],
+      ['https://seancheren.com/dev/calmind/api/index.php', 'https://seancheren.com', '/dev'],
+    ] as const) {
+      const url = flow.authorizeUrl(api, p, 'recover')!;
+      expect(url).toBe(`${origin}${prefix}/account/?view=recover&next=${encodeURIComponent(`${prefix}/account/${tail}`)}`);
+      // The account page keeps a same-instance path (mss_next): the decoded next is the very app/ page Sign in opens.
+      const next = new URL(url).searchParams.get('next')!;
+      expect(next.startsWith(`${prefix}/account/app/?`)).toBe(true);
+      expect(`${origin}${next}`).toBe(flow.authorizeUrl(api, p));
+      expect([...new URL(url).searchParams.keys()]).toEqual(['view', 'next']);
+    }
+    expect(flow.authorizeUrl(API, p, 'signin')).toBe(flow.authorizeUrl(API, p));
+  });
+});
+
+describe('recoverPage', () => {
+  test('the recover view of the web build\'s /account/ URL, next kept', async () => {
+    const { flow } = await load();
+    expect(flow.recoverPage('/account/?next=%2Fcalmind%2F')).toBe('/account/?view=recover&next=%2Fcalmind%2F');
+    expect(flow.recoverPage('/test/account/?next=%2Ftest%2Fcalmind%2F')).toBe('/test/account/?view=recover&next=%2Ftest%2Fcalmind%2F');
+    expect(flow.recoverPage('/account/')).toBe('/account/?view=recover');
+    expect(flow.recoverPage('https://seancheren.com/dev/account/?view=signin&next=%2Fdev%2Fx')).toBe('https://seancheren.com/dev/account/?view=recover&next=%2Fdev%2Fx');
+  });
+  test('null for anything that is not an /account/ page', async () => {
+    const { flow } = await load();
+    for (const u of ['/calmind/', '/x/account/', '//evil.example/account/', 'javascript:alert(1)//account/', '/account/app/?a=1']) {
+      expect(flow.recoverPage(u), u).toBeNull();
+    }
   });
 });
 
@@ -172,6 +207,19 @@ describe('signInThroughAccount', () => {
     expect(param(fb.seen.opened[0]!, 'code_challenge_method')).toBe('S256');
     expect(fb.seen.prepared[0]).toBe(param(fb.seen.opened[0]!, 'state'));
     expect(calls[0]!.headers.Authorization).toBeUndefined();
+  });
+  test('view recover opens "Recover your account" with the same PKCE hand-off in next, and redeems the same way', async () => {
+    const { flow, calls } = await load([{ body: { ok: true, token: 'f'.repeat(64), username: 'alex' } }]);
+    const appPage = (url: string) => `https://seancheren.com${param(url, 'next')}`;
+    const fb = fakeBrowser((url) => `${RETURN}?code=${CODE}&state=${param(appPage(url), 'state')}`);
+    const r = await flow.signInThroughAccount(API, 'calmind', fb.browser, rnd, 'recover');
+    expect(r.kind).toBe('ok');
+    const opened = fb.seen.opened[0]!;
+    expect(opened.startsWith('https://seancheren.com/account/?view=recover&next=')).toBe(true);
+    expect(param(appPage(opened), 'app')).toBe('calmind');
+    expect(param(appPage(opened), 'state')).toBe(fb.seen.prepared[0]);
+    expect(pkceChallenge(String(calls[0]!.body.code_verifier))).toBe(param(appPage(opened), 'code_challenge'));
+    expect(calls[0]!.body.action).toBe('signin_redeem');
   });
   test('a closed browser is a cancel with no request', async () => {
     const { flow, calls } = await load();

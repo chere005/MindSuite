@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll, signIn } from './account';
 
 /**
  * The same account on TWO devices.
@@ -15,22 +16,13 @@ import { expect, test, type Page } from '@playwright/test';
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `two${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;
 }
 
 async function signin(page: Page, user: string, url: string) {
-  await page.goto(url);
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByText('Sign in', { exact: true }).click();
+  await signIn(page, user, { at: url });
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 }
 

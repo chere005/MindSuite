@@ -5,6 +5,6 @@
 return [
     // The two accounts the ledger belongs to, by role: the same entry PlanMind reads. Under the shared sign-in only these two open
     // the shell; any other signed-in account gets a 403 with a Sign out form. Missing or malformed (not two distinct lowercase
-    // login names, or a role word) and the shared doorway serves nothing: a 503. The legacy doorway does not read it.
+    // login names, or a role word) and the shared doorway serves nothing: a 503.
     'people' => ['owner' => 'alex', 'partner' => 'sam'],
 ];

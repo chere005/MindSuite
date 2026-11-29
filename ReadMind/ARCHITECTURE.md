@@ -31,11 +31,11 @@ core package. One page renders everything and one lib backs it.
 
     public/index.php     the whole UI — shelves, book page, notes, themes, all of it
     public/icon-*.png    the touch/app icons the page links
-    lib/app.php          config, instance detection, the CalMind-backed login,
+    lib/app.php          config, instance detection, the shared sign-in gate,
                          the settings window, two-press delete, keep-edit-mode
     lib/store.php        encrypted-at-rest JSON: store_read() / store_write()
     lib/richtext.php     the note-body allowlist sanitiser and its toolbar
-    lib/hitlog.php       one line per request, host-wide (CoreMind canon's copy)
+    lib/hitlog.php       one line per request, host-wide (the suite canon's copy)
     tools/test.php       the whole test run: lint, store, the mocked login
     tools/dtp.sh         deploy, tag, push
     tools/tdtp.sh        the same lane with the full test run in front
@@ -46,32 +46,13 @@ core package. One page renders everything and one lib backs it.
 There is no package manager, no build step and no generated file anywhere in
 it: what you edit is what runs.
 
-## The login is CalMind's
+## The login is the suite's
 
-This app has no account store, no signup flow and no password to hash, on
-purpose. A username and password are proven by POSTing CalMind's own `login`
-action — the same call every CalMind client makes — and the session keeps only
-the verdict. The token that comes back is dropped at the door: this app talks
-to no API afterwards, so holding a credential it never uses would be pure
-liability.
-
-Two consequences worth knowing before you debug a sign-in:
-
-- **CalMind going down takes sign-IN down and nothing else.** The token is
-  checked at login, not per request, so an open session keeps working. Equally,
-  a sign-in needs that instance's CalMind reachable — the app can be perfectly
-  fine and the login still refuse, for a reason that is not in this repo.
-- **Each instance signs in against its own CalMind** (prod → seancheren.com,
-  test → test., dev → dev.), and the session cookie is per instance
-  (`BMSESS`, `BMSESS_TEST`, `BMSESS_DEV`). A sandbox login can never be a
-  production one, and being signed into production says nothing about the
-  sandboxes.
-
-Password work belongs in CalMind, and the settings window says so instead of
-offering a password form. One account system for the suite is the goal — the owner,
-2026-08-23: "really core should be providing authentication for all apps".
-Until core does, CalMind's API is the nearest thing to it, and `lib/app.php` is
-the single file where that switch happens.
+This app has no account store, no signup flow and no password to hash, on purpose. Sign-in is the suite's shared
+sign-in, the only one there is: the site library's door (`mss_app_gate_with`) is asked on every request and names the
+signed-in account, or ends the request (303 to `/account/?next=`, 401 for a background call, 503 when sign-in is
+unavailable). The old login through CalMind's API (`calmind_login`, the `bm_user`/`bm_pass` form and its PHP session)
+is retired.
 
 ## Three instances, one source tree
 
@@ -157,6 +138,19 @@ Three interaction rules are shared with the rest of the suite and live in
 - **The settings window is the suite's shell** with the parts that cannot be
   true here cut out: no password form, and no suite theme row.
 
+**A shelf is one page with every book in it, and is cheap to open anyway.**
+Search, sort, filters and counts are server-side and every card is in the HTML
+(paging it was tried and refused: any change made elsewhere could make a loader
+skip a book). Instead the browser is told what it may skip: covers are
+`loading="lazy"` with a reserved 2:3 box, cards are `content-visibility: auto`
+with a size estimate (they stay in find-in-page and tab order), and the card
+stars and links are served by one listener each rather than one per star. Paint
+containment clips to the card, which is why a card carries 12px of padding
+cancelled by a negative margin: the cover's drop shadow needs the room. One
+shared delete form (each button joining it with `form="..."`) was tried and
+refused: Chromium's form association goes quadratic, and at 10,000 books the
+page took 4.4 s to parse against 0.5 s with a form per card.
+
 **Themes are this app's own.** The suite's five themes swap the accent and
 nothing else; ReadMind's eight repaint the whole page, so the suite's base
 layer would only paint variables the next rule overwrites — `theme_css()` is
@@ -171,7 +165,7 @@ window on every pick.
 
 ## Hit logging
 
-`lib/hitlog.php` is CoreMind canon's file, copied into this repo as it is into
+`lib/hitlog.php` is the suite canon's file, copied into this repo as it is into
 CalMind's and AcctMind's server libs, so every app logs the same shape into one
 host-wide file (`/home/protected/logs/hits.log`); the `app` and `instance`
 fields keep them apart. The owner, 2026-08-22: "show how many hits to the site in

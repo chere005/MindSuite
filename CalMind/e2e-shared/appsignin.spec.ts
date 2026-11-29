@@ -14,9 +14,10 @@
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
-import { ACCOUNTS, API, BASE, ORIGIN, SESSION_KEY, phpEnv } from './port';
+import { ACCOUNTS, API, BASE, ORIGIN, RESET_OUTBOX, SESSION_KEY, phpEnv } from './port';
 import { writeSite } from './site';
 
 test.describe.configure({ mode: 'serial' });
@@ -162,6 +163,52 @@ test('desktop path, end to end: Sign in opens the account page in the system bro
   } finally { await d.close(); }
 });
 
+test('desktop path, Forgot password?: the account page opens at "Recover your account", the emailed code sets a new password, and signing in there comes back to the app signed in', async ({ browser }) => {
+  const d = await desktopApp(browser);
+  try {
+    const seen = watch(d.app);
+    await d.app.goto(BASE);
+    await expect(d.app.getByTestId('app-signin-recover')).toBeVisible({ timeout: 15_000 });
+    await d.app.getByTestId('app-signin-recover').click();
+    await expect.poll(() => d.shell.systemPage !== null).toBe(true);
+    const sys = d.shell.systemPage!;
+    await sys.waitForURL(/\/account\/\?view=recover&next=/);
+    const next = new URL(sys.url()).searchParams.get('next') ?? '';
+    expect(next, 'next is the app sign-in page, path only').toMatch(/^\/account\/app\/\?app=calmind&redirect_uri=/);
+    await expect(sys.getByRole('heading', { name: 'Recover your account' })).toBeVisible();
+    const ask = sys.locator('form', { has: sys.getByRole('button', { name: 'Email me a code' }) });
+    await ask.getByLabel('Username').fill('rory');
+    await ask.getByRole('button', { name: 'Email me a code' }).click();
+    await sys.waitForURL((u) => u.pathname === '/account/' && u.searchParams.get('next') === next);
+    const jobs = readFileSync(RESET_OUTBOX, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { kind: string; to?: string; body?: string });
+    const mail = jobs.reverse().find((j) => j.kind === 'mail' && j.to === 'rory@example.invalid');
+    const code = /^Code: ([A-Z2-9-]{14})$/m.exec(mail?.body ?? '')?.[1];
+    expect(code, 'the account page mailed a code').toBeTruthy();
+    await sys.goto(`${ORIGIN}/account/?view=recover&next=${encodeURIComponent(next)}`);
+    const finish = sys.locator('form', { has: sys.getByRole('button', { name: 'Set the new password' }) });
+    if (!(await finish.isVisible())) await sys.getByText('Already have a code?').click();
+    await finish.getByLabel('Username').fill('rory');
+    await finish.getByLabel('Code').fill(code!.toLowerCase());
+    await finish.getByLabel('New password').fill('rory-reset-password');
+    await finish.getByRole('button', { name: 'Set the new password' }).click();
+    await sys.waitForURL((u) => u.pathname === '/account/' && u.searchParams.get('next') === next);
+    const form = sys.locator('form', { has: sys.getByRole('button', { name: 'Sign in', exact: true }) });
+    await form.getByLabel('Username').fill('rory');
+    await form.getByLabel('Password').fill('rory-reset-password');
+    await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(sys.getByRole('heading', { name: 'Continue to CalMind as rory?' })).toBeVisible();
+    await sys.getByRole('button', { name: 'Continue to CalMind', exact: true }).click();
+    await sys.waitForURL(new RegExp(`^http://127\\.0\\.0\\.1:${d.shell.port}/signin\\?`));
+    await expect(d.app.getByTestId('tab-reminders')).toBeVisible({ timeout: 15_000 });
+    const stored = JSON.parse((await d.app.evaluate((k) => localStorage.getItem(k), SESSION_KEY)) as string) as { token: string; username: string; suite?: boolean };
+    expect([stored.username, stored.suite]).toEqual(['rory', true]);
+    expect(JSON.parse(php('store-row.php', stored.token))).toEqual({ scope: 'calmind', user: 'rory' });
+    expect(seen.map((s) => s.action), 'no password or reset ever went through the app').not.toContain('login');
+    expect(seen.map((s) => s.action)).not.toContain('reset');
+    expect(d.shell.commands).toEqual(['signin_listen', 'open_in_browser', 'signin_wait']);
+  } finally { await d.close(); }
+});
+
 test('scheme return: Continue answers a 303 to the app scheme with a 64-hex code, which redeems once for a scoped bearer and never twice', async ({ browser }) => {
   const ctx = await browser.newContext();
   try {
@@ -235,40 +282,19 @@ test('the Cancel pill in the app stops the wait and brings the Sign in card back
   } finally { await d.close(); }
 });
 
-test('held: the API answers legacy, so the card shows the old form and nothing opens', async ({ browser }) => {
+test('held: sign-in is unavailable, so the card says so, draws no form and opens nothing', async ({ browser }) => {
+  // There is no legacy sign-in to fall back to: a held CalMind answers 503 shared. (The two cases that proved the old
+  // form re-checked the mode before posting a password went with it: no server answers legacy any more.)
   writeSite('held');
   const d = await desktopApp(browser);
   try {
     await d.app.goto(BASE);
-    await expect(d.app.getByPlaceholder('Username')).toBeVisible({ timeout: 15_000 });
+    await expect(d.app.getByTestId('shared-retry')).toBeVisible({ timeout: 15_000 });
+    await expect(d.app.getByPlaceholder('Username')).toHaveCount(0);
     await expect(d.app.getByTestId('app-signin')).toHaveCount(0);
     expect(d.shell.commands).toEqual([]);
   } finally { await d.close(); writeSite('on'); }
 });
-
-for (const refusal of ['offline', 'unavailable'] as const) {
-  test(`a legacy form does not submit a password when its fresh mode check is ${refusal}`, async ({ browser }) => {
-    writeSite('held');
-    const d = await desktopApp(browser);
-    const calls = watch(d.app);
-    try {
-      await d.app.goto(BASE);
-      await expect(d.app.getByPlaceholder('Username')).toBeVisible();
-      await d.app.getByPlaceholder('Username').fill('alex');
-      await d.app.getByPlaceholder('Password', { exact: true }).fill(ACCOUNTS.alex);
-      await d.app.route(API, async route => {
-        if (route.request().postDataJSON().action !== 'signin_info') return route.continue();
-        if (refusal === 'offline') return route.abort();
-        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, shared: true, error: 'Sign-in is unavailable right now.' }) });
-      });
-      await d.app.getByText('Sign in', { exact: true }).click();
-      await expect(d.app.getByText(refusal === 'offline'
-        ? 'Could not reach the server. Check your connection and try again.'
-        : 'Sign-in is unavailable right now.', { exact: true })).toBeVisible();
-      expect(calls.filter(call => call.action === 'login')).toEqual([]);
-    } finally { await d.close(); writeSite('on'); }
-  });
-}
 
 test('screens: the confirm page and the account page it sends people to, midnight and sage, phone and desktop; the app\'s sign-in cards', async ({ browser }, testInfo) => {
   const shot = (page: Page, name: string) => page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: false });
@@ -280,6 +306,10 @@ test('screens: the confirm page and the account page it sends people to, midnigh
     await page.waitForURL(/\/account\/\?next=/);
     await expect(page.locator('#account-for-app')).toBeVisible();
     await shot(page, `account-banner-midnight-${tag}`);
+    // Where "Forgot password?" lands: the same page at "Recover your account", the app sign-in kept in next.
+    await page.goto(pageUrl().url.replace(/^(.*?\/account\/)(app\/\?.*)$/, (_m, base: string, rest: string) => `${base}?view=recover&next=${encodeURIComponent(new URL(base + rest).pathname + new URL(base + rest).search)}`));
+    await expect(page.getByRole('heading', { name: 'Recover your account' })).toBeVisible();
+    await shot(page, `account-recover-midnight-${tag}`);
     await ctx.close();
   }
   for (const theme of ['midnight', 'sage']) {

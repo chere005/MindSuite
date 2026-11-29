@@ -9,8 +9,10 @@
  * shell have no form either while the API says it takes app sign-in
  * (appsignin.ts, signin_info): one "Sign in" opens the suite's /account/app/ in
  * the system's authentication browser, where passwords, passkeys and password
- * managers work, and comes back signed in. The form below is for a server that
- * is not on shared sign-in (and for one too old to say). An account-optional
+ * managers work, and comes back signed in; "Forgot password?" opens the same
+ * page at "Recover your account" first. The form below (and its 6-digit
+ * recovery) is for a server that is not on shared sign-in (and for one too old
+ * to say). An account-optional
  * build can also offer the public account form when the API advertises it.
  *
  * In an account-optional build (accountmode.ts) this card is opened from
@@ -24,7 +26,7 @@ import { defaultServerUrl } from '../config';
 import { login, signup, recover, reset, cookieApi, cookieToken, claimAccountRedirect, probeSharedSignIn, type SharedProbe } from '../api';
 import { useStore } from '../store';
 import { Field, Pill, ErrorLine } from '../ui';
-import { gateFor, signInFacts, signInPublicAccount, signInThroughAccount, type SignInFacts } from '../appsignin';
+import { gateFor, recoverPage, signInFacts, signInPublicAccount, signInThroughAccount, type AccountView, type SignInFacts } from '../appsignin';
 import { inDesktopShell, randomBytes, returnBrowser } from '../appsignin-browser';
 import { passkeyAvailable, signInWithPasskey } from '../passkey';
 import { themed, T } from '../theme';
@@ -149,13 +151,17 @@ export function Login() {
     }
   };
 
-  /** Press Sign in: the system browser, then the code redeemed. A second press while waiting does nothing. */
-  const startSignIn = async () => {
+  /**
+   * Press Sign in: the system browser, then the code redeemed. A second press while waiting does nothing. "Forgot
+   * password?" is the same hand-off starting on the account page's "Recover your account" (view 'recover'): the
+   * emailed code and the new password are typed there, and signing in afterwards comes back here like Sign in.
+   */
+  const startSignIn = async (view: AccountView = 'signin') => {
     if (!browser || (gate.at !== 'app' && gate.at !== 'public')) return;
     setError('');
     setGate({ at: 'waiting' });
     try {
-      const r = await signInThroughAccount(serverUrl, APP_ID, browser, randomBytes);
+      const r = await signInThroughAccount(serverUrl, APP_ID, browser, randomBytes, view);
       if (r.kind === 'ok') {
         await signIn(r.session);
         return;
@@ -222,6 +228,9 @@ export function Login() {
               <View style={s.actions}>
                 <Pill primary testID="app-signin" label="Sign in" onPress={() => void startSignIn()} />
               </View>
+              <View style={s.links}>
+                <Pill testID="app-signin-recover" label="Forgot password?" onPress={() => void startSignIn('recover')} />
+              </View>
             </>
           )}
           {gate.at === 'waiting' && (
@@ -249,6 +258,9 @@ export function Login() {
               <Text style={s.hint}>Sign in on the account page to use {APP_NAME}.</Text>
               <View style={s.actions}>
                 <Pill primary testID="shared-signin" label="Sign in" onPress={() => window.location.assign(gate.url)} />
+              </View>
+              <View style={s.links}>
+                <Pill testID="shared-recover" label="Forgot password?" onPress={() => window.location.assign(recoverPage(gate.url) ?? gate.url)} />
               </View>
             </>
           )}

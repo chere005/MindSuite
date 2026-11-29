@@ -1,0 +1,27 @@
+[package]
+name = "tauri-plugin-mind-signin"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The suite's system-browser sign-in for the PlanMind and TaskMind shells: /account/app/ PKCE S256, then a native_<app> cookie"
+# tauri-plugin's build requires `links` to equal the package name (it exports the Android library path through it).
+links = "tauri-plugin-mind-signin"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+tauri = { version = "2.12", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+sha2 = "0.10"
+base64 = "0.23"
+getrandom = "0.2"
+cookie = "0.18"
+
+# The desktop redemption POST. Only where the shells already link reqwest (through the updater), with the same rustls/ring
+# provider, so no new TLS stack reaches the lockfiles. A Linux build has no POST and shows the sign-in error page.
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }

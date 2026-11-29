@@ -15,7 +15,7 @@
  * files every page on this site already loads — `lib/site.php` for the public
  * pages, `lib/auth.php` for the ones behind the login. A new page inherits it
  * by existing. The same file is copied into CalMind's and AcctMind's server
- * libs from CoreMind canon, so those apps log the same shape into the same
+ * libs from suite canon, so those apps log the same shape into the same
  * file; the `app` and `instance` fields are what keep them apart.
  *
  * ONE LOG FOR THE WHOLE HOST: /home/protected/logs/hits.log. Every app's PHP

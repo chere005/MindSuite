@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
+import { enroll } from './account';
 
 /** Hold a control: the way into edit mode now the pencil is gone. */
 async function longPress(page: Page, locator: Locator) {
@@ -25,13 +26,7 @@ async function longPress(page: Page, locator: Locator) {
 test('a habit section drags below its neighbour, and stays there', async ({ page }) => {
   test.setTimeout(90_000);
   const user = `hs${String(Date.now()).slice(-6)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-habits').click();
 
@@ -89,13 +84,7 @@ test('a habit section swatch opens the TRAY, and a pick recolours it', async ({ 
   // folders and calendars now, through the same SwatchTray.
   test.setTimeout(90_000);
   const user = `ht${String(Date.now()).slice(-6)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-habits').click();
   await page.getByTestId('pick-habits').click();
@@ -128,13 +117,7 @@ test('the dot on the habits page is a KEY — tapping it does not recolour the s
   // first claim on its own.
   test.setTimeout(90_000);
   const user = `hd${String(Date.now()).slice(-6)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-habits').click();
 

@@ -49,15 +49,18 @@ export function attachEventDrag(section: HTMLElement, host: MoveHost): () => voi
   let busy = false;
 
   /**
-   * A drag must not also end as a click that opens the editor. The click comes with the release of the pointer, which for an
-   * Escape is later than the end of the drag, so the guard stays until the pointer is up (and the click, if any, has gone by).
+   * A drag must not also end as a click that opens the editor. The click comes with the release of the pointer: a drag that ends by its
+   * release (inside that pointerup) drops the guard right after it; for an Escape or a swipe the release is later, so the guard stays until
+   * the pointer is up (and the click, if any, has gone by). Never longer: a guard left armed would eat the next tap.
    */
-  const swallowClick = () => {
+  const swallowClick = (released = false) => {
     const stop = (event: Event) => { event.stopPropagation(); event.preventDefault(); };
     section.addEventListener('click', stop, { capture: true, once: true });
+    const remove = () => setTimeout(() => section.removeEventListener('click', stop, true), 0);
+    if (released) { remove(); return; }
     const disarm = () => {
       document.removeEventListener('pointerup', disarm, true); document.removeEventListener('pointercancel', disarm, true);
-      setTimeout(() => section.removeEventListener('click', stop, true), 0);
+      remove();
     };
     document.addEventListener('pointerup', disarm, true);
     document.addEventListener('pointercancel', disarm, true);
@@ -133,7 +136,7 @@ export function attachEventDrag(section: HTMLElement, host: MoveHost): () => voi
           over();
           delete block.dataset.moving;
           keepFocus();
-          swallowClick();
+          swallowClick(!cancelled);
           busy = false;
           if (cancelled || (at === event.start && sameOwners(who, event.owners))) { host.preview(block, event, event.start, event.owners); return; }
           // The next press does not wait for this drop's write: the screen already shows the entry where it landed.

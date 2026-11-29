@@ -1,27 +1,15 @@
 <?php
 /**
- * ReadMind's one lib — config, the CalMind-backed login, and the small
- * helpers the page needs. owner request, 2026-08-23: "make a clone of the site's bookshelf
- * that uses calmind logins and call the new repo ReadMind".
+ * ReadMind's one lib — config, the sign-in gate, and the small helpers the page needs. owner request, 2026-08-23:
+ * "make a clone of the site's bookshelf that uses calmind logins and call the new repo ReadMind".
  *
- * WHY CALMIND LOGINS. This app has no account store, no signup flow and no
- * password to hash, on purpose: a username and password are proven by POSTing
- * CalMind's own `login` action — the same call every CalMind client makes —
- * and the session here holds only the verdict. CalMind going down takes
- * sign-IN down and nothing else: an open session keeps working, because the
- * token is checked at login and not per request. One account system for the
- * suite (owner request, 2026-08-23: "really core should be providing authentication
- * for all apps" — until core does, CalMind's API is the nearest thing to it).
- *
- * TWO MODES, chosen on every request by the site's library (seancheren-site docs/MINDSUITE-LOGIN.md, "The app entry
- * points"). SHARED: the suite's one sign-in is switched on for this instance and ReadMind is not on hold there. The
- * site's door, mss_app_gate_with(), is asked first and either ends the request (303 to /account/?next=, 401 JSON for a
- * background call, 403 for a post that fails its checks, 503 when the store cannot be read) or names the signed-in
- * account and its CSRF token. This app then has no sign-in form, takes no password and starts no PHP session. LEGACY:
- * the door answers null (the instance is off, ReadMind is held, a malformed hold) or the site's library is older than
- * the door; everything above applies unchanged. A switched-on instance that cannot be read never falls back to legacy.
- * RELEASE ORDER: on the host this app needs that instance's site library (site 0.59.0 or later), shared sign-in on or
- * off; where the library or its configuration is missing every request is a logged 503, never the legacy form.
+ * NO ACCOUNTS HERE. This app has no account store, no signup flow and no password to hash, on purpose. Sign-in is the
+ * suite's one shared sign-in (seancheren-site docs/MINDSUITE-LOGIN.md, "The app entry points"), the only one there is:
+ * the site's door, mss_app_gate_with(), is asked on every request and either ends it (303 to /account/?next=, 401 JSON
+ * for a background call, 403 for a post that fails its checks, 503 when the instance is off, ReadMind is held or the
+ * store cannot be read) or names the signed-in account and its CSRF token. This app has no sign-in form, takes no
+ * password and starts no PHP session. Where the site's library or its configuration is missing, or older than the door,
+ * every request is a logged 503 (the old login through CalMind's API is retired).
  *
  * THE BASELINE for how to work in this repo is ~/GIT/AgentSuite/AGENTS.md.
  */
@@ -64,11 +52,8 @@ function app_config(): array
         'data_dir' => $onHost ? '/home/protected/readmind-data' . $suffix
                               : dirname(__DIR__) . '/data' . $suffix,
         'data_key' => '',
-        'calmind_api' => getenv('READMIND_CALMIND_API_URL') ?: 'https://' . ($inst === '' ? '' : $inst . '.') . 'seancheren.com/CalMind/api/index.php',
     ];
-    // The harness reroutes both taps — tools/test.php runs a mock CalMind and
-    // a scratch data dir, and this is the whole seam it needs.
-    if (($api = getenv('READMIND_TEST_API')) !== false && $api !== '') { $cfg['calmind_api'] = $api; }
+    // The harness's scratch data dir: the whole seam it needs.
     if (($dd = getenv('READMIND_TEST_DATA')) !== false && $dd !== '') { $cfg['data_dir'] = $dd; }
     $cfg['people'] = app_people();
     return $cfg;
@@ -147,31 +132,29 @@ function bm_site_lib(): ?string
 }
 
 /**
- * The shared sign-in's answer for this request, asked once, before any session is read or started.
- *  - null: ReadMind keeps its own sign-in (the instance is off, ReadMind is held there, a malformed hold, a site
- *    library older than the door, or a machine with no site library).
- *  - ['user', 'csrf', 'signout' => ['action', 'next', 'account']]: the shared sign-in is on and this request holds a
- *    valid shared cookie session (never a bearer, scoped or not; never a legacy PHP session). `signout` is where the
- *    page's Log out form posts and where the account page then sends the browser (the sign-in that returns here).
- * Shared and without a session, the gate ends the request itself. A library that is there but cannot be used (the gate
- * file or the configuration missing or broken, a configuration for another instance, an answer without an account or
- * a token) is a logged 503 and never the legacy path.
+ * The shared sign-in's answer for this request, the only sign-in there is, asked once, before any session is read.
+ * It returns ['user', 'csrf', 'signout' => ['action', 'next', 'account']] for a request that holds a valid shared cookie
+ * session (never a bearer, scoped or not; never a PHP session). `signout` is where the page's Log out form posts and
+ * where the account page then sends the browser (the sign-in that returns here). Without a session the gate ends the
+ * request itself; an instance that is off or ReadMind held is the gate's 503. Anything else that keeps it from answering
+ * (no site library on this machine, the gate file or the configuration missing or broken, a library older than the door,
+ * a configuration for another instance, an answer without an account or a token) is a logged 503 here.
  */
-function bm_gate(): ?array
+function bm_gate(): array
 {
-    static $done = false, $gate = null;
-    if ($done) { return $gate; }
+    static $gate = null;
+    if ($gate !== null) { return $gate; }
     $dir = bm_site_lib();
-    if ($dir === null) { $done = true; return null; }
     try {
+        if ($dir === null) { throw new RuntimeException('there is no site library on this machine'); }
         $door = $dir . '/mindsuite-site-auth.php';
         if (!is_file($door)) { throw new RuntimeException("the site library has no gate file at $dir"); }
-        // mss_auth_input() reads the site's sign-up code from auth.php's constant. This app never signs anyone up, so an
-        // empty code (sign-up refused) is exactly right, and the real one is not loaded here.
+        // An older site library's mss_auth_input() reads a sign-up code constant from its auth.php. This app never signs
+        // anyone up, so an empty code (sign-up refused) is exactly right.
         if (!defined('SIGNUP_CODE')) { define('SIGNUP_CODE', ''); }
         require_once $door;
-        // Older than the door: the shared sign-in cannot be on for any app, so the legacy sign-in stays.
-        if (!function_exists('mss_app_gate_with')) { $done = true; return null; }
+        // Older than the door: there is no sign-in to ask.
+        if (!function_exists('mss_app_gate_with')) { throw new RuntimeException('the site library has no gate (older than the door)'); }
         $file = $dir . '/config.php';
         if (!is_file($file)) { throw new RuntimeException("the site library has no configuration at $dir"); }
         $site = (static function (string $f) { return require $f; })($file);
@@ -185,10 +168,8 @@ function bm_gate(): ?array
         error_log('ReadMind sign-in unavailable: ' . get_class($e) . ': ' . $e->getMessage());
         bm_refuse(503, 'ReadMind: sign-in is temporarily unavailable.');
     }
-    $done = true;
-    if ($answer === null) { return null; }
-    $user = $answer['user'] ?? null;
-    $csrf = $answer['csrf'] ?? null;
+    $user = is_array($answer) ? ($answer['user'] ?? null) : null;
+    $csrf = is_array($answer) ? ($answer['csrf'] ?? null) : null;
     if (!is_string($user) || preg_match('/\A[a-z0-9_-]{2,20}\z/', $user) !== 1 || !is_string($csrf) || $csrf === '') {
         error_log('ReadMind shared sign-in gave an unusable answer');
         bm_refuse(503, 'ReadMind: sign-in is temporarily unavailable.');
@@ -198,11 +179,10 @@ function bm_gate(): ?array
         'action' => $account, 'next' => mss_account_url($site, $_SERVER, bm_page_path()), 'account' => $account]];
 }
 
-/** Where Log out posts under the shared sign-in (see bm_gate()), or null while ReadMind keeps its own sign-in. */
-function bm_signout(): ?array
+/** Where Log out posts (see bm_gate()). */
+function bm_signout(): array
 {
-    $gate = bm_gate();
-    return $gate === null ? null : $gate['signout'];
+    return bm_gate()['signout'];
 }
 
 /**
@@ -243,109 +223,22 @@ function user_data_file(string $dir, string $base, ?string $user = null): string
     return rtrim($dir, '/') . "/{$base}-{$safe}.json";
 }
 
-/**
- * CalMind's verdict on a username and password, and the account's name as CalMind spells it. Returns that name when
- * CalMind's login action answers ok with a token, else null; the token is then dropped: this app talks to no API
- * afterwards, so holding a credential it never uses would be pure liability.
- *
- * The shelf is filed under CalMind's spelling, never the typed one, so an account never gets a second shelf for another
- * way of typing its name (CalMind matches usernames exactly today, so the two are equal; the rule holds if that ever
- * changes). The reply is believed only as far as it can be checked: a name that is not a CalMind username, or that is
- * not the typed name apart from case, is another account's and makes the sign-in fail rather than open someone else's
- * shelf.
- */
-function calmind_login(string $user, string $pass): ?string
-{
-    $ctx = stream_context_create(['http' => [
-        'method'  => 'POST', 'timeout' => 8, 'ignore_errors' => true,
-        'header'  => "Content-Type: application/json\r\nX-Status-Probe: 1\r\n",
-        'content' => json_encode(['action' => 'login', 'username' => $user, 'password' => $pass]),
-    ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-    $body = @file_get_contents(app_config()['calmind_api'], false, $ctx);
-    $j = json_decode((string) $body, true);
-    if (!is_array($j) || empty($j['ok']) || empty($j['token'])) { return null; }
-    $name = $j['username'] ?? null;
-    if (!is_string($name) || preg_match('/\A[A-Za-z0-9_-]{2,20}\z/', $name) !== 1 || strcasecmp($name, $user) !== 0) { return null; }
-    return $name;
-}
-
-/**
- * The gate. Under the shared sign-in (bm_gate()) it returns for a signed-in reader and the site's door ends the request
- * for anyone else. Otherwise, the legacy gate: renders a login form and exits until a CalMind account signs in;
- * the session cookie is per instance, so being signed into production's
- * ReadMind says nothing about the sandboxes'.
- */
+/** The gate: it returns for a signed-in reader, and the site's door (or a 503) ends the request for anyone else. */
 function require_login(string $area): void
 {
-    // The shared sign-in first (see bm_gate()). In that mode this app has no form and no session of its own: what the
-    // legacy session would hold for a signed-in reader is a plain array for this one request, built from the gate's
-    // answer alone, so nothing the browser sends can fill it, and the page and its helpers read it as they always have.
+    // The shared sign-in (see bm_gate()) is the only way in: this app has no form and no session of its own. What a
+    // signed-in reader's session holds is a plain array for this one request, built from the gate's answer alone, so
+    // nothing the browser sends can fill it, and the page and its helpers read it as they always have.
     $gate = bm_gate();
-    if ($gate !== null) {
-        $_SESSION = ['user' => $gate['user'], 'csrf' => $gate['csrf']];
-        hit_log('ReadMind', $gate['user']);
-        return;
-    }
-
-    $inst = bm_instance();
-    session_name('BMSESS' . ($inst === '' ? '' : '_' . strtoupper($inst)));
-    session_set_cookie_params(['lifetime' => 365 * 24 * 3600, 'path' => '/',
-                               'secure' => !empty($_SERVER['HTTPS']), 'httponly' => true, 'samesite' => 'Lax']);
-    session_start();
-
-    if (isset($_GET['logout'])) {
-        session_destroy();
-        header('Location: ' . bm_self_path());
-        exit;
-    }
-    if (!empty($_SESSION['user'])) { hit_log('ReadMind'); return; }
-
-    $err = '';
-    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['bm_user'], $_POST['bm_pass'])) {
-        $u = trim((string) $_POST['bm_user']);
-        $name = $u === '' ? null : calmind_login($u, (string) $_POST['bm_pass']);
-        if ($name !== null) {
-            session_regenerate_id(true);
-            $_SESSION['user'] = $name;
-            hit_log('ReadMind', $name);
-            header('Location: ' . bm_self_path());
-            exit;
-        }
-        $err = 'Invalid username or password.';
-        hit_log('ReadMind');
-    } else {
-        hit_log('ReadMind');
-    }
-
-    $area = htmlspecialchars($area, ENT_QUOTES);
-    $msg  = $err === '' ? '' : '<p class="err">' . htmlspecialchars($err, ENT_QUOTES) . '</p>';
-    header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-       . '<meta name="viewport" content="width=device-width, initial-scale=1">'
-       . '<title>Sign in — ' . $area . '</title><style>'
-       . 'body{font-family:system-ui,sans-serif;background:#15181a;color:#ece9e2;display:flex;'
-       . 'min-height:100vh;align-items:center;justify-content:center;margin:0}'
-       . 'form{background:#1d2124;border:1px solid #32383c;border-radius:14px;padding:30px 34px;width:min(320px,86vw)}'
-       . 'h1{font-size:1.1rem;margin:0 0 4px} p.sub{margin:0 0 18px;color:#a9a59a;font-size:.85rem}'
-       . 'label{display:block;font-size:.8rem;color:#a9a59a;margin:12px 0 4px}'
-       . 'input{width:100%;box-sizing:border-box;background:#23282b;border:1px solid #32383c;border-radius:8px;'
-       . 'color:#ece9e2;padding:9px 11px;font-size:.95rem}'
-       . 'button{margin-top:18px;width:100%;background:#5fb6ac;color:#0d1f1d;border:0;border-radius:999px;'
-       . 'padding:10px;font-weight:600;font-size:.95rem;cursor:pointer}'
-       . '.err{color:#f0605c;font-size:.85rem;margin:12px 0 0}'
-       . '</style></head><body><form method="post">'
-       . '<h1>' . $area . '</h1><p class="sub">Sign in with your CalMind account.</p>'
-       . '<label for="bm_user">Username</label><input id="bm_user" name="bm_user" autocomplete="username" required>'
-       . '<label for="bm_pass">Password</label><input id="bm_pass" name="bm_pass" type="password" autocomplete="current-password" required>'
-       . $msg . '<button>Sign in</button></form></body></html>';
-    exit;
+    $_SESSION = ['user' => $gate['user'], 'csrf' => $gate['csrf']];
+    hit_log('ReadMind', $gate['user']);
 }
 
 /**
  * ReadMind's settings window — the shell of the suite's (same ids, so the
  * page's own theme-picker script binds unchanged) with the parts that cannot
  * be true here cut out. No password form: the password is a CalMind account's
- * (or, under the shared sign-in, the suite account's), and the one place to
+ * (the suite account), and the one place to
  * change it is CalMind (or the account page). No suite theme row: this app's
  * themes are the book themes the $extra slot carries.
  */
@@ -353,10 +246,8 @@ function settings_modal_html(string $extra = ''): string
 {
     $u = htmlspecialchars(current_user() ?? '', ENT_QUOTES);
     $so = bm_signout();
-    $kind = $so === null ? 'a CalMind account' : 'your MindSuite account';
-    $note = $so === null
-        ? 'Password changes live in CalMind — this app checks yours there and stores nothing.'
-        : 'Password and sign-in changes live on the <a href="' . htmlspecialchars($so['account'], ENT_QUOTES) . '">account page</a> — this app stores no password.';
+    $kind = 'your MindSuite account';
+    $note = 'Password and sign-in changes live on the <a href="' . htmlspecialchars($so['account'], ENT_QUOTES) . '">account page</a> — this app stores no password.';
     return <<<HTML
 <div class="setmodal-backdrop" id="setBackdrop">
   <div class="setmodal">

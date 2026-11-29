@@ -34,8 +34,11 @@ if (!existsSync(join(SITE_LIB, 'mindsuite-site-auth.php'))) {
 export const SESSION_KEY = `calmind.session@${API.replace(/^https?:\/\//, '').replace(/\/api\/index\.php$/, '').replace(/[^A-Za-z0-9.]+/g, '_')}`;
 export const snapshotKey = (user: string) => SESSION_KEY.replace('calmind.session@', `calmind.snapshot.${user}@`);
 
-/** The accounts planted in the shared store (placeholder ids). */
-export const ACCOUNTS = { alex: 'alex-e2e-password', sam: 'sam-e2e-password' } as const;
+/** The accounts planted in the shared store (placeholder ids). rory's password is changed by the recover case. */
+export const ACCOUNTS = { alex: 'alex-e2e-password', sam: 'sam-e2e-password', rory: 'rory-e2e-password' } as const;
+
+/** Where the site's /account/ (and the API's shared recover) put their reset jobs in this harness, instead of mailing. */
+export const RESET_OUTBOX = join(DIR, 'site', 'reset-outbox.jsonl');
 
 /** The environment both the PHP server and the seed script run in. */
 export function phpEnv(): Record<string, string> {
@@ -46,5 +49,6 @@ export function phpEnv(): Record<string, string> {
     CALMIND_MEETREQ_USER: 'alex',
     SUITE_DATA_DIR: join(DIR, 'site'),
     SUITE_MINDSUITE_AUTH_TEST: '1',
+    SUITE_MINDSUITE_RESET_OUTBOX: RESET_OUTBOX,
   };
 }

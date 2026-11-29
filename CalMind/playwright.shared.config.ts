@@ -4,8 +4,8 @@ import { BASE, ORIGIN, PORT, phpEnv } from './e2e-shared/port';
 /**
  * The web build against the suite's shared sign-in, in a real browser: one `php -S` serving the exported app, the real
  * CalMind API and the real /account/ page of the site checkout (e2e-shared/router.php). SEPARATE from the main config on
- * purpose, like the WebKit one: the gesture suite runs against a server with no site lib (the legacy sign-in), this one
- * against a server that follows the shared one.
+ * purpose, like the WebKit one: the gesture suite signs in through the same real /account/ page only to reach its screens
+ * (e2e/account.ts), and this one proves the sign-in itself, rewriting the scratch site config between cases (held, on).
  *
  *   CALMIND_SITE_LIB_TEST=<seancheren-site>/lib npm run test:e2e:shared
  */

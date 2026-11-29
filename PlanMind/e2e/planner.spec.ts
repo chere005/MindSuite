@@ -2,7 +2,7 @@ import { test, expect, type Route } from '@playwright/test';
 import { CAPS, COLOR_HUES, COLOR_KEYS, periodStart, tint } from '../packages/core/src/planner';
 import { monthShort, weekRange } from '../app/dates';
 import { THEMES, type ThemeName } from '../app/theme';
-import { API, addTodo, apiLogin, browserStorage, farDate, isPhone, leaveField, login, removeTodos, showTodos, todo, today, unique, type Api } from './helpers';
+import { API, accountSession, addTodo, apiLogin, outsiderName, plantAccount, browserStorage, farDate, isPhone, leaveField, login, removeTodos, showTodos, todo, today, unique, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 // API and shell. Both projects (desktop and phone) run this file against one disposable server, so every test
@@ -31,37 +31,49 @@ test.describe('the page cannot be zoomed', () => {
 });
 
 test.describe('private API', () => {
-  test('the page may be framed by the site itself (the MindSuite tabs) and by no other origin', async ({ request }) => {
-    const page = await request.get('/PlanMind/');
+  test('the page may be framed by the site itself (the MindSuite tabs) and by no other origin', async ({ baseURL }) => {
+    const owner = await apiLogin(baseURL!, OWNER);
+    const page = await owner.request.get('/PlanMind/', { maxRedirects: 0 });
     expect(page.status()).toBe(200);
     expect(page.headers()['x-frame-options']).toBe('SAMEORIGIN');
     const csp = page.headers()['content-security-policy'] ?? '';
     expect(csp).toContain("frame-ancestors 'self'");
     expect(csp).not.toContain("frame-ancestors 'none'");
-  });
-
-  test('without a session every read is 401 and nothing is cacheable', async ({ request }) => {
-    const denied = await request.get(API);
-    expect(denied.status()).toBe(401);
-    expect(await denied.json()).toMatchObject({ code: 'unauthorized' });
-    expect(denied.headers()['cache-control']).toContain('no-store');
-  });
-
-  test('a write needs the CSRF token, and says so with code csrf', async ({ baseURL }) => {
-    const owner = await apiLogin(baseURL!, OWNER);
-    for (const headers of [{} as Record<string, string>, { 'X-CSRF-Token': 'not-the-token' }, { 'X-CSRF-Token': owner.csrf, 'Sec-Fetch-Site': 'cross-site' }]) {
-      const refused = await owner.request.post(API, { headers, data: { action: 'add' } });
-      expect(refused.status()).toBe(403);
-      expect((await refused.json()).code).toBe('csrf');
-    }
     await owner.dispose();
   });
 
-  test('an account outside the two cannot sign in or read', async ({ request }) => {
-    const token = (await (await request.get('/PlanMind/')).text()).match(/name="csrf" value="([^"]+)"/)![1];
-    const denied = await request.post('/PlanMind/', { form: { username: 'outsider', password: 'planmind-test-only', csrf: token } });
-    expect(await denied.text()).toContain('Unable to sign in');
-    expect((await request.get(API)).status()).toBe(401);
+  test('without a session the page goes to the account page, every read is 401 with where to sign in, and nothing is cacheable', async ({ request }) => {
+    // The shared sign-in is the only one: no form of PlanMind's own, a 303 to the site's /account/ with this page as the return target.
+    const page = await request.get('/PlanMind/', { maxRedirects: 0 });
+    expect([page.status(), page.headers()['location']]).toEqual([303, '/account/?next=%2FPlanMind%2F']);
+    expect(page.headers()['cache-control']).toContain('no-store');
+    const denied = await request.get(API);
+    expect(denied.status()).toBe(401);
+    expect(await denied.json()).toMatchObject({ ok: false, signin: '/account/?next=%2FPlanMind%2F' });
+    expect(denied.headers()['cache-control']).toContain('no-store');
+    expect((await request.post(API, { data: { action: 'add' }, headers: { 'X-CSRF-Token': 'x' } })).status()).toBe(401);
+  });
+
+  test('a write needs the session\'s CSRF token from this origin; the shared gate refuses it with a 403', async ({ baseURL }) => {
+    const owner = await apiLogin(baseURL!, OWNER), partner = await apiLogin(baseURL!, PARTNER);
+    for (const headers of [{} as Record<string, string>, { 'X-CSRF-Token': 'not-the-token' }, { 'X-CSRF-Token': partner.csrf }, { 'X-CSRF-Token': owner.csrf, 'Sec-Fetch-Site': 'cross-site' }, { 'X-CSRF-Token': owner.csrf, Origin: 'https://evil.example' }]) {
+      const refused = await owner.request.post(API, { headers, data: { action: 'add' } });
+      expect(refused.status(), JSON.stringify(headers)).toBe(403);
+      expect(await refused.json()).toMatchObject({ ok: false });
+    }
+    await owner.dispose(); await partner.dispose();
+  });
+
+  test('an account outside the two signs in at the site but cannot open the page or read', async ({ baseURL, request }) => {
+    const outsider = outsiderName();
+    await plantAccount(request, outsider);
+    const client = await accountSession(baseURL!, outsider);
+    const page = await client.get('/PlanMind/', { maxRedirects: 0 });
+    expect(page.status()).toBe(403);
+    expect(await page.text()).toContain('This planner is private to the two people who share it.');
+    const read = await client.get(API);
+    expect([read.status(), (await read.json()).code]).toEqual([403, 'forbidden']);
+    await client.dispose();
   });
 
   test('v2 errors carry a code; the old person-shaped add is refused', async ({ baseURL }) => {
@@ -408,7 +420,7 @@ test.describe('shell', () => {
     const owner = await apiLogin(baseURL!, OWNER);
     const title = unique('Private');
     await addTodo(page, title);
-    await page.route(isApi, route => isGet(route) ? route.fulfill({ status: 401, json: { error: 'Sign in to open PlanMind.', code: 'unauthorized' } }) : route.continue());
+    await page.route(isApi, route => isGet(route) ? route.fulfill({ status: 401, json: { ok: false, signin: '/account/?next=%2FPlanMind%2F' } }) : route.continue());
     await page.clock.runFor(POLL);
     await expect(page.getByRole('heading', { name: 'Sign in again', exact: true })).toBeVisible();
     await expect(page.locator('#app')).not.toContainText(title);

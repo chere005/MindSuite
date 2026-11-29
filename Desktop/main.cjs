@@ -1,13 +1,21 @@
 'use strict';
 
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, WebContentsView } = require('electron');
+const { appendFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { origin, installCalMindProtocol } = require('./calmind.cjs');
 const { openScrollMind } = require('./scrollmind.cjs');
+const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
 const { configurePermissions, external, lockWebContents, preferences } = require('./web-contents.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
+const picker = require('./picker.js');
+const updater = require('./updater.cjs');
+const platform = require('./platform.cjs');
+
+// The one fixed feed (package.json build.publish writes it into the app as Resources/app-update.yml).
+const FEED = 'https://github.com/chere005/MindSuite/releases/download/MindSuiteDesktop-updates';
 
 if (process.argv.includes(flag) && process.env.MINDSUITE_SCROLL_PROFILE) {
   runLease(app);
@@ -34,10 +42,13 @@ function start() {
   let initial;
   try { initial = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* a new workspace */ }
   let state = restore(initial);
-  let window, calmindSession, scroll, closing = false, cleanClose = false, quitting = false;
-  let saveTimer;
+  let window, calmindSession, scroll, note, suiteMenu, closing = false, cleanClose = false, quitting = false;
+  let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
+  let saveTimer, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map();
 
+  const splitMenuItem = { label: 'Split View', accelerator: 'CmdOrCtrl+Alt+S', click: () => update(toggle(state)) };
+  const updateMenuItem = { label: 'Check for Updates…', click: () => { void checkForUpdates(); } };
   const appFor = key => apps.find(entry => entry.key === key);
   const isOpen = key => key === state.left || key === state.right;
   const shortMessage = error => typeof error?.message === 'string' ? error.message.split('\n')[0].slice(0, 260) : 'Could not open the app.';
@@ -45,17 +56,28 @@ function start() {
     ...state, apps,
     errors: Object.fromEntries(errors),
     ready: [...views.keys()].filter(key => !pending.has(key) && !errors.has(key)),
-    ...(testing && { bounds: Object.fromEntries([...views].map(([key, view]) => [key, view.getBounds()])) }),
+    ...(testing && {
+      bounds: Object.fromEntries([...views].map(([key, view]) => [key, view.getBounds()])),
+      menu: Menu.getApplicationMenu()?.items.map(item => [item.label, (item.submenu?.items ?? []).map(entry => entry.label)]),
+    }),
   });
+
+  function publishMenu(noteMenu = note?.menu) {
+    if (!suiteMenu) return;
+    const menu = state.active === 'notemind' && !editingPicker && noteMenu ? noteMenu : suiteMenu;
+    if (Menu.getApplicationMenu() !== menu) Menu.setApplicationMenu(menu);
+  }
 
   function publish() {
     if (!window || window.isDestroyed()) return;
     const [width, height] = window.getContentSize();
     const bounds = paneBounds(width, height, state.split, state.ratio);
     for (const [key, view] of views) {
-      view.setVisible(isOpen(key) && !errors.has(key));
+      view.setVisible(isOpen(key) && !errors.has(key) && !editingPicker);
       if (isOpen(key)) view.setBounds(bounds[key === state.right ? 1 : 0]);
     }
+    note?.layout();
+    publishMenu();
     if (!window.webContents.isDestroyed()) window.webContents.send('suite:state', snapshot());
   }
 
@@ -92,8 +114,10 @@ function start() {
     contents.on('before-input-event', (event, input) => {
       const match = /^Digit([1-7])$/.exec(input.code || '');
       if (input.type === 'keyDown' && input.alt && !input.control && !input.meta && !input.shift && match) {
+        const key = picker.visible(state.picker)[Number(match[1]) - 1];
+        if (!key) return;
         event.preventDefault();
-        selectApp(apps[Number(match[1]) - 1].key);
+        selectApp(key, 'left');
       }
     });
   }
@@ -114,13 +138,29 @@ function start() {
   }
 
   async function createView(key) {
-    if (isMac && key === 'scrollmind') {
+    if (key === 'scrollmind') {
       const root = join(runtime, 'scrollmind');
       if (!existsSync(join(root, 'src/renderer/index.html'))) throw new Error('The bundled ScrollMind files are missing.');
       scroll = await openScrollMind(window, root, join(app.getPath('documents'), 'ScrollMind'), { testing });
       return attach(key, scroll.view);
     }
-    const isLocalCalMind = isMac && key === 'calmind';
+    if (key === 'notemind') {
+      const root = join(runtime, 'notemind');
+      const profile = testing ? join(fixture, 'notes-profile') : join(app.getPath('appData'), 'NoteMind');
+      if (!existsSync(join(root, 'src/index.html'))) throw new Error('The bundled NoteMind files are missing.');
+      note = await openNoteMind(window, root, profile, {
+        attach: view => attach(key, view),
+        detach: view => { views.delete(key); window.contentView.removeChildView(view); },
+        activate: () => selectApp(key),
+        closeSuite: () => window.close(),
+        menuChanged: publishMenu,
+        splitMenuItem,
+        updateMenuItem,
+        testing,
+      });
+      return;
+    }
+    const isLocalCalMind = key === 'calmind';
     if (isLocalCalMind && !existsSync(join(runtime, 'calmind/index.html'))) {
       throw new Error('The bundled CalMind export is missing.');
     }
@@ -143,6 +183,7 @@ function start() {
   function ensureView(key) {
     if (views.has(key) || errors.has(key) || pending.has(key)) return;
     pending.set(key, createView(key).catch(error => {
+      console.error(`MindSuite: ${key} did not open:`, error);
       errors.set(key, shortMessage(error));
     }).finally(() => { pending.delete(key); publish(); }));
   }
@@ -160,6 +201,8 @@ function start() {
     closing = true;
     try {
       await Promise.allSettled(pending.values());
+      await note?.finish();
+      note = null;
       await scroll?.finish();
       saveState();
       for (const view of views.values()) {
@@ -171,19 +214,79 @@ function start() {
       window.close();
     } catch (error) {
       quitting = false;
+      installing = false;
       closing = false;
       if (testing) { console.error(error); app.exit(1); return; }
+      update(state);
       await dialog.showMessageBox(window, {
-        type: 'error', title: 'Writing has not been saved', message: 'ScrollMind is staying open to protect your writing.',
+        type: 'error', title: 'Writing has not been saved', message: 'MindSuite is staying open to protect your writing.',
         detail: shortMessage(error), buttons: ['Keep Writing'],
       });
     }
+  }
+
+  const logUpdate = (level, text) => {
+    void appendFile(join(app.getPath('userData'), 'update.log'), `${new Date().toISOString()} ${level} ${text}\n`).catch(() => {});
+  };
+
+  function startUpdates() {
+    // Tests drive the real updater only against a loopback feed, and answer its prompts from MINDSUITE_UPDATE_ANSWERS
+    // (comma separated button indexes). Without MINDSUITE_SMOKE_ROOT neither variable is read.
+    const feed = testing ? updater.loopbackFeed(process.env.MINDSUITE_UPDATE_FEED) : null;
+    const bundle = isMac ? join(app.getPath('exe'), '../../..') : '';
+    const signature = isMac && app.isPackaged ? updater.readSignature(bundle) : null;
+    const kind = platform.updaterKind(process.platform, { exists: existsSync });
+    const eligible = updater.updateEligibility({
+      platform: process.platform, arch: process.arch, packaged: app.isPackaged, testing, feedOverride: Boolean(feed),
+      hasFeedFile: app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')), bundle, signature, kind,
+    });
+    if (!eligible.ok) { updatesOffReason = eligible.why; return; }
+    try {
+      if (!feed) {
+        updater.checkFeedFile(readFileSync(join(process.resourcesPath, 'app-update.yml'), 'utf8'), FEED);
+      }
+      const autoUpdater = updater.platformUpdater(kind, require('electron-updater'), {
+        options: feed ? { provider: 'generic', url: feed } : undefined,
+        mac: {
+          verify: updater.verifyUpdateZip,
+          getRunning: () => ({ version: app.getVersion(), team: signature?.team }),
+          notarized: feed && process.env.MINDSUITE_UPDATE_UNNOTARIZED === '1' ? 'skip' : 'required',
+        },
+      });
+      if (feed) autoUpdater.forceDevUpdateConfig = true;
+      const answers = feed ? (process.env.MINDSUITE_UPDATE_ANSWERS || '').split(',').filter(Boolean).map(Number) : null;
+      updates = updater.createUpdater({
+        autoUpdater, version: app.getVersion(), log: logUpdate, firstCheckMs: feed ? 1000 : undefined,
+        dialog: answers ? { showMessageBox: async (...args) => {
+          logUpdate('dialog', args.at(-1).message);
+          return { response: answers.shift() ?? 0 };
+        } } : dialog,
+        getWindow: () => window,
+        install: () => {
+          installing = true;
+          quitting = true;
+          if (window) window.close(); else app.quit();
+        },
+      });
+      updates.start();
+    } catch (error) {
+      updatesOffReason = 'The updater could not start.';
+      logUpdate('error', `the updater did not start: ${error?.message ?? error}`);
+    }
+  }
+
+  async function checkForUpdates() {
+    if (updates) return updates.check({ manual: true });
+    return dialog.showMessageBox(window && !window.isDestroyed() ? window : undefined, {
+      type: 'info', message: 'Updates are off for this copy', detail: updatesOffReason, buttons: ['OK'], noLink: true,
+    });
   }
 
   function showWindow() {
     if (window) { if (window.isMinimized()) window.restore(); window.focus(); return; }
     cleanClose = false;
     closing = false;
+    editingPicker = false;
     window = new BrowserWindow({
       title: 'MindSuite', width: 1200, height: 820, minWidth: 600, minHeight: 440,
       icon, show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#18181a' : '#eeeeeb',
@@ -197,8 +300,16 @@ function start() {
     window.on('closed', () => {
       errors.clear();
       scroll = null;
+      note = null;
+      if (suiteMenu) Menu.setApplicationMenu(suiteMenu);
       window = null;
-      if (quitting || testing) setImmediate(() => app.quit());
+      if (installing && updates) {
+        // The workspaces are flushed and closed; hand over to the platform's installer (Squirrel.Mac, NSIS, AppImage, dpkg).
+        setImmediate(() => {
+          platform.keepNoSandbox(process.platform);
+          try { updates.quitAndInstall(!testing); } catch (error) { logUpdate('error', `install failed: ${error?.message ?? error}`); app.quit(); }
+        });
+      } else if (quitting || testing) setImmediate(() => app.quit());
     });
     window.once('ready-to-show', () => { if (!testing) window.show(); });
     void window.loadFile(join(__dirname, 'shell.html')).then(() => update(state));
@@ -207,6 +318,7 @@ function start() {
   app.on('second-instance', showWindow);
   app.on('activate', showWindow);
   app.on('window-all-closed', () => { if (!isMac) setImmediate(() => app.quit()); });
+  app.on('will-quit', () => updates?.dispose());
   app.on('before-quit', event => {
     if (window && !cleanClose) { event.preventDefault(); quitting = true; window.close(); }
   });
@@ -215,14 +327,14 @@ function start() {
     configurePermissions(session.defaultSession);
     if (testing) session.defaultSession.webRequest.onBeforeRequest((details, callback) =>
       callback({ cancel: /^https?:/.test(details.url) }));
-    if (isMac) {
-      calmindSession = session.fromPartition('persist:calmind-local');
-      configurePermissions(calmindSession);
-      installCalMindProtocol(calmindSession, join(runtime, 'calmind'), { offline: testing });
-    }
+    calmindSession = session.fromPartition('persist:calmind-local');
+    configurePermissions(calmindSession);
+    installCalMindProtocol(calmindSession, join(runtime, 'calmind'), { offline: testing });
 
     const actions = {
       state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,
+      picker: config => update({ ...state, picker: picker.normalize(apps.map(app => app.key), config) }),
+      editing: editing => { editingPicker = editing === true; publish(); },
       external: () => { if (!testing) external(origin + appFor(state.active).path); },
     };
     for (const [verb, action] of Object.entries(actions)) {
@@ -234,19 +346,13 @@ function start() {
       });
     }
 
-    const menu = [
-      { role: 'appMenu' }, { role: 'editMenu' },
-      { label: 'View', submenu: [
-        { label: 'Split View', accelerator: 'CmdOrCtrl+Alt+S', click: () => update(toggle(state)) },
-        { type: 'separator' },
-        { label: 'Reload App', accelerator: 'CmdOrCtrl+R', click: () => {
-          if (state.active === 'scrollmind' && scroll) return;
-          views.get(state.active)?.webContents.reload();
-        } },
-        { role: 'togglefullscreen' },
-      ] }, { role: 'windowMenu' },
-    ];
-    Menu.setApplicationMenu(Menu.buildFromTemplate(isMac ? menu : menu.slice(1)));
+    const reloadItem = { label: 'Reload App', accelerator: 'CmdOrCtrl+R', click: () => {
+      if ((state.active === 'scrollmind' && scroll) || (state.active === 'notemind' && note)) return;
+      views.get(state.active)?.webContents.reload();
+    } };
+    suiteMenu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: app.name, splitMenuItem, updateMenuItem, reloadItem }));
+    Menu.setApplicationMenu(suiteMenu);
+    startUpdates();
     showWindow();
   }).catch(error => { console.error(error); app.exit(1); });
 }

@@ -30,8 +30,8 @@ file, and run this as part of ANY future compression.
 
 ## Suite counts, as of this commit
 
-core **1073** · app **261** · gesture **358** (+3 skipped: two live specs and the opt-in benchmark) · WebKit **26** · server **88** ·
-live **19** with the API · desktop **7** (+3 and the 11 Rust cases of `desktop/test-signin.sh` in `npm run test:desktop`) · deploy guards **15** · plus the four
+core **1095** · app **287** · gesture **372** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **70** ·
+live **19** with the API · desktop **7** (+3 and the 11 Rust cases of `desktop/test-signin.sh` in `npm run test:desktop`) · deploy guards **12** · plus the four
 native seam checkers no browser can reach: `npm run test:watch`,
 `npm run test:widget`, `npm run test:deploy`.
 
@@ -138,6 +138,13 @@ read the note-focus flake's twelve-occurrence history first
   wanted; a **habits widget/complication** — "the widget and complication
   are already sufficient". Recorded because all three read as obvious gaps
   from the code and are not.
+- **The wide Reminders pane leaves a partner's shared lists out** (2026-11-29).
+  Today and Coming up read only the user's own records, so in All a
+  partner's dated reminders are in the list but not the cards, and a
+  partner's own list view has the Add card alone. Opening a partner's row
+  would need the shared-write path (`sharedPut`) in the editor card; built
+  only if the owner asks. Pinned by the empty-`folders` vector in
+  `spec/remindersahead.json`.
 - **The native toast eats one tap at worst** while showing (its window
   dismisses on first touch). The cost of "always on top" on a surface where
   nothing else draws over a Modal; the web keeps full click-through.

@@ -25,9 +25,9 @@
  * bytes, host, user, password and HELO name 255 bytes; over a limit the send
  * is refused and logged without the body.
  *
- * This is the CoreMind canon copy. CalMind carries it byte for byte
- * (server/lib/mail.php, an `exact` row); seancheren-site keeps the same file
- * in lib/mail.php (a check-only consumer, not a CoreMind clone: it copies and
+ * This is the suite canon copy. CalMind carries it byte for byte
+ * (server/lib/mail.php, a shared-files.json group); seancheren-site keeps the same file
+ * in lib/mail.php (a check-only consumer, not a suite clone: it copies and
  * proves canon in its own repo, by hand). The transport below the "transport" rule is the
  * whole file's behaviour; a change lands in canon first, then in both.
  *

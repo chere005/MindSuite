@@ -27,9 +27,9 @@ no_() { name=$1; shift; if "$@" >/dev/null 2>&1; then bad "$name"; else ok "$nam
 
 # ---- the scratch suite: only the scripts and what they read
 S=$T/suite
-mkdir -p "$S/tools/publish" "$S/CoreMind/bin"
+mkdir -p "$S/tools/publish" "$S/tools/suite"
 cp "$HERE/tools/publish/squash-reroot.sh" "$HERE/tools/publish/public-scan.sh" "$S/tools/publish/"
-for f in check-names.sh check-personal-data.sh python.sh placeholder-ids.txt; do cp "$HERE/CoreMind/bin/$f" "$S/CoreMind/bin/"; done
+for f in check-names.sh check-personal-data.sh python.sh placeholder-ids.txt; do cp "$HERE/tools/suite/$f" "$S/tools/suite/"; done
 
 # ---- synthetic inputs
 NEEDLE=zqx
@@ -48,14 +48,14 @@ SC="sh $S/tools/publish/public-scan.sh"
 mkfix() { # DIR [extra-file-content]
   d=$1
   git init -q -b main "$d"
-  mkdir -p "$d/AcctMind" "$d/PlanMind" "$d/CalMind/apps/app" "$d/CalMind/desktop/src-tauri" "$d/CoreMind/bin" "$d/ReadMind"
+  mkdir -p "$d/AcctMind" "$d/PlanMind" "$d/CalMind/apps/app" "$d/CalMind/desktop/src-tauri" "$d/tools/suite" "$d/ReadMind"
   echo '{"version":"0.62.0"}' > "$d/AcctMind/package.json"
   echo '{"version":"0.1.0"}' > "$d/PlanMind/package.json"
   echo '{"expo":{"version":"1.61.0"}}' > "$d/CalMind/apps/app/app.json"
   echo '{"version":"1.61.0"}' > "$d/CalMind/desktop/package.json"
   echo '{"version":"1.61.0"}' > "$d/CalMind/desktop/src-tauri/tauri.conf.json"
   printf '[package]\nversion = "1.61.0"\n' > "$d/CalMind/desktop/src-tauri/Cargo.toml"
-  : > "$d/CoreMind/bin/names-strict"
+  : > "$d/tools/suite/names-strict"
   echo 'plain readme' > "$d/ReadMind/README.md"
   [ -z "${2:-}" ] || printf '%s\n' "$2" > "$d/ReadMind/notes.txt"
   git -C "$d" add -A
@@ -91,7 +91,7 @@ git -C "$T/r2" -c core.hooksPath=/dev/null commit -q -am 'drift'
 check "refuses CalMind when its four version files disagree" 1 -- $SQ --repo "$T/r2" --marker CalMind/1.61.0
 
 mkfix "$T/r3"
-git -C "$T/r3" rm -q CoreMind/bin/names-strict
+git -C "$T/r3" rm -q tools/suite/names-strict
 git -C "$T/r3" -c core.hooksPath=/dev/null commit -q -m 'no strict marker'
 check "refuses a tree without the strict marker" 1 -- $SQ --repo "$T/r3"
 check "--rehearsal accepts it and says so" 0 -- $SQ --repo "$T/r3" --rehearsal
@@ -114,7 +114,7 @@ check "a second run refuses without --replace" 1 -- $SQ --repo "$T/r1" --marker 
 check "--replace moves the branch and the marker" 0 -- $SQ --repo "$T/r1" --marker AcctMind/0.62.0 --replace
 
 echo "public-scan.sh"
-check "an unexpected tag is a hit (refs)" 1 -- $SC --from "$T/export.git" --expect-commits 1
+check "an unexpected tag is a hit (refs)" 1 -- $SC --from "$T/export.git" --expect-commits 1 --expect-ref refs/heads/main
 grep -q 'refs: 1 outside' "$T/out" && ok "counted under refs" || bad "counted under refs"
 check "a clean one-commit export scans clean" 0 -- $SC --from "$T/export.git" --expect-commits 1 --expect-ref refs/heads/main --expect-ref refs/tags/PlanMind/0.1.0
 grep -q 'RESULT: clean in every class' "$T/out" && ok "RESULT says clean" || bad "RESULT says clean"
@@ -122,6 +122,8 @@ check "a mirror directory is read as it is" 0 -- sh -c "git clone -q --mirror '$
 check "the wrong commit count is a hit (shape)" 1 -- $SC --from "$T/export.git" --expect-commits 2
 check "a ref outside the list is a hit (refs)" 1 -- $SC --from "$T/export.git" --expect-ref refs/heads/other
 check "a ref pattern with * is accepted" 0 -- $SC --from "$T/export.git" --expect-ref refs/heads/main --expect-ref 'refs/tags/*'
+check "the default allows main and release tags" 0 -- $SC --from "$T/export.git" --expect-commits 1
+check "the default still counts a tag that is no release" 1 -- sh -c "git -C '$T/export.git' tag -f not-a-release refs/heads/main >/dev/null && $SC --from '$T/export.git' --expect-commits 1; rc=\$?; git -C '$T/export.git' tag -d not-a-release >/dev/null; exit \$rc"
 check "a plain history with a personal author is a hit (identity)" 1 -- $SC --from "$T/r1"
 grep -q 'identity: [1-9][0-9]* of' "$T/out" && ok "identity hits are counted" || bad "identity hits are counted"
 
@@ -155,8 +157,8 @@ check "--mirror refuses a non-bare directory" 2 -- $SC --mirror "$T/r1"
 echo "pre-push (public remote)"
 H=$T/hook
 git init -q -b main "$H"
-mkdir -p "$H/CoreMind/bin" "$H/tools/githooks" "$T/agentsuite/githooks"
-for f in check-names.sh python.sh placeholder-ids.txt; do cp "$HERE/CoreMind/bin/$f" "$H/CoreMind/bin/"; done
+mkdir -p "$H/tools/suite" "$H/tools/githooks" "$T/agentsuite/githooks"
+for f in check-names.sh python.sh placeholder-ids.txt; do cp "$HERE/tools/suite/$f" "$H/tools/suite/"; done
 cp "$HERE/tools/githooks/pre-push" "$H/tools/githooks/pre-push"
 printf '#!/bin/sh\ncat >/dev/null\nexit 0\n' > "$T/agentsuite/githooks/pre-push"   # stands in for AgentSuite's quiet-CI hook
 echo 'plain text' > "$H/README.md"
@@ -174,6 +176,8 @@ push() { # REMOTE "local_ref sha remote_ref remote_sha"
 }
 check "allows main" 0 -- push pub "refs/heads/main $HS refs/heads/main $Z"
 check "allows a release tag <App>/<x.y.z>" 0 -- push pub "refs/tags/CalMind/1.63.0 $HT refs/tags/CalMind/1.63.0 $Z"
+check "allows the MindSuite Desktop release tag" 0 -- push pub "refs/tags/MindSuiteDesktop/0.4.0 $HT refs/tags/MindSuiteDesktop/0.4.0 $Z"
+check "refuses a MindSuite Desktop feed-style tag" 1 -- push pub "refs/tags/MindSuiteDesktop-updates $HT refs/tags/MindSuiteDesktop-updates $Z"
 check "allows main and a release tag in one atomic push" 0 -- push pub "refs/heads/main $HS refs/heads/main $Z
 refs/tags/CalMind/1.63.0 $HT refs/tags/CalMind/1.63.0 $Z"
 check "allows the suite's own version tag MindSuite/<x.y.z>" 0 -- push pub "refs/tags/MindSuite/1.0.0 $HT refs/tags/MindSuite/1.0.0 $Z"
@@ -183,7 +187,9 @@ check "allows a lane preflight branch" 0 -- push pub "HEAD $HS refs/heads/prefli
 check "allows deleting a lane preflight branch" 0 -- push pub "(delete) $Z refs/heads/preflight/mealmind/abcdef1 $HS"
 check "refuses a legacy marker tag" 1 -- push pub "refs/tags/CalMind/legacy/1.62.0 $HL refs/tags/CalMind/legacy/1.62.0 $Z"
 check "refuses another branch" 1 -- push pub "refs/heads/main $HS refs/heads/feature $Z"
-check "refuses a preflight branch of an app without a preflight lane" 1 -- push pub "HEAD $HS refs/heads/preflight/planmind/abcdef1 $Z"
+check "allows PlanMind's preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/planmind/abcdef1 $Z"
+check "allows TaskMind's preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/taskmind/abcdef1 $Z"
+check "refuses a preflight branch of an app without a preflight lane" 1 -- push pub "HEAD $HS refs/heads/preflight/readmind/abcdef1 $Z"
 check "refuses an old-style tag (v1.2.3)" 1 -- push pub "refs/tags/v1.2.3 $HT refs/tags/v1.2.3 $Z"
 check "refuses an old-style tag (lowercase app-v)" 1 -- push pub "refs/tags/calmind-v1.63.0 $HT refs/tags/calmind-v1.63.0 $Z"
 check "refuses a tag of an unknown app" 1 -- push pub "refs/tags/Nope/1.0.0 $HT refs/tags/Nope/1.0.0 $Z"

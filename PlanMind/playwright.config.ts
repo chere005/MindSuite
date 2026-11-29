@@ -20,5 +20,8 @@ export default defineConfig({
     // `npx playwright install webkit`: PLANMIND_E2E_WEBKIT=1 npx playwright test --project=webkit
     ...(process.env.PLANMIND_E2E_WEBKIT ? [{ name: 'webkit', use: { browserName: 'webkit' as const, viewport: { width: 1360, height: 900 } }, testMatch: /(drag|drag-owners|boundary-drag|entry-look|month-scroll|calmind-allday)\.spec\.ts$/ }] : []),
   ],
-  webServer: { command: 'node tools/preview.mjs', env: { PLANMIND_PORT: String(port), PLANMIND_CALMIND_DIR: process.env.PLANMIND_E2E_CALMIND }, url: `${origin}/PlanMind/`, reuseExistingServer: false, timeout: 30000 },
+  // The preview (tools/fixture.mjs) signs in through the suite's shared sign-in only, with the site checkout's real /account/ pages and a scratch
+  // shared store; it is ready once the two people are planted there. WebKit keeps no Secure cookie from plain http, so a WebKit run has the
+  // loopback server drop that one attribute of the suite cookie (tools/preview-router.php). A SIGTERM (not Playwright's default SIGKILL) lets the preview remove its scratch world.
+  webServer: { command: 'node tools/preview.mjs', env: { PLANMIND_PORT: String(port), PLANMIND_CALMIND_DIR: process.env.PLANMIND_E2E_CALMIND, ...(process.env.PLANMIND_E2E_WEBKIT ? { PLANMIND_E2E_LOOPBACK_COOKIE: '1' } : {}) }, url: `${origin}/__e2e/ready`, reuseExistingServer: false, timeout: 30000, gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 } },
 });

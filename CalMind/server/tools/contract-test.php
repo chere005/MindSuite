@@ -6,13 +6,13 @@
  *
  *   php server/tools/contract-test.php
  *   php server/tools/contract-test.php --url=https://test.example/api/index.php --allow-destructive
- *   CALMIND_SITE_LIB_TEST=<seancheren-site>/lib php server/tools/contract-test.php --shared
  *
- * --shared runs the same contract against a local API whose sign-in is the site's shared one (switched on, calmind not
- * held), on a scratch store. The replies are the same except where shared sign-in decides otherwise, and each of those
- * is asserted, not skipped: a calmind token may not add passkeys (403) or change the password (403, done at /account/),
- * and delete_account is refused (403), since no suite account is deleted from CalMind. A remote target's mode is the
- * server's: add --shared when it is switched on.
+ * The shared sign-in is the only sign-in: a local run is an API whose sign-in is the site's (CALMIND_SITE_LIB_TEST names a
+ * seancheren-site lib, default the checkout beside this repository's), switched on over a scratch store, with the
+ * disposable accounts enrolled in that store. Where shared sign-in decides, the reply is asserted, not skipped: a calmind
+ * token may not add passkeys (403) or change the password (403, done at /account/), delete_account is refused (403), and
+ * recover and reset answer "reset at /account/". A remote target cannot enrol accounts from here: its run signs up through
+ * the API, which a current server refuses. `--shared` is accepted and changes nothing.
  */
 
 $root = dirname(__DIR__, 2);
@@ -20,7 +20,7 @@ $url = getenv('CALMIND_CONTRACT_URL') ?: '';
 $originOverride = getenv('CALMIND_CONTRACT_ORIGIN') ?: '';
 $rpIdOverride = getenv('CALMIND_CONTRACT_RP_ID') ?: '';
 $allowDestructive = getenv('CALMIND_CONTRACT_ALLOW_DESTRUCTIVE') === '1';
-$shared = getenv('CALMIND_CONTRACT_SHARED') === '1';
+$shared = true;   // the only mode (the flag below is kept for old command lines)
 foreach (array_slice($argv, 1) as $arg) {
     if ($arg === '--allow-destructive') { $allowDestructive = true; continue; }
     if ($arg === '--shared') { $shared = true; continue; }
@@ -43,12 +43,10 @@ if ($url === '') {
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
     $sharedEnv = '';
-    if ($shared) {
+    {
         // The site's library, loaded in-process by the API as on the host; its store and config are scratch files here.
-        $siteLib = rtrim((string) getenv('CALMIND_SITE_LIB_TEST'), '/');
-        if ($siteLib === '' || !is_file($siteLib . '/mindsuite-auth.php')) {
-            fwrite(STDERR, "--shared needs CALMIND_SITE_LIB_TEST (a seancheren-site lib directory)\n"); exit(2);
-        }
+        require_once __DIR__ . '/shared-fixture.php';
+        $siteLib = fx_site_lib();
         @mkdir($scratch . '/site/protected', 0700, true);
         file_put_contents($scratch . '/site-config.php', '<?php return ' . var_export(['base' => 'test', 'mindsuite_auth_instances' => ['test']], true) . ';');
         require_once $siteLib . '/mindsuite-auth.php';
@@ -171,10 +169,16 @@ function contract_test(string $name, callable $run): void
 
 function contract_signup(string $username, string $password): string
 {
-    global $users, $tokens;
+    global $users, $tokens, $acfg;
     $email = $username . '@example.invalid';
     $users[$username] = ['password' => $password, 'email' => $email];
-    $r = contract_request(['action' => 'signup', 'username' => $username, 'email' => $email, 'password' => $password]);
+    if (isset($acfg)) {
+        // A local run: the account is enrolled in the scratch store (as /account/ would), the token is the API's password login.
+        contract_expect(fx_account($acfg, $username, $password, $email), 'enrol ' . $username);
+        $r = contract_request(['action' => 'login', 'username' => $username, 'password' => $password]);
+    } else {
+        $r = contract_request(['action' => 'signup', 'username' => $username, 'email' => $email, 'password' => $password]);
+    }
     contract_status(200, $r, 'signup');
     $token = (string) ($r['body']['token'] ?? '');
     contract_expect(strlen($token) === 64, 'signup did not return a 64-character bearer token');
@@ -452,11 +456,14 @@ try {
         $tokens[$bob] = (string) ($login['body']['token'] ?? '');
     });
 
-    contract_test('recovery is non-enumerating, reset rejects a wrong code, and lockout throttles guesses', function () use ($alice, $locked, $password) {
+    contract_test('recover and reset answer "reset at /account/" for every name, and lockout throttles guesses', function () use ($alice, $locked, $password) {
         global $tokens, $users;
-        contract_status(200, contract_request(['action' => 'recover', 'username' => $alice]), 'recover');
-        contract_status(200, contract_request(['action' => 'recover', 'username' => 'ctmissing']), 'unknown-user recover');
-        contract_status(403, contract_request(['action' => 'reset', 'username' => $alice, 'code' => 'not-a-code', 'password' => 'New-pass-123']), 'wrong recovery code');
+        foreach ([['action' => 'recover', 'username' => $alice], ['action' => 'recover', 'username' => 'ctmissing'],
+                  ['action' => 'reset', 'username' => $alice, 'code' => 'not-a-code', 'password' => 'New-pass-123']] as $body) {
+            $r = contract_request($body);
+            contract_status(403, $r, $body['action']);
+            contract_expect(($r['body']['error'] ?? null) === 'reset at /account/' && ($r['body']['shared'] ?? null) === true, $body['action'] . ' does not send the person to /account/');
+        }
         for ($i = 0; $i < 5; $i++) {
             contract_status(401, contract_request(['action' => 'login', 'username' => $locked, 'password' => 'wrong-password']), 'wrong password attempt');
         }

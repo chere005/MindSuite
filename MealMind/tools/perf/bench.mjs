@@ -13,14 +13,22 @@
  *
  * Needs `playwright-core` (or @playwright/test) and a browser: resolved from this
  * checkout, else from $PERF_PLAYWRIGHT (a node_modules dir), else a sibling
- * CalMind checkout. Serves app/dist with e2e-router.php on its own scratch data
- * dir; never touches a real server.
+ * CalMind checkout. Serves app/dist with tools/perf/router.php (e2e-router.php
+ * plus CalMind/e2e/router.php) on its own scratch data dirs, and signs in through
+ * the suite's shared sign-in: the site's real /account/ page, from the site lib
+ * at $CALMIND_SITE_LIB_TEST (else where CalMind/e2e/serve.cjs looks). Never
+ * touches a real server.
+ *
+ * The desktop viewport (1280) is the wide layout (sidebar, no drag grips): there
+ * each scenario measures what that layout has (the select circles, the recipe
+ * editor's drags) and names the rest as not in the layout. A scenario that
+ * throws is reported FAILED and the run exits 1.
  */
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -112,30 +120,110 @@ const INIT = () => {
 };
 
 /* ---------- server ---------- */
-function startServer() {
-  const data = mkdtempSync(join(tmpdir(), 'mealmind-perf-'));
-  const php = spawn('php', ['-S', `127.0.0.1:${PORT}`, 'e2e-router.php'], { cwd: root, env: { ...process.env, CALMIND_DATA_DIR: data }, stdio: 'ignore' });
-  return { php, data, stop() { php.kill(); try { rmSync(data, { recursive: true, force: true }); } catch {} } };
+/**
+ * The site lib the shared sign-in (the app's only one) is read from: CalMind's e2e harness owns the lookup
+ * (CALMIND_SITE_LIB_TEST, else a seancheren-site checkout beside the monorepo's). Requiring serve.cjs only defines
+ * functions; its server starts only when it is run as the main module.
+ */
+const { siteLib } = createRequire(import.meta.url)(resolve(root, '../CalMind/e2e/serve.cjs'));
+/**
+ * One scratch world, as CalMind/e2e/serve.cjs builds it: CalMind's data, the site's data (the shared store lives under
+ * it) and a scratch site config on the `test` instance with the fixture switch on. tools/perf/router.php serves MealMind
+ * plus CalMind's e2e router (API, the real /account/ pages, POST /__e2e/account). Nothing reads a real config or store.
+ * The scratch folder is a direct child of the real OS temp dir, and only that exact folder is ever removed.
+ */
+async function startServer() {
+  const lib = siteLib();
+  // Something already answering on the port would take the plant and the seed in place of our scratch server.
+  const taken = await fetch(`${BASE}/`).then(() => true, () => false);
+  if (taken) throw new Error(`port ${PORT} already answers: stop that server or pass --port`);
+  const tmp = realpathSync(tmpdir());
+  const prefix = 'mealmind-perf-';
+  const data = mkdtempSync(join(tmp, prefix));
+  mkdirSync(join(data, 'calmind'), { mode: 0o700 });
+  mkdirSync(join(data, 'site'), { mode: 0o700 });
+  writeFileSync(join(data, 'site-config.php'), "<?php return ['base' => 'test', 'mindsuite_auth_hold' => []];");
+  const env = {
+    ...process.env,
+    CALMIND_DATA_DIR: join(data, 'calmind'),
+    CALMIND_SITE_LIB: lib,
+    CALMIND_SITE_CONFIG: join(data, 'site-config.php'),
+    SUITE_CONFIG_FILE: join(data, 'site-config.php'),
+    SUITE_DATA_DIR: join(data, 'site'),
+    SUITE_MINDSUITE_AUTH_TEST: '1',
+    SUITE_MINDSUITE_RESET_OUTBOX: join(data, 'site', 'reset-outbox.jsonl'),
+  };
+  delete env.PHP_CLI_SERVER_WORKERS;
+  const php = spawn('php', ['-S', `127.0.0.1:${PORT}`, 'tools/perf/router.php'], { cwd: root, env, stdio: ['ignore', process.env.PERF_DEBUG ? 'inherit' : 'ignore', 'pipe'] });
+  let err = '';
+  php.stderr.on('data', (d) => { if (process.env.PERF_DEBUG) process.stderr.write(d); err = (err + d).slice(-2000); });
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    if (php.exitCode === null && php.signalCode === null) php.kill();
+    // Only the exact direct child made above may be removed; a swapped-in symlink must never redirect it.
+    const target = resolve(data);
+    if (dirname(target) !== tmp || !basename(target).startsWith(prefix) || !existsSync(target) || realpathSync(target) !== target) {
+      console.error(`refusing to remove an unexpected scratch folder: ${target}`);
+      return;
+    }
+    rmSync(target, { recursive: true, force: true, maxRetries: 5 });
+  };
+  return { php, data, stop, stderr: () => err };
 }
-async function waitUp() {
-  for (let i = 0; i < 50; i++) { try { const r = await fetch(`${BASE}/MealMind/`); if (r.ok) return; } catch {} await new Promise((r) => setTimeout(r, 200)); }
-  throw new Error('server did not come up');
+async function waitUp(srv) {
+  for (let i = 0; i < 50; i++) {
+    if (srv.php.exitCode !== null) break;
+    try { const r = await fetch(`${BASE}/MealMind/`); if (r.ok) break; } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  // Ours, not a stranger: php still running, and the fixture route answers the way only the scratch world does.
+  if (srv.php.exitCode !== null) throw new Error(`php exited (${srv.php.exitCode}): ${srv.stderr().trim().split('\n').pop()}`);
+  const probe = await fetch(`${BASE}/__e2e/account`).catch(() => null);
+  if (!probe || probe.status === 404 || probe.status >= 500) throw new Error(`server did not come up on ${PORT} (/__e2e/account ${probe?.status ?? 'unreachable'})`);
 }
 
 /* ---------- driving ---------- */
+const PASSWORD = 'e2epassword';
+/**
+ * A fresh account through the suite's shared sign-in, the way CalMind/e2e/account.ts does it: plant it in the scratch
+ * shared store (POST /__e2e/account), open the app, which sends a browser with no session to /account/, sign in on that
+ * real page, and come back to the app signed in (the context keeps the suite cookie for every later page). Then seed the
+ * fixture through the API with a bearer token from the API's own login, as a native client would (a browser session is
+ * the suite cookie; its stored token is only a stand-in).
+ */
 async function signupAndSeed(ctx) {
+  const user = `perf${Date.now()}`;
+  const planted = await fetch(`${BASE}/__e2e/account`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password: PASSWORD }) });
+  if (planted.status !== 200) throw new Error(`could not plant ${user}: ${planted.status} ${await planted.text()}`);
   const page = await ctx.newPage();
   await page.goto(`${BASE}/MealMind/`);
-  const user = `perf${Date.now()}`;
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByTestId('tab-shopping').waitFor({ timeout: 30000 });
+  const account = `${BASE}/account/`;
+  // Signed in: the phone tab bar, or the wide layout's sidebar (the sign-in context is 1280 wide, so wide).
+  const tab = page.getByTestId('tab-shopping').or(page.getByTestId('side-shopping'));
+  const card = page.getByTestId('shared-signin');
+  for (let i = 0; !(page.url().startsWith(account) || (await tab.first().isVisible()) || (await card.isVisible())); i++) {
+    if (i > 200) throw new Error(`neither the app nor /account/ opened (at ${page.url()})`);
+    await page.waitForTimeout(100);
+  }
+  // Just sent there and back, the app shows its "Sign in on the account page" card instead of redirecting again.
+  if (!page.url().startsWith(account) && (await card.isVisible())) {
+    await card.click();
+    await page.waitForURL((u) => u.href.startsWith(account), { timeout: 20000 });
+  }
+  if (page.url().startsWith(account)) {
+    const form = page.locator('form', { has: page.getByRole('button', { name: 'Sign in', exact: true }) });
+    await form.getByLabel('Username').fill(user);
+    await form.getByLabel('Password').fill(PASSWORD);
+    await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.waitForURL((u) => !u.href.startsWith(account), { timeout: 20000 });
+  }
+  await tab.first().waitFor({ timeout: 30000 });
   await page.waitForTimeout(1500);
-  const tok = await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('mealmind.session@')) return JSON.parse(localStorage.getItem(k)).token; });
+  const login = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', username: user, password: PASSWORD }) })).json();
+  if (!login.token) throw new Error(`API login for ${user} failed: ${login.error ?? JSON.stringify(login).slice(0, 200)}`);
+  const tok = login.token;
   const post = async (changes) => (await (await fetch(API, { method: 'POST', headers: { Authorization: `Bearer ${tok}` }, body: JSON.stringify({ action: 'sync', space: 'chef', cursor: 0, changes }) })).json());
   let snap = (await post([])).changes;
   for (let i = 0; i < 30 && !(snap.some((r) => r.type === 'folder' && r.payload.pantry) && snap.some((r) => r.type === 'folder' && r.payload.shopping)); i++) { await page.waitForTimeout(1000); snap = (await post([])).changes; }
@@ -148,16 +236,23 @@ async function signupAndSeed(ctx) {
 
 async function center(loc) { const b = await loc.boundingBox(); if (!b) throw new Error('no box'); return { x: b.x + b.width / 2, y: b.y + b.height / 2, b }; }
 
+/** The wide layout's sidebar names the recipes tab `side-recipes`; the phone tab bar calls it `tab-notes`. */
+const SIDE = { notes: 'recipes', shopping: 'shopping', pantry: 'pantry' };
+/** Open the app on a tab through whichever layout the viewport gets: the phone tab bar or the wide sidebar. */
 async function openPage(ctx, tab, vp) {
   const page = await ctx.newPage();
   await page.setViewportSize(vp);
   await page.goto(`${BASE}/MealMind/`);
-  await page.getByTestId(`tab-${tab}`).click();
+  const side = page.getByTestId(`side-${SIDE[tab]}`);
+  const nav = page.getByTestId(`tab-${tab}`).or(side).first();
+  await nav.waitFor({ timeout: 30000 });
+  const wide = await side.isVisible();
+  await nav.click();
   await page.waitForTimeout(600);
-  if (process.env.PERF_SHOT) await page.screenshot({ path: `${process.env.PERF_SHOT}-${tab}.png` });
+  if (process.env.PERF_SHOT) await page.screenshot({ path: `${process.env.PERF_SHOT}-${wide ? 'wide' : 'phone'}-${tab}.png` });
   const cdp = await ctx.newCDPSession(page);
   if (THROTTLE > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
-  return { page, cdp };
+  return { page, cdp, wide };
 }
 
 /** One click on a locator, returning ms from the pointerup to the last painted frame. */
@@ -204,12 +299,23 @@ async function longPress(page, loc) {
   await page.waitForTimeout(500);
 }
 
+/** The fixture's recipe titles in order (`Dish <folder>-<section>-<n>`), one per editor run. */
+let editorRuns = 0;
+function nextEditorTitle() {
+  const perSec = Math.ceil(SIZE / 8);
+  const k = editorRuns++;
+  if (k >= perSec * 8) throw new Error(`editor: every fixture recipe is already imported (raise --size)`);
+  const ni = k % perSec, si = Math.floor(k / perSec) % 4, fi = Math.floor(k / (perSec * 4));
+  return new RegExp(`Dish ${fi}-${si}-${ni}(?!\\d)`);
+}
+
 const SCENARIOS = {
-  async shopping(ctx, vp, rec) { await listScenario('shopping', ctx, vp, rec); },
-  async pantry(ctx, vp, rec) { await listScenario('pantry', ctx, vp, rec); },
-  async recipes(ctx, vp, rec) {
-    const { page, cdp } = await openPage(ctx, 'notes', vp);
-    const picks = page.locator('[data-testid^="recipe-pick-"]');
+  async shopping(ctx, vp, rec, skip) { await listScenario('shopping', ctx, vp, rec, skip); },
+  async pantry(ctx, vp, rec, skip) { await listScenario('pantry', ctx, vp, rec, skip); },
+  async recipes(ctx, vp, rec, skip) {
+    const { page, cdp, wide } = await openPage(ctx, 'notes', vp);
+    // The wide recipe table ticks with its own circle per row; it has no hold-to-edit and no grips.
+    const picks = page.locator(wide ? '[data-testid^="wide-pick-"]' : '[data-testid^="recipe-pick-"]');
     await picks.first().waitFor();
     const n = 12;
     const tgt = picks.nth(n);
@@ -219,6 +325,12 @@ const SCENARIOS = {
       await expectTick(picks.nth(n), true, 'recipes tick on');
       const b = await timedClick(page, picks.nth(n)); rec('recipes.uncheck', b);
       await expectTick(picks.nth(n), false, 'recipes tick off');
+    }
+    if (wide) {
+      skip('recipes.drag', 'wide layout has no recipe grips');
+      skip('recipes.sectiondrag', 'wide layout has no section grips');
+      await cdp.detach(); await page.close();
+      return;
     }
     await longPress(page, page.getByTestId('note-row').nth(n));
     const grips = page.getByTestId('note-grip');
@@ -236,8 +348,20 @@ const SCENARIOS = {
     await cdp.detach(); await page.close();
   },
   async editor(ctx, vp, rec) {
-    const { page, cdp } = await openPage(ctx, 'notes', vp);
-    await page.getByTestId('note-row').first().click();
+    const { page, cdp, wide } = await openPage(ctx, 'notes', vp);
+    // Each run imports a recipe that has not been imported yet: an imported one has no Import button any more.
+    const title = nextEditorTitle();
+    if (wide) {
+      // The wide layout opens the same editor from the recipe's detail pane: More, then Edit recipe.
+      await page.getByTestId('recipe-row').filter({ hasText: title }).first().click();
+      await page.getByTestId('detail-more').click();
+      await page.getByTestId('detail-edit').click();
+    } else {
+      // A phone recipe opens reading; More, then Edit, opens the editor.
+      await page.getByTestId('note-row').filter({ hasText: title }).first().click();
+      await page.getByTestId('note-more').click();
+      await page.getByTestId('note-edit').click();
+    }
     await page.waitForTimeout(800);
     if (process.env.PERF_SHOT) await page.screenshot({ path: `${process.env.PERF_SHOT}-editor.png` });
     await page.getByTestId('recipe-import').click();
@@ -254,19 +378,39 @@ const SCENARIOS = {
   },
 };
 
-async function listScenario(kind, ctx, vp, rec) {
-  const { page, cdp } = await openPage(ctx, kind, vp);
+async function listScenario(kind, ctx, vp, rec, skip) {
+  const { page, cdp, wide } = await openPage(ctx, kind, vp);
+  const n = 12;
+  // The select circles show only in select mode: the wide list's Select button, or on the phone holding a row (edit
+  // mode, which also shows the grips the drag below needs).
+  if (wide) await page.getByTestId(`${kind}-select`).click();
+  else {
+    const row = page.getByTestId(`${kind}-row`).nth(n);
+    await row.waitFor();
+    await row.scrollIntoViewIfNeeded();
+    await longPress(page, row);
+  }
   const picks = page.getByTestId(`${kind}-pick`);
   await picks.first().waitFor();
-  const n = 12;
   await picks.nth(n).scrollIntoViewIfNeeded();
+  if (!wide) {
+    // The list eats the first tap after a hold (its `justHeld` flag waits for a press the hold never delivers), so
+    // spend that tap untimed and put the circle back off before measuring.
+    await picks.nth(n).click();
+    await page.waitForTimeout(300);
+    if ((await picks.nth(n).innerText()).includes('✓')) { await picks.nth(n).click(); await expectTick(picks.nth(n), false, `${kind} reset`); }
+  }
   for (let k = 0; k < 2; k++) {
     rec(`${kind}.check`, await timedClick(page, picks.nth(n)));
     await expectTick(picks.nth(n), true, `${kind} tick on`);
     rec(`${kind}.uncheck`, await timedClick(page, picks.nth(n)));
     await expectTick(picks.nth(n), false, `${kind} tick off`);
   }
-  await longPress(page, page.getByTestId(`${kind}-row`).nth(n));
+  if (wide) {
+    skip(`${kind}.drag`, 'wide layout has no list grips');
+    await cdp.detach(); await page.close();
+    return;
+  }
   const grips = page.getByTestId(`${kind}-grip`);
   await grips.nth(n).scrollIntoViewIfNeeded();
   const before = await page.getByTestId(`${kind}-row`).allInnerTexts();
@@ -286,19 +430,27 @@ async function expectTick(loc, want, what) {
   throw new Error(`${what}: tick never became ${want ? 'visible' : 'hidden'}`);
 }
 
+let srv = null;
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { srv?.stop(); process.exit(130); });
+
 (async () => {
   if (!existsSync(join(root, 'app/dist/index.html'))) throw new Error('app/dist missing: export the web build first');
-  const srv = startServer();
+  const viewports = { desktop: { width: 1280, height: 900 }, phone: { width: 390, height: 844 } };
+  const names = Object.keys(SCENARIOS).filter((n) => !ONLY.length || ONLY.includes(n));
+  const unknown = ONLY.filter((n) => !SCENARIOS[n]);
+  if (unknown.length) throw new Error(`unknown scenario(s): ${unknown.join(', ')} (have ${Object.keys(SCENARIOS).join(', ')})`);
+  srv = await startServer();
   const results = {};
+  const skipped = {}; // viewport -> key -> why the layout cannot measure it
+  const failures = []; // { viewport, scenario, run, message }
   try {
-    await waitUp();
+    await waitUp(srv);
     const browser = await chromium.launch(process.env.PERF_CHROMIUM ? { executablePath: process.env.PERF_CHROMIUM } : {});
-    const ctx = await browser.newContext();
+    // A fixed viewport for the sign-in page; each scenario sets its own.
+    const ctx = await browser.newContext({ viewport: viewports.desktop });
     await ctx.addInitScript(INIT);
     const total = await signupAndSeed(ctx);
     console.log(`fixture: ${total} records seeded, throttle ${THROTTLE}x, ${RUNS} runs, port ${PORT}`);
-    const viewports = { desktop: { width: 1280, height: 900 }, phone: { width: 390, height: 844 } };
-    const names = Object.keys(SCENARIOS).filter((n) => !ONLY.length || ONLY.includes(n));
     for (const [vname, vp] of Object.entries(viewports)) {
       for (let run = 0; run < RUNS; run++) {
         for (const name of names) {
@@ -308,7 +460,16 @@ async function expectTick(loc, want, what) {
             if (m.moves) { r.moves.push(...m.moves); r.drops.push(m.drop); }
             r.longCount.push(m.long.length); r.longMs.push(m.long.reduce((a, b) => a + b, 0));
           };
-          try { await SCENARIOS[name](ctx, vp, rec); } catch (e) { console.error(`  ! ${vname} ${name} run ${run}: ${String(e.message).split('\n')[0]}`); }
+          const skip = (key, why) => { (skipped[vname] ??= {})[key] = why; };
+          try {
+            // PERF_FORCE_FAIL=<scenario> makes that scenario throw, to prove the exit status.
+            if (process.env.PERF_FORCE_FAIL === name) throw new Error('forced failure (PERF_FORCE_FAIL)');
+            await SCENARIOS[name](ctx, vp, rec, skip);
+          } catch (e) {
+            const message = String(e.message).split('\n')[0];
+            failures.push({ viewport: vname, scenario: name, run, message });
+            console.error(`  ! ${vname} ${name} run ${run}: ${message}`);
+          }
         }
       }
     }
@@ -319,11 +480,28 @@ async function expectTick(loc, want, what) {
   const sum = (a) => a.reduce((x, y) => x + y, 0);
   const out = {};
   console.log('\nscenario                 viewport  n     median   p95    | drop med  p95 | longtasks/op  longms/op');
-  for (const [v, keys] of Object.entries(results)) for (const [k, r] of Object.entries(keys)) {
-    const main = r.lat.length ? r.lat : r.moves;
-    const row = { n: main.length, median: median(main), p95: p95(main), dropMedian: median(r.drops), dropP95: p95(r.drops), longPerOp: sum(r.longCount) / r.longCount.length, longMsPerOp: sum(r.longMs) / r.longMs.length };
-    (out[v] ??= {})[k] = row;
-    console.log(`${k.padEnd(24)} ${v.padEnd(8)} ${String(row.n).padEnd(5)} ${f(row.median).padStart(7)} ${f(row.p95).padStart(7)}  | ${f(row.dropMedian).padStart(7)} ${f(row.dropP95).padStart(7)} | ${f(row.longPerOp).padStart(6)}  ${f(row.longMsPerOp).padStart(8)}`);
+  for (const v of Object.keys(viewports)) {
+    for (const [k, r] of Object.entries(results[v] ?? {})) {
+      const main = r.lat.length ? r.lat : r.moves;
+      const row = { n: main.length, median: median(main), p95: p95(main), dropMedian: median(r.drops), dropP95: p95(r.drops), longPerOp: sum(r.longCount) / r.longCount.length, longMsPerOp: sum(r.longMs) / r.longMs.length };
+      (out[v] ??= {})[k] = row;
+      console.log(`${k.padEnd(24)} ${v.padEnd(8)} ${String(row.n).padEnd(5)} ${f(row.median).padStart(7)} ${f(row.p95).padStart(7)}  | ${f(row.dropMedian).padStart(7)} ${f(row.dropP95).padStart(7)} | ${f(row.longPerOp).padStart(6)}  ${f(row.longMsPerOp).padStart(8)}`);
+    }
+    for (const [k, why] of Object.entries(skipped[v] ?? {})) {
+      if (results[v]?.[k]) continue;
+      (out[v] ??= {})[k] = { skipped: why };
+      console.log(`${k.padEnd(24)} ${v.padEnd(8)} not in this layout (${why})`);
+    }
+    for (const name of names) {
+      const failed = failures.filter((x) => x.viewport === v && x.scenario === name);
+      if (!failed.length) continue;
+      (out[v] ??= {})[`${name} FAILED`] = { failedRuns: failed.length, of: RUNS, message: failed[0].message };
+      console.log(`${name.padEnd(24)} ${v.padEnd(8)} FAILED in ${failed.length}/${RUNS} runs: ${failed[0].message}`);
+    }
   }
-  if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(out, null, 2));
-})().catch((e) => { console.error(e); process.exit(1); });
+  if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ results: out, failures }, null, 2));
+  if (failures.length) {
+    console.error(`\n${failures.length} scenario run(s) failed`);
+    process.exitCode = 1;
+  }
+})().catch((e) => { console.error(e); srv?.stop(); process.exit(1); });

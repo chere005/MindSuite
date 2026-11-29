@@ -7,9 +7,6 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 
 # Working in MealMind
 
-The baseline for all of the owner's repos lives in ~/GIT/AgentSuite/AGENTS.md
-and is imported here; this file holds only what is true of THIS repo.
-
 CalMind's recipes + shopping list + pantry, on CalMind's server and accounts. Its ids that store data or identify an installed app are `chef`/`mealmind` (below). A CLONE of CalMind's `apps/app` and `packages/core` (upstream `../CalMind`; the synced server lives THERE). See `README.md`, `ARCHITECTURE.md`.
 
 ## Rules
@@ -53,8 +50,9 @@ npm -w @calmind/core run test -- --run -t 'pantry'
 ## Platforms
 
 - **Web**: the only thing `deploy.sh` ships; no MealMind backend — syncs to CalMind's live API in the `chef` space, and the gate refuses to ship unless that API reports `chef`.
-- **macOS**: Tauri `desktop/`; `dmg` excluded from `bundle.targets` (local builds make the `.app`); the Release workflow passes `--bundles dmg` in CI args to build the Apple-silicon dmg. Unsigned.
+- **macOS**: Tauri `desktop/`; `dmg` excluded from `bundle.targets` (local builds make the `.app`); the Release workflow passes `--bundles dmg` in CI args to build the Apple-silicon dmg. Always Developer ID signed, notarized and stapled: the installed copy goes through `tools/mac-sign-install.sh` (never ad hoc; byte copy of CalMind's), the dmg through `tools/ci/notarize-dmg.sh` + `verify-macos-dmg.sh` in the workflow.
 - **Windows**: `.msi` + NSIS `.exe` (x64) built and MSI-smoke-tested in CI only (`root .github/workflows/mealmind-release.yml`, on a tag push); Tauri cannot cross-compile.
+- **Auto-update** (Tauri updater, `desktop/src-tauri/src/updater.rs`, a byte copy of CalMind's): `plugins.updater` in `tauri.conf.json` holds the public key and the fixed feed `https://github.com/chere005/MindSuite/releases/download/MealMind-updates/latest.json` (never `releases/latest`: no app release is ever the repo's Latest). The private key lives only in the updater keychain (`tools/updater-keygen.sh`), never in a repo or GitHub; the lane signs and uploads locally (`tools/publish-update.sh`, after the release is published and the signed app is installed). `createUpdaterArtifacts` stays unset (CI has no key). Details: ARCHITECTURE.md "Updates", `../docs/PUBLISH.md`.
 - **GitHub Releases**: pushing a app tag runs `Release` (`root .github/workflows/mealmind-release.yml`): `prepare` (tag == every version file, via `tools/release-versions.mjs`; DRAFT release) → `windows` + `mac` build and `gh release upload` into the draft → `publish` (all 3 files present, `SHA256SUMS.txt`, then published). **Never `actions/upload-artifact`/`download-artifact`** (the account's artifact quota is full); release assets are not counted.
 - **iOS**: `tools/build-platforms.sh --ios` (devicectl) installs to ALL THREE paired phones (the owner, Person B, Person C); a refusing phone is warned and skipped, step fails only if none took it.
 - **iOS version and id**: sync `expo.version` into pbxproj `MARKETING_VERSION` + Info.plist (generated `app/ios` is reused while its workspace is named after `expo.name` and its pbxproj builds `ios.bundleIdentifier`; any other is regenerated with `prebuild --clean`), read both back, and refuse every phone if the BUILT `CFBundleShortVersionString` or `CFBundleIdentifier` != app.json's.
@@ -76,14 +74,14 @@ npm -w @calmind/core run test -- --run -t 'pantry'
 - **Tag `MealMind/x.y.0`, push main and the exact tag with `--atomic`**; the tag push starts `Release`, which hands the work to github-actions[bot]; tdtp follows the bot's runs after the device builds (`tools/gh-bot.sh release`), dtp does not, and every lane run warns at its start if the last release never published. `--follow-tags` is per-ref so a tag could land while `main` is rejected. A refused push removes the local tag.
 - **A Release failure after the tag does not un-ship the deploy**: the lane prints the run, the failed jobs and `gh workflow run mealmind-release.yml --ref <tag> -f tag=<tag>`, closes the card `ok` severity 2 and ends non-zero (like a device failure). A tag with no release (a past version): `gh workflow run Release --ref main -f tag=<tag>`.
 - **Quiet CI** (AgentSuite/ci.md, `npm --prefix .. run preflight`): a run a person starts only hands off to github-actions[bot] (GitHub mails a run's outcome to whoever triggered it); every job is `continue-on-error`; a release missing a platform retries itself (3 runs). Never `gh run rerun` (yours, so it only hands off again).
-- **Device builds AFTER the push**, iOS then Android, one at a time never parallel; failure unpicks nothing: prints the `sh tools/build-platforms.sh --ios` to re-run, **ends the lane non-zero** (like CoreMind `bin/dtp.sh`).
-- **Heavy-lock**: every platform block in `tools/build-platforms.sh` runs under `tools/heavy-lock.sh` (`/tmp/mind-heavy-<uid>.lock`, waits naming holder every 30 s, gives up after 30 min). It sees only builds that take it (AcctMind, CalMind, MealMind, MyCalMind blocks, MyCalMind `tools/deploy-device.sh`, AcctMind desktop smoke, CoreMind fallback `bin/build-platforms.sh`).
+- **Device builds AFTER the push**, iOS then Android, one at a time never parallel; failure unpicks nothing: prints the `sh tools/build-platforms.sh --ios` to re-run, **ends the lane non-zero** (like the suite's `tools/suite/dtp.sh`).
+- **Heavy-lock**: every platform block in `tools/build-platforms.sh` runs under `tools/heavy-lock.sh` (`/tmp/mind-heavy-<uid>.lock`, waits naming holder every 30 s, gives up after 30 min). It sees only builds that take it (AcctMind, CalMind, MealMind, MyCalMind blocks, MyCalMind `tools/deploy-device.sh`, AcctMind desktop smoke, the suite fallback `tools/suite/build-platforms.sh`).
 - **Not locked, so serialize by hand**: TestMindSuite qdtp, `npm run desktop`, `app/` `npm run ios`/`android`, terminal xcodebuild, Xcode GUI builds.
 - **The web-build tools are CalMind's bytes too** (groups in `../tools/shared-files.json`): `tools/source-digest.mjs`, `patch-web-html.mjs`, `sw.js`, `app-identity.mjs` and `desktop/stage-dist.sh`; what makes them MealMind's is `tools/app-identity.json` (`appDir` `app`, `id` `mealmind`; app-owned, not listed) plus `app/app.json`'s `expo.name`. Fix the tools at the CalMind origin; change the JSON here.
 - **The app's name on screen is `app/app.json`'s `expo.name`**, read by the shared `app/src/brand.ts` (`APP_NAME`) for `Login.tsx` and `components/ocr.ts`, all three copies of CalMind's; renaming the app is an app.json change, never an edit to those files.
 - **`tools/heavy-lock.sh` is CalMind's bytes** (a group in `../tools/shared-files.json`): fix the origin in CalMind, never here.
-- **No shared-files gate in this lane**; CalMind's lane gate (`--app CalMind`) covers every group MealMind copies, and CoreMind's `bin/dtp.sh` core batch runs it too. This repo's members: `node ../tools/check-shared.mjs --app MealMind`.
-- **Suite order**: `sh bin/dtp.sh all --full --platforms` (CoreMind) runs core, then CalMind, then MealMind (deploy needs CalMind's live API); CoreMind passes `--platforms` to apps carrying `tools/build-platforms.sh`. MyCalMind is installed by the suite lane too.
+- **No shared-files gate in this lane**; CalMind's lane gate (`--app CalMind`) covers every group MealMind copies, and the core step of the suite's `tools/suite/dtp.sh` runs it too. This repo's members: `node ../tools/check-shared.mjs --app MealMind`.
+- **Suite order**: `npm run tdtp -- all --platforms` (suite root, `tools/suite/dtp.sh`) runs core's checks, then CalMind, then MealMind (deploy needs CalMind's live API); the suite lane passes `--platforms` to apps carrying `tools/build-platforms.sh`. MyCalMind is installed by the suite lane too.
 
 ## The three lists, and the rules they keep
 

@@ -11,7 +11,8 @@
  * The second half drives the SHARED sign-in (seancheren-site docs/MINDSUITE-LOGIN.md, "The app entry points"):
  * the real public/index.php under PHP's built-in server against a disposable copy of the site library, with a
  * disposable store of accounts. It needs the site's lib/ directory: READMIND_TEST_SITE_LIB=<seancheren-site>/lib
- * (a seancheren-site checkout next to this repository, <parent of the repository>/seancheren-site, is found without it).
+ * (without it: the paired worktree seancheren-site-<suffix> beside a MindSuite-<suffix> worktree, then
+ * <parent of the repository>/seancheren-site; a found library whose door still declares the older `?array` fails the run).
  * Without a site library the run fails loudly on its first shared check rather than skipping the half that matters.
  */
 
@@ -66,6 +67,14 @@ t('every PHP file parses', function () use ($ROOT) {
         exec('php -l ' . escapeshellarg($f) . ' 2>&1', $o, $rc);
         ok($rc === 0, "$f: " . implode(' ', $o));
     }
+});
+
+t('the manifest the page links is there, reads as JSON and names icons that exist', function () use ($ROOT) {
+    has('/ReadMind/manifest.webmanifest', (string) file_get_contents("$ROOT/public/index.php"), 'the page links the manifest');
+    $m = json_decode((string) @file_get_contents("$ROOT/public/manifest.webmanifest"), true);
+    ok(is_array($m) && ($m['name'] ?? '') === 'ReadMind' && ($m['start_url'] ?? '') === './', 'public/manifest.webmanifest reads as the app\'s manifest');
+    foreach ($m['icons'] ?? [] as $i) { ok(is_file("$ROOT/public/" . substr((string) $i['src'], 2)), 'icon ' . $i['src'] . ' exists'); }
+    ok(count($m['icons'] ?? []) >= 2, 'at least two icons');
 });
 
 // ------------------------------------------------------------- the store
@@ -152,16 +161,7 @@ putenv("READMIND_TEST_DATA=$dataDir");
 // on two mock servers nobody needed any more.
 $sink = [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']];
 $p1 = proc_open("exec php -S 127.0.0.1:$MOCK -t $mockRoot", $sink, $x1);
-$sessDir = "$TMP/sessions";
-@mkdir($sessDir, 0700, true);
-$p2 = proc_open("READMIND_TEST_API=http://127.0.0.1:$MOCK/index.php READMIND_TEST_DATA=$dataDir "
-              . "exec php -d session.save_path=" . escapeshellarg($sessDir) . " -S 127.0.0.1:$PORT -t " . escapeshellarg("$ROOT/public"), $sink, $x2);
-// A third server runs the legacy gate alone, behind a router script, so a request line the file-serving server would refuse
-// (a protocol-relative path) can reach it: it answers 'in:<account>' once signed in.
-$PORT3 = free_port();
-file_put_contents("$TMP/gate-router.php", '<?php require ' . var_export("$ROOT/lib/app.php", true) . "; require_login('ReadMind'); echo 'in:' . current_user();");
-$p3 = proc_open("READMIND_TEST_API=http://127.0.0.1:$MOCK/index.php READMIND_TEST_DATA=$dataDir "
-              . "exec php -d session.save_path=" . escapeshellarg($sessDir) . " -S 127.0.0.1:$PORT3 " . escapeshellarg("$TMP/gate-router.php"), $sink, $x3);
+// The app itself runs only behind the shared sign-in (the second half below); req() talks to that server.
 usleep(400000);
 
 function req(string $method, string $path, array $post = [], array &$jar = [], array $extra = []): array
@@ -190,58 +190,11 @@ function req(string $method, string $path, array $post = [], array &$jar = [], a
     return ['status' => $status, 'body' => $out];
 }
 
-t('signed out, the page is the login form and nothing else', function () {
-    $jar = [];
-    $r = req('GET', '/', [], $jar);
-    has('Sign in with your CalMind account', $r['body'], 'the gate shows');
-    ok(!str_contains($r['body'], 'BookShelf-grid'), 'and no shelf leaks past it');
-});
 
-t('a wrong password is refused — the mock CalMind said no', function () {
-    $jar = [];
-    $r = req('POST', '/', ['bm_user' => 'alex', 'bm_pass' => 'nope'], $jar);
-    has('Invalid username or password', $r['body'], 'refusal shown');
-});
 
-t('a CalMind account signs in and gets its own empty shelf', function () {
-    $jar = [];
-    $r = req('POST', '/', ['bm_user' => 'alex', 'bm_pass' => 'readerpw'], $jar);
-    ok($r['status'] === 302, "login should redirect (got {$r['status']})");
-    $r2 = req('GET', '/', [], $jar);
-    has('ReadMind', $r2['body'], 'the app renders');
-    ok(!str_contains($r2['body'], 'Sign in with your CalMind account'), 'past the gate');
-    has('alex', $r2['body'], 'and knows who signed in');
-});
 
-/** The CSRF token the page embeds in its first form. */
-function page_csrf(string $html): string
-{
-    ok(preg_match('/name="csrf" value="([a-f0-9]{32,})"/', $html, $m) === 1, 'the page carries a CSRF token');
-    return $m[1];
-}
 
-t('a signed-in reader can post an action: the page redirects back to itself, not a fatal', function () use ($dataDir) {
-    $jar = [];
-    $r = req('POST', '/', ['bm_user' => 'alex', 'bm_pass' => 'readerpw'], $jar);
-    ok($r['status'] === 302, 'signed in');
-    $csrf = page_csrf(req('GET', '/', [], $jar)['body']);
-    // A plain form post: add a book, expect POST -> redirect -> GET back to the shelf.
-    $r = req('POST', '/', ['csrf' => $csrf, 'action' => 'add_book', 'title' => 'Dune', 'author' => 'F. Herbert'], $jar);
-    ok($r['status'] === 302, "add_book redirects (got {$r['status']}: " . substr(strip_tags($r['body']), 0, 120) . ')');
-    $shelf = req('GET', '/?shelf=library', [], $jar);
-    has('Dune', $shelf['body'], 'the new book is on the shelf');
-    ok(is_file("$dataDir/books-alex.json"), 'and filed under the reader');
-});
 
-t('the background theme post answers JSON', function () use ($dataDir) {
-    $jar = [];
-    req('POST', '/', ['bm_user' => 'alex', 'bm_pass' => 'readerpw'], $jar);
-    $csrf = page_csrf(req('GET', '/', [], $jar)['body']);
-    $xhr = ['csrf' => $csrf, 'action' => 'set_book_theme', 'theme' => 'sage'];
-    $r = req('POST', '/', $xhr, $jar, ['X-Requested-With: XMLHttpRequest']);
-    ok($r['status'] === 200 && trim($r['body']) === '{"ok":true,"theme":"sage"}', "theme pick answers JSON (got {$r['status']}: " . substr($r['body'], 0, 120) . ')');
-    ok(is_file("$dataDir/prefs-alex.json"), 'and is remembered in the reader\'s prefs file');
-});
 
 t('the redirect target is this page\'s own path, collapsed to a single leading slash', function () use ($ROOT) {
     $probe = function (string $uri) use ($ROOT): string {
@@ -254,97 +207,15 @@ t('the redirect target is this page\'s own path, collapsed to a single leading s
     ok($probe('/\\evil.example/x') === '/evil.example/x' && $probe('/\\/evil.example') === '/evil.example', 'a backslash a browser reads as a slash does not make it protocol-relative');
 });
 
-/** One request over a raw socket, the target exactly as given: status, Location, and the session cookie it sets. */
-function raw(int $port, string $method, string $target, string $body = '', string $cookie = ''): array
-{
-    $fp = @stream_socket_client("tcp://127.0.0.1:$port", $en, $es, 5);
-    ok($fp !== false, "connect to $port: $es");
-    $head = "$method $target HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nConnection: close\r\n" . ($cookie === '' ? '' : "Cookie: $cookie\r\n")
-          . ($method === 'POST' ? "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: " . strlen($body) . "\r\n" : '');
-    fwrite($fp, "$head\r\n$body");
-    $resp = (string) stream_get_contents($fp); fclose($fp);
-    $out = ['status' => 0, 'location' => null, 'cookie' => '', 'body' => (string) (explode("\r\n\r\n", $resp, 2)[1] ?? '')];
-    foreach (explode("\r\n", (string) explode("\r\n\r\n", $resp, 2)[0]) as $i => $line) {
-        if ($i === 0 && preg_match('#^HTTP/\S+ (\d{3})#', $line, $m)) { $out['status'] = (int) $m[1]; }
-        if (stripos($line, 'Location:') === 0) { $out['location'] = trim(substr($line, 9)); }
-        if (preg_match('/^Set-Cookie:\s*(BMSESS=[^;]+)/i', $line, $m)) { $out['cookie'] = $m[1]; }
-    }
-    return $out;
-}
 
-t('legacy: the sign-in and sign-out redirects stay on this host, whatever the request line says', function () use ($PORT3) {
-    mock_mode('canonical');
-    $r = raw($PORT3, 'GET', '/ReadMind/?logout');
-    ok($r['status'] === 302 && $r['location'] === '/ReadMind/', 'control: the sign-out returns to the page (got ' . $r['status'] . ' ' . ($r['location'] ?? '-') . ')');
-    foreach (['//evil.example/x', '///evil.example/x', '/\\evil.example/x'] as $target) {
-        $r = raw($PORT3, 'GET', "$target?logout");
-        ok($r['status'] === 302 && $r['location'] === '/evil.example/x', "sign-out at $target stays on this host (got {$r['status']} " . ($r['location'] ?? '-') . ')');
-        $r = raw($PORT3, 'POST', $target, http_build_query(['bm_user' => 'alex', 'bm_pass' => 'readerpw']));
-        ok($r['status'] === 302 && $r['location'] === '/evil.example/x' && $r['cookie'] !== '', "sign-in at $target stays on this host (got {$r['status']} " . ($r['location'] ?? '-') . ')');
-        $in = raw($PORT3, 'GET', '/ReadMind/', '', $r['cookie']);
-        ok($in['body'] === 'in:alex', 'and it is a real sign-in (got ' . substr($in['body'], 0, 60) . ')');
-    }
-});
 
-t('a post with a wrong CSRF token is still refused', function () {
-    $jar = [];
-    req('POST', '/', ['bm_user' => 'alex', 'bm_pass' => 'readerpw'], $jar);
-    $r = req('POST', '/', ['csrf' => str_repeat('0', 32), 'action' => 'add_book', 'title' => 'Nope'], $jar);
-    ok($r['status'] === 400, "refused with 400 (got {$r['status']})");
-});
 
-/** Make the mock CalMind behave in one of its modes (see the mock's header). */
-function mock_mode(string $mode): void { global $mockRoot; file_put_contents("$mockRoot/mode", $mode); }
-/** Empty the app's data directory of shelves and prefs (the key file stays, or nothing already written would read back). */
-function reset_shelves(): void { global $dataDir; foreach (glob("$dataDir/*.json") ?: [] as $f) { unlink($f); } }
-/** Write a user's shelf the way the app does, under an exact file spelling, from a process of its own. */
-function seed_shelf(string $user, string $title): void
-{
-    global $ROOT, $dataDir;
-    $code = 'require ' . var_export("$ROOT/lib/app.php", true) . '; store_write(user_data_file(app_config()["data_dir"], "books", '
-          . var_export($user, true) . '), [["id" => "seed", "title" => ' . var_export($title, true) . ', "rating" => 0]]);';
-    shell_exec('READMIND_TEST_DATA=' . escapeshellarg($dataDir) . ' php -r ' . escapeshellarg($code) . ' 2>&1');
-}
 
 // ----------------------------------------- the legacy login files the shelf under CalMind's own spelling
-t('mixed-case input signs in as CalMind\'s spelling of the account, and the shelf is filed under it', function () use ($dataDir) {
-    mock_mode('canonical'); reset_shelves();
-    foreach (['ALEX', 'Alex', ' alex '] as $typed) {
-        $jar = [];
-        $r = req('POST', '/', ['bm_user' => $typed, 'bm_pass' => 'readerpw'], $jar);
-        ok($r['status'] === 302, "'$typed' signs in (got {$r['status']})");
-        $csrf = page_csrf(req('GET', '/', [], $jar)['body']);
-        req('POST', '/', ['csrf' => $csrf, 'action' => 'add_book', 'title' => 'Book of ' . trim($typed)], $jar);
-    }
-    $files = array_map('basename', glob("$dataDir/books-*.json") ?: []);
-    ok($files === ['books-alex.json'], 'one shelf file, in CalMind\'s spelling: ' . implode(',', $files));
-    $jar = [];
-    req('POST', '/', ['bm_user' => 'ALEX', 'bm_pass' => 'readerpw'], $jar);
-    $page = req('GET', '/', [], $jar)['body'];
-    foreach (['Book of ALEX', 'Book of Alex', 'Book of alex'] as $title) { has($title, $page, 'every spelling reaches the same shelf'); }
-});
 
-t('a CalMind reply that names another account, no account, or a non-username is refused', function () {
-    foreach (['other', 'none', 'bad'] as $mode) {
-        mock_mode($mode);
-        $jar = [];
-        $r = req('POST', '/', ['bm_user' => 'alex', 'bm_pass' => 'readerpw'], $jar);
-        has('Invalid username or password', $r['body'], "mode $mode is refused");
-        $after = req('GET', '/', [], $jar);
-        has('Sign in with your CalMind account', $after['body'], "and no session was made in mode $mode");
-    }
-    mock_mode('canonical');
-});
+// ------------------------------------------ a big shelf stays one page, and stays cheap to open
 
-t('a reply that echoes a name that is not a CalMind username is refused too', function () {
-    mock_mode('any');
-    foreach (['a b!', 'a', str_repeat('x', 21), '../etc', 'ré'] as $typed) {
-        $jar = [];
-        $r = req('POST', '/', ['bm_user' => $typed, 'bm_pass' => 'readerpw'], $jar);
-        has('Invalid username or password', $r['body'], "'$typed' is refused");
-    }
-    mock_mode('canonical');
-});
+
 
 // ------------------------------------------------ a shelf belongs to the exact spelling of its account, never to its case-twin
 //
@@ -376,36 +247,7 @@ t('the shelf file is the exact spelling of the account, whatever else the direct
     rm_rf($GLOBALS['TMP'] . '/names');
 });
 
-t('legacy: the lowercase account does not read, write or touch the shelf of its mixed-case twin (needs a case-sensitive filesystem)', function () use ($dataDir) {
-    if (fs_case_insensitive()) { echo "      (skipped: this filesystem cannot hold both spellings; the file name rule is covered above)\n"; return; }
-    mock_mode('canonical');
-    reset_shelves(); seed_shelf('Alex', 'Twin shelf');
-    $before = md5_file("$dataDir/books-Alex.json");
-    $jar = [];
-    req('POST', '/', ['bm_user' => 'alex', 'bm_pass' => 'readerpw'], $jar);
-    $page = req('GET', '/', [], $jar)['body'];
-    ok(!str_contains($page, 'Twin shelf'), 'the other account\'s book is not shown to the lowercase account');
-    req('POST', '/', ['csrf' => page_csrf($page), 'action' => 'add_book', 'title' => 'Mine'], $jar);
-    ok(md5_file("$dataDir/books-Alex.json") === $before, 'the twin\'s file was not written');
-    ok(is_file("$dataDir/books-alex.json") && str_contains(req('GET', '/', [], $jar)['body'], 'Mine'), 'the lowercase account has a shelf of its own');
-    reset_shelves(); seed_shelf('Alex', 'Shelf zq-one'); seed_shelf('alex', 'Lower shelf'); seed_shelf('ALEX', 'Shelf zq-two');
-    $jar = [];
-    req('POST', '/', ['bm_user' => 'alex', 'bm_pass' => 'readerpw'], $jar);
-    $page = req('GET', '/', [], $jar)['body'];
-    has('Lower shelf', $page, 'with three spellings, the exact one is the shelf');
-    ok(!str_contains($page, 'Shelf zq-one') && !str_contains($page, 'Shelf zq-two'), 'and the others are not merged in');
-    reset_shelves();
-});
 
-t('legacy: a sign-in under a spelling with capitals reaches its own shelf, not the lowercase one (needs a case-sensitive filesystem)', function () use ($dataDir) {
-    if (fs_case_insensitive()) { echo "      (skipped: this filesystem cannot hold both spellings)\n"; return; }
-    mock_mode('any'); reset_shelves(); seed_shelf('Alex', 'Capital shelf'); seed_shelf('alex', 'Lower shelf');
-    $jar = [];
-    req('POST', '/', ['bm_user' => 'Alex', 'bm_pass' => 'readerpw'], $jar);
-    $page = req('GET', '/', [], $jar)['body'];
-    ok(str_contains($page, 'Capital shelf') && !str_contains($page, 'Lower shelf'), 'Alex sees the Alex shelf only');
-    mock_mode('canonical'); reset_shelves();
-});
 
 // ============================================================================================ the shared sign-in
 //
@@ -419,16 +261,46 @@ t('legacy: a sign-in under a spelling with capitals reaches its own shelf, not t
 //   5. Shared but unable to work (store, key, library, configuration, the door's answer): 503 and nothing else, never legacy.
 //   6. The sandbox instances: where the redirect and the Log out form point under a test subdomain and a /test/ path.
 
+// The door this app calls. Its return type is `array` since the retire track (the door never answers null: off and
+// unusable both end the request); an older library declared `?array` and answered null for "off". Both are matched
+// so the copies below can rename the door whatever it declares.
+const SL_DOOR_RE = '/function mss_app_gate_with\\(array \\$site, string \\$app, array \\$opts\\): (\\??array)/';
+/** The door's declared return type in a library file's text ('array', '?array'), or null when it has no such door. */
+function sl_door_type(string $text): ?string
+{
+    return preg_match_all(SL_DOOR_RE, $text, $m) === 1 ? $m[1][0] : null;
+}
 $SITE_LIB = getenv('READMIND_TEST_SITE_LIB') ?: '';
+$siteLibWhy = '';
 if ($SITE_LIB === '') {
-    foreach ([dirname($ROOT, 2) . '/seancheren-site/lib', dirname($ROOT, 3) . '/seancheren-site/lib'] as $c) {
-        if (is_file("$c/mindsuite-site-auth.php")) { $SITE_LIB = $c; break; }
+    // A worktree named MindSuite-<suffix> pairs with the site worktree seancheren-site-<suffix> first; then the main
+    // checkout. A fallback whose door is the older `?array` one is refused out loud, never tested against silently: it is
+    // not the library this branch ships with.
+    $suffix = preg_match('/^MindSuite(-.+)$/', basename(dirname($ROOT)), $mm) ? $mm[1] : '';
+    $cands = [];
+    foreach ([dirname($ROOT, 2), dirname($ROOT, 3)] as $base) {
+        if ($suffix !== '') { $cands[] = "$base/seancheren-site$suffix/lib"; }
+        $cands[] = "$base/seancheren-site/lib";
     }
+    foreach ($cands as $c) {
+        if (!is_file("$c/mindsuite-site-auth.php")) { continue; }
+        if (sl_door_type((string) file_get_contents("$c/mindsuite-site-auth.php")) === 'array') { $SITE_LIB = $c; break; }
+        if ($siteLibWhy === '') { $siteLibWhy = "the sibling site library at '$c' has the older ?array door; set READMIND_TEST_SITE_LIB=<seancheren-site>/lib"; }
+    }
+    if ($SITE_LIB !== '') { $siteLibWhy = ''; }
 }
 $haveSiteLib = $SITE_LIB !== '' && is_file("$SITE_LIB/mindsuite-site-auth.php") && is_file("$SITE_LIB/mindsuite-auth.php")
-    && str_contains((string) file_get_contents("$SITE_LIB/mindsuite-site-auth.php"), 'function mss_app_gate_with(');
-t('the site library is there to test the shared sign-in against (set READMIND_TEST_SITE_LIB=<seancheren-site>/lib)', function () use ($haveSiteLib, $SITE_LIB) {
+    && sl_door_type((string) file_get_contents("$SITE_LIB/mindsuite-site-auth.php")) !== null;
+t('the site library is there to test the shared sign-in against (set READMIND_TEST_SITE_LIB=<seancheren-site>/lib)', function () use ($haveSiteLib, $SITE_LIB, $siteLibWhy) {
+    ok($siteLibWhy === '', $siteLibWhy);
     ok($haveSiteLib, "no site library with mss_app_gate_with() at '$SITE_LIB'");
+});
+t('the door signature is matched whether it declares array or ?array, and only once', function () {
+    $sig = 'function mss_app_gate_with(array $site, string $app, array $opts)';
+    ok(sl_door_type("<?php\n$sig: array\n{}") === 'array', 'the retire door (: array) is matched');
+    ok(sl_door_type("<?php\n$sig: ?array\n{}") === '?array', 'an older door (: ?array) is matched');
+    ok(sl_door_type("<?php\n$sig: string\n{}") === null, 'another return type is not the door');
+    ok(sl_door_type("<?php\n$sig: array\n{}\n$sig: array\n{}") === null, 'two doors are not one');
 });
 
 if ($haveSiteLib) {
@@ -503,14 +375,19 @@ function sl_copy_lib(string $source, string $to, string $variant = ''): void
     }
     $file = "$to/mindsuite-site-auth.php";
     $text = (string) file_get_contents($file);
-    $door = 'function mss_app_gate_with(array $site, string $app, array $opts): ?array';
-    ok(substr_count($text, $door) === 1, 'the door has the signature this app calls');
+    $type = sl_door_type($text);
+    ok($type !== null, 'the door has the signature this app calls');
+    // Rename the door keeping its own declared return type, so the renamed copy is the same function under another name.
+    $rename = fn (string $to) => (string) preg_replace(SL_DOOR_RE, "function $to(array \$site, string \$app, array \$opts): $type", $text, 1);
     if ($variant === 'older') {          // a library from before the door: the same files, the one entry point gone
-        file_put_contents($file, str_replace($door, 'function mss_app_gate_with_gone(array $site, string $app, array $opts): ?array', $text));
-    } elseif ($variant === 'odd') {      // a door that answers whatever odd-answer.json says
-        file_put_contents($file, str_replace($door, 'function mss_app_gate_with_real(array $site, string $app, array $opts): ?array', $text)
+        file_put_contents($file, $rename('mss_app_gate_with_gone'));
+    } elseif ($variant === 'odd') {      // a door that answers whatever odd-answer.json says, null included (an older
+        // library's "off"), so it declares ?array whatever the real door declares
+        file_put_contents($file, $rename('mss_app_gate_with_real')
             . "\nfunction mss_app_gate_with(array \$site, string \$app, array \$opts): ?array { return json_decode((string) file_get_contents(__DIR__ . '/odd-answer.json'), true); }\n");
     }
+    $out = (string) file_get_contents($file);
+    ok(sl_door_type($out) === ($variant === 'older' ? null : ($variant === 'odd' ? '?array' : $type)), "the " . ($variant ?: "plain") . " copy has exactly the door it should");
 }
 /** Write the library's configuration (read on every request): the standard one with $extra laid over it and $drop removed. */
 function sl_config(string $lib, array $extra = [], array $drop = []): void
@@ -567,33 +444,29 @@ try {
     $nolib = sl_start('nolib', "$sb/no-such-library", "$sb/data"); $nodoor = sl_start('nodoor', $noDoorLib, "$sb/data"); $noconf = sl_start('noconf', $noConfLib, "$sb/data");
     sl_config($lib); sl_config($oldLib); sl_config($oddLib); sl_config($noDoorLib);       // $noConfLib gets none
 
-    // The legacy sign-in, end to end, on one server.
+    // Every mode that used to be the legacy sign-in is now a 503: no form, no session of ours, CalMind never asked.
     $legacy = function (string $why, int $port) {
+        $before = mock_calls();
         $r = sh($port, 'GET', '/');
-        ok($r['status'] === 200 && $r['location'] === null && str_contains($r['body'], 'Sign in with your CalMind account'), "$why: the page is the legacy form (got {$r['status']})");
-        ok(isset($r['cookies']['BMSESS']), "$why: and starts its own PHP session");
-        $in = sh($port, 'POST', '/', [FORM, 'Cookie: BMSESS=' . $r['cookies']['BMSESS']], http_build_query(['bm_user' => 'alex', 'bm_pass' => 'readerpw']));
-        ok($in['status'] === 302, "$why: a CalMind sign-in is accepted (got {$in['status']})");
-        $page = sh($port, 'GET', '/', ['Cookie: BMSESS=' . ($in['cookies']['BMSESS'] ?? $r['cookies']['BMSESS'])]);
-        ok($page['status'] === 200 && str_contains($page['body'], '?logout') && !str_contains($page['body'], 'name="action" value="logout"'), "$why: the shelf opens with the legacy Log out link");
-        $wrong = sh($port, 'POST', '/', [FORM], http_build_query(['bm_user' => 'alex', 'bm_pass' => 'nope']));
-        ok(str_contains($wrong['body'], 'Invalid username or password'), "$why: and a wrong password is refused by the CalMind answer");
+        ok($r['status'] === 503 && $r['location'] === null && !str_contains($r['body'], 'bm_pass') && !isset($r['cookies']['BMSESS']), "$why: the page is a 503, no form, no session (got {$r['status']})");
+        $in = sh($port, 'POST', '/', [FORM], http_build_query(['bm_user' => 'alex', 'bm_pass' => 'readerpw']));
+        ok($in['status'] === 503 && !isset($in['cookies']['BMSESS']) && mock_calls() === $before, "$why: a posted password signs nobody in and CalMind is not asked (got {$in['status']})");
     };
-    t('legacy: the instance is off (no instance is switched on)', function () use ($legacy, $lib, $main) { sl_config($lib, ['mindsuite_auth_instances' => []]); $legacy('off', $main); });
-    t('legacy: ReadMind is held (the list, mixed case, among other apps)', function () use ($legacy, $lib, $main) {
+    t('off (503): the instance is off (no instance is switched on)', function () use ($legacy, $lib, $main) { sl_config($lib, ['mindsuite_auth_instances' => []]); $legacy('off', $main); });
+    t('off (503): ReadMind is held (the list, mixed case, among other apps)', function () use ($legacy, $lib, $main) {
         foreach ([['readmind'], ['ReadMind'], ['planmind', 'readmind', 'calmind']] as $held) {
             sl_config($lib, ['mindsuite_auth_hold' => ['prod' => $held]]);
             $legacy('held ' . implode(',', $held), $main);
         }
     });
-    t('legacy: a malformed hold holds every app', function () use ($legacy, $lib, $main) {
+    t('off (503): a malformed hold holds every app', function () use ($legacy, $lib, $main) {
         foreach (['readmind', ['readmind'], ['prod' => 'readmind'], ['prod' => [1]]] as $bad) {
             sl_config($lib, ['mindsuite_auth_hold' => $bad]);
             $legacy('malformed hold ' . json_encode($bad), $main);
         }
     });
-    t('legacy: only another instance is switched on', function () use ($legacy, $lib, $main) { sl_config($lib, ['mindsuite_auth_instances' => ['test', 'dev']]); $legacy('another instance', $main); });
-    t('legacy: a site library older than the door', function () use ($legacy, $old) { $legacy('older library', $old); });
+    t('off (503): only another instance is switched on', function () use ($legacy, $lib, $main) { sl_config($lib, ['mindsuite_auth_instances' => ['test', 'dev']]); $legacy('another instance', $main); });
+    t('off (503): a site library older than the door', function () use ($legacy, $old) { $legacy('older library', $old); });
 
     // ---- 2. shared, no session
     t('shared, no session: a page redirects to the account page, with nothing of ours behind it', function () use ($lib, $main, $dataMain) {
@@ -626,6 +499,95 @@ try {
         ok($r['status'] === 303 && $r['cookies'] === [] && mock_calls() === $before, "no sign-in here, CalMind not asked (got {$r['status']}, calls " . (mock_calls() - $before) . ')');
         $r = sh($main, 'POST', '/', [FORM, 'Cookie: ' . 'MSSESS=' . str_repeat('a', 64)], http_build_query(['bm_user' => 'alex', 'bm_pass' => 'readerpw']));
         ok($r['status'] === 303 && mock_calls() === $before, 'nor with a made-up session cookie');
+    });
+
+    // ---- 3a. the shelf itself, behind the shared sign-in (req() on the main server, alex's shared session in the jar)
+    $GLOBALS['PORT'] = $main; $GLOBALS['dataDir'] = $dataMain;
+    $alexJar = ['MSSESS' => $tok['prod']['alex']['token']];
+    /** The CSRF token the page embeds in its first form. */
+    function page_csrf(string $html): string
+    {
+        ok(preg_match('/name="csrf" value="([a-f0-9]{32,})"/', $html, $m) === 1, 'the page carries a CSRF token');
+        return $m[1];
+    }
+
+    /** Empty the app's data directory of shelves and prefs (the key file stays, or nothing already written would read back). */
+    function reset_shelves(): void { global $dataDir; foreach (glob("$dataDir/*.json") ?: [] as $f) { unlink($f); } }
+
+    /** Write alex's shelf of $n books, each with an Open Library cover id (and every third one rated), from a process of its own. */
+    function seed_many(int $n): array
+    {
+        global $ROOT, $dataDir;
+        $code = 'require ' . var_export("$ROOT/lib/app.php", true) . '; $b = []; for ($i = 0; $i < ' . $n . '; $i++) { $b[] = ["id" => sprintf("b%04d", $i), "title" => "Title $i", "author" => "Author $i", "cover" => 1000 + $i, "rating" => $i % 3 === 0 ? 4 : 0, "created" => 1700000000 + $i, "updated" => 1700000000 + $i]; }'
+              . ' store_write(user_data_file(app_config()["data_dir"], "books", "alex"), $b);';
+        shell_exec('READMIND_TEST_DATA=' . escapeshellarg($dataDir) . ' php -r ' . escapeshellarg($code) . ' 2>&1');
+        return array_map(fn($i) => sprintf('b%04d', $i), range(0, $n - 1));
+    }
+
+    t('a signed-in reader can post an action: the page redirects back to itself, not a fatal', function () use ($dataMain, $alexJar) {
+        $jar = $alexJar;
+        $csrf = page_csrf(req('GET', '/', [], $jar)['body']);
+        // A plain form post: add a book, expect POST -> redirect -> GET back to the shelf.
+        $r = req('POST', '/', ['csrf' => $csrf, 'action' => 'add_book', 'title' => 'Dune', 'author' => 'F. Herbert'], $jar);
+        ok($r['status'] === 302, "add_book redirects (got {$r['status']}: " . substr(strip_tags($r['body']), 0, 120) . ')');
+        $shelf = req('GET', '/?shelf=library', [], $jar);
+        has('Dune', $shelf['body'], 'the new book is on the shelf');
+        ok(is_file("$dataMain/books-alex.json"), 'and filed under the reader');
+    });
+    t('the background theme post answers JSON', function () use ($dataMain, $alexJar) {
+        $jar = $alexJar;
+        $csrf = page_csrf(req('GET', '/', [], $jar)['body']);
+        $xhr = ['csrf' => $csrf, 'action' => 'set_book_theme', 'theme' => 'sage'];
+        $r = req('POST', '/', $xhr, $jar, ['X-Requested-With: XMLHttpRequest', 'X-CSRF-Token: ' . $csrf]);   // as the page's fetch() sends it
+        ok($r['status'] === 200 && trim($r['body']) === '{"ok":true,"theme":"sage"}', "theme pick answers JSON (got {$r['status']}: " . substr($r['body'], 0, 120) . ')');
+        ok(is_file("$dataMain/prefs-alex.json"), 'and is remembered in the reader\'s prefs file');
+    });
+    t('a post with a wrong CSRF token is still refused', function () use ($alexJar) {
+        $jar = $alexJar;
+        $r = req('POST', '/', ['csrf' => str_repeat('0', 32), 'action' => 'add_book', 'title' => 'Nope'], $jar);
+        ok($r['status'] === 403, "refused by the shared write guard (got {$r['status']})");
+    });
+    t('a shelf renders every book, with lazy covers and cards the browser may skip while offscreen', function () use ($dataMain, $alexJar) {
+        reset_shelves();
+        $ids = seed_many(60);
+        $jar = $alexJar;
+        foreach (['/?shelf=library', '/?shelf=read'] as $path) {
+            $page = req('GET', $path, [], $jar)['body'];
+            $want = $path === '/?shelf=read' ? 20 : 60;
+            ok(substr_count($page, 'class="bookcard"') === $want, "$path: every book is a card in the page, not a page of them ($want)");
+            preg_match_all('#<img src="https://covers\.openlibrary\.org/[^"]+"[^>]*>#', $page, $imgs);
+            ok(count($imgs[0]) === $want, "$path: one cover image per card");
+            foreach ($imgs[0] as $img) {
+                ok(str_contains($img, 'loading="lazy"') && str_contains($img, 'decoding="async"') && str_contains($img, 'width="') && str_contains($img, 'height="'),
+                   "$path: a cover is lazy, async-decoded and sized: $img");
+            }
+            ok(!str_contains($page, 'loading="eager"'), "$path: no cover is forced eager");
+            // Every card still has its own delete form: the four fields, and a button that needs the second press.
+            ok(substr_count($page, 'name="action" value="delete_book"') === $want, "$path: every card keeps its own delete form");
+        }
+        $page = req('GET', '/?shelf=library', [], $jar)['body'];
+        foreach ($ids as $id) { has('data-id="' . $id . '"', $page, 'a book is missing from the page'); }
+        // Cards a viewer cannot see cost no layout, and still keep their padding for the cover's shadow.
+        has('content-visibility: auto', $page, 'cards are skipped while offscreen');
+        ok(preg_match('/\.bookcard \{[^}]*contain-intrinsic-block-size: auto \d+px/s', $page) === 1, 'with a size estimate to hold the scrollbar steady');
+        ok(preg_match('/\.bookcard \{[^}]*padding: 12px 12px 0; margin: -12px -12px 0;/s', $page) === 1, 'and room for the drop shadow that paint containment would clip');
+        ok(!str_contains($page, "forEach(a => {\n    a.addEventListener('click', e => { if (document.body.classList.contains('editing'))"), 'no listener per book link');
+    });
+    t('a card\'s delete form deletes exactly one book, and only on the confirmed press', function () use ($dataMain, $alexJar) {
+        reset_shelves(); seed_many(5);
+        $jar = $alexJar;
+        $page = req('GET', '/?shelf=library', [], $jar)['body'];
+        $csrf = page_csrf($page);
+        // The four fields a card's form sends for b0002.
+        $fields = ['csrf' => $csrf, 'action' => 'delete_book', 'shelf' => 'library', 'book' => 'b0002'];
+        $r = req('POST', '/', $fields, $jar);
+        ok($r['status'] === 302, 'an unconfirmed press redirects');
+        ok(str_contains(req('GET', '/?shelf=library', [], $jar)['body'], 'data-id="b0002"'), 'and deletes nothing');
+        $r = req('POST', '/', $fields + ['confirm' => '1', 'edit' => '1'], $jar);
+        ok($r['status'] === 302, 'the confirmed press redirects');
+        $page = req('GET', '/?shelf=library', [], $jar)['body'];
+        ok(!str_contains($page, 'data-id="b0002"'), 'and removes that book');
+        foreach (['b0000', 'b0001', 'b0003', 'b0004'] as $id) { has('data-id="' . $id . '"', $page, 'the other books stay'); }
     });
 
     // ---- 3. shared, a session
@@ -785,7 +747,8 @@ try {
         $r = sh($odd, 'GET', '/');
         ok($r['status'] === 200 && str_contains($r['body'], '<span class="ms-app-account-label">alex</span>'), 'a usable answer opens the shelf (control)');
         file_put_contents("$oddLib/odd-answer.json", 'null');
-        ok(str_contains(sh($odd, 'GET', '/')['body'], 'Sign in with your CalMind account'), 'and a door that says null is the legacy sign-in (control)');
+        $r = sh($odd, 'GET', '/');
+        ok($r['status'] === 503 && !str_contains($r['body'], 'bm_pass'), 'and a door that says null (an older library\'s "off") is a 503 too, never a form');
         ok(mock_calls() === $before, 'CalMind was never asked while closed');
         $errors = (string) @file_get_contents("$sb/main.err");
         ok(str_contains($errors, 'ReadMind sign-in unavailable: RuntimeException: the site configuration is for another instance')

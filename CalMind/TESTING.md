@@ -9,7 +9,7 @@ neither list and nobody is looking at it.
 ## Every harness, in one place
 
 Nine run against the working tree; three more exist only against a deployed
-instance (`smoke-live.sh` and the two CALMIND_LIVE Playwright specs — the
+instance (`smoke-live.sh` and the two CALMIND_LIVE_URL Playwright specs — the
 passkey ceremony and the watch-tick round trip, both further down). Four
 of the nine are the deploy gate — WebKit joined it after being manual cost a
 real bug (its own section below). The other four have to be *remembered*,
@@ -44,10 +44,12 @@ The three that gate a deploy, spelled out:
 
 ```sh
 npm -w @calmind/core test     # core: vitest, ~1s
-php server/tools/test.php     # server: real php -S + HTTP on a scratch dir, ~10s
+php server/tools/test.php     # server: real php -S + HTTP on a scratch dir, ~10s; every server suite needs the site lib
+                              #   (shared sign-in is the only sign-in: CALMIND_SITE_LIB_TEST=<seancheren-site>/lib, default
+                              #   the checkout beside this repository's; server/tools/shared-fixture.php enrols the accounts)
 php server/tools/mail-test.php # mail transport vs a fake local SMTP server (canon test)
-php server/tools/mail-app-test.php # CalMind's mail hooks (recovery code, meeting replies) on that transport
-php server/tools/abuse-test.php # recover / meetreq_create / meetreq_mail limits, the address-independent caps (every request sends its own forged address), fail-closed counter stores (unreadable, empty, not JSON, wrong shape, undecryptable, unwritable, unlockable), timing (also under Apache + php-cgi, the host's model), no code in logs (npm run test:server runs all four)
+php server/tools/mail-app-test.php # CalMind's mail hooks (meeting replies) on that transport
+php server/tools/abuse-test.php # meetreq_create / meetreq_mail limits, the address-independent caps (every request sends its own forged address), fail-closed counter stores (unreadable, empty, not JSON, wrong shape, undecryptable, unwritable, unlockable), the worker binary (npm run test:server runs these and the rest); recover and reset only answer "reset at /account/" now (test.php, shared-login-test.php, contract-test.php)
 npm run test:contract         # black-box API contract on a fresh local server
 npx playwright test           # gestures: the EXPORTED app + real API, real mouse, ~30s
                               #   (npm run export:web first — export PLUS the head
@@ -76,8 +78,8 @@ what's broken. After uploading, it proves the page it just served.
 costs seconds stays — lint, both typechecks, core, server — and the
 full gesture+WebKit gate (about six minutes since it went to parallel
 shards on 2026-10-01; eleven and a half before) becomes a ~40s spot test
-(sign up, land on the calendar, add a reminder into a section, against the
-exported dist).
+(a fresh account signed in through `/account/`, land on the calendar, add a
+reminder into a section, against the exported dist).
 "dtp" means this lane; "tdtp" means the full one, and it is where anything
 the quick lane let through gets caught. A red spot test still ships nothing.
 
@@ -869,7 +871,7 @@ branch in seven modules was deleted or inverted in turn and the suite re-run.
 | `server/lib/app.php` — sharing scope, auth, caps, passkeys | 22 | **2** |
 | `server/lib/fetchurl.php` — the SSRF guards and redirects | 7 | **4** |
 | `server/lib/store.php` — encryption, corrupt-file handling, the lock | 3 | **1** |
-| `server/lib/webauthn.php` — the origin check | 4 | **2** |
+| `server/lib/webauthn.php` — the origin check (removed 2026-11-29 with the function and its spec; CalMind no longer carries the file) | 4 | **2** |
 | the SWIFT the checkers extract — widget and watch | 6 | 0 |
 | `parse.ts`, `undo.ts`, `rules.ts`, `recipe.ts`, `markdown.ts`, `layout.ts` | 30 | **5** |
 
@@ -935,15 +937,6 @@ within days instead of across them, and a Codable field renamed on the wrist,
 which is the cross-language drift it exists for. `check-watch-format.sh` had
 already recorded its own proof.
 
-webauthn.php's survivors were both in `webauthn_origin_ok`, and the reason the
-passkey specs could not stand in for a direct test is worth keeping: this
-harness EXPECTS `http://127.0.0.1:$port`, and the foreign origin it tries
-differs in PORT as well as host, so the port comparison refuses it and the host
-restriction is never exercised. Widening the localhost test to `fn($h) => true`
-passed the entire suite while accepting `https://evil.example` as
-`https://calmind.example` — verified by calling the function directly, not
-inferred from the mutation surviving.
-
   · store.php's one survivor was `flock(LOCK_EX)`, and the reason it had no
     cover is worth knowing: it CANNOT be tested through the API, because
     `php -S` serialises requests by itself — a parallel HTTP test would
@@ -967,7 +960,7 @@ of the above are ruled out.
 
 ## server/ mail — lib/mail.php against a fake SMTP server (`server/tools/mail-test.php`, canon; `mail-app-test.php`, CalMind's)
 
-Flag `mail_enabled` off opens no connection. On: STARTTLS or implicit TLS with authentication and reported refusals (`mail-test.php`); recovery and meeting delivery (`mail-app-test.php`). Missing credentials, untrusted certificates, invalid headers and failed login are rejected. Tests cover timeouts, dot-stuffing and message encoding against a disposable local SMTP server; no real mail is sent. Hardening cases, each run against a deliberate break of the code it covers (overall deadline, fwrite failure, STARTTLS guard, secret scrubbing, size limits, TLS 1.2 floor, strict reply codes, address shape, port-465 switch, NUL and HELO handling, final-dot check, 8BITMIME): a server dripping a byte every 300 ms is cut off at six times `smtp_timeout`; plaintext slipped in behind the 220 to STARTTLS is refused before the handshake; a server echoing the AUTH blob, user and password leaves none of them (plain or base64, any length) in the log; a body over 256 KiB, a subject or name over 255 bytes is refused without the body in the log; a TLS 1.1-only server is refused; reply lines over 2048 bytes, over 64 lines or with two codes, `250queued`, RCPT 251/450/550 and a 550/451 after the final dot all fail.
+Flag `mail_enabled` off opens no connection. On: STARTTLS or implicit TLS with authentication and reported refusals (`mail-test.php`); meeting delivery (`mail-app-test.php`). Missing credentials, untrusted certificates, invalid headers and failed login are rejected. Tests cover timeouts, dot-stuffing and message encoding against a disposable local SMTP server; no real mail is sent. Hardening cases, each run against a deliberate break of the code it covers (overall deadline, fwrite failure, STARTTLS guard, secret scrubbing, size limits, TLS 1.2 floor, strict reply codes, address shape, port-465 switch, NUL and HELO handling, final-dot check, 8BITMIME): a server dripping a byte every 300 ms is cut off at six times `smtp_timeout`; plaintext slipped in behind the 220 to STARTTLS is refused before the handshake; a server echoing the AUTH blob, user and password leaves none of them (plain or base64, any length) in the log; a body over 256 KiB, a subject or name over 255 bytes is refused without the body in the log; a TLS 1.1-only server is refused; reply lines over 2048 bytes, over 64 lines or with two codes, `250queued`, RCPT 251/450/550 and a 550/451 after the final dot all fail.
 
 ## apps/app — the web build in shared sign-in mode (`apps/app/test/sharedlogin.test.ts`, vitest)
 
@@ -990,7 +983,8 @@ referrer, and by the five-second mark for a browser without one); a shared sign-
 form; a cookie that now belongs to somebody else never carries the page's write (the work stays in its own snapshot);
 and held, where CalMind keeps its form and a bearer token. The last case flips one line of the scratch site config
 between `on` and `held` on the same server, so the other cases cannot be vacuous. "Off" and "site lib missing" answer the
-legacy way and are what the whole gesture suite runs against (no site lib is set there), so this config does not repeat them.
+503 now (shared sign-in is the only sign-in): held is the app's "sign-in unavailable" card with Try again and no form. The
+gesture suite (`playwright.config.ts`) signs in the same real way (below, "e2e/").
 `e2e-shared/appsignin.spec.ts` is app sign-in in the same harness (`CALMIND_E2E_SHARED_PORT=8905 npx playwright test -c
 playwright.shared.config.ts e2e-shared/appsignin.spec.ts`; the router also serves the real `/account/app/`). The desktop shell
 is faked at ONE seam, `window.__TAURI__.core.invoke`: node answers `signin_listen` with a real loopback http server, runs
@@ -1003,6 +997,11 @@ the listener, the Sign in card, no error) and the app's own Cancel pill; held, w
 shown; and the screens by eye (the confirm page in midnight and sage at 420 and 1280 wide, the invalid-link page, the app's
 Sign in, waiting and offline cards). The desktop Rust listener is `sh desktop/test-signin.sh`. Not provable here: a real
 Tauri IPC call and an https-to-loopback hand-back inside a running shell (no app is launched).
+"Forgot password?" in the same harness: the app's button opens `/account/?view=recover&next=` the app sign-in page, the
+account page's own reset form mails a code (the site's `SUITE_MINDSUITE_RESET_OUTBOX` seam, so nobody is mailed), the code
+typed in lower case sets a new password, signing in there lands on "Continue to CalMind as rory?", and the app is signed in
+with a `calmind` row and no `login` or `reset` through the app; the web build's stuck card links to the same view with its
+`next` kept (`shared.spec.ts`).
 Native acceptance: a Release iOS simulator build was tested against a disposable HTTPS account page and API, with a trust root confined to that simulator. XCTest drove the real system authentication session, password sign-in, account confirmation and return to the signed-in app; all assertions passed and the captured screens were inspected. The fixture, trust root and simulator were removed afterward.
 Not covered in a browser: MealMind (its dev-host rule aims a page on 127.0.0.1 at port 8788, so its web build cannot be pointed at
 this server without a second export built for it); its `api.ts` and `Login.tsx` are covered by the unit file and the same
@@ -1047,8 +1046,30 @@ download boundary and larger responses and XML are refused.
 
 ## e2e/ — gestures under a real mouse (Playwright)
 
-The suite's by-eye column, given teeth: every spec signs up its own account
-against a scratch API, so state never leaks. Covered: sign-up → Calendar
+The suite's by-eye column, given teeth: every spec gets its own fresh
+account against a scratch API, so state never leaks. ACCOUNTS COME THROUGH
+THE SHARED SIGN-IN, the app's only one: `e2e/router.php` serves the exported
+app, the real API and the site checkout's real `/account/` page (plus
+`/account/app/`), `e2e/serve.cjs` gives each server a scratch CalMind data
+dir, a scratch site data dir (the shared store) and a scratch site config with
+no hold, under the site's fixture switch (`SUITE_MINDSUITE_AUTH_TEST=1`), and
+`e2e/account.ts` is the one helper: `signup()`/`enroll()` plant a unique
+account in the scratch store (the router's `POST /__e2e/account`, as
+`/account/`'s enrollment would leave it; there is no other way to make one)
+and sign it in through the app, the account page's form and back to the
+calendar; `signIn()` is a second device of the same person; `bearer()` and
+`sessionBearer()` are the API's own login, for specs that seed through the API
+as a native client does; `expectSignedOut()` is "on to /account/, or the app's
+card when offline". The site lib is `CALMIND_SITE_LIB_TEST`, else the
+seancheren-site checkout beside this repository's; without one the run stops
+before the first spec. Specs of the legacy form were rewritten to the shared
+behaviour: Delete account is not offered and `delete_account` answers 403
+(`deleteaccount.spec.ts`); a password changed at `/account/` signs the other
+device out, and this one has to sign in again too (`revoked.spec.ts`); a passkey is added and used on the account
+page (`passkey.spec.ts`; the app's own passkey section and its "could not
+check" case are gone); an offline boot opens the app's card and keeps the
+unconfirmed account closed, its snapshot kept (`offlineboot.spec.ts`).
+Covered: sign-up → Calendar
 landing; add + tick; manager drag reorder surviving reload; two-press
 delete; long-press inline edit; page edit mode's gate (absent → revealed →
 Escape); row/section/cross-folder/empty-section drags (measured, entered
@@ -1124,11 +1145,11 @@ balancer meets more than two chips, and the only one that would catch a screen
 that goes blank or throws at size.
 
 A session dying underneath you is covered too (`e2e/revoked.spec.ts`): the
-server revokes other devices' tokens on a password change — its own rule, with
-its own test — and this is the OTHER end, which had never run. The second
-device's next sync comes back 401 and it must return to the login, not treat a
+account page ends every session of the account on a password change — the site's rule,
+with its own test — and this is the OTHER end, which had never run. The second
+device's next call comes back 401 and it must return to the sign-in, not treat a
 dead token as "offline" and keep taking edits that can never land. The device
-that made the change keeps working.
+that made the change signs in again with the new password.
 
 One spec guards the others: `e2e/testids.spec.ts` checks that every testID any
 spec reaches for is actually rendered somewhere in the app. A misspelled testID
@@ -1161,23 +1182,45 @@ runs locally and proves the wiring; `e2e/live-passkey.spec.ts` runs against the
 deployed test server and proves the parts that only exist there — a
 relying-party id derived from a real host rather than localhost, an origin with
 no port, and a genuinely secure context. Those fail invisibly: every passkey
-stops working at once with no error until someone tries to sign in. It is
-opt-in because it touches the network and creates a disposable account:
+stops working at once with no error until someone tries to sign in. Both live
+specs use the shared sign-in, the app's only one: the app sends the browser to
+the target's /account/ and back; the passkey is added and used on /account/,
+and removed again at the end.
 
-    CALMIND_LIVE=1 npx playwright test live-passkey
+They are opt-in, with no default target (`e2e/live.ts`): `CALMIND_LIVE_URL`
+names the app on a test instance, and a remote one also needs a throwaway
+account, since accounts are made by email enrollment:
 
-It asserts the URL contains /test/ before it creates anything, and prints the
-account it leaves. The delete-account action now exists, but this spec does not
-call it, so the account remains on the test server.
+    CALMIND_LIVE_URL=https://test.<domain>/calmind/ CALMIND_LIVE_USER=… CALMIND_LIVE_PASSWORD=… npx playwright test live-
 
-`e2e/live-watchtick.spec.ts` is the second CALMIND_LIVE spec (2026-08-19,
+A target must be loopback or https on a `test.` or `dev.` host, the only
+labels the site's `.htaccess` routes to their own instances (any other label,
+`staging.` included, would be served by the production root and its account
+store); any other host, production included, fails the spec file before a
+page opens. That refusal throws when `e2e/live.ts` loads, so a bad or
+production `CALMIND_LIVE_URL` left exported fails EVERY Playwright run that
+collects the live specs, the deploy gate included: unset it when done. A named
+account must have a password (the passkey spec verifies with it and removes
+its passkey with it; a passkey-only account skips with that message). A
+loopback URL naming the gesture harness (`http://localhost:<port>/calmind/`,
+host name not IP for the passkey) plants a fresh account through
+`/__e2e/account` and runs both specs locally.
+
+The passkey spec removes the passkey it added even after a mid-test failure,
+signing in with the password first if the failure left it signed out; a
+cleanup failure is logged and never hides the original error (after a passing
+run it fails the test).
+
+`e2e/live-watchtick.spec.ts` is the second live spec (2026-08-19,
 unblocked by the throwaway-account approval): the wrist's whole loop against
 the deployed test server — a browser types a reminder, the spec builds the
 exact `watchFeed` the wrist would receive, answers with the row's id applied
 precisely as store.tsx's onWatchTick applies it, syncs through core's own
 SyncEngine, and the reloaded browser watches the done row leave the list.
 Only WatchConnectivity itself is out of frame; the swift seam checkers hold
-that end. Same opt-in, same /test/ assertion, same honest residue.
+that end. Same opt-in and target rules; a named account keeps the one
+uniquely named reminder it adds, ticked done, and the API token the spec mints
+for its sync is revoked (`logout`) at the end.
 
 SIGNING OUT is checked against a storage that will not delete —
 `e2e/signout.spec.ts`, added 2026-08-12. The two tests there are deliberately
@@ -1488,3 +1531,7 @@ The local desktop smoke verifies the bundle signature before opening it in the b
 The stalled-sync browser check advances the browser clock through three poll intervals and a request deadline, measures concurrent fetches and verifies retry and status. Removing the in-flight guard makes it fail; healthy sequential retries are allowed. The `requestdeadline` unit in each app also covers headers arriving before a JSON body stalls: the request deadline remains active until the body settles.
 
 Backlog drag regressions: `dragquick.spec.ts` starts a folder grip on reopening and releases outside the card; `dragabove.spec.ts` checks the actual grip stays under the pointer after a synced insertion; `habitsections.spec.ts` moves the last section above the first and reloads. `dragstate.test.ts` covers the same geometry under delayed/native-style measurements. Own-mode passkey fixtures in `server/tools/test.php` cover repeated zero-counter assertions, supplied user handles, attested data on assertions and the account-gone/credential-not-yet-cleaned deletion interval.
+
+The Calendar's right pane (the wide layout, from 1180 px) is a column of cards — quick add, the open item's editor, the selected day, Coming up — on a recessed well, and their heights come from one measured rule (`components/panecards.ts`): Add and the editor always show, the day and Coming up shrink to a minimum, and Coming up and then the day are dropped only when the minimums do not fit. `apps/app/test/panecards.test.ts` pins that rule and the contrast the cards' edges keep in all four themes. `e2e/panecards.spec.ts` drives the real pane: gap, border and header rule held by contrast ratios read off the page in Midnight and Sage; all four cards visible beside an open editor in a tall window with nothing clipped; the drop order measured at nine window heights; the editor card's own scroll in a short one and the day card's in a busy day; Esc, Cancel and Save; opening from the day card and from Coming up while another editor is open; and the form's input surviving 1180 px both ways without a remount. It also passes in WebKit, the Tauri shell's engine, through a one-off config that names it (the WebKit config's own list is the spine only and its port is the deploy's). `e2e/panecards-shots.spec.ts` is opt-in and writes screenshots to look at: `CALMIND_PANE_SHOTS=<dir> npx playwright test e2e/panecards-shots.spec.ts` after `npm run export:web`, the pane at three window sizes in both themes, resting and editing, plus a read-only event.
+
+The Reminders tab has the same column from 1180 px (the owner, 2026-11-28): quick add as its Add card (a reminder by default), the open reminder's editor card, and at rest Today (late, then due today) and Coming up (the next five dates with an open reminder due), handed to the shell through `components/restpane.ts` like the Calendar's and budgeted by the same planner (its first card may be absent). Which reminders those are is core's `remindersAhead`, held by `spec/remindersahead.json` (`packages/core/test/remindersahead.test.ts`); the absent first card is in `apps/app/test/panecards.test.ts`. `apps/app/test/reminderrows.test.ts` holds the due chip the list and the pane share (a late row reads as the list's chip) and the content key the cards are memoised on, so a write they do not show leaves them alone; an empty `folders` (a partner's list view) keeps none, as TODO.md §3 records. `e2e/reminderpane.spec.ts` drives it: quick add out of the main column and into the pane, the cards' order and gaps, rows opening their reminder from Today, Coming up and the list, Save and Esc, a tick taking a late one off Today, Event picked on the Calendar's Add card leaving Reminders' a reminder (a kind picked on a tab is kept there as the field moves panes), Calendar and Reminders each keeping their own cards, the typed draft surviving 1180 px both ways, 1100 px keeping the over-the-list item and quick add under the top bar, and a short window dropping Coming up, then Today, never the editor. `e2e/reminderpane-shots.spec.ts` is its opt-in screenshots (1280x820, 1440x1000, 1100x900, Midnight and Sage, resting and editing, many long titles), run the same way.

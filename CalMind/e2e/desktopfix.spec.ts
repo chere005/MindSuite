@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { snapshotKey } from './port';
+import { enroll } from './account';
 
 /**
  * The wide layout's review fixes: what saving the pane writes, what survives
@@ -12,13 +13,7 @@ const PHONE = { width: 420, height: 900 };
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `df${Date.now() % 1e8}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }

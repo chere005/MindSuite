@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * A note too long to save.
@@ -14,13 +15,7 @@ import { expect, test } from '@playwright/test';
 test('an over-long note says so instead of quietly living on one device', async ({ page }) => {
   test.setTimeout(90_000);
   const user = `big${Date.now()}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   await page.getByTestId('tab-notes').click();

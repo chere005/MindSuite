@@ -1,6 +1,7 @@
 <?php
 /**
- * Abuse limits on the two mail-sending endpoints (recover, meetreq_mail) and the public meetreq_create, end to end,
+ * Abuse limits on the mail-sending endpoint (meetreq_mail) and the public meetreq_create, end to end (the old recover
+ * endpoint is retired: it answers "reset at /account/", whose limits are the site's),
  * including the address-independent caps (cap_take) that hold when the client picks its own address:
  * a real `php -S` on a COPY of lib/ and public/ with a generated config (mail on, smtp_host =
  * the local fake SMTP server, tools/fake-smtp.php) so nothing here can touch a real mail server.
@@ -9,6 +10,7 @@
  */
 require_once dirname(__DIR__) . '/lib/store.php';
 require_once dirname(__DIR__) . '/lib/records.php';
+require_once __DIR__ . '/shared-fixture.php';
 
 date_default_timezone_set('America/Chicago');
 $ROOT = dirname(__DIR__);
@@ -66,6 +68,9 @@ function start(string $mode, array $env = [], string $web_kind = 'builtin', arra
             'smtp_port' => (int) file_get_contents("$dir/smtp/port"), 'smtp_user' => 'mailer@example.com', 'smtp_pass' => 'pw',
             'mail_from' => 'no-reply@example.com', 'smtp_cafile' => "$dir/smtp/c.crt", 'smtp_timeout' => 2];
     $cfg = array_merge($cfg, $opts['cfg'] ?? []);
+    // The shared sign-in is the only sign-in: its config and store beside this server's data dir (shared-fixture.php).
+    $fx = fx_shared("$dir/site");
+    $env = array_merge($env, $fx['env']);
     $webBin = $opts['bin'] ?? PHP_BINARY;
     file_put_contents("$dir/lib/config.php", '<?php return ' . var_export($cfg, true) . ';');
     $port = free_port();
@@ -83,6 +88,7 @@ function start(string $mode, array $env = [], string $web_kind = 'builtin', arra
         foreach (['mpm_prefork', 'authz_core', 'unixd', 'alias', 'mime', 'actions', 'cgi', 'dir', 'env', 'log_config'] as $m) {
             $conf .= "LoadModule {$m}_module $mods/mod_$m.so\n";
         }
+        foreach ($opts['pass_env'] ?? [] as $name) { $conf .= "PassEnv $name\n"; }
         $conf .= "ScriptAlias /cgi-bin/ \"$dir/cgi-bin/\"\n<Directory \"$dir/cgi-bin\">\nRequire all granted\nOptions +ExecCGI\n</Directory>\n"
                . "<Directory \"$dir/public\">\nRequire all granted\nAllowOverride None\nAddHandler application/x-php .php\nAction application/x-php /cgi-bin/php\nCGIPassAuth On\n</Directory>\n";
         file_put_contents("$dir/httpd.conf", $conf);
@@ -100,7 +106,7 @@ function start(string $mode, array $env = [], string $web_kind = 'builtin', arra
         if ($c) { fclose($c); break; }
         usleep(100000);
     }
-    $srv = ['dir' => $dir, 'data' => "$dir/data", 'smtp' => "$dir/smtp", 'port' => $port, 'cfg' => $cfg, 'procs' => [$smtp, $web]];
+    $srv = ['dir' => $dir, 'data' => "$dir/data", 'smtp' => "$dir/smtp", 'port' => $port, 'cfg' => $cfg, 'procs' => [$smtp, $web], 'fx' => $fx];
     $SERVERS[$slot] = $srv;
     return $srv;
 }
@@ -170,9 +176,8 @@ function call(array $s, array $body, string $token = '', string $ip = ''): array
 
 function signup(array $s, string $u, string $email): string
 {
-    $r = call($s, ['action' => 'signup', 'username' => $u, 'email' => $email, 'password' => 'passw0rd-' . $u]);
-    eq(200, $r['status'], "signup $u");
-    return (string) $r['body']['token'];
+    ok(fx_account($s['fx']['acfg'], $u, 'passw0rd-' . $u, $email), "account $u");
+    return login($s, $u);
 }
 function login(array $s, string $u): string { return (string) call($s, ['action' => 'login', 'username' => $u, 'password' => 'passw0rd-' . $u])['body']['token']; }
 
@@ -208,192 +213,9 @@ function delivered(array $s): array
     }
     return $to;
 }
-function code_from(array $s, string $to): ?string
-{
-    $found = null;
-    foreach (sessions($s) as $x) {
-        if (str_contains($x, "RCPT TO:<$to>") && preg_match('/reset code is: (\d{6})/', $x, $m)) { $found = $m[1]; }
-    }
-    return $found;
-}
-function throttle_reset(array $s): void { @unlink($s['data'] . '/abuse-recover.json'); @unlink($s['data'] . '/caps-recover.json'); }   // the per-address rules' tests start without the caps' counts
-/** Move the recover limiter's clock back; $drop = key prefixes to forget outright (isolate one rule from the others). */
-function throttle_backdate(array $s, int $secs, array $drop = []): void
-{
-    $f = $s['data'] . '/abuse-recover.json';
-    $db = store_read($s['cfg'], $f);
-    foreach ($db as $k => $ts) {
-        foreach ($drop as $pre) { if (str_starts_with($k, $pre)) { unset($db[$k]); continue 2; } }
-        $db[$k] = array_map(fn($t) => $t - $secs, $ts);
-    }
-    store_write($s['cfg'], $f, $db);
-}
-
 $S = start('ok');
 
-// ---------------------------------------------------------------- recover
-
-t('recover mails a code that resets the password once; the code is hashed at rest and in no log', function () use ($S) {
-    signup($S, 'eve', 'eve@example.com');
-    $r = call($S, ['action' => 'recover', 'username' => 'eve']);
-    eq(200, $r['status']); eq(['ok' => true], $r['body']);
-    eq(1, wait_sessions($S, 1), 'one message reached the fake SMTP server');
-    $code = code_from($S, 'eve@example.com');
-    ok($code !== null, 'the mail carries a 6-digit code');
-    // The code is nowhere on disk in the clear: not the logs, not recover.json (ENC1 but decrypted here).
-    $log = (string) file_get_contents($S['data'] . '/mail.log');
-    ok(!str_contains($log, $code), 'mail.log holds the code');
-    ok(preg_match('/user=eve  mailed/', $log) === 1, "mail.log says a code was issued: $log");
-    foreach (glob($S['data'] . '/*.log*') as $f) { ok(!str_contains((string) file_get_contents($f), $code), "$f holds the code"); }
-    $rec = store_read($S['cfg'], $S['data'] . '/recover.json');
-    ok(isset($rec['eve']['hash']) && !isset($rec['eve']['code']), 'recover.json stores a hash, not the code');
-    ok(!str_contains(json_encode($rec), $code), 'and not the code anywhere in the record');
-    $bad = $code === '000000' ? '111111' : '000000';
-    eq(403, call($S, ['action' => 'reset', 'username' => 'eve', 'code' => $bad, 'password' => 'newpass-1'])['status'], 'wrong code');
-    eq(200, call($S, ['action' => 'reset', 'username' => 'eve', 'code' => $code, 'password' => 'newpass-1'])['status'], 'right code resets');
-    eq(403, call($S, ['action' => 'reset', 'username' => 'eve', 'code' => $code, 'password' => 'newpass-2'])['status'], 'single use');
-    eq(200, call($S, ['action' => 'login', 'username' => 'eve', 'password' => 'newpass-1'])['status'], 'new password works');
-});
-
-t('a code issued before the hash-at-rest change (plaintext record) still resets once', function () use ($S) {
-    signup($S, 'cee', 'cee@example.com');
-    $f = $S['data'] . '/recover.json';
-    $db = store_read($S['cfg'], $f);
-    $db['cee'] = ['code' => '424242', 'expires' => time() + 600, 'tries' => 0];
-    store_write($S['cfg'], $f, $db);
-    eq(200, call($S, ['action' => 'reset', 'username' => 'cee', 'code' => '424242', 'password' => 'legacy-pw-1'])['status']);
-    eq(403, call($S, ['action' => 'reset', 'username' => 'cee', 'code' => '424242', 'password' => 'legacy-pw-2'])['status'], 'and only once');
-});
-
-t('an expired code is refused (15 minute life kept)', function () use ($S) {
-    throttle_reset($S);
-    signup($S, 'ben', 'ben@example.com');
-    call($S, ['action' => 'recover', 'username' => 'ben']);
-    wait_sessions($S, 3);
-    $code = code_from($S, 'ben@example.com');
-    $f = $S['data'] . '/recover.json';
-    $db = store_read($S['cfg'], $f);
-    $db['ben']['expires'] = time() - 1;
-    store_write($S['cfg'], $f, $db);
-    eq(403, call($S, ['action' => 'reset', 'username' => 'ben', 'code' => $code, 'password' => 'expired-pw-1'])['status']);
-});
-
-t('no mail for a missing user; the reply is byte-identical for existing, missing, throttled and malformed names', function () use ($S) {
-    throttle_reset($S);
-    signup($S, 'sam', 'sam@example.com');
-    $before = delivered($S);
-    $replies = [
-        'existing'  => call($S, ['action' => 'recover', 'username' => 'sam']),
-        'throttled' => call($S, ['action' => 'recover', 'username' => 'sam']),       // inside the 60 s cooldown
-        'missing'   => call($S, ['action' => 'recover', 'username' => 'nobody-here']),
-        'malformed' => call($S, ['action' => 'recover', 'username' => str_repeat('x', 300)]),
-        'empty'     => call($S, ['action' => 'recover']),
-    ];
-    $ref = $replies['existing'];
-    foreach ($replies as $k => $r) {
-        eq($ref['status'], $r['status'], "$k status");
-        eq($ref['raw'], $r['raw'], "$k body");
-        eq($ref['head'], $r['head'], "$k headers");
-    }
-    wait_sessions($S, count($before) + 1);
-    usleep(500000);
-    $after = delivered($S);
-    eq(1, ($after['sam@example.com'] ?? 0) - ($before['sam@example.com'] ?? 0), 'exactly one mail to sam (the cooldown stopped the second)');
-    eq($before + ['sam@example.com' => 1], $after + [], 'and none to anyone else');
-});
-
-t('cooldown: a second request inside 60 s sends nothing and leaves the first code valid', function () use ($S) {
-    throttle_reset($S);
-    signup($S, 'val', 'val@example.com');
-    call($S, ['action' => 'recover', 'username' => 'val']);
-    wait_to($S, 'val@example.com', 1);
-    $n = delivered($S)['val@example.com'];
-    $code = code_from($S, 'val@example.com');
-    eq(200, call($S, ['action' => 'recover', 'username' => 'val'])['status']);
-    usleep(700000);
-    eq($n, delivered($S)['val@example.com'], 'no second mail');
-    eq($code, code_from($S, 'val@example.com'), 'no new code mailed');
-    eq(200, call($S, ['action' => 'reset', 'username' => 'val', 'code' => $code, 'password' => 'val-new-1'])['status'], 'the first code still resets');
-    // After the cooldown (clock moved back 61 s) a new request is served again.
-    throttle_backdate($S, 61);
-    call($S, ['action' => 'recover', 'username' => 'val']);
-    usleep(1200000);
-    eq($n + 1, delivered($S)['val@example.com'], 'cooldown over: mailed again');
-});
-
-t('3 per hour per username: the 4th, even past the cooldown, sends nothing', function () use ($S) {
-    throttle_reset($S);
-    signup($S, 'bob', 'bob@example.com');
-    $base = delivered($S)['bob@example.com'] ?? 0;
-    for ($i = 1; $i <= 4; $i++) {
-        call($S, ['action' => 'recover', 'username' => 'bob']);
-        throttle_backdate($S, 61, ['a:']);  // past the 60 s cooldown, inside the hour; forget the address rule so ONLY the per-username cap can stop #4
-        usleep(250000);
-    }
-    usleep(1500000);
-    eq($base + 3, delivered($S)['bob@example.com'] ?? 0, 'three mails, not four');
-});
-
-t('3 per hour per destination address, whatever the username (register-with-a-victim\'s-address attack)', function () use ($S) {
-    throttle_reset($S);
-    $base = delivered($S)['victim@example.com'] ?? 0;
-    foreach (['v1', 'v2', 'v3', 'v4', 'v5'] as $u) { signup($S, $u, 'victim@example.com'); }
-    foreach (['v1', 'v2', 'v3', 'v4', 'v5'] as $u) { eq(200, call($S, ['action' => 'recover', 'username' => $u])['status']); }
-    usleep(2000000);
-    eq($base + 3, delivered($S)['victim@example.com'] ?? 0, 'the victim got three, not five');
-});
-
-t('10 per hour per client IP: past it, even a first request for a real account sends nothing', function () use ($S) {
-    throttle_reset($S);
-    signup($S, 'otto', 'otto@example.com');
-    for ($i = 0; $i < 10; $i++) { eq(200, call($S, ['action' => 'recover', 'username' => "ghost$i"])['status']); }
-    $r = call($S, ['action' => 'recover', 'username' => 'otto']);
-    eq(200, $r['status']); eq(['ok' => true], $r['body']);
-    usleep(1500000);
-    eq(0, delivered($S)['otto@example.com'] ?? 0, 'the 11th request from one IP sent no mail');
-    throttle_backdate($S, 3601);
-    call($S, ['action' => 'recover', 'username' => 'otto']);
-    usleep(1500000);
-    eq(1, delivered($S)['otto@example.com'] ?? 0, 'an hour later it works again');
-});
-
-t('the IP rule counts refused attempts too (`always`): eight refusals plus two sends exhaust 10/hour', function () use ($S) {
-    throttle_reset($S);
-    signup($S, 'buddy', 'buddy@example.com'); signup($S, 'max', 'max@example.com'); signup($S, 'ana', 'ana@example.com');
-    // Two accounts, five asks each: 1 sent and 4 refused by the cooldown apiece, and neither reaches its daily cap (6),
-    // which would refuse before the per-address tables are touched.
-    for ($i = 0; $i < 10; $i++) { eq(200, call($S, ['action' => 'recover', 'username' => $i % 2 ? 'max' : 'buddy'])['status']); }
-    throttle_backdate($S, 0, ['u:', 'a:']);          // forget every rule except the IP's
-    call($S, ['action' => 'recover', 'username' => 'ana']);
-    usleep(1500000);
-    eq(0, delivered($S)['ana@example.com'] ?? 0, 'the IP had already spent its ten, refusals included');
-});
-
-t('a reset code lives fifteen minutes, not longer', function () use ($S) {
-    throttle_reset($S);
-    signup($S, 'ttl', 'ttl@example.com');
-    call($S, ['action' => 'recover', 'username' => 'ttl']);
-    $left = (int) (store_read($S['cfg'], $S['data'] . '/recover.json')['ttl']['expires'] ?? 0) - time();
-    ok($left > 800 && $left <= 900, "expiry is $left s ahead; want at most 900");
-});
-
-t('the reset code never appears in the mail worker\'s command line (stdin only)', function () {
-    $H = start('hang');                      // the worker lingers on the hung SMTP for its whole timeout
-    signup($H, 'argv', 'argv@example.com');
-    call($H, ['action' => 'recover', 'username' => 'argv']);
-    $seen = [];
-    for ($i = 0; $i < 40; $i++) {
-        foreach (explode("\n", (string) shell_exec('ps -axww -o command=')) as $c) {
-            if (str_contains($c, $H['dir']) && str_contains($c, 'mail-worker.php')) { $seen[$c] = true; }
-        }
-        if ($seen) { break; }
-        usleep(50000);
-    }
-    ok($seen !== [], 'the worker process was observed');
-    foreach (array_keys($seen) as $c) { ok(preg_match('/ -q -f \S+mail-worker\.php$/', $c) === 1, "worker argv carries more than the script: $c"); }
-});
-
-t('worker binary: config php_bin wins when PHP_BINARY is not PHP; with neither usable the code is logged NOT SENT and the reply is identical', function () {
+t('worker binary: config php_bin wins when PHP_BINARY is not PHP (a meeting answer goes out through it)', function () {
     $fake = sys_get_temp_dir() . '/abusetest-notphp-' . getmypid();
     @mkdir($fake, 0700, true);
     $odd = "$fake/httpd";                      // what PHP_BINARY looks like under mod_php / php-fpm
@@ -401,31 +223,15 @@ t('worker binary: config php_bin wins when PHP_BINARY is not PHP; with neither u
     chmod($odd, 0755);
     try {
         $A = start('ok', [], 'builtin', ['bin' => $odd, 'cfg' => ['php_bin' => PHP_BINARY]]);
-        signup($A, 'pb', 'pb@example.com');
-        eq(['ok' => true], call($A, ['action' => 'recover', 'username' => 'pb'])['body']);
-        eq(1, wait_sessions($A, 1), 'sent through php_bin');
-        $B = start('ok', [], 'builtin', ['bin' => $odd, 'cfg' => ['php_bin' => 'php']]);   // relative: refused, never searched on PATH
-        signup($B, 'pb', 'pb@example.com');
-        $ref = call($A, ['action' => 'recover', 'username' => 'nobody']);
-        $r = call($B, ['action' => 'recover', 'username' => 'pb']);
-        eq($ref['body'], $r['body']); eq($ref['status'], $r['status']);
-        usleep(800000);
-        eq(0, count(sessions($B)), 'nothing sent without a usable binary');
-        $log = (string) file_get_contents($B['data'] . '/mail.log');
-        ok(preg_match('/user=pb  NOT SENT[^\n]*\n/', $log) === 1 && preg_match('/\d{6}/', $log) !== 1, "log: $log");
+        file_put_contents($A['data'] . '/mail.log', "old line\n"); chmod($A['data'] . '/mail.log', 0644);
+        signup($A, 'alex', 'alex@example.com');
+        owner_request($A, 'guestb@example.com');
+        $r = call($A, ['action' => 'meetreq_mail', 'to' => 'guestb@example.com', 'kind' => 'declined'], login($A, 'alex'));
+        eq('queued', $r['body']['sent'] ?? null, 'handed to the worker');
+        ok(wait_to($A, 'guestb@example.com', 1) === 1, 'sent through php_bin');
+        clearstatcache();
+        eq('0600', substr(sprintf('%o', fileperms($A['data'] . '/mail.log')), -4), 'a loose mail.log is tightened');
     } finally { @unlink($odd); @rmdir($fake); }
-});
-
-t('mail.log is owner-only (0600) and carries no address; a loose existing file is tightened', function () {
-    $O = start('off');
-    file_put_contents($O['data'] . '/mail.log', "old line\n"); chmod($O['data'] . '/mail.log', 0644);
-    signup($O, 'perm', 'perm@example.com');
-    call($O, ['action' => 'recover', 'username' => 'perm']);
-    usleep(800000);
-    clearstatcache();
-    eq('0600', substr(sprintf('%o', fileperms($O['data'] . '/mail.log')), -4), 'mail.log mode');
-    $log = (string) file_get_contents($O['data'] . '/mail.log');
-    ok(str_contains($log, 'user=perm') && !str_contains($log, 'perm@example.com'), "no address in: $log");
 });
 
 t('a meeting answer sent with mail on: the shared transport\'s line lands in a mail.log that is 0600', function () {
@@ -499,82 +305,6 @@ t('meeting mail with no usable worker binary sends nothing and says NOT SENT (fa
         eq(0, count(sessions($B)), 'nothing reached SMTP');
         ok(str_contains((string) file_get_contents($B['data'] . '/meetreq-mail.log'), 'NOT SENT'), 'the log says so');
     } finally { @unlink($odd); @rmdir($fake); }
-});
-
-t('mail off: the log says a code was issued, never the code', function () {
-    $O = start('off');
-    signup($O, 'outsider', 'outsider@example.com');
-    call($O, ['action' => 'recover', 'username' => 'outsider']);
-    usleep(800000);
-    $log = (string) file_get_contents($O['data'] . '/mail.log');
-    ok(preg_match('/user=outsider  log-only\n/', $log) === 1, "log line: $log");
-    ok(preg_match('/\d{6}/', preg_replace('/^\S+/m', '', $log)) !== 1 || !str_contains($log, 'code='), 'no code= in the log');
-    ok(!str_contains($log, 'code='), 'no code= in the log');
-});
-
-t('the debug flag (CALMIND_DEBUG_LOG_CODES=1) is the only way a code reaches the log', function () {
-    $D = start('off', ['CALMIND_DEBUG_LOG_CODES' => '1']);
-    signup($D, 'max', 'max@example.com');
-    call($D, ['action' => 'recover', 'username' => 'max']);
-    usleep(800000);
-    ok(preg_match('/user=max  log-only  code=\d{6}\n/', (string) file_get_contents($D['data'] . '/mail.log')) === 1);
-});
-
-t('timing: a slow SMTP hand-off never shows; existing, missing and throttled answer within the same margin', function () {
-    $H = start('hang');                       // the fake server never answers: a send takes the whole 2 s deadline and more
-    signup($H, 'alice', 'alice@example.com');
-    $samples = ['existing' => [], 'missing' => [], 'throttled' => []];
-    for ($i = 0; $i < 6; $i++) {
-        throttle_reset($H);
-        $samples['existing'][]  = call($H, ['action' => 'recover', 'username' => 'alice'])['secs'];
-        $samples['throttled'][] = call($H, ['action' => 'recover', 'username' => 'alice'])['secs'];
-        throttle_reset($H);
-        $samples['missing'][]   = call($H, ['action' => 'recover', 'username' => "nobody$i"])['secs'];
-    }
-    $med = function (array $a) { sort($a); return $a[intdiv(count($a), 2)]; };
-    $m = array_map($med, $samples);
-    fwrite(STDERR, sprintf("       medians ms: existing %.1f  missing %.1f  throttled %.1f  (max existing %.1f)\n",
-        $m['existing'] * 1000, $m['missing'] * 1000, $m['throttled'] * 1000, max($samples['existing']) * 1000));
-    ok(max($samples['existing']) < 1.0, 'an existing account\'s reply waited on SMTP: ' . round(max($samples['existing']), 2) . 's');
-    ok(abs($m['existing'] - $m['missing']) < 0.05, 'existing vs missing differ by ' . round(abs($m['existing'] - $m['missing']) * 1000) . ' ms');
-    ok(abs($m['existing'] - $m['throttled']) < 0.05, 'existing vs throttled differ by ' . round(abs($m['existing'] - $m['throttled']) * 1000) . ' ms');
-});
-
-t('CGI host model (Apache + mod_cgi + php-cgi): a hung SMTP never shows in the reply; existing = missing = throttled', function () {
-    $A = start('hang', [], 'apache');
-    $r = call($A, ['action' => 'signup', 'username' => 'cgi', 'email' => 'cgi@example.com', 'password' => 'passw0rd-cgi']);
-    eq(200, $r['status'], 'signup through Apache');
-    file_put_contents($A['dir'] . '/probe.php', '<?php echo function_exists("fastcgi_finish_request") ? "yes" : "no", " ", PHP_SAPI;');
-    $pr = trim((string) shell_exec('php-cgi -q -f ' . escapeshellarg($A['dir'] . '/probe.php')));
-    ok(str_starts_with($pr, 'no') || str_contains($pr, 'no cgi'), "php-cgi must lack fastcgi_finish_request (the host's model): $pr");
-    $samples = ['existing' => [], 'missing' => [], 'throttled' => []];
-    for ($i = 0; $i < 8; $i++) {
-        throttle_reset($A);
-        $samples['existing'][]  = call($A, ['action' => 'recover', 'username' => 'cgi'])['secs'];
-        $samples['throttled'][] = call($A, ['action' => 'recover', 'username' => 'cgi'])['secs'];
-        throttle_reset($A);
-        $samples['missing'][]   = call($A, ['action' => 'recover', 'username' => "nobody$i"])['secs'];
-    }
-    $med = function (array $a) { sort($a); return $a[intdiv(count($a), 2)]; };
-    $m = array_map($med, $samples);
-    fwrite(STDERR, sprintf("       CGI medians ms: existing %.1f  missing %.1f  throttled %.1f  (max existing %.1f)\n",
-        $m['existing'] * 1000, $m['missing'] * 1000, $m['throttled'] * 1000, max($samples['existing']) * 1000));
-    ok(max($samples['existing']) < 1.0, 'an existing account\'s reply waited on SMTP: ' . round(max($samples['existing']), 2) . 's');
-    ok(abs($m['existing'] - $m['missing']) < 0.05, 'existing vs missing differ by ' . round(abs($m['existing'] - $m['missing']) * 1000) . ' ms');
-    ok(abs($m['existing'] - $m['throttled']) < 0.05, 'existing vs throttled differ by ' . round(abs($m['existing'] - $m['throttled']) * 1000) . ' ms');
-});
-
-t('CGI host model: the mail still goes out (detached worker) and its code resets the password', function () {
-    $A = start('ok', [], 'apache');
-    signup($A, 'cgi2', 'cgi2@example.com');
-    $r = call($A, ['action' => 'recover', 'username' => 'cgi2']);
-    eq(200, $r['status']); eq(['ok' => true], $r['body']);
-    eq(1, wait_sessions($A, 1), 'the worker delivered one message');
-    $code = code_from($A, 'cgi2@example.com');
-    ok($code !== null, 'with a code');
-    eq(200, call($A, ['action' => 'reset', 'username' => 'cgi2', 'code' => $code, 'password' => 'cgi-new-1'])['status']);
-    $log = (string) file_get_contents($A['data'] . '/mail.log');
-    ok(preg_match('/user=cgi2  mailed/', $log) === 1 && !str_contains($log, $code), "log: $log");
 });
 
 // ---------------------------------------------------------------- meetreq_mail
@@ -694,8 +424,6 @@ t('meetreq_mail: 60 per client IP per hour across accounts, refused attempts inc
 // (X-Test-Addr, see start()) and show that the per-address rules never bite while the caps do.
 
 // The policy numbers, pinned here as docs/api.md lists them (lib/app.php is not loaded into this process).
-const RECOVER_GLOBAL_HOUR = 30;
-const RECOVER_ACCT_DAY = 6;
 const MEETREQ_ACCT_HOUR = 10;
 const MEETREQ_ACCT_DAY = 30;
 const MEETREQ_GLOBAL_DAY = 100;
@@ -733,124 +461,6 @@ function record_count(array $s, string $user): int
 {
     return count((array) (rs_export($s['cfg'], $user, '')['recs'] ?? []));
 }
-
-t('caps: recover is capped for the whole site (30 an hour) however many addresses the requests claim', function () {
-    $C = start('ok');
-    signup($C, 'ana', 'ana@example.com');
-    $first = [];
-    for ($i = 0; $i < 30; $i++) { $first[] = call($C, ['action' => 'recover', 'username' => "ghost$i"], '', fake_addr($i)); }
-    foreach ($first as $i => $r) { eq(200, $r['status'], "request $i"); eq(['ok' => true], $r['body']); }
-    $rowsBefore = [count(store_read($C['cfg'], $C['data'] . '/abuse-recover.json')), count(cap_rows($C, 'recover'))];
-    // The 31st asks for a REAL account from an address nothing has seen: the per-address rules have room, the cap does not.
-    $over = call($C, ['action' => 'recover', 'username' => 'ana'], '', fake_addr(500));
-    same_answer($first[0], $over, 'a capped request answers like any other');
-    usleep(1500000);
-    eq(0, delivered($C)['ana@example.com'] ?? 0, 'past the site-wide cap a real account gets no code');
-    eq(30, cap_rows($C, 'recover')['g@3600']['n'] ?? null, 'the hour counter stopped at its cap');
-    // A flood of made-up names and addresses past the cap adds no row to either table.
-    for ($i = 0; $i < 40; $i++) { call($C, ['action' => 'recover', 'username' => "flood$i"], '', fake_addr(600 + $i)); }
-    eq($rowsBefore, [count(store_read($C['cfg'], $C['data'] . '/abuse-recover.json')), count(cap_rows($C, 'recover'))], 'rows after the flood');
-    // A new window starts the count over.
-    $db = cap_rows($C, 'recover');
-    $db['g@3600']['e'] = time() - 1;
-    store_write($C['cfg'], $C['data'] . '/caps-recover.json', $db);
-    call($C, ['action' => 'recover', 'username' => 'ana'], '', fake_addr(501));
-    eq(1, wait_to($C, 'ana@example.com', 1), 'the next window serves a real account again');
-});
-
-t('caps: recover is capped per account per day (6), however the hourly rule and the addresses vary', function () {
-    $C = start('ok');
-    signup($C, 'ben', 'ben@example.com'); signup($C, 'bob', 'bob@example.com');
-    for ($i = 0; $i < 8; $i++) {
-        @unlink($C['data'] . '/abuse-recover.json');   // only the caps may stop these: no cooldown, no hourly 3, no per-address rule
-        eq(200, call($C, ['action' => 'recover', 'username' => 'ben'], '', fake_addr($i))['status']);
-        usleep(150000);
-    }
-    usleep(1500000);
-    eq(6, delivered($C)['ben@example.com'] ?? 0, 'six codes in a day, not eight');
-    @unlink($C['data'] . '/abuse-recover.json');
-    call($C, ['action' => 'recover', 'username' => 'bob'], '', fake_addr(9));
-    eq(1, wait_to($C, 'bob@example.com', 1), 'another account is not affected');
-    // Strings that are no username share one counter: they add no rows of their own.
-    foreach (['x!', 'a b', str_repeat('z', 70), '', 'q/q'] as $j => $bad) { call($C, ['action' => 'recover', 'username' => $bad], '', fake_addr(20 + $j)); }
-    $keys = array_keys(cap_rows($C, 'recover'));
-    sort($keys);
-    eq(['g@3600', 'g@86400', 'u:' . hash('sha256', 'ben') . '@86400', 'u:' . hash('sha256', 'bob') . '@86400', 'u:bad@86400'], $keys, 'counter keys');
-});
-
-t('caps: a request refused by a cap answers like an accepted one and takes as long (existing = missing = capped)', function () {
-    $C = start('ok');
-    signup($C, 'cee', 'cee@example.com');
-    $samples = ['existing' => [], 'missing' => [], 'capped' => []];
-    for ($i = 0; $i < 6; $i++) {
-        throttle_reset($C);
-        $samples['existing'][] = call($C, ['action' => 'recover', 'username' => 'cee'], '', fake_addr($i))['secs'];
-        throttle_reset($C);
-        $samples['missing'][]  = call($C, ['action' => 'recover', 'username' => "nobody$i"], '', fake_addr(50 + $i))['secs'];
-        throttle_reset($C);
-        cap_preset($C, 'recover', 'g', 3600, RECOVER_GLOBAL_HOUR);
-        $samples['capped'][]   = call($C, ['action' => 'recover', 'username' => 'cee'], '', fake_addr(80 + $i))['secs'];
-    }
-    $med = function (array $a) { sort($a); return $a[intdiv(count($a), 2)]; };
-    $m = array_map($med, $samples);
-    fwrite(STDERR, sprintf("       medians ms: existing %.1f  missing %.1f  capped %.1f\n", $m['existing'] * 1000, $m['missing'] * 1000, $m['capped'] * 1000));
-    ok(abs($m['existing'] - $m['capped']) < 0.05, 'existing vs capped differ by ' . round(abs($m['existing'] - $m['capped']) * 1000) . ' ms');
-    ok(abs($m['missing'] - $m['capped']) < 0.05, 'missing vs capped differ by ' . round(abs($m['missing'] - $m['capped']) * 1000) . ' ms');
-});
-
-t('caps: a counter store that cannot be read, locked or written refuses (recover answers as ever, sends nothing)', function () {
-    $C = start('ok');
-    signup($C, 'val', 'val@example.com');
-    $ref = call($C, ['action' => 'recover', 'username' => 'nobody-at-all'], '', fake_addr(1));
-    $mails = fn() => delivered($C)['val@example.com'] ?? 0;
-    $caps = $C['data'] . '/caps-recover.json';
-    $lock = $C['data'] . '/.caps-recover.lock';
-    $try = function (string $why, ?string $was = null) use ($C, $ref, $mails, $caps) {
-        @unlink($C['data'] . '/abuse-recover.json');   // the per-address rules must not be what refuses these
-        $was ??= is_file($caps) ? md5_file($caps) : 'none';
-        $n = $mails();
-        $r = call($C, ['action' => 'recover', 'username' => 'val'], '', fake_addr(rand(100, 900)));
-        same_answer($ref, $r, $why);
-        usleep(1200000);
-        eq($n, $mails(), "$why: nothing was sent");
-        @chmod($caps, 0600);
-        eq($was, is_file($caps) ? md5_file($caps) : 'none', "$why: the counter file was not rewritten");
-    };
-    file_put_contents($caps, 'ENC1:' . base64_encode(str_repeat('x', 40)));            // undecryptable
-    $try('a damaged counter file');
-    ok(str_contains((string) @file_get_contents($C['dir'] . '/web.log'), 'calmind caps recover: refused'), 'the operator\'s log says why');
-    // store_read() answers [] for each of these, which once read as "no counters yet" and was granted, then reset every cap.
-    foreach ([
-        'a counter file that is not JSON'          => 'garbage-not-json',
-        'an empty counter file'                    => '',
-        'a counter file with no counters'          => '{}',
-        'a counter file whose row is no counter'   => '{"g@3600":"x"}',
-        'a counter file with a row lacking its count' => '{"g@3600":{"e":' . (time() + 3000) . '}}',
-        'an encrypted counter file that is not JSON' => enc1($C['cfg'], 'not json'),
-    ] as $why => $bytes) {
-        file_put_contents($caps, $bytes);
-        $try($why);
-    }
-    if (function_exists('posix_geteuid') && posix_geteuid() !== 0) {
-        file_put_contents($caps, enc1($C['cfg'], json_encode(['g@3600' => ['e' => time() + 3000, 'n' => 1]])));
-        $was = md5_file($caps);
-        chmod($caps, 0000);
-        $try('a counter file nobody may read', $was);
-    }
-    @unlink($caps);
-    mkdir($caps, 0700);                                                                  // a counter file that cannot be replaced
-    $try('a counter file that cannot be written');
-    rmdir($caps);
-    if (function_exists('posix_geteuid') && posix_geteuid() !== 0) {
-        chmod($lock, 0400); $try('a lock file nobody may write');
-        chmod($lock, 0200); $try('a lock file that opens write-only (the NFS case; c+ refuses it)');
-        chmod($lock, 0600);
-    }
-    $n = $mails();
-    throttle_reset($C);
-    call($C, ['action' => 'recover', 'username' => 'val'], '', fake_addr(7));
-    eq($n + 1, wait_to($C, 'val@example.com', $n + 1), 'with the store healthy again the same request is served');
-});
 
 t('caps: public requests are capped per account (10 an hour), existing or not, and the answer is the per-address one', function () {
     $C = start('ok');
@@ -952,22 +562,6 @@ t('caps: answers mailed are capped for the whole site once the caller is authori
 });
 
 t('caps: a refused call counts nothing, whichever counter is the full one', function () {
-    $R = start('ok');
-    signup($R, 'ana', 'ana@example.com');
-    foreach (['ghost1', 'ghost2'] as $i => $g) { call($R, ['action' => 'recover', 'username' => $g], '', fake_addr($i)); }
-    eq(2, cap_rows($R, 'recover')['g@3600']['n'], 'two requests counted so far');
-    $ref = call($R, ['action' => 'recover', 'username' => 'nobody-at-all'], '', fake_addr(8));   // an ordinary answer, counted
-    // recover: the account's day is the LAST counter in the call, the two site-wide ones come before it.
-    cap_preset($R, 'recover', 'u:' . hash('sha256', 'ana'), 86400, RECOVER_ACCT_DAY);
-    $caps = cap_rows($R, 'recover');
-    $addr = store_read($R['cfg'], $R['data'] . '/abuse-recover.json');
-    $r = call($R, ['action' => 'recover', 'username' => 'ana'], '', fake_addr(9));
-    same_answer($ref, $r, 'recover past the account\'s day');
-    eq($caps, cap_rows($R, 'recover'), 'recover: no counter moved, the site-wide hour and day included');
-    eq($addr, store_read($R['cfg'], $R['data'] . '/abuse-recover.json'), 'recover: the per-address tables were not reached');
-    usleep(1200000);
-    eq(0, delivered($R)['ana@example.com'] ?? 0, 'recover: no code was sent');
-
     // meetreq_create: the account's hour (third in the call), then its day (fourth), each full on its own.
     $M = start('ok');
     signup($M, 'alex', 'alex@example.com');
@@ -982,91 +576,6 @@ t('caps: a refused call counts nothing, whichever counter is the full one', func
         eq($ips, store_read($M['cfg'], $M['data'] . '/meetreq-ips.json'), "meetreq_create: the per-address table was not reached ($which)");
         eq(0, record_count($M, 'alex'), "meetreq_create: nothing was written ($which)");
     }
-});
-
-// ---------------------------------------------------------------- recover with shared sign-in on
-
-/**
- * The same app with the site's shared sign-in switched on (CALMIND_SITE_LIB_TEST names a seancheren-site lib; its library
- * is loaded in-process as on the host, over a scratch store and config). Returns [server, library config], or null.
- */
-function start_shared(): ?array
-{
-    global $ROOT;
-    $lib = rtrim((string) (getenv('CALMIND_SITE_LIB_TEST') ?: dirname($ROOT, 3) . '/seancheren-site/lib'), '/');   // default: the site checkout beside this repository's
-    if ($lib === '' || !is_file($lib . '/mindsuite-auth.php')) { return null; }
-    $site = sys_get_temp_dir() . '/abusetest-site-' . getmypid() . '-' . bin2hex(random_bytes(3));
-    mkdir($site . '/protected', 0700, true);
-    file_put_contents("$site/config.php", '<?php return ' . var_export(['base' => 'test', 'mindsuite_auth_instances' => ['test'],
-        'mindsuite_auth_keys' => ['test' => 'abuse-test-key']], true) . ';');
-    require_once $lib . '/mindsuite-auth.php';
-    $acfg = msa_app_config('test', ['mindsuite_auth_instances' => ['test'], 'mindsuite_auth_keys' => ['test' => 'abuse-test-key'],
-        'mindsuite_store_root' => "$site/protected"], 'calmind', '/', true);
-    \MindSuite\Files\ensure_directory($acfg['data_dir']);
-    msa_lock($acfg, fn() => msa_store_write($acfg, ['version' => 1, 'accounts' => [], 'sessions' => [], 'passkeys' => [], 'challenges' => []]));
-    $s = start('ok', ['CALMIND_SITE_LIB' => $lib, 'CALMIND_SITE_CONFIG' => "$site/config.php", 'SUITE_DATA_DIR' => $site]);
-    global $SERVERS;
-    $SERVERS[array_key_last($SERVERS)]['extra'] = $site;
-    register_shutdown_function(fn() => exec('rm -rf ' . escapeshellarg($site)));
-    return [$s, $acfg];
-}
-function shared_account(array $acfg, string $user, string $email, string $password): void
-{
-    msa_lock($acfg, function () use ($acfg, $user, $email, $password) {
-        $db = msa_store_read($acfg);
-        $db['accounts'][$user] = ['email' => $email, 'hash' => password_hash($password, PASSWORD_BCRYPT), 'created' => time()];
-        msa_store_write($acfg, $db);
-    });
-}
-function shared_token(array $acfg, string $user): string
-{
-    $tok = bin2hex(random_bytes(32));
-    msa_lock($acfg, function () use ($acfg, $tok, $user) {
-        $db = msa_store_read($acfg);
-        $db['sessions'][hash('sha256', $tok)] = ['user' => $user, 'device' => 'imported', 'created' => time(), 'last_seen' => time(), 'scope' => 'calmind', 'csrf' => bin2hex(random_bytes(32))];
-        msa_store_write($acfg, $db);
-    });
-    return $tok;
-}
-
-t('shared: recover mails the shared store\'s address (never the legacy one); the code resets once and revokes every session', function () {
-    $st = start_shared();
-    if ($st === null) { echo "       SKIPPED (set CALMIND_SITE_LIB_TEST)\n"; return; }
-    [$S, $acfg] = $st;
-    // A legacy CalMind account of the same name with another address: shared mode must not read it.
-    $legacy = store_read($S['cfg'], $S['data'] . '/accounts.json');
-    $legacy['ana'] = ['email' => 'ana2@example.com', 'hash' => password_hash('legacy-pw-1', PASSWORD_DEFAULT), 'created' => time()];
-    store_write($S['cfg'], $S['data'] . '/accounts.json', $legacy);
-    shared_account($acfg, 'ana', 'ana@example.com', 'shared-pw-1');
-    $imported = shared_token($acfg, 'ana');
-    eq(200, call($S, ['action' => 'whoami'], $imported)['status'], 'an imported calmind token works');
-    $r = call($S, ['action' => 'recover', 'username' => 'ANA']);
-    $miss = call($S, ['action' => 'recover', 'username' => 'outsider']);
-    eq([200, ['ok' => true]], [$r['status'], $r['body']]);
-    eq($r['raw'], $miss['raw'], 'an unknown name answers byte for byte the same');
-    eq(1, wait_to($S, 'ana@example.com', 1), 'mailed to the shared address');
-    eq(0, delivered($S)['ana2@example.com'] ?? 0, 'never the legacy address');
-    $code = code_from($S, 'ana@example.com');
-    ok($code !== null, 'code in the mail');
-    eq(403, call($S, ['action' => 'reset', 'username' => 'ana', 'code' => $code === '000000' ? '111111' : '000000', 'password' => 'reset-pw-1'])['status'], 'wrong code');
-    $ok = call($S, ['action' => 'reset', 'username' => 'Ana', 'code' => $code, 'password' => 'reset-pw-1']);
-    eq(200, $ok['status'], 'reset ' . $ok['raw']);
-    eq(401, call($S, ['action' => 'whoami'], $imported)['status'], 'the imported token is revoked');
-    eq(200, call($S, ['action' => 'whoami'], (string) $ok['body']['token'])['status'], 'the reset token works');
-    eq(403, call($S, ['action' => 'reset', 'username' => 'ana', 'code' => $code, 'password' => 'reset-pw-2'])['status'], 'single use');
-    eq(200, call($S, ['action' => 'login', 'username' => 'ana', 'password' => 'reset-pw-1'])['status'], 'the new password signs in');
-    ok(password_verify('legacy-pw-1', store_read($S['cfg'], $S['data'] . '/accounts.json')['ana']['hash']), 'the legacy password is untouched (a rollback falls back to it)');
-
-    // The per-username cap keys on the canonical name: three spellings are one account and get one allowance.
-    throttle_reset($S);
-    shared_account($acfg, 'bob', 'bob@example.com', 'shared-pw-2');
-    foreach (['bob', 'BOB', 'Bob', 'bOb'] as $spelling) {
-        call($S, ['action' => 'recover', 'username' => $spelling]);
-        throttle_backdate($S, 61, ['a:']);
-        usleep(250000);
-    }
-    usleep(1500000);
-    eq(3, delivered($S)['bob@example.com'] ?? 0, 'three mails, not four, across spellings');
 });
 
 $pass = $fail = 0;

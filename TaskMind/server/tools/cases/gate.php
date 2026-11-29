@@ -1,20 +1,26 @@
 <?php
 declare(strict_types=1);
 // The gate, end to end: the real public/TaskMind/api.php and the real lib/bootstrap.php run in a child PHP process against a stub of the
-// site's account library (a fake session naming the signed-in account) and a disposable data directory. Every request must authorize on
+// site's account library (a stand-in for its shared-sign-in door, mss_app_gate, naming the signed-in account) and a disposable data directory. Every request must authorize on
 // its own: signed out is 401, an account that is not on the team is 403, a member gets {ok, me, role}, and removing someone or breaking
 // the workspace takes effect on the very next request.
 
 $site = harness_dir() . '/site';
 mkdir($site);
-// The part of the site's lib/auth.php that bootstrap.php and api.php call. GATE_USER stands for the session's signed-in account.
+// The part of the site's lib/auth.php that bootstrap.php and api.php call. GATE_USER stands for the shared session's signed-in account;
+// with none the door answers as the site's does for a JSON caller (401, never a redirect). The shared store holds these accounts.
 file_put_contents($site . '/auth.php', <<<'PHP'
 <?php
-function session_boot(): void { $_SESSION = (string)getenv('GATE_USER') === '' ? [] : ['auth' => true, 'user' => getenv('GATE_USER'), 'csrf' => str_repeat('c', 64)]; }
+function mss_app_gate(string $app, array $opts): array {
+    $user = (string)getenv('GATE_USER');
+    if ($user === '') { http_response_code(401); header('Cache-Control: no-store, private'); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => 'Sign in to continue.'])); }
+    return ['user' => $user, 'session' => [], 'csrf' => str_repeat('c', 64)];
+}
+function mss_config(array $site): array { return []; }
+function msa_store_read(array $cfg): array { return ['accounts' => array_fill_keys(['alex', 'sam', 'max', 'val', 'outsider'], ['hash' => 'x'])]; }
 function current_user(): ?string { return $_SESSION['user'] ?? null; }
-function app_config(): array { return ['users' => ['alex' => 'x', 'sam' => 'x', 'max' => 'x', 'val' => 'x', 'outsider' => 'x'], 'timezone' => 'America/Chicago', 'taskmind_owners' => ['alex'], 'taskmind_seed_admin' => 'sam']; }
+function app_config(): array { return ['timezone' => 'America/Chicago', 'taskmind_owners' => ['alex'], 'taskmind_seed_admin' => 'sam']; }
 function theme_get(): string { return 'sage'; }
-function auth_password_for(array $config, string $user): ?string { return null; }
 PHP);
 /** php-cgi: the one PHP that reports the headers a script sets (the CLI does not), found next to this PHP or named by PHP_CGI. */
 $cgi = getenv('PHP_CGI') ?: dirname(PHP_BINARY) . '/php-cgi';
@@ -46,7 +52,7 @@ $request = function (string $dir, string $method, string $user, array $options =
 [$store, $dir] = harness_store();
 // ---- 1. A fresh install: the seed team (Alex owner, Sam admin) is written on first use and is the team ----
 [$s, $b, $h] = $request($dir, 'GET', '');
-check($s === 401 && $b['code'] === 'unauthorized', "signed out: 401, got $s");
+check($s === 401 && $b['ok'] === false, "signed out: 401 from the shared door, got $s");
 check(str_contains($h['cache-control'] ?? '', 'no-store') && ($h['x-content-type-options'] ?? '') === 'nosniff', 'the refusal is never cached');
 check(!isset($b['csrf']) && !isset($b['me']), 'and tells a stranger nothing');
 [$s, $b] = $request($dir, 'GET', 'alex');

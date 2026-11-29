@@ -78,10 +78,18 @@ export function accountBase(serverUrl: string): string | null {
   }
 }
 
-/** The page to open: accountBase + app/ and the five parameters, in this order. Built by hand (no URLSearchParams on native). */
+/** Which /account/ page the hand-off starts on: sign-in (the default) or "Recover your account" (Forgot password?). */
+export type AccountView = 'signin' | 'recover';
+
+/**
+ * The page to open: accountBase + app/ and the five parameters, in this order. Built by hand (no URLSearchParams on native).
+ * With view 'recover' it is accountBase?view=recover&next=<that app/ page, as a path>: the person sets a new password with
+ * the emailed code, signs in, and the account page sends them on to app/, which returns to the app exactly as Sign in does.
+ */
 export function authorizeUrl(
   serverUrl: string,
   p: { app: string; redirectUri: string; state: string; challenge: string },
+  view: AccountView = 'signin',
 ): string | null {
   const base = accountBase(serverUrl);
   if (!base) return null;
@@ -89,7 +97,21 @@ export function authorizeUrl(
     ['app', p.app], ['redirect_uri', p.redirectUri], ['state', p.state],
     ['code_challenge', p.challenge], ['code_challenge_method', 'S256'],
   ];
-  return `${base}app/?` + q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  const app = `${base}app/?` + q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  if (view !== 'recover') return app;
+  const origin = new URL(base).origin;
+  return `${base}?view=recover&next=${encodeURIComponent(app.slice(origin.length))}`;
+}
+
+/**
+ * The "Recover your account" view of an /account/ URL (a path or absolute), keeping its `next`: the web build's stuck gate
+ * links here. Null for a URL that is not an /account/ page.
+ */
+export function recoverPage(accountUrl: string): string | null {
+  const m = /^((?:https?:\/\/[^/?#]+)?(?:\/(?:test|dev))?\/account\/)(?:\?(.*))?$/.exec(accountUrl);
+  if (!m) return null;
+  const rest = (m[2] ?? '').split('&').filter((kv) => kv !== '' && !/^view=/.test(kv));
+  return `${m[1]}?` + ['view=recover', ...rest].join('&');
 }
 
 export type Returned = { kind: 'code'; code: string } | { kind: 'cancel' } | { kind: 'error'; message: string };
@@ -161,7 +183,8 @@ export function redeemMessage(e: unknown): string {
 
 /**
  * The whole flow: a PKCE verifier and a state from 32 random bytes each, the return address from the browser, the page in
- * the system browser, the return read and checked, then the code redeemed with the verifier. `random` is injected so a
+ * the system browser (the sign-in page, or with view 'recover' "Recover your account" first), the return read and checked,
+ * then the code redeemed with the verifier. `random` is injected so a
  * test can be deterministic; the app passes the platform's secure source.
  */
 export async function signInThroughAccount(
@@ -169,6 +192,7 @@ export async function signInThroughAccount(
   app: string,
   browser: ReturnBrowser,
   random: (n: number) => Uint8Array,
+  view: AccountView = 'signin',
 ): Promise<AppSignIn> {
   const verifier = bytesToB64u(random(32));
   const challenge = pkceChallenge(verifier);
@@ -177,7 +201,7 @@ export async function signInThroughAccount(
   let returned: string | null;
   try {
     returnTo = await browser.prepare(state);
-    const url = authorizeUrl(serverUrl, { app, redirectUri: returnTo, state, challenge });
+    const url = authorizeUrl(serverUrl, { app, redirectUri: returnTo, state, challenge }, view);
     if (!url) throw new Error('Could not find the sign-in page.');
     returned = await browser.open(url, returnTo);
   } catch (e) {

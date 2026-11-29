@@ -22,3 +22,20 @@ test('a legacy account menu keeps Settings and Sign out without inventing an acc
   expect(html).toContain('>Settings</button>');
   expect(html).toContain('>Sign out</button>');
 });
+
+test('in an installed shell Sign out posts native_signout to the page, and Account is the plain account page', () => {
+  vi.stubGlobal('document', { getElementById: () => ({ dataset: { signoutAction: '/PlanMind/', signoutOp: 'native_signout', accountHref: '/account/' } }) });
+  const html = accountMenuHtml(ctx, 'bar');
+  expect(html).toContain('method="post" action="/PlanMind/"');
+  expect(html).toContain('name="action" type="hidden" value="native_signout"');
+  expect(html).not.toContain('name="next"');
+  expect(html).toContain('href="/account/" role="menuitem"');
+  expect(html).not.toContain('target=');
+});
+
+test('only native_signout is honoured as another sign-out operation', () => {
+  vi.stubGlobal('document', { getElementById: () => ({ dataset: { signoutAction: '/account/', signoutNext: '/account/?next=%2FPlanMind%2F', signoutOp: 'delete"x' } }) });
+  const html = accountMenuHtml(ctx, 'bar');
+  expect(html).toContain('name="action" type="hidden" value="logout"');
+  expect(html).not.toContain('delete');
+});

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * The legend with enough in it to wrap.
@@ -14,13 +15,7 @@ test('a legend with many calendars wraps, balances, and names only what is in vi
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const user = `lw${String(Date.now()).slice(-6)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   const names = ['Home', 'Work', 'Gym', 'Travel', 'Music', 'Garden'];

@@ -691,8 +691,10 @@ for (const [view, scope, min, pick] of [['Week', 'week', 13, week], ['Month', 'm
         // The blank lines are above the pile, which ends the list.
         const [blank, pile, end] = [(await lines.nth(min - 3).boundingBox())!, (await lines.nth(min - 2).boundingBox())!, (await lines.nth(min - 1).boundingBox())!];
         expect(pile.y).toBeGreaterThanOrEqual(blank.y + blank.height - 1);
+        // The Month's list ends with the pile; the Week's fills its column (PlanMind 1.4.0's desktop Week), so below the pile there is only its empty rest.
         const frame = (await page.locator('ul.wm-todos').boundingBox())!;
-        expect(frame.y + frame.height - (end.y + end.height), 'nothing under the pile').toBeLessThanOrEqual(1);
+        if (scope === 'month') expect(frame.y + frame.height - (end.y + end.height), 'nothing under the pile').toBeLessThanOrEqual(1);
+        else expect(await page.locator('ul.wm-todos > li').last().boundingBox(), 'nothing under the pile').toEqual(end);
         // Checking the first row moves it to the bottom pile, in front of nothing; the lines are the same.
         await page.getByRole('checkbox', { name: `Complete ${a.title}`, exact: true }).click();
         await expect(page.getByRole('checkbox', { name: `Reopen ${a.title}`, exact: true })).toBeChecked();
@@ -806,8 +808,9 @@ for (const [view, scope, min, pick] of [['Week', 'week', 13, week], ['Month', 'm
         await expect(page.locator('ul.wm-todos > li').nth(open)).toHaveClass(/\bwm-free-add\b/);
         await noDoneUi(page);
         const list = await page.locator('ul.wm-todos').evaluate(el => ({ overflow: getComputedStyle(el).overflowY, scroll: el.scrollHeight, client: el.clientHeight }));
-        // The Week's list grows; the Month's, in the side column, scrolls inside itself only when the room under the Priorities is shorter than it (empty Priorities leave room for these twelve lines).
-        expect(list.overflow).toBe(scope === 'week' ? 'visible' : 'auto');
+        // Both lists scroll inside themselves only when their room is shorter than they are: the Week's fills its column (PlanMind 1.4.0), the Month's
+        // the room under the Priorities in the side column (empty Priorities leave room for these twelve lines). Here neither has to.
+        expect(list.overflow).toBe('auto');
         expect(list.scroll).toBeLessThanOrEqual(list.client + 1);
         // Checking a row moves it down; the list does not get any longer or shorter.
         const before = (await page.locator('ul.wm-todos').boundingBox())!;

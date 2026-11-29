@@ -1,8 +1,6 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/planner.php';
-require_once __DIR__ . '/login_limit.php';
-require_once __DIR__ . '/staging.php';
 
 // Only operator configuration can select an auth provider; request parameters cannot.
 $instance = preg_match('/^(test|dev)\.seancheren\.com(?::\d+)?$/i', $_SERVER['HTTP_HOST'] ?? '', $match) ? '-' . strtolower($match[1]) : '';
@@ -10,7 +8,6 @@ $siteLib = getenv('PLANMIND_SITE_LIB') ?: '/home/protected/lib' . $instance;
 require_once $siteLib . '/auth.php';
 $planDir = getenv('PLANMIND_DATA_DIR') ?: '/home/protected/planmind-data' . $instance;
 $planStore = new \PlanMind\Store($planDir);
-$staging = \PlanMind\staging_hashes($planDir, $instance);
 $calmindDir = \PlanMind\calmind_dir($instance);
 $nonce = base64_encode(random_bytes(18));
 header('Cache-Control: no-store, private, max-age=0');
@@ -38,44 +35,33 @@ function pm_page_path(): string {
     return $dir === '' || $dir === '/' ? '/PlanMind/' : $dir;
 }
 /**
- * The shared sign-in's answer for this request (seancheren-site docs/MINDSUITE-LOGIN.md, "The app entry points"), asked once, by the
- * first thing that needs to know who is here (pm_user(), pm_csrf(), pm_login(), or the page itself) and before any session is read or
- * started. api.php defines PM_API first: its callers get JSON, never a redirect.
- *  - null: PlanMind keeps its own sign-in, session and CSRF token. That is the case while the instance is not switched on, while
- *    PlanMind is held there, and with a site library that has no door yet (an older one): the legacy session starts here.
- *  - ['user', 'session', 'csrf']: the shared sign-in is on and this request holds a valid shared cookie session (never a bearer, scoped
- *    or not). The legacy PHP session is not started and never consulted, so there is no second door.
- * Shared and without a session the gate ends the request itself: 303 to /account/?next= for a page, 401 JSON for the API; a write without
- * the session's token (or from another origin) is a 403, and a store that cannot be read is a 503, never the legacy path. PlanMind has no
- * sign-in form of its own in this mode.
+ * The shared sign-in's answer for this request (seancheren-site docs/MINDSUITE-LOGIN.md, "The app entry points"), the only sign-in
+ * there is, asked once, by the first thing that needs to know who is here (pm_user(), pm_csrf(), or the page itself) and before any
+ * session is read or started. api.php defines PM_API first: its callers get JSON, never a redirect.
+ * It returns ['user', 'session', 'csrf'] for a request that holds a valid shared cookie session (never a bearer, scoped or not); no
+ * PHP session is started. Otherwise the gate ends the request itself: 303 to /account/?next= for a page, 401 JSON for the API; a write
+ * without the session's token (or from another origin) is a 403; an instance that is off, PlanMind held, or a store that cannot be
+ * read is a 503. A site library without the door (an older one), or a door that answers nothing usable, is a 503 here: there is no
+ * sign-in of PlanMind's own to fall back to.
  */
-function pm_gate(): ?array {
-    static $done = false, $gate = null;
-    if ($done) { return $gate; }
+function pm_gate(): array {
+    static $gate = null;
+    if ($gate !== null) { return $gate; }
     $answer = \function_exists('mss_app_gate') ? mss_app_gate('planmind', ['json' => \defined('PM_API'), 'next' => pm_page_path()]) : null;
-    if ($answer !== null && !(is_string($answer['user'] ?? null) && is_string($answer['csrf'] ?? null))) {
-        error_log('PlanMind shared sign-in gave an unusable answer');
+    if (!is_array($answer) || !(is_string($answer['user'] ?? null) && is_string($answer['csrf'] ?? null))) {
+        error_log('PlanMind shared sign-in is unavailable (no door, or an unusable answer)');
         throw new \PlanMind\RequestError('PlanMind is temporarily unavailable.', 503, 'unavailable');
     }
-    if ($answer === null) {
-        session_boot();
-        $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
-    } else {
-        // What the legacy session would hold for a signed-in person, built from the gate's answer alone, for this one request: a plain array,
-        // no PHP session is started, so nothing the browser sends can fill it. The site's helpers (current_user(), theme_file()) and the entry
-        // points read it as they always have; pm_user() below judges the account from the gate, never from `auth`.
-        $_SESSION = ['auth' => true, 'user' => $answer['user'], 'csrf' => $answer['csrf']];
-    }
-    $done = true;
+    // What a signed-in person's session holds, built from the gate's answer alone, for this one request: a plain array, no PHP
+    // session is started, so nothing the browser sends can fill it. The site's helpers (current_user(), theme_file()) and the entry
+    // points read it; pm_user() below judges the account from the gate, never from `auth`.
+    $_SESSION = ['auth' => true, 'user' => $answer['user'], 'csrf' => $answer['csrf']];
     return $gate = $answer;
 }
 function pm_user(): ?string {
     $gate = pm_gate();
-    if ($gate !== null) { return in_array($gate['user'], \PlanMind\pm_person_lists(), true) ? $gate['user'] : null; }
-    $user = !empty($_SESSION['auth']) ? current_user() : null;
-    return \PlanMind\allowed($user, pm_users()) ? $user : null;
+    return in_array($gate['user'], \PlanMind\pm_person_lists(), true) ? $gate['user'] : null;
 }
-function pm_users(): array { global $staging; return (app_config()['users'] ?? []) + $staging; }
 function pm_csrf(): void {
     pm_gate();
     $given = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf'] ?? '';
@@ -99,24 +85,3 @@ function pm_calmind_set(bool $hidden): void {
 /** The date now in the site's timezone: the day whose open to-do cap counts what the Day view carries over. */
 function pm_today(): string { return \PlanMind\today_in(app_config()['timezone'] ?? 'America/Chicago'); }
 function pm_escape(string $value): string { return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
-function pm_login(\PlanMind\Store $store): bool {
-    // Under the shared sign-in the account page is the only way in: nothing here checks a password or counts a failure.
-    if (pm_gate() !== null) { throw new \PlanMind\RequestError('Sign in on the account page.', 403, 'forbidden'); }
-    global $staging;
-    $user = strtolower(trim((string)($_POST['username'] ?? '')));
-    $password = (string)($_POST['password'] ?? '');
-    // Failures are counted per client address (a speed bump: the client chooses that address) and, naming no address, per submitted name
-    // and for the whole app (login_limit.php, docs/LOGIN-LIMITS.md): all names alike, so nothing reveals which names exist.
-    $success = \PlanMind\login_attempt($store, \PlanMind\client_address($_SERVER), function () use ($user, $password, $staging) {
-        $hash = \PlanMind\allowed($user, pm_users()) ? ($staging[$user] ?? auth_password_for(app_config(), $user)) : null;
-        // A real bcrypt verification also runs for unknown or disallowed names.
-        $matched = password_verify($password, $hash ?: '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.');
-        return $hash !== null && $matched;
-    }, $user);
-    if ($success) {
-        session_regenerate_id(true);
-        $_SESSION['auth'] = true; $_SESSION['user'] = $user;
-        $_SESSION['csrf'] = bin2hex(random_bytes(32));
-    }
-    return $success;
-}

@@ -3,17 +3,22 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { mkdtemp, mkdir, rm, stat } = require('node:fs/promises');
+const { mkdtemp, mkdir, realpath, rm, stat } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
+const { join, resolve, sep } = require('node:path');
+
+// The hidden integration smoke, on macOS, Windows and Linux (CI runs it on the packaged Windows and Linux builds):
+//   node test/smoke.cjs [<packaged MindSuite executable>]
 
 const directory = resolve(__dirname, '..');
 const supplied = process.argv[2];
 const electron = supplied ? resolve(supplied) : require('electron');
 const appArgs = supplied ? [] : [directory];
+// Hosted runners are slower than a developer's Mac; there every wait gets three times as long.
+const patience = process.env.CI ? 3 : 1;
 
 async function waitFor(fn, description) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 100 * patience; attempt++) {
     const value = await fn();
     if (value) return value;
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -26,7 +31,7 @@ async function evaluate(target, expression) {
   await once(ws, 'open', { signal: AbortSignal.timeout(5000) });
   try {
     return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('CDP evaluation timed out: ' + expression)), 10000);
+      const timer = setTimeout(() => reject(new Error('CDP evaluation timed out: ' + expression)), 10000 * patience);
       ws.addEventListener('close', () => {
         clearTimeout(timer);
         reject(new Error('CDP target closed: ' + expression));
@@ -59,14 +64,22 @@ async function launch(root) {
       return log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
     }, 'the hidden window');
     const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(5000) })).json();
-    const page = name => waitFor(async () => (await targets()).find(target => target.url.endsWith(name)), name);
+    // A page that never opens says why: the open targets, what the shell's panes show (an app's open error lands there), stderr.
+    const page = async name => {
+      try { return await waitFor(async () => (await targets()).find(target => target.url.endsWith(name)), name); } catch (error) {
+        const open = await targets().catch(() => []);
+        const shell = open.find(target => target.url.endsWith('/shell.html'));
+        const panes = shell ? await evaluate(shell, 'JSON.stringify([...document.querySelectorAll("#left, #right")].map(pane => pane.id + ": " + pane.textContent.trim()))').catch(e => String(e)) : 'no shell';
+        throw new Error(`${error.message}\ntargets: ${open.map(target => target.url).join(', ')}\npanes: ${panes}\nstderr: ${log.slice(-3000)}`);
+      }
+    };
     return { child, page, log: () => log };
   } catch (error) { child.kill(); throw error; }
 }
 
-async function proveExclusive(root) {
+async function proveExclusive(root, profile = 'documents/ScrollMind/App') {
   const child = spawn(electron, [...appArgs, '--mindsuite-scroll-lease'], {
-    env: { ...process.env, MINDSUITE_SCROLL_PROFILE: join(root, 'documents/ScrollMind/App') },
+    env: { ...process.env, MINDSUITE_SCROLL_PROFILE: join(root, profile) },
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   try {
@@ -82,7 +95,7 @@ async function closeAndCheck(running, scroll) {
 }
 
 async function main() {
-  const root = await mkdtemp(join(tmpdir(), 'mindsuite-mac-smoke-'));
+  const root = await mkdtemp(join(tmpdir(), 'mindsuite-smoke-'));
   let running;
   try {
     await mkdir(join(root, 'profile'));
@@ -93,49 +106,96 @@ async function main() {
     assert.match(ui, /CalMind|Reminders|Calendar/i);
     assert.equal(await evaluate(cal, 'typeof window.scrollmind'), 'undefined');
     await evaluate(shell, 'window.suite.split()');
-    await waitFor(() => evaluate(shell, '!document.querySelector(".pane-tools[data-side=right]").hidden'), 'the pane icon row');
-    await evaluate(shell, 'document.querySelector(".pane-tools[data-side=right] button[data-app=scrollmind]").click()');
+    await waitFor(() => evaluate(shell, '!document.querySelector("header .pane-tools").hidden'), 'the pane icon row');
+    await evaluate(shell, 'document.querySelector("header .pane-tools button[data-app=scrollmind]").click()');
     const scroll = await running.page('/scrollmind/src/renderer/index.html');
     await waitFor(() => evaluate(scroll, 'window.scrollmind?.workspaceState().then(s => s.scrolls?.length)'), 'the local ScrollMind workspace');
     assert(await evaluate(scroll, 'document.querySelector("#canvas") instanceof HTMLCanvasElement'));
     await proveExclusive(root);
-    assert.equal(await evaluate(shell, 'document.querySelectorAll("nav [aria-selected=true]").length'), 2);
-    const widths = await Promise.all([evaluate(cal, 'innerWidth'), evaluate(scroll, 'innerWidth')]);
-    assert(widths.every(width => width > 300 && width < 800), widths.join(', '));
+    assert.equal(await evaluate(shell, 'document.querySelectorAll("header nav [aria-selected=true]").length'), 1);
+    await evaluate(shell, 'window.suite.picker({order: ["calmind", "|", "scrollmind"], hidden: ["acctmind"]})');
+    await waitFor(() => evaluate(shell, 'document.getElementById("app-acctmind").hidden'), 'the hidden picker entry');
+    const alignment = 'Math.abs(document.querySelector("header .pane-tools").getBoundingClientRect().left - document.querySelector("#divider").getBoundingClientRect().right) <= 1';
+    assert.equal(await evaluate(shell, alignment), true);
+    const { bounds } = await evaluate(shell, 'window.suite.state()');
+    assert(Math.abs(bounds.calmind.width - bounds.scrollmind.width) <= 1);
+    assert(bounds.calmind.width > 300 && bounds.scrollmind.x > bounds.calmind.x);
     await evaluate(shell, 'window.suite.resize(.65)');
     const resized = await evaluate(shell, 'window.suite.state()');
     assert.equal(resized.ratio, .65);
+    await waitFor(() => evaluate(shell, alignment), 'the icon row following the divider');
     assert(resized.bounds.calmind.width > resized.bounds.scrollmind.width, JSON.stringify(resized.bounds));
     await evaluate(shell, 'document.getElementById("divider").dispatchEvent(new MouseEvent("dblclick"))');
     await waitFor(async () => (await evaluate(shell, 'window.suite.state()')).ratio === .5, 'a double-click reset');
+    assert.equal(await evaluate(shell, alignment), true);
     await evaluate(shell, 'window.suite.resize(.6)');
     await evaluate(scroll, 'document.getElementById("new-scroll").click()');
     await waitFor(() => evaluate(scroll, 'window.scrollmind.workspaceState().then(s => s.scrolls.length === 2)'), 'a saved second scroll');
     const info = await evaluate(scroll, 'window.scrollmind.getAppInfo()');
-    assert(info.dataPath.startsWith(join(root, 'documents/ScrollMind') + '/'));
+    assert(info.dataPath.startsWith(join(root, 'documents', 'ScrollMind') + sep), info.dataPath);
     await stat(info.dataPath);
     console.log('The bundled panes share a split view and the ScrollMind editor wrote a local document.');
+    await evaluate(shell, 'window.suite.select("notemind", "right")');
+    const note = await running.page('/notemind/src/index.html');
+    await waitFor(() => evaluate(note, 'window.notemind?.start.info().then(info => info.version)'), 'the local NoteMind editor');
+    await waitFor(() => evaluate(note, 'localStorage.getItem("notemind.inputSource")'), 'the drawing workspace to finish loading');
+    // MindSuite's own update item is in the menu bar of the active tab: the suite menu, and NoteMind's Help menu in place of its own.
+    const suiteMenu = await waitFor(async () => (await evaluate(shell, 'window.suite.state()')).menu, 'the menu bar');
+    const labelsIn = (menu, title) => (menu.find(([name]) => name === title)?.[1] ?? []);
+    await waitFor(async () => {
+      const { menu } = await evaluate(shell, 'window.suite.state()');
+      return labelsIn(menu, 'Help').includes('Check for Updates…');
+    }, 'MindSuite\'s update item in NoteMind\'s Help menu');
+    const { menu: noteMenu } = await evaluate(shell, 'window.suite.state()');
+    assert.deepEqual(labelsIn(noteMenu, 'Help').filter(label => /Check for Updates/.test(label)), ['Check for Updates…']);
+    assert.equal(noteMenu.some(([, labels]) => labels.includes('Check for Updates Automatically')), false);
+    assert(Array.isArray(suiteMenu));
+    await evaluate(shell, 'window.suite.select("scrollmind", "right")');
+    await waitFor(async () => (await evaluate(shell, 'window.suite.state()')).menu?.some(([, labels]) => labels.includes('Check for Updates…') && !labels.includes('Split View')), 'the suite menu with its update item');
+    await evaluate(shell, 'window.suite.select("notemind", "right")');
+    await waitFor(() => evaluate(note, 'window.notemind?.start.info().then(info => info.version)'), 'NoteMind again');
+    const catalog = await evaluate(note, 'window.notemind.listSheets()');
+    assert(Array.isArray(catalog.pages));
+    await proveExclusive(root, 'notes-profile');
+    const file = join(root, 'documents', 'Fixture.nm');
+    const doc = { path: file, text: '# Local NoteMind fixture', title: 'Fixture', assets: {} };
+    const saved = await evaluate(note, 'window.notemind.save(' + JSON.stringify(doc) + ')');
+    assert.equal(saved.path, await realpath(file));
+    assert.equal(saved.recoverySaved, true);
+    await stat(file);
+    assert.equal(await evaluate(note, 'typeof window.scrollmind'), 'undefined');
+    assert.equal(await evaluate(note, 'typeof window.suite'), 'undefined');
+    assert.match(await evaluate(note, 'typeof window.wm?.pen?.buttons'), /^function$/);
+    assert.equal(await evaluate(shell, 'typeof window.notemind'), 'undefined');
+    console.log('The bundled note editor wrote a local notepad.');
+    await evaluate(shell, 'window.suite.select("scrollmind", "right")');
     await closeAndCheck(running, scroll);
     console.log('The first window saved and closed.');
     running = await launch(root);
     const restored = await running.page('/shell.html');
     await waitFor(async () => {
       const state = await evaluate(restored, 'window.suite?.state()');
-      return state?.right === 'scrollmind' && state?.ratio === .6;
+      return state?.right === 'scrollmind' && state?.ratio === .6 && state.picker.hidden.includes('acctmind');
     }, 'both restored panes and their saved size');
     await running.page('/calmind/');
     const reopened = await running.page('/scrollmind/src/renderer/index.html');
     await waitFor(() => evaluate(reopened, 'window.scrollmind?.workspaceState().then(s => s.scrolls?.length === 2)'), 'the reopened scroll');
     console.log('The second window restored the saved split proportions and the local scroll.');
+    await evaluate(restored, 'window.suite.select("notemind", "right")');
+    const reopenedNote = await running.page('/notemind/src/index.html');
+    await waitFor(() => evaluate(reopenedNote, 'Boolean(window.notemind)'), 'the restarted NoteMind bridge');
+    await waitFor(() => evaluate(reopenedNote, 'document.querySelector(".sheet-tabs") !== null && localStorage.getItem("notemind.inputSource")'), 'the restarted drawing workspace');
+    const reopenedDocument = await evaluate(reopenedNote, 'window.notemind.openPath(' + JSON.stringify(file) + ')');
+    assert.match(reopenedDocument.text, /Local NoteMind fixture/);
     await closeAndCheck(running, reopened);
-    console.log('Hidden Mac smoke passed: bundled CalMind, local ScrollMind, exclusive workspace, split layout and restart.');
+    console.log(`Hidden ${process.platform} smoke passed: three local apps, exclusive workspaces, split layout and restart.`);
   } catch (error) {
     if (running) console.error(running.log());
     throw error;
   } finally {
-    if (running?.child.exitCode === null) {
+    if (running && running.child.exitCode === null && running.child.signalCode === null) {
       const exited = once(running.child, 'exit');
-      running.child.kill();
+      running.child.kill('SIGKILL');
       await exited;
     }
     await rm(root, { recursive: true, force: true });

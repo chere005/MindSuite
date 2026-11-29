@@ -7,7 +7,7 @@ AGENTSUITE_DIR="${AGENTSUITE_DIR:-$(cd .. && pwd)/AgentSuite}"
 CHECK="$AGENTSUITE_DIR/tools/check-workflows.py"
 [ -f "$CHECK" ] || { echo "AgentSuite workflow checker is missing; set AGENTSUITE_DIR." >&2; exit 1; }
 
-for APP in CalMind MealMind PlanMind TaskMind ReadMind AcctMind CoreMind; do
+for APP in CalMind MealMind PlanMind TaskMind ReadMind AcctMind; do
   [ -f "$APP/AGENTS.md" ]
   # Both sides through `pwd -P`: on Windows git prints C:/GIT/... while the
   # shell's pwd is /c/GIT/..., the same directory spelled two ways. An empty
@@ -25,33 +25,54 @@ done
 for APP in CalMind MealMind AcctMind; do
   sh -n "$APP/tools/preflight.sh"
 done
-for SCRIPT in CoreMind/bin/plan.sh CoreMind/bin/deploy.sh CoreMind/bin/dtp.sh CoreMind/bin/check-drift.sh CoreMind/bin/check-personal-data.sh CoreMind/bin/check-machine-env.sh; do
+for SCRIPT in tools/suite/*.sh; do
   sh -n "$SCRIPT"
 done
 git diff --check
 git diff --cached --check
-. CoreMind/bin/python.sh
+. tools/suite/python.sh
 mind_python
 $MIND_PYTHON "$CHECK" "$ROOT"
-node --test tools/test-mac-architecture.mjs
 node tools/check-shared.mjs
-node --test tools/test-check-shared.mjs
 node tools/check-app-ids.mjs
-node --test tools/test-check-app-ids.mjs
-node --test tools/test-mindsuite-release.mjs
+# one node --test runs the files in parallel processes (each works in its own temp dir)
+node --test tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-app-ids.mjs tools/test-mindsuite-release.mjs
 node tools/mindsuite-release.mjs check --repo "$ROOT"
-# @mind/core has no install of its own; it borrows CoreMind's tsc and vitest.
-[ -f CoreMind/node_modules/vitest/vitest.mjs ] ||
-  { echo "packages/mind-core needs CoreMind's tools: run npm ci in CoreMind." >&2; exit 1; }
+# @mind/core has no install of its own; it borrows the tsc and vitest installed in tools/suite.
+[ -f tools/suite/node_modules/vitest/vitest.mjs ] ||
+  { echo "packages/mind-core needs the suite's Node tools: run npm ci --prefix tools/suite (a checkout from before the CoreMind fold can instead mv CoreMind/node_modules tools/suite/node_modules)." >&2; exit 1; }
 (cd packages/mind-core && npm run --silent check)
 bash tools/ci/test-macos-signing.sh
+bash -n CalMind/tools/mac-sign-install.sh
+bash tools/ci/test-mac-sign-install.sh
+node --check tools/publish-update.mjs
+node --check tools/updater-keygen.mjs
+node --check tools/updater-keychain.mjs
+node --check tools/minisign-verify.mjs
+# the shared updater and the feed tools: cargo builds of the harness crate, under the heavy-build lock
+bash tools/ci/test-updater.sh
+bash tools/ci/test-publish-update.sh
+# MindSuite Desktop (Electron shell): updater, guard, feed, publishers (Mac and Windows/Linux), platform choices, staging from
+# the pinned checkouts and entitlement tests need no install; the release tools are syntax-checked
+node --test Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs
+node --check Desktop/tools/release-lib.cjs
+node --check Desktop/tools/release-ci.cjs
+node --check Desktop/tools/release-mac.cjs
+node --check Desktop/tools/publish-desktop.cjs
+bash -n Desktop/tools/mac-sign-install.sh
 bash tools/ci/test-release-notes.sh
-sh CoreMind/bin/check-plan.sh
-sh CoreMind/bin/check-personal-data.sh --self-test
-sh CoreMind/bin/check-personal-data.sh
-sh CoreMind/bin/check-names.sh --self-test
-sh CoreMind/bin/check-names.sh tree
-sh CoreMind/bin/check-names.sh literals
-sh CoreMind/bin/check-machine-env.sh
-sh CoreMind/bin/check-locked-install.sh CalMind MealMind AcctMind PlanMind TaskMind
-sh CoreMind/bin/check-retry-installs.sh CalMind MealMind AcctMind PlanMind TaskMind
+sh -n tools/publish-update-from-release.sh
+bash tools/ci/test-publish-update-from-release.sh
+# each shell that carries the updater runs its own cargo tests
+bash tools/ci/test-shell-cargo.sh CalMind desktop/src-tauri
+sh tools/suite/check-plan.sh
+sh tools/suite/check-personal-data.sh --self-test
+sh tools/suite/check-personal-data.sh
+sh tools/suite/check-names.sh --self-test
+sh tools/suite/check-names.sh tree
+sh tools/suite/check-names.sh literals
+sh tools/suite/check-machine-env.sh
+sh tools/suite/check-locked-install.sh CalMind MealMind AcctMind PlanMind TaskMind
+sh tools/suite/check-retry-installs.sh CalMind MealMind AcctMind PlanMind TaskMind
+# the shared-auth PHP suites (packages/mind-server/tools), formerly run only by the core lane's --full
+npm run -s test:auth

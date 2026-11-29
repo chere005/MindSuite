@@ -4,7 +4,8 @@ import { THEMES, type ThemeName } from '../app/theme';
 import { OWNER, PARTNER } from './people';
 
 /** Shared by every spec. The preview server and its data are disposable and shared by all projects of a run, so tests
- *  create what they need under unique names or far-away dates and remove it again. */
+ *  create what they need under unique names or far-away dates and remove it again. PASSWORD is every account's in the preview's scratch
+ *  shared store (tools/fixture.mjs). */
 export const PASSWORD = 'planmind-test-only';
 export const API = '/PlanMind/api.php';
 /** The fixture's configured timezone (tools/fixture.mjs). */
@@ -16,22 +17,59 @@ export const unique = (label: string) => `${label} ${crypto.randomUUID().slice(0
 export const farDate = (n: number) => new Date(Date.UTC(2040, 0, 1 + n)).toISOString().slice(0, 10);
 export const isPhone = (projectName: string) => projectName === 'phone';
 
-/** Signs in through the real form and waits until the shell has drawn. */
-export async function login(page: Page, user: User = OWNER) {
+/*
+ * Signing in. The suite's shared sign-in is PlanMind's only one: PlanMind sends a browser with no session to the site's /account/ page
+ * (the preview serves the site checkout's real one, tools/preview-router.php), whose form signs it in and sends it back. The preview's
+ * scratch shared store holds the two people (planted when it starts) and any outsider a spec plants; every account has PASSWORD.
+ */
+
+/** A name for an account outside the two people, unique in this run (the shared store's names: lower case, 2 to 20 characters). */
+export const outsiderName = () => `out${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+
+/** Plants `user` in the preview's scratch shared store (the router's /__e2e/account, as the account page's enrollment would leave it). Taken already is fine. */
+export async function plantAccount(client: APIRequestContext, user: string) {
+  const res = await client.post('/__e2e/account', { data: { user, password: PASSWORD } });
+  if (res.status() !== 200 && res.status() !== 409) throw new Error(`could not plant ${user}: ${res.status()} ${await res.text()}`);
+}
+
+/** The account page's sign-in form, on the page that shows it. */
+export const accountSignInForm = (page: Page) => page.locator('form', { has: page.locator('input[name=action][value=login]') });
+
+/** Signs `user` in on the account page `page` shows, and waits until the account page has sent the browser on. */
+export async function signInAtAccount(page: Page, user: string) {
+  const form = accountSignInForm(page);
+  await form.getByLabel('Username', { exact: true }).fill(user);
+  await form.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await form.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.waitForURL(url => !url.pathname.startsWith('/account/'));
+}
+
+/** Opens PlanMind as `user` (any account): to the account page and back when the browser has no session, straight in when it has. */
+export async function signIn(page: Page, user: string) {
   await page.goto('/PlanMind/');
-  await page.getByLabel('Username', { exact: true }).fill(user);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  if (new URL(page.url()).pathname.startsWith('/account/')) await signInAtAccount(page, user);
+}
+
+/** Signs one of the two people in through the shared sign-in and waits until the shell has drawn. */
+export async function login(page: Page, user: User = OWNER) {
+  await signIn(page, user);
   await expect(page.locator('#sidebar .date-row.selected')).toBeAttached();
+}
+
+/** A client (cookie jar of its own) signed in as `user` at the account page the way a browser is: the page's guest token, then its form. */
+export async function accountSession(baseURL: string, user: string): Promise<APIRequestContext> {
+  const client = await request.newContext({ baseURL });
+  const page = await (await client.get('/account/?next=%2FPlanMind%2F')).text();
+  const csrf = page.match(/name="csrf" value="([^"]+)"/)![1];
+  const signedIn = await client.post('/account/', { form: { action: 'login', username: user, password: PASSWORD, csrf, next: '/PlanMind/' }, maxRedirects: 0 });
+  if (signedIn.status() !== 303) throw new Error(`could not sign ${user} in at the account page: ${signedIn.status()}`);
+  return client;
 }
 
 /** A signed-in API client (cookie jar of its own) with the CSRF token of its session. */
 export type Api = { request: APIRequestContext; user: User; csrf: string; snapshot(): Promise<any>; post(data: unknown): Promise<APIResponse>; dispose(): Promise<void> };
 export async function apiLogin(baseURL: string, user: User): Promise<Api> {
-  const client = await request.newContext({ baseURL });
-  const form = await (await client.get('/PlanMind/')).text();
-  const token = form.match(/name="csrf" value="([^"]+)"/)![1];
-  await client.post('/PlanMind/', { form: { username: user, password: PASSWORD, csrf: token } });
+  const client = await accountSession(baseURL, user);
   const api: Api = {
     request: client, user, csrf: '',
     snapshot: async () => (await client.get(API)).json(),
