@@ -48,7 +48,7 @@ Encryption is at rest, not end-to-end: the trusted server holds the key. Backups
 
 ## Native and deployment
 
-`native/` contains the Tauri v2 source and icons for macOS, iOS and Android (the macOS dmg and the Windows installers come from the tag-triggered `taskmind-release.yml` workflow, see Releases and updates below). `tools/build-platforms.sh` uses the suite heavy-build lock and accepts `--mac`, `--ios`, `--android`, `--windows`, `--dry-run` and `--debug`; with none named it builds the Mac and iOS apps on a Mac.
+`native/` contains the Tauri v2 source and icons for macOS, iOS and Android (every shell signs in through the system browser with the suite's `packages/tauri-plugin-mind-signin`: PKCE at `/account/app/`, then a `native_taskmind` cookie at `/taskmind/`; the webview never shows an account page, and the first launch of a build purges an old full-account cookie) (the macOS dmg and the Windows installers come from the tag-triggered `taskmind-release.yml` workflow, see Releases and updates below). `tools/build-platforms.sh` uses the suite heavy-build lock and accepts `--mac`, `--ios`, `--android`, `--windows`, `--dry-run` and `--debug`; with none named it builds the Mac and iOS apps on a Mac.
 
 Regenerate the web mark and native icons from `assets/logo.svg` with `node tools/make-icons.mjs` after installing the native dependencies.
 

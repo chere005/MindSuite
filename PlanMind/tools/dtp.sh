@@ -6,13 +6,32 @@
 # built by github-actions[bot]); once it is published the lane signs and publishes the auto-update feed locally
 # (tools/publish-update.sh: the update key lives only in this Mac's updater keychain, never in GitHub).
 # Everything after the push is reported rather than fatal to the version that already shipped; the lane then ends non-zero.
+#
+#   sh tools/dtp.sh                  (preflight), deploy (the spot e2e), tag, push, build the Mac and iOS apps, follow the release, publish the update feed
+#   sh tools/dtp.sh --full           tdtp: the same with every e2e spec
+#   sh tools/dtp.sh --web            the release alone, no native builds (and so no update feed: it needs this version's signed Mac app)
+#   sh tools/dtp.sh --android        name the native builds to run (--mac --ios --android --windows); --platforms is mac, ios, android
+#   sh tools/dtp.sh --skip-preflight tag even when the preflight of the Release builds is red (only for GitHub itself being down)
 set -eu
 cd "$(dirname "$0")/.."
 export GH_BOT_TAG_PREFIX=PlanMind GH_BOT_WORKFLOW=planmind-release.yml
-FULL=0; PLATFORMS=1; SKIP_PREFLIGHT=0
+FULL=0; PLATFORMS=1; PICKED=""; SKIP_PREFLIGHT=0
 for arg in "$@"; do
-  case "$arg" in --full) FULL=1 ;; --web) PLATFORMS=0 ;; --platforms) PLATFORMS=1 ;; --skip-preflight) SKIP_PREFLIGHT=1 ;; *) echo "unknown flag: $arg" >&2; exit 1 ;; esac
+  case "$arg" in
+    --full) FULL=1 ;;
+    --web) PLATFORMS=0 ;;
+    --skip-preflight) SKIP_PREFLIGHT=1 ;;
+    --platforms) PICKED="--mac --ios --android" ;;
+    --mac|--ios|--android|--windows) PICKED="$PICKED $arg" ;;
+    *) echo "unknown flag: $arg" >&2; exit 1 ;;
+  esac
 done
+# Does this run install the signed Mac app (the update feed needs this version's)? build-platforms.sh builds the Mac app by
+# default on a Mac; a named list builds it only with --mac.
+MAC_INSTALLED=0
+if [ "$PLATFORMS" = 1 ]; then
+  case " $PICKED " in *" --mac "*|"  ") MAC_INSTALLED=1 ;; esac
+fi
 [ "$(git branch --show-current)" = main ] || { echo 'Release main only.' >&2; exit 1; }
 # A release the bot could not finish mails nobody (quiet CI), so the lane is where it is heard about. Never fatal.
 sh tools/gh-bot.sh last-release || true
@@ -81,15 +100,15 @@ if [ "$PLATFORMS" = 1 ]; then
   # The macOS step signs, notarizes and staples the app and installs it (tools/mac-sign-install.sh); it runs while GitHub
   # builds the installers for the tag.
   OWED_FILE=$(mktemp "${TMPDIR:-/tmp}/planmind-owed.XXXXXX")
-  _rc=0; PLANMIND_OWED_FILE=$OWED_FILE sh tools/build-platforms.sh || _rc=$?
+  _rc=0; PLANMIND_OWED_FILE=$OWED_FILE sh tools/build-platforms.sh $PICKED || _rc=$?
   _owed=$(sed 's/^/  - /' "$OWED_FILE")
   if [ "$_rc" != 0 ]; then
     DEVICE_FAILED=1
     echo "The web shipped (PlanMind $VERSION is live, tagged and pushed), but the device build failed (exit $_rc). Still owed:" >&2
     printf '%s\n' "${_owed:-  - the device builds (see the output above)}" >&2
-    echo 'Run: sh tools/build-platforms.sh' >&2
+    echo "Run: sh tools/build-platforms.sh$PICKED" >&2
   elif [ -n "$_owed" ]; then
-    printf 'The device builds are done, but still owed:\n%s\nRun: sh tools/build-platforms.sh\n' "$_owed" >&2
+    printf 'The device builds are done, but still owed:\n%s\nRun: sh tools/build-platforms.sh%s\n' "$_owed" "$PICKED" >&2
   fi
 fi
 
@@ -104,9 +123,9 @@ fi
 # The auto-update feed: needs the published release and this version's signed app installed (a --web run installs none).
 if [ -n "$RELEASE_FAILED" ]; then
   :
-elif [ "$PLATFORMS" = 0 ]; then
-  # A deliberate --web run: said, not a failure.
-  echo '==> update feed: not published (--web installs no signed app); after sh tools/build-platforms.sh --mac, run: sh tools/publish-update.sh'
+elif [ "$MAC_INSTALLED" = 0 ]; then
+  # A deliberate --web run, or a named list without --mac: said, not a failure.
+  echo '==> update feed: not published (this run installed no signed Mac app); after sh tools/build-platforms.sh --mac, run: sh tools/publish-update.sh'
 else
   echo "==> publishing the update feed for $VERSION (signs with PlanMind's key from the updater keychain)"
   sh tools/publish-update.sh || UPDATE_FAILED="the update feed for $VERSION was not published (the lines above say why); once fixed: sh tools/publish-update.sh"
