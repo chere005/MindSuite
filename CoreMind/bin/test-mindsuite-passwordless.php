@@ -80,6 +80,33 @@ try {
     assert_ok($finish('password', $sign($begin('password')) + ['password' => 'replacement-password']) !== null &&
         msa_login($cfg, 'owner', 'replacement-password', '', '') !== null, 'a passkey can set a password and enable both sign-in methods');
     assert_ok($finish('password_off', $sign($begin('password_off'))) !== null, 'both sign-in methods can switch back to passkeys only');
+    // The 'email' purpose: proof only, bound to session, user, gen and purpose, for a passkeys-only account too.
+    $mf = static fn(string $purpose, array $answer) => msa_passkey_manage_finish($cfg, $session, $purpose, $answer);
+    $email = ['email' => 'new-owner@example.invalid', 'confirm' => '1'];
+    $d = $begin('delete');
+    assert_ok($mf('email', $sign($d) + $email) === null, "a 'delete' challenge cannot prove for 'email'");
+    $e = $begin('email');
+    assert_ok($mf('delete', $sign($e) + ['confirm_name' => 'owner', 'confirm' => '1']) === null && msa_account_exists($cfg, 'owner'), "an 'email' challenge cannot delete");
+    $e = $begin('email');
+    assert_ok($mf('password', $sign($e) + ['password' => 'sneaky-password']) === null, "an 'email' challenge cannot set a password");
+    foreach ([['confirm' => '1'], ['email' => 'not an address', 'confirm' => '1'], ['email' => 'new-owner@example.invalid'], ['email' => str_repeat('a', 250) . '@x.io', 'confirm' => '1']] as $bad) {
+        assert_ok($mf('email', $sign($begin('email')) + $bad) === null, "'email' needs a valid address and confirm=1");
+    }
+    assert_ok($mf('email', $sign($begin('email'), 'key-one', 0x01) + $email) === null, "'email' needs user verification");
+    $wrong = array_replace($session, ['id' => hash('sha256', $other['token'])]);
+    $e = $begin('email'); $a = $sign($e);
+    assert_ok(msa_passkey_manage_finish($cfg, $wrong, 'email', $a + $email) === null, "'email' is bound to its session");
+    $e = $begin('email'); $a = $sign($e);
+    $stale = msa_store_read($cfg); $stale['accounts']['owner']['gen'] = msa_account_gen($stale, 'owner') + 1; msa_store_write($cfg, $stale);
+    assert_ok($mf('email', $a + $email) === null, "'email' is bound to the account generation");
+    $before = msa_store_read($cfg)['accounts']['owner'];
+    $r = $mf('email', ($a = $sign($begin('email'))) + $email);
+    assert_ok(!msa_password_enabled($before) && $r !== null && $r['ok'] === true && $r['stamp'] === msa_reset_identity($cfg, 'owner')['stamp'] &&
+        array_diff_key(msa_store_read($cfg)['accounts']['owner'], ['x' => 1]) === $before, "a passkeys-only account proves for 'email', and the proof changes no account field");
+    assert_ok($mf('email', $a + $email) === null, "an 'email' proof is single use");
+    assert_ok(msa_account_set_email($cfg, $session, 'new-owner@example.invalid', $r['stamp'])['user'] === 'owner' &&
+        msa_account_email($cfg, 'owner') === 'new-owner@example.invalid' && msa_account_set_email($cfg, $session, 'again@example.invalid', $r['stamp']) === null,
+        'the proof stamp changes the address once, then is stale');
     $stamp = msa_reset_identity($cfg, 'owner')['stamp'];
     assert_ok(msa_reset_password($cfg, 'owner', 'recovery-password', time(), $stamp) && msa_login($cfg, 'owner', 'recovery-password', '', '') !== null, 'fresh stamped email recovery enables a password and revokes old sessions');
     assert_ok($finish('delete', $sign($begin('delete') ?? ['challenge' => 'gone']) + ['confirm_name' => 'owner', 'confirm' => '1']) === null, 'a session revoked by recovery cannot delete an account');
@@ -89,6 +116,13 @@ try {
     assert_ok(msa_passkey_manage_finish($cfg, $session, 'delete', $sign($o) + ['confirm_name' => 'other', 'confirm' => '1']) === null, 'passkey deletion still requires the exact typed username');
     assert_ok(msa_passkey_manage_finish($cfg, $session, 'delete', $sign($o) + ['confirm_name' => ' OWNER ', 'confirm' => '1']) !== null &&
         msa_account_deleted($cfg, 'owner') && msa_account_exists($cfg, 'other') && count(msa_store_read($cfg)['passkeys']) === 1, 'fresh passkey proof deletes only its own account and holds its name');
+    // A passkeys-only account deletes itself with a passkey: there is no password to give.
+    $db = msa_store_read($cfg); $db['accounts']['other']['password_login'] = false; msa_store_write($cfg, $db);
+    $otherCtx = msa_session($cfg, ['HTTP_AUTHORIZATION' => 'Bearer ' . $other['token']], []);
+    assert_ok(!msa_account_delete($cfg, $otherCtx, 'original-password', 'other', 'x'), 'a passkeys-only account cannot delete itself with a password');
+    $o = msa_passkey_manage_begin($cfg, $otherCtx, 'delete');
+    assert_ok(msa_passkey_manage_finish($cfg, $otherCtx, 'delete', $sign($o, 'foreign') + ['confirm_name' => 'other', 'confirm' => '1']) !== null &&
+        msa_account_deleted($cfg, 'other') && msa_store_read($cfg)['passkeys'] === [], 'a passkeys-only account deletes itself with a fresh passkey proof');
 } finally {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) { $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname()); }
     rmdir($dir);

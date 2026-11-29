@@ -106,6 +106,23 @@ function msa_passkey_password_proof(array &$db, array $session, string $password
     return false;
 }
 
+/**
+ * Re-authenticate the signed-in person with their current password before a sensitive change (an address change). Under the
+ * store lock, counted exactly as at sign-in: a wrong password is a failure in the bucket and the account-wide lock, a locked
+ * account or one without password sign-in pays the dummy bcrypt and is refused. Needs a full credential. Returns the account's
+ * reset stamp (truthy, for msa_account_set_email; never sent to the browser) or null.
+ */
+function msa_account_reauth(array $cfg, array $session, string $password, string $client): ?string
+{
+    return msa_lock($cfg, static function () use ($cfg, $session, $password, $client): ?string {
+        $db = msa_store_read($cfg);
+        $before = $db;
+        $ok = msa_passkey_password_proof($db, $session, $password, $client);
+        if ($db !== $before) { msa_store_write($cfg, $db); }
+        return $ok ? msa_reset_stamp($cfg, $db, $session['user']) : null;
+    });
+}
+
 /** Start registration only after proof of a current credential, never a session cookie alone. */
 function msa_passkey_register_begin(array $cfg, array $session, string $password = '', string $client = ''): ?array
 {
@@ -287,11 +304,17 @@ function msa_passkey_can_remove(array $db, array $session, string $id): bool
         count(array_filter($db['passkeys'], static fn($row) => $row['user'] === $session['user'])) > 1;
 }
 
+/**
+ * The account actions a fresh passkey proof can authorize. 'delete' deletes the account (the only way for a passkeys-only one);
+ * 'email' is proof only, answering the reset stamp msa_account_set_email needs, so a passkeys-only account can change its address.
+ */
+const MSA_PASSKEY_PURPOSES = ['register', 'remove', 'password', 'password_off', 'delete', 'email'];
+
 /** Start a fresh passkey proof for one account action and this exact session, user and revocation generation. */
 function msa_passkey_manage_begin(array $cfg, array $session, string $purpose, string $target = ''): ?array
 {
     [$rp] = msa_passkey_scope($cfg);
-    if (!in_array($purpose, ['register', 'remove', 'password', 'password_off', 'delete'], true)) { return null; }
+    if (!in_array($purpose, MSA_PASSKEY_PURPOSES, true)) { return null; }
     return msa_lock($cfg, function () use ($cfg, $session, $purpose, $target, $rp): ?array {
         $db = msa_store_read($cfg);
         if (!msa_session_full($db, $session) || ($purpose === 'remove' && !msa_passkey_can_remove($db, $session, $target))) { return null; }
@@ -329,10 +352,12 @@ function msa_passkey_password_update(array &$db, array $session, string $hash, b
 /** Verify a one-use assertion and apply its exact account action atomically; a cookie alone authorizes none of these. */
 function msa_passkey_manage_finish(array $cfg, array $session, string $purpose, array $input): ?array
 {
-    if (!in_array($purpose, ['register', 'remove', 'password', 'password_off', 'delete'], true) || !is_string($session['id'] ?? null)) { return null; }
+    if (!in_array($purpose, MSA_PASSKEY_PURPOSES, true) || !is_string($session['id'] ?? null)) { return null; }
     $new = $input['password'] ?? '';
     if ($purpose === 'password' && (!is_string($new) || !msa_valid_new_password($new))) { return null; }
     if (in_array($purpose, ['password_off', 'remove'], true) && ($input['confirm'] ?? null) !== '1') { return null; }
+    if ($purpose === 'email' && (!is_string($input['email'] ?? null) || strlen($input['email']) > 254 || str_contains($input['email'], "\0") ||
+        filter_var($input['email'], FILTER_VALIDATE_EMAIL) === false || ($input['confirm'] ?? null) !== '1')) { return null; }
     if ($purpose === 'delete' && (msa_normalize_username(is_string($input['confirm_name'] ?? null) ? trim($input['confirm_name']) : '') !== ($session['user'] ?? null) || ($input['confirm'] ?? null) !== '1')) { return null; }
     // An unusable random hash replaces the old one even for readers predating password_login.
     $hash = in_array($purpose, ['password', 'password_off'], true) ? password_hash($purpose === 'password' ? $new : bin2hex(random_bytes(32)), PASSWORD_BCRYPT) : '';
@@ -365,6 +390,8 @@ function msa_passkey_manage_finish(array $cfg, array $session, string $purpose, 
             if (!msa_passkey_can_remove($db, $session, $proof['target'])) { return null; }
             unset($db['passkeys'][$proof['target']]);
             $db['accounts'][$session['user']]['gen'] = msa_account_gen($db, $session['user']) + 1;
+        } elseif ($purpose === 'email') {
+            $result['stamp'] = msa_reset_stamp($cfg, $db, $session['user']);   // proof only: msa_account_set_email makes the change
         } elseif ($purpose === 'delete') {
             $counts = msa_account_delete_rows($db, $session['user'], time());
         } else {

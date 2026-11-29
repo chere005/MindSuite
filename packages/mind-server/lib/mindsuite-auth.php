@@ -610,7 +610,7 @@ function msa_session_full(array $db, array $session): bool
 
 /**
  * An account's revocation generation: it rises each time every session of the account is revoked at once (sign out
- * everywhere, a password change, an operator set-hash, an emailed reset) or its passkeys change. Signing out ONE session
+ * everywhere, a password change, an operator set-hash, an emailed reset, an address change) or its passkeys change. Signing out ONE session
  * (msa_revoke, msa_session_revoke) does not move it. A plan made earlier that would add sessions for the account
  * (the legacy token import) checks it under the store lock and refuses when it moved, so a revocation between the
  * plan and the write is never undone by tokens the plan had not seen.
@@ -770,6 +770,37 @@ function msa_reset_identity(array $cfg, string $username): ?array
     if ($stamp === null) { return null; }
     $email = $db['accounts'][$user]['email'] ?? null;
     return ['email' => is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null, 'stamp' => $stamp];
+}
+
+/**
+ * Change the signed-in person's email address, the address resets go to. The caller proves the request first (a fresh password
+ * through msa_account_reauth, or a passkey 'email' proof, either of which hands back the account's reset stamp) and confirms the
+ * new address with a code of its own; this function authenticates nobody. Needs a full credential and the stamp from that proof:
+ * a password change, a sign-out-everywhere, a passkey change or another address change in between refuses it. The address must
+ * be valid (FILTER_VALIDATE_EMAIL), at most 254 bytes, without NUL. In one write under the store lock it sets `email` and
+ * `email_at` and raises the revocation generation, so every reset code for the old address, every passkey proof in flight and
+ * every pending app sign-in code is void even if the caller's own clean-up fails. Sessions stay signed in. Returns
+ * ['user', 'old' => the previous valid address or null] for the caller's notice to the old address, or null for any refusal.
+ */
+function msa_account_set_email(array $cfg, array $session, string $email, string $stamp): ?array
+{
+    if ($email === '' || strlen($email) > 254 || str_contains($email, "\0") || filter_var($email, FILTER_VALIDATE_EMAIL) === false ||
+        preg_match('/\A[a-f0-9]{64}\z/', $stamp) !== 1) {
+        return null;
+    }
+    return msa_lock($cfg, static function () use ($cfg, $session, $email, $stamp): ?array {
+        $db = msa_store_read($cfg);
+        if (!msa_session_full($db, $session)) { return null; }
+        $user = $session['user'];
+        $current = msa_reset_stamp($cfg, $db, $user);
+        if ($current === null || !hash_equals($current, $stamp)) { return null; }
+        $old = $db['accounts'][$user]['email'] ?? null;
+        $db['accounts'][$user]['email'] = $email;
+        $db['accounts'][$user]['email_at'] = time();
+        $db['accounts'][$user]['gen'] = msa_account_gen($db, $user) + 1;
+        msa_store_write($cfg, $db);
+        return ['user' => $user, 'old' => is_string($old) && filter_var($old, FILTER_VALIDATE_EMAIL) !== false ? $old : null];
+    });
 }
 
 /** Operator action: clear every lockout of one account, the account-wide lock included, for every client. False when it does not exist. */

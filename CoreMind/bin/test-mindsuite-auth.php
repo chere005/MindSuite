@@ -1528,6 +1528,60 @@ try {
     check(msa_session_revoke($cfg, $me, $list[0]['ref']) === 'current' && msa_session($cfg, [], ['MSSESS_DEV' => $web['token']]) === null &&
         msa_session_list($cfg, $me) === [] && msa_session($cfg, bearer($laptop['token']), []) !== null,
         "revoking the caller's own row answers 'current' and leaves the other device signed in");
+
+    // Address change: re-auth and set_email.
+    $cfg = $fresh(['owner' => $acct('owner-pass', ['created' => time() - 100]), 'other' => $acct('other-pass')]);
+    $web = lg($cfg, 'owner', 'owner-pass', 'web', 'a');
+    $app = lg($cfg, 'owner', 'owner-pass', 'app', 'a', 'calmind');
+    $me = msa_session($cfg, bearer($web['token']), []);
+    $appCtx = msa_session($cfg, bearer($app['token']), []);
+    check(msa_account_reauth($cfg, $appCtx, 'owner-pass', 'a') === null, 'a scoped session cannot re-authenticate');
+    $stamp = msa_account_reauth($cfg, $me, 'owner-pass', 'a');
+    check(is_string($stamp) && $stamp === msa_reset_identity($cfg, 'owner')['stamp'], 'the right password answers the reset stamp');
+    check(msa_account_reauth($cfg, $me, 'wrong-pass', 'a') === null, 'a wrong password is refused');
+    $acc = msa_store_read($cfg)['accounts']['owner'];
+    check(msa_bucket($acc, 'a')['tries'] === 1 && ($acc['wide']['tries'] ?? 0) === 1, 'and counted in the address bucket and the account-wide lock, as at sign-in');
+    $db = msa_store_read($cfg);
+    $db['accounts']['owner']['wide'] = ['tries' => 0, 'rounds' => 1, 'until' => time() + 3600];
+    msa_store_write($cfg, $db);
+    $runs = msa_dummy_verify('', true);
+    check(msa_account_locked_until(msa_store_read($cfg)['accounts']['owner'], 'a', time()) > 0 &&
+        msa_account_reauth($cfg, $me, 'owner-pass', 'a') === null && msa_dummy_verify('', true) === $runs + 1,
+        'a locked account is refused against the right password and pays the dummy bcrypt');
+    msa_admin_unlock($cfg, 'owner');
+    $stamp = msa_account_reauth($cfg, $me, 'owner-pass', 'a');
+    foreach (['not an address', '', str_repeat('a', 250) . '@x.io', "a\0@example.test"] as $bad) {
+        check(msa_account_set_email($cfg, $me, $bad, $stamp) === null, 'an invalid address is refused');
+    }
+    check(msa_account_set_email($cfg, $appCtx, 'new@example.test', $stamp) === null, 'a scoped session cannot change the address');
+    check(msa_account_set_email($cfg, $me, 'new@example.test', str_repeat('0', 64)) === null && msa_account_set_email($cfg, $me, 'new@example.test', 'short') === null,
+        'a wrong or malformed stamp is refused');
+    $codeStamp = msa_reset_identity($cfg, 'owner')['stamp'];
+    $db = msa_store_read($cfg);
+    $otherBefore = json_encode($db['accounts']['other']);
+    $genBefore = msa_account_gen($db, 'owner');
+    $r = msa_account_set_email($cfg, $me, 'new@example.test', $stamp);
+    $db = msa_store_read($cfg);
+    $now = $db['accounts']['owner'];
+    check($r === ['user' => 'owner', 'old' => 'x@example.test'] && $now['email'] === 'new@example.test' && is_int($now['email_at']) &&
+        msa_account_gen($db, 'owner') === $genBefore + 1 && json_encode($db['accounts']['other']) === $otherBefore,
+        'a good call sets the address and email_at, raises gen, answers the old address and leaves other accounts alone');
+    check(msa_session($cfg, bearer($web['token']), []) !== null && msa_session($cfg, bearer($app['token']), []) !== null, 'no session is signed out');
+    check(!msa_reset_password($cfg, 'owner', 'reset-pass', time(), $codeStamp), 'a reset code stamped before the change no longer works');
+    check(msa_account_set_email($cfg, $me, 'again@example.test', $stamp) === null, 'the stamp is single use: it is stale after the change');
+    $stamp = msa_account_reauth($cfg, $me, 'owner-pass', 'a');
+    $db = msa_store_read($cfg); $db['accounts']['owner']['gen']++; msa_store_write($cfg, $db);   // a sign-out-everywhere or passkey change in between
+    check(msa_account_set_email($cfg, $me, 'again@example.test', $stamp) === null, 'a revocation between re-auth and change refuses it');
+    $stamp = msa_account_reauth($cfg, $me, 'owner-pass', 'a');
+    msa_revoke($cfg, $me);
+    check(msa_account_set_email($cfg, $me, 'again@example.test', $stamp) === null, 'a revoked session cannot change the address');
+    $web2 = lg($cfg, 'owner', 'owner-pass', 'web', 'a');
+    $me2 = msa_session($cfg, bearer($web2['token']), []);
+    $stamp = msa_account_reauth($cfg, $me2, 'owner-pass', 'a');
+    msa_change_password($cfg, $me2, 'owner-pass', 'changed-pass');
+    $web3 = lg($cfg, 'owner', 'changed-pass', 'web', 'a');
+    check(msa_account_set_email($cfg, msa_session($cfg, bearer($web3['token']), []), 'again@example.test', $stamp) === null,
+        'a password change between re-auth and change refuses it');
 } finally {
     erase($dir);
 }
