@@ -38,6 +38,9 @@ export type RowDragHost = {
   drop(el: HTMLElement, from: number, to: number): void;
 };
 
+/** The lifted row is drawn this much of its width, so the drop line under it shows at both ends. */
+const LIFT_SCALE = 0.94;
+
 export function attachRowDrag(section: HTMLElement, host: RowDragHost): () => void {
   const abort = new AbortController();
   let busy = false;
@@ -73,34 +76,36 @@ export function attachRowDrag(section: HTMLElement, host: RowDragHost): () => vo
       idle.abort();
       busy = true;
       if (touch) { navigator.vibrate?.(10); }
-      // Every place measured once, before anything is drawn shifted, in the frame's coordinates.
-      const top0 = frame.getBoundingClientRect().top;
-      const boxes = rows.map(row => { const r = row.getBoundingClientRect(); return { top: r.top - top0, bottom: r.bottom - top0 }; });
+      // Every place measured once, before anything is drawn shifted, in the frame's content coordinates (its own scroll and its place on
+      // the screen taken out, so a frame that scrolls, or a page that scrolls around it, moves nothing here).
+      const at = (clientY: number) => clientY - frame.getBoundingClientRect().top - frame.clientTop + frame.scrollTop;
+      const boxes = rows.map(row => { const r = row.getBoundingClientRect(); return { top: at(r.top), bottom: at(r.bottom) }; });
       const mids = boxes.map(b => (b.top + b.bottom) / 2);
-      const own = el.getBoundingClientRect(), ownTop = own.top - top0, ownBottom = own.bottom - top0;
+      const own = el.getBoundingClientRect(), ownTop = at(own.top), ownBottom = at(own.bottom);
       // The row never rides past the first or last place.
       const minShift = boxes[0].top - ownTop, maxShift = boxes[boxes.length - 1].bottom - ownBottom;
-      const pointerAt0 = startY - top0;
+      const pointerAt0 = at(startY);
+      const ownLeft = own.left - frame.getBoundingClientRect().left - frame.clientLeft + frame.scrollLeft;
       el.dataset.lifting = '';
-      const line = document.createElement('div');
+      // The drop line is the frame's own child, so it scrolls with the rows; it sits under the lifted row, whose narrower picture (LIFT_SCALE) leaves its ends showing.
+      const line = document.createElement('li');
       line.className = 'row-drop';
       line.setAttribute('aria-hidden', 'true');
       line.hidden = true;
-      document.body.append(line);
+      frame.append(line);
       let travel = 0, to = from;
       const draw = () => {
-        const topNow = frame.getBoundingClientRect().top;
-        el.style.transform = `translateY(${Math.round(Math.min(maxShift, Math.max(minShift, travel)))}px)`;
+        el.style.transform = `translateY(${Math.round(Math.min(maxShift, Math.max(minShift, travel)))}px) scale(${LIFT_SCALE})`;
         to = dropIndex(mids, from, travel);
         if (to === from) { line.hidden = true; return; }
         // Moving down it lands under the row it passed last, moving up over it.
-        const y = (to > from ? boxes[to].bottom : boxes[to].top) + topNow;
-        const r = el.getBoundingClientRect();
-        Object.assign(line.style, { left: `${Math.round(r.left)}px`, width: `${Math.round(r.width)}px`, top: `${Math.round(y - 1)}px` });
+        const y = to > from ? boxes[to].bottom : boxes[to].top;
+        // As wide as the row unlifted, less the dotted ends' room (a list that clips sideways keeps them whole).
+        Object.assign(line.style, { left: `${Math.round(ownLeft + 4)}px`, width: `${Math.round(own.width - 8)}px`, top: `${Math.round(y - 1)}px` });
         line.hidden = false;
       };
       cancelDrag = followPointer(el, down, {
-        move: move => { travel = move.clientY - frame.getBoundingClientRect().top - pointerAt0; draw(); },
+        move: move => { travel = at(move.clientY) - pointerAt0; draw(); },
         end: cancelled => {
           over();
           line.remove();
