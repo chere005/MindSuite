@@ -1,0 +1,78 @@
+{
+  "_doc": "The wide Reminders pane at rest (packages/core/src/remindersahead.ts): late, today, and the next dated days. Reminders are [id, due, time, done, folderId, ord] plus optional deleted. Expectations list ids.",
+  "cases": [
+    {
+      "name": "late, today and later are split by due date; ticked and undated are left out",
+      "today": "2026-11-28",
+      "reminders": [
+        ["a", "2026-11-20", null, false, "f1", "V"],
+        ["b", "2026-11-28", "09:00", false, "f1", "V"],
+        ["c", "2026-11-29", null, false, "f1", "V"],
+        ["d", null, null, false, "f1", "W"],
+        ["e", "2026-11-29", null, true, "f1", "X"],
+        ["f", "2026-11-27", null, true, "f1", "Y"]
+      ],
+      "expect": { "overdue": ["a"], "today": ["b"], "later": [["2026-11-29", ["c"]]] }
+    },
+    {
+      "name": "late ones run oldest first; within a day untimed first, then by time, then list order",
+      "today": "2026-11-28",
+      "reminders": [
+        ["late2", "2026-11-26", "08:00", false, "f1", "V"],
+        ["late1", "2026-11-10", null, false, "f1", "W"],
+        ["t3", "2026-11-28", "14:00", false, "f1", "V"],
+        ["t2", "2026-11-28", null, false, "f1", "X"],
+        ["t1", "2026-11-28", null, false, "f1", "W"],
+        ["t4", "2026-11-28", "09:30", false, "f1", "Z"]
+      ],
+      "expect": { "overdue": ["late1", "late2"], "today": ["t1", "t2", "t4", "t3"], "later": [] }
+    },
+    {
+      "name": "Coming up holds the first five dates with something due, however far out",
+      "today": "2026-11-28",
+      "reminders": [
+        ["d1", "2026-11-29", null, false, "f1", "V"],
+        ["d1b", "2026-11-29", "10:00", false, "f1", "W"],
+        ["d2", "2026-12-03", null, false, "f1", "V"],
+        ["d3", "2026-12-25", null, false, "f1", "V"],
+        ["d4", "2027-01-15", null, false, "f1", "V"],
+        ["d5", "2027-02-01", null, false, "f1", "V"],
+        ["d6", "2027-03-01", null, false, "f1", "V"]
+      ],
+      "expect": {
+        "overdue": [], "today": [],
+        "later": [["2026-11-29", ["d1", "d1b"]], ["2026-12-03", ["d2"]], ["2026-12-25", ["d3"]], ["2027-01-15", ["d4"]], ["2027-02-01", ["d5"]]]
+      }
+    },
+    {
+      "name": "days limits the dates, not the rows on them",
+      "today": "2026-11-28",
+      "days": 1,
+      "reminders": [
+        ["x", "2026-11-30", null, false, "f1", "V"],
+        ["y", "2026-11-30", null, false, "f1", "W"],
+        ["z", "2026-12-01", null, false, "f1", "V"]
+      ],
+      "expect": { "overdue": [], "today": [], "later": [["2026-11-30", ["x", "y"]]] }
+    },
+    {
+      "name": "folders keeps only the lists on screen; deleted rows are gone",
+      "today": "2026-11-28",
+      "folders": ["work"],
+      "reminders": [
+        ["w", "2026-11-28", null, false, "work", "V"],
+        ["h", "2026-11-28", null, false, "home", "V"],
+        ["gone", "2026-11-28", null, false, "work", "W", true]
+      ],
+      "expect": { "overdue": [], "today": ["w"], "later": [] }
+    },
+    {
+      "name": "a repeating reminder shows once, at its stored due",
+      "today": "2026-11-28",
+      "reminders": [
+        ["rep", "2026-11-30", null, false, "f1", "V", false, { "n": 1, "unit": "day" }]
+      ],
+      "expect": { "overdue": [], "today": [], "later": [["2026-11-30", ["rep"]]] }
+    }
+  ]
+}

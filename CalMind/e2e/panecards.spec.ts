@@ -491,9 +491,12 @@ test('crossing 1180 px with an editor open keeps the form and its typing, the sa
   expect(await marked(), 'the form did not remount coming back over 1180').toBe(7);
 });
 
-test('the other sections keep the whole pane for the item: no cards around it', async ({ page }) => {
+// Reminders had the bare pane at every width until the owner gave it the
+// Calendar's column (2026-11-28, e2e/reminderpane.spec.ts); below 1180 px the
+// open reminder still has the pane to itself, over the list.
+test('below 1180 px an open reminder keeps the whole pane: no cards around it', async ({ page }) => {
   test.setTimeout(60_000);
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.setViewportSize({ width: 1100, height: 900 });
   await signup(page);
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('quick-add').fill('Buy milk');
@@ -501,7 +504,7 @@ test('the other sections keep the whole pane for the item: no cards around it', 
   await page.getByTestId('rem-body').filter({ hasText: 'Buy milk' }).first().click();
   const pane = page.getByTestId('wide-detail');
   await expect(pane.getByPlaceholder(/What\?/)).toHaveValue('Buy milk');
-  for (const id of ['cal-pane-cards', 'cal-pane-add', 'cal-pane-editor', 'cal-pane-day', 'cal-pane-upcoming']) await expect(page.getByTestId(id)).toHaveCount(0);
+  for (const id of ['cal-pane-cards', 'cal-pane-add', 'cal-pane-editor', 'cal-pane-day', 'cal-pane-upcoming', 'rem-pane-cards', 'rem-pane-editor']) await expect(page.getByTestId(id)).toHaveCount(0);
   await expectBare(page);
   // Filling the pane: the form starts at its top and runs to the bottom of the window.
   const box = (await pane.boundingBox())!;

@@ -30,7 +30,7 @@ file, and run this as part of ANY future compression.
 
 ## Suite counts, as of this commit
 
-core **1087** · app **275** · gesture **368** (+4 skipped: two live specs, the opt-in benchmark and the opt-in pane screenshots) · WebKit **26** · server **88** ·
+core **1094** · app **278** · gesture **372** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **88** ·
 live **19** with the API · desktop **7** (+3 and the 11 Rust cases of `desktop/test-signin.sh` in `npm run test:desktop`) · deploy guards **15** · plus the four
 native seam checkers no browser can reach: `npm run test:watch`,
 `npm run test:widget`, `npm run test:deploy`.

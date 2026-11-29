@@ -40,6 +40,7 @@ import { EditExit, stayInEdit } from '../components/EditExit';
 import { useSectionDrag, type SectionSlot } from '../components/sectiondrag';
 import { ItemSheet } from '../components/DetailPane';
 import { useWide } from '../components/WideFrame';
+import { useReminderPane } from '../components/ReminderPane';
 import { useToast } from '../components/Toast';
 import { CircleBtn, ConfirmDelete, Field, FoldCaret, Pill, Scroll, WebHitSlop } from '../ui';
 import { useFolds } from '../folds';
@@ -49,6 +50,7 @@ type SectionRec = Rec<'section'>;
 type ReminderRec = Rec<'reminder'>;
 
 const FOLD_KEY = 'calmind.folded.reminders';
+const NO_FOLDERS: FolderRec[] = [];
 
 export function Reminders() {
   const { recs, mutate, sharedRecs, sharedPartnerLabel } = useStore();
@@ -532,6 +534,19 @@ export function Reminders() {
     setEditing, setEditText, enterEdit, setModalRec, addSubtask, outdent, mutate, toast, holdCluster,
   };
   const today = todayStr();
+
+  // Wide, with the pane beside the list (>= 1180 px): Today and Coming up rest
+  // there under quick add, and a row opens its reminder in the editor card. A
+  // partner's list keeps the column but has no cards of its own.
+  const { wide: isWide, detailBeside } = useWide();
+  useReminderPane({
+    on: isWide && detailBeside,
+    recs,
+    folders: sharedView && sharedPartner ? NO_FOLDERS : folders,
+    today,
+    clock24,
+    onOpen: (r) => { setEditing(null); setModalRec(r); },
+  });
 
   if (sharedView && sharedPartner) {
     return <SharedReminders viewKey={sharedView} partner={sharedPartner} />;

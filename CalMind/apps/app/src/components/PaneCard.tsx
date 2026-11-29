@@ -1,10 +1,11 @@
 /**
- * One card of the Calendar's right pane (see panecards.ts for the budget).
+ * One card of the wide Calendar's and Reminders' right pane (see panecards.ts
+ * for the budget).
  *
  * The pane is a column of these on a recessed well: a card is a distinct
  * surface with a clear border, an optional header row with its own rule under
  * it, and a body. The wide shell draws the Add and editor cards itself; the
- * Calendar screen hands over the day and Coming up cards, and they learn their
+ * section's screen hands over its two resting cards (restpane.ts), and they learn their
  * room from the context the shell wraps them in — the shell cannot reach into
  * a screen's scroll view to measure it, so each card reports its own natural
  * height (header + content) up through the same context.
@@ -128,12 +129,12 @@ const PaneBody = React.memo(function PaneBody({ bare, onContent, children }: {
  * The column the cards stand in: the well. Measured, because the budget is a
  * function of its height. `cards` false is the bare pane (the item alone).
  */
-export function PaneWell({ cards, onHeight, ready, children }: {
-  cards: boolean; onHeight: (h: number) => void; ready: boolean; children: React.ReactNode;
+export function PaneWell({ cards, testID, onHeight, ready, children }: {
+  cards: boolean; testID?: string; onHeight: (h: number) => void; ready: boolean; children: React.ReactNode;
 }) {
   return (
     <View
-      testID={cards ? 'cal-pane-cards' : undefined}
+      testID={cards ? testID : undefined}
       onLayout={(e: LayoutChangeEvent) => onHeight(e.nativeEvent.layout.height)}
       // Until the column has been measured the cards have no caps: keep the
       // one uncapped frame out of sight.
