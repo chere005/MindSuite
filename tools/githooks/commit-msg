@@ -1,6 +1,9 @@
 #!/bin/sh
 # A commit message carries no account or person name (tools/suite/check-names.sh message).
 root=$(git rev-parse --show-toplevel) || exit 1
-[ -f "$root/tools/suite/check-names.sh" ] || exit 0
+check="$root/tools/suite/check-names.sh"
+# a branch from before the CoreMind fold (2026-11-29) still has the old path; drop once those are rebased
+[ -f "$check" ] || check="$root/CoreMind/bin/check-names.sh"
+[ -f "$check" ] || exit 0
 case "$1" in /*) msg=$1 ;; *) msg=$PWD/$1 ;; esac
-exec sh "$root/tools/suite/check-names.sh" message "$msg"
+exec sh "$check" message "$msg"

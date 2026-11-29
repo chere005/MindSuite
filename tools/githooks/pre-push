@@ -23,6 +23,8 @@ if [ -n "$agent" ]; then
   printf '%s\n' "$refs" | sh "$agent" "$remote" "$url" || exit 1
 fi
 check="$root/tools/suite/check-names.sh"
+# a branch from before the CoreMind fold (2026-11-29) still has the old path; drop once those are rebased
+[ -f "$check" ] || check="$root/CoreMind/bin/check-names.sh"
 [ -f "$check" ] || exit 0
 public=0
 for p in $(git config --get-all mindsuite.publicRemote); do

@@ -264,8 +264,9 @@ git diff --stat                            # 6 files changed, 6 insertions(+), 6
 The content of the old `CalMind 1.60.0` (the iOS title-field fix), `1.61.0` and `1.62.0` (the mail work and the
 address-independent caps) is already in the clean tree; nothing else shipped from the old repository after the seed. The site (a separate repository) released
 0.58.0 and 0.59.0 in the same window; its `tools/mindsuite-canon.sha256` pins equal this tree's canon files, and its
-canon-equality test reads the canon from `COREMIND_DIR`; since CoreMind/ was folded into the suite root (2026-11-29) it
-must name the MindSuite root and read `packages/mind-server/lib` there (a site-side change).
+canon-equality test reads the canon from `dirname($COREMIND_DIR)/packages/mind-server/lib`; since CoreMind/ was folded
+into the suite root (2026-11-29), `COREMIND_DIR` must name a directory directly under the MindSuite root (e.g.
+`<MindSuite>/tools`); no site change is required.
 
 ## Signing, installers and updates
 

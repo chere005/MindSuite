@@ -77,6 +77,13 @@ for T in $PLAN; do
     git -C "$R" status --porcelain --untracked-files=no | sed 's/^/    /' >&2
     exit 1
   fi
+  # core only checks (it tags and pushes nothing); every other lane ends in a push.
+  if [ "$T" = core ]; then
+    [ -f "$R/tools/suite/node_modules/vitest/vitest.mjs" ] \
+      || { echo "  packages/mind-core needs the suite's Node tools: run npm ci --prefix tools/suite (a checkout from before the CoreMind fold can instead mv CoreMind/node_modules tools/suite/node_modules)." >&2; exit 1; }
+    printf '  \033[32m✓\033[0m %-10s main, clean\n' "$T"
+    continue
+  fi
   git -C "$R" remote get-url origin >/dev/null 2>&1 \
     || { echo "  $T has no origin remote — the lane ends in a push" >&2; exit 1; }
   printf '  \033[32m✓\033[0m %-10s main, clean, has an origin\n' "$T"

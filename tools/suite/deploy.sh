@@ -81,6 +81,8 @@ for T in $PLAN; do
       # The same two checks as the dtp core lane, from the suite root one
       # directory up. Both only read, so --dry-run runs them as they are; under
       # `set -e` either failing stops the deploy before any app is reached.
+      [ -f tools/suite/node_modules/vitest/vitest.mjs ] \
+        || { echo "packages/mind-core needs the suite's Node tools: run npm ci --prefix tools/suite (a checkout from before the CoreMind fold can instead mv CoreMind/node_modules tools/suite/node_modules)." >&2; exit 1; }
       npm run -s check:mind-core
       node tools/check-shared.mjs
       # Core wrote nothing (CORE_WROTE=0 in the old protocol), so every consumer

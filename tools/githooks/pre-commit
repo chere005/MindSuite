@@ -1,5 +1,8 @@
 #!/bin/sh
 # No account or person name may rise in a commit (tools/suite/check-names.sh staged).
 root=$(git rev-parse --show-toplevel) || exit 1
-[ -f "$root/tools/suite/check-names.sh" ] || exit 0
-exec sh "$root/tools/suite/check-names.sh" staged
+check="$root/tools/suite/check-names.sh"
+# a branch from before the CoreMind fold (2026-11-29) still has the old path; drop once those are rebased
+[ -f "$check" ] || check="$root/CoreMind/bin/check-names.sh"
+[ -f "$check" ] || exit 0
+exec sh "$check" staged

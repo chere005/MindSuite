@@ -24,4 +24,4 @@ New tags are `AppName/x.y.0`; the next release of an app is the next minor above
 
 The code is BSD 3-Clause licensed; see [LICENSE](LICENSE). Feel free to clone the suite and copy the shared code into your own apps. This is a personal project to have some fun with Claude Code, which generated essentially all of the code.
 
-AgentSuite supplies the pre-push hook. With a sibling AgentSuite checkout, install it with `git config core.hooksPath "$(cd ../AgentSuite && pwd)/githooks"`. For a different layout, set `AGENTSUITE_DIR` before preflight.
+The suite's hooks are in `tools/githooks`: the name checks on every commit and push, and the public-remote ref guard. Install them with `git config core.hooksPath "$(pwd)/tools/githooks"` from the suite root; its pre-push runs AgentSuite's pre-push (quiet CI) first, found in a sibling AgentSuite checkout or at `AGENTSUITE_DIR`.

@@ -319,7 +319,7 @@ if [ "$WANT_MAC" = 1 ]; then
       # see tools/suite/patch-rndeps-catalyst.js for the full story and why the fix
       # has to be baked into its own "Replace React Native Dependencies"
       # build phase rather than just applied once before this build.
-      node "$(dirname "$0")/patch-rndeps-catalyst.js" "$ROOT/$APPDIR/ios/Pods/Pods.xcodeproj/project.pbxproj" \
+      node "$BIN_DIR/patch-rndeps-catalyst.js" "$ROOT/$APPDIR/ios/Pods/Pods.xcodeproj/project.pbxproj" \
         || { echo "[$APP] could not patch ReactNativeDependencies' Catalyst bundle" >&2; exit 1; }
 
       LOG=$(mktemp "${TMPDIR:-/tmp}/mind-mac.XXXXXX")

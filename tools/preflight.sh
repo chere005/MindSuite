@@ -42,7 +42,7 @@ node --test tools/test-mindsuite-release.mjs
 node tools/mindsuite-release.mjs check --repo "$ROOT"
 # @mind/core has no install of its own; it borrows the tsc and vitest installed in tools/suite.
 [ -f tools/suite/node_modules/vitest/vitest.mjs ] ||
-  { echo "packages/mind-core needs the suite's Node tools: run npm ci in tools/suite." >&2; exit 1; }
+  { echo "packages/mind-core needs the suite's Node tools: run npm ci --prefix tools/suite (a checkout from before the CoreMind fold can instead mv CoreMind/node_modules tools/suite/node_modules)." >&2; exit 1; }
 (cd packages/mind-core && npm run --silent check)
 bash tools/ci/test-macos-signing.sh
 bash -n CalMind/tools/mac-sign-install.sh
