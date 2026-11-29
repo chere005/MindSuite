@@ -98,10 +98,13 @@ export function ItemEditor({
   onClose,
   onSaved,
   inline = false,
+  onContent,
   draft,
 }: ItemEditorProps & {
   /** In the wide layout's detail pane rather than the phone's window. */
   inline?: boolean;
+  /** The form's own height, however short its pane cuts it. */
+  onContent?: (h: number) => void;
 }) {
   const { recs, mutate, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
   const clock24 = useClock24();
@@ -431,7 +434,10 @@ export function ItemEditor({
 
   return (
     <>
-          <Scroll contentContainerStyle={inline ? s.scrollInline : s.scroll}>
+          <Scroll
+            contentContainerStyle={inline ? s.scrollInline : s.scroll}
+            onContentSizeChange={onContent ? (_w: number, h: number) => onContent(h) : undefined}
+          >
             {inline ? (
               <View style={s.headRow}>
                 <Text style={s.h2}>{mode === 'create' ? 'New' : `Edit ${kind}`}</Text>
