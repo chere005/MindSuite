@@ -139,16 +139,24 @@ async function forgetSession(): Promise<void> {
 }
 
 /**
- * MealMind's cached snapshot, or null. A cache on the same terms as mine: an
- * unreadable one costs a resync of that space, never a login and never the
- * app (see the boot effect for the rule this follows).
+ * A cached account snapshot (mine or MealMind's space). Bytes that will not
+ * parse are a damaged cache: dropped, at the cost of a resync, never a login
+ * and never the app (see the boot effect). A read storage REFUSED is not that.
+ * The bytes may be fine and may hold edits the server never received, so it
+ * comes back `unreadable` and the caller holds every write to that key rather
+ * than save the engine it started empty over them (e2e/snapfirst.spec.ts).
  */
-async function readChefSnapshot(user: string): Promise<unknown> {
-  const raw = await AsyncStorage.getItem(chefSnapKey(user)).catch(() => null);
+async function readCachedSnapshot(key: string): Promise<{ snap: unknown; unreadable: boolean }> {
+  let raw: string | null;
   try {
-    return raw ? JSON.parse(raw) : null;
+    raw = await AsyncStorage.getItem(key);
   } catch {
-    return null;
+    return { snap: null, unreadable: true };
+  }
+  try {
+    return { snap: raw ? JSON.parse(raw) : null, unreadable: false };
+  } catch {
+    return { snap: null, unreadable: false };
   }
 }
 
@@ -249,6 +257,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    *  aside. They may be the only copy of someone's lists, so nothing writes
    *  over them (and Settings says the device cannot save). */
   const holdLocalRef = useRef(false);
+  /** The signed-in account's snapshot keys whose read storage refused at
+   *  sign-in or launch. The engine started empty, so saving it would write
+   *  over bytes never read, unsent edits and all: nothing writes those keys
+   *  for this session, and the device says it is not saving (persistFailed).
+   *  The next launch reads them again. */
+  const holdAccountRef = useRef({ mine: false, chef: false });
   /** Ids adopted from the local store at sign-in, folded once more against
    *  the account after its first sync (localmerge.ts, foldAdopted).
    *  TODO(local mode): held in memory only, so an app closed between the
@@ -312,9 +326,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     const chefSnapshot = JSON.stringify(chefRef.current.toSnapshot());
     persistQueue.current = persistQueue.current.then(async () => {
+      const held = holdAccountRef.current;
       const results = await Promise.allSettled([
-        AsyncStorage.setItem(snapKey(user), snapshot),
-        AsyncStorage.setItem(chefSnapKey(user), chefSnapshot),
+        held.mine ? Promise.reject(new Error('held: unread snapshot')) : AsyncStorage.setItem(snapKey(user), snapshot),
+        held.chef ? Promise.reject(new Error('held: unread snapshot')) : AsyncStorage.setItem(chefSnapKey(user), chefSnapshot),
       ]);
       setPersistFailed(results.some((result) => result.status === 'rejected'));
       // Signed in from local mode and the merged snapshot did not reach disk
@@ -377,6 +392,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     engineRef.current = new SyncEngine();
     chefRef.current = new SyncEngine();
     hydratedRef.current = false;
+    holdAccountRef.current = { mine: false, chef: false };
     setSessionState(null);
     setRecs([]);
     setChefRecs([]);
@@ -718,6 +734,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [refresh, persistNow, syncSoon]);
 
   /**
+   * The account's cached snapshots into fresh engines, at sign-in and launch.
+   * A read storage refused leaves that engine empty AND holds the key
+   * (holdAccountRef): the bytes are kept for the next launch rather than
+   * saved over once the first sync has filled the engine from the server.
+   */
+  const openAccountCache = useCallback(async (owner: string) => {
+    const [mine, chef] = await Promise.all([readCachedSnapshot(snapKey(owner)), readCachedSnapshot(chefSnapKey(owner))]);
+    holdAccountRef.current = { mine: mine.unreadable, chef: chef.unreadable };
+    if (mine.unreadable || chef.unreadable) setPersistFailed(true);
+    engineRef.current = SyncEngine.fromSnapshot(mine.snap as never);
+    chefRef.current = SyncEngine.fromSnapshot(chef.snap as never);
+  }, []);
+
+  /**
    * The local store, into the account engine now in engineRef
    * (account-optional builds): core's adoptLocalStore merges, writes the
    * merged account snapshot, and only once that write has landed removes the
@@ -737,7 +767,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       local = parsed.snap;
     }
     const out = await adoptLocalStore(engineRef.current, local, {
-      writeAccount: (json) => AsyncStorage.setItem(snapKey(user), json),
+      writeAccount: (json) => (holdAccountRef.current.mine
+        ? Promise.reject(new Error('held: unread snapshot'))
+        : AsyncStorage.setItem(snapKey(user), json)),
       removeLocal: () => AsyncStorage.removeItem(localKey()),
     }, { keepLocal });
     pendingFoldRef.current = out.adopted.size > 0 ? out.adopted : null;
@@ -770,20 +802,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s))
         .then(() => setPersistFailed(false))
         .catch(() => setPersistFailed(true));
-      const snap = await AsyncStorage.getItem(snapKey(owner)).catch(() => null);
       // The PARSE needs guarding as much as the read did — guarding only the
       // read was this same bug one layer in. A corrupt snapshot threw here,
       // signIn threw, and Login showed 'something went wrong' every single
       // time, forever, because the bad bytes are still on disk. You could
-      // never sign in on that device again. It is a cache; drop it.
-      let restored: unknown = null;
-      try {
-        restored = snap ? JSON.parse(snap) : null;
-      } catch {
-        restored = null;
-      }
-      engineRef.current = SyncEngine.fromSnapshot(restored as never);
-      chefRef.current = SyncEngine.fromSnapshot(await readChefSnapshot(owner) as never);
+      // never sign in on that device again. It is a cache; drop it
+      // (openAccountCache; a REFUSED read is held, not dropped).
+      await openAccountCache(owner);
       if (OPTIONAL) await adoptLocal(owner, localSnap, keepLocal);
       hydratedRef.current = engineRef.current.toSnapshot().cursor > 0;
       } catch (e) {
@@ -810,7 +835,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       flushTicksRef.current(false);
       void syncNow();
     },
-    [refresh, syncNow, adoptLocal, persistNow],
+    [refresh, syncNow, adoptLocal, persistNow, openAccountCache],
   );
 
   // The suite's folder_shared_color(): the viewer's own recolour override
@@ -924,17 +949,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         if (s) {
           const owner = snapshotOwner(s);
-          const snap = await AsyncStorage.getItem(snapKey(owner)).catch(() => null);
-          let parsed: unknown = null;
-          try {
-            parsed = snap ? JSON.parse(snap) : null;
-          } catch {
-            // The snapshot is a CACHE of what the server holds. Losing it
-            // costs a resync, which the sync below does anyway.
-            parsed = null;
-          }
-          engineRef.current = SyncEngine.fromSnapshot(parsed as never);
-          chefRef.current = SyncEngine.fromSnapshot(await readChefSnapshot(owner) as never);
+          // The snapshot is a CACHE of what the server holds. Losing it
+          // costs a resync, which the sync below does anyway; one storage
+          // refused to read is held instead (openAccountCache).
+          await openAccountCache(owner);
           // A local store still on disk beside a session: a sign-in from
           // local mode that did not finish. Finish it (a no-op if it had).
           if (OPTIONAL) await adoptLocal(owner, null, false);
@@ -952,7 +970,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setReady(true);
       }
     })();
-  }, [refresh, syncNow, adoptLocal, enterLocal]);
+  }, [refresh, syncNow, adoptLocal, enterLocal, openAccountCache]);
 
   // The revive rule, native edition: sync when the app comes back, and every 30s.
   useEffect(() => {
