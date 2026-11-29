@@ -126,12 +126,16 @@ def load_hashes(root):
 
 def scan(root, local_values, hashes, skip=()):
     findings = []
+    lowered = [v.lower() for v in local_values]
+    memo = {}  # token -> on the hash list; the same token always gives the same answer
     for p in tracked(root):
         if p in skip:
             continue
         text = read_text(root, p)
         if text is None:
             continue
+        low_text = text.lower()
+        values_here = [v for v in lowered if v in low_text]  # a value absent from the file is on none of its lines
         digests = [n for n, line in enumerate(text.split('\n'), 1) if DIGEST_LINE.match(line)]
         if len(digests) >= 5:
             findings.append((p, digests[0], 'a tracked list of value digests'))
@@ -153,13 +157,18 @@ def scan(root, local_values, hashes, skip=()):
             low = line.lower()
             if UDID40.search(line) and re.search(r'udid|device', low):
                 hit('UDID-shaped string (40 hex)')
-            for v in local_values:
-                if v.lower() in low:
+            for v in values_here:
+                if v in low:
                     hit('a value from a local machine file')
             if hashes:
                 for t in TOKEN.findall(line):
-                    if len(t) >= 4 and (hashlib.sha256(t.encode()).hexdigest() in hashes
-                                        or hashlib.sha256(t.lower().encode()).hexdigest() in hashes):
+                    if len(t) < 4:
+                        continue
+                    h = memo.get(t)
+                    if h is None:
+                        h = memo[t] = (hashlib.sha256(t.encode()).hexdigest() in hashes
+                                       or hashlib.sha256(t.lower().encode()).hexdigest() in hashes)
+                    if h:
                         hit('a scrubbed value (hash list)')
     return findings
 
