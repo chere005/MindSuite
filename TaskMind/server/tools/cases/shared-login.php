@@ -12,6 +12,7 @@ declare(strict_types=1);
 //   4b. On, member.add judges the shared store's accounts (never the legacy list), only after the permission check; an unreadable store is a 503.
 //   5. On, the team gate is read on every request: a removal, a demotion and a damaged workspace take effect at once.
 //   6. On, no second door: a legacy PHP session, a bearer, a scoped (CalMind) token as bearer or cookie, a post to the page: all refused.
+//      An installed shell's native_taskmind cookie is fixed to /taskmind/ (the interim page), so it never opens /TaskMind/ either.
 //   7. On, but it cannot work (the store, the key, the library, the gate's answer): 503 or no page at all, never the legacy path.
 
 $source = getenv('TASKMIND_TEST_SITE_LIB') ?: '';
@@ -143,6 +144,8 @@ foreach (['alex', 'sam', 'max', 'outsider', 'guest'] as $name) {
     $out[$name] = msa_login($cfg, $name, $name . '-password-1', 'Firefox', '203.0.113.1');
 }
 $out['alex-calmind'] = msa_login($cfg, 'alex', 'alex-password-1', 'phone', '203.0.113.1', 'calmind');
+// An installed shell's app credential (what /account/app/session.php mints): scope native_taskmind, cookie MSSESS_APP_taskmind at /taskmind/.
+$out['alex-native'] = msa_login($cfg, 'alex', 'alex-password-1', 'TaskMind native webview', '203.0.113.1', 'native_taskmind');
 echo json_encode($out);
 PHP);
 $seeded = (string)shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, ...sl_php_flags(), $sb . '/seed.php', $lib, $accounts])) . ' 2>&1');
@@ -375,6 +378,10 @@ try {
     check(sl_http($scratch, 'POST', '/TaskMind/api.php', [...SL_JSON, 'Cookie: PHPSESSID=' . $legacyId, 'X-CSRF-Token: ' . $legacyCsrf], json_encode($project))['status'] === 401, 'nor a write with that session\'s own token');
     $both = sl_json(sl_http($scratch, 'GET', '/TaskMind/api.php', ['Cookie: ' . $alex . '; PHPSESSID=' . $legacyId]));
     check(($both['me'] ?? '') === 'alex' && ($both['csrf'] ?? '') === $session['alex']['csrf'], 'a request that carries both is judged on the shared cookie alone (its token, not the PHP session\'s)');
+    $nativeCookie = ['Cookie: MSSESS_APP_taskmind=' . $session['alex-native']['token']];
+    $p = sl_http($scratch, 'GET', '/TaskMind/', $nativeCookie);
+    check($p['status'] === 303 && $p['location'] === $nextUrl && !str_contains($p['body'], 'data-signout-op'), 'the shell\'s native_taskmind cookie (fixed to /taskmind/) does not open /TaskMind/');
+    check(sl_http($scratch, 'GET', '/TaskMind/api.php', $nativeCookie)['status'] === 401, 'nor its API');
     $scoped = $session['alex-calmind']['token'];
     $before = $workspaceBytes();
     foreach ([

@@ -12,19 +12,24 @@ export const accountWho = (ctx: PanelContext) => `<span class="account-who"><spa
 
 /**
  * Under the suite's shared sign-in the page (server/public/PlanMind/index.php) names the account page on #app: Sign out posts there, and the
- * account page then sends the browser to the sign-in it asks for. Without it the form posts to this page, as it always did.
+ * account page then sends the browser to the sign-in it asks for. Without it the form posts to this page, as it always did. In an installed
+ * shell the page names this page instead, with data-signout-op="native_signout" (the gate revokes that app session only), and the account
+ * page as a plain data-account-href, which the shell opens in the system browser.
  */
-const signOutAt = () => { const at = document.getElementById('app')?.dataset; return at?.signoutAction ? { action: at.signoutAction, next: at.signoutNext ?? '' } : null; };
+const signOutAt = () => {
+  const at = document.getElementById('app')?.dataset;
+  return at?.signoutAction ? { action: at.signoutAction, next: at.signoutNext ?? '', op: at.signoutOp === 'native_signout' ? 'native_signout' : 'logout', account: at.accountHref || at.signoutNext || '' } : null;
+};
 
 const logoutForm = (csrf: string) => {
   const at = signOutAt();
-  return `<form method="post"${at ? ` action="${esc(at.action)}"` : ''} class="logout" role="none"><input name="action" type="hidden" value="logout">${at?.next ? `<input name="next" type="hidden" value="${esc(at.next)}">` : ''}<input name="csrf" type="hidden" value="${esc(csrf)}"><button class="ms-app-menu-row" type="submit" role="menuitem" tabindex="-1">Sign out</button></form>`;
+  return `<form method="post"${at ? ` action="${esc(at.action)}"` : ''} class="logout" role="none"><input name="action" type="hidden" value="${at?.op ?? 'logout'}">${at?.next ? `<input name="next" type="hidden" value="${esc(at.next)}">` : ''}<input name="csrf" type="hidden" value="${esc(csrf)}"><button class="ms-app-menu-row" type="submit" role="menuitem" tabindex="-1">Sign out</button></form>`;
 };
 
 export const accountMenuHtml = (ctx: PanelContext, where: 'bar' | 'drawer') => `<div class="account-menu ms-app-user" data-where="${where}">
   <button type="button" class="account-button ms-app-account" id="account-button-${where}" aria-haspopup="menu" aria-expanded="false" aria-controls="account-pop-${where}"><span class="ms-app-account-face">${accountWho(ctx)}<span class="account-chevron ms-app-caret" aria-hidden="true"></span></span></button>
   <div class="account-pop ms-app-menu" id="account-pop-${where}" role="menu" aria-labelledby="account-button-${where}" hidden>
-    ${signOutAt()?.next ? `<a class="ms-app-menu-row" href="${esc(signOutAt()!.next)}" role="menuitem" tabindex="-1">Account</a>` : ''}
+    ${signOutAt()?.account ? `<a class="ms-app-menu-row" href="${esc(signOutAt()!.account)}" role="menuitem" tabindex="-1">Account</a>` : ''}
     <button class="ms-app-menu-row" type="button" role="menuitem" tabindex="-1" data-act="settings">Settings</button>
     ${logoutForm(ctx.session.csrf)}
   </div>

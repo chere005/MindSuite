@@ -42,7 +42,13 @@ if ($error === '' && tm_user() !== null) {
     catch (\Throwable $e) { error_log('TaskMind gate failed: ' . get_class($e)); http_response_code(503); $error = 'TaskMind is temporarily unavailable.'; }
 } elseif ($error === '' && !empty($_SESSION['auth'])) { http_response_code(403); $error = 'TaskMind is for members of its team.'; }
 // Where a Sign out form posts under the shared sign-in, and where the account page then sends the browser: the sign-in it asks for.
-$signOut = $shared ? ['action' => mss_url_prefix(app_config(), $_SERVER) . '/account/', 'next' => mss_account_url(app_config(), $_SERVER, tm_page_path())] : null;
+// In an installed shell (a native_<app> cookie, mss_native_context()) Sign out posts native_signout to this page instead, which the
+// gate answers by revoking that app session only; Account is a plain link to the account page, which the shell opens in the system browser.
+$native = $shared && \function_exists('mss_native_context') ? mss_native_context() : null;
+$prefix = $shared ? mss_url_prefix(app_config(), $_SERVER) : '';
+$signOut = $shared ? ($native !== null
+    ? ['action' => tm_page_path(), 'next' => '', 'op' => 'native_signout', 'account' => $prefix . '/account/']
+    : ['action' => $prefix . '/account/', 'next' => mss_account_url(app_config(), $_SERVER, tm_page_path()), 'op' => 'logout', 'account' => '']) : null;
 ?><!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -53,7 +59,7 @@ $signOut = $shared ? ['action' => mss_url_prefix(app_config(), $_SERVER) . '/acc
 <?php if ($member === null && $shared): ?>
 <main class="login"><img class="brand-mark" src="./icon.svg" alt="" width="72" height="72"><h1>TaskMind</h1>
 <form method="post" action="<?= tm_escape($signOut['action']) ?>" class="login-form">
-<input type="hidden" name="action" value="logout"><input type="hidden" name="next" value="<?= tm_escape($signOut['next']) ?>"><input type="hidden" name="csrf" value="<?= tm_escape($_SESSION['csrf']) ?>">
+<input type="hidden" name="action" value="<?= tm_escape($signOut['op']) ?>"><?php if ($signOut['next'] !== ''): ?><input type="hidden" name="next" value="<?= tm_escape($signOut['next']) ?>"><?php endif; ?><input type="hidden" name="csrf" value="<?= tm_escape($_SESSION['csrf']) ?>">
 <p class="error" role="alert"><?= tm_escape($error) ?></p>
 <button class="primary" type="submit">Sign out</button></form></main>
 <?php elseif ($member === null): ?>
@@ -65,7 +71,7 @@ $signOut = $shared ? ['action' => mss_url_prefix(app_config(), $_SERVER) . '/acc
 <?php if ($error !== ''): ?><p class="error" role="alert"><?= tm_escape($error) ?></p><?php endif; ?>
 <button class="primary" type="submit">Sign in</button></form></main>
 <?php else: ?>
-<div id="app"<?php if ($signOut !== null): ?> data-signout-action="<?= tm_escape($signOut['action']) ?>" data-signout-next="<?= tm_escape($signOut['next']) ?>"<?php endif; ?>><p class="loading" role="status">Opening TaskMind…</p></div>
+<div id="app"<?php if ($signOut !== null && $native !== null): ?> data-signout-action="<?= tm_escape($signOut['action']) ?>" data-signout-op="native_signout" data-account-href="<?= tm_escape($signOut['account']) ?>"<?php elseif ($signOut !== null): ?> data-signout-action="<?= tm_escape($signOut['action']) ?>" data-signout-next="<?= tm_escape($signOut['next']) ?>"<?php endif; ?>><p class="loading" role="status">Opening TaskMind…</p></div>
 <script type="module" src="./assets/app.js"></script>
 <?php endif; ?>
 </body></html>
