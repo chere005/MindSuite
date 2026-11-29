@@ -1,4 +1,5 @@
-import type { ChoreMark, Mutation, ScheduleEvent, Snapshot, Task } from './model';
+import type { ChoreMark, Mutation, Priority, ScheduleEvent, Snapshot, Task } from './model';
+import { predictTodoPos } from './reorder';
 
 /**
  * What the screen shows for a write that has not been answered yet. The server decides every write, so this only repeats the part of its
@@ -7,11 +8,12 @@ import type { ChoreMark, Mutation, ScheduleEvent, Snapshot, Task } from './model
  * write over a snapshot that already holds it changes nothing. A record that is already past the write's revision (someone else's newer change)
  * is left alone: the write will be refused as stale, and the screen then shows what is true.
  */
-type Data = Pick<Snapshot, 'tasks' | 'events' | 'choreMarks'>;
+type Data = Pick<Snapshot, 'tasks' | 'events' | 'choreMarks' | 'priorities'>;
 
 /** Whether a mutation has a prediction at all (the writes the app lets the screen answer at once). */
 export const predictable = (mutation: Mutation): boolean =>
-  mutation.action === 'complete' || mutation.action === 'markChore' || (mutation.action === 'edit' && mutation.kind === 'event');
+  mutation.action === 'complete' || mutation.action === 'markChore' || (mutation.action === 'edit' && mutation.kind === 'event')
+  || mutation.action === 'moveTodo' || mutation.action === 'movePriorities';
 
 /**
  * The records a mutation changes, as keys: two writes that share one are about the same record (the later one was built on the earlier,
@@ -22,6 +24,8 @@ export function mutationKeys(mutation: Mutation): string[] {
   if (mutation.action === 'markChore') { return [`mark:${mutation.ruleId}:${mutation.date}`]; }
   if (mutation.action === 'edit' && mutation.kind === 'event') { return [`event:${mutation.id}`]; }
   if (mutation.action === 'editEvents') { return mutation.edits.map(edit => `event:${edit.id}`); }
+  if (mutation.action === 'moveTodo') { return [`task:${mutation.id}`]; }
+  if (mutation.action === 'movePriorities') { return [...new Set([...mutation.moves, ...(mutation.also?.moves ?? [])].map(move => `priority:${move.id}`))]; }
   return [];
 }
 
@@ -42,6 +46,30 @@ export function predict<T extends Data>(data: T, mutation: Mutation, actor: Chor
     if (!event || event.revision > mutation.revision + 1) { return data; }
     const next: ScheduleEvent = { ...event, date: mutation.date, owners: mutation.owners, text: mutation.text, start: mutation.start, length: mutation.length, revision: mutation.revision + 1 };
     return { ...data, events: data.events.map((e, i) => (i === at ? next : e)) };
+  }
+  if (mutation.action === 'moveTodo') {
+    // The to-do drawn where it was dropped; the reply gives it the server's own integer pos (a renumbered bucket included).
+    const at = data.tasks.findIndex(task => task.id === mutation.id);
+    const task = data.tasks[at];
+    if (!task || task.revision > mutation.revision) { return data; }
+    const pos = predictTodoPos(data.tasks, mutation.id, mutation.before);
+    if (pos === null) { return data; }
+    return { ...data, tasks: data.tasks.map((t, i) => (i === at ? { ...t, pos, revision: mutation.revision + 1 } : t)) };
+  }
+  if (mutation.action === 'movePriorities') {
+    // Every line moved, in one list or two (`also`); a record moved in both is one change. Nothing shows when any record is past the write.
+    const batches = [{ listId: mutation.listId, moves: mutation.moves }, ...(mutation.also ? [mutation.also] : [])];
+    const byId = new Map(data.priorities.map(p => [p.id, p]));
+    const moved = new Map<string, Priority>();
+    for (const batch of batches) {
+      for (const move of batch.moves) {
+        const was = byId.get(move.id);
+        if (!was || was.revision > move.revision) { return data; }
+        const base = moved.get(move.id) ?? was;
+        moved.set(move.id, { ...base, slots: { ...base.slots, [batch.listId]: move.slot }, revision: move.revision + 1 });
+      }
+    }
+    return { ...data, priorities: data.priorities.map(p => moved.get(p.id) ?? p) };
   }
   if (mutation.action === 'markChore') {
     const id = `${mutation.ruleId}:${mutation.date}`;

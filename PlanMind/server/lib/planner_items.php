@@ -167,18 +167,55 @@ final class ItemOps {
         return $db;
     }
 
-    /** One list's priority lines for a day, all or nothing. Only slots[listId] of each moved record changes. */
+    /**
+     * One list's priority lines for a day, all or nothing. Only slots[listId] of each moved record changes. `also` moves a second list's
+     * lines in the same write (a linked priority dragged as one cell across both lanes): both lists are checked against the store as it was,
+     * and a record moved in both is stamped once.
+     */
     public static function movePriorities(array $db, array $input, string $user): array {
-        self::keys($input, ['action', 'date', 'listId', 'moves'], []);
+        self::keys($input, ['action', 'date', 'listId', 'moves'], ['also']);
         $date = $input['date'];
         if (!valid_date($date)) { throw self::bad('Choose a valid date.'); }
+        $batches = [self::priorityBatch($db, $date, $input)];
+        if (array_key_exists('also', $input)) {
+            if (!is_array($input['also'])) { throw self::bad('Invalid move.'); }
+            self::keys($input['also'], ['listId', 'moves'], []);
+            $batches[] = self::priorityBatch($db, $date, $input['also']);
+            if ($batches[0]['listId'] === $batches[1]['listId']) { throw self::bad('Move each list once.'); }
+        }
+        // A retry after a lost response finds every line where it was asked to go: success, nothing to write.
+        if (!array_filter($batches, fn($b) => $b['moving'])) { return $db; }
+        foreach ($batches as $b) {
+            foreach ($b['targets'] as $id => $t) { if ($t['revision'] !== $db['priorities'][$id]['revision']) { throw self::stale(); } }
+        }
+        $next = [];
+        foreach ($batches as $b) {
+            $listId = $b['listId'];
+            $final = [];
+            foreach ($db['priorities'] as $priority) {
+                if ($priority['date'] === $date && isset($priority['slots'][$listId])) { $final[$priority['id']] = $priority['slots'][$listId]; }
+            }
+            foreach ($b['targets'] as $id => $t) { $final[$id] = $t['slot']; }
+            if (count(array_unique($final)) !== count($final)) { throw new RequestError('Two lines would share a place in this list.', 409, 'slot_taken'); }
+            foreach ($b['moving'] as $id => $t) {
+                $priority = $next[$id] ?? $db['priorities'][$id];
+                $priority['slots'][$listId] = $t['slot'];
+                ksort($priority['slots'], SORT_STRING);
+                $next[$id] = $priority;
+            }
+        }
+        foreach ($next as $id => $priority) { $db['priorities'][$id] = self::stamp($priority, $user); }
+        return $db;
+    }
+
+    /** One list's moves of a movePriorities write, validated: the list, each target and its revision, and which records actually change line. */
+    private static function priorityBatch(array $db, string $date, array $input): array {
         [$listId] = canonical_owners($db, [$input['listId']]);
         $moves = $input['moves'];
         if (!is_array($moves) || !array_is_list($moves) || !$moves || count($moves) > LIMITS['prioritySlots']) {
             throw self::bad('Move one to ' . LIMITS['prioritySlots'] . ' lines at a time.');
         }
         $targets = [];
-        $current = [];
         foreach ($moves as $move) {
             if (!is_array($move)) { throw self::bad('Invalid move.'); }
             self::keys($move, ['id', 'revision', 'slot'], []);
@@ -189,25 +226,9 @@ final class ItemOps {
             $priority = self::record($db, $id, 'priority');
             if ($priority['date'] !== $date || !in_array($listId, $priority['owners'], true)) { throw self::bad('That line is not in this list on that day.'); }
             $targets[$id] = ['slot' => $move['slot'], 'revision' => $revision];
-            $current[$id] = $priority;
         }
-        // A retry after a lost response finds every line where it was asked to go: success, nothing to write.
-        $moving = array_filter($targets, fn($t, $id) => $current[$id]['slots'][$listId] !== $t['slot'], ARRAY_FILTER_USE_BOTH);
-        if (!$moving) { return $db; }
-        foreach ($targets as $id => $t) { if ($t['revision'] !== $current[$id]['revision']) { throw self::stale(); } }
-        $final = [];
-        foreach ($db['priorities'] as $priority) {
-            if ($priority['date'] === $date && isset($priority['slots'][$listId])) { $final[$priority['id']] = $priority['slots'][$listId]; }
-        }
-        foreach ($targets as $id => $t) { $final[$id] = $t['slot']; }
-        if (count(array_unique($final)) !== count($final)) { throw new RequestError('Two lines would share a place in this list.', 409, 'slot_taken'); }
-        foreach ($moving as $id => $t) {
-            $priority = $current[$id];
-            $priority['slots'][$listId] = $t['slot'];
-            ksort($priority['slots'], SORT_STRING);
-            $db['priorities'][$id] = self::stamp($priority, $user);
-        }
-        return $db;
+        $moving = array_filter($targets, fn($t, $id) => $db['priorities'][$id]['slots'][$listId] !== $t['slot'], ARRAY_FILTER_USE_BOTH);
+        return ['listId' => $listId, 'targets' => $targets, 'moving' => $moving];
     }
 
     /**

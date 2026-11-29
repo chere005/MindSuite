@@ -366,8 +366,11 @@ export type Mutation =
   | { action: 'delete'; id: string; revision: number; confirm: true }
   /** Place the to-do before another to-do of the same (scope, date); null means the end. Ignores the viewer's filter. */
   | { action: 'moveTodo'; id: string; revision: number; before: string | null }
-  /** One list's priority lines for a day, all or nothing. Only slots[listId] changes on each record. */
-  | { action: 'movePriorities'; date: string; listId: ListId; moves: { id: string; revision: number; slot: number }[] }
+  /**
+   * One list's priority lines for a day, all or nothing. Only slots[listId] changes on each record. `also` moves a second list's lines in the
+   * same write (a linked priority dragged as one cell across both lanes): every revision is checked against the store before either move.
+   */
+  | { action: 'movePriorities'; date: string; listId: ListId; moves: { id: string; revision: number; slot: number }[]; also?: { listId: ListId; moves: { id: string; revision: number; slot: number }[] } }
   /** Schedule entries of one day edited together, all or nothing (a shared boundary dragged between bordering entries); overlaps are judged on the result. One to three edits, no change of day. */
   | { action: 'editEvents'; edits: Omit<EditEvent, 'action' | 'kind'>[] }
   /** revision 0 creates the text. */
