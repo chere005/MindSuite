@@ -1465,6 +1465,69 @@ try {
     file_put_contents($broken, 'MSA1:damaged');
     check(refused(fn() => lg($prod, 'sample', 'transition')) && file_get_contents($broken) === 'MSA1:damaged',
         'damaged store fails closed and is preserved');
+
+    // Signed-in devices: list and sign out one session.
+    $cfg = $fresh(['owner' => $acct('owner-pass'), 'other' => $acct('other-pass')]);
+    $web = lg($cfg, 'owner', 'owner-pass', 'Firefox on Mac', 'a');
+    $laptop = lg($cfg, 'owner', 'owner-pass', str_repeat('L', 300), 'b');
+    $phone = lg($cfg, 'owner', 'owner-pass', 'CalMind iPhone', 'c', 'calmind');
+    $native = lg($cfg, 'owner', 'owner-pass', 'PlanMind iPad', 'd', 'native_planmind');
+    $foreign = lg($cfg, 'other', 'other-pass', 'Other person', 'e');
+    $db = msa_store_read($cfg);
+    $db['sessions'][hash('sha256', 'old')] = ['user' => 'owner', 'device' => 'stale', 'created' => time() - MSA_SESSION_AGE - 10,
+        'last_seen' => time() - MSA_SESSION_AGE - 10, 'csrf' => str_repeat('c', 64)];
+    $db['sessions'][hash('sha256', $laptop['token'])]['last_seen'] = time() - 7200;
+    $db['sessions'][hash('sha256', $phone['token'])]['last_seen'] = time() - 600;
+    $db['sessions'][hash('sha256', $native['token'])]['last_seen'] = time() - 60;
+    $db['sessions'][hash('sha256', $web['token'])]['last_seen'] = time() - 9000;
+    msa_store_write($cfg, $db);
+    $me = msa_session($cfg, [], ['MSSESS_DEV' => $web['token']]);
+    $list = msa_session_list($cfg, $me);
+    check(count($list) === 4 && $list[0]['current'] === true && $list[0]['device'] === 'Firefox on Mac' && $list[0]['scope'] === '' &&
+        array_column($list, 'scope') === ['', 'native_planmind', 'calmind', ''] && strlen(end($list)['device']) === 120 &&
+        array_sum(array_column($list, 'current')) === 1, "the list shows the caller's live rows, current first, then by last use, devices cut to 120");
+    $json = json_encode($list);
+    $secrets = [];
+    foreach (msa_store_read($cfg)['sessions'] as $id => $row) { $secrets[] = $id; $secrets[] = $row['csrf']; }
+    foreach ([$web, $laptop, $phone, $native, $foreign] as $t) { $secrets[] = $t['token']; }
+    check(array_filter($secrets, static fn($x) => str_contains($json, $x)) === [] && !str_contains($json, 'Other person') && !str_contains($json, 'stale') &&
+        array_keys($list[0]) === ['ref', 'device', 'scope', 'created', 'last_seen', 'current'],
+        "no token, digest or csrf is listed, nor another account's row or an expired one");
+    $phoneCtx = msa_session($cfg, bearer($phone['token']), []);
+    $nativeCtx = msa_session($cfg, bearer($native['token']), []);
+    check(msa_session_list($cfg, $phoneCtx) === [] && msa_session_list($cfg, $nativeCtx) === [] &&
+        msa_session_revoke($cfg, $phoneCtx, $list[0]['ref']) === null, 'a scoped session lists nothing and revokes nothing');
+    $lap = msa_session($cfg, bearer($laptop['token']), []);
+    $refs = array_column($list, 'ref');
+    check(array_intersect($refs, array_column(msa_session_list($cfg, $lap), 'ref')) === [], 'refs are bound to the viewing session');
+    $byScope = array_column($list, 'ref', 'scope');
+    $bytes = file_get_contents($cfg['data_dir'] . '/auth.json');
+    check(msa_session_revoke($cfg, $lap, $byScope['calmind']) === null && msa_session_revoke($cfg, $me, str_repeat('a', 64)) === null &&
+        msa_session_revoke($cfg, $me, 'not-a-ref') === null && file_get_contents($cfg['data_dir'] . '/auth.json') === $bytes,
+        'a ref from another session, a forged ref or a malformed one is refused and writes nothing');
+    $otherCtx = msa_session($cfg, [], ['MSSESS_DEV' => $foreign['token']]);
+    check(msa_session_revoke($cfg, $otherCtx, msa_session_ref($cfg, $otherCtx, hash('sha256', $web['token']))) === null,
+        "another account cannot revoke the owner's row even with a ref made for it");
+    // A pending app sign-in code and a passkey challenge begun from the native row die with it.
+    $db = msa_store_read($cfg);
+    $nativeId = hash('sha256', $native['token']);
+    $db['app_codes'] = [hash('sha256', 'pending') => ['user' => 'owner', 'app' => 'calmind', 'sid' => $nativeId, 'until' => time() + 60],
+        hash('sha256', 'ledger') => ['app' => 'calmind', 'spent' => $nativeId, 'until' => time() + 60]];
+    $db['challenges']['ch-native'] = ['type' => 'manage', 'session' => $nativeId, 'created' => time()];
+    $db['challenges']['ch-web'] = ['type' => 'manage', 'session' => hash('sha256', $web['token']), 'created' => time()];
+    msa_store_write($cfg, $db);
+    $genBefore = msa_account_gen(msa_store_read($cfg), 'owner');
+    check(msa_session_revoke($cfg, $me, $byScope['native_planmind']) === 'other', "revoking another row answers 'other'");
+    $db = msa_store_read($cfg);
+    check(msa_session($cfg, bearer($native['token']), []) === null && msa_session($cfg, [], ['MSSESS_DEV' => $web['token']]) !== null &&
+        !isset($db['challenges']['ch-native']) && isset($db['challenges']['ch-web']) && array_keys($db['app_codes']) === [hash('sha256', 'ledger')] &&
+        msa_account_gen($db, 'owner') === $genBefore, 'the row, its challenge and its pending code go; the ledger, the caller and gen stay');
+    check(msa_session_revoke($cfg, $me, $byScope['calmind']) === 'other' && msa_session($cfg, bearer($phone['token']), []) === null &&
+        msa_session($cfg, [], ['MSSESS_DEV' => $phone['token']]) === null, 'a revoked app token fails on both carriers');
+    check(msa_session_revoke($cfg, $me, $byScope['calmind']) === null, 'a second revoke of the same ref finds nothing');
+    check(msa_session_revoke($cfg, $me, $list[0]['ref']) === 'current' && msa_session($cfg, [], ['MSSESS_DEV' => $web['token']]) === null &&
+        msa_session_list($cfg, $me) === [] && msa_session($cfg, bearer($laptop['token']), []) !== null,
+        "revoking the caller's own row answers 'current' and leaves the other device signed in");
 } finally {
     erase($dir);
 }

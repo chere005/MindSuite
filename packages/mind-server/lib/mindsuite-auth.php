@@ -610,7 +610,8 @@ function msa_session_full(array $db, array $session): bool
 
 /**
  * An account's revocation generation: it rises each time every session of the account is revoked at once (sign out
- * everywhere, a password change, an operator set-hash) or its passkeys change. A plan made earlier that would add sessions for the account
+ * everywhere, a password change, an operator set-hash, an emailed reset) or its passkeys change. Signing out ONE session
+ * (msa_revoke, msa_session_revoke) does not move it. A plan made earlier that would add sessions for the account
  * (the legacy token import) checks it under the store lock and refuses when it moved, so a revocation between the
  * plan and the write is never undone by tokens the plan had not seen.
  */
@@ -628,6 +629,76 @@ function msa_revoke_all(array $cfg, array $session): void
         $db['sessions'] = array_filter($db['sessions'], static fn($row) => $row['user'] !== $session['user']);
         $db['accounts'][$session['user']]['gen'] = msa_account_gen($db, $session['user']) + 1;
         msa_store_write($cfg, $db);
+    });
+}
+
+/**
+ * The opaque handle of one session row as one viewer sees it: an HMAC of the viewer's own session id and the row's id under the
+ * store key. It names no token and no digest, and a ref taken from one session means nothing to any other.
+ */
+function msa_session_ref(array $cfg, array $viewer, string $rowId): string
+{
+    return hash_hmac('sha256', "mindsuite-session-ref-v1\0" . (string) ($viewer['id'] ?? '') . "\0" . $rowId, $cfg['key']);
+}
+
+/**
+ * The signed-in person's live sessions, for "Signed-in devices": browser cookies, native app webviews (`native_<app>`) and app
+ * tokens (`calmind`), each as ['ref', 'device', 'scope', 'created', 'last_seen', 'current']; the caller's own row first, then the
+ * most recently used. Never a token, a digest, a CSRF secret or a cookie time. A scoped or stale context gets []. `device` is
+ * what the client said when it signed in (never authoritative), cut to 120 characters; the page escapes it. Reads only.
+ */
+function msa_session_list(array $cfg, array $session): array
+{
+    return msa_lock_shared($cfg, static function () use ($cfg, $session): array {
+        $db = msa_store_read($cfg);
+        if (!msa_session_full($db, $session)) { return []; }
+        $now = time();
+        $rows = [];
+        foreach ($db['sessions'] as $id => $row) {
+            $id = (string) $id;
+            if (($row['user'] ?? null) !== $session['user'] || msa_live_session($db, $id, $now) === null) { continue; }
+            $device = is_string($row['device'] ?? null) ? $row['device'] : '';
+            $rows[] = [
+                'ref' => msa_session_ref($cfg, $session, $id),
+                'device' => function_exists('mb_substr') ? mb_substr($device, 0, 120, 'UTF-8') : substr($device, 0, 120),
+                'scope' => (string) ($row['scope'] ?? ''),
+                'created' => (int) $row['created'],
+                'last_seen' => (int) ($row['last_seen'] ?? $row['created']),
+                'current' => hash_equals($id, (string) $session['id']),
+            ];
+        }
+        usort($rows, static fn(array $a, array $b): int => [$b['current'], $b['last_seen']] <=> [$a['current'], $a['last_seen']]);
+        return $rows;
+    });
+}
+
+/**
+ * Sign out one of the signed-in person's sessions by its ref (msa_session_list). Needs a full credential, like sign-out-everywhere.
+ * In one write under the store lock it removes the row, the passkey challenges begun from it and the app sign-in codes it
+ * confirmed that are not yet redeemed; replay ledgers stay. 'current' when the row was the caller's own (the page then clears
+ * its cookie), 'other' when another row went, null when nothing matched (a stale, forged or other account's ref, or a scoped
+ * caller). The revocation generation does NOT move: one device signing out must not void reset codes or passkey proofs.
+ */
+function msa_session_revoke(array $cfg, array $session, string $ref): ?string
+{
+    if (preg_match('/\A[a-f0-9]{64}\z/', $ref) !== 1) { return null; }
+    return msa_lock($cfg, static function () use ($cfg, $session, $ref): ?string {
+        $db = msa_store_read($cfg);
+        if (!msa_session_full($db, $session)) { return null; }
+        $hit = null;
+        foreach ($db['sessions'] as $id => $row) {
+            $id = (string) $id;
+            if (($row['user'] ?? null) === $session['user'] && hash_equals(msa_session_ref($cfg, $session, $id), $ref)) { $hit = $id; }
+        }
+        if ($hit === null) { return null; }
+        unset($db['sessions'][$hit]);
+        $db['challenges'] = array_filter($db['challenges'], static fn($row) => !is_array($row) || ($row['session'] ?? null) !== $hit);
+        if (is_array($db['app_codes'] ?? null)) {
+            $db['app_codes'] = array_filter($db['app_codes'], static fn($row) => !is_array($row) || ($row['sid'] ?? null) !== $hit);
+            if ($db['app_codes'] === []) { unset($db['app_codes']); }
+        }
+        msa_store_write($cfg, $db);
+        return hash_equals($hit, (string) $session['id']) ? 'current' : 'other';
     });
 }
 
