@@ -69,6 +69,14 @@ t('every PHP file parses', function () use ($ROOT) {
     }
 });
 
+t('the manifest the page links is there, reads as JSON and names icons that exist', function () use ($ROOT) {
+    has('/ReadMind/manifest.webmanifest', (string) file_get_contents("$ROOT/public/index.php"), 'the page links the manifest');
+    $m = json_decode((string) @file_get_contents("$ROOT/public/manifest.webmanifest"), true);
+    ok(is_array($m) && ($m['name'] ?? '') === 'ReadMind' && ($m['start_url'] ?? '') === './', 'public/manifest.webmanifest reads as the app\'s manifest');
+    foreach ($m['icons'] ?? [] as $i) { ok(is_file("$ROOT/public/" . substr((string) $i['src'], 2)), 'icon ' . $i['src'] . ' exists'); }
+    ok(count($m['icons'] ?? []) >= 2, 'at least two icons');
+});
+
 // ------------------------------------------------------------- the store
 t('the store round-trips, encrypted at rest', function () use ($ROOT) {
     $dir = $GLOBALS['TMP'] . '/store';
