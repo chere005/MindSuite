@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll, expectSignedOut } from './account';
 
 /**
  * Two instances on ONE origin do not share a session.
@@ -18,13 +19,7 @@ import { expect, test, type Page } from '@playwright/test';
  */
 async function signup(page: Page): Promise<string> {
   const user = `is${String(Date.now()).slice(-8)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }
@@ -73,11 +68,11 @@ test('a session written for one instance is not read by another on the same orig
     localStorage.setItem('calmind.session@seancheren.com_calmind', raw);
   }, mine);
 
+  // Without the suite cookie, so the only way back in would be the foreign session.
+  await page.context().clearCookies();
   await page.reload();
   // Signed OUT: the other instance's session is not this one's to use.
-  await expect(page.getByText('Sign up', { exact: true }), 'the foreign session was ignored')
-    .toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('tab-reminders')).toHaveCount(0);
+  await expectSignedOut(page);
   // …and it was left where it was, rather than consumed.
   const foreignIntact = await page.evaluate(() =>
     localStorage.getItem('calmind.session@seancheren.com_calmind') !== null);
@@ -140,8 +135,9 @@ test('a legacy session naming a DIFFERENT instance is left alone', async ({ page
   // Blocked rather than sent: this spec must not reach the real prod server.
   await page.route('https://seancheren.com/calmind/api/**', (route) => route.abort());
 
+  await page.context().clearCookies();
   await page.reload();
-  await expect(page.getByText('Sign up', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expectSignedOut(page);
   await page.waitForTimeout(1_500);
   expect(foreign, 'it never spoke to the instance the session named').toEqual([]);
 });

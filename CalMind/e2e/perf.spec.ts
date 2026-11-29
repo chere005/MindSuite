@@ -2,6 +2,7 @@ import { test, expect, type Page, type Locator, type CDPSession } from '@playwri
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { API } from './port';
 import { ordSeq } from '../../packages/mind-core/src/order';
+import { signIn } from './account';
 
 /**
  * Interaction-latency benchmark (tagged @perf). NOT part of the normal suite:
@@ -323,10 +324,7 @@ test.describe('@perf interaction latency', () => {
       const ctx = await browser.newContext({ viewport: vp, baseURL: API.replace(/api\/index\.php$/, '') });
       const page = await ctx.newPage();
       await page.addInitScript(INSTRUMENT);
-      await page.goto('.');
-      await page.getByPlaceholder('Username').fill(fx.user);
-      await page.getByPlaceholder('Password', { exact: true }).fill(fx.pass);
-      await page.getByText('Sign in', { exact: true }).click();
+      await signIn(page, fx.user, { password: fx.pass });
       await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 30_000 });
       await page.getByTestId('tab-reminders').click();
       await expect(page.getByTestId('rem-row').first()).toBeVisible({ timeout: 30_000 });

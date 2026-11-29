@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { API } from './port';
+import { plantAccount, signIn } from './account';
 
 /**
  * The app against a REAL-SIZED store.
@@ -15,12 +16,12 @@ import { API } from './port';
  */
 test('the app holds up against a seeded store, not just a fresh one', async ({ page }) => {
   test.setTimeout(120_000);
+  // The seeder signs in through the API; on the shared sign-in an account is made at /account/, so its two are planted first.
+  await plantAccount(page.request, 'example', 'examplepassword');
+  await plantAccount(page.request, 'buddy', 'buddypassword');
   execFileSync('php', ['server/tools/seed-example.php', `--url=${API}`], { stdio: 'pipe' });
 
-  await page.goto('.');
-  await page.getByPlaceholder('Username').fill('example');
-  await page.getByPlaceholder('Password', { exact: true }).fill('examplepassword');
-  await page.getByText('Sign in', { exact: true }).click();
+  await signIn(page, 'example', { password: 'examplepassword' });
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   // The calendar carries a month of real marks and a legend with several
@@ -29,8 +30,9 @@ test('the app holds up against a seeded store, not just a fresh one', async ({ p
   // 1st falls. August 2026 starts on a Saturday, so it needs six.
   await expect(page.getByTestId('cal-cell').first()).toBeVisible({ timeout: 20_000 });
   expect([35, 42]).toContain(await page.getByTestId('cal-cell').count());
-  const marked = await page.getByTestId('cal-mark-well').locator('svg').count();
-  expect(marked, 'a seeded month draws marks').toBeGreaterThan(3);
+  // Waited for: the cookie sign-in lands on the calendar before the first sync has drawn the seeded month.
+  await expect.poll(() => page.getByTestId('cal-mark-well').locator('svg').count(), { message: 'a seeded month draws marks', timeout: 15_000 })
+    .toBeGreaterThan(3);
 
   const lines = page.getByTestId('balanced-line');
   // WAITED FOR, not counted once. BalancedRow measures its chips and then

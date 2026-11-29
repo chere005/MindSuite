@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * ItemModal's create path, saved twice.
@@ -14,13 +15,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function signup(page: Page) {
   const user = `mt${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 99)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 }
 

@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll } from './account';
+import { snapshotKey } from './port';
 
 /**
  * The installed web app OPENS with no signal.
@@ -15,13 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
  */
 async function signedIn(page: Page): Promise<string> {
   const user = `ob${String(Date.now()).slice(-7)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }
@@ -35,7 +31,7 @@ async function controlled(page: Page) {
   );
 }
 
-test('the app opens with the network off', async ({ page, context }) => {
+test('the app opens with the network off, and keeps the unconfirmed account closed', async ({ page, context }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const user = await signedIn(page);
@@ -47,17 +43,20 @@ test('the app opens with the network off', async ({ page, context }) => {
   await context.setOffline(true);
   await page.reload();
 
-  // The real app, not a shell that says "offline": the calendar grid it
-  // always opens on, drawn from the local store, with the signed-in name in
-  // the bar. Asserted on content rather than on the tab bar, because the tab
-  // bar is icons and proves less.
-  await expect(
-    page.getByTestId('cal-grid'),
-    'the app starts from cache with no server at all',
-  ).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('topbar-sync').first(), 'still signed in').toBeVisible();
-  await expect(page.getByTestId('cal-cell').first(), 'and drawing its own data').toBeVisible();
+  // The real app, not the browser's offline page: the bundle starts from what the worker kept. On the shared sign-in a
+  // browser's session is the suite cookie, and with no server to say whose it is the app keeps the cached work CLOSED
+  // (api.ts restoreWebSession: an unknown identity opens nothing): its own sign-in card, the account's snapshot left on
+  // disk for when the server answers again. (A bearer session from the legacy form opened the calendar here; that form is
+  // gone.)
+  await expect(page.getByPlaceholder('Username'), 'the app starts from cache with no server at all').toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('tab-reminders'), 'and opens no account it cannot confirm').toHaveCount(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), snapshotKey(user)), 'the cached work is kept').not.toBeNull();
 
+  // Back online, the cookie is confirmed and the calendar opens on its own data.
+  await context.setOffline(false);
+  await page.reload();
+  await expect(page.getByTestId('cal-grid')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('cal-cell').first(), 'and drawing its own data').toBeVisible();
   await context.setOffline(false);
 });
 

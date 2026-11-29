@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll, signIn } from './account';
 
 /**
  * A remote edit landing while you are typing.
@@ -21,13 +22,7 @@ import { expect, test, type Page } from '@playwright/test';
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `clb${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   return user;
 }
@@ -46,10 +41,7 @@ test('a newer edit from another device does not eat the sentence being typed', a
   // The other device signs in and opens the same note.
   const other = await context.browser()!.newContext();
   const p2 = await other.newPage();
-  await p2.goto(url);
-  await p2.getByPlaceholder('Username').fill(user);
-  await p2.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await p2.getByText('Sign in', { exact: true }).click();
+  await signIn(p2, user, { at: url });
   await expect(p2.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await p2.getByTestId('tab-notes').click();
   await p2.getByTestId('note-row').filter({ hasText: 'shared note' }).click();
@@ -101,10 +93,7 @@ test('the same holds for the title, which has no edit mode to hide behind', asyn
 
   const other = await context.browser()!.newContext();
   const p2 = await other.newPage();
-  await p2.goto(url);
-  await p2.getByPlaceholder('Username').fill(user);
-  await p2.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await p2.getByText('Sign in', { exact: true }).click();
+  await signIn(p2, user, { at: url });
   await expect(p2.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await p2.getByTestId('tab-notes').click();
   await p2.getByTestId('note-row').filter({ hasText: 'working title' }).click();

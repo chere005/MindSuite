@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * Doubling a recipe is a way of READING it.
@@ -20,13 +21,7 @@ const BODY = `**Ingredients**
 test('scaling reads the recipe differently and writes nothing', async ({ page }) => {
   test.setTimeout(90_000);
   const user = `scl${Date.now()}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   await page.getByTestId('tab-notes').click();
@@ -78,13 +73,7 @@ test('scaling reads the recipe differently and writes nothing', async ({ page })
 test('scaling never reaches the stored recipe, even through the Recipe editor', async ({ page }) => {
   test.setTimeout(90_000);
   const user = `scl${Date.now()}c`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 
   await page.getByTestId('tab-notes').click();
@@ -127,13 +116,7 @@ test('scaling never reaches the stored recipe, even through the Recipe editor', 
 
 test('a plain note is never offered a scale it cannot honour', async ({ page }) => {
   const user = `scl${Date.now()}b`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-notes').click();
   await page.getByTestId('secadd-General').first().click();

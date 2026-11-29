@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * The month grid's vertical rhythm — the owner, 2026-08-19: "the date in each
@@ -15,13 +16,7 @@ import { expect, test } from '@playwright/test';
 test('every cell starts its icons the same distance from its top', async ({ page }) => {
   test.setTimeout(90_000);
   const user = `cr${String(Date.now()).slice(-8)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-calendar').click();
   await expect(page.getByTestId('cal-grid')).toBeVisible();

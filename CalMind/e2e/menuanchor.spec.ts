@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * The username menu hangs off the username, not off the window.
@@ -13,13 +14,7 @@ import { expect, test, type Page } from '@playwright/test';
  * and the bug is invisible — which is exactly why nothing caught it.
  */
 async function signedIn(page: Page, user = `mn${String(Date.now()).slice(-7)}`): Promise<string> {
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-reminders').click();
   return user;
@@ -99,6 +94,9 @@ test('the account menu opens and moves focus from the keyboard, then dismisses t
   await trigger.focus();
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: 'Sign out', exact: true })).toBeFocused();
+  // Down from the last wraps to the first, which on the shared sign-in is Account (the suite's account page).
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Account', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toBeFocused();
   await page.keyboard.press('End');

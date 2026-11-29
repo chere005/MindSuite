@@ -25,7 +25,8 @@ const PORT = 8791;
 process.env.CALMIND_E2E_PORT = String(PORT);
 
 export default defineConfig({
-  ...e2eServer(PORT),
+  // WebKit keeps no Secure cookie from http, even on loopback; the router drops that attribute here (e2e/router.php).
+  ...e2eServer(PORT, { loopbackCookie: true }),
   testDir: './e2e',
   // Playwright empties its output dir at the start of a run; the shards'
   // are test-results-<port>, and this one must not be any of theirs.

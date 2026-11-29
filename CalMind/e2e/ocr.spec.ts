@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { enroll } from './account';
 
 /**
  * The photo path, end to end and under the REAL engine: a recipe card is
@@ -35,13 +36,7 @@ test('the recipe importer reads photos into a formatted note', async ({ page, co
   await painter.close();
 
   const u = 'ocr' + String(Date.now()).slice(-8);
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(u);
-  await page.getByPlaceholder('Email').fill(u + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, u);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 10_000 });
   await page.getByTestId('tab-notes').click();
   await page.getByTestId('secadd-General').first().click();
@@ -101,13 +96,7 @@ test('an awkward card: no title, a wordy last ingredient, a method with no headi
   await painter.close();
 
   const u = 'awk' + String(Date.now()).slice(-8);
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(u);
-  await page.getByPlaceholder('Email').fill(u + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, u);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-notes').click();
   await page.getByTestId('secadd-General').first().click();
@@ -155,13 +144,7 @@ test('a photo it cannot read says so, instead of ending in silence', async ({ pa
   await painter.close();
 
   const u = 'blank' + String(Date.now()).slice(-7);
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(u);
-  await page.getByPlaceholder('Email').fill(u + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, u);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-notes').click();
   await page.getByTestId('secadd-General').first().click();

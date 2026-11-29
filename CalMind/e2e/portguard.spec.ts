@@ -23,6 +23,7 @@ import { test, expect } from '@playwright/test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PORT, SESSION_KEY, snapshotKey } from './port';
+import { enroll } from './account';
 
 const E2E = __dirname;
 
@@ -47,13 +48,7 @@ test('no spec names a harness port — they all ask e2e/port.ts', () => {
 test('the keys port.ts derives are the keys the app writes on this port', async ({ page }) => {
   // Usernames are 2-20 characters; this is 14.
   const u = `pg${PORT}${String(Date.now()).slice(-8)}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(u);
-  await page.getByPlaceholder('Email').fill(`${u}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, u);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 15_000 });
 
   const sessions = () =>

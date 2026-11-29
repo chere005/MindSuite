@@ -8,6 +8,7 @@
  * the thing it names.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { enroll } from './account';
 
 /**
  * Search moved out of the top bar and into the username menu (the owner,
@@ -24,13 +25,7 @@ async function openSearch(page: import('@playwright/test').Page) {
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `se${Date.now()}${seq++}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(`${user}@example.com`);
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { signup } from './account';
 
 /**
  * The page says what went wrong, on a device with no console — but ONLY while
@@ -21,10 +22,11 @@ import { expect, test } from '@playwright/test';
  * suite cannot make the real bundle fail to boot on demand, and what the
  * guard actually reads is "has anything rendered", which is exactly what is
  * being emptied.
+ *
+ * Each case signs in first: a signed-out browser is sent to the site's /account/, and the guard is the app's own page.
  */
 test('an error before anything rendered is painted on the page', async ({ page }) => {
-  await page.goto('.');
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await signup(page, 'shout');
   await page.evaluate(() => {
     document.getElementById('root')!.replaceChildren();
     setTimeout(() => { throw new Error('kaboom from a timer'); }, 0);
@@ -36,8 +38,7 @@ test('an error before anything rendered is painted on the page', async ({ page }
 });
 
 test('a script that will not load is named, not suffered in silence', async ({ page }) => {
-  await page.goto('.');
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await signup(page, 'shout');
   await page.evaluate(() => {
     document.getElementById('root')!.replaceChildren();
     const s = document.createElement('script');
@@ -51,14 +52,13 @@ test('a script that will not load is named, not suffered in silence', async ({ p
 });
 
 test('an error AFTER the app rendered paints nothing over it', async ({ page }) => {
-  await page.goto('.');
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await signup(page, 'shout');
   // The share-sheet shape: the app is up, and a stray error arrives.
   await page.evaluate(() => { setTimeout(() => { throw new Error('late and harmless'); }, 0); });
   await page.waitForTimeout(1_000);
   await expect(page.getByTestId('fatal-error')).toHaveCount(0);
   // The app is still standing, not replaced by a fatal screen.
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('tab-reminders')).toBeVisible();
 });
 
 test('a shout painted BEFORE the render retracts when the render arrives', async ({ page }) => {
@@ -67,8 +67,7 @@ test('a shout painted BEFORE the render retracts when the render arrives', async
   // fatal screen painted, and the app finished booting UNDERNEATH it,
   // covered forever. The screen's claim is "could not start"; a render
   // arriving afterwards falsifies it, and the screen must take itself down.
-  await page.goto('.');
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await signup(page, 'shout');
   await page.evaluate(() => {
     const root = document.getElementById('root')!;
     const kids = [...root.childNodes];
@@ -79,12 +78,11 @@ test('a shout painted BEFORE the render retracts when the render arrives', async
   });
   await expect(page.getByTestId('fatal-error')).toBeVisible({ timeout: 2_000 });
   await expect(page.getByTestId('fatal-error')).toHaveCount(0, { timeout: 3_000 });
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('tab-reminders')).toBeVisible();
 });
 
 test('an ordinary page paints nothing at all', async ({ page }) => {
-  await page.goto('.');
-  await expect(page.getByText('Sign in', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await signup(page, 'shout');
   await page.waitForTimeout(1_000);
   await expect(page.getByTestId('fatal-error')).toHaveCount(0);
 });

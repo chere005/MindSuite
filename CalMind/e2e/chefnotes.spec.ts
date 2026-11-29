@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { API, SESSION_KEY } from './port';
+import { API } from './port';
+import { enroll, sessionBearer } from './account';
 
 /**
  * MealMind's recipes, drawn in Notes under the chef's hat — and edited there.
@@ -31,21 +32,13 @@ async function longPress(page: Page, locator: ReturnType<Page['getByTestId']>) {
 
 async function signup(page: Page): Promise<string> {
   const user = `ch${Date.now()}`;
-  await page.goto('.');
-  await page.getByText('Sign up', { exact: true }).click();
-  await page.getByPlaceholder('Username').fill(user);
-  await page.getByPlaceholder('Email').fill(user + '@example.com');
-  await page.getByPlaceholder('Password', { exact: true }).fill('e2epassword');
-  await page.getByPlaceholder('Confirm password').fill('e2epassword');
-  await page.getByText('Sign up', { exact: true }).click();
+  await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
 }
 
-async function token(page: Page): Promise<string> {
-  const raw = await page.evaluate((k) => window.localStorage.getItem(k), SESSION_KEY);
-  return (JSON.parse(raw!) as { token: string }).token;
-}
+/** A bearer for the signed-in account, as MealMind (a native client) would hold one. */
+const token = (page: Page): Promise<string> => sessionBearer(page);
 
 type Rec = { id: string; type: string; updated: number; deleted?: boolean; payload: Record<string, unknown> };
 
