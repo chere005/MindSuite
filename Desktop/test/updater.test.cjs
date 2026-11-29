@@ -128,7 +128,8 @@ test('only a test run with a loopback feed may skip notarization, and nothing el
   await assert.rejects(verifyUpdateBundle({ ...options({ notarized: 'skip' }), run: tools({ notarized: false, team: 'ZZZZZ99999' }).run }), /different team/);
 });
 
-test('the downloaded zip is unpacked privately, must hold only MindSuite.app, and is always removed', async () => {
+// Mac only: the zip path is Squirrel.Mac's (/usr/bin/ditto, /bin/rm), never run on Windows or Linux.
+test('the downloaded zip is unpacked privately, must hold only MindSuite.app, and is always removed', { skip: process.platform === 'win32' && 'Mac-only update path' }, async () => {
   const folders = [];
   async function check(contents, run = tools().run) {
     const makeTemp = async () => { const folder = await mkdtemp(join(tmpdir(), 'updater-test-')); folders.push(folder); return folder; };

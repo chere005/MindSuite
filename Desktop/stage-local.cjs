@@ -90,7 +90,7 @@ async function inspectCheckout(dir, name, { run = git } = {}) {
   const commit = (await run(dir, ['rev-parse', 'HEAD'])).trim();
   if (commit !== pin.commit) throw new Error(`The ${name} checkout is at ${commit.slice(0, 12)}, not the pinned ${pin.tag} (${pin.commit.slice(0, 12)}; runtime-pins.json).`);
   const changed = (await run(dir, ['status', '--porcelain', '--untracked-files=no'])).trim();
-  if (changed) throw new Error(`The ${name} checkout has changed tracked files; stage only the pinned ${pin.tag} as it is.`);
+  if (changed) throw new Error(`The ${name} checkout has changed tracked files (${changed.split('\n').map(line => line.slice(3)).join(', ')}); stage only the pinned ${pin.tag} as it is.`);
   return { commit, tag: pin.tag };
 }
 
