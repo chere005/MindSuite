@@ -9,7 +9,7 @@ neither list and nobody is looking at it.
 ## Every harness, in one place
 
 Nine run against the working tree; three more exist only against a deployed
-instance (`smoke-live.sh` and the two CALMIND_LIVE Playwright specs — the
+instance (`smoke-live.sh` and the two CALMIND_LIVE_URL Playwright specs — the
 passkey ceremony and the watch-tick round trip, both further down). Four
 of the nine are the deploy gate — WebKit joined it after being manual cost a
 real bug (its own section below). The other four have to be *remembered*,
@@ -1182,23 +1182,32 @@ runs locally and proves the wiring; `e2e/live-passkey.spec.ts` runs against the
 deployed test server and proves the parts that only exist there — a
 relying-party id derived from a real host rather than localhost, an origin with
 no port, and a genuinely secure context. Those fail invisibly: every passkey
-stops working at once with no error until someone tries to sign in. It is
-opt-in because it touches the network and creates a disposable account:
+stops working at once with no error until someone tries to sign in. Both live
+specs use the shared sign-in, the app's only one: the app sends the browser to
+the target's /account/ and back; the passkey is added and used on /account/,
+and removed again at the end.
 
-    CALMIND_LIVE=1 npx playwright test live-passkey
+They are opt-in, with no default target (`e2e/live.ts`): `CALMIND_LIVE_URL`
+names the app on a test instance, and a remote one also needs a throwaway
+account, since accounts are made by email enrollment:
 
-It asserts the URL contains /test/ before it creates anything, and prints the
-account it leaves. The delete-account action now exists, but this spec does not
-call it, so the account remains on the test server.
+    CALMIND_LIVE_URL=https://test.<domain>/calmind/ CALMIND_LIVE_USER=… CALMIND_LIVE_PASSWORD=… npx playwright test live-
 
-`e2e/live-watchtick.spec.ts` is the second CALMIND_LIVE spec (2026-08-19,
+A target must be loopback or https on a `test.`/`dev.`/`staging.` host; any
+other host, production included, fails the spec file before a page opens. A
+loopback URL naming the gesture harness (`http://localhost:<port>/calmind/`,
+host name not IP for the passkey) plants a fresh account through
+`/__e2e/account` and runs both specs locally.
+
+`e2e/live-watchtick.spec.ts` is the second live spec (2026-08-19,
 unblocked by the throwaway-account approval): the wrist's whole loop against
 the deployed test server — a browser types a reminder, the spec builds the
 exact `watchFeed` the wrist would receive, answers with the row's id applied
 precisely as store.tsx's onWatchTick applies it, syncs through core's own
 SyncEngine, and the reloaded browser watches the done row leave the list.
 Only WatchConnectivity itself is out of frame; the swift seam checkers hold
-that end. Same opt-in, same /test/ assertion, same honest residue.
+that end. Same opt-in and target rules; a named account keeps the one
+uniquely named reminder it adds, ticked done.
 
 SIGNING OUT is checked against a storage that will not delete —
 `e2e/signout.spec.ts`, added 2026-08-12. The two tests there are deliberately
