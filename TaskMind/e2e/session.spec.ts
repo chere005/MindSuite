@@ -1,15 +1,19 @@
 import { test, expect } from '@playwright/test';
 import { THEMES, type ThemeName } from '../app/theme';
-import { API, PAGE, apiLogin, browserStorage, login, rewriteSession } from './helpers';
+import { ACCOUNT, API, PAGE, apiLogin, browserStorage, login, plantAccount, rewriteSession, signInAtAccount, uniqueUser } from './helpers';
 
-// The gate and the shell. Both projects (desktop and phone) run this file against one disposable server with three accounts:
-// alex (owner) and sam (admin) are the seed team, outsider is a site account that is not on it.
+// The gate and the shell. Both projects (desktop and phone) run this file against one disposable server on the suite's shared sign-in
+// (tools/fixture.mjs), whose scratch store holds three accounts: alex (owner) and sam (admin) are the seed team, outsider is an account
+// that is not on it. Every sign-in goes through the site's real /account/ page.
 
 test.describe('private API', () => {
   test('without a session every read is 401 and nothing is cacheable', async ({ request }) => {
     const denied = await request.get(API);
     expect(denied.status()).toBe(401);
-    expect(await denied.json()).toMatchObject({ code: 'unauthorized' });
+    // The shared gate answers it, before TaskMind opens any store: JSON with where to sign in, never a redirect.
+    expect(await denied.json()).toMatchObject({ ok: false, signin: ACCOUNT + '?next=%2FTaskMind%2F' });
+    expect(denied.headers()['location']).toBeUndefined();
+    expect((await request.get(API + '?view=workspace')).status()).toBe(401);
     expect(denied.headers()['cache-control']).toContain('no-store');
     expect(denied.headers()['x-content-type-options']).toBe('nosniff');
   });
@@ -39,7 +43,10 @@ test.describe('private API', () => {
 
   test('unsupported methods and mutations still pass through the gate', async ({ baseURL, request }) => {
     const alex = await apiLogin(baseURL!, 'alex');
-    const refused = await alex.put(API, { data: { action: 'anything' } });
+    // The shared gate asks a write for the session's token before TaskMind sees the method: without it a PUT is a 403, with it a 405.
+    expect((await alex.put(API, { data: { action: 'anything' } })).status()).toBe(403);
+    const { csrf } = await (await alex.get(API)).json();
+    const refused = await alex.put(API, { data: { action: 'anything' }, headers: { 'X-CSRF-Token': csrf } });
     expect(refused.status()).toBe(405);
     expect(refused.headers()['allow']).toBe('GET, POST');
     expect((await alex.post(API, { data: {} })).status()).toBe(403);
@@ -50,11 +57,28 @@ test.describe('private API', () => {
     await outsider.dispose();
   });
 
-  test('a wrong password does not sign in, and the sign-in page says so without naming what was wrong', async ({ page }) => {
-    await login(page, 'alex', 'not-the-password');
-    await expect(page.getByRole('alert')).toHaveText('Unable to sign in with those details.');
-    await login(page, 'nobody-here', 'not-the-password');
-    await expect(page.getByRole('alert')).toHaveText('Unable to sign in with those details.');
+  test('TaskMind has no sign-in of its own: signed out, the page sends the browser to the account page, and a posted password is never checked', async ({ request }) => {
+    const page = await request.get(PAGE, { maxRedirects: 0 });
+    expect(page.status()).toBe(303);
+    expect(page.headers()['location']).toBe(ACCOUNT + '?next=%2FTaskMind%2F');
+    expect(await page.text()).not.toContain('name="password"');
+    const posted = await request.post(PAGE, { form: { username: 'alex', password: 'taskmind-test-only' }, maxRedirects: 0 });
+    expect(posted.status()).toBe(303);
+    expect(posted.headers()['location']).toBe(ACCOUNT + '?next=%2FTaskMind%2F');
+    expect((await request.get(API)).status()).toBe(401);
+  });
+
+  test('a wrong password does not sign in, and the account page says so without naming what was wrong', async ({ page }) => {
+    // A planted account of this test's own: wrong passwords count toward the account-wide lock, which must never reach the team's.
+    const user = uniqueUser('wrong');
+    await plantAccount(page.request, user);
+    for (const name of [user, uniqueUser('nobody')]) {
+      await page.goto(PAGE);
+      await signInAtAccount(page, name, 'not-the-password');
+      await expect(page.locator('#account-message')).toContainText('Could not sign in with those details.');
+      await expect(page).toHaveURL(/\/account\//);
+      expect((await page.request.get(API)).status()).toBe(401);
+    }
   });
 });
 
@@ -114,16 +138,7 @@ test.describe('the shell', () => {
 
   test('shared Account and Settings links preserve the return to TaskMind', async ({ page }) => {
     const next = '/account/?next=%2FTaskMind%2F';
-    await page.route('**/TaskMind/', async route => {
-      if (route.request().method() !== 'GET') { await route.continue(); return; }
-      const response = await route.fetch();
-      await route.fulfill({ response, body: (await response.text()).replace('id="app"', `id="app" data-signout-action="/account/" data-signout-next="${next}"`) });
-    });
-    await page.route('**/account/**', route => route.fulfill({ contentType: 'text/html', body: '<main>Account page</main>' }));
     await login(page, 'alex');
-    // A form's POST redirect is served inside the original navigation; reopen
-    // the signed-in GET so this response fixture supplies the shared metadata.
-    await page.goto(PAGE);
     await page.locator('#userBtn').click();
     await expect(page.getByRole('menuitem', { name: 'Account', exact: true })).toHaveAttribute('href', next);
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
@@ -132,13 +147,23 @@ test.describe('the shell', () => {
     await page.locator('#userBtn').click();
     await page.getByRole('menuitem', { name: 'Account', exact: true }).click();
     await expect(page).toHaveURL(/\/account\/\?next=%2FTaskMind%2F$/);
+    // The real account page, signed in: it offers the way back to TaskMind.
+    await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
   });
 
-  test('a person who is not on the team gets the sign-in page with the reason, and no app', async ({ page }) => {
-    await login(page, 'outsider');
-    await expect(page.getByRole('alert')).toHaveText('TaskMind is for members of its team.');
-    await expect(page.locator('#app')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  test('a person who is not on the team gets the reason and a Sign out, and no app', async ({ page }) => {
+    for (const user of ['outsider', uniqueUser('stranger')]) {
+      if (user !== 'outsider') await plantAccount(page.request, user);
+      await login(page, user);
+      await expect(page.getByRole('alert')).toHaveText('TaskMind is for members of its team.');
+      await expect(page.locator('#app')).toHaveCount(0);
+      expect((await page.request.get(API)).status()).toBe(403);
+      // Its one button signs out at the account page, which then asks for a sign-in that returns to TaskMind.
+      await page.getByRole('button', { name: 'Sign out' }).click();
+      await expect(page).toHaveURL(/\/account\/\?next=%2FTaskMind%2F$/);
+      await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+      expect((await page.request.get(API)).status()).toBe(401);
+    }
   });
 
   test('signing out ends the session', async ({ page, request }) => {
@@ -146,9 +171,9 @@ test.describe('the shell', () => {
     await page.locator('#userBtn').click();
     // The shared account menu (suite-topbar.js) gives its rows the menuitem role, as CalMind's menu does.
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
     await page.goto(PAGE);
-    await expect(page.getByLabel('Username')).toBeVisible();
+    await expect(page).toHaveURL(/\/account\/\?next=%2FTaskMind%2F$/);
     expect((await page.request.get(API)).status()).toBe(401);
     void request;
   });
