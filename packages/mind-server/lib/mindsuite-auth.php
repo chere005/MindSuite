@@ -104,42 +104,6 @@ function msa_normalize_username(string $name): ?string
     return preg_match('/\A[a-z0-9_-]{2,20}\z/', $name) === 1 ? $name : null;
 }
 
-/** Report identities from username lists only. Keep original spellings for collision review. */
-function msa_migration_report(array $sources): array
-{
-    $accounts = [];
-    $invalid = [];
-    ksort($sources, SORT_STRING);
-    foreach ($sources as $source => $usernames) {
-        if (!is_string($source) || !is_array($usernames) || !array_is_list($usernames)) {
-            throw new InvalidArgumentException('MindSuite auth inventory requires named username lists.');
-        }
-        foreach ($usernames as $username) {
-            if (!is_string($username)) { throw new InvalidArgumentException('MindSuite auth inventory requires usernames.'); }
-        }
-        sort($usernames, SORT_STRING);
-        foreach (array_unique($usernames, SORT_STRING) as $username) {
-            $name = msa_normalize_username($username);
-            if ($name === null) {
-                $invalid[] = ['source' => $source, 'username' => $username];
-                continue;
-            }
-            $accounts[$name] ??= ['username' => $name, 'sources' => [], 'spellings' => []];
-            $accounts[$name]['sources'][] = $source;
-            $accounts[$name]['spellings'][] = $username;
-        }
-    }
-    ksort($accounts, SORT_STRING);
-    foreach ($accounts as &$row) {
-        $row['sources'] = array_values(array_unique($row['sources']));
-        $row['spellings'] = array_values(array_unique($row['spellings']));
-        sort($row['spellings'], SORT_STRING);
-        $row['collision'] = count($row['spellings']) > 1;
-    }
-    unset($row);
-    return ['accounts' => array_values($accounts), 'invalid' => $invalid];
-}
-
 /** Deleted names must be a valid map on reads and writes; an absent field is the older store shape. */
 function msa_deleted_names(array $db): array
 {

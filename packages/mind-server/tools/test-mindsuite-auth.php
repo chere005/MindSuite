@@ -224,18 +224,6 @@ try {
     check(lg($prod, 'sample', 'transition') === null &&
         msa_lockout_until($prod, 'sample') > time(), 'five wrong attempts block even the correct password');
 
-    $report = msa_migration_report(['site' => ['Same', 'sample', 'invalid.name'], 'calmind' => ['same', 'sample', '12']]);
-    check($report === [
-        'accounts' => [
-            ['username' => '12', 'sources' => ['calmind'], 'spellings' => ['12'], 'collision' => false],
-            ['username' => 'same', 'sources' => ['calmind', 'site'], 'spellings' => ['Same', 'same'], 'collision' => true],
-            ['username' => 'sample', 'sources' => ['calmind', 'site'], 'spellings' => ['sample'], 'collision' => false],
-        ],
-        'invalid' => [['source' => 'site', 'username' => 'invalid.name']],
-    ], 'inventory reports collisions and source overlap without credentials');
-    check(refused(fn() => msa_migration_report(['site' => [['hash' => 'bad fixture']]])),
-        'inventory refuses account records rather than returning them');
-
     $session = msa_session($prod, bearer($account['token']), []);
     msa_admin_unlock($prod, 'sample'); // registration now proves a current credential and respects lockout
     $registration = msa_passkey_register_begin($prod, $session, 'transition');
