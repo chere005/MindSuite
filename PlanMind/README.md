@@ -28,7 +28,7 @@ npm run check:core
 npm run dev           # PLANMIND_PORT=5210 for another port
 ```
 
-The preview uses disposable accounts and data, never the real site's configuration. It prints its localhost address and fixture credentials. The production build contains only public assets/PHP entrypoints and protected application libraries.
+The preview uses disposable accounts and data, never the real site's configuration: it serves the sibling seancheren-site checkout's real `/account/` page against a scratch shared store and a scratch site config (TESTING.md, `test:e2e`), so it signs in the way the site does. It prints its localhost address and fixture credentials. The production build contains only public assets/PHP entrypoints and protected application libraries.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ CoreMind is not a runtime dependency. Eight exact copies are listed in the suite
 
 ## Privacy
 
-Every API request checks authentication and the configured two-account allowlist. Writes require CSRF validation and use per-record revisions; the theme is the one write that is not planner data (the account library's prefs file, `setTheme`). Login attempts are rate-limited at this app's endpoint, ten failures per client address and fifteen minutes (the client is the right-most `X-Forwarded-For` entry, because `REMOTE_ADDR` there is the load balancer; the client writes that entry, so this is only a speed bump), plus caps that name no address: ten failures per submitted account name and a hundred for the whole app per hour, refused with the answer of a wrong password and failing closed ([docs/LOGIN-LIMITS.md](docs/LOGIN-LIMITS.md) has the numbers and the denial-of-service price); the existing site's other login endpoints retain their own policy. Responses are non-cacheable, content is rendered as text, and nothing private is written to localStorage, sessionStorage, IndexedDB, the Cache API or a service worker (an e2e test asserts all four are empty).
+Every API request checks authentication and the configured two-account allowlist. Writes require CSRF validation and use per-record revisions; the theme is the one write that is not planner data (the account library's prefs file, `setTheme`). Signing in is the suite's shared sign-in only (the site's `/account/` page; its own lockout and per-address speed bump apply there); PlanMind has no form, session or limiter of its own. Responses are non-cacheable, content is rendered as text, and nothing private is written to localStorage, sessionStorage, IndexedDB, the Cache API or a service worker (an e2e test asserts all four are empty).
 
 Encryption is at rest, not end-to-end: the trusted server holds the key. Backups must preserve the protected data directory **and its `.key`**. Missing keys or corrupt ciphertext fail closed rather than becoming empty lists. The native remote page has no Tauri IPC permissions and navigation is limited to the private HTTPS app.
 

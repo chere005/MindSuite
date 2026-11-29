@@ -1,10 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { THEMES, type ThemeName } from '../app/theme';
 import { MIN_CONTRAST } from '../packages/core/src/planner';
-import { API, accountMenu, apiLogin, browserStorage, isPhone, login, showTheme, textContrast } from './helpers';
+import { API, accountMenu, accountSession, accountSignInForm, apiLogin, browserStorage, isPhone, login, outsiderName, plantAccount, showTheme, signIn, textContrast } from './helpers';
 import { OWNER, PARTNER, PARTNER_NAME } from './people';
 
-// The account: one button (the suite's pill: name and chevron, as in every MindSuite app) that opens a menu of Settings and Sign out; Settings is a window with the
+// The account: one button (the suite's pill: name and chevron, as in every MindSuite app) that opens a menu of Account (the shared sign-in's page), Settings and Sign out; Settings is a window with the
 // suite's four themes, applied at once and saved as the account's theme (the same prefs file CalMind and the suite read). The
 // top bar holds the button on desktop and phone. Both projects run this file.
 const THEME_NAMES = Object.keys(THEMES) as ThemeName[];
@@ -32,7 +32,7 @@ async function resetThemes(baseURL: string) {
 test.afterEach(async ({ baseURL }) => { await resetThemes(baseURL!); });
 
 test.describe('the account menu', () => {
-  test('one button with the name and a chevron opens a menu of Settings and Sign out; there is no separate Sign out button', async ({ page }) => {
+  test('one button with the name and a chevron opens a menu of Account, Settings and Sign out; there is no separate Sign out button', async ({ page }) => {
     await login(page, PARTNER);
     const button = page.getByRole('button', { name: PARTNER_NAME, exact: true });
     await expect(button).toBeVisible();
@@ -51,9 +51,9 @@ test.describe('the account menu', () => {
     await expect(button).toHaveAttribute('aria-expanded', 'true');
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['Account', 'Settings', 'Sign out']);
     // The first item has the focus, so the menu is usable by keyboard at once.
-    await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeFocused();
+    await expect(menu.getByRole('menuitem', { name: 'Account', exact: true })).toBeFocused();
   });
 
   test('the menu opens fully on screen beneath the top-right account button', async ({ page }, info) => {
@@ -85,15 +85,8 @@ test.describe('the account menu', () => {
   });
 
   test('shared account metadata shows Account, Settings and Sign out in the common menu', async ({ page }, info) => {
+    // The page the shared sign-in serves names the account page as where Sign out posts and where Account goes.
     await login(page);
-    // The preview has disposable legacy accounts. Supply only the public doorway metadata that shared sign-in emits.
-    await page.route(url => url.pathname === '/PlanMind/', async route => {
-      const response = await route.fetch();
-      const body = (await response.text()).replace('<div id="app"', '<div id="app" data-signout-action="/account/" data-signout-next="/account/?next=%2FPlanMind%2F"');
-      await route.fulfill({ response, body });
-    });
-    await page.reload();
-    await expect(page.locator('#sidebar .date-row.selected')).toBeAttached();
     await accountMenu(page);
     const menu = page.getByRole('menu');
     await expect(menu.getByRole('menuitem')).toHaveText(['Account', 'Settings', 'Sign out']);
@@ -112,23 +105,27 @@ test.describe('the account menu', () => {
     await page.keyboard.press('ArrowDown');
     await expect(menu).toBeVisible();
     await expect(items.nth(0)).toBeFocused();
+    // Account, Settings, Sign out: the arrows wrap.
+    await expect(items).toHaveCount(3);
     await page.keyboard.press('ArrowDown');
     await expect(items.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(items.nth(2)).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(items.nth(0)).toBeFocused();
     await page.keyboard.press('ArrowUp');
-    await expect(items.nth(1)).toBeFocused();
+    await expect(items.nth(2)).toBeFocused();
     await page.keyboard.press('Home');
     await expect(items.nth(0)).toBeFocused();
     await page.keyboard.press('End');
-    await expect(items.nth(1)).toBeFocused();
+    await expect(items.nth(2)).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(button).toBeFocused();
     await expect(button).toHaveAttribute('aria-expanded', 'false');
     // ArrowUp on the closed button opens it on the last item; Enter and Space open it too.
     await page.keyboard.press('ArrowUp');
-    await expect(items.nth(1)).toBeFocused();
+    await expect(items.nth(2)).toBeFocused();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Enter');
     await expect(menu).toBeVisible();
@@ -162,8 +159,13 @@ test.describe('the account menu', () => {
     await expect(form).toHaveAttribute('method', 'post');
     expect(await form.locator('input[name=csrf]').inputValue()).toMatch(/^[a-f0-9]{64}$/);
     expect(await form.locator('input[name=action]').inputValue()).toBe('logout');
+    await expect(form).toHaveAttribute('action', '/account/');
     await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
-    await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
+    // The account page ends the shared session and lands on its own sign-in form, which would bring the browser back to PlanMind.
+    await expect(accountSignInForm(page)).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe('/account/');
+    await page.goto('/PlanMind/');
+    await expect(accountSignInForm(page)).toBeVisible();
     // The session is gone: the planner's API refuses.
     expect((await page.request.get(API)).status()).toBe(401);
   });
@@ -325,10 +327,10 @@ test.describe('the setTheme action of the API', () => {
     await anonymous.dispose();
     const owner = await apiLogin(baseURL!, OWNER), partner = await apiLogin(baseURL!, PARTNER);
     try {
-      // No token, a wrong token and a cross-site one are all refused with the csrf code, and nothing changes.
-      for (const headers of [{}, { 'X-CSRF-Token': 'nope' }, { 'X-CSRF-Token': owner.csrf, 'Sec-Fetch-Site': 'cross-site' }] as Array<Record<string, string>>) {
+      // No token, a wrong token, the other person's and a cross-site one are all refused by the shared gate with a 403, and nothing changes.
+      for (const headers of [{}, { 'X-CSRF-Token': 'nope' }, { 'X-CSRF-Token': partner.csrf }, { 'X-CSRF-Token': owner.csrf, 'Sec-Fetch-Site': 'cross-site' }] as Array<Record<string, string>>) {
         const refused = await owner.request.post(API, { data: { action: 'setTheme', theme: 'sage' }, headers });
-        expect([refused.status(), (await refused.json()).code]).toEqual([403, 'csrf']);
+        expect([refused.status(), (await refused.json()).ok]).toEqual([403, false]);
       }
       expect(await storedTheme(OWNER, baseURL!)).toBe('midnight');
       // Names that are not one of the four: 400 invalid, whatever they look like.
@@ -358,15 +360,33 @@ test.describe('the setTheme action of the API', () => {
     } finally { await owner.dispose(); await partner.dispose(); }
   });
 
-  test('an account that is not one of the two cannot set a theme', async ({ baseURL, playwright }) => {
-    // The fixture's configured third account signs in at the site but is refused by the planner on every request.
-    const client = await playwright.request.newContext({ baseURL });
-    const form = await (await client.get('/PlanMind/')).text();
-    await client.post('/PlanMind/', { form: { username: 'outsider', password: 'planmind-test-only', csrf: form.match(/name="csrf" value="([^"]+)"/)![1] } });
+  test('an account that is not one of the two cannot set a theme', async ({ baseURL, request }) => {
+    // A third account of the shared store signs in at the site but is refused by the planner on every request, even with its own session's token.
+    const outsider = outsiderName();
+    await plantAccount(request, outsider);
+    const client = await accountSession(baseURL!, outsider);
     const session = await client.get(API);
-    expect([401, 403]).toContain(session.status());
+    expect([session.status(), (await session.json()).code]).toEqual([403, 'forbidden']);
     const write = await client.post(API, { data: { action: 'setTheme', theme: 'sage' }, headers: { 'X-CSRF-Token': 'x' } });
-    expect([401, 403]).toContain(write.status());
+    expect(write.status()).toBe(403);
+    // Its own token: the gate lets the write through, PlanMind refuses the account.
+    const token = (await (await client.get('/PlanMind/', { maxRedirects: 0 })).text()).match(/name="csrf" value="([^"]+)"/)![1];
+    const own = await client.post(API, { data: { action: 'setTheme', theme: 'sage' }, headers: { 'X-CSRF-Token': token } });
+    expect([own.status(), (await own.json()).code]).toEqual([403, 'forbidden']);
     await client.dispose();
+    for (const user of [OWNER, PARTNER] as const) expect(await storedTheme(user, baseURL!)).toBe('midnight');
+  });
+
+  test('the page itself is refused to an outsider in a browser: a 403 with only a Sign out to the account page', async ({ page, request }) => {
+    const outsider = outsiderName();
+    await plantAccount(request, outsider);
+    await signIn(page, outsider);
+    expect(new URL(page.url()).pathname).toBe('/PlanMind/');
+    await expect(page.getByRole('alert')).toHaveText('This planner is private to the two people who share it.');
+    await expect(page.locator('#app')).toHaveCount(0);
+    const form = page.locator('form', { has: page.getByRole('button', { name: 'Sign out', exact: true }) });
+    await expect(form).toHaveAttribute('action', '/account/');
+    await form.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(accountSignInForm(page)).toBeVisible();
   });
 });
