@@ -183,6 +183,7 @@ function start() {
   function ensureView(key) {
     if (views.has(key) || errors.has(key) || pending.has(key)) return;
     pending.set(key, createView(key).catch(error => {
+      console.error(`MindSuite: ${key} did not open:`, error);
       errors.set(key, shortMessage(error));
     }).finally(() => { pending.delete(key); publish(); }));
   }

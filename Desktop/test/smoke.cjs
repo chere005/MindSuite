@@ -64,7 +64,15 @@ async function launch(root) {
       return log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
     }, 'the hidden window');
     const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(5000) })).json();
-    const page = name => waitFor(async () => (await targets()).find(target => target.url.endsWith(name)), name);
+    // A page that never opens says why: the open targets, what the shell's panes show (an app's open error lands there), stderr.
+    const page = async name => {
+      try { return await waitFor(async () => (await targets()).find(target => target.url.endsWith(name)), name); } catch (error) {
+        const open = await targets().catch(() => []);
+        const shell = open.find(target => target.url.endsWith('/shell.html'));
+        const panes = shell ? await evaluate(shell, 'JSON.stringify([...document.querySelectorAll("#left, #right")].map(pane => pane.id + ": " + pane.textContent.trim()))').catch(e => String(e)) : 'no shell';
+        throw new Error(`${error.message}\ntargets: ${open.map(target => target.url).join(', ')}\npanes: ${panes}\nstderr: ${log.slice(-3000)}`);
+      }
+    };
     return { child, page, log: () => log };
   } catch (error) { child.kill(); throw error; }
 }
