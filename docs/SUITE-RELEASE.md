@@ -33,10 +33,8 @@ Three homes, all at the suite root:
 A shared fix lands at the origin, `--fix` copies the same bytes over the
 copies, and `check:shared` proves it. CalMind's and AcctMind's release lanes
 refuse on a red group; PlanMind and TaskMind run it as `check:core`; the core
-lane runs it before anything downstream ships. `tools/suite/check-drift.sh` is a
-compatibility shim over it for seancheren-site's board sync, which parses its
-last line (`<N> consumer(s): <D> drifted, 0 copies owed, <F> failures`); delete
-it when the site reads check-shared.
+lane runs it before anything downstream ships. seancheren-site's board sync runs
+`tools/check-shared.mjs --app <App>` itself.
 
 Per-app seams, so a shared body never forks for a value:
 
@@ -98,7 +96,6 @@ the file is per machine). They share no file in `tools/shared-files.json`;
 tools/suite/plan.sh       The release graph (ORDER, downstream_of); sourced, never run.
 tools/suite/deploy.sh     Deploy the suite, or one target and its downstream.
 tools/suite/dtp.sh        The suite orchestrator behind `npm run dtp` / `tdtp`.
-tools/suite/check-drift.sh  Shim over tools/check-shared.mjs (see Shared code).
 tools/suite/check-heavy-lock.sh  The proofs of the heavy-build lock
                   (CalMind/tools/heavy-lock.sh): each guarantee shown
                   holding, then broken out of a copy and shown caught.
