@@ -24,7 +24,7 @@ Release orchestration, the platform-build origin and the suite's guards. Everyth
 ## Commands (from the suite root)
 
 ```
-npm test                              # storage, auth and mail PHP suites, then @mind/core's suite
+npm test                              # storage, auth (incl. webauthn, app sign-in) and mail PHP suites, then @mind/core's suite
 npm run typecheck                     # @mind/core
 npm run dtp -- all --plan             # resolve the release order and stop
 npm run deploy -- all --dry-run       # every deploy step, writing nothing
