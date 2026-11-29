@@ -86,7 +86,7 @@ test('assemble refuses a wrong installer, feed address or hosted app', () => {
     [() => { const dist = built('win32'); fs.writeFileSync(join(dist, lib.ciPlatform('win32').files(V)[0]), 'PK zip'); return dist; }, 'win32', /not a Windows executable/],
     [() => built('linux', { skip: ['MindSuite-0.5.0-amd64.deb'] }), 'linux', /did not write MindSuite-0\.5\.0-amd64\.deb/],
     [() => built('linux', { feed: 'provider: github\n' }), 'linux', /update feed/],
-    [() => built('linux', { manifest: { notemind: { version: '1.3.0', commit: 'a'.repeat(40) } } }), 'linux', /pinned v1\.2\.0/],
+    [() => built('linux', { manifest: { notemind: { version: '9.9.9', commit: 'a'.repeat(40) } } }), 'linux', new RegExp('pinned v' + pins.notemind.version.replace(/\./g, '\\.'))],
     [() => built('win32', { manifest: { source: 'installed' } }), 'win32', /pinned checkouts/],
     [() => built('win32', { manifest: { platform: 'linux' } }), 'win32', /pinned checkouts/],
     [() => built('win32', { manifest: { release: false } }), 'win32', /without --release/],

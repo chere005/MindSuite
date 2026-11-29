@@ -458,8 +458,7 @@ builds installed, and it is kept honest like this:
 - Both must be intact (`codesign --verify --deep --strict`), signed by a Developer ID and by the same team as each other and as
   MindSuite itself.
 - A release (`stage-local.cjs --release`, which `release-mac.cjs` passes unless `--scratch`) accepts only a hardened and notarized
-  hosted app, so a release cannot embed a development build. Until NoteMind 1.2.0 is published and installed from its notarized
-  release, and ScrollMind has a notarized release, a real release stops at the stage; a scratch build does not.
+  hosted app, so a release cannot embed a development build. A scratch build skips that check.
 - What went in is recorded in `Resources/mindsuite-local/MANIFEST.json` inside the app (versions, team, SHA-256 of NoteMind's tree,
   of ScrollMind's `app.asar` and `scroll-pen`, of the CalMind export) and copied into `release.json`.
 - `runtime-pins.json` also pins each app's public repository, tag and commit. Windows and Linux stage from those checkouts
