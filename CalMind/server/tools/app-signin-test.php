@@ -111,11 +111,15 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php') || !is_fi
     require_once $siteLib . '/mindsuite-app-signin.php';
     $data = $scratch . '/data';
     site([]);
-    // A copy of the site lib that predates app sign-in: the same files without the two new ones.
+    // A copy of the site lib that predates app sign-in: the same files without the newer app sign-in files.
     $oldLib = $scratch . '/lib-old';
     exec('cp -R ' . escapeshellarg($siteLib) . ' ' . escapeshellarg($oldLib));
     @unlink($oldLib . '/mindsuite-app-signin.php');
     @unlink($oldLib . '/mindsuite-app-page.php');
+    // The site's native-app layer came later and requires app sign-in; an old lib has neither.
+    @unlink($oldLib . '/mindsuite-app-native.php');
+    $siteAuth = $oldLib . '/mindsuite-site-auth.php';
+    file_put_contents($siteAuth, preg_replace("/^require_once __DIR__ \. '\/mindsuite-app-native\.php';\n/m", '', (string) file_get_contents($siteAuth)));
     $env = ['CALMIND_DATA_DIR' => $data, 'CALMIND_SITE_CONFIG' => $siteConfig, 'SUITE_DATA_DIR' => $scratch . '/site'];
     $port = boot($env + ['CALMIND_SITE_LIB' => $siteLib]);
     $oldPort = boot($env + ['CALMIND_SITE_LIB' => $oldLib]);
