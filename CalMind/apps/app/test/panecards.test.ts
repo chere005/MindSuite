@@ -137,6 +137,20 @@ describe('planPane', () => {
     expect(p.dayMax).toBe(700);
   });
 
+  test('Reminders with nothing late or due today: no first card, and Coming up has the room it left', () => {
+    // The owner, 2026-11-28: Reminders' pane is the Calendar's column, its first card Today, absent when empty.
+    const p = planPane({ ...resting(1000), day: null });
+    expect(p).toMatchObject({ showDay: false, showUpcoming: true, dayMax: 0, upcomingMax: 430 });
+    // Beside an open reminder, Coming up keeps its place while its minimum fits, and is dropped after.
+    const fits = ADD + 446 + UPCOMING_MIN + 2 * PANE_GAP;
+    expect(planPane({ ...withEditor(fits, 446), day: null })).toMatchObject({ showEditor: true, showDay: false, showUpcoming: true, upcomingMax: UPCOMING_MIN });
+    expect(planPane({ ...withEditor(fits - 1, 446), day: null })).toMatchObject({ showEditor: true, showDay: false, showUpcoming: false });
+    // Nothing to rest at all: the editor alone, below Add.
+    const bare = planPane({ ...withEditor(796, 446), day: null, upcoming: null });
+    expect(bare).toMatchObject({ showDay: false, showUpcoming: false });
+    expect(bare.editorMax).toBe(796 - ADD - PANE_GAP);
+  });
+
   test('a card with less content than its minimum is as tall as its content', () => {
     const p = planPane({ ...resting(1000), day: { min: DAY_MIN, natural: 90 }, upcoming: { min: UPCOMING_MIN, natural: 80 } });
     expect(p.dayMax).toBe(90);

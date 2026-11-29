@@ -62,8 +62,11 @@ export async function seedDays(page: Page) {
 
 export type Box = { x: number; y: number; width: number; height: number };
 
+/** The Calendar pane's cards; the Reminders spec passes its own. */
+export const CAL_CARD_IDS = ['cal-pane-add', 'cal-pane-editor', 'cal-pane-day', 'cal-pane-upcoming'];
+
 /** The boxes of the pane's cards, top to bottom, by test id. Absent cards are left out. */
-export async function cardBoxes(page: Page): Promise<Record<string, Box>> {
+export async function cardBoxes(page: Page, ids: readonly string[] = CAL_CARD_IDS): Promise<Record<string, Box>> {
   return page.evaluate((ids) => {
     const out: Record<string, Box> = {};
     for (const id of ids) {
@@ -73,7 +76,7 @@ export async function cardBoxes(page: Page): Promise<Record<string, Box>> {
       out[id] = { x: r.x, y: r.y, width: r.width, height: r.height };
     }
     return out;
-  }, ['cal-pane-add', 'cal-pane-editor', 'cal-pane-day', 'cal-pane-upcoming']);
+  }, ids);
 }
 
 /**
@@ -81,12 +84,12 @@ export async function cardBoxes(page: Page): Promise<Record<string, Box>> {
  * a layout pass, and the plan follows in the next one, so a screenshot or an
  * assertion taken straight after a change could see the pass in between.
  */
-export async function settle(page: Page) {
+export async function settle(page: Page, ids: readonly string[] = CAL_CARD_IDS) {
   let last = '';
   let same = 0;
   for (let i = 0; i < 60 && same < 4; i++) {
     await page.waitForTimeout(80);
-    const now = JSON.stringify(await cardBoxes(page));
+    const now = JSON.stringify(await cardBoxes(page, ids));
     same = now === last ? same + 1 : 0;
     last = now;
   }
@@ -135,4 +138,56 @@ export async function useTheme(page: Page, theme: 'midnight' | 'sage') {
   await page.reload();
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('tab-calendar').click();
+}
+
+/** The Reminders pane's cards (e2e/reminderpane.spec.ts). */
+export const REM_CARD_IDS = ['rem-pane-add', 'rem-pane-editor', 'rem-pane-today', 'rem-pane-upcoming'];
+
+/** "m/d/yyyy" of the day `n` days from today: a past one stays past (bare m/d would roll to next year). */
+export function mdyIn(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+}
+
+export const LONG_REMINDERS = [
+  'Renew the passport before the summer trip, photos from the pharmacy first',
+  'Call the insurance company about the windshield claim and the rental car',
+  'Send the signed lease renewal back to the property manager',
+  'Order the replacement filter for the upstairs air purifier',
+];
+
+/**
+ * Reminders through the pane's own quick add (the Reminders tab, so the kind is
+ * already a reminder): two late, two due today, and dated ones on the next
+ * days. `many` adds a busy spread: more late and today, and seven more dates.
+ */
+export async function seedReminders(page: Page, many = false) {
+  const field = page.getByTestId('quick-add');
+  const add = async (line: string) => {
+    await field.fill(line);
+    await field.press('Enter');
+    await expect(field).toHaveValue('');
+  };
+  await add(`${LONG_REMINDERS[0]} ${mdyIn(-3)}`);
+  await add(`Pay the water bill ${mdyIn(-1)} 9am`);
+  await add(`${LONG_REMINDERS[1]} today`);
+  await add('Water the plants today');
+  await add(`Dentist follow-up ${mdIn(2)} 10am`);
+  await add(`${LONG_REMINDERS[2]} ${mdIn(2)}`);
+  await add(`Book the flights for the holidays ${mdIn(5)}`);
+  if (!many) return;
+  await add(`${LONG_REMINDERS[3]} ${mdyIn(-10)}`);
+  await add('Back up the laptop today 6pm');
+  await add('Return the library books today');
+  const later: [number, string][] = [
+    [1, 'Pick up the dry cleaning before the shop closes 5pm'],
+    [3, 'Renew the car registration online'],
+    [4, 'Bring the birthday card for Sam to sign at work'],
+    [6, 'Schedule the annual furnace inspection with the heating company'],
+    [8, 'Cancel the trial subscription before it starts billing'],
+    [9, 'Check the tire pressure'],
+    [12, 'Submit the expense report for the conference trip'],
+  ];
+  for (const [n, text] of later) await add(`${text} ${mdIn(n)}`);
 }

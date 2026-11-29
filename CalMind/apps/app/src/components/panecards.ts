@@ -3,7 +3,9 @@
  * beside the grid): which cards it can show at once, and how tall each may be.
  *
  * Four cards stack in one column: Add, the open item's editor (when there is
- * one), the selected day, and Coming up. The owner, 2026-11-22: editing an
+ * one), the selected day, and Coming up. Reminders uses the same column (the
+ * owner, 2026-11-28): there the "day" card is Today (late and due today) and
+ * may be absent, and Coming up is the next dated reminders. The owner, 2026-11-22: editing an
  * event is "another card" and must not hide the others, "esp. when there's
  * plenty of space". So the rule is one of priority, not of replacement:
  *
@@ -65,7 +67,11 @@ export type PanePlanInput = {
    * counts as `min`).
    */
   editor: { min: number; natural: number | null } | null;
-  day: PaneCardSize;
+  /**
+   * The first resting card: the Calendar's selected day, the Reminders' Today.
+   * Null when the section has none to show (Reminders with nothing late or due).
+   */
+  day: PaneCardSize | null;
   /** Coming up, or null when nothing is coming. */
   upcoming: PaneCardSize | null;
 };
@@ -82,11 +88,11 @@ export type PanePlan = {
 
 export function planPane(i: PanePlanInput): PanePlan {
   const editorMin = i.editor ? Math.min(i.editor.min, i.editor.natural ?? Infinity) : 0;
-  const dayMin = Math.min(i.day.min, i.day.natural);
+  const dayMin = i.day ? Math.min(i.day.min, i.day.natural) : 0;
   const upMin = i.upcoming ? Math.min(i.upcoming.min, i.upcoming.natural) : 0;
 
   let showUpcoming = i.upcoming !== null;
-  let showDay = true;
+  let showDay = i.day !== null;
   const need = () => {
     const cards = 1 + (i.editor ? 1 : 0) + (showDay ? 1 : 0) + (showUpcoming ? 1 : 0);
     return i.add + editorMin + (showDay ? dayMin : 0) + (showUpcoming ? upMin : 0) + i.gap * (cards - 1);
@@ -105,9 +111,10 @@ export function planPane(i: PanePlanInput): PanePlan {
   const afterEditor = room - editorUsed;
 
   // The day, then Coming up, take the rest in turn.
+  const dayNatural = i.day?.natural ?? 0;
   const dayWant = showUpcoming
-    ? Math.min(i.day.natural, Math.max(dayMin, Math.floor(i.avail * DAY_SHARE)))
-    : i.day.natural;
+    ? Math.min(dayNatural, Math.max(dayMin, Math.floor(i.avail * DAY_SHARE)))
+    : dayNatural;
   const dayMax = showDay ? Math.max(0, Math.min(dayWant, afterEditor - (showUpcoming ? upMin : 0))) : 0;
   const upcomingMax = showUpcoming ? Math.max(0, Math.min(i.upcoming!.natural, afterEditor - dayMax)) : 0;
 

@@ -59,14 +59,19 @@ test('at 1280×820 the sidebar and a detail pane with the edit form', async ({ p
   expect(grid.width, 'the month grid fills the main pane').toBeGreaterThan(main.width - 40);
   expect(await overflow(page), 'no sideways scroll at desktop width').toBeLessThanOrEqual(0);
 
-  // The other sections still host their quick-add field under the top bar.
-  for (const tab of ['reminders', 'notes']) {
+  // Notes still hosts its quick-add field under the top bar.
+  for (const tab of ['notes']) {
     await page.getByTestId(`tab-${tab}`).click();
     await expect(page.getByTestId('quick-add')).toHaveCount(1);
     const bar = (await page.getByTestId('wide-main').getByTestId('suite-topbar').first().boundingBox())!;
     const add = (await page.getByTestId('quick-add').boundingBox())!;
     expect(add.y, `${tab}: quick add under the top bar`).toBeGreaterThan(bar.y + bar.height);
   }
+  // Reminders has the Calendar's card column beside the list (the owner,
+  // 2026-11-28), quick add in its Add card: e2e/reminderpane.spec.ts.
+  await page.getByTestId('tab-reminders').click();
+  await expect(page.getByTestId('wide-rest').getByTestId('quick-add')).toBeVisible();
+  await expect(page.getByTestId('wide-main').getByTestId('quick-add')).toHaveCount(0);
   await page.getByTestId('tab-calendar').click();
   await expect(page.getByTestId('pick-calendar'), 'the picker is still drawn').toBeVisible();
   await expect(page.getByTestId('wide-rest').getByTestId('quick-add')).toBeVisible();

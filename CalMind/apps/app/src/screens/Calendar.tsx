@@ -1045,6 +1045,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
    * (panecards.ts); each reports its natural height back through PaneCard.
    */
   const paneCards: PaneCards | null = beside ? {
+    section: 'calendar',
     day: (
       <PaneCard
         id="day"
