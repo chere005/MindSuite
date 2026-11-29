@@ -35,7 +35,7 @@ core package. One page renders everything and one lib backs it.
                          the settings window, two-press delete, keep-edit-mode
     lib/store.php        encrypted-at-rest JSON: store_read() / store_write()
     lib/richtext.php     the note-body allowlist sanitiser and its toolbar
-    lib/hitlog.php       one line per request, host-wide (CoreMind canon's copy)
+    lib/hitlog.php       one line per request, host-wide (the suite canon's copy)
     tools/test.php       the whole test run: lint, store, the mocked login
     tools/dtp.sh         deploy, tag, push
     tools/tdtp.sh        the same lane with the full test run in front
@@ -165,7 +165,7 @@ window on every pick.
 
 ## Hit logging
 
-`lib/hitlog.php` is CoreMind canon's file, copied into this repo as it is into
+`lib/hitlog.php` is the suite canon's file, copied into this repo as it is into
 CalMind's and AcctMind's server libs, so every app logs the same shape into one
 host-wide file (`/home/protected/logs/hits.log`); the `app` and `instance`
 fields keep them apart. The owner, 2026-08-22: "show how many hits to the site in

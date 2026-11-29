@@ -30,7 +30,7 @@ The owner's ledger, CalMind's architecture (`~/GIT/CalMind`). See README.md, ARC
 - **Cog, not bar**: app-wide, once-a-session controls (Import from CSV, Export budget, Whole dollars) live in `AppMenu.tsx` behind the top-right cog; the bar is per-screen. One setting, one control.
 - **Write only `/AcctMind` and `/test/AcctMind`** (CalMind's areas never). Destinations are guarded constants, never variables; prove guards by breaking copies of the script, never the real one.
 - **Deploy to both**: `./deploy.sh` writes sandbox then production until the owner says test-only (then one line changes).
-- **Lane exits non-zero when a device build is owed** though the release shipped (live, tagged); CoreMind's batch still ships later repos.
+- **Lane exits non-zero when a device build is owed** though the release shipped (live, tagged); the suite batch (`tools/suite/dtp.sh`) still ships later apps.
 - **Versions**: `version` is semver in SIX files held by `tools/check-version.mjs`: root `package.json`, `apps/app/package.json`, `app.config.js`, `desktop/package.json`, `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`. Release tags are `AcctMind/x.y.0` (no `v`), matching the version files; the lane uses the next minor above the latest app tag. The root `acctmind-release.yml` workflow requires the `AcctMind/` prefix. `Cargo.lock` is not compared; `tools/sync-lock-versions.mjs` (run by the lane) syncs it.
 - **`ios.buildNumber`** is HAND-bumped every time a build leaves this machine; restarts at 1 with the minor bump. Verify bumps (a `sed` matching nothing reports success); check-version also compares the generated `Info.plist`.
 - **`app.config.js` is source; `apps/app/ios/` is prebuild output.** Bumping config without `expo prebuild` installs the old number. `npm run test:version:device` (run by `tools/build-platforms.sh --ios` around prebuild; one regeneration then re-check) guards it; `npm test` runs `test:version` (`--sources-only`), where a stale plist is the normal state.
@@ -53,7 +53,7 @@ The owner's ledger, CalMind's architecture (`~/GIT/CalMind`). See README.md, ARC
   8. **Update feed** (`--mac` runs): once the release is published, `tools/publish-update.sh` signs this version's installed app and the Windows installers with AcctMind's update key and writes `latest.json` last to the fixed feed (pre-release `AcctMind-updates`; docs/PUBLISH.md). It refuses an installer whose SHA-256 the tag's workflow run did not print. Reported, never fatal; the retry is `sh tools/publish-update.sh`.
 - A platform flag selects only it; none = all three; `--web` = release with no platform builds.
 - Deploy gates include `npm run test:server`; a red server suite blocks both lanes, correctly.
-- `sh bin/dtp.sh all --full --platforms` (from CoreMind) drives the suite's tdtp; AcctMind SELF-SHIPS (CoreMind detects `tools/build-platforms.sh`, passes `--platforms` through, and reads a tag at HEAD as "shipped, device build owed").
+- `npm run tdtp -- all --platforms` (suite root, `tools/suite/dtp.sh`) drives the suite's tdtp; AcctMind SELF-SHIPS (the suite lane detects `tools/build-platforms.sh`, passes `--platforms` through, and reads a tag at HEAD as "shipped, device build owed").
 
 ## Platforms
 
