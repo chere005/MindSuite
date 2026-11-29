@@ -109,7 +109,7 @@ export function mount(root: HTMLElement, ctx: PanelContext): Unmount {
   const abort = new AbortController();
   const kit = makeKit(ctx);
   const unmountSchedule = schedule.mount(panel, ctx, kit);
-  priorities.mount(panel, ctx, kit);
+  const unmountPriorities = priorities.mount(panel, ctx, kit);
   const unmountNotes = notes.mount(panel, ctx, kit);
   const unmountTodo = todo.mount(panel, ctx, kit);
   const unmountChores = chores.mount(panel, ctx);
@@ -140,5 +140,5 @@ export function mount(root: HTMLElement, ctx: PanelContext): Unmount {
   // The layout is chosen when the markup is built, so crossing the phone breakpoint builds it again.
   window.matchMedia('(max-width: 760px)').addEventListener('change', () => ctx.rerender(), { signal: abort.signal });
   const off = ctx.state.subscribe(change => { if (change === 'busy') { kit.refresh(); } });
-  return () => { markRedraw(); abort.abort(); off(); unmountSchedule(); unmountNotes(); unmountTodo(); unmountChores(); kit.closeAll(); };
+  return () => { markRedraw(); abort.abort(); off(); unmountSchedule(); unmountPriorities(); unmountNotes(); unmountTodo(); unmountChores(); kit.closeAll(); };
 }

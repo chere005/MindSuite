@@ -1,5 +1,7 @@
 import '../styles/rowdrag.css';
-import { dropIndex } from '../../packages/core/src/planner';
+import { dropIndex, type Task } from '../../packages/core/src/planner';
+import { idle } from '../inplace/Inline';
+import type { PanelContext } from '../panelContext';
 import { HOLD_MS, MOVE_THRESHOLD, TOUCH_SLOP } from './day/EventDrag';
 import { followPointer } from './day/Gesture';
 
@@ -15,7 +17,7 @@ import { followPointer } from './day/Gesture';
 export type Lifted = {
   /** The element that rides the pointer (a to-do row, a priority cell). */
   el: HTMLElement;
-  /** The places it can land on, top to bottom (the draggable rows, or a list's five lines); `from` is its own. */
+  /** The places it can land on, top to bottom (the draggable rows and the one being edited, or a list's five lines); `from` is its own. */
   rows: HTMLElement[];
   from: number;
   /** What the lines are measured in, read again on every move (its top moves when it, or the page, scrolls). */
@@ -32,8 +34,17 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
 }
 
 export type RowDragHost = {
-  /** The row a press on `target` would lift, or null (a blank line, a field, a done row). */
+  /**
+   * The row a press on `target` would lift, or null (a blank line, a field, a done row). Called at the press: a host keeps what it reads here
+   * (the record and its revision) for `drop`, so a record changed elsewhere during the drag is refused as stale, not overwritten (EventDrag's eventOf).
+   */
   pick(target: HTMLElement): Lifted | null;
+  /**
+   * Whether no save the screen cannot answer is on its way, read at the press (EventDrag's rule: a save the press itself starts, the focus leaving an
+   * editor, is waited for by the drop). A press made while one was already on its way does not lift: `refuse` says why ("Still saving").
+   */
+  ready(): boolean;
+  refuse(): void;
   /** The row was released at index `to` of its rows (never `from`). */
   drop(el: HTMLElement, from: number, to: number): void;
 };
@@ -45,13 +56,16 @@ export function attachRowDrag(section: HTMLElement, host: RowDragHost): () => vo
   const abort = new AbortController();
   let busy = false;
 
-  // A drag must not also end as the click that opens the editor (the click comes with the release, later than an Escape).
-  const swallowClick = () => {
+  // A drag must not also end as the click that opens the editor. A release ends the drag inside its own pointerup, and its click (if any)
+  // comes in the same turn: the guard goes right after it. An Escape or a lost pointer ends it earlier: the guard waits for the release.
+  const swallowClick = (released: boolean) => {
     const stop = (event: Event) => { event.stopPropagation(); event.preventDefault(); };
     section.addEventListener('click', stop, { capture: true, once: true });
+    const remove = () => setTimeout(() => section.removeEventListener('click', stop, true), 0);
+    if (released) { remove(); return; }
     const disarm = () => {
       document.removeEventListener('pointerup', disarm, true); document.removeEventListener('pointercancel', disarm, true);
-      setTimeout(() => section.removeEventListener('click', stop, true), 0);
+      remove();
     };
     document.addEventListener('pointerup', disarm, true);
     document.addEventListener('pointercancel', disarm, true);
@@ -63,6 +77,7 @@ export function attachRowDrag(section: HTMLElement, host: RowDragHost): () => vo
     const lifted = host.pick(target);
     if (!lifted || lifted.rows.length < 2) { return; }
     const { el, rows, from, frame } = lifted;
+    const ready = host.ready();
     const touch = down.pointerType === 'touch';
     const startX = down.clientX, startY = down.clientY;
     let on = false, cancelDrag: (() => void) | undefined, timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,6 +87,7 @@ export function attachRowDrag(section: HTMLElement, host: RowDragHost): () => vo
     const over = () => document.removeEventListener('contextmenu', noMenu);
 
     const lift = () => {
+      if (!ready) { clear(); host.refuse(); return; }
       on = true;
       idle.abort();
       busy = true;
@@ -88,7 +104,7 @@ export function attachRowDrag(section: HTMLElement, host: RowDragHost): () => vo
       const ownLeft = own.left - frame.getBoundingClientRect().left - frame.clientLeft + frame.scrollLeft;
       el.dataset.lifting = '';
       // The drop line is the frame's own child, so it scrolls with the rows; it sits under the lifted row, whose narrower picture (LIFT_SCALE) leaves its ends showing.
-      const line = document.createElement('li');
+      const line = document.createElement(/^[OU]L$/.test(frame.tagName) ? 'li' : 'div');
       line.className = 'row-drop';
       line.setAttribute('aria-hidden', 'true');
       line.hidden = true;
@@ -111,7 +127,7 @@ export function attachRowDrag(section: HTMLElement, host: RowDragHost): () => vo
           line.remove();
           el.style.transform = '';
           delete el.dataset.lifting;
-          swallowClick();
+          swallowClick(!cancelled);
           busy = false;
           if (!cancelled && to !== from) { host.drop(el, from, to); }
         },
@@ -136,4 +152,28 @@ export function attachRowDrag(section: HTMLElement, host: RowDragHost): () => vo
   }, { signal: abort.signal });
 
   return () => abort.abort();
+}
+
+/** Where a row moved from `from` to `to` of `order` now sits, said by its neighbour ("above Taxes", "below Gutters"): the visible place, whatever else the list draws above it. */
+export function placeSaid(order: readonly string[], from: number, to: number, name: (id: string) => string): string {
+  const after = order.filter((_, i) => i !== from);
+  return to < after.length ? `above ${name(after[to])}` : `below ${name(after[to - 1])}`;
+}
+
+/** A drag pressed while a save the screen cannot answer was on its way does not lift (EventDrag's rule). */
+export const stillSaving = (ctx: PanelContext) => ctx.announce('Still saving. Try again in a moment.');
+export const titleOf = (ctx: PanelContext) => (id: string) => ctx.session.tasks.find(t => t.id === id)?.title ?? 'the next to-do';
+
+/**
+ * One moveTodo at `revision` (what the mover saw: changed elsewhere since, the server refuses it as stale), laid over the screen at once; a refused
+ * one is put back and the banner says why. A save the press itself started (the focus leaving an editor) goes first, then the neighbour is read.
+ * Resolves with whether it went through.
+ */
+export async function moveTask(ctx: PanelContext, task: Task, revision: number, before: () => string | null | undefined, where: string): Promise<boolean> {
+  await idle(ctx);
+  const at = before();
+  if (at === undefined) { return false; }
+  const result = await ctx.send({ action: 'moveTodo', id: task.id, revision, before: at }, { optimistic: true });
+  if (result.ok) { ctx.announce(`${task.title} moved ${where}.`); }
+  return result.ok;
 }

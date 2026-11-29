@@ -9,7 +9,7 @@ import { createCarry } from '../../inplace/carry';
 import { createEdits, unsentRest, type Session } from '../../inplace/session';
 import { esc, type PanelContext, type Unmount } from '../../panelContext';
 import { bothButton, mountBlanks, newName, ownerColor, seatRow } from '../BlankSlots';
-import { attachRowDrag } from '../RowDrag';
+import { attachRowDrag, moveTask, placeSaid, stillSaving, titleOf } from '../RowDrag';
 
 export type TodoScope = 'week' | 'month';
 
@@ -54,7 +54,7 @@ const GHOST = '<span class="wm-ghost" aria-hidden="true"></span>';
 const blankLine = (line: number) => `<li class="wm-free" data-slot="${line}" aria-hidden="true">${GHOST}</li>`;
 const newKey = (line: number) => `wm:todo:new:${line}`;
 
-const rowShell = (ctx: PanelContext, { item, color }: TodoRow, inner: string, editing = false) => `<li class="wm-todo${item.done ? ' done' : ''}${editing ? ' wm-editing' : ''}" data-id="${esc(item.id)}" data-c="${color}"${!item.done && !editing ? ' data-drag' : ''}${editing ? ` data-editing data-key="${keyOf(item.id)}"` : ''}>
+const rowShell = (ctx: PanelContext, { item, color }: TodoRow, inner: string, editing = false) => `<li class="wm-todo${item.done ? ' done' : ''}${editing ? ' wm-editing' : ''}" data-id="${esc(item.id)}" data-c="${color}"${item.done ? '' : editing ? ' data-drop' : ' data-drag'}${editing ? ` data-editing data-key="${keyOf(item.id)}"` : ''}>
   <input type="checkbox" class="wm-check"${item.done ? ' checked' : ''} aria-label="${item.done ? 'Reopen' : 'Complete'} ${esc(item.title)}">
   ${inner}
   <span class="wm-owner sr-only">${esc(ownerName(ctx, item.owners))}</span></li>`;
@@ -62,7 +62,7 @@ const rowShell = (ctx: PanelContext, { item, color }: TodoRow, inner: string, ed
 const plainRow = (ctx: PanelContext, r: TodoRow) => rowShell(ctx, r, `<button type="button" class="wm-todo-title" data-key="${keyOf(r.item.id)}" aria-label="Edit ${esc(r.item.title)}">${esc(r.item.title)}</button>`);
 
 /** The row being edited: the title becomes a field of the same size, and the counter, the date and Delete join it. */
-const editRow = (ctx: PanelContext, r: TodoRow, s: EditSession) => rowShell(ctx, r, `${textHtml(fieldName('Edit to-do', r.item.title), s.draft.text, 'wm-todo-title')}
+const editRow = (ctx: PanelContext, r: TodoRow, s: EditSession) => rowShell(ctx, r, `${textHtml(fieldName('Edit to-do', r.item.title), s.draft.text, 'wm-todo-title', r.item.done ? '' : ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"')}
   ${countHtml()}<input type="date" class="ip-date" data-ip="date" aria-label="${s.meta.scope === 'week' ? 'Week of' : 'Month of'}" min="2000-01-01" max="2099-12-31" value="${esc(s.draft.date)}" required>
   ${deleteHtml('to-do', r.item.title, s.confirm)}${errorHtml(s.error)}`, true);
 
@@ -156,17 +156,25 @@ export function mountTodos(root: HTMLElement, ctx: PanelContext, scope: TodoScop
   };
   const drags: (() => void)[] = [];
   root.querySelectorAll<HTMLElement>('.wm-todos').forEach(list => {
-    // Drag an open to-do by its words to another place among the open ones (RowDrag): one moveTodo, the neighbour from the whole week or month.
-    const movables = () => [...list.querySelectorAll<HTMLElement>(':scope > li[data-drag]')];
+    // Drag an open to-do by its words to another place among the open ones (RowDrag): one moveTodo, the neighbour from the whole week or month. The row
+    // being edited is a place to land on, not one to lift. The to-do is read at the press, so a change made elsewhere meanwhile is refused (stale).
+    let held: { task: Task; order: string[] } | null = null;
     drags.push(attachRowDrag(list, {
       pick: target => {
+        held = null;
         const li = target.closest<HTMLElement>('button.wm-todo-title')?.closest<HTMLElement>('li[data-drag]');
-        const rows = movables();
-        return li ? { el: li, rows, from: rows.indexOf(li), frame: list } : null;
+        const task = ctx.session.tasks.find(t => t.id === li?.dataset.id);
+        if (!li || !task || task.scope !== scope) { return null; }
+        const rows = [...list.querySelectorAll<HTMLElement>(':scope > li:is([data-drag],[data-drop])')];
+        held = { task, order: rows.map(r => r.dataset.id!) };
+        return { el: li, rows, from: rows.indexOf(li), frame: list };
       },
+      ready: () => !ctx.busy,
+      refuse: () => stillSaving(ctx),
       drop: (li, from, to) => {
-        const rows = movables().map(r => r.dataset.id!), task = ctx.session.tasks.find(t => t.id === li.dataset.id);
-        if (task && rows[from] === task.id) { void moveTask(ctx, scope, task, todoBefore(rows, todoBucket(ctx.session.tasks, scope, ctx.date), task.id, to), to + 1); }
+        const lift = held;
+        if (!lift || lift.task.id !== li.dataset.id || lift.order[from] !== lift.task.id) { return; }
+        void moveTask(ctx, lift.task, lift.task.revision, () => todoBefore(lift.order, todoBucket(ctx.session.tasks, scope, ctx.date), lift.task.id, to), placeSaid(lift.order, from, to, titleOf(ctx)));
       },
     }));
     list.addEventListener('change', event => {
@@ -206,13 +214,6 @@ export function mountTodos(root: HTMLElement, ctx: PanelContext, scope: TodoScop
   return () => { unmountBlanks(); drags.forEach(off => off()); };
 }
 
-/** One moveTodo, laid over the screen at once (a refused one is put back and the banner says why). Resolves with whether it went through. */
-async function moveTask(ctx: PanelContext, scope: TodoScope, task: Task, before: string | null | undefined, place: number): Promise<boolean> {
-  if (before === undefined || task.scope !== scope) { return false; }
-  const result = await ctx.send({ action: 'moveTodo', id: task.id, revision: task.revision, before }, { optimistic: true });
-  if (result.ok) { ctx.announce(`${task.title} moved to place ${place}.`); }
-  return result.ok;
-}
 
 /** A new to-do being written over a blank line: Enter or the focus leaving adds it, Escape gives the blank back. */
 function mountNew(root: HTMLElement, ctx: PanelContext, scope: TodoScope, s: EditSession) {
@@ -312,14 +313,26 @@ function mountEdit(root: HTMLElement, ctx: PanelContext, scope: TodoScope, s: Ed
     unpress: refocus => unpress(host, refocus),
     alt: event => void step(event.key === 'ArrowDown' ? 1 : -1),
   });
-  /** Alt+Up and Alt+Down: one place up or down among the open to-dos of this week or month, the text typed staying in the field. */
-  async function step(direction: -1 | 1) {
+  /**
+   * Alt+Up and Alt+Down: one place up or down among the open to-dos of this week or month, the text typed staying in the field. Presses that come while a step is on its way wait in line, each a step from where the last landed, and a
+   * step that fails drops the ones behind it (the schedule's rule). Each is sent at the revision this edit knows and, once through, the edit knows the next one, so the Enter that follows is not stale.
+   */
+  let steps: Promise<void> = Promise.resolve(), waiting = 0, broken = false;
+  const step = (direction: -1 | 1) => {
+    waiting++;
+    steps = steps.then(async () => { if (!broken) { broken = !(await once(direction)); } }).catch(() => { broken = true; }).finally(() => { if (--waiting === 0) { broken = false; } });
+  };
+  async function once(direction: -1 | 1): Promise<boolean> {
     const t = task();
-    if (!t || s.saving || t.done || t.date !== ctx.date) { return; }
+    if (!t || s.saving || t.done || t.scope !== scope || t.date !== ctx.date) { return true; }
     const view = scope === 'week' ? weekView(ctx.input, ctx.date) : monthView(ctx.input, ctx.date);
     const order = view.todosOpen.map(r => r.item.id), at = order.indexOf(t.id);
-    if (at < 0) { return; }
-    if (await moveTask(ctx, scope, t, todoStep(order, todoBucket(ctx.session.tasks, scope, ctx.date), t.id, direction), at + direction + 1)) { s.meta.revision += 1; redraw(host); }
+    if (at < 0 || at + direction < 0 || at + direction >= order.length) { return true; }
+    const revision = s.stale ? t.revision : s.meta.revision;
+    if (await moveTask(ctx, t, revision, () => todoStep(order, todoBucket(ctx.session.tasks, scope, ctx.date), t.id, direction), placeSaid(order, at, at + direction, titleOf(ctx)))) {
+      s.meta.revision = revision + 1; redraw(host); return true;
+    }
+    return false;
   }
   paint();
   if (s.focus) {
