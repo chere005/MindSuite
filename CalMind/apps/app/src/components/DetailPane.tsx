@@ -129,13 +129,22 @@ export function PhoneItemHost() {
 }
 
 /** What WideFrame's detail slot draws. */
-export function DetailBody({ item }: { item: DetailItem }) {
+export function DetailBody({ item, onContent }: {
+  item: DetailItem;
+  /** The content's own height, however short the pane cuts it (the Calendar's pane budget reads it). */
+  onContent?: (h: number) => void;
+}) {
   if (item.type === 'edit') {
-    return <ItemEditor key={item.key} {...item.props} draft={item.draft} inline />;
+    return <ItemEditor key={item.key} {...item.props} draft={item.draft} inline onContent={onContent} />;
   }
   const { view } = item;
   return (
-    <Scroll key={item.key} testID="detail-readonly" contentContainerStyle={s.scroll}>
+    <Scroll
+      key={item.key}
+      testID="detail-readonly"
+      contentContainerStyle={s.scroll}
+      onContentSizeChange={onContent ? (_w: number, h: number) => onContent(h) : undefined}
+    >
       <View style={s.head}>
         <Text style={s.heading}>{view.heading}</Text>
         <Pill label="Close" onPress={item.onClose} />

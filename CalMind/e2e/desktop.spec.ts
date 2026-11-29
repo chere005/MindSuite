@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * The app at DESKTOP width.
@@ -168,8 +168,15 @@ test('calendar quick add stays pinned above an upcoming section that fits its co
   const selectedDay = pane.getByTestId('cal-pane-day');
   const upcoming = pane.getByTestId('cal-pane-upcoming');
   const agenda = upcoming.getByTestId('cal-up-scroll');
-  const dividers = pane.getByRole('separator');
-  await expect(dividers).toHaveCount(1);
+  // The cards are set apart by the well showing between them (a 12px gap and a
+  // border each; panecards.spec.ts holds the look in both themes).
+  const gapBetween = async (upper: Locator, lower: Locator) => {
+    const a = (await upper.boundingBox())!;
+    const b = (await lower.boundingBox())!;
+    return b.y - (a.y + a.height);
+  };
+  await expect(upcoming).toHaveCount(0);
+  expect(await gapBetween(addSection, selectedDay)).toBeCloseTo(12, 0);
   const addAppointment = async (i: number) => {
     await add.fill(`Appointment ${i} tomorrow at 2pm`);
     await add.press('Enter');
@@ -178,8 +185,8 @@ test('calendar quick add stays pinned above an upcoming section that fits its co
   await addAppointment(1);
   const firstDay = upcoming.getByTestId('cal-up-day');
   await expect(firstDay).toBeVisible();
-  await expect(dividers).toHaveCount(2);
-  for (const divider of await dividers.all()) await expect(divider).toBeVisible();
+  expect(await gapBetween(addSection, selectedDay)).toBeCloseTo(12, 0);
+  expect(await gapBetween(selectedDay, upcoming)).toBeCloseTo(12, 0);
   const shortCard = (await upcoming.boundingBox())!;
   const firstDayBox = (await firstDay.boundingBox())!;
   const bottomGap = shortCard.y + shortCard.height - (firstDayBox.y + firstDayBox.height);
