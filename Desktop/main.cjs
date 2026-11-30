@@ -50,7 +50,7 @@ function start() {
   let saveTimer, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map();
 
-  const splitMenuItem = { label: 'Split View', accelerator: 'CmdOrCtrl+Alt+S', click: () => update(toggle(state)) };
+  const splitMenuItem = { label: 'Split View', accelerator: platform.splitAccelerator(process.platform), click: () => update(toggle(state)) };
   const updateMenuItem = { label: 'Check for Updates…', click: () => { void checkForUpdates(); } };
   const appFor = key => apps.find(entry => entry.key === key);
   const isOpen = key => key === state.left || key === state.right;

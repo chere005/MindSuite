@@ -27,6 +27,14 @@ function inputMonitoringSettings(platform) {
   return platform === 'darwin' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent' : null;
 }
 
+/**
+ * Split View's shortcut. Ctrl+Alt is AltGr on Windows (and on Linux with many layouts), so Ctrl+Alt+S types a letter
+ * there (ś on Polish keyboards) instead of reaching the menu: those systems use Ctrl+\ (split, as in code editors).
+ */
+function splitAccelerator(platform) {
+  return platform === 'darwin' ? 'CmdOrCtrl+Alt+S' : 'Ctrl+\\';
+}
+
 /** Ids of the Window menu's Maximize and Restore items on Windows and Linux (main.cjs enables the one that applies). */
 const MAXIMIZE_ID = 'window-maximize';
 const RESTORE_ID = 'window-restore';
@@ -106,4 +114,4 @@ function updaterKind(platform, { env = process.env, execPath = process.execPath,
   return null;
 }
 
-module.exports = { PLATFORMS, MAXIMIZE_ID, RESTORE_ID, DEB_PACKAGE, DEB_ROOT, NSIS_UNINSTALLER, isDebInstall, isNsisInstall, keepNoSandbox, noteMindExecutable, scrollPenHelper, inputMonitoringSettings, menuTemplate, feedFile, updaterKind };
+module.exports = { PLATFORMS, MAXIMIZE_ID, RESTORE_ID, splitAccelerator, DEB_PACKAGE, DEB_ROOT, NSIS_UNINSTALLER, isDebInstall, isNsisInstall, keepNoSandbox, noteMindExecutable, scrollPenHelper, inputMonitoringSettings, menuTemplate, feedFile, updaterKind };

@@ -53,6 +53,16 @@ test('Windows and Linux maximize and restore from the Window menu; macOS keeps i
   assert.match(main, /for \(const event of \['maximize', 'unmaximize', 'restore'\]\) window\.on\(event, maximized\)/);
 });
 
+test('Split View is Option+Command+S on the Mac and Ctrl+\\ elsewhere, where Ctrl+Alt is AltGr', () => {
+  assert.equal(platform.splitAccelerator('darwin'), 'CmdOrCtrl+Alt+S');
+  for (const name of ['win32', 'linux']) {
+    assert.equal(platform.splitAccelerator(name), 'Ctrl+\\');
+    assert.doesNotMatch(platform.splitAccelerator(name), /Alt/);
+  }
+  assert.match(read('main.cjs'), /label: 'Split View', accelerator: platform\.splitAccelerator\(process\.platform\)/);
+  assert.match(read('README.md'), /`Ctrl\+\\` on Windows and Linux/);
+});
+
 test('the panes follow the content view, which full screen changes without a resize off the Mac', () => {
   const main = read('main.cjs');
   assert.doesNotMatch(main, /window\.getContentSize\(/);
