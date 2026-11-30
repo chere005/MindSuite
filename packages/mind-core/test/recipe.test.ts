@@ -92,7 +92,9 @@ DIRECTIONS
     // The guard keys on "no quantity in front of it", so the two shapes that
     // legitimately end in punctuation keep their place in the list.
     const r = recipeFromPages(['Ingredients\n300 g pasta (spaghetti is traditional.)\n2 cups flour.\n1 onion']);
-    expect(r.ingredients).toEqual(['300 g pasta (spaghetti is traditional.)', '2 cups flour.', '1 onion']);
+    // (The full stop itself goes since 2026-11-29: '1 tsp salt.' kept it in the
+    // name, and a sentence's stop is not part of the ingredient.)
+    expect(r.ingredients).toEqual(['300 g pasta (spaghetti is traditional.)', '2 cups flour', '1 onion']);
   });
 
   it('an ingredient with no number in front of it still counts as one', () => {

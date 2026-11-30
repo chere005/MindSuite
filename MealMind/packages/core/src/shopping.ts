@@ -29,7 +29,7 @@
  * adding to shopping cart") is applied here rather than at the call site, so
  * every route into the list obeys it and there is one place to look.
  */
-import { ingredientParts, isSubheader, countWord, precleanOcrLine, qtyText, qtyValue, scrubLine, singularOf } from './recipe';
+import { canonicalUnit, ingredientParts, isSubheader, countWord, precleanOcrLine, qtyText, qtyValue, scrubLine, singularOf, stripIngredientNoise } from './recipe';
 import { amountText, formatBase, toBase, unitDimension, type Dimension } from './units';
 import { ingredientAisle, type Aisle } from './grocery';
 
@@ -79,6 +79,8 @@ const PREP_WORDS = new Set([
   'drained', 'softened', 'melted', 'beaten', 'whisked', 'sifted', 'packed', 'divided',
   'optional', 'finely', 'roughly', 'coarsely', 'thinly', 'freshly', 'lightly', 'well',
   'large', 'small', 'medium', 'extra', 'approx', 'about', 'plus', 'more', 'needed',
+  // Card shorthand for the sizes above, and 'firmly packed' (2026-11-29).
+  'lg', 'med', 'sm', 'firmly',
 ]);
 
 /**
@@ -123,6 +125,10 @@ const VAGUE_WORDS = new Set([
   'sprinkle', 'sprinkling', 'handful', 'handfuls', 'knob', 'knobs', 'glug', 'glugs',
   'squeeze', 'squeezes', 'drop', 'drops', 'sprig', 'sprigs', 'bunch', 'bunches',
   'scant', 'heaping', 'heaped', 'generous',
+  // 2026-11-29: 'a smidgen of cayenne'; '2 x 400g tins' (the x is a times
+  // sign); 'de', 'di', 'du' are the 'of' of a French or Italian card ('250 g
+  // de farine', '200 g di farina').
+  'smidgen', 'smidgens', 'x', 'de', 'di', 'du', 'des', 'del', 'della', 'etwas', 'etwa',
 ]);
 
 /**
@@ -133,7 +139,7 @@ const VAGUE_WORDS = new Set([
  * everything after a comma is a note to the cook — and this is the same note
  * written without one.
  */
-const USE_TAIL = /\s*\b(?:to taste|as needed|if needed|as required|divided|optional|for (?:serving|garnish|garnishing|frying|greasing|dusting|drizzling|brushing|topping|the pan))\b\s*\.?\s*$/i;
+const USE_TAIL = /\s*\b(?:to taste|q\.\s?b|as needed|if needed|as required|divided|optional|for (?:serving|garnish|garnishing|frying|greasing|dusting|drizzling|brushing|topping|the pan))\b\s*\.?\s*$/i;
 
 /**
  * A MEASURE still sitting in the name, because the line said it twice.
@@ -151,12 +157,41 @@ const MEASURE_WORDS = new Set([
   'cup', 'clove', 'can', 'gal', 'gallon', 'qt', 'quart', 'pt', 'pint',
   'stick', 'slice', 'packet', 'package', 'pkg', 'jar', 'bottle', 'box', 'bag', 'tin',
   'fl', 'dl', 'cl', 'mg', 'milligram', 'head', 'stalk', 'piece', 'dozen', 'wedge',
+  // The count and container words recipe.ts's UNIT_MAP learned 2026-11-29,
+  // for lines where they still sit in the name ('1 (8 oz.) block cream
+  // cheese', '2 ears of corn').
+  'sprig', 'bunch', 'rib', 'ear', 'block', 'punnet', 'sachet', 'knob', 'doz', 'pinch', 'dash',
+  'carton', 'container', 'tub', 'envelope', 'pouch', 'loaf', 'bulb', 'fillet', 'dsp',
+  'dessertspoon', 'kilo', 'gr', 'floz', 'rasher', 'pack', 'scoop', 'centiliter', 'centilitre',
+  'deciliter', 'decilitre',
 ]);
+
+/** A size or hedge word that may stand INSIDE a measure written in words:
+ *  'a large knob of butter', 'a good glug of olive oil', 'a big pinch of
+ *  salt'. Read past only when an amount word follows it, so '2 large eggs'
+ *  still reaches its noun the ordinary way. */
+const SIZE_IN_MEASURE = new Set([
+  'large', 'small', 'medium', 'big', 'good', 'generous', 'heaping', 'heaped', 'level', 'scant',
+  'rounded', 'lg', 'med', 'extra',
+]);
+
+/** How many words at the front of `words` are an amount (see isAmountWord),
+ *  reading past a size word that sits inside one. */
+function amountPrefix(words: readonly string[], norm: (w: string) => string = (w) => w): number {
+  let i = 0;
+  while (i < words.length) {
+    const w = norm(words[i] as string);
+    if (isAmountWord(w)) { i++; continue; }
+    if (SIZE_IN_MEASURE.has(w) && i + 1 < words.length && isAmountWord(norm(words[i + 1] as string))) { i += 2; continue; }
+    break;
+  }
+  return i;
+}
 
 /** Is this word an amount rather than a thing? A number, a measure, or one of
  *  the measures a cook writes in words. */
 const isAmountWord = (w: string): boolean =>
-  /^[\d\p{No}]/u.test(w) || MEASURE_WORDS.has(w) || VAGUE_WORDS.has(w);
+  NUMBER_WORD.test(w) || MEASURE_WORDS.has(w) || VAGUE_WORDS.has(w);
 
 /**
  * WHICH KIND OF THE SAME THING — the owner, 2026-09-18: "i have sugar in my pantry
@@ -185,6 +220,8 @@ const VARIETY_WORDS = new Set([
   'granulated', 'table', 'fine', 'superfine', 'coarse', 'flaky', 'plain',
   'regular', 'ordinary', 'standard', 'pure', 'unbleached',
   'all', 'purpose', 'allpurpose', 'sea', 'iodized', 'iodised',
+  // '85% lean ground beef' is the ground beef in the fridge (2026-11-29).
+  'lean',
 ]);
 
 /**
@@ -247,6 +284,13 @@ const ALIASES: Record<string, string> = {
   'salted butter': 'butter',
   'whole milk': 'milk',
   'skim milk': 'milk',
+  // Mince is what the UK calls ground meat (2026-11-29).
+  'minced beef': 'ground beef', 'beef mince': 'ground beef', 'mince': 'ground beef',
+  'minced pork': 'ground pork', 'pork mince': 'ground pork',
+  'minced lamb': 'ground lamb', 'lamb mince': 'ground lamb',
+  'minced turkey': 'ground turkey', 'turkey mince': 'ground turkey',
+  'minced chicken': 'ground chicken', 'chicken mince': 'ground chicken',
+  'minced veal': 'ground veal', 'veal mince': 'ground veal',
   // '2% milk' reaches here as 'milk': the 2 is an amount word, read past.
 };
 
@@ -286,22 +330,33 @@ export function pantryKey(name: string): string {
   // 'extra-large' and 'medium-large' are size words joined by a hyphen and
   // drop like the words do; 'bone-in' and 'sun-dried' are not, and stay whole.
   const sizeish = (w: string) => PREP_WORDS.has(w.toLowerCase()) || w.toLowerCase() === 'jumbo';
-  const bare = bareName(name).replace(USE_TAIL, '')
+  const bare = bareName(halfAndHalf(name)).replace(USE_TAIL, '')
+    // "d'huile", "l'olio": the elided article is not part of the word.
+    .replace(/\b[dl]['’](?=\p{L})/giu, '')
     .replace(/(\p{L}+)-(\p{L}+)/gu, (m, a: string, b: string) => (sizeish(a) && sizeish(b) ? ' ' : m)).trim();
   const words = nameKey(bare).split(' ').filter(Boolean).map((w) => singularOf(w));
   // Only off the FRONT: a word that turns up later is part of the name —
   // 'chocolate drops' is a thing to buy, and eating the 'drops' off it would
   // let a pantry row for chocolate claim it.
-  let i = 0;
-  while (i < words.length && isAmountWord(words[i] as string)) i++;
+  const i = amountPrefix(words);
   // 'crushed' is preparation ('crushed garlic') except in 'crushed red pepper',
-  // which is the spice and a different thing from a red pepper.
-  const kept = words.slice(i).filter((w, at, rest) => !PREP_WORDS.has(w) || (w === 'crushed' && rest[at + 1] === 'red'));
+  // which is the spice and a different thing from a red pepper; 'minced' is
+  // preparation except before a meat, where it is the UK's 'ground'.
+  const kept = words.slice(i).filter((w, at, rest) => !PREP_WORDS.has(w) || (w === 'crushed' && rest[at + 1] === 'red')
+    || (w === 'minced' && MEATS.has(rest[at + 1] ?? '')));
   // Never reduce a name to nothing — `looseNameKey`'s rule, for its reason: a
   // row that says only 'a pinch' says 'a pinch', and a pantry that matched
   // everything emptied to '' would empty the whole list.
   return (kept.length > 0 ? kept : words).join(' ');
 }
+
+/** Half-and-half, however a card spells it: 'half & half', 'half and half',
+ *  'half-and-half', '1/2 & 1/2' — three keys for one carton until 2026-11-29. */
+function halfAndHalf(name: string): string {
+  return name.replace(/(?:\bhalf|1\/2|½)\s*(?:&|\band\b|-and-|\bn\b|'n'?)\s*(?:half\b|1\/2|½)/gi, 'half-and-half');
+}
+
+const MEATS = new Set(['beef', 'pork', 'lamb', 'turkey', 'chicken', 'veal', 'meat']);
 
 const CITRUS = new Set(['lemon', 'lime', 'orange']);
 /** Words between 'juice of' and the fruit: '1', 'half', 'a', 'the'. */
@@ -362,7 +417,10 @@ function keepSome(words: string[], keep: (w: string) => boolean): string[] {
 }
 
 /** An amount that survived in the middle of a name: '2', '½', '250g'. */
-const NUMBER_WORD = /^(?:[\d\p{No}]+(?:[./,]\d+)?|\d+(?:\.\d+)?[a-z]+)$/u;
+// The letters after a number are a MEASURE ('400g', '14oz'), never a name:
+// '5spice' and '7up' were read as sizes and dropped, so '1 tsp 5-spice
+// powder' and a pantry row for it never met (2026-11-29).
+const NUMBER_WORD = /^(?:[\d\p{No}]+(?:[./,]\d+)?|\d+(?:\.\d+)?(?:g|kg|mg|ml|l|cl|dl|oz|ounces?|lbs?|pounds?|in|inch|cm|grams?|floz)s?)$/u;
 
 /**
  * The STAPLE a run of `pantryKey` words names: what is in the cupboard when
@@ -426,8 +484,7 @@ function containerOf(text: string, unit: string | null, name: string): '' | 'can
   const c = containerWord(text, unit, name);
   if (c === '') return '';
   const words = nameKey(bareName(name)).split(' ').filter(Boolean);
-  let i = 0;
-  while (i < words.length && isAmountWord(singularOf(words[i] as string))) i++;
+  const i = amountPrefix(words, singularOf);
   const bare = words.slice(i).map((w) => singularOf(w)).filter((w) => !PRESERVED.has(w)
     && !CONTAINER_WORDS.has(w) && !PREP_WORDS.has(w));
   return onlyPreserved(bare) ? '' : c;
@@ -463,9 +520,7 @@ function onlyPreserved(words: string[]): boolean {
  */
 function cannedTomato(text: string, unit: string | null, qty: string | null, name: string): boolean {
   const words = nameKey(bareName(name)).split(' ').filter(Boolean);
-  let i = 0;
-  while (i < words.length && isAmountWord(singularOf(words[i] as string))) i++;
-  const rest = words.slice(i);
+  const rest = words.slice(amountPrefix(words, singularOf));
   const core = rest.filter((w) => !PREP_WORDS.has(w) && !PRESERVED.has(w) && !CONTAINER_WORDS.has(w) && w !== 'whole')
     .map((w) => singularOf(w));
   if (core.length !== 1 || core[0] !== 'tomato') return false;
@@ -492,8 +547,8 @@ function containerWord(text: string, unit: string | null, name: string): '' | 'c
   if (/\b(?:canned|tinned)\b/i.test(text)) return 'can';
   if (/\bjarred\b/i.test(text)) return 'jar';
   // The unit the parser missed: '1 (14 oz) can diced tomatoes', '2 tins …'.
-  for (const x of nameKey(bareName(name)).split(' ').filter(Boolean).map((w) => singularOf(w))) {
-    if (!isAmountWord(x)) break;
+  const front = nameKey(bareName(name)).split(' ').filter(Boolean).map((w) => singularOf(w));
+  for (const x of front.slice(0, amountPrefix(front))) {
     if (x === 'can' || x === 'tin') return 'can';
     if (x === 'jar') return 'jar';
   }
@@ -642,13 +697,70 @@ function bareName(name: string): string {
  * ml and l count — a bracketed '(2 sticks)' is an aside about packaging, not
  * a better measure.
  */
-const METRIC_ASIDE = /\((?:approx\.?\s*|about\s*|~)?(\d+(?:[.,]\d+)?)\s*(g|gram|grams|kg|kilogram|kilograms|ml|millilitre|millilitres|milliliter|milliliters|l|litre|litres|liter|liters)\b[^)]*\)/i;
+const METRIC_ASIDE = /\((?:approx\.?\s*|about\s*|~)?(\d+(?:[.,]\d+)?)\s*(g|gr|gram|grams|kg|kilo|kilos|kilogram|kilograms|mg|ml|millilitre|millilitres|milliliter|milliliters|cl|dl|l|litre|litres|liter|liters)\b([^)]*)\)/i;
 
-function metricAside(text: string): { qty: string; unit: string } | null {
+function metricAside(text: string): { qty: string; unit: string; note: string; at: number } | null {
   const m = METRIC_ASIDE.exec(text);
   if (!m) return null;
-  return { qty: m[1]!.replace(',', '.'), unit: m[2]!.toLowerCase() };
+  return { qty: m[1]!.replace(',', '.'), unit: canonicalUnit(m[2]!) ?? m[2]!.toLowerCase(), note: m[3] ?? '', at: m.index };
 }
+
+/**
+ * Containers whose bracketed size is the size of ONE: '2 tins (400g)
+ * chickpeas' is 800 g, where '2 sticks (226 g) butter' and '1 cup (240 ml)
+ * milk' state the whole amount twice. Before 2026-11-29 the bracket always
+ * won outright, so two tins and one tin of chickpeas came to '800 g' between
+ * them instead of 1200, and '3 packets (7g) yeast' to 7 g.
+ */
+const PER_ITEM = new Set([
+  'can', 'tin', 'jar', 'package', 'pkg', 'packet', 'pack', 'bag', 'box', 'bottle', 'block',
+  'bar', 'carton', 'tub', 'container', 'envelope', 'pouch', 'sachet', 'punnet',
+]);
+
+/** Is the bracketed metric measure the size of EACH of the lead count? */
+function asideIsEach(text: string, unit: string | null, aside: { note: string; at: number }): boolean {
+  if (/\beach\b|\bapiece\b|\bper\b/i.test(aside.note)) return true;
+  if (/\btotal\b|\bin all\b/i.test(aside.note)) return false;
+  if (unit !== null) return PER_ITEM.has(singularOf(unit.toLowerCase()));
+  // '2 (400 g) cans chickpeas', '2 (6 oz) salmon fillets': the bracket sits
+  // straight after the count. '4 chicken breasts (about 600g)' names the
+  // things first, and its bracket is their total.
+  return /^\s*[\d½¼¾⅓⅔⅛⅜⅝⅞.,/\s-]+$/.test(text.slice(0, aside.at));
+}
+
+/** Two keys for one unit on the shelf: a tin is a can, a pkg a package. */
+const UNIT_KEY: Record<string, string> = { tin: 'can', pkg: 'package' };
+
+/** A line that is the oven, not an ingredient: '180°C / 160°C fan / gas mark
+ *  4', 'Oven 200 °C'. It reached the shopping list as '180 °C oven'. */
+const OVEN_LINE = /^\s*(?:\d+\s*[°º]\s*[CF]?(?![a-z])|gas\s+mark\b|(?:pre)?heat\b|oven\b)/i;
+
+/** An amount a line ADDS after its first: '1 cup plus 2 tablespoons flour',
+ *  '1 tsp + 1/2 tsp salt', '1/4 cup sugar, plus 2 Tbsp'. Only the first was
+ *  counted, so the list asked for too little. */
+const PLUS_AMT = String.raw`(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?\s*[½¼¾⅓⅔⅛⅜⅝⅞]?|[½¼¾⅓⅔⅛⅜⅝⅞])`;
+const PLUS_LEAD = new RegExp(String.raw`^(?:plus|\+)\s*${PLUS_AMT}\s*([A-Za-z][A-Za-z.]*(?:\s+oz\.?)?)\s+(.+)$`, 'i');
+const PLUS_TAIL = new RegExp(String.raw`^(.+?)\s*,?\s+(?:plus|\+)\s*${PLUS_AMT}\s*([A-Za-z][A-Za-z.]*(?:\s+oz\.?)?)\s*$`, 'i');
+
+/** The extra base amount a 'plus' carries, and the name without it — or null
+ *  when the second amount is not in the same dimension as the first. */
+function plusAmount(name: string, dim: Dimension | null): { base: number; name: string } | null {
+  if (dim === null) return null;
+  const lead = PLUS_LEAD.exec(name);
+  const tail = lead ? null : PLUS_TAIL.exec(name);
+  const m = lead ?? tail;
+  if (!m) return null;
+  const amt = lead ? m[1]! : m[2]!;
+  const u = canonicalUnit(lead ? m[2]! : m[3]!);
+  const v = qtyValue(amt);
+  if (u === null || v === null || unitDimension(u) !== dim) return null;
+  const base = toBase(v, u);
+  return base === null ? null : { base, name: (lead ? m[3]! : m[1]!).trim() };
+}
+
+/** A bracket at the front of the name restating the lead amount in the same
+ *  dimension — '1 cup (240 ml) milk' — which the summed ml already say. */
+const SAME_AMOUNT = /^\(\s*(?:about\s+|approx\.?\s*|~)?[\d½¼¾⅓⅔⅛⅜⅝⅞.,/\s]+\s*([A-Za-z][A-Za-z. ]*?)\.?\s*\)\s*/;
 
 /**
  * One line per thing to buy, in the order first met.
@@ -801,14 +913,36 @@ function buildEntries(
       if (text === '' || isSubheader(text)) continue;
       // 'juice of a lemon' is a lemon to buy (strict pass only: Refresh
       // combines rows somebody already put on the list).
+      // The oven, and a line that was nothing but a price or a footnote
+      // ('$1.99 for 2', '*Prices at time of posting'), are not things to buy.
+      if (!loose && (OVEN_LINE.test(text) || stripIngredientNoise(text) === '')) continue;
       const conv = loose ? null : fruitLine(text);
-      const p = conv ? { qty: String(conv.n), unit: null, name: conv.fruit } : ingredientParts(text);
+      let p = conv ? { qty: String(conv.n), unit: null as string | null, name: conv.fruit } : ingredientParts(text);
+      // A dozen is twelve of the thing, so '1 dozen eggs' and '2 eggs' sum.
+      if (p.unit !== null && p.unit.toLowerCase() === 'dozen' && p.qty !== null) {
+        const v = qtyValue(p.qty);
+        if (v !== null) p = { qty: String(v * 12), unit: null, name: p.name };
+      }
       // The bracketed metric measure wins over the cook's own, and only in
       // the loose pass: it is a second reading of the SAME line rather than a
       // conversion, so it can never be wrong in the way a density would be.
+      // Behind a container it is the size of EACH, and counts that many times.
       const aside = loose ? metricAside(text) : null;
+      const leadQty = p.qty === null ? null : qtyValue(p.qty);
+      let asideQty: number | null = null;
+      if (aside) {
+        const av = qtyValue(aside.qty);
+        const each = unitDimension(p.unit) === null && asideIsEach(text, p.unit, aside);
+        asideQty = av === null ? null : each ? (leadQty === null ? null : av * leadQty) : av;
+      }
       const unit = (aside?.unit ?? p.unit)?.toLowerCase() ?? null;
-      let name = loose ? bareName(p.name) : p.name.trim();
+      const dim0 = unitDimension(unit);
+      const plus = aside ? null : plusAmount(p.name.trim(), dim0);
+      let name = loose ? bareName(plus ? plus.name : p.name) : (plus ? plus.name : p.name).trim();
+      if (!loose && dim0 !== null) {
+        const same = SAME_AMOUNT.exec(name);
+        if (same && unitDimension(canonicalUnit(same[1]!)) === dim0) name = name.slice(same[0].length).trim();
+      }
       // A bare citrus fruit is counted in whole fruits, whichever way a line
       // spelled it, so '1 lemon' and 'juice of 2 lemons' are one line.
       const fruit = !loose && unit === null && /^\p{L}+$/u.test(name) && CITRUS.has(singularOf(name.toLowerCase()))
@@ -830,17 +964,19 @@ function buildEntries(
       // 'cloves' to 'cloves' and 'clove' to 'clove' — deliberately, so the
       // scaler can print back the spelling the author used — which meant
       // '1 clove garlic' and '3 cloves garlic' were two different things.
-      const key = `${dim ?? (unit === null ? '' : singularOf(unit))}|${nk}`;
+      const single = unit === null ? '' : singularOf(unit);
+      const key = `${dim ?? (UNIT_KEY[single] ?? single)}|${nk}`;
       // A RANGE ('2-3 cloves') has no single value, so qtyValue answers null
       // and the entry stops combining from then on. That is the honest
       // outcome: '2-3 cloves' plus '4 cloves' has no arithmetic, and inventing
       // one would put a number on the list nobody wrote.
-      const rawQty = aside ? qtyValue(aside.qty) : p.qty === null ? null : qtyValue(p.qty);
-      const qty = rawQty === null ? null : dim === null ? rawQty : toBase(rawQty, unit);
+      const rawQty = aside ? asideQty : leadQty;
+      const base = rawQty === null ? null : dim === null ? rawQty : toBase(rawQty, unit);
+      const qty = base === null ? null : base + (plus?.base ?? 0);
       const prev = into.get(key);
       if (!prev) {
         into.set(key, {
-          qty, dim, unit, name, raw: conv ? `${conv.n} ${conv.fruit}` : text, fruit: fruit !== null,
+          qty, dim, unit, name, raw: conv ? `${conv.n} ${conv.fruit}` : (stripIngredientNoise(text) || text), fruit: fruit !== null,
           from: src.title ? [src.title] : [], srcs: new Set([srcIx]), match: rows ? rows.join(', ') : '',
         });
         continue;
@@ -952,8 +1088,7 @@ function pantryNameOf(text: string): string {
   const p = ingredientParts(t);
   const name = p.name || t;
   const tokens = bareName(name).replace(USE_TAIL, '').trim().split(' ').filter(Boolean);
-  let i = 0;
-  while (i < tokens.length && isAmountWord(singularOf(tokens[i]!.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')))) i++;
+  const i = amountPrefix(tokens, (w) => singularOf(w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')));
   const plain = (tokens.slice(i).length > 0 ? tokens.slice(i) : tokens);
   // A canned tomato product named by its form ('28 oz crushed tomatoes') keeps
   // that form as its name; one in an actual can is 'canned tomatoes'.
