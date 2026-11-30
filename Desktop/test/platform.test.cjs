@@ -26,10 +26,31 @@ test('every platform gets Check for Updates, Quit and Split View in its own menu
   assert.deepEqual(labels(platform.menuTemplate('darwin', options)).map(([title]) => title), ['MindSuite', 'editMenu', 'View', 'windowMenu']);
   for (const name of ['win32', 'linux']) {
     const menu = labels(platform.menuTemplate(name, options));
-    assert.deepEqual(menu.map(([title]) => title), ['File', 'editMenu', 'View', 'windowMenu', 'Help']);
+    assert.deepEqual(menu.map(([title]) => title), ['File', 'editMenu', 'View', 'Window', 'Help']);
+    // the windowMenu role's Zoom does nothing off the Mac: Minimize, Maximize, Restore and Close instead
+    assert.deepEqual(menu[3][1], ['minimize', 'Maximize', 'Restore', 'separator', 'close']);
     assert.deepEqual(menu.at(-1)[1], ['Check for Updates…', 'separator', 'About MindSuite']);
     assert.equal(JSON.stringify(menu).includes('services'), false, 'no macOS-only roles off the Mac');
   }
+});
+
+test('Windows and Linux maximize and restore from the Window menu; macOS keeps its own Window menu', () => {
+  for (const name of ['win32', 'linux']) {
+    const window = platform.menuTemplate(name, options).find(entry => entry.label === 'Window').submenu;
+    const byId = id => window.find(entry => entry.id === id);
+    const calls = [];
+    const target = { maximize: () => calls.push('maximize'), unmaximize: () => calls.push('unmaximize') };
+    byId(platform.MAXIMIZE_ID).click(null, target);
+    byId(platform.RESTORE_ID).click(null, target);
+    byId(platform.MAXIMIZE_ID).click(null, undefined);
+    assert.deepEqual(calls, ['maximize', 'unmaximize'], name);
+    assert.equal(byId(platform.RESTORE_ID).enabled, false, 'a new window is not maximized');
+    assert.equal(JSON.stringify(window).includes('zoom'), false);
+  }
+  assert.deepEqual(platform.menuTemplate('darwin', options).at(-1), { role: 'windowMenu' });
+  const main = read('main.cjs');
+  assert.match(main, /getMenuItemById\(platform\.MAXIMIZE_ID\)/);
+  assert.match(main, /for \(const event of \['maximize', 'unmaximize', 'restore'\]\) window\.on\(event, maximized\)/);
 });
 
 test('the panes follow the content view, which full screen changes without a resize off the Mac', () => {

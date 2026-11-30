@@ -335,6 +335,15 @@ function start() {
     // The content view changes size without a resize when the menu bar shows or hides (entering and leaving full screen).
     window.contentView.on('bounds-changed', publish);
     for (const event of ['enter-full-screen', 'leave-full-screen']) window.on(event, publish);
+    // Windows and Linux: the Window menu offers Maximize or Restore, whichever applies (macOS has neither item).
+    const maximized = () => {
+      const maxItem = suiteMenu?.getMenuItemById(platform.MAXIMIZE_ID), restoreItem = suiteMenu?.getMenuItemById(platform.RESTORE_ID);
+      if (!maxItem || !restoreItem || !window || window.isDestroyed()) return;
+      maxItem.enabled = !window.isMaximized();
+      restoreItem.enabled = window.isMaximized();
+    };
+    for (const event of ['maximize', 'unmaximize', 'restore']) window.on(event, maximized);
+    maximized();
     window.on('close', event => { if (!cleanClose) { event.preventDefault(); void finishClose(); } });
     window.on('closed', () => {
       errors.clear();
