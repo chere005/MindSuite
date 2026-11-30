@@ -270,7 +270,7 @@ into the suite root (2026-11-29), `COREMIND_DIR` must name a directory directly 
 
 ## Signing, installers and updates
 
-The shared pieces every Tauri app (AcctMind, CalMind, MealMind, PlanMind, TaskMind) consumes. macOS is Apple Silicon only.
+The shared pieces every Tauri app (AcctMind, CalMind, MealMind, TaskMind) consumes. macOS is Apple Silicon only.
 Windows installers are NOT Authenticode signed (decision); the Windows update is protected by Tauri's own minisign signature
 plus HTTPS. Nothing here is released by being merged: each app's lane adopts it in its own release.
 
@@ -396,7 +396,7 @@ failed `latest.json` upload is retried 3 times and, if it still fails, the tool 
 - `Cargo.toml` (tauri and the CLI at 2.12 or later first; CalMind, MealMind and AcctMind are on 2.11 today):
   `[target.'cfg(any(target_os = "macos", windows))'.dependencies]` `tauri-plugin-updater = "2.14"`, `tauri-plugin-dialog = "2"`,
   `semver = "1"`; `serde_json = "1"` under plain `[dependencies]` (a shell that also builds for iOS needs it there: the `plugins`
-  block makes `tauri::generate_context!()` name `serde_json`, and the phone build compiles that macro; PlanMind's
+  block makes `tauri::generate_context!()` name `serde_json`, and the phone build compiles that macro; TaskMind's
   `tools/test-native.sh` type-checks the iOS target to catch it); on macOS, `tar = "0.4"` and `flate2 = "1"`; and `[dev-dependencies]` `tauri = { version = "2", features = ["test"] }`.
 - `tauri.conf.json`: `"plugins": { "updater": { "pubkey": "<public key>", "endpoints": ["<feed url>"], "requireSignedVersion": true } }`.
   The module turns itself off, saying why on stderr, if the block is missing, lax (no `requireSignedVersion`, a non-https endpoint,

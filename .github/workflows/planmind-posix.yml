@@ -1,0 +1,38 @@
+# PlanMind's POSIX gate for a web release made from Windows (README "Native and deployment", tools/posix-gate.mjs). This file
+# on main only lets GitHub dispatch the workflow by name: `node tools/posix-gate.mjs prepare` writes the real gate over it on a
+# temporary preflight/planmind-posix/<sha> branch, and that branch's copy is what runs. Run here, it hands off and does nothing.
+# Quiet CI (AgentSuite/ci.md): a person's run only hands off to github-actions[bot].
+name: PlanMind POSIX preflight
+on:
+  workflow_dispatch:
+    inputs:
+      preflight:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.triggering_actor != 'github-actions[bot]' && format('handoff-{0}', github.run_id) || format('planmind-posix-{0}', github.sha) }}
+  cancel-in-progress: false
+jobs:
+  handoff:
+    if: github.triggering_actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Hand off to the bot
+        run: gh workflow run planmind-posix.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f preflight=true
+  placeholder:
+    if: github.triggering_actor == 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - name: Nothing to gate here
+        run: echo 'The POSIX gate runs from a branch prepared by PlanMind/tools/posix-gate.mjs.'

@@ -62,7 +62,7 @@ Per-app seams, so a shared body never forks for a value:
 | CalMind | the origin: calendar/reminders/notes/habits/recipes, web+iOS+Android+macOS+watch, and the only full production server |
 | MealMind | recipes + shopping list on CalMind's server, kept apart by a sync space |
 | AcctMind | the ledger: a sibling RE-IMPLEMENTATION of the architecture, not a clone |
-| PlanMind | a private web app with a PHP server, and Tauri shells that open it |
+| PlanMind | a private planner with a PHP server: one Expo app for web, iOS and Android; MindSuite Desktop hosts it |
 | TaskMind | a private web app on PlanMind's pattern, with macOS, iOS and Android shells |
 
 MyCalMind (CalMind with the server taken out) is paused and not in this

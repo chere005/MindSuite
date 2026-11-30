@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 export const repository = 'chere005/MindSuite';
-export const workflowPath = '.github/workflows/planmind-release.yml';
+export const workflowPath = '.github/workflows/planmind-posix.yml';
 const fixturePrefix = '.github/planmind-posix/';
 export const gateName = 'PlanMind POSIX gates';
 export const requiredSteps = [
@@ -51,7 +51,7 @@ jobs:
       GH_TOKEN: ${gitHubExpression('github.token')}
     steps:
       - name: Hand off to the bot
-        run: gh workflow run planmind-release.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f preflight=true
+        run: gh workflow run planmind-posix.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f preflight=true
   posix:
     name: ${gateName}
     if: github.triggering_actor == 'github-actions[bot]' && inputs.preflight == true
@@ -206,7 +206,7 @@ async function main() {
   assert.ok(jobs.total_count <= 100, 'unexpected job pagination');
   validateGate({ sourceSha, manifestText: site.manifestText }, {
     run: result,
-    workflow: api(`${prefix}/actions/workflows/planmind-release.yml`),
+    workflow: api(`${prefix}/actions/workflows/planmind-posix.yml`),
     sourceParent: commit.parents[0].sha,
     branchSha: api(`${prefix}/git/ref/heads/${branchFor(sourceSha)}`).object.sha,
     mainSha: api(`${prefix}/branches/main`).commit.sha,

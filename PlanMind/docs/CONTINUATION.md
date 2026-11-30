@@ -14,7 +14,7 @@ PlanMind 0.26.0 adds two Day changes on top of 0.25.0 (tag `PlanMind/0.25.0` is 
 
 ## Continuing from Claude or Windows
 
-Use `main` for ongoing source work and the applicable `PlanMind/x.y.0` tag to inspect deployed source. The shared planner is TypeScript and PHP. The private Windows Tauri shell is under `native/`, with packaging documented in [README.md](../README.md#native-and-deployment). TaskMind #136 tracks the Windows installers. Its source branch is `windows/native-shell-build` at `2e61e2b2ed0af53455e52ceaa22e32c148fa8ad5`.
+Use `main` for ongoing source work and the applicable `PlanMind/x.y.0` tag to inspect deployed source. The shared planner is TypeScript and PHP. The app is one Expo app under `apps/app` (web, iOS, Android); MindSuite Desktop hosts it on the desktop. The Tauri shells under `native/` were retired; see [README.md](../README.md#native-and-deployment).
 
 The schedule renderer and scroll handling live in `app/panels/day/ScheduleSection.ts` and `app/panels/day/Gesture.ts`. Sizing is in `app/styles/day.css`. The focused geometry spec is `e2e/entry-look.spec.ts`, and drag and resize checks are in `e2e/drag.spec.ts` and `e2e/boundary-drag.spec.ts`. The encrypted-store migration is in `server/lib/planner_migrate.php` with disposable coverage in `server/tools/cases/migration-v4.php`.
 

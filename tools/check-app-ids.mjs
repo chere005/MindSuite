@@ -31,7 +31,6 @@ export const APPS = [
 /** The native shells (Tauri only) that sign in through /account/app/native.php: the client key is lib.rs's `const APP`, and the
  *  bundle identifier is that client's scheme. */
 export const SHELLS = [
-  { app: 'PlanMind', lib: 'PlanMind/native/src-tauri/src/lib.rs', tauri: 'PlanMind/native/src-tauri/tauri.conf.json' },
   { app: 'TaskMind', lib: 'TaskMind/native/src-tauri/src/lib.rs', tauri: 'TaskMind/native/src-tauri/tauri.conf.json' },
 ];
 export const REGISTRY = 'packages/mind-server/lib/mindsuite-app-signin.php';
