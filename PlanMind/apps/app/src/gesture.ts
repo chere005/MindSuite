@@ -78,7 +78,7 @@ type Live = { h: DragHandlers };
 export function useDrag(handlers: DragHandlers): { props: Record<string, unknown>; didDrag(): boolean } {
   const live = useRef<Live>({ h: handlers });
   live.current.h = handlers;
-  const dragged = useRef(0);
+  const dragged = useRef(-Infinity);
   const didDrag = () => now() - dragged.current < 350;
   const native = useRef<{ start: Point; kind: PointerKind; on: boolean; swipes?: boolean; timer?: ReturnType<typeof setTimeout>; trail: Array<{ t: number; x: number; y: number }>; last: Point; frame?: number; done: boolean } | null>(null);
 

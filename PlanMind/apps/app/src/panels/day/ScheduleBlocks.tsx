@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { TextInput, View } from 'react-native';
 import { textLimit, timeLabel, type EventCell } from '@planmind/core';
 import { tone } from '../../colors';
@@ -102,6 +102,17 @@ export function EditBlock({ cell, at, who, primary, sess, f, finger, grips, drag
   const clipPath = clip.includes('top') && clip.includes('bottom') ? 'inset(0 -28px)' : clip.includes('top') ? 'inset(0 -28px -50px)' : clip.includes('bottom') ? 'inset(-50px -28px 0)' : undefined;
   const text = sess.draft.text;
   const limit = textLimit('event', 'day', cell.linked);
+  // A value set on the field from code (not typed) still reaches the draft on web: React's own onChange skips an input event whose value it
+  // was not told about, the page's native one does not.
+  const liveText = useRef(onText); liveText.current = onText;
+  useEffect(() => {
+    if (!isWeb || !primary) { return; }
+    const el = inputRef.current as unknown as HTMLInputElement | null;
+    if (!el?.addEventListener) { return; }
+    const on = () => { if (el.value !== sess.draft.text) { liveText.current(el.value); } };
+    el.addEventListener('input', on);
+    return () => el.removeEventListener('input', on);
+  }, [primary, sess]); // eslint-disable-line react-hooks/exhaustive-deps
   const onPointerDown = (e: { target: unknown; nativeEvent: PointerEvent }) => {
     pressInField.current = isWeb && !!(e.target as HTMLElement | null)?.closest?.('input');
     (g.props.onPointerDown as ((ev: unknown) => void) | undefined)?.(e);

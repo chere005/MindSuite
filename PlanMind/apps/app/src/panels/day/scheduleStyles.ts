@@ -84,7 +84,7 @@ export const s = themed(() => StyleSheet.create({
   now: { position: 'absolute', zIndex: 4, left: 0, right: 0, height: 2, marginTop: -1, borderRadius: 999, opacity: 0.72, ...webOnly({ pointerEvents: 'none' } as object) },
   nowDot: { position: 'absolute', left: 0, top: -2.5, width: 7, height: 7, borderRadius: 3.5 },
 
-  ev: { position: 'absolute', zIndex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 7, overflow: 'hidden', minHeight: 0, paddingVertical: 4, paddingHorizontal: 7, borderRadius: 5, borderWidth: 1,
+  ev: { position: 'absolute', zIndex: 1, ...webOnly({ fontSize: 13 } as object), flexDirection: 'row', alignItems: 'baseline', gap: 7, overflow: 'hidden', minHeight: 0, paddingVertical: 4, paddingHorizontal: 7, borderRadius: 5, borderWidth: 1,
     ...webOnly({ touchAction: 'pan-y', cursor: 'grab', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', textAlign: 'left', boxSizing: 'border-box' } as object) },
   evStored: { overflow: 'visible' },
   evPhone: { paddingHorizontal: 6 },

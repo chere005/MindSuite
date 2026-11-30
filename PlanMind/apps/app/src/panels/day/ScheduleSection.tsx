@@ -112,6 +112,8 @@ export function ScheduleSection() {
   useUi();
   const [tick, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => edits.subscribe(bump), []);
+  // The answer to a write the screen waited for (a save) is drawn at once, even under an open edit; only the other person's changes wait.
+  useEffect(() => ctx.state.subscribe(change => { if (change === 'busy') { bump(); } }), [ctx]);
   const phone = ctx.phone;
 
   // An edit belongs to its day and to an entry that is on the page (the Day panel does the same for all its sections).
@@ -149,6 +151,13 @@ export function ScheduleSection() {
   const sectionRect = useRect<View>();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const laneCount = view.lanes.length;
+  // On web the box is read as soon as it is drawn (onLayout comes a frame or a timer later; the first tap may come before it).
+  useLayoutEffect(() => {
+    const el = nodeOf(lanesRect.ref);
+    if (!el) { return; }
+    const width = el.clientWidth, height = el.clientHeight;
+    if (width && height && (width !== size.width || height !== size.height)) { setSize({ width, height }); }
+  });
   const f: Frame = { width: size.width, height: size.height, lanes: Math.max(1, laneCount), phone, win };
   const finger = phone || (isWeb && typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) || !isWeb;
   const [lines, setLines] = useState<Record<string, number>>({});
