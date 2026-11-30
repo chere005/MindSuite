@@ -327,11 +327,58 @@ test('notes from before documents: an old client\'s note and an unsent pre-docum
   expect(legacy.changes.find((r) => r.id === 'legacy-unsent')!.payload.body).toBe(UNSENT);
   expect(legacy.changes.find((r) => r.id === 'old-client-note')!.payload.body).toBe(`${OLD}\nEdited after the update ✓`);
 
-  // And a fresh device reads both whole.
+  // An old build edits the note this build turned into a document: accepted (once refused, and misread there as
+  // "too long"), stored as a document, and read by a device with documents.
+  const OLD_EDIT = 'Edited again on the old build — 旧 ✓';
+  const projected = legacy.changes.find((r) => r.id === 'old-client-note')!;
+  const wrote = await oldClient(page, { action: 'sync', cursor: 0, changes: [
+    { ...projected, updated: Date.now() + 1000, payload: { ...projected.payload, body: OLD_EDIT } },
+  ] }) as unknown as { rejected: string[] };
+  expect(wrote.rejected).toEqual([]);
+
+  // And a fresh device reads all of them whole.
   const fresh = await page.context().browser()!.newContext();
   const other = await fresh.newPage();
   await signIn(other, user);
   await openNote(other, 'Unsent legacy');
   await expect(other.getByText(UNSENT)).toBeVisible({ timeout: 15_000 });
+  await other.getByTestId('note-back').click();
+  await openNote(other, 'From the old build');
+  await expect(other.getByText(OLD_EDIT)).toBeVisible({ timeout: 15_000 });
   await fresh.close();
+});
+
+test('typing at the top of a long note keeps this device\'s part store bounded, and the typing survives a reload', async ({ page }) => {
+  test.setTimeout(240_000);
+  const user = await signup(page);
+  await page.getByTestId('tab-notes').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('note-title').fill('Typed at the top');
+  await page.getByTestId('note-body-view').click();
+  await page.getByTestId('note-body-edit').fill(LONG);
+  const parts = () => page.evaluate((scope) => new Promise<number>((resolve, reject) => {
+    const open = indexedDB.open('CalMindNoteDocuments');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const count = open.result.transaction('parts').objectStore('parts').count(IDBKeyRange.bound([scope], [scope, []]));
+      count.onsuccess = () => { resolve(count.result); open.result.close(); };
+      count.onerror = () => reject(count.error);
+    };
+  }), snapshotKey(user));
+  const live = Math.ceil(Buffer.byteLength(LONG) / 49152);
+  const TYPED = 'Ein Satz oben — 上 ✓ '.repeat(10).slice(0, 200);
+  await page.getByTestId('note-body-edit').evaluate((el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(0, 0); });
+  let most = 0;
+  for (let i = 0; i < TYPED.length; i += 20) {
+    await page.getByTestId('note-body-edit').pressSequentially(TYPED.slice(i, i + 20));
+    most = Math.max(most, await parts());
+  }
+  await page.getByTestId('note-back').click();
+  await synced(page);
+  most = Math.max(most, await parts());
+  // Every save of an edit at the top writes every part after it: without collection that is live parts per keystroke.
+  expect(most, `at most ${most} parts for ${live} live`).toBeLessThanOrEqual(2 * live + 32);
+  await page.reload();
+  await openNote(page, 'Typed at the top');
+  await expect(page.getByText(`${TYPED}1. ${LINE}`)).toBeVisible({ timeout: 15_000 });
 });

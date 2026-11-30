@@ -923,7 +923,9 @@ function handle_sync(array $cfg, array $in): never
     // The LOCK is per space as well as per user, and has to be: two apps
     // writing one lock name would serialise for no reason, and — worse — a
     // lock named for the wrong file protects nothing at all.
-    $out = rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents) {
+    // The note part lock is taken FIRST and held through the commit (lock order: parts, then records): part GC runs only
+    // under it, so it can never collect a part between note_document_ready's check and the record that names it.
+    $tx = fn() => rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents) {
         if (pa_is_owner($user)) {
             pa_require_active(pa_owner_state($cfg, $user));
         } elseif (!account_exists($cfg, $user)) {
@@ -969,6 +971,10 @@ function handle_sync(array $cfg, array $in): never
                 $nextDoc = $type === 'note' ? ($c['payload']['document'] ?? null) : null;
                 $hasDoc = ($cur['payload']['document'] ?? null) !== null;
                 $ready = $documents && $nextDoc !== null ? note_document_ready($cfg, $user, $nextDoc) : null;
+                // An inline edit (an old build) of a document note: stored as a document, its attachments kept.
+                if ($hasDoc && $nextDoc === null && $type === 'note' && empty($c['deleted']) && is_array($c['payload'] ?? null)) {
+                    $ready = note_inline_document($cfg, $user, $cur, $c['payload']['body'] ?? null);
+                }
                 if (($hasDoc || $nextDoc !== null) && $ready === null) {
                     // A delete is never held back by its content: the parts a tombstone names may already be collected
                     // (note_parts_gc), and an old client's delete is still a delete. The tombstone keeps no manifest.
@@ -1032,6 +1038,7 @@ function handle_sync(array $cfg, array $in): never
                 return $space === '' ? note_wire_record($cfg, $user, $r, $documents) : $r;
             }, $tail)];
     });
+    $out = $space === '' ? note_parts_lock($cfg, $user, $tx) : $tx();
     if ($out['docWrites'] ?? false) { note_parts_gc($cfg, $user); }
     unset($out['docWrites']);
     usage_log($cfg, 'sync', $user);
@@ -1200,7 +1207,8 @@ function handle_shared_put(array $cfg, array $in): never
     $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
     // The lock name carries the space for the same reason handle_sync's does:
     // a lock named for the wrong file protects nothing.
-    rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload, $documents, $space) {
+    // Lock order as in sync: the owner's note part lock, then their records.
+    $tx = fn() => rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload, $documents, $space) {
         if (!account_exists($cfg, $me) || !account_exists($cfg, $partner)) { fail(401, 'account no longer exists'); }
         $cur  = $rs->get($id);
         $curPayload = is_array($cur['payload'] ?? null) ? $cur['payload'] : null;
@@ -1213,10 +1221,16 @@ function handle_shared_put(array $cfg, array $in): never
         if ($cur === null && $payload === null) {
             fail(400, 'nothing to write');
         }
+        $docWrite = false;
         if ($space === '' && $type === 'note') {
             $doc = $payload['document'] ?? null;
             if (($curPayload['document'] ?? null) !== null || $doc !== null) {
-                $ready = $documents && $doc !== null ? note_copy_parts($cfg, $me, $partner, $doc) : null;
+                $ready = $documents && $doc !== null ? note_copy_parts_locked($cfg, $me, $partner, $doc, $cur) : null;
+                // An old build's inline edit of a document note, as in sync.
+                if ($ready === null && $doc === null && $cur !== null && empty($c['deleted']) && is_array($payload)) {
+                    $ready = note_inline_document($cfg, $partner, $cur, $payload['body'] ?? null);
+                }
+                $docWrite = $ready !== null;
                 if ($ready !== null) {
                     $payload['document'] = $ready;
                     $payload['body'] = '';
@@ -1249,7 +1263,11 @@ function handle_shared_put(array $cfg, array $in): never
             $rs->put(['id' => $id, 'type' => $type, 'updated' => $updated,
                       'deleted' => !empty($c['deleted']), 'payload' => $payload]);
         }
+        return $docWrite;
     });
+    $docWrite = $space === '' ? note_parts_lock($cfg, $partner, $tx) : $tx();
+    // A partner's revisions are collected like the owner's own.
+    if ($docWrite) { note_parts_gc($cfg, $partner); }
     usage_log($cfg, 'shared_put', $me);
     reply(200, ['ok' => true]);
 }

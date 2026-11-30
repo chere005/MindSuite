@@ -125,7 +125,80 @@ check_doc(isset($legacyDoc['body']) && !isset($legacyDoc['document']), 'old clie
 $legacyWrite = $note;
 $legacyWrite['updated']++;
 unset($legacyWrite['payload']['document']);
-check_doc(call_doc('sync', ['cursor' => 0, 'changes' => [$legacyWrite]], 200, $alice)['rejected'] === ['doc-note'], 'an old client cannot overwrite a document');
+check_doc(call_doc('sync', ['cursor' => 0, 'changes' => [$legacyWrite]], 200, $alice)['rejected'] === ['doc-note'],
+    'an old client that was only sent the notice (the text is too long for it) cannot overwrite the document');
+
+// An old build edits a small document note with a photo: accepted, stored as a document, the photo kept.
+$small = $note;
+$small['id'] = 'small-doc';
+$small['payload']['document'] = ['version' => 1, 'text' => upload_doc('Two lines ✓', $alice), 'attachments' => [$image]];
+call_doc('sync', $sync + ['changes' => [$small]], 200, $alice);
+$seen = array_values(array_filter(call_doc('sync', ['cursor' => 0], 200, $alice)['changes'], fn($r) => $r['id'] === 'small-doc'))[0];
+check_doc($seen['payload']['body'] === "Two lines ✓\n\n" . 'Open this note in an updated CalMind to see the full document.',
+    'an old client is sent the text and the notice for a note with a photo');
+$seen['updated']++;
+$seen['payload']['body'] = str_replace('Two lines ✓', 'Edited on an old build 📱', $seen['payload']['body']);
+check_doc(call_doc('sync', ['cursor' => 0, 'changes' => [$seen]], 200, $alice)['rejected'] === [], "an old client's edit of a document note is accepted");
+$stored = array_values(array_filter(call_doc('sync', $sync, 200, $alice)['changes'], fn($r) => $r['id'] === 'small-doc'))[0]['payload'];
+$storedText = $stored['document']['text'];
+check_doc($stored['body'] === '' && $stored['document']['attachments'] === [$image]
+    && base64_decode(call_doc('note_part_get', ['hash' => $storedText['parts'][0], 'size' => $storedText['bytes']], 200, $alice)['data'], true)
+        === 'Edited on an old build 📱',
+    "…stored as a document with the old client's text (the notice stripped) and the photo kept");
+
+// A damaged part on the server is a missing part, never a 500: old clients still sync (the notice), a document sync
+// refuses the note, and the next upload repairs the file.
+$damaged = $note;
+$damaged['id'] = 'damaged-doc';
+$damagedText = upload_doc('Damaged on disk ✓', $alice);
+$damaged['payload']['document'] = ['version' => 1, 'text' => $damagedText, 'attachments' => []];
+call_doc('sync', $sync + ['changes' => [$damaged]], 200, $alice);
+$damagedFile = $data . '/note-parts/' . hash('sha256', 'alice') . '/' . $damagedText['parts'][0] . '.' . $damagedText['bytes'] . '.json';
+file_put_contents($damagedFile, '{"data":"' . base64_encode('torn write!!!!!!!!') . '"}');
+$legacyAll = call_doc('sync', ['cursor' => 0], 200, $alice)['changes'];
+check_doc(array_values(array_filter($legacyAll, fn($r) => $r['id'] === 'damaged-doc'))[0]['payload']['body']
+    === 'Open this note in an updated CalMind to see the full document.', "a damaged part: an old client's full sync is 200, with the notice");
+call_doc('note_part_get', ['hash' => $damagedText['parts'][0], 'size' => $damagedText['bytes']], 404, $alice);
+$damaged['updated']++;
+check_doc((call_doc('sync', $sync + ['changes' => [$damaged]], 200, $alice)['rejectedWhy']['damaged-doc'] ?? null) === 'bad_document',
+    'a document sync naming a damaged part refuses that note');
+upload_doc('Damaged on disk ✓', $alice);
+check_doc(call_doc('sync', $sync + ['changes' => [$damaged]], 200, $alice)['rejected'] === [], 'uploading the part again repairs the file and the note syncs');
+
+// Formatting characters (bidi overrides) in an attachment name are refused: it is a download filename.
+$bidi = $note;
+$bidi['id'] = 'bidi-name';
+$bidi['payload']['document'] = ['version' => 1, 'text' => upload_doc('ok', $alice), 'attachments' => [['name' => "photo\u{202E}gpj.exe"] + $image]];
+check_doc((call_doc('sync', $sync + ['changes' => [$bidi]], 200, $alice)['rejectedWhy']['bidi-name'] ?? null) === 'bad_document',
+    'an attachment name with a bidi override is refused');
+
+// The GC/commit race: sync holds the owner's part lock (which GC needs) through its commit. Held here, a sync waits.
+$lockFile = $data . '/.note-parts-' . hash('sha256', 'alice') . '.lock';
+$lock = fopen($lockFile, 'c');
+flock($lock, LOCK_EX);
+$client = stream_socket_client("tcp://$addr");
+$payload = json_encode(['action' => 'sync', 'note_documents' => 1, 'cursor' => 0, 'changes' => [$damaged]]);
+fwrite($client, "POST /api/index.php HTTP/1.0\r\nHost: $addr\r\nContent-Type: application/json\r\nAuthorization: Bearer $alice\r\nContent-Length: "
+    . strlen($payload) . "\r\n\r\n" . $payload);
+$read = [$client]; $none = null;
+check_doc(stream_select($read, $none, $none, 0, 600000) === 0, 'a sync waits for the note part lock that GC runs under');
+flock($lock, LOCK_UN);
+fclose($lock);
+stream_set_timeout($client, 10);
+check_doc(str_contains(stream_get_contents($client), '200 OK'), '…and completes once it is free');
+// And the parts a sync accepts are touched, so GC's grace (an hour in production) starts again for them.
+touch($damagedFile, time() - 7200);
+clearstatcache();
+$damaged['updated']++;
+call_doc('sync', $sync + ['changes' => [$damaged]], 200, $alice);
+clearstatcache();
+check_doc(filemtime($damagedFile) >= time() - 5, 'a part a sync accepts is touched');
+
+// Batched part reads: one request for several parts, null for a missing one.
+$batch = call_doc('note_part_get', ['parts' => [[$text['parts'][0], 49152], [str_repeat('0', 64), 3], [$image['parts'][0], $image['bytes']]]], 200, $alice)['data'];
+check_doc(base64_decode($batch[0], true) === substr($long, 0, 49152) && $batch[1] === null
+    && base64_decode($batch[2], true) === str_repeat("\x00\x01\x02", 100), 'a batched part read returns each part, null when missing');
+call_doc('note_part_get', ['parts' => array_fill(0, 17, [$image['parts'][0], $image['bytes']])], 400, $alice);
 
 // A delete whose manifest the server cannot vouch for (its parts collected, or an old client's) is still a delete.
 $gone = $note;
@@ -155,6 +228,20 @@ call_doc('sync', $sync + ['changes' => [$share('alice')]], 200, $bob);
 check_doc(base64_decode(call_doc('note_part_get', $imageRequest + ['partner' => 'alice', 'note' => 'doc-note'], 200, $bob)['data'], true)
     === str_repeat("\x00\x01\x02", 100), 'a mutually shared note grants access to its own attachment');
 call_doc('note_part_get', $imageRequest + ['partner' => 'alice', 'note' => 'inline-note'], 403, $bob);
+call_doc('note_part_get', ['parts' => [[$image['parts'][0], $image['bytes']], [$text['parts'][0], 49152]], 'partner' => 'alice', 'note' => 'doc-note'], 200, $bob);
+call_doc('note_part_get', ['parts' => [[$image['parts'][0], $image['bytes']], [$storedText['parts'][0], $storedText['bytes']]],
+    'partner' => 'alice', 'note' => 'doc-note'], 403, $bob);
+// A partner cannot claim a part the owner holds for another note by naming its hash in a shared note's manifest.
+$private = ['type' => 'note', 'id' => 'private-note', 'updated' => 1000, 'payload' => ['title' => 'Private', 'body' => '', 'folderId' => 'home',
+    'document' => ['version' => 1, 'text' => upload_doc('Private text ✓', $alice), 'attachments' => [['name' => 'secret.png', 'mime' => 'image/png'] + upload_doc('secret bytes', $alice)]]]];
+call_doc('sync', $sync + ['changes' => [$private]], 200, $alice);
+$secret = $private['payload']['document']['attachments'][0];
+$claim = $note;
+$claim['updated'] += 5;
+$claim['payload']['document']['attachments'] = [$image, $secret];
+call_doc('shared_put', ['partner' => 'alice', 'record' => $claim, 'note_documents' => 1], 409, $bob);
+call_doc('note_part_get', ['hash' => $secret['parts'][0], 'size' => $secret['bytes'], 'partner' => 'alice', 'note' => 'doc-note'], 403, $bob);
+check_doc(true, "a partner naming a hash the owner holds for an unshared note is refused (409) and cannot read it (403)");
 $pulled = call_doc('shared_pull', ['note_documents' => 1], 200, $bob)['records'];
 check_doc((array_values(array_filter($pulled, fn($r) => $r['id'] === 'doc-note'))[0]['payload']['document'] ?? null) === $document,
     'the shared preview carries the manifest');
@@ -176,6 +263,19 @@ $sharedGone['payload']['document']['text'] = ['bytes' => 3, 'parts' => [str_repe
 call_doc('shared_put', ['partner' => 'alice', 'record' => $sharedGone, 'note_documents' => 1], 200, $bob);
 $stored = array_values(array_filter(call_doc('sync', $sync, 200, $alice)['changes'], fn($r) => $r['id'] === 'doc-note'))[0];
 check_doc(!empty($stored['deleted']) && !isset($stored['payload']['document']), "a partner's delete naming missing parts is accepted, without a manifest");
+
+// A partner's revisions are collected on the owner's account too (GC after a shared edit), not left to fill the cap.
+$sharedRev = ['type' => 'note', 'id' => 'shared-rev', 'updated' => 2000, 'payload' => ['title' => 'Shared revisions', 'body' => '', 'folderId' => 'work',
+    'document' => ['version' => 1, 'text' => upload_doc('rev start', $alice), 'attachments' => []]]];
+call_doc('sync', $sync + ['changes' => [$sharedRev]], 200, $alice);
+$most = 0;
+for ($i = 0; $i < CAP + 2; $i++) {
+    $sharedRev['updated']++;
+    $sharedRev['payload']['document']['text'] = upload_doc("partner revision $i", $bob);
+    call_doc('shared_put', ['partner' => 'alice', 'record' => $sharedRev, 'note_documents' => 1], 200, $bob);
+    $most = max($most, parts_on_disk('alice'));
+}
+check_doc($most < intdiv(CAP * 3, 4), "a partner's old revisions are collected on the owner's account (at most $most parts)");
 
 // GC: the cap is CAP parts and grace is 0. Alice's live notes name 1 text part + the image; the long note's old
 // revision (3 parts) and the refused notes' uploads are garbage, so revisions keep fitting instead of wedging.

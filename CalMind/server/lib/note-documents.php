@@ -56,11 +56,20 @@ function note_part_grace(array $cfg): int
     return max(0, (int) ($cfg['note_part_grace'] ?? ($env !== false && $env !== '' ? $env : NOTE_PART_GRACE)));
 }
 
-/** Valid UTF-8 (the whole string, not a prefix), with no C0/C1 controls when $line. */
+/**
+ * Valid UTF-8 (the whole string, not a prefix). When $line: no C0/C1 controls and no format characters (\p{Cf}: bidi
+ * overrides such as U+202E make "photo\u{202E}gpj.exe" display as something else, and a name is a download filename).
+ */
 function note_utf8(string $text, bool $line = false): bool
 {
     if (preg_match('//u', $text) !== 1) { return false; }
-    return !$line || preg_match('/[\x{0}-\x{1f}\x{7f}-\x{9f}]/u', $text) !== 1;
+    return !$line || preg_match('/[\x{0}-\x{1f}\x{7f}-\x{9f}\p{Cf}]/u', $text) !== 1;
+}
+
+/** The note owner's part lock. Lock order is parts, then records: a sync or a shared edit takes this one first. */
+function note_parts_lock(array $cfg, string $owner, callable $fn): mixed
+{
+    return with_lock($cfg, 'note-parts-' . hash('sha256', $owner), $fn);
 }
 
 /**
@@ -100,21 +109,44 @@ function note_document_parts(mixed $document): ?array
     return $parts;
 }
 
-/** The text a manifest names, read back from the owner's parts, or null when a part is missing. */
-function note_document_text(array $cfg, string $owner, array $document): ?string
+/**
+ * Whether the text a manifest names is whole UTF-8, read part by part: never the whole text in memory (it may be 32 MB,
+ * and every document note in every batch is checked). Parts split anywhere, so a character cut by a part boundary is
+ * carried into the next part, and only a complete prefix is checked each time. False when a part is missing or damaged.
+ */
+function note_document_text_valid(array $cfg, string $owner, array $document): bool
 {
-    $text = '';
+    $carry = '';
     foreach (note_content_parts($document['text'], NOTE_DOCUMENT_BYTES) ?? [] as [$hash, $size]) {
         $part = note_part_read($cfg, $owner, $hash, $size);
-        if ($part === null) { return null; }
-        $text .= base64_decode($part, true);
+        if ($part === null) { return false; }
+        $chunk = $carry . base64_decode($part, true);
+        $cut = note_utf8_complete($chunk);
+        if (preg_match('//u', substr($chunk, 0, $cut)) !== 1) { return false; }
+        $carry = substr($chunk, $cut);
     }
-    return $text;
+    return $carry === '';
+}
+
+/** The length of $bytes up to the last whole character: a lead byte whose sequence runs past the end is left out. */
+function note_utf8_complete(string $bytes): int
+{
+    $length = strlen($bytes);
+    for ($back = 1; $back <= min(3, $length); $back++) {
+        $byte = ord($bytes[$length - $back]);
+        if (($byte & 0xc0) === 0x80) { continue; }           // a continuation byte: look further back
+        if ($byte < 0xc0) { return $length; }                 // ASCII: everything before it is complete
+        $need = $byte >= 0xf0 ? 4 : ($byte >= 0xe0 ? 3 : 2);
+        return $need > $back ? $length - $back : $length;
+    }
+    return $length;                                           // nothing to carry; //u judges what is there
 }
 
 /**
  * The canonical manifest when it is publishable: all its immutable parts are in the owner's store and its text is
- * whole UTF-8 (parts split anywhere, so the check is on the joined text, never per part). Null otherwise.
+ * whole UTF-8. Null otherwise. The caller holds the owner's part lock (note_parts_lock) through its commit, so GC cannot
+ * run between this check and the record that names the parts; each part is also touched, so GC's grace starts again
+ * for a part an earlier revision named (text reverted, an attachment re-used from a deleted note).
  */
 function note_document_ready(array $cfg, string $owner, mixed $document): ?array
 {
@@ -123,8 +155,9 @@ function note_document_ready(array $cfg, string $owner, mixed $document): ?array
     foreach (note_document_parts($document) as [$hash, $size]) {
         if (!is_file(note_part_file($cfg, $owner, $hash, $size))) { return null; }
     }
-    $text = note_document_text($cfg, $owner, $document);
-    return $text !== null && note_utf8($text) ? $document : null;
+    if (!note_document_text_valid($cfg, $owner, $document)) { return null; }
+    foreach (note_document_parts($document) as [$hash, $size]) { @touch(note_part_file($cfg, $owner, $hash, $size)); }
+    return $document;
 }
 
 /** The parts any live note of the owner names, as a set of filenames. */
@@ -162,20 +195,41 @@ function note_parts_gc(array $cfg, string $owner): void
 {
     $dir = note_parts_dir($cfg, $owner);
     if (!is_dir($dir) || count(glob($dir . '/*.json') ?: []) < intdiv(note_part_cap($cfg) * 3, 4)) { return; }
-    with_lock($cfg, 'note-parts-' . hash('sha256', $owner), fn() => note_parts_gc_locked($cfg, $owner, note_part_grace($cfg)));
+    note_parts_lock($cfg, $owner, fn() => note_parts_gc_locked($cfg, $owner, note_part_grace($cfg)));
 }
 
-/** Do not return bytes that fail the content-address check. */
+/**
+ * The part's base64, or null when it is missing OR fails the content-address check (a torn write, disk damage). A
+ * damaged part is treated as missing everywhere, never as a 500: the note is refused as bad_document, the client
+ * uploads the part again and note_part_put replaces the damaged file; an old client's projection shows the notice.
+ */
 function note_part_read(array $cfg, string $owner, string $hash, int $size): ?string
 {
     $file = note_part_file($cfg, $owner, $hash, $size);
     if (!is_file($file)) { return null; }
-    $data = store_read($cfg, $file)['data'] ?? null;
-    $bytes = is_string($data) ? base64_decode($data, true) : false;
-    if ($bytes === false || strlen($bytes) !== $size || !hash_equals($hash, hash('sha256', $bytes))) {
-        throw new RuntimeException('a note document part failed its checksum');
+    try {
+        $data = store_read($cfg, $file)['data'] ?? null;
+    } catch (Throwable) {
+        return null;
     }
+    $bytes = is_string($data) ? base64_decode($data, true) : false;
+    if ($bytes === false || strlen($bytes) !== $size || !hash_equals($hash, hash('sha256', $bytes))) { return null; }
     return $data;
+}
+
+/** Write one verified part into $owner's store. Caller holds the part lock. False when the store is full. */
+function note_part_store_locked(array $cfg, string $owner, string $hash, int $size, string $data): bool
+{
+    $path = note_part_file($cfg, $owner, $hash, $size);
+    // An existing part is touched (a client re-offering it is about to name it, so GC's grace starts again) when it is
+    // whole; a damaged one is replaced.
+    if (is_file($path) && note_part_read($cfg, $owner, $hash, $size) !== null) { @touch($path); return true; }
+    if (!is_file($path) && count(glob(note_parts_dir($cfg, $owner) . '/*.json') ?: []) >= note_part_cap($cfg)
+        && note_parts_gc_locked($cfg, $owner, note_part_grace($cfg)) >= note_part_cap($cfg)) {
+        return false;
+    }
+    store_write($cfg, $path, ['data' => $data]);
+    return true;
 }
 
 /** Immutable, bounded uploads. A caller can only write to its own account. */
@@ -187,27 +241,34 @@ function handle_note_part_put(array $cfg, array $in): never
     $bytes = base64_decode($data, true);
     if ($bytes === false || strlen($bytes) !== $size || !hash_equals($hash, hash('sha256', $bytes))) { fail(400, 'wrong note part checksum'); }
     $data = base64_encode($bytes);
-    with_lock($cfg, 'note-parts-' . hash('sha256', $owner), function () use ($cfg, $owner, $hash, $size, $data) {
+    note_parts_lock($cfg, $owner, function () use ($cfg, $owner, $hash, $size, $data) {
         if (!account_exists($cfg, $owner)) { fail(401, 'account no longer exists'); }
-        $dir = note_parts_dir($cfg, $owner);
-        $path = note_part_file($cfg, $owner, $hash, $size);
-        // An existing part is touched: a client re-offering it is about to name it, so GC's grace starts again.
-        if (is_file($path)) { @touch($path); return; }
-        if (count(glob($dir . '/*.json') ?: []) >= note_part_cap($cfg)
-            && note_parts_gc_locked($cfg, $owner, note_part_grace($cfg)) >= note_part_cap($cfg)) {
-            fail(413, 'note document storage is full');
-        }
-        store_write($cfg, $path, ['data' => $data]);
+        if (!note_part_store_locked($cfg, $owner, $hash, $size, $data)) { fail(413, 'note document storage is full'); }
     });
     reply(200, ['ok' => true]);
 }
 
-/** A shared reader must name a currently visible note that actually references this part. */
+/** How many parts one note_part_get may ask for: 16 × 48 KiB is under 1 MiB of base64 per reply. */
+const NOTE_PARTS_PER_GET = 16;
+
+/**
+ * One part ({hash, size}: its base64, 404 when missing) or a batch ({parts: [[hash, size], …]}: base64 or null for each,
+ * in order), so a first sync of a long note is a few requests, not one per 48 KiB. A shared reader must name a currently
+ * visible note that actually references every part it asks for.
+ */
 function handle_note_part_get(array $cfg, array $in): never
 {
     $viewer = require_auth($cfg);
-    $hash = $in['hash'] ?? null; $size = $in['size'] ?? null;
-    if (!note_part_valid($hash, $size)) { fail(400, 'invalid note part'); }
+    $batch = array_key_exists('parts', $in);
+    $wanted = $batch ? $in['parts'] : [[$in['hash'] ?? null, $in['size'] ?? null]];
+    if (!is_array($wanted) || !array_is_list($wanted) || $wanted === [] || count($wanted) > NOTE_PARTS_PER_GET) {
+        fail(400, 'invalid note parts');
+    }
+    foreach ($wanted as $part) {
+        if (!is_array($part) || !array_is_list($part) || count($part) !== 2 || !note_part_valid($part[0], $part[1])) {
+            fail(400, 'invalid note part');
+        }
+    }
     $owner = $viewer;
     if (array_key_exists('partner', $in)) {
         $owner = $in['partner']; $id = $in['note'] ?? null;
@@ -215,15 +276,19 @@ function handle_note_part_get(array $cfg, array $in): never
             fail(403, 'not sharing this note');
         }
         $record = rs_view($cfg, $owner, '')->get($id);
+        $named = ($record['type'] ?? null) === 'note' ? note_document_parts($record['payload']['document'] ?? null) ?? [] : [];
         if (($record['type'] ?? null) !== 'note' || !empty($record['deleted'])
-            || !share_in_scope(share_sel(share_of($cfg, $owner), $viewer), 'note', $id, $record['payload'])
-            || !in_array([$hash, $size], note_document_parts($record['payload']['document'] ?? null) ?? [], true)) {
+            || !share_in_scope(share_sel(share_of($cfg, $owner), $viewer), 'note', $id, $record['payload'])) {
             fail(403, 'not sharing this note part');
         }
+        foreach ($wanted as $part) {
+            if (!in_array($part, $named, true)) { fail(403, 'not sharing this note part'); }
+        }
     }
-    $data = note_part_read($cfg, $owner, $hash, $size);
-    if ($data === null) { fail(404, 'note part is missing'); }
-    reply(200, ['ok' => true, 'data' => $data]);
+    $data = array_map(fn($part) => note_part_read($cfg, $owner, $part[0], $part[1]), $wanted);
+    if ($batch) { reply(200, ['ok' => true, 'data' => $data]); }
+    if ($data[0] === null) { fail(404, 'note part is missing'); }
+    reply(200, ['ok' => true, 'data' => $data[0]]);
 }
 
 /** Account deletion removes parts along with the records. The upload lock excludes late arrivals. */
@@ -231,7 +296,7 @@ function note_parts_drop(array $cfg, string $owner): void
 {
     $dir = note_parts_dir($cfg, $owner);
     if (!is_dir($dir)) { return; }
-    with_lock($cfg, 'note-parts-' . hash('sha256', $owner), function () use ($dir) {
+    note_parts_lock($cfg, $owner, function () use ($dir) {
         foreach (glob($dir . '/*.json') ?: [] as $file) {
             if (is_file($file) && !unlink($file)) { throw new RuntimeException('could not delete a note part'); }
         }
@@ -239,7 +304,14 @@ function note_parts_drop(array $cfg, string $owner): void
     });
 }
 
-/** A legacy client can read a small body, but cannot replace this manifest. */
+const NOTE_LEGACY_NOTICE = 'Open this note in an updated CalMind to see the full document.';
+
+/**
+ * What an old client (no note_documents) is sent for a document note: the text inline when it fits an old client's
+ * record (MAX_PAYLOAD of JSON, so up to 64 KB of text and often less once escaped), with the notice appended when the
+ * note has attachments; the notice alone when the text does not fit or a part is missing. Such a client can write the
+ * note back: note_inline_document.
+ */
 function note_wire_record(array $cfg, string $owner, array $record, bool $documents): array
 {
     $document = $record['type'] === 'note' ? ($record['payload']['document'] ?? null) : null;
@@ -247,49 +319,67 @@ function note_wire_record(array $cfg, string $owner, array $record, bool $docume
     $payload = $record['payload'];
     unset($payload['document']);
     $body = '';
-    $notice = 'Open this note in an updated CalMind to see the full document.';
-    $text = note_content_parts($document['text'] ?? null, NOTE_PART_BYTES);
+    $text = note_content_parts($document['text'] ?? null, MAX_PAYLOAD);
     if ($text === null) {
-        $body = $notice;
+        $body = NOTE_LEGACY_NOTICE;
     } else {
         foreach ($text as [$hash, $size]) {
             $part = note_part_read($cfg, $owner, $hash, $size);
-            if ($part === null) { $body = $notice; break; }
+            if ($part === null) { $body = NOTE_LEGACY_NOTICE; break; }
             $body .= base64_decode($part, true);
         }
-        if (!empty($document['attachments'])) { $body .= "\n\n" . $notice; }
+        if ($body !== NOTE_LEGACY_NOTICE && !empty($document['attachments'])) { $body .= "\n\n" . NOTE_LEGACY_NOTICE; }
     }
     $payload['body'] = $body;
     $json = json_encode($payload);
-    if ($json === false || strlen($json) > MAX_PAYLOAD) { $payload['body'] = $notice; }
+    if ($json === false || strlen($json) > MAX_PAYLOAD) { $payload['body'] = NOTE_LEGACY_NOTICE; }
     return ['payload' => $payload] + $record;
 }
 
 /**
- * Called only after the write has passed the note's existing sharing checks. Returns the canonical manifest once every
- * part is in the note owner's store, or null.
+ * An old client's inline edit of a document note, as a document: its body split into parts in the owner's store and
+ * the stored manifest's attachments kept. Old builds keep editing the notes a new build turned into documents (iOS
+ * lags the web), instead of a refusal they misread as "too long". Null (the edit is refused, bad_document) when that
+ * client was only ever sent the notice (note_wire_record): accepting its text would replace a note it never saw.
+ * Caller holds the owner's part lock.
  */
-function note_copy_parts(array $cfg, string $from, string $to, mixed $document): ?array
+function note_inline_document(array $cfg, string $owner, array $current, mixed $body): ?array
+{
+    $stored = note_document_canonical($current['payload']['document'] ?? null);
+    if ($stored === null || !is_string($body) || !note_utf8($body)) { return null; }
+    $sent = note_wire_record($cfg, $owner, $current, false)['payload']['body'];
+    if ($sent === NOTE_LEGACY_NOTICE) { return null; }
+    $suffix = "\n\n" . NOTE_LEGACY_NOTICE;
+    if ($stored['attachments'] !== [] && str_ends_with($body, $suffix)) { $body = substr($body, 0, -strlen($suffix)); }
+    $parts = [];
+    foreach ($body === '' ? [] : str_split($body, NOTE_PART_BYTES) as $chunk) {
+        $hash = hash('sha256', $chunk);
+        if (!note_part_store_locked($cfg, $owner, $hash, strlen($chunk), base64_encode($chunk))) { return null; }
+        $parts[] = $hash;
+    }
+    return note_document_ready($cfg, $owner, ['version' => 1, 'text' => ['bytes' => strlen($body), 'parts' => $parts],
+        'attachments' => $stored['attachments']]);
+}
+
+/**
+ * A partner's document edit, made publishable in the note owner's ($to) store. Called only after the write has passed
+ * the note's sharing checks, with $to's part lock held. A part is accepted only when it is in the writer's own store
+ * (and is copied over) or the note as stored already names it: a part the owner holds for some OTHER note is never
+ * granted to a partner who names its hash (then reads it through note_part_get on this note). Null when refused.
+ */
+function note_copy_parts_locked(array $cfg, string $from, string $to, mixed $document, ?array $current): ?array
 {
     $document = note_document_canonical($document);
-    if ($document === null) { return null; }
-    $parts = note_document_parts($document);
-    $copied = with_lock($cfg, 'note-parts-' . hash('sha256', $to), function () use ($cfg, $from, $to, $parts) {
-        if (!account_exists($cfg, $to)) { return false; }
-        $missing = array_values(array_filter($parts, fn($p) => !is_file(note_part_file($cfg, $to, $p[0], $p[1]))));
-        $count = count(glob(note_parts_dir($cfg, $to) . '/*.json') ?: []);
-        if ($missing !== [] && $count + count($missing) > note_part_cap($cfg)) {
-            $count = note_parts_gc_locked($cfg, $to, note_part_grace($cfg));
+    if ($document === null || !account_exists($cfg, $to)) { return null; }
+    $named = note_document_parts($current['payload']['document'] ?? null) ?? [];
+    if (!empty($current['deleted'])) { $named = []; }
+    foreach (note_document_parts($document) as [$hash, $size]) {
+        $data = note_part_read($cfg, $from, $hash, $size);
+        if ($data !== null) {
+            if (!note_part_store_locked($cfg, $to, $hash, $size, $data)) { return null; }
+        } elseif (!in_array([$hash, $size], $named, true)) {
+            return null;
         }
-        if ($count + count($missing) > note_part_cap($cfg)) { return false; }
-        foreach ($parts as [$hash, $size]) {
-            $path = note_part_file($cfg, $to, $hash, $size);
-            if (is_file($path)) { @touch($path); continue; }
-            $data = note_part_read($cfg, $from, $hash, $size);
-            if ($data === null) { return false; }
-            store_write($cfg, $path, ['data' => $data]);
-        }
-        return true;
-    });
-    return $copied ? note_document_ready($cfg, $to, $document) : null;
+    }
+    return note_document_ready($cfg, $to, $document);
 }

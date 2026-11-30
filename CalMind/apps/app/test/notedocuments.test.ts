@@ -23,11 +23,16 @@ vi.mock('expo-file-system', () => {
     get exists() { return [...disk.keys()].some((k) => k.startsWith(this.uri + '/')); }
     create() {}
     delete() { for (const k of [...disk.keys()]) if (k.startsWith(this.uri + '/')) disk.delete(k); }
+    list() {
+      return [...disk.keys()].filter((k) => k.startsWith(this.uri + '/') && !k.slice(this.uri.length + 1).includes('/'))
+        .map((k) => new File(k));
+    }
   }
   class File {
     uri: string;
     constructor(base: string | { uri: string }, ...names: string[]) { this.uri = join2(base, ...names); }
     get exists() { return disk.has(this.uri); }
+    get name() { return this.uri.split('/').pop()!; }
     async bytes() { return disk.get(this.uri)!.slice(); }
     write(bytes: Uint8Array) { disk.set(this.uri, bytes.slice()); }
     move(to: File) { disk.set(to.uri, disk.get(this.uri)!); disk.delete(this.uri); this.uri = to.uri; }
@@ -262,5 +267,155 @@ describe('recovery', () => {
     await engine.sync(nd.documentSyncTransport('scope-carol', carol), nd.checkDocumentNote);
     expect(engine.refusals()).toEqual([{ id: 'one-too-many', why: 'too_large' }]);
     expect(engine.toSnapshot().dirty).toEqual(['one-too-many']);
+  });
+});
+
+const partsIn = (scope: string) => [...disk.keys()].filter((k) => k.startsWith(`mem://doc/CalMind Note Documents/${encodeURIComponent(scope)}/`)).length;
+const ownerDir = () => join(data, 'api', 'note-parts', createHash('sha256').update('alice').digest('hex'));
+
+describe('review fixes', () => {
+  test('editing near the top of a long note keeps the part cache bounded (old revisions are collected)', async () => {
+    const scope = 'scope-growth';
+    const body = 'Ü'.repeat(100_000); // 200 KB of UTF-8: 5 parts
+    const engine = new SyncEngine();
+    const stored = { raw: null as string | null };
+    const storage = { write: async (raw: string) => { stored.raw = raw; }, read: async () => stored.raw };
+    engine.put(note('growing', body));
+    await nd.saveNoteSnapshot(scope, engine.toSnapshot(), storage);
+    // An attachment cached just before the note naming it is saved must survive the collections meanwhile.
+    const asset = await nd.cacheNoteAttachment(scope, 'Late ✓.png', 'image/png', PHOTO);
+    let most = 0;
+    for (let i = 0; i < 60; i++) {
+      const rec = engine.all().find((r) => r.id === 'growing') as Rec<'note'>;
+      engine.put({ ...rec, payload: { ...rec.payload, body: `${i} ${rec.payload.body}` } });
+      await nd.saveNoteSnapshot(scope, engine.toSnapshot(), storage);
+      most = Math.max(most, partsIn(scope));
+    }
+    // 60 saves × 5 new parts each would be 300; collection keeps it to the live parts plus one batch of new ones.
+    expect(most).toBeLessThanOrEqual(5 + 2 + 32 + 5);
+    expect(await nd.loadNoteAttachment(scope, asset)).toEqual(PHOTO);
+    const back = await nd.decodeNoteSnapshot(scope, stored.raw!);
+    const latest = (engine.all().find((r) => r.id === 'growing') as Rec<'note'>).payload.body;
+    expect(latest.startsWith('59 58 57 ')).toBe(true);
+    expect((back.recs.find((r) => r.id === 'growing') as Rec<'note'>).payload.body, 'the latest revision reloads whole').toBe(latest);
+  });
+
+  test('typing at the end of a long note re-hashes only the last part, and a title edit none', async () => {
+    const scope = 'scope-rehash';
+    const engine = new SyncEngine();
+    engine.put(note('rehash', LONG));
+    await nd.encodeNoteSnapshot(scope, engine.toSnapshot());
+    const core = await import('@calmind/core');
+    const spy = vi.spyOn(core, 'notePartHash');
+    const rec = engine.all().find((r) => r.id === 'rehash') as Rec<'note'>;
+    engine.put({ ...rec, payload: { ...rec.payload, title: 'Renamed' } });
+    await nd.encodeNoteSnapshot(scope, engine.toSnapshot());
+    const renamed = spy.mock.calls.length;
+    const again = engine.all().find((r) => r.id === 'rehash') as Rec<'note'>;
+    engine.put({ ...again, payload: { ...again.payload, body: `${LONG}!` } });
+    await nd.encodeNoteSnapshot(scope, engine.toSnapshot());
+    const typed = spy.mock.calls.length - renamed;
+    spy.mockRestore();
+    expect(renamed, 'a title edit hashes nothing').toBe(0);
+    expect(typed, 'only the edited last part').toBe(1);
+  });
+
+  test("a live note whose part the server lost does not wedge sync: the rest lands, the note keeps its manifest", async () => {
+    const engine = new SyncEngine();
+    engine.put(note('lost-live', 'its part goes missing ✓'));
+    await engine.sync(nd.documentSyncTransport('scope-l1', alice), nd.checkDocumentNote);
+    const bytes = new TextEncoder().encode('its part goes missing ✓');
+    unlinkSync(join(ownerDir(), `${notePartHash(bytes)}.${bytes.length}.json`));
+    const fresh = new SyncEngine();
+    await fresh.sync(nd.documentSyncTransport('scope-l2', alice), nd.checkDocumentNote);
+    expect(fresh.all().some((r) => r.id === 'photo-note'), 'the rest of the account arrived').toBe(true);
+    const lost = fresh.all().find((r) => r.id === 'lost-live') as Rec<'note'>;
+    expect([lost.deleted, lost.payload.body, lost.payload.document?.text.parts]).toEqual([false, '', [notePartHash(bytes)]]);
+    // Saved, it names the server's manifest, never an empty text written over it.
+    const raw = await nd.encodeNoteSnapshot('scope-l2', fresh.toSnapshot());
+    const saved = (JSON.parse(raw) as Snapshot).recs.find((r) => r.id === 'lost-live') as Rec<'note'>;
+    expect(saved.payload.document?.text).toEqual({ bytes: bytes.length, parts: [notePartHash(bytes)] });
+  });
+
+  test('a part the server lost after this device uploaded it is offered again in the same sync, not refused', async () => {
+    const engine = new SyncEngine();
+    engine.put(note('reupload', 'first text ✓'));
+    await engine.sync(nd.documentSyncTransport('scope-u', alice), nd.checkDocumentNote);
+    const rec = engine.all().find((r) => r.id === 'reupload') as Rec<'note'>;
+    engine.put({ ...rec, payload: { ...rec.payload, body: 'second text ✓' } });
+    // Uploaded (this device remembers so), then collected on the server before the sync that names it.
+    const bytes = new TextEncoder().encode('second text ✓');
+    await nd.documentNoteForSync('scope-u', alice, engine.all().find((r) => r.id === 'reupload')!);
+    unlinkSync(join(ownerDir(), `${notePartHash(bytes)}.${bytes.length}.json`));
+    await engine.sync(nd.documentSyncTransport('scope-u', alice), nd.checkDocumentNote);
+    expect(engine.refusals()).toEqual([]);
+    expect(engine.toSnapshot().dirty).toEqual([]);
+  });
+
+  test('undo of a deleted note whose photo was collected everywhere drops the photo, and the note syncs', async () => {
+    const engine = new SyncEngine();
+    const photo = Uint8Array.from({ length: 900 }, (_, i) => (i * 7) & 255);
+    const asset = await nd.cacheNoteAttachment('scope-d1', 'Gone.png', 'image/png', photo);
+    engine.put(note('undo-me', 'text ✓', { document: { version: 1, text: { bytes: 0, parts: [] }, attachments: [asset] } }));
+    await engine.sync(nd.documentSyncTransport('scope-d1', alice), nd.checkDocumentNote);
+    engine.del('undo-me');
+    await engine.sync(nd.documentSyncTransport('scope-d1', alice), nd.checkDocumentNote);
+    unlinkSync(join(ownerDir(), `${asset.parts[0]}.${asset.bytes}.json`)); // collected with the deleted note
+    const fresh = new SyncEngine();
+    await fresh.sync(nd.documentSyncTransport('scope-d2', alice), nd.checkDocumentNote);
+    const tomb = fresh.toSnapshot().recs.find((r) => r.id === 'undo-me')!;
+    const back = { ...tomb, deleted: false } as AnyRec;
+    const fixed = await nd.repairRestoredNote('scope-d2', back, alice) as Rec<'note'>;
+    expect(fixed.payload.document?.attachments).toEqual([]);
+    fresh.put(fixed);
+    await fresh.sync(nd.documentSyncTransport('scope-d2', alice), nd.checkDocumentNote);
+    expect(fresh.refusals()).toEqual([]);
+    // A photo still on the server is kept.
+    expect(await nd.repairRestoredNote('scope-d3', photoNote.type === 'note' ? { ...photoNote, payload: { ...photoNote.payload } } : photoNote, alice)).toBeNull();
+  });
+
+  test('attachment names lose control and bidi characters', () => {
+    expect(nd.attachmentName('photo‮gpj.exe')).toBe('photogpj.exe');
+    expect(nd.attachmentName('a\u0000b\n')).toBe('ab');
+    expect(nd.attachmentName('‏')).toBe('Attachment');
+  });
+
+  test('a server that said it has no note documents is asked again later', async () => {
+    const real = globalThis.fetch;
+    let documents = false;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, ...(documents ? { note_documents: 1 } : {}) }), { status: 200 })) as typeof fetch;
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const s = { serverUrl: 'http://capability.test/api/index.php', token: 't', username: 'x' } as Session;
+      now.mockReturnValue(1_000_000);
+      expect(await nd.noteDocumentsAvailable(s)).toBe(false);
+      documents = true;
+      expect(await nd.noteDocumentsAvailable(s)).toBe(false);
+      now.mockReturnValue(1_000_000 + 6 * 60_000);
+      expect(await nd.noteDocumentsAvailable(s)).toBe(true);
+    } finally {
+      now.mockRestore();
+      globalThis.fetch = real;
+    }
+  });
+});
+
+describe('two devices with documents', () => {
+  test('editing the same note on both converges on the later edit, with nothing refused', async () => {
+    const a = new SyncEngine();
+    a.put(note('both', 'start ✓'));
+    await a.sync(nd.documentSyncTransport('scope-both-a', alice), nd.checkDocumentNote);
+    const b = new SyncEngine();
+    await b.sync(nd.documentSyncTransport('scope-both-b', alice), nd.checkDocumentNote);
+    const onA = a.all().find((r) => r.id === 'both') as Rec<'note'>;
+    const onB = b.all().find((r) => r.id === 'both') as Rec<'note'>;
+    a.put({ ...onA, payload: { ...onA.payload, body: 'edited on A — 甲' } }, onA.updated + 10);
+    b.put({ ...onB, payload: { ...onB.payload, body: 'edited on B — 乙' } }, onB.updated + 20);
+    await a.sync(nd.documentSyncTransport('scope-both-a', alice), nd.checkDocumentNote);
+    await b.sync(nd.documentSyncTransport('scope-both-b', alice), nd.checkDocumentNote);
+    await a.sync(nd.documentSyncTransport('scope-both-a', alice), nd.checkDocumentNote);
+    expect([a.refusals(), b.refusals()]).toEqual([[], []]);
+    const body = (engine: SyncEngine) => (engine.all().find((r) => r.id === 'both') as Rec<'note'>).payload.body;
+    expect([body(a), body(b)]).toEqual(['edited on B — 乙', 'edited on B — 乙']);
   });
 });

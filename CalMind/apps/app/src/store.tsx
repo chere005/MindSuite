@@ -16,7 +16,7 @@ import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
 import { SharedWrites, type SharedTrouble } from './sharedwrites';
 import { accountOptional, damagedKey, localSnapshotKey, snapshotKey, snapshotOwner } from './accountmode';
-import { checkDocumentNote, checkInlineNote, copyNoteAttachments, decodeNoteSnapshot, documentNoteForSync, documentSyncTransport, encodeNoteSnapshot, exportNoteAttachments, hydrateDocumentNote, NoteSnapshotHeld, noteDocumentsAvailable, type ExportedAttachment } from './noteDocuments';
+import { checkDocumentNote, checkInlineNote, copyNoteAttachments, decodeNoteSnapshot, documentNoteForSync, documentSyncTransport, exportNoteAttachments, hydrateDocumentNote, NoteSnapshotHeld, noteDocumentsAvailable, repairRestoredNote, saveNoteSnapshot, type ExportedAttachment } from './noteDocuments';
 import { deleteNoteParts } from './notePartCache';
 
 /**
@@ -58,8 +58,9 @@ async function storedNoteSnapshot(key: string, raw: string | null): Promise<Snap
   return raw === null ? null : decodeNoteSnapshot(key, raw);
 }
 
+/** Write a snapshot with its note parts, then collect the parts nothing names any more (noteDocuments.ts). */
 async function writeNoteSnapshot(key: string, snapshot: Snapshot): Promise<void> {
-  await AsyncStorage.setItem(key, await encodeNoteSnapshot(key, snapshot));
+  await saveNoteSnapshot(key, snapshot, { write: (raw) => AsyncStorage.setItem(key, raw), read: () => AsyncStorage.getItem(key) });
 }
 
 /**
@@ -338,23 +339,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Persist IMMEDIATELY on every change — a debounce here meant an edit made
   // just before a reload never reached the snapshot and quietly vanished
   // (caught by the e2e drag spec). Only the network round-trip is debounced.
+  // COALESCED: a save that is queued and not yet started takes its snapshot
+  // when it runs, so it already carries every later change and another is not
+  // queued behind it. Every keystroke calls this; each save of a long note
+  // encodes and hashes its text, and one queued per keystroke fell further
+  // and further behind the typing.
+  const queuedPersist = useRef<{ user: string; engine: SyncEngine; chef: SyncEngine; hold: unknown } | null>(null);
   const persistNow = useCallback((user: string) => {
     // A failure here used to be swallowed whole. It is the quietest kind of
     // loss there is: everything keeps working, and then a reload comes back
     // to yesterday. Storage refuses for ordinary reasons — a full quota, a
     // browser wiping site data — so say it rather than carry on as if saved.
-    let snapshot = engineRef.current.toSnapshot();
+    const queued = queuedPersist.current;
+    if (queued && queued.user === user && queued.engine === engineRef.current && queued.chef === chefRef.current
+        && queued.hold === holdAccountRef.current) {
+      return persistQueue.current;
+    }
+    const mark = { user, engine: engineRef.current, chef: chefRef.current, hold: holdAccountRef.current as unknown };
+    queuedPersist.current = mark;
+    const started = () => { if (queuedPersist.current === mark) queuedPersist.current = null; };
     if (user === LOCAL_USER) {
       // Local mode: one key, and no MealMind space (local mode does not read
       // it). On the same terms as below: a refusal is said, never swallowed.
+      const engine = engineRef.current;
       persistQueue.current = persistQueue.current.then(async () => {
+        started();
         if (holdLocalRef.current) { setPersistFailed(true); return; }
-        const ok = await writeNoteSnapshot(localKey(), snapshot).then(() => true, () => false);
+        const ok = await writeNoteSnapshot(localKey(), engine.toSnapshot()).then(() => true, () => false);
         setPersistFailed(!ok);
       });
       return persistQueue.current;
     }
-    let chefSnapshot = JSON.stringify(chefRef.current.toSnapshot());
     // Taken now, when the save is queued: a sign-out or another sign-in that
     // swaps these refs while this save waits must not lift its hold or merge
     // one account's bytes into another account's engine.
@@ -362,6 +377,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const engine = engineRef.current;
     const chefEngine = chefRef.current;
     persistQueue.current = persistQueue.current.then(async () => {
+      started();
+      // The engines' state NOW, as the save runs (coalesced: see above).
+      let snapshot = engine.toSnapshot();
+      let chefSnapshot = JSON.stringify(chefEngine.toSnapshot());
       // A key held for an unread snapshot: try the read again first. Once it
       // reads, its bytes (unsent edits and all) are merged into the engine,
       // the hold lifts, and this save writes the union.
@@ -692,7 +711,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const gone = lastDeleted(engineRef.current.toSnapshot().recs);
     if (!gone) return null;
     const label = recLabel(gone);
-    mutateRef.current?.((e) => e.put(undeleted(gone)));
+    const back = undeleted(gone);
+    mutateRef.current?.((e) => e.put(back));
+    // An attachment collected with the deleted note (on no device and not on
+    // the server) is dropped, or the note is refused on every sync after this.
+    const s = sessionRef.current;
+    const engine = engineRef.current;
+    void repairRestoredNote(s ? snapKey(snapshotOwner(s)) : localKey(), back, s ?? undefined).then((fixed) => {
+      if (!fixed || engineRef.current !== engine) return;
+      const now = engine.all().find((r) => r.id === back.id);
+      if (now?.type !== 'note' || fixed.type !== 'note' || back.type !== 'note' || now.deleted
+          || JSON.stringify(now.payload.document) !== JSON.stringify(back.payload.document)) return;
+      mutateRef.current?.((e) => e.put({ ...now, payload: { ...now.payload, document: fixed.payload.document } }));
+    }, () => {});
     return label;
   }, []);
 
