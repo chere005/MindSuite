@@ -20,6 +20,29 @@
     return config.order.filter(key => key !== spacer && !config.hidden.includes(key));
   }
 
+  /**
+   * The spacers the bars draw, as indexes into config.order. Hidden apps take no room, so a spacer left beside another
+   * one, or at an end of the bar only because the apps past it are hidden, is not drawn: one line between groups.
+   */
+  function shownSpacers(config) {
+    const shown = new Set();
+    let last = null, before = false;
+    config.order.forEach((key, index) => {
+      if (key !== spacer) {
+        before = true;
+        if (!config.hidden.includes(key)) last = key;
+        return;
+      }
+      if (last === spacer || (last === null && before)) return;
+      shown.add(index);
+      last = spacer;
+    });
+    // The last thing drawn is a spacer with only hidden apps after it (and the order does not itself end in one).
+    const end = config.order.findLastIndex((key, index) => shown.has(index) || (key !== spacer && !config.hidden.includes(key)));
+    if (shown.has(end) && config.order.at(-1) !== spacer) shown.delete(end);
+    return shown;
+  }
+
   function customize({ dialog, trigger, catalog, getConfig, save }) {
     const rows = dialog.querySelector('[data-picker-rows]');
     const add = dialog.querySelector('[data-picker-add]');
@@ -98,7 +121,7 @@
     };
   }
 
-  const picker = { spacer, normalize, visible, customize };
+  const picker = { spacer, normalize, visible, shownSpacers, customize };
   if (typeof module !== 'undefined') module.exports = picker;
   else root.MindSuitePicker = picker;
 }(globalThis));

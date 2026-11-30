@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { restore, select, toggle, paneBounds } = require('../workspace.cjs');
 const { assetPath, contentSecurityPolicy, localApps } = require('../local-apps.cjs');
-const { visible } = require('../picker.js');
+const { visible, shownSpacers } = require('../picker.js');
 const layout = ({ picker, ...state }) => state;
 
 test('a split opens two stable slots and replaces the focused one', () => {
@@ -26,6 +26,24 @@ test('a saved split restores, including the focused side, and invalid tabs are i
   assert.equal(select(state, 'unknown'), state);
   assert.equal(restore({ ...state, ratio: 1 }).ratio, .75);
   assert.equal(visible(restore({ picker: { order: ['scrollmind', '|', 'calmind'], hidden: ['calmind'] } }).picker)[0], 'scrollmind');
+});
+
+test('hidden apps take no room in the bars: never two spacers in a row, nor one left at an end by hidden apps', () => {
+  const drawn = (order, hidden = []) => {
+    const spacers = shownSpacers({ order, hidden });
+    return order.filter((key, index) => key === '|' ? spacers.has(index) : !hidden.includes(key)).join(' ');
+  };
+  assert.equal(drawn(['a', '|', 'b', '|', 'c']), 'a | b | c');
+  assert.equal(drawn(['a', '|', 'b', '|', 'c'], ['b']), 'a | c', 'the apps between two spacers are hidden');
+  assert.equal(drawn(['a', '|', 'b', 'x', '|', 'c'], ['b', 'x']), 'a | c');
+  assert.equal(drawn(['a', '|', 'b', '|', 'c'], ['c']), 'a | b', 'the apps after the last spacer are hidden');
+  assert.equal(drawn(['a', '|', 'b', '|', 'c'], ['a']), 'b | c', 'the apps before the first spacer are hidden');
+  assert.equal(drawn(['a', '|', 'x', '|', 'y'], ['x', 'y']), 'a');
+  assert.equal(drawn(['|', 'a', '|']), '| a |', 'spacers the order itself puts at the ends stay');
+  assert.equal(drawn(['a', '|', '|', 'b']), 'a | b');
+  const defaults = restore().picker;
+  assert.equal(drawn(defaults.order, defaults.hidden), 'calmind mealmind planmind taskmind acctmind | notemind scrollmind');
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../shell.js'), 'utf8'), /picker\.shownSpacers\(config\)/);
 });
 
 test('wide panes share the width and narrow panes stack below the toolbar', () => {
