@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { PHONE_TABS, dayView, type DayTab } from '@planmind/core';
 import { useHeld } from '../inplace/quiet';
@@ -56,7 +56,7 @@ export function DayPanel() {
   // After Enter or Escape on a row the keyboard goes back to that item's button (the render that follows a save has made it again). A to-do whose
   // day was changed is not in this list any more: the keyboard goes to the add field instead, or the first to-do when the list is full.
   const refocusTab = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isWeb) { return; }
     const back = edits.takeBack();
     if (back) {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, type ViewStyle } from 'react-native';
 import {
   CAPS, counter, dayLabel, fullOwnerOnEdit, newOwners, rowDone, textLimit, todoBefore, todoBucket, todoCounter, todoSlots, todoStep,
@@ -119,7 +119,13 @@ export function TodoSection({ kit }: { kit: Kit }) {
   });
 
   // After an add from the field the keyboard stays in it (the next empty slot is the field).
-  useEffect(() => { if (todoAdd.refocus) { todoAdd.refocus = false; title.current?.focus(); } });
+  useLayoutEffect(() => {
+    if (!todoAdd.refocus) { return; }
+    todoAdd.refocus = false;
+    title.current?.focus();
+    // It kept the focus through the add, so focusing it scrolls nothing: a list scrolled away to the pile brings it back into view.
+    if (isWeb) { (title.current as unknown as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' }); }
+  });
 
   const size = counter(todoAdd.title.trim(), textLimit('todo', 'day', add.owners.length > 1));
   const addOk = todoAdd.title.trim() !== '' && !size.over && !add.full;
@@ -143,7 +149,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
   const addLine = (line: number) => (
     <BlankLine key="add" blanks={blanks} slot={line} add className="day-free day-free-add" data={{ row: 'add', c: add.carried ? ownerColor(ctx, add.owners) : null }} style={[ts.line, phone ? ts.linePhone : ts.lineWide]}>
       <Ghost color={add.carried ? ownerColor(ctx, add.owners) : null} />
-      <Box className="day-add" style={ts.add} {...(isWeb ? { onPointerDown: () => { pressing.current = true; setTimeout(() => { pressing.current = false; }, 1000); } } as object : {})}>
+      <Box className="day-add" style={ts.add} {...(isWeb ? { onPointerDown: () => { pressing.current = true; }, onPointerUp: () => { setTimeout(() => { pressing.current = false; }, 0); }, onPointerCancel: () => { pressing.current = false; } } as object : {})}>
         <TextInput ref={title} value={todoAdd.title} aria-label={add.carried ? newName(ctx, add.owners) : 'New task'}
           placeholder={phone ? 'Add…' : `Add something for ${ctx.date === ctx.today ? 'today' : 'this day'}…`} placeholderTextColor={T.dim}
           enterKeyHint="done" blurOnSubmit={false} autoComplete="off"
@@ -172,12 +178,13 @@ export function TodoSection({ kit }: { kit: Kit }) {
   );
   const slots = Array.from({ length: count }, (_, i) => {
     const line = rows.length + 1 + i;
-    if (i === at) { return <NewRow key={`new:${creating!.key}`} kit={kit} s={creating!} line={line} />; }
+    if (i === at) { return <NewRow key={`new:${creating!.key}`} kit={kit} s={creating!} line={line} nearEnd={rows.length + i >= rows.length + count + done.length - 2} />; }
     if (canAdd && i === 0) { return addLine(line); }
     return <BlankLine key={`free:${line}`} blanks={blanks} slot={line} add={false} hidden className="day-free" data={{ row: 'free' }} style={[ts.line, phone ? ts.linePhone : ts.lineWide]}><Ghost color={null} /></BlankLine>;
   });
-  const rowEl = (r: TodoRow) => (open?.key === keyOf(r.item.id)
-    ? <EditRow key={r.item.id} kit={kit} row={r} s={open} drag={drag} places={movers} />
+  const total = rows.length + count + done.length;
+  const rowEl = (r: TodoRow, index: number) => (open?.key === keyOf(r.item.id)
+    ? <EditRow key={r.item.id} kit={kit} row={r} s={open} drag={drag} places={movers} nearEnd={index >= total - 2} />
     : <PlainRow key={r.item.id} kit={kit} row={r} drag={drag} places={movers} onOpen={openRow} />);
   return (
     <Box role="region" aria-label="To-do" className="day-sec day-todo" style={phone ? ts.secPhone : ts.secWide}>
@@ -187,7 +194,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
       </Box>
       <Txt className="day-msg" aria-live="polite" style={[ts.msg, { color: badColor() }, phone && ts.msgPhone, !message && ks.gone]}>{message}</Txt>
       <Box role="list" aria-label={LIST_NAME[mode]} className="day-tasks" ref={drag.frame} style={[ts.tasks, phone ? ts.tasksPhone : ts.tasksWide]}>
-        {rows.map(rowEl)}{slots}{done.map(rowEl)}{drag.line}
+        {rows.map((r, i) => rowEl(r, i))}{slots}{done.map((r, i) => rowEl(r, rows.length + count + i))}{drag.line}
       </Box>
       {mode !== 'open' || more.length > 0 ? (
         <Box className="day-more-row" style={[ts.moreRow, phone && ts.moreRowPhone]}>
@@ -230,7 +237,9 @@ function Circle({ row }: { row: TodoRow }) {
       {checked ? <Txt style={[ts.tick, { color: t.fg }]}>✓</Txt> : null}
     </Pressable>;
   }
-  return <Dom tag="input" type="checkbox" className="day-circle" data-c={color} aria-label={label} aria-disabled={wentTo ? 'true' : undefined} checked={checked}
+  // aria-disabled is set by hand: react-native-web would turn it into a disabled input, which takes no click and leaves the reading order.
+  const mark = (el: HTMLInputElement | null) => { if (el) { if (wentTo) { el.setAttribute('aria-disabled', 'true'); } else { el.removeAttribute('aria-disabled'); } } };
+  return <Dom tag="input" type="checkbox" ref={mark} data-c={color} aria-label={label} checked={checked}
     onChange={toggle} onClick={(e: { preventDefault(): void }) => { if (wentTo) { e.preventDefault(); } }}
     style={[cls('day-circle'), { borderColor: t.line, backgroundColor: checked ? t.bg : 'transparent', '--circle-fg': t.fg, cursor: wentTo ? 'default' : 'pointer' }]} />;
 }
@@ -253,7 +262,7 @@ function PlainRow({ kit, row, drag, places, onOpen }: { kit: Kit; row: TodoRow; 
       data={{ id: item.id, row: 'todo', went: wentTo ? true : null, drag: canMove || null, lifting: di.lifting || null }}
       style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, di.style]} {...di.props as object}>
       <Circle row={row} />
-      <Btn className="day-task-title" data={{ key: keyOf(item.id) }} label={`Edit ${item.title}`} onPress={openIt} style={[ts.titleBtn, noSelect]}>
+      <Btn className="day-task-title" data={{ key: keyOf(item.id) }} label={`Edit ${item.title}`} onPress={openIt} style={[ts.titleBtn, noSelect, done && ts.titleDone]}>
         <Txt numberOfLines={1} style={[ts.title, done && ts.titleDone]}>{item.title}</Txt>
       </Btn>
       {row.carried ? <Text onPress={openIt} numberOfLines={1} style={[cls('day-from'), ts.from, noSelect] as any}>{fromChip(item)}</Text>
@@ -268,7 +277,7 @@ const noSelect = Platform.select({ web: { userSelect: 'none', WebkitUserSelect: 
 const ownOpen = (kit: Kit) => kit.view.todosOpen.filter(movable).map(r => r.item.id);
 
 /** The row being edited: the title becomes a field of the same size, and the counter, the day and Delete join it. */
-function EditRow({ kit, row, s, drag }: { kit: Kit; row: TodoRow; s: DaySession; drag: RowDrag; places: string[] }) {
+function EditRow({ kit, row, s, drag, nearEnd }: { kit: Kit; row: TodoRow; s: DaySession; drag: RowDrag; places: string[]; nearEnd: boolean }) {
   const ctx = useCtx();
   const paint = usePaint();
   const root = useRef<any>(null);
@@ -336,7 +345,8 @@ function EditRow({ kit, row, s, drag }: { kit: Kit; row: TodoRow; s: DaySession;
         style={[cls('ip-date'), ts.date, kit.phone && ts.datePhone]} />
       <InDelete what="task" text={t.title} confirm={s.confirm}
         onPress={() => press(host, () => { const x = task(); return x ? { action: 'delete', id: x.id, revision: s.stale ? x.revision : s.meta.revision, confirm: true } : null; }, 'todo:add')} />
-      <InError message={message} style={kit.phone ? ts.errorPad : ts.errorWide} />
+      {/* On a desktop the 13 rows are fixed lines, so a message hangs below its row (over the next line); the last two lines have no room below, they hang above. */}
+      <InError message={message} style={kit.phone ? ts.errorPad : [ts.errorWide, nearEnd && ts.errorAbove]} />
     </Box>
   );
 }
@@ -350,7 +360,7 @@ function useShowMessage(root: React.RefObject<any>, message: string) {
 }
 
 /** A new to-do being written over a blank slot: Enter or the focus leaving adds it, Escape gives the blank back. */
-function NewRow({ kit, s, line }: { kit: Kit; s: DaySession; line: number }) {
+function NewRow({ kit, s, line, nearEnd }: { kit: Kit; s: DaySession; line: number; nearEnd: boolean }) {
   const ctx = useCtx();
   const paint = usePaint();
   const root = useRef<any>(null);
@@ -394,7 +404,7 @@ function NewRow({ kit, s, line }: { kit: Kit; s: DaySession; line: number }) {
       <InField name={newName(ctx, owners)} value={s.draft.text} className="day-task-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
         onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} />
-      <InError message={message} style={kit.phone ? ts.errorPad : ts.errorWide} />
+      <InError message={message} style={kit.phone ? ts.errorPad : [ts.errorWide, nearEnd && ts.errorAbove]} />
     </Box>
   );
 }
@@ -406,7 +416,7 @@ const ts = themed(() => StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   msg: { marginBottom: 4, fontSize: 12, lineHeight: 16 },
   msgPhone: { flexShrink: 0, marginBottom: 2, lineHeight: 14 },
-  tasks: { position: 'relative', margin: 0, paddingHorizontal: 3, marginHorizontal: -3, flexDirection: 'column', ...Platform.select({ web: { overflowX: 'hidden', overflowY: 'auto', overscrollBehavior: 'contain', scrollPaddingBlock: 3 } as object, default: {} }) },
+  tasks: { position: 'relative', margin: 0, paddingHorizontal: 3, marginHorizontal: -3, flexDirection: 'column', ...Platform.select({ web: { overflowX: 'hidden', overflowY: 'auto', overscrollBehavior: 'contain', scrollPaddingBlock: 3, overflowAnchor: 'none' } as object, default: {} }) },
   tasksWide: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 13 * 28 },
   tasksPhone: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minHeight: 0, marginTop: 2 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 28, borderBottomWidth: 1, borderBottomColor: T.line },
@@ -439,7 +449,7 @@ const ts = themed(() => StyleSheet.create({
   date: { flexShrink: 0, width: 122, height: 24, paddingHorizontal: 4, borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: 1, borderColor: T.line },
   datePhone: { width: 112, height: 30 },
   errorWide: { ...wideErr, backgroundColor: T.surface, borderColor: T.line, fontSize: 11, lineHeight: 14 },
-  errorPhone: {},
+  errorAbove: { top: 'auto' as unknown as number, bottom: '100%', marginTop: 0, marginBottom: 2 },
   errorPad: { paddingLeft: 30 },
   moreRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
   moreRowPhone: { flexShrink: 0, marginTop: 3 },

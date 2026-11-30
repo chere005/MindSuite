@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { Platform, StyleSheet, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import type { Mutation } from '@planmind/core';
 import type { SendResult } from '../state';
@@ -281,7 +281,7 @@ export function InField({ name, value, className, style, onInput, row, saving, f
 }) {
   const own = useRef<TextInput | null>(null);
   const ref = inputRef ?? own;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focus) { return; }
     onFocused?.();
     const field = ref.current as unknown as (TextInput & HTMLInputElement) | null;
