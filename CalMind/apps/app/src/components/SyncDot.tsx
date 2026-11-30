@@ -21,9 +21,11 @@ export type SyncLook = { color: string; text: string };
 
 /**
  * A full account's note storage (the server's part store, note_part_put's `storage_full`): not this note's length,
- * so no "too long", no 64 KB and no split (splitting adds parts, it frees none). The way out is removing attachments.
+ * so no "too long", no 64 KB and no split (splitting adds parts, it frees none). The part store holds long notes' text
+ * as well as photos and files, so all three are named; and removed parts are freed only after GC's grace
+ * (note_part_grace, an hour by default), so the sentence says when, not "now".
  */
-export const STORAGE_FULL_TEXT = 'your account’s storage for note attachments is full. It is on this device only. Remove photos or files from notes to make room.';
+export const STORAGE_FULL_TEXT = 'your account’s storage for note attachments is full. This note is on this device only for now. Remove photos, files or long notes you no longer need; the space comes back within an hour.';
 
 /** Pure, so both surfaces and any test agree on what a state looks like. */
 export function syncLook(

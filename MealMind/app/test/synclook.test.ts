@@ -55,9 +55,9 @@ test('local mode (no account) never claims to be synced, and never hides a faile
 
 test('a full note storage says so in its own words: no "too long", no 64 KB, no split', () => {
   const one = syncLook('refused', false, ['Trip photos'], 'storage_full');
-  expect(one).toEqual({ color: 'danger', text: '“Trip photos” could not sync — your account’s storage for note attachments is full. It is on this device only. Remove photos or files from notes to make room.' });
+  expect(one).toEqual({ color: 'danger', text: '“Trip photos” could not sync — your account’s storage for note attachments is full. This note is on this device only for now. Remove photos, files or long notes you no longer need; the space comes back within an hour.' });
   const none = syncLook('refused', false, [], 'storage_full');
-  expect(none.text).toBe('A note could not sync — your account’s storage for note attachments is full. It is on this device only. Remove photos or files from notes to make room.');
+  expect(none.text).toBe('A note could not sync — your account’s storage for note attachments is full. This note is on this device only for now. Remove photos, files or long notes you no longer need; the space comes back within an hour.');
   for (const t of [one.text, none.text]) expect(t).not.toMatch(/too long|KB|split|shorten|malformed/i);
   // The other two kinds keep their words.
   expect(syncLook('refused', false, ['Long note'], 'too_large').text).toBe('“Long note” is too long to save — it is on this device only. Shorten it to sync.');

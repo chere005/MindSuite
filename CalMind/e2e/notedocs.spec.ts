@@ -385,7 +385,7 @@ test('typing at the top of a long note keeps this device\'s part store bounded, 
 
 test("a full account's note storage says so in its own words: never too long, no 64 KB, no split", async ({ page }) => {
   test.setTimeout(180_000);
-  const FULL = /could not sync — your account’s storage for note attachments is full\. It is on this device only\. Remove photos or files from notes to make room\./;
+  const FULL = /could not sync — your account’s storage for note attachments is full\. This note is on this device only for now\. Remove photos, files or long notes you no longer need; the space comes back within an hour\./;
   const LONG_TITLE = 'Kyōto and Ōsaka in late November — every temple, café and river walk, with photos 📸 大阪 ✓';
   await signup(page);
   // The server's real 413 for a full part store, as note-documents.php sends it (server/tools/note-documents-test.php
@@ -431,9 +431,10 @@ test("a full account's note storage says so in its own words: never too long, no
       await expect(page.getByTestId('split-refused-note')).toHaveCount(0);
       await page.waitForTimeout(600); // the sheet fades in; the by-eye shot wants it settled
       await shoot(page, `storagefull-settings-${look}-${name}`);
-      await page.getByRole('button', { name: 'Done', exact: true }).last().click({ timeout: 1_500 }).catch(() => {});
-      await page.keyboard.press('Escape');
-      await openNote(page, LONG_TITLE);
+      // Settings names the note and opens it (no shorten wording, no split): the way to the note's photos.
+      const open = page.getByTestId('open-storage-full-note');
+      await expect(open).toHaveText(`Open “${LONG_TITLE}”`);
+      await open.click();
       const here = page.getByTestId('note-storage-full');
       await expect(here).toBeVisible();
       await expect(page.getByTestId('note-toolong')).toHaveCount(0);
