@@ -23,6 +23,7 @@
 		"test:update": "node test/update-e2e.cjs",
 		"test:smoke": "node test/smoke.cjs",
 		"test:pagereader": "node test/pagereader-e2e.cjs",
+		"test:layout": "node test/layout-e2e.cjs",
 		"release:ci": "node tools/release-ci.cjs"
 	},
 	"dependencies": {
