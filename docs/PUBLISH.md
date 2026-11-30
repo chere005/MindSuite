@@ -223,7 +223,7 @@ refuses everything else (fail closed):
 | `refs/heads/main` | step 6, every lane (`git push --atomic origin main refs/tags/<tag>`), and `tools/mindsuite-release.mjs` (`<sha>:refs/heads/main` with its MindSuite tag, also run by the NoteMind, ScrollMind and DisplayMind releases) |
 | `refs/tags/<App>/<x.y.z>`, App one of AcctMind, CalMind, MealMind, PlanMind, ReadMind, TaskMind (and CoreMind, whose existing tags are history: it was folded into the suite root on 2026-11-29 and tags nothing new) | the app's lane (three numeric parts, nothing after them) |
 | `refs/tags/MindSuite/<x.y.z>` | `tools/mindsuite-release.mjs`, after every app release (the suite's own version) |
-| `refs/heads/preflight/<acctmind\|calmind\|mealmind>/<sha>` (7 to 40 hex digits) | that app's `tools/preflight.sh`, which also deletes it |
+| `refs/heads/preflight/<acctmind\|calmind\|mealmind\|planmind\|taskmind\|desktop>/<sha>` (7 to 40 hex digits) | that app's `tools/preflight.sh`, which also deletes it; `desktop` is a Desktop release's Windows and Linux preflight (`desktop-release.yml -f preflight=true`), deleted after it |
 
 A `<App>/legacy/<version>` marker, any other branch or tag, an old-style tag (`v1.2.3`, `<app>-v1.2.3`, a two-part
 version) and the deletion of anything but a preflight branch are refused. Every pushed object still gets a
