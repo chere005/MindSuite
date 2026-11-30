@@ -187,6 +187,11 @@ test.describe('1280x820, editable', () => {
     await expect(page.getByTestId('wide-sync')).toContainText('iCloud Drive');
   });
 
+  test('the page declares itself dark, so the browser draws dark scrollbars beside the dark table', async ({ page }) => {
+    await withStore(page, wideLedger());
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
+  });
+
   test('a row opens in the detail pane, which saves and deletes', async ({ page }) => {
     await withStore(page, wideLedger());
     await page.getByTestId('wide-account-a-chk').click();
