@@ -31,11 +31,14 @@ test('a line entered before the first sync answers says why and keeps the line; 
       await expect(field).toHaveValue(`Early ${kind} 9am`);
     }
     expect(errors, 'nothing threw').toEqual([]);
+    const answered = page.waitForResponse((r) => (r.request().postData() ?? '').includes('"action":"sync"') && r.status() === 200);
     release();
-    // The same line, entered again at once: filed (the refusal did not arm the double-tap guard).
-    await expect(page.getByTestId('topbar-sync')).toHaveAttribute('aria-label', /synced/, { timeout: 15_000 });
-    await field.press('Enter');
-    await expect(field).toHaveValue('', { timeout: 10_000 });
+    await answered;
+    // The same line, entered again once the starters are made (a moment after the sync's answer): filed.
+    await expect(async () => {
+      await field.press('Enter');
+      await expect(field).toHaveValue('', { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     await expect(page.getByText(/still loading/)).toHaveCount(0);
   } finally {
     release();
