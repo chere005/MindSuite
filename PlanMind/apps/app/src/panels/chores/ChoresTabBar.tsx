@@ -40,7 +40,7 @@ function TabIcon({ tab, day, color }: { tab: string; day: boolean; color: string
 /** The bar of `view` with `active` chosen. `select` is called with a tab the person chose (a press, or the arrow keys, Home and End). */
 export function PeriodTabBar({ view, active, select }: { view: PlanView; active: string; select: (tab: string, keyboard: boolean) => void }) {
   const tabs = PHONE_TABS[view] as readonly string[];
-  const day = view === 'day', many = tabs.length >= 4;
+  const day = view === 'day', many = !day && tabs.length >= 4;
   const insets = useSafeAreaInsets();
   const controls = (tab: string) => ((active === 'chores') === (tab === 'chores') ? (day ? 'day-tabpanel' : `wm-sec-${tab}`) : undefined);
   const key = (i: number) => (e: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
