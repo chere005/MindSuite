@@ -119,6 +119,13 @@ function t(string $label, callable $fn): void
     try { $fn(); $pass++; echo "  \033[32m✓\033[0m $label\n"; }
     catch (Throwable $e) { $fail++; echo "  \033[31m✗ $label — {$e->getMessage()}\033[0m\n"; }
 }
+/** A test that cannot run on this platform: named, counted and reported as skipped, never as passed. */
+function skip(string $label, string $why): void
+{
+    global $skipped;
+    $skipped = ($skipped ?? 0) + 1;
+    echo "  \033[33m- SKIP $label: $why\033[0m\n";
+}
 function ok($cond, string $why): void { if (!$cond) { throw new RuntimeException($why); } }
 function eq($want, $got, string $why = ''): void
 {
@@ -1488,6 +1495,11 @@ t('the create throttle holds, per IP, and the mail stub logs without sending', f
     eq(400, $bk['status'], 'an unknown kind refuses');
 });
 
+if (PHP_OS_FAMILY === 'Windows') {
+    // The detached mail worker is POSIX-only by design (/bin/sh, an absolute /path php_bin, a php named php*), so on
+    // Windows the health answer is honestly 'missing' for every mail-on case; this test proves the POSIX rules.
+    skip('health: mailWorker is ok|missing and nothing else', 'the mail worker is POSIX-only (lib/app.php worker_spawn); run on macOS/Linux');
+} else
 t('health: mailWorker is ok|missing and nothing else, and says missing only when mail is on with no usable worker binary', function () use ($root) {
     // PHP_BINARY under mod_php/php-fpm is httpd/php-fpm, which cannot run the worker: the server here is started
     // from a link named "httpd" so only a usable php_bin can make the answer ok. One server per config.
@@ -1619,5 +1631,5 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
     tools_rmtree($dir);
 });
 
-echo "\n────────────────────────────────\n$pass passed, $fail failed\n";
+echo "\n────────────────────────────────\n$pass passed, $fail failed" . (($skipped ?? 0) > 0 ? ", $skipped skipped" : '') . "\n";
 exit($fail === 0 ? 0 : 1);

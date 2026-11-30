@@ -8,6 +8,12 @@
  *
  *   php server/tools/abuse-test.php
  */
+if (PHP_OS_FAMILY === 'Windows') {
+    // Process groups (perl POSIX::setsid), kill -9 -- -pgid, cp -R and the detached /bin/sh mail worker it exercises
+    // are POSIX-only: on Windows the run would hang. Say so and run nothing; it is not a pass.
+    echo "  SKIP abuse-test: needs a POSIX host (process groups, the /bin/sh mail worker); not run on Windows\n\n0 passed, 0 failed, all skipped\n";
+    exit(0);
+}
 require_once dirname(__DIR__) . '/lib/store.php';
 require_once dirname(__DIR__) . '/lib/records.php';
 require_once __DIR__ . '/shared-fixture.php';
