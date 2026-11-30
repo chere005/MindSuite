@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ApiFailure, type Loaded } from '../src/api';
-import { makeContext } from '../src/panelContext';
+import { makeContext, setPhoneWidth } from '../src/store';
+import { webLifecycle } from '../src/lifecycle';
 import { createReleaseWatch } from '../src/release';
 import { createState, type StateIo } from '../src/state';
 import { choreMark, choreTurns, dayChores, type ChoreMark, type ChoreRule, type ListRecord, type Mutation, type Session, type Snapshot } from '@planmind/core';
@@ -25,7 +26,7 @@ let sent: Mutation[], io: StateIo & { load: ReturnType<typeof vi.fn>; send: Retu
 beforeEach(() => {
   vi.useFakeTimers();
   sent = [];
-  io = { load: vi.fn(unchanged), send: vi.fn(async (m: Mutation) => { sent.push(m); return session(6); }), setTheme: vi.fn(async (theme: string) => ({ theme })), hidden: () => false };
+  io = { load: vi.fn(unchanged), send: vi.fn(async (m: Mutation) => { sent.push(m); return session(6); }), setTheme: vi.fn(async (theme: string) => ({ theme })), hidden: () => false, lifecycle: webLifecycle };
   state = createState(session(5), io);
 });
 afterEach(() => vi.useRealTimers());
@@ -267,7 +268,7 @@ describe('chores', () => {
   });
 
   it('the phone shows its Chores page on the Day however Chores was turned on, on the Week and the Month only from its own Chores tab (the Day\'s switch is the Day\'s alone)', () => {
-    const width = (phone: boolean) => vi.stubGlobal('window', { matchMedia: () => ({ matches: phone, addEventListener: () => {} }) });
+    const width = (phone: boolean) => { setPhoneWidth(phone ? 375 : 1360); };
     try {
       const s = createState(withRule(5), io);
       const ctx = makeContext(s, () => {});

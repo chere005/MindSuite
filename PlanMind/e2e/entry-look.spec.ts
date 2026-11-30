@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { MIN_CONTRAST } from '../packages/core/src/planner';
 import { apiLogin, farDate, isPhone, login, showHalf, showTheme, textContrast } from './helpers';
 import { poll } from './release-host';

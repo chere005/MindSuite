@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { MIN_CONTRAST } from '../packages/core/src/planner';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { CHORE_ANCHOR, MIN_NON_TEXT_CONTRAST, apiLogin, field, hitSizes, login, overlayList, pickList, resetChores, resetPrefs, showTheme, textContrast, todo, unique, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 

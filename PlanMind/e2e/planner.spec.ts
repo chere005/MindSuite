@@ -1,7 +1,7 @@
 import { test, expect, type Route } from '@playwright/test';
 import { CAPS, COLOR_HUES, COLOR_KEYS, periodStart, tint } from '../packages/core/src/planner';
 import { monthShort, weekRange } from '../app/dates';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { API, accountSession, addTodo, apiLogin, outsiderName, plantAccount, browserStorage, farDate, isPhone, leaveField, login, removeTodos, showTodos, todo, today, unique, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 

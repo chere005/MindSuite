@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { MIN_CONTRAST, weekLetter } from '../packages/core/src/planner';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { CHORE_ANCHOR, MIN_NON_TEXT_CONTRAST, apiLogin, hitSizes, login, pickList, resetChores, resetPrefs, showTheme, textContrast, unique, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 

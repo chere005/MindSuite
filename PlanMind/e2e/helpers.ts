@@ -1,6 +1,6 @@
 import { expect, request, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { COLOR_HUES, COLOR_KEYS, tint, todayIn } from '../packages/core/src/planner';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { OWNER, PARTNER } from './people';
 
 /** Shared by every spec. The preview server and its data are disposable and shared by all projects of a run, so tests

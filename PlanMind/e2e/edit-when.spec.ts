@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { apiLogin, farDate, field, login, resetPrefs, showHalf, showTheme, textContrast, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 

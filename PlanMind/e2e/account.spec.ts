@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { MIN_CONTRAST } from '../packages/core/src/planner';
 import { API, accountMenu, accountSession, accountSignInForm, apiLogin, browserStorage, isPhone, login, outsiderName, plantAccount, showTheme, signIn, textContrast } from './helpers';
 import { OWNER, PARTNER, PARTNER_NAME } from './people';

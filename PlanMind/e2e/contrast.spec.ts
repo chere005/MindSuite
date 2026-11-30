@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { MIN_CONTRAST } from '../packages/core/src/planner';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { shiftDate } from '../packages/core/src/parse';
 import { apiLogin, login, removeTodos, showTheme, textContrast, today, todo, unique } from './helpers';
 import { OWNER } from './people';
