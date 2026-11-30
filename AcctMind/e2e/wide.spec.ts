@@ -189,7 +189,8 @@ test.describe('1280x820, editable', () => {
 
   test('the page declares itself dark, so the browser draws dark scrollbars beside the dark table', async ({ page }) => {
     await withStore(page, wideLedger());
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
+    // The meta tag sets the page's used scheme (scrollbars, form controls); it leaves the computed CSS property 'normal'.
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
   });
 
   test('a row opens in the detail pane, which saves and deletes', async ({ page }) => {
