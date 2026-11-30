@@ -3,12 +3,12 @@
 // The workspace lease: granted on "locked", refused (with a logged reason) on busy, an early exit or a timeout.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtempSync, writeFileSync, rmSync } = require('node:fs');
+const { mkdtempSync, writeFileSync, rmSync, existsSync, openSync, closeSync, symlinkSync, constants } = require('node:fs');
 const { join } = require('node:path');
-const { tmpdir } = require('node:os');
+const { tmpdir, hostname } = require('node:os');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { acquireLease, releaseLease } = require('../scroll-lease.cjs');
+const { acquireLease, releaseLease, profileHeld } = require('../scroll-lease.cjs');
 
 // An unpackaged app runs `node <getAppPath()> --mindsuite-scroll-lease`: the script plays the lease process.
 function fakeApp(body) {
@@ -79,4 +79,53 @@ test('elsewhere a closed stdin ends the lease; releaseLease ends a Windows lease
   await once(windows.stdout, 'data');
   await releaseLease(windows, { platform: 'win32' });
   assert.notEqual(windows.exitCode ?? windows.signalCode, null);
+});
+
+// A running standalone app holds the profile the way Chromium does on this platform: Windows keeps `lockfile` open
+// unshared (libuv's UV_FS_O_EXLOCK, 0x10000000, which fs.constants does not name), elsewhere `SingletonLock` names
+// "<host>-<pid>" of a live process.
+const UV_FS_O_EXLOCK = 0x10000000;
+function holdProfile(profile) {
+  if (process.platform === 'win32') {
+    const fd = openSync(join(profile, 'lockfile'), constants.O_RDWR | constants.O_CREAT | UV_FS_O_EXLOCK);
+    return () => closeSync(fd);
+  }
+  symlinkSync(`${hostname()}-${process.pid}`, join(profile, 'SingletonLock'));
+  return () => rmSync(join(profile, 'SingletonLock'), { force: true });
+}
+
+test('a profile a running app holds is refused without starting a lease, so that app is never sent second-instance', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lease-held-'));
+  const marker = join(dir, 'lease-started');
+  // The lease stand-in leaves a mark when it starts: a started lease is what reaches the holder.
+  const fake = fakeApp(`require('node:fs').writeFileSync(${JSON.stringify(marker)}, ''); process.stdout.write('busy\\n');`);
+  const reasons = [];
+  const release = holdProfile(dir);
+  try {
+    assert.equal(profileHeld(dir), true);
+    assert.equal(await acquireLease(fake.app, dir, { onRefused: reason => reasons.push(reason) }), null);
+    assert.deepEqual(reasons, ['busy (held by a running app, not asked)']);
+    assert.equal(existsSync(marker), false, 'no lease process was started');
+  } finally { release(); }
+  try {
+    // Let go, the same profile is free and the lease is asked as before.
+    assert.equal(profileHeld(dir), false);
+    assert.equal(await acquireLease(fake.app, dir, { onRefused: reason => reasons.push(reason) }), null);
+    assert.equal(existsSync(marker), true, 'a free profile starts the lease');
+  } finally { fake.done(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('profileHeld: only a clear hold counts; a stale, foreign or unreadable lock is left to the lease', () => {
+  const link = target => ({ readlinkSync: () => target });
+  const gone = { readlinkSync: () => { throw Object.assign(new Error('none'), { code: 'ENOENT' }); } };
+  const posix = (files, alive = () => true) => profileHeld('p', { platform: 'linux', files, host: 'mac-1.local', alive });
+  assert.equal(posix(link('mac-1.local-4242')), true, 'this machine, a live pid');
+  assert.equal(posix(link('mac-1.local-4242'), () => false), false, 'a dead pid: stale, Chromium takes it over');
+  assert.equal(posix(link('other-host-4242')), false, 'another machine: the lease answers busy and notifies no one');
+  assert.equal(posix(link('garbage')), false);
+  assert.equal(posix(gone), false);
+  const windows = code => profileHeld('p', { platform: 'win32', files: { openSync: () => { throw Object.assign(new Error(code), { code }); }, closeSync() {} } });
+  assert.equal(windows('EBUSY'), true, 'open unshared by the holder');
+  assert.equal(windows('ENOENT'), false, 'no lockfile: nobody holds it');
+  assert.equal(windows('EACCES'), false);
 });

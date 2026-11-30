@@ -1,7 +1,10 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
-const { mkdirSync } = require('node:fs');
+const fs = require('node:fs');
+const { hostname } = require('node:os');
+const { join } = require('node:path');
+const { mkdirSync } = fs;
 
 const flag = '--mindsuite-scroll-lease';
 
@@ -30,6 +33,24 @@ function isAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 }
 
+/**
+ * Whether a running app already holds the Electron singleton of `profile`, found without asking it. Asking is what
+ * requestSingleInstanceLock does when it loses: the holder gets 'second-instance', and the standalone NoteMind and
+ * ScrollMind answer that by showing and focusing their window, so a mere check from MindSuite raised them. Chromium's
+ * lock is `lockfile` held open unshared on Windows (EBUSY to anyone opening it for writing) and the `SingletonLock`
+ * symlink "<host>-<pid>" elsewhere. Only a clear hold counts; anything unclear is left to the lease itself.
+ */
+function profileHeld(profile, { platform = process.platform, files = fs, host = hostname(), alive = isAlive } = {}) {
+  if (platform === 'win32') {
+    try { files.closeSync(files.openSync(join(profile, 'lockfile'), 'r+')); return false; }
+    catch (error) { return error.code === 'EBUSY'; }
+  }
+  let target;
+  try { target = files.readlinkSync(join(profile, 'SingletonLock')); } catch { return false; }
+  const dash = target.lastIndexOf('-'), pid = Number(target.slice(dash + 1));
+  return dash > 0 && target.slice(0, dash) === host && Number.isInteger(pid) && pid > 0 && alive(pid);
+}
+
 /** End a lease (letting the profile go) and wait for it to exit; on Windows it is ended outright (see runLease). */
 async function releaseLease(child, { platform = process.platform } = {}) {
   if (child.exitCode !== null || child.signalCode !== null) return;
@@ -41,7 +62,9 @@ async function releaseLease(child, { platform = process.platform } = {}) {
 
 // Resolves the lease process, or null when the profile is busy or the lease could not start. `onRefused` gets why
 // (busy, an early exit, a start error, a timeout, plus the lease's stderr) so a refusal is never silent in the logs.
-function acquireLease(app, profile, { timeout = 30000, onRefused = reason => console.error(`MindSuite: lease for ${profile} refused: ${reason}`) } = {}) {
+function acquireLease(app, profile, { timeout = 30000, held = profileHeld, onRefused = reason => console.error(`MindSuite: lease for ${profile} refused: ${reason}`) } = {}) {
+  // Held by a running app: refused here, with no lease process and nothing sent to that app (see profileHeld).
+  if (held(profile)) { onRefused('busy (held by a running app, not asked)'); return Promise.resolve(null); }
   // A copy started with --no-sandbox (an AppImage where Chromium's sandbox is unavailable) starts its lease the same way.
   const sandbox = process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : [];
   const args = [...(app.isPackaged ? [] : [app.getAppPath()]), flag, ...sandbox];
@@ -82,4 +105,4 @@ function acquireLease(app, profile, { timeout = 30000, onRefused = reason => con
   });
 }
 
-module.exports = { flag, runLease, acquireLease, releaseLease };
+module.exports = { flag, runLease, acquireLease, releaseLease, profileHeld };
