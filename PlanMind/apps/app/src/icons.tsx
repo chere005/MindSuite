@@ -16,6 +16,8 @@ const SHAPES = {
   check: { size: 25, body: p('m5 12 5 5 9-10') },
   done: { size: 18, body: p('M20 6 9 17l-5-5') },
   chevronDown: { size: 14, body: p('m6 9 6 6 6-6') },
+  up: { size: 20, body: p('m6 14 6-6 6 6') },
+  down: { size: 20, body: p('m6 10 6 6 6-6') },
   trash: { size: 16, body: p('M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 10.5v6M13.5 10.5v6') },
   sidebar: { size: 20, body: <><Rect x={3.5} y={4.5} width={17} height={15} rx={2.5} />{p('M9.5 4.5v15')}</> },
 } satisfies Record<string, Shape>;

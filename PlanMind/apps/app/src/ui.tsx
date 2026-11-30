@@ -14,8 +14,9 @@ type Hooks = { className?: string | false | null; data?: Record<string, string |
 
 export type BtnProps = Omit<PressableProps, 'style' | 'children'> & Hooks & {
   label?: string;
-  style?: StyleProp<ViewStyle>;
-  children?: React.ReactNode;
+  /** A function of whether a pointer is over it (web hover; never on a phone) draws the DOM app's :hover rules. */
+  style?: StyleProp<ViewStyle> | ((hovered: boolean) => StyleProp<ViewStyle>);
+  children?: React.ReactNode | ((hovered: boolean) => React.ReactNode);
   /** aria-pressed, aria-expanded, aria-selected, aria-checked, aria-current, aria-controls, aria-haspopup … */
   aria?: Record<string, string | boolean | undefined>;
   title?: string;
@@ -38,9 +39,9 @@ export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d,
       aria-label={label}
       {...ariaProps}
       {...(isWeb ? { id, dataSet: data(d ?? {}), title, tabIndex } as object : { testID: id })}
-      style={({ pressed }) => [cls(className), s.btn, style, pressed && !isWeb ? s.pressed : null] as any}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [cls(className), s.btn, typeof style === 'function' ? style(!!hovered && !rest.disabled) : style, pressed && !isWeb ? s.pressed : null] as any}
       {...rest}
-    >{children}</Pressable>
+    >{typeof children === 'function' ? ((state: object) => (children as (h: boolean) => React.ReactNode)(!!(state as { hovered?: boolean }).hovered)) as never : children}</Pressable>
   );
 });
 
