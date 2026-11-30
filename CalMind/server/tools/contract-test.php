@@ -42,7 +42,7 @@ if ($url === '') {
     if ($sock === false) { fwrite(STDERR, "Could not reserve a local port: $error\n"); exit(2); }
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
-    $sharedEnv = '';
+    $sharedEnv = [];
     {
         // The site's library, loaded in-process by the API as on the host; its store and config are scratch files here.
         require_once __DIR__ . '/shared-fixture.php';
@@ -52,19 +52,18 @@ if ($url === '') {
         require_once $siteLib . '/mindsuite-auth.php';
         // SUITE_MINDSUITE_AUTH_TEST gives the fixture key and makes this loopback origin the relying party.
         $acfg = msa_app_config('test', ['mindsuite_auth_instances' => ['test'], 'mindsuite_auth_keys' => ['test' => 'disposable-site-auth-fixture'],
-            'mindsuite_store_root' => $scratch . '/site/protected'], 'calmind', '/', true);
+            'mindsuite_store_root' => fx_posix($scratch . '/site/protected')], 'calmind', '/', true);
         \MindSuite\Files\ensure_directory($acfg['data_dir']);
         msa_lock($acfg, fn() => msa_store_write($acfg, ['version' => 1, 'accounts' => [], 'sessions' => [], 'passkeys' => [], 'challenges' => []]));
-        $sharedEnv = ' CALMIND_SITE_LIB=' . escapeshellarg($siteLib) . ' CALMIND_SITE_CONFIG=' . escapeshellarg($scratch . '/site-config.php')
-            . ' SUITE_DATA_DIR=' . escapeshellarg($scratch . '/site') . ' SUITE_MINDSUITE_AUTH_TEST=1';
+        $sharedEnv = ['CALMIND_SITE_LIB' => $siteLib, 'CALMIND_SITE_CONFIG' => $scratch . '/site-config.php',
+            'SUITE_DATA_DIR' => fx_posix($scratch . '/site'), 'SUITE_MINDSUITE_AUTH_TEST' => '1'];
     }
+    // An argv array and an env array, no shell: the same server on every OS, and terminating it stops php itself.
     $server = proc_open(
-        'CALMIND_DATA_DIR=' . escapeshellarg($scratch)
-        . ' CALMIND_MEETREQ_USER=contract-owner' . $sharedEnv
-        . ' php -d display_errors=1 -d error_reporting=E_ALL -d opcache.enable=0 -S 127.0.0.1:' . $port
-        . ' -t ' . escapeshellarg($root . '/server/public'),
+        ['php', '-d', 'display_errors=1', '-d', 'error_reporting=E_ALL', '-d', 'opcache.enable=0', '-S', '127.0.0.1:' . $port, '-t', $root . '/server/public'],
         [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $scratch . '/server.log', 'w']],
-        $pipes
+        $pipes, null,
+        array_merge(getenv(), ['CALMIND_DATA_DIR' => $scratch, 'CALMIND_MEETREQ_USER' => 'contract-owner'], $sharedEnv)
     );
     if (!is_resource($server)) { fwrite(STDERR, "Could not start the local API\n"); exit(2); }
     $url = "http://127.0.0.1:$port/api/index.php";
