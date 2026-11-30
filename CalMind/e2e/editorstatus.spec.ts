@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { olderServer } from './olderserver';
 
 /**
  * The sync status, in the note editor's top right.
@@ -44,6 +45,7 @@ test('the editor carries the status, and only the editor', async ({ page }) => {
 test('it goes red and says so when a note is refused', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
+  await olderServer(page); // the 64KB limit is an inline note's (e2e/olderserver.ts)
   await signup(page);
   await page.getByTestId('tab-notes').click();
   await page.getByTestId('secadd-General').first().click();
