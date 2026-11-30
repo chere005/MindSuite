@@ -36,7 +36,7 @@ export function Settings({ close }: { close: () => void }) {
             <Btn key={name} className="themebtn" data={{ theme: name }} title={THEMES[name].label} label={THEMES[name].label} aria={{ pressed: String(ctx.state.theme === name) }}
               style={[s.swatch, { backgroundColor: THEMES[name].bg, borderColor: THEMES[name].line }, ctx.state.theme === name && { boxShadow: `0 0 0 2px ${T.text}` } as object, ctx.state.theme === name && !isWeb && { borderWidth: 2, borderColor: T.text }]}
               onPress={() => void pick(name)}>
-              <View style={[s.dot, { backgroundColor: THEMES[name].accent }]} />
+              <Box className="themedot" style={[s.dot, { backgroundColor: THEMES[name].accent }]} />
             </Btn>
           ))}
         </Box>

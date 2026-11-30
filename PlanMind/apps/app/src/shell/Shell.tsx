@@ -59,7 +59,7 @@ export function Shell() {
 
   return (
     <Box id="shell" className={['shell', collapsed && 'sidebar-collapsed', drawer && 'drawer-open'].filter(Boolean).join(' ')} style={[s.root, { paddingBottom: 0 }]}>
-      {(!collapsed) && <Sidebar phone={phone} open={drawer} close={() => setDrawer(false)} />}
+      <Sidebar phone={phone} open={drawer} close={() => setDrawer(false)} collapsed={collapsed} />
       <Box id="content" className="content" style={[s.content, !phone && !collapsed && { marginLeft: width <= 1000 ? 235 : 260 }]}
         {...(isWeb && drawer ? { inert: '' } as object : {})} aria-hidden={drawer || undefined}>
         <TopBar phone={phone} openDrawer={() => setDrawer(true)} drawerOpen={drawer} topInset={insets.top} />

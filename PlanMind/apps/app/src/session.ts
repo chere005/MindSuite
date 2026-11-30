@@ -94,6 +94,7 @@ export async function signInNative(): Promise<SignInResult> {
 }
 
 /** Where Sign out posts on the web, as index.php names it on #app; null when the page names nothing. */
+export function webSignOutForm() { return webSignOut(); }
 function webSignOut(): { action: string; next: string; op: string; account: string } | null {
   const at = document.getElementById('app')?.dataset;
   return at?.signoutAction ? { action: at.signoutAction, next: at.signoutNext ?? '', op: at.signoutOp === 'native_signout' ? 'native_signout' : 'logout', account: at.accountHref || at.signoutNext || '' } : null;

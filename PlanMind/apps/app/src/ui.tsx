@@ -1,4 +1,4 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useCallback } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { cls, data } from './web';
 import { T, themed } from './theme';
@@ -14,8 +14,9 @@ type Hooks = { className?: string | false | null; data?: Record<string, string |
 
 export type BtnProps = Omit<PressableProps, 'style' | 'children'> & Hooks & {
   label?: string;
-  style?: StyleProp<ViewStyle>;
-  children?: React.ReactNode;
+  /** A function of whether a pointer is over it (web hover; never on a phone) draws the DOM app's :hover rules. */
+  style?: StyleProp<ViewStyle> | ((hovered: boolean) => StyleProp<ViewStyle>);
+  children?: React.ReactNode | ((hovered: boolean) => React.ReactNode);
   /** aria-pressed, aria-expanded, aria-selected, aria-checked, aria-current, aria-controls, aria-haspopup … */
   aria?: Record<string, string | boolean | undefined>;
   title?: string;
@@ -24,18 +25,23 @@ export type BtnProps = Omit<PressableProps, 'style' | 'children'> & Hooks & {
 
 /** A <button> on web (role button), a Pressable on native. */
 export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d, id, label, style, children, aria, title, tabIndex, role, ...rest }, ref) {
+  // react-native-web drops `title`: it is set on the element itself.
+  const withTitle = useCallback((node: View | null) => {
+    if (isWeb && node) { const el = node as unknown as HTMLElement; if (title) { el.setAttribute('title', title); } else { el.removeAttribute('title'); } }
+    if (typeof ref === 'function') { ref(node); } else if (ref) { ref.current = node; }
+  }, [ref, title]);
   const ariaProps: Record<string, unknown> = {};
   if (aria) { for (const [k, v] of Object.entries(aria)) { if (v !== undefined) { ariaProps[`aria-${k}`] = v; } } }
   return (
     <Pressable
-      ref={ref}
+      ref={withTitle}
       role={role ?? 'button'}
       aria-label={label}
       {...ariaProps}
       {...(isWeb ? { id, dataSet: data(d ?? {}), title, tabIndex } as object : { testID: id })}
-      style={({ pressed }) => [cls(className), s.btn, style, pressed && !isWeb ? s.pressed : null] as any}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [cls(className), s.btn, typeof style === 'function' ? style(!!hovered && !rest.disabled) : style, pressed && !isWeb ? s.pressed : null] as any}
       {...rest}
-    >{children}</Pressable>
+    >{typeof children === 'function' ? ((state: object) => (children as (h: boolean) => React.ReactNode)(!!(state as { hovered?: boolean }).hovered)) as never : children}</Pressable>
   );
 });
 

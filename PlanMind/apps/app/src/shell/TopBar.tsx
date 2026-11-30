@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { dayLabel, shiftPeriod, type View as PlanView } from '@planmind/core';
 import { weekRange } from '../dates';
 import { useCtx, type PanelContext } from '../store';
@@ -10,7 +10,7 @@ import { Icon } from '../icons';
 import { ListPicker } from '../picker/ListPicker';
 import { DateSheet } from '../components/DateSheet';
 import { Settings } from './Settings';
-import { signOut, accountHref } from '../session';
+import { signOut, accountHref, webSignOutForm } from '../session';
 
 const MODES: Record<PlanView, string> = { day: 'Daily planner', week: 'Weekly planner', month: 'Monthly planner' };
 const BACK_LABEL: Record<PlanView, string> = { day: 'Day', week: 'Week', month: 'Month' };
@@ -76,47 +76,78 @@ function Face({ children }: { children: React.ReactNode }) {
  * Sign out is the suite's: on web a real CSRF form to the account page (index.php names it on #app); in an app, that app session's revocation.
  */
 function AccountMenu({ ctx }: { ctx: PanelContext }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<false | 'first' | 'last' | 'none'>(false);
   const [settings, setSettings] = useState(false);
   const button = useRef<View>(null);
   const me = ctx.lists.find(l => l.id === ctx.me)?.name ?? ctx.me;
   const account = accountHref();
+  const out = isWeb ? webSignOutForm() : null;
+  const focusButton = () => setTimeout(() => (button.current as unknown as HTMLElement | null)?.focus?.(), 0);
+  // The closed button: Down opens on the first item, Up on the last (react-native-web's Pressable keeps its own keydown).
+  useEffect(() => {
+    if (!isWeb || open) { return; }
+    const key = (e: KeyboardEvent) => {
+      if (document.activeElement !== (button.current as unknown as HTMLElement | null)) { return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(e.key === 'ArrowUp' ? 'last' : 'first'); }
+    };
+    document.addEventListener('keydown', key, true);
+    return () => document.removeEventListener('keydown', key, true);
+  }, [open]);
   useEffect(() => {
     if (!isWeb || !open) { return; }
+    const items = () => [...document.querySelectorAll<HTMLElement>('#account-pop-bar [role=menuitem]')];
     const away = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest?.('.account-menu')) { setOpen(false); } };
     const key = (e: KeyboardEvent) => {
-      const items = [...document.querySelectorAll<HTMLElement>('#account-pop-bar [role=menuitem]')];
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      if (e.key === 'Escape') { e.preventDefault(); setOpen(false); (button.current as unknown as HTMLElement)?.focus(); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); items[(at + 1) % items.length]?.focus(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
-      else if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); }
-      else if (e.key === 'End') { e.preventDefault(); items.at(-1)?.focus(); }
-      else if (e.key === 'Tab') { setOpen(false); }
+      const list = items(), at = list.indexOf(document.activeElement as HTMLElement);
+      if (!(document.activeElement as HTMLElement | null)?.closest?.('.account-menu')) { return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); focusButton(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); list[(at + 1) % list.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); list[(at - 1 + list.length) % list.length]?.focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); list[0]?.focus(); }
+      else if (e.key === 'End') { e.preventDefault(); list.at(-1)?.focus(); }
+      else if (e.key === 'Tab') { setOpen(false); (button.current as unknown as HTMLElement | null)?.focus(); }
     };
+    const leave = (e: FocusEvent) => { const to = e.relatedTarget as HTMLElement | null; if (to && !to.closest('.account-menu')) { setOpen(false); } };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', key, true);
-    setTimeout(() => document.querySelector<HTMLElement>('#account-pop-bar [role=menuitem]')?.focus(), 0);
-    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true); };
+    document.addEventListener('focusout', leave, true);
+    if (open !== 'none') { setTimeout(() => { const list = items(); (open === 'last' ? list.at(-1) : list[0])?.focus(); }, 0); }
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true); document.removeEventListener('focusout', leave, true); };
   }, [open]);
+  const row = { minHeight: 44, height: 44, boxSizing: 'border-box', display: 'flex', alignItems: 'center', width: '100%', margin: 0, padding: '8px 12px', border: 0, borderRadius: 8, background: 'transparent', color: T.text, fontFamily: FONT, fontSize: 14, fontWeight: 600, textAlign: 'left', textDecoration: 'none', cursor: 'pointer' };
   return (
     <Box className="account" style={s.account}>
       <Box className="account-menu ms-app-user" data={{ where: 'bar' }} style={{ position: 'relative' }}>
-        <Btn ref={button} id="account-button-bar" className="account-button ms-app-account" aria={{ haspopup: 'menu', expanded: String(open), controls: 'account-pop-bar' }} style={s.target}
-          onPress={() => setOpen(!open)}
-          {...(isWeb ? { onKeyDown: (e: any) => { if (e.nativeEvent.key === 'ArrowDown' || e.nativeEvent.key === 'ArrowUp') { e.preventDefault(); setOpen(true); } } } as object : {})}>
-          <View style={s.accountFace}>
-            <Txt className="account-name ms-app-account-label" style={s.accountLabel} numberOfLines={1}>{me}</Txt>
-            <View style={s.caret} />
-          </View>
+        <Btn ref={button} id="account-button-bar" className="account-button ms-app-account" aria={{ haspopup: 'menu', expanded: String(!!open), controls: 'account-pop-bar' }} style={s.target}
+          onPress={() => setOpen(open ? false : 'first')}
+          {...(isWeb ? { onKeyDown: (e: any) => {
+            const k = e.nativeEvent.key;
+            if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); setOpen(k === 'ArrowUp' ? 'last' : 'first'); }
+            else if (k === 'Escape' && open) { e.preventDefault(); setOpen(false); }
+          } } as object : {})}>
+          <Box className="ms-app-account-face" style={s.accountFace}>
+            <Box className="account-who" style={s.who}>
+              <Txt className="account-name ms-app-account-label" style={s.accountLabel} numberOfLines={1}>{me}</Txt>
+            </Box>
+            <Box className="account-chevron ms-app-caret" aria-hidden style={s.caret} />
+          </Box>
         </Btn>
         {open && <Box id="account-pop-bar" className="account-pop ms-app-menu" role="menu" aria-labelledby="account-button-bar" style={s.menu}>
-          {account ? <Btn role="menuitem" className="ms-app-menu-row" tabIndex={-1} style={s.menuRow} onPress={() => { setOpen(false); void openAccount(account); }}><Txt style={s.menuText}>Account</Txt></Btn> : null}
+          {account ? (isWeb
+            ? <Dom tag="a" className="ms-app-menu-row" href={account} role="menuitem" tabIndex={-1} style={row}>Account</Dom>
+            : <Btn role="menuitem" style={s.menuRow} onPress={() => { setOpen(false); void openAccount(account); }}><Txt style={s.menuText}>Account</Txt></Btn>) : null}
           <Btn role="menuitem" className="ms-app-menu-row" data={{ act: 'settings' }} tabIndex={-1} style={s.menuRow} onPress={() => { setOpen(false); setSettings(true); }}><Txt style={s.menuText}>Settings</Txt></Btn>
-          <Btn role="menuitem" className="ms-app-menu-row" tabIndex={-1} style={s.menuRow} onPress={() => { setOpen(false); signOut(ctx.session.csrf); }}><Txt style={s.menuText}>Sign out</Txt></Btn>
+          {isWeb
+            ? <Dom tag="form" method="post" action={out?.action} className="logout" role="none" style={{ margin: 0, padding: 0 }}>
+                <Dom tag="input" name="action" type="hidden" value={out?.op ?? 'logout'} readOnly />
+                {out?.next ? <Dom tag="input" name="next" type="hidden" value={out.next} readOnly /> : null}
+                <Dom tag="input" name="csrf" type="hidden" value={ctx.session.csrf} readOnly />
+                <Dom tag="button" className="ms-app-menu-row" type="submit" role="menuitem" tabIndex={-1} style={row}>Sign out</Dom>
+              </Dom>
+            : <Btn role="menuitem" style={s.menuRow} onPress={() => { setOpen(false); signOut(ctx.session.csrf); }}><Txt style={s.menuText}>Sign out</Txt></Btn>}
         </Box>}
       </Box>
-      {settings && <Settings close={() => { setSettings(false); setTimeout(() => (button.current as unknown as HTMLElement | null)?.focus?.(), 0); }} />}
+      {settings && <Settings close={() => { setSettings(false); focusButton(); }} />}
     </Box>
   );
 }
@@ -143,10 +174,11 @@ const s = themed(() => StyleSheet.create({
   pill: { borderWidth: 1, borderColor: T.line, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
   pillText: { fontSize: 13, color: T.text },
   account: { flexDirection: 'row', alignItems: 'center' },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0, flexShrink: 1 },
   accountFace: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 32, minWidth: 32, paddingHorizontal: 10, borderWidth: 2, borderColor: T.accent, borderRadius: 999, backgroundColor: T.surface },
   accountLabel: { maxWidth: 96, fontSize: 14, fontWeight: '600', color: T.text },
   caret: { width: 7, height: 7, borderRightWidth: 1.5, borderBottomWidth: 1.5, borderColor: T.dim, transform: [{ translateY: -2 }, { rotate: '45deg' }] },
-  menu: { position: 'absolute', right: 0, top: 50, zIndex: 90, width: 216, padding: 4, borderWidth: 1, borderColor: T.line, borderRadius: 12, backgroundColor: T.surface, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 8 } },
+  menu: { position: 'absolute', right: 0, top: 50, maxHeight: Platform.OS === 'web' ? ('calc(100dvh - 80px)' as unknown as number) : undefined, overflow: 'scroll' as 'hidden', zIndex: 90, width: 216, padding: 4, borderWidth: 1, borderColor: T.line, borderRadius: 12, backgroundColor: T.surface, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 8 } },
   menuRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 },
   menuText: { fontSize: 14, fontWeight: '600', color: T.text },
 }));

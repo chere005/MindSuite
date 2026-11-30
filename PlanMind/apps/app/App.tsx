@@ -29,7 +29,7 @@ function takePlace(): Place | null {
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
-  const [themeGen, setThemeGen] = useState(0);
+  const [, setThemeGen] = useState(0); // a theme switch re-renders the tree (the themed() style sheets re-read the palette) without remounting it
   useEffect(() => onThemeChange(() => setThemeGen(g => g + 1)), []);
 
   const open = useCallback(async () => {
@@ -76,7 +76,7 @@ export default function App() {
   } else { body = <PlanProvider ctx={phase.ctx}><Shell /></PlanProvider>; }
   return (
     <SafeAreaProvider>
-      <SafeAreaView key={themeGen} edges={['left', 'right']} style={[s.root, { backgroundColor: T.bg }]}>{body}</SafeAreaView>
+      <SafeAreaView edges={['left', 'right']} style={[s.root, { backgroundColor: T.bg }]}>{body}</SafeAreaView>
     </SafeAreaProvider>
   );
 }
