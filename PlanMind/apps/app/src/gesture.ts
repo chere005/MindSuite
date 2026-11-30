@@ -17,6 +17,8 @@ import { Platform, type GestureResponderEvent } from 'react-native';
 export const MOVE_THRESHOLD = 4;
 export const HOLD_MS = 400;
 export const TOUCH_SLOP = 8;
+/** A press that goes this far (px) mostly sideways, to the left, is a swipe (`swipe`), not a drag. */
+export const SWIPE_PX = 28;
 const REST_MS = 80, REST_PX = 8;
 const SCROLL_EDGE = 28, SCROLL_SPEED = 8;
 
@@ -37,7 +39,21 @@ export type DragHandlers = {
   tap?(): void;
   /** Panned near its edges by a held finger. */
   scroller?(): Scroller | null;
+  /**
+   * Whether a press here may be a swipe to the left (read at the press). A press that goes SWIPE_PX mostly sideways to the left then calls
+   * `swipe` instead of lifting (and the click that ends it is swallowed); one that turns up or down before that is a drag (or a scroll) as ever.
+   */
+  swipes?(at: Point, kind: PointerKind): boolean;
+  swipe?(): void;
+  /** Whether a mouse or pen press here lifts only when it goes mostly up or down (a press in a text field: sideways selects text). Read at the press. */
+  vertical?(at: Point, kind: PointerKind): boolean;
 };
+/** Where a press that has not lifted yet stands: a swipe, a sideways wait, or nothing decided. */
+function sideways(dx: number, dy: number, far: number, slop: number): 'swipe' | 'wait' | null {
+  if (!(dx < 0 && Math.abs(dx) > 1.5 * Math.abs(dy))) { return null; }
+  if (-dx >= SWIPE_PX) { return 'swipe'; }
+  return far > slop ? 'wait' : null;
+}
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -64,7 +80,7 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
   live.current.h = handlers;
   const dragged = useRef(0);
   const didDrag = () => now() - dragged.current < 350;
-  const native = useRef<{ start: Point; kind: PointerKind; on: boolean; timer?: ReturnType<typeof setTimeout>; trail: Array<{ t: number; x: number; y: number }>; last: Point; frame?: number; done: boolean } | null>(null);
+  const native = useRef<{ start: Point; kind: PointerKind; on: boolean; swipes?: boolean; timer?: ReturnType<typeof setTimeout>; trail: Array<{ t: number; x: number; y: number }>; last: Point; frame?: number; done: boolean } | null>(null);
 
   if (Platform.OS === 'web') {
     const onPointerDown = (e: any) => {
@@ -75,6 +91,9 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
       if (live.current.h.canStart && !live.current.h.canStart(start, kind)) { return; }
       const target = e.currentTarget as HTMLElement;
       const touch = kind === 'touch';
+      const swipes = !!live.current.h.swipe && !!live.current.h.swipes?.(start, kind);
+      const vertical = !touch && !!live.current.h.vertical?.(start, kind);
+      let swiped = false;
       let on = false, done = false, timer: ReturnType<typeof setTimeout> | undefined, frame = 0;
       let last = start;
       const trail: Array<{ t: number; x: number; y: number }> = [];
@@ -128,8 +147,11 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
         last = { x: ev.clientX, y: ev.clientY };
         if (touch) { trail.push({ t: ev.timeStamp, ...last }); if (trail.length > 24) { trail.shift(); } }
         if (on) { live.current.h.move(last); return; }
-        const far = Math.hypot(last.x - start.x, last.y - start.y);
-        if (touch ? far > TOUCH_SLOP : far > MOVE_THRESHOLD) {
+        const far = Math.hypot(last.x - start.x, last.y - start.y), dx = last.x - start.x, dy = last.y - start.y;
+        const side = swipes ? sideways(dx, dy, far, touch ? TOUCH_SLOP : MOVE_THRESHOLD) : null;
+        if (side === 'swipe') { swiped = true; finish(true); live.current.h.swipe!(); return; }
+        if (side === 'wait') { clearTimeout(timer); return; }
+        if (touch ? far > TOUCH_SLOP : far > MOVE_THRESHOLD && (!vertical || Math.abs(dy) > Math.abs(dx))) {
           if (touch) { finish(true); return; } // a scroll: the browser's
           lift();
         }
@@ -144,7 +166,7 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
       document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && on) { ev.preventDefault(); ev.stopPropagation(); finish(true); } }, { capture: true, signal: idle.signal });
       window.addEventListener('blur', () => finish(true), { signal: idle.signal });
       // A click that follows a drag is swallowed (it would open the row's editor).
-      document.addEventListener('click', ev => { if (on || didDrag()) { ev.stopPropagation(); ev.preventDefault(); } }, { capture: true, once: true });
+      document.addEventListener('click', ev => { if (on || swiped || didDrag()) { ev.stopPropagation(); ev.preventDefault(); } }, { capture: true, once: true });
       if (touch) { timer = setTimeout(lift, HOLD_MS); }
     };
     return { props: { onPointerDown }, didDrag };
@@ -158,7 +180,7 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
     },
     onResponderGrant: (e: GestureResponderEvent) => {
       const start = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-      const g = { start, kind: 'touch' as PointerKind, on: false, trail: [], last: start, done: false } as NonNullable<typeof native.current>;
+      const g = { start, kind: 'touch' as PointerKind, on: false, trail: [], last: start, done: false, swipes: !!live.current.h.swipe && !!live.current.h.swipes?.(start, 'touch') } as NonNullable<typeof native.current>;
       native.current = g;
       g.timer = setTimeout(() => {
         if (g.done || native.current !== g) { return; }
@@ -185,7 +207,11 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
       g.last = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
       g.trail.push({ t: now(), ...g.last }); if (g.trail.length > 24) { g.trail.shift(); }
       if (g.on) { live.current.h.move(g.last); return; }
-      if (Math.hypot(g.last.x - g.start.x, g.last.y - g.start.y) > TOUCH_SLOP) { clearTimeout(g.timer); g.done = true; }
+      const dx = g.last.x - g.start.x, dy = g.last.y - g.start.y, far = Math.hypot(dx, dy);
+      const side = g.swipes ? sideways(dx, dy, far, TOUCH_SLOP) : null;
+      if (side === 'swipe') { clearTimeout(g.timer); g.done = true; live.current.h.swipe!(); return; }
+      if (side === 'wait') { clearTimeout(g.timer); return; }
+      if (far > TOUCH_SLOP) { clearTimeout(g.timer); g.done = true; }
     },
     onResponderTerminationRequest: () => !(native.current?.on),
     onResponderRelease: () => {
