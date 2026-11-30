@@ -83,8 +83,17 @@ async function proveExclusive(root, profile = 'documents/ScrollMind/App') {
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   try {
-    const [answer] = await once(child.stdout, 'data');
-    assert.equal(answer.toString().trim(), 'busy', 'a second editor uses the same exclusive lock');
+    // The first "locked"/"busy" line is the answer; Windows prints a blank line before it.
+    let output = '';
+    const answer = await new Promise((resolve, reject) => {
+      child.stdout.on('data', chunk => {
+        output += chunk;
+        const line = output.split(/\r?\n/).slice(0, -1).map(text => text.trim()).find(text => text === 'busy' || text === 'locked');
+        if (line) resolve(line);
+      });
+      child.once('exit', code => reject(new Error(`the second lease exited (${code}) without answering: ${JSON.stringify(output)}`)));
+    });
+    assert.equal(answer, 'busy', 'a second editor uses the same exclusive lock');
   } finally { child.stdin.end(); }
 }
 
@@ -198,8 +207,12 @@ async function main() {
       running.child.kill('SIGKILL');
       await exited;
     }
-    await rm(root, { recursive: true, force: true });
+    // Windows holds a dead app's files a moment longer: retry, and never let cleanup hide the smoke's own result.
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(error => console.error('cleanup:', error.message));
   }
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+// A smoke that cannot finish fails instead of hanging the job (a leftover child can keep this process alive).
+const watchdog = setTimeout(() => { console.error('smoke: gave up after 10 minutes'); process.exit(1); }, 10 * 60 * 1000 * patience);
+watchdog.unref();
+main().then(() => process.exit(process.exitCode ?? 0), error => { console.error(error); process.exit(1); });

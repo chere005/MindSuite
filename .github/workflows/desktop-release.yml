@@ -267,6 +267,7 @@ jobs:
       # The packaged app, hidden, with disposable data: CalMind, ScrollMind and NoteMind open locally, write, close and restore.
       - name: Smoke the packaged app
         working-directory: Desktop
+        timeout-minutes: 40
         run: |
           set -euo pipefail
           if [ "$PLATFORM" = win32 ]; then
