@@ -32,6 +32,7 @@ const MASS: Record<string, number> = {
   kg: 1000,
   oz: 28.349523125,
   lb: 453.59237,
+  mg: 0.001,
 };
 
 /**
@@ -40,11 +41,13 @@ const MASS: Record<string, number> = {
  *
  * 'fl oz' is here and plain 'oz' is NOT, deliberately: an unqualified 'oz' in
  * a recipe is a weight far more often than not, and a wrong guess here is a
- * silent factor-of-ten error on a shopping list. UNIT_MAP does not produce
- * 'fl oz' today; this entry is what a parser change would land on.
+ * silent factor-of-ten error on a shopping list. UNIT_MAP produces 'fl oz'
+ * only for 'fl oz', 'fl. oz.', 'floz' and 'fluid ounces' (since 2026-11-29).
  */
 const VOLUME: Record<string, number> = {
   ml: 1,
+  cl: 10,
+  dl: 100,
   l: 1000,
   tsp: 4.92892159375,
   tbsp: 14.78676478125,
@@ -53,6 +56,8 @@ const VOLUME: Record<string, number> = {
   qt: 946.352946,
   gal: 3785.411784,
   'fl oz': 29.5735295625,
+  // The dessertspoon of a UK or Australian card: 10 ml by definition.
+  dsp: 10,
 };
 
 /** The plural forms UNIT_MAP hands back as their own keys — it canonicalises
@@ -61,6 +66,7 @@ const VOLUME: Record<string, number> = {
 const PLURAL: Record<string, string> = {
   cups: 'cup', grams: 'g', ounces: 'oz', pounds: 'lb', liters: 'l', milliliters: 'ml',
   teaspoons: 'tsp', tablespoons: 'tbsp', gallons: 'gal', quarts: 'qt', pints: 'pt',
+  litres: 'l', millilitres: 'ml', kilograms: 'kg', milligrams: 'mg',
 };
 
 /** The canonical key for a unit word, or null if this file does not measure it. */
