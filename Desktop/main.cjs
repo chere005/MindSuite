@@ -50,7 +50,7 @@ function start() {
   let saveTimer, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map();
 
-  const splitMenuItem = { label: 'Split View', accelerator: 'CmdOrCtrl+Alt+S', click: () => update(toggle(state)) };
+  const splitMenuItem = { label: 'Split View', accelerator: platform.splitAccelerator(process.platform), click: () => update(toggle(state)) };
   const updateMenuItem = { label: 'Check for Updates…', click: () => { void checkForUpdates(); } };
   const appFor = key => apps.find(entry => entry.key === key);
   const isOpen = key => key === state.left || key === state.right;
@@ -73,11 +73,22 @@ function start() {
 
   function publish() {
     if (!window || window.isDestroyed()) return;
-    const [width, height] = window.getContentSize();
+    // The panes fill the content view as it is laid out now. On Windows and Linux the menu bar comes and goes (full
+    // screen hides it) without a resize, so getContentSize() can be a menu bar's height (26 px) out.
+    const { width, height } = window.contentView.getBounds();
     const bounds = paneBounds(width, height, state.split, state.ratio);
+    const shown = key => isOpen(key) && !errors.has(key) && !editingPicker;
+    let hiddenFocus = false;
     for (const [key, view] of views) {
-      view.setVisible(isOpen(key) && !errors.has(key) && !editingPicker);
+      view.setVisible(shown(key));
       if (isOpen(key)) view.setBounds(bounds[key === state.right ? 1 : 0]);
+      if (!shown(key) && !view.webContents.isDestroyed() && view.webContents.isFocused()) hiddenFocus = true;
+    }
+    // A pane hidden while it has the keyboard keeps it, and then no key reaches anything (Alt+1-7, Ctrl+W, Ctrl+R): hand
+    // it to the app now shown in its place, or to the shell.
+    if (hiddenFocus) {
+      const active = shown(state.active) ? views.get(state.active)?.webContents : null;
+      (active && !active.isDestroyed() ? active : window.webContents).focus();
     }
     note?.layout();
     publishMenu();
@@ -321,6 +332,18 @@ function start() {
     window.webContents.on('will-navigate', event => event.preventDefault());
     keyboard(window.webContents);
     window.on('resize', publish);
+    // The content view changes size without a resize when the menu bar shows or hides (entering and leaving full screen).
+    window.contentView.on('bounds-changed', publish);
+    for (const event of ['enter-full-screen', 'leave-full-screen']) window.on(event, publish);
+    // Windows and Linux: the Window menu offers Maximize or Restore, whichever applies (macOS has neither item).
+    const maximized = () => {
+      const maxItem = suiteMenu?.getMenuItemById(platform.MAXIMIZE_ID), restoreItem = suiteMenu?.getMenuItemById(platform.RESTORE_ID);
+      if (!maxItem || !restoreItem || !window || window.isDestroyed()) return;
+      maxItem.enabled = !window.isMaximized();
+      restoreItem.enabled = window.isMaximized();
+    };
+    for (const event of ['maximize', 'unmaximize', 'restore']) window.on(event, maximized);
+    maximized();
     window.on('close', event => { if (!cleanClose) { event.preventDefault(); void finishClose(); } });
     window.on('closed', () => {
       errors.clear();

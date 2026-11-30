@@ -22,7 +22,7 @@
  * single-window app that is open while you use it actually needs; the phone,
  * which is the device that goes away and comes back, has the metadata query.
  */
-import { ledgerAccess, isLocalHost, type LedgerAccess, type SyncInfo } from '@acctmind/core';
+import { ledgerAccess, isLocalHost, shellHasICloud, type LedgerAccess, type SyncInfo } from '@acctmind/core';
 import * as ck from './cloudkitweb';
 import { fileTimes, markRead, markSaved, onSyncChange } from './syncinfo';
 // This page's version (held equal to the release by tools/check-version.mjs),
@@ -164,7 +164,9 @@ export function syncInfo(): SyncInfo {
     };
   }
   const t = fileTimes();
-  return { source, readAt: t.readAt, savedAt: t.savedAt, writtenAt: null, signedIn: false };
+  // MindSuite on Windows and Linux: a bridge with no iCloud Drive behind it.
+  const icloud = source === 'file' && typeof navigator !== 'undefined' && !shellHasICloud(navigator.platform) ? { icloud: false } : {};
+  return { source, readAt: t.readAt, savedAt: t.savedAt, writtenAt: null, signedIn: false, ...icloud };
 }
 
 /** The page has read what `pull` returned as a ledger (CloudKit stamps its times only now). */

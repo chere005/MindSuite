@@ -29,6 +29,9 @@ let html = readFileSync(file, 'utf8');
 //    transparent so the app's own background shows through the inset.
 //  · *-web-app-capable — standalone, so a home-screen launch has no chrome.
 //  · theme-color — the browser UI colour around the app.
+//  · color-scheme=dark — the app is always dark; without it the browser draws
+//    its own parts light: a white scrollbar beside a dark table (MindSuite on
+//    Windows, where scrollbars are always drawn).
 html = html.replace(/(<meta\s+name="viewport"\s+content=")([^"]*)(")/i, (m, a, content, z) =>
   /viewport-fit/.test(content) ? m : `${a}${content}, viewport-fit=cover${z}`);
 
@@ -37,6 +40,7 @@ const metas = [
   ['mobile-web-app-capable', 'yes'],
   ['apple-mobile-web-app-status-bar-style', 'black-translucent'],
   ['theme-color', '#111111'],
+  ['color-scheme', 'dark'],
 ];
 const add = metas
   .filter(([name]) => !new RegExp(`<meta[^>]+name=["']${name}["']`, 'i').test(html))

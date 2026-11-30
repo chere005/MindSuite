@@ -163,6 +163,36 @@ test.describe('1280x820, editable', () => {
     await noOverflow(page);
   });
 
+  // MindSuite's bridge as it answers on each system (Desktop/acctmind.cjs): off macOS every iCloud command says "none".
+  const inMindSuite = (page: Page, platform: string) => page.addInitScript((platform) => {
+    Object.defineProperty(Navigator.prototype, 'platform', { get: () => platform });
+    const mac = platform.startsWith('Mac');
+    const answers: Record<string, unknown> = {
+      icloud_available: mac, icloud_read: null, icloud_write: false,
+      icloud_status: mac ? 'container readable; file absent' : 'not macOS',
+    };
+    (window as unknown as Record<string, unknown>).__TAURI__ = { core: { invoke: (cmd: string) => Promise.resolve(answers[cmd]) } };
+  }, platform);
+
+  test('in MindSuite on Windows the ledger is on this computer, not in iCloud Drive', async ({ page }) => {
+    await inMindSuite(page, 'Win32');
+    await withStore(page, wideLedger());
+    await expect(page.getByTestId('wide-sync')).toHaveText('On this computer · not synced');
+    await expect(page.getByTestId('wide-sync')).not.toContainText('iCloud');
+  });
+
+  test('in MindSuite on the Mac the line still names iCloud Drive', async ({ page }) => {
+    await inMindSuite(page, 'MacIntel');
+    await withStore(page, wideLedger());
+    await expect(page.getByTestId('wide-sync')).toContainText('iCloud Drive');
+  });
+
+  test('the page declares itself dark, so the browser draws dark scrollbars beside the dark table', async ({ page }) => {
+    await withStore(page, wideLedger());
+    // The meta tag sets the page's used scheme (scrollbars, form controls); it leaves the computed CSS property 'normal'.
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
+  });
+
   test('a row opens in the detail pane, which saves and deletes', async ({ page }) => {
     await withStore(page, wideLedger());
     await page.getByTestId('wide-account-a-chk').click();
