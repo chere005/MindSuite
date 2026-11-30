@@ -33,8 +33,9 @@ function threw(callable $fn, string $class): bool
 
 function bearer(string $token): array { return ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]; }
 
-$dir = sys_get_temp_dir() . '/mindsuite-app-signin-test-' . bin2hex(random_bytes(8));
-mkdir($dir, 0700);
+require_once __DIR__ . '/test-dir.php';
+// msa_config takes a POSIX absolute store root; test-dir.php gives one on Windows too.
+$dir = msa_test_dir('mindsuite-app-signin-test-');
 try {
     $cfg = msa_config('prod', bin2hex(random_bytes(16)), $dir);
     $cfg['invite_code'] = 'fixture-invite';

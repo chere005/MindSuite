@@ -5,6 +5,7 @@ declare(strict_types=1);
 define('MSA_BCRYPT_COST', 4);
 require_once __DIR__ . '/../lib/mindsuite-passkeys.php';
 require_once __DIR__ . '/../lib/mindsuite-app-signin.php';
+require_once __DIR__ . '/test-dir.php';
 
 /** Results are held until the end: the cookie renewal cases need headers not to have been sent. */
 $GLOBALS['checklog'] = '';
@@ -21,6 +22,15 @@ function check(bool $ok, string $description): void
 function lg(array $cfg, string $user, string $pw, string $device = '', string $client = '', string $scope = ''): ?array
 {
     return msa_login($cfg, $user, $pw, $device, $client, $scope);
+}
+
+/** Run `php -r $code` from an argv array (a shell string loses its quotes to cmd.exe); [exit status, output, both streams]. */
+function php_r(string $code): array
+{
+    $proc = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+    $out = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    return [proc_close($proc), rtrim((string) $out)];
 }
 
 function refused(callable $operation): bool
@@ -52,17 +62,9 @@ function client_data(string $type, string $challenge, string $origin, bool $cros
     return json_encode(['type' => $type, 'challenge' => $challenge, 'origin' => $origin, 'crossOrigin' => $crossOrigin], JSON_THROW_ON_ERROR);
 }
 
-$dir = sys_get_temp_dir() . '/mindsuite-auth-test-' . bin2hex(random_bytes(8));
-mkdir($dir, 0700);
-// msa_config takes a POSIX absolute store root (the server is Linux). On
-// Windows, hand it the same directory without its drive letter (a path from
-// the drive root), which PHP resolves against the current drive, so stay on
-// the temp dir's.
+// msa_config takes a POSIX absolute store root (the server is Linux); test-dir.php gives one on Windows too.
+$dir = msa_test_dir('mindsuite-auth-test-');
 $store = $dir;
-if (PHP_OS_FAMILY === 'Windows' && preg_match('#\A[A-Za-z]:[/\\\\]#', $dir) === 1) {
-    chdir(substr($dir, 0, 3));
-    $store = str_replace('\\', '/', substr($dir, 2));
-}
 try {
     // The site's copy of the shared auth library is compared by tools/check-shared.mjs --external, never by a
     // generic run and never written. The fixture is a disposable suite root holding a copy of the real checker
@@ -564,18 +566,16 @@ try {
     copy(__DIR__ . '/../lib/webauthn.php', $own . '/webauthn.php');
     $probe = 'require ' . var_export($own . '/atomic.php', true) . '; require ' . var_export($own . '/webauthn.php', true) .
         '; require ' . var_export(__DIR__ . '/../lib/mindsuite-passkeys.php', true) . '; echo "loaded";';
-    exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($probe) . ' 2>&1', $out, $st);
-    check($st === 0 && implode('', $out) === 'loaded', 'the library loads after the app loaded its own atomic.php and webauthn.php');
-    $out = [];
-    exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require ' . var_export(__DIR__ . '/../lib/mindsuite-passkeys.php', true) . '; require ' . var_export($own . '/atomic.php', true) . ';') . ' 2>&1', $out, $st);
+    [$st, $out] = php_r($probe);
+    check($st === 0 && $out === 'loaded', 'the library loads after the app loaded its own atomic.php and webauthn.php');
+    [$st] = php_r('require ' . var_export(__DIR__ . '/../lib/mindsuite-passkeys.php', true) . '; require ' . var_export($own . '/atomic.php', true) . ';');
     check($st !== 0, 'control: a later second copy of atomic.php still redeclares (the guard is what made the case above pass)');
 
     // bcrypt cost: this suite defines a cheap one; a caller that defines nothing gets PHP's own default, as production does
     check(password_get_info(msa_password_hash('x'))['options']['cost'] === 4, 'with MSA_BCRYPT_COST defined, the library hashes at that cost');
-    $out = [];
-    exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('require ' . var_export(__DIR__ . '/../lib/mindsuite-auth.php', true) .
-        '; echo MSA_BCRYPT_COST === PASSWORD_BCRYPT_DEFAULT_COST && password_get_info(msa_password_hash("x"))["options"]["cost"] === PASSWORD_BCRYPT_DEFAULT_COST ? "default" : "other";') . ' 2>&1', $out, $st);
-    check($st === 0 && implode('', $out) === 'default', 'without it, the library hashes at PHP\'s default bcrypt cost');
+    [$st, $out] = php_r('require ' . var_export(__DIR__ . '/../lib/mindsuite-auth.php', true) .
+        '; echo MSA_BCRYPT_COST === PASSWORD_BCRYPT_DEFAULT_COST && password_get_info(msa_password_hash("x"))["options"]["cost"] === PASSWORD_BCRYPT_DEFAULT_COST ? "default" : "other";');
+    check($st === 0 && $out === 'default', 'without it, the library hashes at PHP\'s default bcrypt cost');
 
     // session scope
     $cfg = $fresh(['sample' => $acct('password')]);
@@ -612,7 +612,7 @@ try {
     $sock = stream_socket_server('tcp://127.0.0.1:0');
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
-    $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $dir], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes2, null, ['KEY' => $key, 'DIR' => $dir] + $_ENV);
+    $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $dir], [1 => ['file', $devnull = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $devnull, 'w']], $pipes2, null, ['KEY' => $key, 'DIR' => $dir] + $_ENV);
     for ($i = 0; $i < 100 && !($conn = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2)); $i++) { usleep(20000); }
     if (isset($conn) && $conn) { fclose($conn); }
     $http = static function (array $headers) use ($port): array {
@@ -1590,7 +1590,8 @@ try {
     msa_reserve_names($cfg, [hash('sha256', 'second'), hash('sha256', 'legacyname')]);
     msa_reserve_names($cfg, [hash('sha256', 'second')]);
     $list = json_decode(file_get_contents(msa_reserved_path($cfg)), true)['names'];
-    check(count($list) === 2 && msa_name_reserved($cfg, 'legacyname') && msa_name_reserved($cfg, 'second') && (fileperms(msa_reserved_path($cfg)) & 0777) === 0600,
+    check(count($list) === 2 && msa_name_reserved($cfg, 'legacyname') && msa_name_reserved($cfg, 'second') &&
+        (PHP_OS_FAMILY === 'Windows' || (fileperms(msa_reserved_path($cfg)) & 0777) === 0600), // Windows has no POSIX mode bits
         'reserving merges, survives a second call without duplicates, and the file is 0600');
     check(refused(fn() => msa_reserve_names($cfg, ['not-a-digest'])) && count(msa_reserved_digests($cfg)) === 2, 'a malformed digest is refused and nothing is written');
     $saved = file_get_contents(msa_reserved_path($cfg));
