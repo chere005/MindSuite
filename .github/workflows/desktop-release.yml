@@ -7,7 +7,7 @@
 #   prepare  (ubuntu)   the tag equals Desktop/package.json's version; a release needs Desktop/docs/releases/<version>.md;
 #                       a platform whose live feed document already announces this version is not built again.
 #   build    (windows-latest, ubuntu-latest)  the pinned NoteMind and ScrollMind (Desktop/runtime-pins.json: tag and
-#                       commit) from their public repositories, NoteMind built; the CalMind web export; Desktop's unit
+#                       commit) from their public repositories, NoteMind built; the CalMind, MealMind and AcctMind web exports; Desktop's unit
 #                       tests; the stage (stage-local.cjs --release, from the checkouts); electron-builder; the hidden
 #                       integration smoke against the packaged app (test/smoke.cjs); tools/release-ci.cjs assemble, then
 #                       publish (release page files, installers, the feed document LAST, pruning).
@@ -196,17 +196,27 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
 
-      # CalMind's own release builds its export with Node 22.
+      # The three local web apps, each exported as its own web deploy does it, with Node 22.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: CalMind/package-lock.json
-      - name: Export CalMind for the web
-        working-directory: CalMind
+          cache-dependency-path: |
+            CalMind/package-lock.json
+            MealMind/package-lock.json
+            AcctMind/package-lock.json
+      - name: Export CalMind, MealMind and AcctMind for the web
+        shell: bash
         run: |
-          npm ci
-          npm run export:web
+          set -euo pipefail
+          for app in CalMind MealMind AcctMind; do
+            echo "::group::${app}"
+            (cd "$app" && npm ci && npm run export:web)
+            echo "::endgroup::"
+          done
+          test -f CalMind/apps/app/dist/index.html
+          test -f MealMind/app/dist/index.html
+          test -f AcctMind/apps/app/dist/index.html
 
       # NoteMind's and ScrollMind's own releases build with Node 24; so does Desktop here.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -264,7 +274,7 @@ jobs:
           fi
           ls -l dist
 
-      # The packaged app, hidden, with disposable data: CalMind, ScrollMind and NoteMind open locally, write, close and restore.
+      # The packaged app, hidden, with disposable data: CalMind, MealMind, AcctMind, ScrollMind and NoteMind open locally, write, close and restore.
       - name: Smoke the packaged app
         working-directory: Desktop
         timeout-minutes: 40

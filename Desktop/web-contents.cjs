@@ -1,7 +1,7 @@
 'use strict';
 
 const { shell } = require('electron');
-const { origin } = require('./calmind.cjs');
+const { origin } = require('./local-apps.cjs');
 
 function httpsURL(value) {
   const url = URL.parse(value);
