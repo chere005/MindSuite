@@ -63,7 +63,7 @@ export const webColor = (color: string): ViewStyle | null => (isWeb ? { color } 
 
 /** A target wider than what is drawn (the DOM app's ::before): an invisible box hanging out of its control, which a press on it reaches. */
 export function Reach({ v, h }: { v: number; h: number }) {
-  return <View pointerEvents="none" style={[s.reach, { top: -v, bottom: -v, left: -h, right: -h }, isWeb && ({ pointerEvents: 'auto' } as ViewStyle)]} />;
+  return <View style={[s.reach, { top: -v, bottom: -v, left: -h, right: -h }]} />;
 }
 
 const CIRCLE: Record<RowSize, number> = { desk: 18, dayPhone: 18, big: 18, cell: 14 };
@@ -208,7 +208,7 @@ const s = themed(() => StyleSheet.create({
   rowList: { minHeight: 46, paddingLeft: 8, paddingRight: 10 },
   rowCell: { flexShrink: 0, gap: 4, minHeight: 18, paddingHorizontal: 5 },
   rowWrap: { flexWrap: 'wrap', rowGap: 0 },
-  circle: { position: 'relative', flexShrink: 0, borderWidth: 1.5, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 0 },
+  circle: { position: 'relative', zIndex: 1, flexShrink: 0, borderWidth: 1.5, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 0 },
   tick: { textAlign: 'center', fontWeight: '400' },
   ghost: { flexShrink: 0, borderWidth: 1.5, borderStyle: 'dashed' },
   title: { flex: 1, minWidth: 0, paddingVertical: 3 },
