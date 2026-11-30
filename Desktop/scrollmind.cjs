@@ -4,7 +4,7 @@ const { app, clipboard, dialog, ipcMain, screen, session, shell, WebContentsView
 const { once } = require('node:events');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { acquireLease } = require('./scroll-lease.cjs');
+const { acquireLease, releaseLease } = require('./scroll-lease.cjs');
 const { inputMonitoringSettings, scrollPenHelper } = require('./platform.cjs');
 
 const changesWriting = new Set(['notebook:save', 'scroll:save-changes', 'scroll:open',
@@ -23,9 +23,7 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
   async function release() {
     if (!hasLease()) return;
     releasing = true;
-    const exited = once(lease, 'exit');
-    lease.stdin.end();
-    await exited;
+    await releaseLease(lease);
   }
 
   try {

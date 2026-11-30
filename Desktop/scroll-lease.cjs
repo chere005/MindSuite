@@ -7,18 +7,36 @@ const flag = '--mindsuite-scroll-lease';
 
 // The helper uses the same Electron singleton as the standalone ScrollMind app.
 // Holding it until the editor has flushed prevents two processes writing the workspace.
-function runLease(app) {
+// It ends when its stdin closes (macOS, Linux) and never outlives the app that started it. On Windows a packaged
+// Electron app's stdin reads as closed at once, so there it ignores stdin and releaseLease() ends it instead.
+function runLease(app, { platform = process.platform, parent = Number(process.env.MINDSUITE_LEASE_PARENT), alive = isAlive } = {}) {
   const profile = process.env.MINDSUITE_SCROLL_PROFILE;
   mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
-  if (process.platform === 'darwin') app.setActivationPolicy('accessory');
+  if (platform === 'darwin') app.setActivationPolicy('accessory');
   if (!app.requestSingleInstanceLock()) {
     process.stdout.write('busy\n', () => app.exit(0));
     return;
   }
   process.stdout.write('locked\n');
-  process.stdin.resume();
-  process.stdin.once('end', () => app.exit(0));
+  if (platform !== 'win32') {
+    process.stdin.resume();
+    process.stdin.once('end', () => app.exit(0));
+  }
+  if (parent > 0) setInterval(() => { if (!alive(parent)) app.exit(0); }, 1000);
+}
+
+function isAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+}
+
+/** End a lease (letting the profile go) and wait for it to exit; on Windows it is ended outright (see runLease). */
+async function releaseLease(child, { platform = process.platform } = {}) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  child.stdin.end();
+  if (platform === 'win32') child.kill();
+  await exited;
 }
 
 // Resolves the lease process, or null when the profile is busy or the lease could not start. `onRefused` gets why
@@ -29,7 +47,7 @@ function acquireLease(app, profile, { timeout = 30000, onRefused = reason => con
   const args = [...(app.isPackaged ? [] : [app.getAppPath()]), flag, ...sandbox];
   const child = spawn(process.execPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, MINDSUITE_SCROLL_PROFILE: profile },
+    env: { ...process.env, MINDSUITE_SCROLL_PROFILE: profile, MINDSUITE_LEASE_PARENT: String(process.pid) },
     windowsHide: true,
   });
   child.stdin.on('error', () => {});
@@ -64,4 +82,4 @@ function acquireLease(app, profile, { timeout = 30000, onRefused = reason => con
   });
 }
 
-module.exports = { flag, runLease, acquireLease };
+module.exports = { flag, runLease, acquireLease, releaseLease };
