@@ -73,7 +73,9 @@ function start() {
 
   function publish() {
     if (!window || window.isDestroyed()) return;
-    const [width, height] = window.getContentSize();
+    // The panes fill the content view as it is laid out now. On Windows and Linux the menu bar comes and goes (full
+    // screen hides it) without a resize, so getContentSize() can be a menu bar's height (26 px) out.
+    const { width, height } = window.contentView.getBounds();
     const bounds = paneBounds(width, height, state.split, state.ratio);
     for (const [key, view] of views) {
       view.setVisible(isOpen(key) && !errors.has(key) && !editingPicker);
@@ -321,6 +323,9 @@ function start() {
     window.webContents.on('will-navigate', event => event.preventDefault());
     keyboard(window.webContents);
     window.on('resize', publish);
+    // The content view changes size without a resize when the menu bar shows or hides (entering and leaving full screen).
+    window.contentView.on('bounds-changed', publish);
+    for (const event of ['enter-full-screen', 'leave-full-screen']) window.on(event, publish);
     window.on('close', event => { if (!cleanClose) { event.preventDefault(); void finishClose(); } });
     window.on('closed', () => {
       errors.clear();

@@ -32,6 +32,14 @@ test('every platform gets Check for Updates, Quit and Split View in its own menu
   }
 });
 
+test('the panes follow the content view, which full screen changes without a resize off the Mac', () => {
+  const main = read('main.cjs');
+  assert.doesNotMatch(main, /window\.getContentSize\(/);
+  assert.match(main, /const \{ width, height \} = window\.contentView\.getBounds\(\);/);
+  assert.match(main, /window\.contentView\.on\('bounds-changed', publish\)/);
+  assert.match(main, /for \(const event of \['enter-full-screen', 'leave-full-screen'\]\) window\.on\(event, publish\)/);
+});
+
 test('the hosted NoteMind opens project windows in the standalone app where one is installed', () => {
   assert.equal(platform.noteMindExecutable('darwin', {}), '/Applications/NoteMind.app/Contents/MacOS/NoteMind');
   assert.equal(platform.noteMindExecutable('win32', { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }), 'C:\\Users\\u\\AppData\\Local\\Programs\\NoteMind\\NoteMind.exe');
