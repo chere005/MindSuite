@@ -229,8 +229,13 @@ test('a short window: the editor keeps its priority, Coming up then the day give
       const first = (await page.getByTestId('cal-up-day').first().boundingBox())!;
       expect(first.y + first.height, `h${height}: Coming up's first day is not cut off`).toBeLessThanOrEqual(up.y + up.height - 1);
     }
-    // The editor has the largest share of what is left once Add is counted.
-    expect(boxes['cal-pane-editor']!.height, `h${height}: editor height`).toBeGreaterThanOrEqual(Math.min(EDITOR_MIN, avail - add - PANE_GAP) - 1);
+    // The editor has the largest share of what is left once Add is counted. EDITOR_MIN is the form's
+    // height in macOS fonts (its date row wraps there); Windows' narrower fonts keep that row on one
+    // line, so the whole form is shorter than the minimum and needs only its own height.
+    const editorNeed = process.platform === 'win32'
+      ? Math.min(EDITOR_MIN, boxes['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor')))
+      : EDITOR_MIN;
+    expect(boxes['cal-pane-editor']!.height, `h${height}: editor height`).toBeGreaterThanOrEqual(Math.min(editorNeed, avail - add - PANE_GAP) - 1);
   }
   // Taller windows only ever add cards, in order: the day, then Coming up.
   expect(seen[520]).toEqual(['cal-pane-add', 'cal-pane-editor']);
@@ -312,7 +317,14 @@ test('a short item (a read-only event, a reminder) reserves only its own height:
       const before = (await cardBoxes(page))['cal-pane-editor']!.height;
       await form.getByRole('button', { name: 'Event', exact: true }).click();
       await settle(page);
-      const grown = (await cardBoxes(page))['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
+      let grown = (await cardBoxes(page))['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
+      if (process.platform === 'win32' && grown <= before + 20) {
+        // Windows' narrower fonts keep the all-day event's "date to date" row on one line, so the switch
+        // alone does not grow the form there; giving it a time does, and the rule under test is the same.
+        await form.getByText('+ Time', { exact: true }).click();
+        await settle(page);
+        grown = (await cardBoxes(page))['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
+      }
       expect(grown, 'the form grew').toBeGreaterThan(before + 20);
       const boxes = await cardBoxes(page);
       const avail = (await page.getByTestId('cal-pane-cards').boundingBox())!.height - 2 * PANE_PAD;
