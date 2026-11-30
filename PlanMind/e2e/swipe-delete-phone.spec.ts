@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { apiLogin, farDate, login, resetPrefs, showHalf, type Api } from './helpers';
+import { apiLogin, farDate, login, resetPrefs, restFinger, showHalf, type Api } from './helpers';
 import { OWNER, OWNER_NAME } from './people';
 
 // Deleting a schedule entry with a finger: swipe it to the left, then tap Delete (swipe-delete.spec.ts has the mouse and the keyboard).
@@ -30,10 +30,10 @@ function recordPosts(page: Page) {
   page.on('request', request => { if (request.method() === 'POST' && request.url().includes('api.php')) { const body = request.postDataJSON(); if (body.action !== 'savePrefs') { posts.push(body); } } });
   return posts;
 }
-function finger(cdp: CDPSession) {
+function finger(page: Page, cdp: CDPSession) {
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
   return {
-    async swipe(from: { x: number; y: number }, dx: number, steps = 8) { await send('touchStart', from.x, from.y); for (let i = 1; i <= steps; i++) { await send('touchMove', from.x + (dx * i) / steps, from.y); } await send('touchEnd'); },
+    async swipe(from: { x: number; y: number }, dx: number, steps = 8) { await send('touchStart', from.x, from.y); for (let i = 1; i <= steps; i++) { await send('touchMove', from.x + (dx * i) / steps, from.y); } await restFinger(page); await send('touchEnd'); },
   };
 }
 test.afterEach(async ({ baseURL }) => { await resetPrefs(baseURL!); });
@@ -47,7 +47,7 @@ test.describe('deleting an entry with a finger', () => {
     const posts = recordPosts(page);
     try {
       await login(page); await openDay(page, date); await showHalf(page, 'am');
-      const f = finger(await page.context().newCDPSession(page));
+      const f = finger(page, await page.context().newCDPSession(page));
       const at = await centre(block(page, DENTIST));
       await f.swipe({ x: at.box.x + at.box.width - 14, y: at.y }, 70);
       await expect(del(page)).toHaveCount(0);
