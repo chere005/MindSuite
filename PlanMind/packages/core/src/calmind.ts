@@ -35,7 +35,6 @@ const bothPeople = (): Person[] => [people().owner, people().partner];
 const displayOwners = (e: CalmindEvent): Person[] => e.both ? bothPeople() : [e.owner];
 type Item = { event: CalmindEvent; both: boolean; col: number; cols: number };
 const byTime = (a: Item, b: Item) => a.event.start - b.event.start || b.event.length - a.event.length || (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0);
-const overlaps = (a: CalmindEvent, b: CalmindEvent) => a.start < b.start + b.length && b.start < a.start + a.length;
 
 /** Greedy columns over items sorted by time: each takes the first column free when it starts; a run of overlapping items shares `cols`. */
 function columns(items: Item[]): void {

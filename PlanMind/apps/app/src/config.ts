@@ -1,0 +1,14 @@
+import { Platform } from 'react-native';
+
+/**
+ * Where PlanMind's API is. The web build is served by PlanMind's own index.php, so it talks to ./api.php beside the page
+ * (same origin, the site's cookie session). A native build talks to the production host unless EXPO_PUBLIC_API_URL names
+ * another instance at build time (https://test.seancheren.com/PlanMind/). It is always the app's page directory, ending in '/'.
+ */
+export const PROD_APP_URL = 'https://seancheren.com/PlanMind/';
+export const isWeb = Platform.OS === 'web';
+export function appUrl(): string {
+  if (isWeb) { return './'; }
+  const configured = process.env.EXPO_PUBLIC_API_URL;
+  return configured && /^https?:\/\/[^/]+\/.*\/$/.test(configured) ? configured : PROD_APP_URL;
+}

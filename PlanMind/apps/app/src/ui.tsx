@@ -1,0 +1,67 @@
+import React, { forwardRef } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { cls, data } from './web';
+import { T, themed } from './theme';
+
+/**
+ * The few primitives every screen draws with. Each takes the DOM hooks the e2e suite reads (`className` → a web class, `data` → data-*,
+ * `id`), so a screen stays one tag per thing the DOM app drew. On native those hooks are nothing.
+ */
+export const FONT = Platform.select({ web: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', default: undefined });
+export const isWeb = Platform.OS === 'web';
+
+type Hooks = { className?: string | false | null; data?: Record<string, string | number | boolean | null | undefined>; id?: string };
+
+export type BtnProps = Omit<PressableProps, 'style' | 'children'> & Hooks & {
+  label?: string;
+  style?: StyleProp<ViewStyle>;
+  children?: React.ReactNode;
+  /** aria-pressed, aria-expanded, aria-selected, aria-checked, aria-current, aria-controls, aria-haspopup … */
+  aria?: Record<string, string | boolean | undefined>;
+  title?: string;
+  tabIndex?: number;
+};
+
+/** A <button> on web (role button), a Pressable on native. */
+export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d, id, label, style, children, aria, title, tabIndex, role, ...rest }, ref) {
+  const ariaProps: Record<string, unknown> = {};
+  if (aria) { for (const [k, v] of Object.entries(aria)) { if (v !== undefined) { ariaProps[`aria-${k}`] = v; } } }
+  return (
+    <Pressable
+      ref={ref}
+      role={role ?? 'button'}
+      aria-label={label}
+      {...ariaProps}
+      {...(isWeb ? { id, dataSet: data(d ?? {}), title, tabIndex } as object : { testID: id })}
+      style={({ pressed }) => [cls(className), s.btn, style, pressed && !isWeb ? s.pressed : null] as any}
+      {...rest}
+    >{children}</Pressable>
+  );
+});
+
+/** Words. `tag` is the web element role (heading levels, paragraph). */
+export function Txt({ className, data: d, id, style, children, heading, numberOfLines, role, ...rest }: Hooks & {
+  style?: StyleProp<TextStyle>; children?: React.ReactNode; heading?: 1 | 2 | 3; numberOfLines?: number; role?: string; 'aria-hidden'?: boolean; 'aria-live'?: 'polite' | 'assertive' | 'off';
+}) {
+  const roleProps = heading ? { role: 'heading', 'aria-level': heading } : role ? { role } : {};
+  return <Text {...roleProps as object} {...(isWeb ? { id, dataSet: data(d ?? {}) } as object : { testID: id })} numberOfLines={numberOfLines} style={[cls(className), s.txt, style] as any} {...rest}>{children}</Text>;
+}
+
+/** A box. */
+export const Box = forwardRef<View, Hooks & React.ComponentProps<typeof View>>(function Box({ className, data: d, id, style, ...rest }, ref) {
+  return <View ref={ref} {...(isWeb ? { id, dataSet: data(d ?? {}) } as object : { testID: id })} style={[cls(className), style] as any} {...rest} />;
+});
+
+/** A web-only DOM element (a date input, a form) where React Native has none; nothing on native. */
+export function Dom({ tag, ...props }: { tag: string; [k: string]: unknown }) {
+  if (!isWeb) { return null; }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { unstable_createElement } = require('react-native-web');
+  return unstable_createElement(tag, props);
+}
+
+const s = themed(() => StyleSheet.create({
+  btn: Platform.select({ web: { cursor: 'pointer' } as ViewStyle, default: {} }),
+  pressed: { opacity: 0.6 },
+  txt: { color: T.text, fontFamily: FONT },
+}));

@@ -1,4 +1,4 @@
-import { CAPS, DEFAULT_SELECTION, type CoreFunctions, type Lane, type ListId, type ListRecord, type Person, type PickerRow, type Selection, type Settings } from './model';
+import { CAPS, DEFAULT_SELECTION, type CoreFunctions, type Lane, type ListId, type ListRecord, type Person, type PickerRow } from './model';
 import { bothOwners, otherPerson, personLists } from './people';
 
 const byOrder = (a: ListRecord, b: ListRecord) => a.order - b.order;

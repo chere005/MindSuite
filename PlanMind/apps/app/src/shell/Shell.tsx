@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { dayLabel, monthChoreGrid, periodStart, shiftPeriod, weekLetter, type View as PlanView } from '@planmind/core';
+import { weekRange } from '../dates';
+import { encodePlace } from '../place';
+import { setPhoneWidth, useCtx, type PanelContext } from '../store';
+import { T, themed } from '../theme';
+import { ui, useUi } from '../ui-state';
+import { Box, Btn, Dom, FONT, Txt, isWeb } from '../ui';
+import { Icon } from '../icons';
+import { cls } from '../web';
+import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
+import { DayPanel } from '../panels/DayPanel';
+import { WeekPanel } from '../panels/WeekPanel';
+import { MonthPanel } from '../panels/MonthPanel';
+import { ChoresView } from '../panels/chores/ChoresView';
+
+/** The small line and the heading above the panel: the desktop page header, and screen-reader text on a phone. */
+export function headings(view: PlanView, date: string, today: string): { eyebrow: string; title: string } {
+  if (view === 'week') { return { eyebrow: `${weekRange(date, ' – ')} · ${date.slice(0, 4)} · Mon to Sun`, title: date === periodStart(today, 'week') ? 'This week' : weekRange(date) }; }
+  if (view === 'month') { return { eyebrow: date.slice(0, 4), title: dayLabel(date, { month: 'long' }) }; }
+  return { eyebrow: dayLabel(date, { month: 'long', day: 'numeric', year: 'numeric' }), title: date === today ? 'Today' : dayLabel(date, { weekday: 'long' }) };
+}
+function choresEyebrow(ctx: PanelContext, eyebrow: string): string {
+  if (ctx.view !== 'month') { return `${eyebrow} · Week ${weekLetter(ctx.date, ctx.session.rhythm.anchor)}`; }
+  const { done, total } = monthChoreGrid(ctx.choreInput, ctx.date);
+  return total ? `${eyebrow} · ${done} of ${total} done` : eyebrow;
+}
+
+/** The live region's words: emptied first, so the same words said twice are read twice. */
+let sayNow: (message: string) => void = () => {};
+export const announce = (message: string) => sayNow(message);
+
+/** The whole signed-in page: the sidebar (a drawer on a phone), the top bar, the page header, the banner and the open period's panel. */
+export function Shell() {
+  const ctx = useCtx();
+  useUi();
+  const { width } = useWindowDimensions();
+  const phone = setPhoneWidth(width);
+  const insets = useSafeAreaInsets();
+  const [drawer, setDrawer] = useState(false);
+  const [live, setLive] = useState('');
+  useEffect(() => { sayNow = (m: string) => { setLive(''); setTimeout(() => setLive(m), 50); }; return () => { sayNow = () => {}; }; }, []);
+  // A page that reloaded itself with Chores on at phone width was on the phone's own tab.
+  useEffect(() => { if (ctx.state.chores && phone) { ctx.state.setChores(true, true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Widening past the phone breakpoint closes the drawer.
+  useEffect(() => { if (!phone && drawer) { setDrawer(false); } }, [phone, drawer]);
+  useEffect(() => { const stop = ctx.state.start(); return stop; }, [ctx]);
+  useReleaseReload(ctx);
+  useLeaveWarning(ctx);
+
+  const choresPage = ctx.choresPage;
+  const panel = choresPage ? <ChoresView /> : ctx.view === 'day' ? <DayPanel /> : ctx.view === 'week' ? <WeekPanel /> : <MonthPanel />;
+  const { eyebrow, title } = headings(ctx.view, ctx.date, ctx.today);
+  const collapsed = !phone && ctx.state.sidebar === 'hidden';
+  const step = (amount: number) => ctx.go(shiftPeriod(ctx.date, amount, ctx.view));
+
+  return (
+    <Box id="shell" className={['shell', collapsed && 'sidebar-collapsed', drawer && 'drawer-open'].filter(Boolean).join(' ')} style={[s.root, { paddingBottom: 0 }]}>
+      {(!collapsed) && <Sidebar phone={phone} open={drawer} close={() => setDrawer(false)} />}
+      <Box id="content" className="content" style={[s.content, !phone && !collapsed && { marginLeft: width <= 1000 ? 235 : 260 }]}
+        {...(isWeb && drawer ? { inert: '' } as object : {})} aria-hidden={drawer || undefined}>
+        <TopBar phone={phone} openDrawer={() => setDrawer(true)} drawerOpen={drawer} topInset={insets.top} />
+        <Box className="page" role="region" aria-labelledby="day-title" style={[s.page, phone ? s.pagePhone : [s.pageDesk, collapsed && { maxWidth: 1170 }, width <= 1000 && { paddingHorizontal: 30 }]]}>
+          <Box className="page-header" style={phone ? s.srOnly : s.header}>
+            <Box className="titles" style={s.titles}>
+              <Txt id="day-title" heading={1} style={s.h1} numberOfLines={1}>{title}</Txt>
+              <Txt id="full-date" className="eyebrow" style={s.eyebrow} numberOfLines={1}>{choresPage ? choresEyebrow(ctx, eyebrow) : eyebrow}</Txt>
+            </Box>
+            {!phone && <Box className="header-actions" style={s.actions}>
+              <Btn id="prev-day" className="icon-button" label={`Previous ${ctx.view}`} style={s.headBtn} onPress={() => step(-1)}><Icon name="left" color={T.dim} /></Btn>
+              <Box className="date-jump" style={s.headBtn} {...(isWeb ? { title: 'Jump to date' } as object : {})}>
+                <Icon name="calendar" color={T.muted} />
+                <Dom tag="input" id="jump-date" type="date" aria-label="Jump to date" min="2000-01-01" max="2099-12-31" value={ctx.date}
+                  onChange={(e: { target: HTMLInputElement }) => { if (e.target.value) { ctx.go(e.target.value, true); } }}
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', border: 0, padding: 0 }} />
+              </Box>
+              <Btn id="next-day" className="icon-button" label={`Next ${ctx.view}`} style={s.headBtn} onPress={() => step(1)}><Icon name="right" color={T.dim} /></Btn>
+            </Box>}
+          </Box>
+          <Banner phone={phone} />
+          <Box id="period-panel" className={ctx.view === 'month' ? 'wide-month' : undefined} data={{ view: ctx.view }} style={s.panel}>
+            {panel}
+          </Box>
+          <Txt id="live" className="sr-only" role="status" aria-live="polite" style={s.srOnly}>{live}</Txt>
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
+/** A toast over the page: it takes no height, so the panel keeps its size and a refused save never moves anything. */
+function Banner({ phone }: { phone: boolean }) {
+  const ctx = useCtx(['status', 'data', 'busy', 'closed']);
+  const message = ctx.state.error;
+  return (
+    <View style={s.bannerSlot}>
+      {message ? <Box id="error" className="error-banner" role="alert" style={[s.banner, phone ? s.bannerPhone : s.bannerDesk]}>
+        <Txt id="error-message" style={s.bannerText}>{message}</Txt>
+        <Btn id="refresh" className="text-button" style={s.refresh} onPress={() => { ctx.state.dismissError(); void ctx.state.refresh(); }}><Txt style={s.refreshText}>Refresh</Txt></Btn>
+      </Box> : null}
+    </View>
+  );
+}
+
+/**
+ * The host serves another release than this page started under: load it at a quiet moment (web only; an installed app updates through
+ * its store). Waits while a field has the focus, a write is in flight or waiting, an edit or dialog is open, or unsent words are held.
+ */
+function useReleaseReload(ctx: PanelContext) {
+  const ref = useRef(ctx); ref.current = ctx;
+  useEffect(() => {
+    if (!isWeb) { return; }
+    const check = () => {
+      const c = ref.current, st = c.state;
+      if (!st.alive || !st.newRelease) { return; }
+      const active = document.activeElement as HTMLElement | null;
+      const typing = !!active && (active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset)$/.test((active as HTMLInputElement).type)) || active.isContentEditable);
+      if (st.writing || typing || document.querySelector('[data-ip=text], [role=dialog][aria-modal=true], .manager-page') || ui.anyUnsent()) { return; }
+      const place = { view: c.view, date: c.date, chores: c.chores, back: c.backTo, tab: c.choresPage ? null : ui.tab(c.view) };
+      try { history.replaceState(null, '', encodePlace(place)); } catch { /* starts on today */ }
+      location.reload();
+    };
+    const off = ref.current.state.subscribe(() => setTimeout(check, 0));
+    const t = setInterval(check, 2000);
+    document.addEventListener('focusout', check);
+    return () => { off(); clearInterval(t); document.removeEventListener('focusout', check); };
+  }, []);
+}
+
+/** Leaving warns only for unsent words. */
+function useLeaveWarning(ctx: PanelContext) {
+  useEffect(() => {
+    if (!isWeb) { return; }
+    const before = (e: BeforeUnloadEvent) => { if (ui.anyUnsent() || ctx.state.writing) { e.preventDefault(); e.returnValue = ''; } };
+    const shown = (e: PageTransitionEvent) => { if (e.persisted) { location.reload(); } };
+    window.addEventListener('beforeunload', before);
+    window.addEventListener('pageshow', shown);
+    return () => { window.removeEventListener('beforeunload', before); window.removeEventListener('pageshow', shown); };
+  }, [ctx]);
+}
+
+/** The screens a signed-in person is not on: closed (signed out elsewhere) and unavailable. */
+export function Closed({ kind, onRetry }: { kind: 'closed' | 'unavailable'; onRetry: () => void }) {
+  return (
+    <Box className="login" role="main" style={s.login}>
+      <Txt heading={1} style={s.loginH1}>{kind === 'closed' ? 'Sign in again' : 'Unable to open your day'}</Txt>
+      <Txt className="dim" style={s.dim}>{kind === 'closed' ? 'Your private list has been closed.' : 'Your saved list is preserved. Reconnect and try again.'}</Txt>
+      <Btn className="primary" role="link" style={s.primary} onPress={onRetry}><Txt style={s.primaryText}>{kind === 'closed' ? 'Sign in' : 'Try again'}</Txt></Btn>
+    </Box>
+  );
+}
+
+export const shellStyles = themed(() => StyleSheet.create({
+  srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
+}));
+
+const s = themed(() => StyleSheet.create({
+  root: { flex: 1, flexDirection: 'row', backgroundColor: T.bg, minHeight: 0 },
+  content: { flex: 1, flexDirection: 'column', minWidth: 0, minHeight: 0 },
+  page: { flex: 1, minHeight: 0, flexDirection: 'column', width: '100%' },
+  pageDesk: { maxWidth: 910, marginHorizontal: 'auto', paddingHorizontal: 48, paddingBottom: 10 },
+  pagePhone: { position: 'relative' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 },
+  titles: { flexDirection: 'row', alignItems: 'baseline', gap: 12, minWidth: 0, flexShrink: 1 },
+  h1: { fontSize: 24, lineHeight: 29, letterSpacing: -0.6, fontWeight: '600', color: T.text, fontFamily: FONT },
+  eyebrow: { fontSize: 12, fontWeight: '500', color: T.dim, flexShrink: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  headBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  panel: { position: 'relative', flex: 1, minHeight: 0 },
+  srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
+  bannerSlot: { position: 'relative', height: 0, zIndex: 5 },
+  banner: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 8, paddingHorizontal: 15, paddingVertical: 8, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 22, shadowOffset: { width: 0, height: 6 } },
+  bannerDesk: { top: -48, left: 0, right: 3 * 32 + 6 + 12, minHeight: 40, paddingVertical: 4, paddingHorizontal: 12 },
+  bannerPhone: { top: 6, left: 10, right: 10, minHeight: 44, borderRadius: 12, paddingLeft: 12, paddingRight: 4, gap: 6 },
+  bannerText: { flex: 1, color: '#f29090', fontSize: 13, lineHeight: 18 },
+  refresh: { marginLeft: 'auto', minHeight: 32, paddingHorizontal: 5, justifyContent: 'center' },
+  refreshText: { color: T.text, fontSize: 12 },
+  login: { maxWidth: 350, width: '100%', marginHorizontal: 'auto', marginTop: 120, padding: 24, alignItems: 'center' },
+  loginH1: { fontSize: 31, letterSpacing: -0.8, fontWeight: '600', marginBottom: 10 },
+  dim: { color: T.dim, fontSize: 14, lineHeight: 22, textAlign: 'center' },
+  primary: { marginTop: 22, minHeight: 42, paddingHorizontal: 20, borderRadius: 8, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: T.accentInk, fontWeight: '700', fontSize: 14 },
+}));
+void ScrollView; void cls;

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node tools/preview.mjs",
-    "build": "vite build && node tools/package.mjs",
+    "build": "npm run export:web && node tools/package.mjs",
     "typecheck": "tsc --noEmit",
     "test:core": "vitest run && npm run test:atomic",
     "test:server": "node tools/php.mjs server/tools/test.php",
@@ -19,7 +19,9 @@
     "check:limits": "node tools/check-limits.mjs",
     "deploy": "sh tools/deploy.sh",
     "dtp": "sh tools/dtp.sh",
-    "tdtp": "sh tools/tdtp.sh"
+    "tdtp": "sh tools/tdtp.sh",
+    "export:web": "npm -w app exec expo export -- -p web --output-dir dist",
+    "web": "npm -w app run web"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
@@ -30,5 +32,9 @@
   },
   "dependencies": {
     "@mind/core": "file:../packages/mind-core"
-  }
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/app"
+  ]
 }
