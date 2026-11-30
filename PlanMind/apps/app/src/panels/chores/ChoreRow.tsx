@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native';
 import { choreMark, choreTurns, type ChoreRow, type ChoreRowKind, type ChoreSection, type ChoreTap } from '@planmind/core';
 import { tone, type Tone } from '../../colors';
@@ -136,15 +137,21 @@ export function ChoreRowView({ row, ctx, options = {} }: { row: ChoreRow; ctx: P
     webColor(chip ? t.fg : T.text),
   ];
   const data = { id: row.id, rule: row.rule.id, date: row.date, kind: row.kind, state: row.state, c: row.color };
+  // The tooltip is the title element's title attribute (web), which react-native-web does not draw from a prop.
+  const box = useRef<View>(null);
+  useEffect(() => {
+    if (!isWeb || !tip) { return; }
+    (box.current as unknown as HTMLElement | null)?.querySelector('.ch-title')?.setAttribute('title', tip);
+  });
   const className = `ch-row ch-${row.kind}`;
 
   // Sent to Friday, or let go by hand: no circle, the row is dim and its chip takes the choice back.
   if (row.kind === 'moved' || row.kind === 'letgo') {
     const moved = row.kind === 'moved';
     return (
-      <Box role="listitem" className={className} data={data} style={rowStyle}>
+      <Box ref={box} role="listitem" className={className} data={data} style={rowStyle}>
         <View aria-hidden style={[s.ghost, { width: CIRCLE[size], height: CIRCLE[size], borderRadius: CIRCLE[size] / 2, borderColor: chip ? t.fg : t.line, marginHorizontal: cell ? 0 : 2 }]} />
-        <Txt className="ch-title" numberOfLines={1} {...(isWeb && tip ? { title: tip } as object : {})}
+        <Txt className="ch-title" numberOfLines={1}
           style={[s.title, s.titlePlain, cell && s.titleCell, cell && s.titleWrapCell, titleText]}>{row.title}</Txt>
         {chips}
         {chipButton('undo', moved ? '→ Fri' : 'Let go', 'ch-undo', `${row.title} was ${moved ? 'sent to Friday' : 'let go'}. Undo`, () => write(moved ? 'unmove' : 'unletgo'))}
@@ -152,9 +159,9 @@ export function ChoreRowView({ row, ctx, options = {} }: { row: ChoreRow; ctx: P
     );
   }
   return (
-    <Box role="listitem" className={className} data={data} style={rowStyle}>
+    <Box ref={box} role="listitem" className={className} data={data} style={rowStyle}>
       <Circle row={row} size={size} chip={chip} t={t} onPress={() => write('check')} />
-      <Btn className="ch-title" data={{ act: 'owner' }} label={titleName(row)} title={tip} onPress={() => write('owner')}
+      <Btn className="ch-title" data={{ act: 'owner' }} label={titleName(row)} onPress={() => write('owner')}
         style={[s.title, s.titleBtn, list ? s.titleList : s.titleOneLine, cell && s.titleCell, webColor(titleColor), isWeb && ({ textDecorationLine: titleText.textDecorationLine } as ViewStyle)]}>
         <Txt numberOfLines={isWeb ? undefined : list ? undefined : 1} style={[titleText, isWeb && !list && s.nowrap]}>{row.title}</Txt>
       </Btn>
