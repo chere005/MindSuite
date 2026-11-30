@@ -257,13 +257,18 @@ prebuild_ios() {
   fi
   # The JS bundle loads both sign-in modules at startup. A reused workspace
   # can compile with stale autolinking and leave the installed app blank.
+  # The same holds for the recipe import's hidden browser (react-native-webview, added 2026-11-29): a workspace
+  # generated before it has no RNCWebView, and the recipe editor would fail on the phone.
   PROVIDER="$ROOT/$APPDIR/ios/Pods/Target Support Files/Pods-$(basename "$IOS_WS" .xcworkspace)/ExpoModulesProvider.swift"
-  if ! ios_signin_modules_present "$PROVIDER"; then
-    echo "    refreshing iOS pods for app sign-in"
+  PODLOCK="$ROOT/$APPDIR/ios/Podfile.lock"
+  if ! ios_signin_modules_present "$PROVIDER" || ! grep -Fq 'react-native-webview' "$PODLOCK" 2>/dev/null; then
+    echo "    refreshing iOS pods for app sign-in and the recipe page reader"
     (cd "$ROOT/$APPDIR/ios" && LANG=en_US.UTF-8 SDKROOT=macosx pod install) || return 1
   fi
   ios_signin_modules_present "$PROVIDER" ||
     { echo "ExpoWebBrowser or ExpoCrypto is missing from the generated iOS workspace" >&2; return 1; }
+  grep -Fq 'react-native-webview' "$PODLOCK" 2>/dev/null ||
+    { echo "react-native-webview is missing from the generated iOS workspace" >&2; return 1; }
   # NOT an early return on an existing workspace, which is what this function
   # did until 2026-10-01 — and that is the path every release takes, so a sync
   # placed after it would never have run. Even a fresh prebuild goes through

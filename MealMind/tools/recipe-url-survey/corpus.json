@@ -1,0 +1,462 @@
+[
+ {
+  "id": "allrecipes-cookies",
+  "url": "https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/",
+  "kind": "major",
+  "expect": "Best Chocolate Chip Cookies (11 ingredients, 9 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "allrecipes-meatloaf",
+  "url": "https://www.allrecipes.com/recipe/16354/easy-meatloaf/",
+  "kind": "major",
+  "expect": "Easy Meatloaf (9 ingredients, 5 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "nyt-cookies",
+  "url": "https://cooking.nytimes.com/recipes/1015819-chocolate-chip-cookies",
+  "kind": "major",
+  "expect": "Best Chocolate Chip Cookies (11 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "seriouseats-cookies",
+  "url": "https://www.seriouseats.com/the-food-lab-best-chocolate-chip-cookie-recipe",
+  "kind": "major",
+  "expect": "The Food Lab’s Chocolate Chip Cookies (11 ingredients, 6 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "bbcgoodfood-scones",
+  "url": "https://www.bbcgoodfood.com/recipes/classic-scones-jam-clotted-cream",
+  "kind": "major",
+  "expect": "Classic scones with jam & clotted cream (9 ingredients, 6 steps, 2026-11-29)"
+ },
+ {
+  "id": "bbcgoodfood-cake",
+  "url": "https://www.bbcgoodfood.com/recipes/easy-chocolate-cake",
+  "kind": "major",
+  "expect": "Easy chocolate cake (16 ingredients, 11 steps, 2026-11-29)"
+ },
+ {
+  "id": "foodnetwork-chicken",
+  "url": "https://www.foodnetwork.com/recipes/ina-garten/perfect-roast-chicken-recipe-1940592",
+  "kind": "major",
+  "expect": "Perfect Roast Chicken (11 ingredients, 3 steps, 2026-11-29)"
+ },
+ {
+  "id": "epicurious-mousse",
+  "url": "https://www.epicurious.com/recipes/food/views/ba-syn-2-ingredient-chocolate-mousse",
+  "kind": "major",
+  "expect": "2-Ingredient Chocolate Mousse (4 ingredients, 3 steps, 2026-11-29)"
+ },
+ {
+  "id": "bonappetit-cookies",
+  "url": "https://www.bonappetit.com/recipe/bas-best-chocolate-chip-cookies",
+  "kind": "major",
+  "expect": "BA’s Best Chocolate Chip Cookies (10 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "kingarthur-cookies",
+  "url": "https://www.kingarthurbaking.com/recipes/classic-chocolate-chip-cookies-recipe",
+  "kind": "major",
+  "expect": "Classic Chocolate Chip Cookies (12 ingredients, 13 steps, 2026-11-29)"
+ },
+ {
+  "id": "smittenkitchen-cake",
+  "url": "https://smittenkitchen.com/2009/11/gingerbread-apple-upside-down-cake/",
+  "kind": "blog",
+  "expect": "Gingerbread Apple Upside-Down Cake (17 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "budgetbytes-pasta",
+  "url": "https://www.budgetbytes.com/one-pot-creamy-cajun-chicken-pasta/",
+  "kind": "blog",
+  "expect": "One Pot Cajun Chicken Pasta (17 ingredients, 9 steps, 2026-11-29)"
+ },
+ {
+  "id": "simplyrecipes-guac",
+  "url": "https://www.simplyrecipes.com/recipes/perfect_guacamole/",
+  "kind": "major",
+  "expect": "How to Make the Best Guacamole (10 ingredients, 5 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "delish-tilapia",
+  "url": "https://www.delish.com/cooking/recipe-ideas/a19665918/oven-baked-tilapia-recipe/",
+  "kind": "major",
+  "expect": "Baked Tilapia (9 ingredients, 3 steps, 2026-11-29)"
+ },
+ {
+  "id": "tasty-cookies",
+  "url": "https://tasty.co/recipe/the-best-chewy-chocolate-chip-cookies",
+  "kind": "major",
+  "expect": "The Best Chewy Chocolate Chip Cookies Recipe by Tasty (10 ingredients, 9 steps, 2026-11-29)"
+ },
+ {
+  "id": "thekitchn-cheesecake",
+  "url": "https://www.thekitchn.com/cinnamon-roll-cheesecake-recipe-23847065",
+  "kind": "major",
+  "expect": "Cinnamon Roll Cheesecake (22 ingredients, 28 steps, 2026-11-29)"
+ },
+ {
+  "id": "food52-pumpkinpie",
+  "url": "https://food52.com/recipes/90648-milk-bar-pumpkin-pie",
+  "kind": "major",
+  "expect": "not read by any non-browser client (Vercel challenge / 429)"
+ },
+ {
+  "id": "bbcfood-cake",
+  "url": "https://www.bbc.co.uk/food/recipes/easy_chocolate_cake_31070",
+  "kind": "major",
+  "expect": "Easy chocolate cake (12 ingredients, 9 steps, 2026-11-29)"
+ },
+ {
+  "id": "jamieoliver-tikka",
+  "url": "https://www.jamieoliver.com/recipes/chicken/chicken-tikka-masala/",
+  "kind": "major",
+  "expect": "Chicken tikka masala (25 ingredients, 10 steps, 2026-11-29)"
+ },
+ {
+  "id": "recipetineats-butterchicken",
+  "url": "https://www.recipetineats.com/butter-chicken/",
+  "kind": "blog",
+  "expect": "Butter Chicken (17 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "minimalistbaker-soup",
+  "url": "https://minimalistbaker.com/cozy-curry-noodle-soup-thai-inspired/",
+  "kind": "blog",
+  "expect": "Cozy Curry Noodle Soup (Thai-Inspired) (18 ingredients, 8 steps, 2026-11-29)"
+ },
+ {
+  "id": "cookieandkate-lentil",
+  "url": "https://cookieandkate.com/best-lentil-soup-recipe/",
+  "kind": "blog",
+  "expect": "Best Lentil Soup (16 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "halfbaked-crostini",
+  "url": "https://www.halfbakedharvest.com/beef-tenderloin-crostini/",
+  "kind": "blog",
+  "expect": "Beef Tenderloin Crostini with Parmesan Wine Cream Sauce (15 ingredients, 1 steps, 2026-11-29)"
+ },
+ {
+  "id": "pinchofyum-cookies",
+  "url": "https://pinchofyum.com/the-best-soft-chocolate-chip-cookies",
+  "kind": "blog",
+  "expect": "The Best Soft Chocolate Chip Cookies (9 ingredients, 5 steps, 2026-11-29)"
+ },
+ {
+  "id": "loveandlemons-hummus",
+  "url": "https://www.loveandlemons.com/hummus-recipe/",
+  "kind": "blog",
+  "expect": "BEST Hummus (9 ingredients, 2 steps, 2026-11-29)"
+ },
+ {
+  "id": "sallys-cookies",
+  "url": "https://sallysbakingaddiction.com/chewy-chocolate-chip-cookies/",
+  "kind": "blog",
+  "expect": "Chewy Chocolate Chip Cookies (10 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "atk-cookies",
+  "url": "https://www.americastestkitchen.com/recipes/9431-perfect-chocolate-chip-cookies",
+  "kind": "major",
+  "expect": "Lemon-Poached Halibut with Roasted Fingerling Potatoes (8 ingredients, 3 steps, 2026-11-29)"
+ },
+ {
+  "id": "cooksillustrated-cookies",
+  "url": "https://www.cooksillustrated.com/recipes/6815-perfect-chocolate-chip-cookies",
+  "kind": "major",
+  "expect": "Parmesan-Rosemary Potato Tots (8 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "eatingwell-soup",
+  "url": "https://www.eatingwell.com/recipe/280997/vegetable-barley-soup/",
+  "kind": "major",
+  "expect": "Vegetable Barley Soup (16 ingredients, 2 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "bettycrocker-cookies",
+  "url": "https://www.bettycrocker.com/recipes/homemade-chocolate-chip-cookies/77c14e03-d8b0-4844-846d-f19304f61c57",
+  "kind": "major",
+  "expect": "Homemade Chocolate Chip Cookies (10 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "tasteofhome-lasagna",
+  "url": "https://www.tasteofhome.com/recipes/best-lasagna/",
+  "kind": "major",
+  "expect": "Best Lasagna (18 ingredients, 5 steps, 2026-11-29)"
+ },
+ {
+  "id": "weissman-biscuits",
+  "url": "https://www.joshuaweissman.com/recipes/best-homemade-flaky-biscuits-ever",
+  "kind": "blog",
+  "expect": "The Best Flaky Biscuits Ever (14 ingredients, 10 steps, 2026-11-29)"
+ },
+ {
+  "id": "justonecookbook-chicken",
+  "url": "https://www.justonecookbook.com/butter-shoyu-chicken/",
+  "kind": "blog",
+  "expect": "Butter Shoyu Chicken (10 ingredients, 16 steps, 2026-11-29)"
+ },
+ {
+  "id": "maangchi-jjigae",
+  "url": "https://www.maangchi.com/recipe/kimchi-jjigae",
+  "kind": "blog",
+  "expect": "Kimchi stew (Kimchi-jjigae) (10 ingredients, 6 steps, 2026-11-29)"
+ },
+ {
+  "id": "indianhealthy-biryani",
+  "url": "https://www.indianhealthyrecipes.com/chicken-biryani-recipe/",
+  "kind": "blog",
+  "expect": "Chicken Biryani Recipe (27 ingredients, 24 steps, 2026-11-29)"
+ },
+ {
+  "id": "hebbars-paneer",
+  "url": "https://hebbarskitchen.com/paneer-butter-masala-recipe/",
+  "kind": "blog",
+  "expect": "Paneer Butter Masala Recipe - Restaurant Style (26 ingredients, 15 steps, 2026-11-29)"
+ },
+ {
+  "id": "vegrecipesofindia-cake",
+  "url": "https://www.vegrecipesofindia.com/basic-eggless-chocolate-cake-recipe/",
+  "kind": "blog",
+  "expect": "Eggless Chocolate Cake Recipe (Soft & Moist) (13 ingredients, 36 steps, 2026-11-29)"
+ },
+ {
+  "id": "chefkoch-linsen",
+  "url": "https://www.chefkoch.de/rezepte/1890031307634949/Linsen-mit-Spaetzle.html",
+  "kind": "intl",
+  "expect": "Linsen mit Spätzle von dergert (19 ingredients, 8 steps, 2026-11-29)"
+ },
+ {
+  "id": "marmiton-crepes",
+  "url": "https://www.marmiton.org/recettes/recette_pate-a-crepes_12372.aspx",
+  "kind": "intl",
+  "expect": "La meilleure recette de pâte à crêpes (7 ingredients, 5 steps, 2026-11-29)"
+ },
+ {
+  "id": "giallozafferano-carbonara",
+  "url": "https://ricette.giallozafferano.it/Spaghetti-alla-Carbonara.html",
+  "kind": "intl",
+  "expect": "Spaghetti alla Carbonara (5 ingredients, 6 steps, 2026-11-29)"
+ },
+ {
+  "id": "cookpad-bananabread",
+  "url": "https://cookpad.com/eng/recipes/341837",
+  "kind": "intl",
+  "expect": "Mike's Banana Bread French Toast (8 ingredients, 5 steps, 2026-11-29)"
+ },
+ {
+  "id": "woksoflife-kungpao",
+  "url": "https://thewoksoflife.com/kung-pao-chicken/",
+  "kind": "blog",
+  "expect": "Kung Pao Chicken Recipe - Chinese Restaurant Quality (20 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "skinnytaste-casserole",
+  "url": "https://www.skinnytaste.com/bacon-spinach-breakfast-casserole/",
+  "kind": "blog",
+  "expect": "Bacon Spinach Breakfast Casserole with Gruyère (9 ingredients, 11 steps, 2026-11-29)"
+ },
+ {
+  "id": "gimmesomeoven-beef",
+  "url": "https://www.gimmesomeoven.com/beef-and-broccoli-recipe/",
+  "kind": "blog",
+  "expect": "Beef and Broccoli (18 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "inspiredtaste-hummus",
+  "url": "https://www.inspiredtaste.net/15938/easy-and-smooth-hummus-recipe/",
+  "kind": "blog",
+  "expect": "Easy Hummus (Better than Store-Bought) (9 ingredients, 5 steps, 2026-11-29)"
+ },
+ {
+  "id": "spendwithpennies-meatloaf",
+  "url": "https://www.spendwithpennies.com/best-meatloaf-recipe/",
+  "kind": "blog",
+  "expect": "The Best Meatloaf Recipe (14 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "twopeas-guac",
+  "url": "https://www.twopeasandtheirpod.com/best-guacamole/",
+  "kind": "blog",
+  "expect": "Best Guacamole (7 ingredients, 2 steps, 2026-11-29)"
+ },
+ {
+  "id": "lebovitz-cake",
+  "url": "https://www.davidlebovitz.com/buckwheat-chocolate-cake-recipe/",
+  "kind": "blog",
+  "expect": "Chocolate-Buckwheat Cake (9 ingredients, 5 steps, 2026-11-29)"
+ },
+ {
+  "id": "pioneerwoman-cookies",
+  "url": "https://www.thepioneerwoman.com/food-cooking/recipes/a11399/brown-sugar-oatmeal-cookies/",
+  "kind": "major",
+  "expect": "Brown Sugar Oatmeal Cookies (8 ingredients, 5 steps, 2026-11-29)"
+ },
+ {
+  "id": "foodcom-bananabread",
+  "url": "https://www.food.com/recipe/best-banana-bread-2886",
+  "kind": "major",
+  "expect": "Best Banana Bread (8 ingredients, 10 steps, 2026-11-29)"
+ },
+ {
+  "id": "bigoven-chowder",
+  "url": "https://www.bigoven.com/recipe/chocolate-chip-cookies/157928",
+  "kind": "major",
+  "expect": "Easy Corn Chowder (6 ingredients, 1 steps, 2026-11-29)"
+ },
+ {
+  "id": "guardian-potatosalad",
+  "url": "https://www.theguardian.com/food/2025/may/11/how-to-make-potato-salad-recipe-felicity-cloake",
+  "kind": "news",
+  "expect": "Potato salad (14 ingredients, 19 steps, 2026-11-29)"
+ },
+ {
+  "id": "joythebaker-pie",
+  "url": "https://joythebaker.com/2018/11/sweet-potato-pie-recipe/",
+  "kind": "blog",
+  "expect": "Dad’s Sweet Potato Pie – 2 New Ways! (26 ingredients, 15 steps, 2026-11-29)"
+ },
+ {
+  "id": "substack-roman-cake",
+  "url": "https://alisoneroman.substack.com/p/buttered-oat-cake-with-summer-fruits",
+  "kind": "newsletter",
+  "expect": "prose post, no recipe markup: Paste text only"
+ },
+ {
+  "id": "medium-orangechicken",
+  "url": "https://medium.com/@muneebfreeline/orange-chicken-recipe-how-to-make-perfectly-crispy-chicken-at-home-1da59222c4f6",
+  "kind": "medium",
+  "expect": "prose post, no recipe markup: Paste text only"
+ },
+ {
+  "id": "101cookbooks-frittata",
+  "url": "https://www.101cookbooks.com/sheet-pan-frittata/",
+  "kind": "blog",
+  "expect": "Sheet Pan Frittata (9 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-allrecipes",
+  "url": "https://www.allrecipes.com/recipe/33129/corned-beef-hash/",
+  "kind": "major",
+  "expect": "Corned Beef Hash (4 ingredients, 3 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "cbh-allrecipes-chefjohn",
+  "url": "https://www.allrecipes.com/recipe/236602/chef-johns-corned-beef-hash/",
+  "kind": "major",
+  "expect": "Chef John's Corned Beef Hash (7 ingredients, 4 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "cbh-simplyrecipes",
+  "url": "https://www.simplyrecipes.com/recipes/corned_beef_hash/",
+  "kind": "major",
+  "expect": "Corned Beef Hash (6 ingredients, 4 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "cbh-seriouseats",
+  "url": "https://www.seriouseats.com/corned-beef-hash-recipe-5509275",
+  "kind": "major",
+  "expect": "Corned Beef Hash (10 ingredients, 6 steps, 2026-11-29)",
+  "owner": "People Inc"
+ },
+ {
+  "id": "cbh-foodnetwork",
+  "url": "https://www.foodnetwork.com/recipes/corned-beef-hash-recipe-2103490",
+  "kind": "major",
+  "expect": "Corned Beef Hash (9 ingredients, 3 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-foodnetwork-ree",
+  "url": "https://www.foodnetwork.com/recipes/ree-drummond/corned-beef-hash-11968643",
+  "kind": "major",
+  "expect": "Corned Beef Hash (12 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-tasteofhome",
+  "url": "https://www.tasteofhome.com/recipes/easy-corned-beef-hash/",
+  "kind": "major",
+  "expect": "Corned Beef Hash (9 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-atk",
+  "url": "https://www.americastestkitchen.com/recipes/8731-corned-beef-hash",
+  "kind": "major",
+  "expect": "Corned Beef Hash (8 ingredients, 2 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-tastingtable",
+  "url": "https://www.tastingtable.com/687152/corned-beef-hash-recipe-breakast-hash-recipe/",
+  "kind": "major",
+  "expect": "How to Make Corned Beef Hash for Breakfast | Tasting Table Recipe (9 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-pbs",
+  "url": "https://www.pbs.org/food/recipes/corned-beef-hash",
+  "kind": "major",
+  "expect": "Corned Beef Hash (6 ingredients, 0 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-budgetbytes",
+  "url": "https://www.budgetbytes.com/corned-beef-hash/",
+  "kind": "blog",
+  "expect": "Corned Beef Hash Recipe (9 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-spendwithpennies",
+  "url": "https://www.spendwithpennies.com/corned-beef-hash/",
+  "kind": "blog",
+  "expect": "Corned Beef Hash (9 ingredients, 7 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-sipandfeast",
+  "url": "https://www.sipandfeast.com/corned-beef-hash/",
+  "kind": "blog",
+  "expect": "Corned Beef Hash (7 ingredients, 3 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-countrycook",
+  "url": "https://www.thecountrycook.net/corned-beef-hash/",
+  "kind": "blog",
+  "expect": "Corned Beef Hash (+Video) (8 ingredients, 6 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-willcookforsmiles",
+  "url": "https://www.willcookforsmiles.com/corned-beef-hash/",
+  "kind": "blog",
+  "expect": "Easy Corned Beef Hash Recipe (9 ingredients, 10 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-heinens",
+  "url": "https://www.heinens.com/recipes/classic-corned-beef-hash/",
+  "kind": "retailer",
+  "expect": "Classic Corned Beef Hash (7 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-chilipeppermadness",
+  "url": "https://www.chilipeppermadness.com/chili-pepper-recipes/beef/corned-beef-hash-madness-style",
+  "kind": "blog",
+  "expect": "Homemade Corned Beef Hash Recipe (9 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-viewfromgreatisland",
+  "url": "https://theviewfromgreatisland.com/corned-beef-hash/",
+  "kind": "blog",
+  "expect": "Corned Beef Hash (7 ingredients, 4 steps, 2026-11-29)"
+ },
+ {
+  "id": "cbh-spruceeats",
+  "url": "https://www.thespruceeats.com/homemade-corned-beef-hash-recipe-995316",
+  "kind": "major",
+  "expect": "Homemade Corned Beef Hash (7 ingredients, 7 steps, 2026-11-29)",
+  "owner": "People Inc"
+ }
+]

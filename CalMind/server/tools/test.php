@@ -646,6 +646,75 @@ t('the URL fetcher refuses the addresses a server must never be asked for', func
     ok(str_contains(fetch_url('file:///etc/passwd')['error'], 'only http'), 'and says which schemes it speaks');
 });
 
+t('the fetch body cap counts DECODED bytes, and the recipe options leave the guards alone', function () {
+    // Recipe fetches accept compression (foodnetwork refuses clients that do
+    // not), and a compressed body is only bounded if the cap is counted on
+    // what curl hands over AFTER inflating: the progress callback counts wire
+    // bytes, so a 1 MB gzip of zeros would have inflated to a gigabyte inside
+    // the size limit. The sink is the cap; drive it directly.
+    $buf = '';
+    $sink = fetch_body_sink($buf, 10);
+    eq(6, $sink(null, 'abcdef'), 'a chunk under the cap is taken whole');
+    eq(-1, $sink(null, 'ghijk'), 'the chunk that would pass the cap aborts the transfer');
+    eq('abcdef', $buf, 'and nothing past the cap is kept');
+
+    // The options change what is SENT, never where it may go: every private
+    // address is still refused, for the guard's own reason.
+    foreach (['http://127.0.0.1/x', 'https://localhost/x', 'http://169.254.169.254/latest/meta-data'] as $u) {
+        $r = fetch_url($u, 0, FETCH_RECIPE_OPTS);
+        ok(!$r['ok'] && str_contains($r['error'], 'not one this server will fetch'), "refused with recipe options: $u");
+    }
+    ok(str_contains(fetch_url('file:///etc/passwd', 0, FETCH_RECIPE_OPTS)['error'], 'only http'), 'file:// too');
+    ok(!empty(FETCH_RECIPE_OPTS['decode']) && str_starts_with(FETCH_RECIPE_OPTS['ua'], 'MealMind/'), 'the recipe request decodes and says who it is');
+});
+
+t('the URL fetcher checks IPv6 too, and pins the addresses it checked (DNS rebinding)', function () {
+    global $port;
+    // An IPv4-only check never saw the AAAA answers curl may connect to, and
+    // an address that carries an IPv4 one reaches that address.
+    foreach (['::1', '::', '::ffff:127.0.0.1', '::127.0.0.1', '64:ff9b::7f00:1', 'fd00::1', 'fe80::1', 'ff02::1', '::ffff:169.254.169.254'] as $ip) {
+        ok(fetch_ip_is_private($ip), "$ip is refused");
+    }
+    ok(!fetch_ip_is_private('2606:4700::1111'), 'a public IPv6 address is allowed');
+
+    // A stubbed resolver: [A answers, AAAA answers].
+    $dns = fn(array $a, array $aaaa) => fn(string $h): array => [$a, $aaaa];
+    eq(['93.184.216.34'], fetch_resolve_pinned('example.com', $dns(['93.184.216.34'], [])), 'one public answer is the pin');
+    eq(null, fetch_resolve_pinned('example.com', $dns(['93.184.216.34', '127.0.0.1'], [])), 'a mixed public/private A answer is refused');
+    eq(null, fetch_resolve_pinned('example.com', $dns(['93.184.216.34'], ['::1'])), 'a private AAAA beside a public A is refused');
+    eq(null, fetch_resolve_pinned('example.com', $dns([], ['fd00::5'])), 'a private-only AAAA is refused');
+    eq(null, fetch_resolve_pinned('example.com', $dns([], [])), 'no answer is refused');
+    eq(['93.184.216.34', '2606:4700::1111'], fetch_resolve_pinned('example.com', $dns(['93.184.216.34'], ['2606:4700::1111'])), 'both families kept when all are public');
+    eq(null, fetch_resolve_pinned('[::1]'), 'a bracketed IPv6 literal is judged by its address');
+    eq(['2606:4700::1111'], fetch_resolve_pinned('[2606:4700::1111]'), 'and a public one passes');
+
+    // The pin reaches curl: exactly the vetted addresses, for this host:port.
+    $h = ''; $b = '';
+    $set = fetch_curl_options([], 'example.com', 443, ['93.184.216.34', '2606:4700::1111'], 100, $h, $b);
+    eq(['example.com:443:93.184.216.34,[2606:4700::1111]'], $set[CURLOPT_RESOLVE] ?? null, 'CURLOPT_RESOLVE carries exactly the vetted addresses');
+    eq('', $set[CURLOPT_PROXY] ?? null, 'no proxy from the environment');
+    ok(($set[CURLOPT_PROTOCOLS_STR] ?? '') === 'http,https' || ($set[CURLOPT_PROTOCOLS] ?? 0) === (CURLPROTO_HTTP | CURLPROTO_HTTPS), 'http and https only at the transport');
+    ok(!isset(fetch_curl_options([], '93.184.216.34', 80, ['93.184.216.34'], 100, $h, $b)[CURLOPT_RESOLVE]), 'an IP literal needs no pin');
+
+    // The calendar request is the one it always was: no Accept, no encoding.
+    eq(false, isset($set[CURLOPT_HTTPHEADER]), 'a calendar fetch sends no Accept header');
+    eq(false, isset($set[CURLOPT_ENCODING]), 'and offers no compression');
+    eq('CalMind/1.0 (+calendar subscription)', $set[CURLOPT_USERAGENT], 'and says it is CalMind');
+    $r = fetch_curl_options(FETCH_RECIPE_OPTS, 'example.com', 443, ['93.184.216.34'], 100, $h, $b);
+    eq('', $r[CURLOPT_ENCODING] ?? null, 'the recipe request offers compression');
+    eq(['Accept: ' . FETCH_RECIPE_OPTS['accept']], $r[CURLOPT_HTTPHEADER] ?? null, 'and an Accept header');
+    eq(false, $r[CURLOPT_FOLLOWLOCATION], 'and still follows no redirect by itself');
+
+    // The size cap end to end: a real transfer from the harness server, with
+    // a cap below the page's size, comes back as curl error 23 named as the
+    // limit. (fetch_url itself refuses 127.0.0.1, so the hop is driven here.)
+    $t = fetch_transfer("http://127.0.0.1:$port/api/index.php", FETCH_RECIPE_OPTS, '127.0.0.1', $port, ['127.0.0.1'], 8);
+    ok(str_contains($t['error'], 'too large to read'), "an over-cap body is refused as too large — got '{$t['error']}'");
+    $t = fetch_transfer("http://127.0.0.1:$port/api/index.php", [], '127.0.0.1', $port, ['127.0.0.1'], 1 << 20);
+    eq('', $t['error'], 'and under the cap the same page is read');
+    ok($t['status'] > 0 && $t['body'] !== '', 'with its status and body');
+});
+
 t('an empty or unwritable data key REFUSES, instead of encrypting with a public one', function () use ($scratch) {
     // store_key used to fall through to hash('sha256', '') whenever the key
     // file could not be read — the hash of the empty string, a constant
@@ -787,6 +856,17 @@ t('a redirect resolves to the address it actually means', function () {
     eq(false, fetch_url('http://127.0.0.1/x')['ok'], '…and is then refused by the same guard as any other');
 });
 
+t('a refusal says which kind it is: a browser check, a server block, a rate limit', function () {
+    $cf = "HTTP/2 403\r\ncf-mitigated: challenge\r\n\r\n";
+    ok(str_contains(fetch_refusal_reason(403, $cf, '<html>x</html>'), 'browser check'), 'Cloudflare challenge header');
+    ok(str_contains(fetch_refusal_reason(403, '', '<html><head><title>Just a moment...</title>'), 'browser check'), 'challenge page title');
+    ok(str_contains(fetch_refusal_reason(429, "x-vercel-mitigated: challenge\r\n", ''), 'browser check'), 'Vercel checkpoint');
+    eq('that site blocks servers like this one (402)', fetch_refusal_reason(402, '', '<html>reader access issue</html>'), 'People Inc 402');
+    eq('that site is limiting requests right now (429)', fetch_refusal_reason(429, '', ''), 'plain 429');
+    eq('there is nothing at that address (404)', fetch_refusal_reason(404, '', ''), '404 unchanged');
+    eq("that site is having trouble (503)", fetch_refusal_reason(503, '', ''), '5xx unchanged');
+});
+
 t('recipe_fetch: the ENDPOINT is behind auth and behind the address guard', function () {
     // The tests above drive fetch_url() directly, and the browser specs mock
     // this action out entirely — so between them, nothing ran the actual
@@ -821,6 +901,99 @@ t('recipe_fetch: the ENDPOINT is behind auth and behind the address guard', func
     $e = api(['action' => 'recipe_fetch', 'url' => ''], $tok);
     eq(400, $e['status'], 'an empty url is a 400');
     ok(trim((string) ($e['body']['error'] ?? '')) !== '', 'and carries a reason');
+});
+
+t('recipe_archive: the Internet Archive fallback reads only archive.org, takes only the timestamp, and says the date', function () {
+    // The availability answer, as archive.org/wayback/available gives it.
+    $avail = fn(string $ts, string $status = '200', bool $ok = true): string => json_encode(['url' => 'x', 'archived_snapshots' =>
+        ['closest' => ['status' => $status, 'available' => $ok, 'url' => 'http://evil.example/steal', 'timestamp' => $ts]]]);
+    $snap = recipe_archive_snapshot($avail('20240102030405'), 'https://food.example/soup?x=1');
+    eq(['timestamp' => '20240102030405', 'date' => '2024-01-02', 'url' => 'https://web.archive.org/web/20240102030405id_/https://food.example/soup?x=1'],
+        $snap, 'the snapshot URL is built from the timestamp and the link, never taken from the answer');
+    eq(null, recipe_archive_snapshot('{"archived_snapshots":{}}', 'https://a.example/'), 'no snapshot');
+    eq(null, recipe_archive_snapshot($avail('20240102030405', '404'), 'https://a.example/'), 'an archived 404 is no copy');
+    eq(null, recipe_archive_snapshot($avail('2024/../../x'), 'https://a.example/'), 'a timestamp that is not 14 digits');
+    eq(null, recipe_archive_snapshot($avail('20240102030405', '200', false), 'https://a.example/'), 'not available');
+    eq(null, recipe_archive_snapshot('not json', 'https://a.example/'), 'garbage');
+
+    // The flow, with the network stubbed: what is asked for, with which options, in which order.
+    $calls = [];
+    $page = '<html><script type="application/ld+json">{"@type":"Recipe"}</script></html>';
+    $get = function (string $u, array $opt) use (&$calls, $avail, $page): array {
+        $calls[] = [$u, $opt];
+        return str_starts_with($u, 'https://archive.org/wayback/available')
+            ? ['ok' => true, 'status' => 200, 'body' => $avail('20231201000000'), 'error' => '']
+            : ['ok' => true, 'status' => 200, 'body' => $page, 'error' => ''];
+    };
+    $r = recipe_archive_read('https://food.example/soup?a=1&b=2#jump', $get);
+    eq(true, $r['ok'], 'read');
+    eq($page, $r['html'], 'the archived page comes back');
+    eq('2023-12-01', $r['archived']['date'], 'with its date');
+    eq('https://archive.org/wayback/available?url=' . rawurlencode('https://food.example/soup?a=1&b=2'), $calls[0][0], 'availability asked for the link, fragment dropped');
+    eq('https://web.archive.org/web/20231201000000id_/https://food.example/soup?a=1&b=2', $calls[1][0], 'then the id_ snapshot');
+    eq(2, count($calls), 'two requests and no more');
+    foreach ($calls as [$u, $opt]) {
+        eq(['archive.org', 'web.archive.org'], $opt['hosts'] ?? null, "held to the archive's hosts: $u");
+        eq(FETCH_RECIPE_OPTS['ua'], $opt['ua'] ?? null, "says it is MealMind: $u");
+    }
+    eq('application/json', $calls[0][1]['accept'], 'the availability API is asked for JSON');
+
+    $none = fn(string $u, array $opt): array => ['ok' => true, 'status' => 200, 'body' => '{"archived_snapshots":{}}', 'error' => ''];
+    eq(['ok' => false, 'error' => 'the Internet Archive has no copy of that page'], recipe_archive_read('https://a.example/', $none), 'no copy');
+    $down = fn(string $u, array $opt): array => ['ok' => false, 'status' => 503, 'body' => '', 'error' => 'x'];
+    eq('the Internet Archive did not answer', recipe_archive_read('https://a.example/', $down)['error'], 'archive down');
+    $notPage = fn(string $u, array $opt): array => str_contains($u, 'wayback/available')
+        ? ['ok' => true, 'status' => 200, 'body' => $avail('20231201000000'), 'error' => ''] : ['ok' => true, 'status' => 200, 'body' => '%PDF-1.4', 'error' => ''];
+    eq("the Internet Archive's copy did not open", recipe_archive_read('https://a.example/', $notPage)['error'], 'a copy that is not a page');
+    $never = function () { throw new RuntimeException('no request may be made'); };
+    foreach (['file:///etc/passwd', 'javascript:x', 'http://127.0.0.1/x', 'http://localhost/', 'http://10.0.0.2/', 'https://u:p@a.example/', 'nope'] as $bad) {
+        ok(!recipe_archive_read($bad, $never)['ok'], "refused before any request: $bad");
+    }
+});
+
+t('recipe_archive_read: a link that is not a public page\'s is never sent to archive.org', function () {
+    $never = function () { throw new RuntimeException('no request may be made'); };
+    $answers = [
+        'wiki.example.com' => [['10.0.0.5'], []],
+        'split.example.com' => [['93.184.215.14'], ['fd00::5']],
+        'public.example.com' => [['93.184.215.14'], []],
+        'gone.example.com' => [[], []],
+    ];
+    $resolve = fn(string $h): array => $answers[$h] ?? throw new RuntimeException("unexpected look-up: $h");
+    $noCopy = ['ok' => false, 'error' => 'the Internet Archive has no copy of that page'];
+    foreach (['http://wiki.example.com/recipes/soup', 'https://split.example.com/r', 'http://router.lan/', 'http://nas.local/r',
+        'http://printer/', 'http://wiki.corp/r', 'http://hub.home.arpa/', 'http://metadata.google.internal/', 'http://box.localdomain./',
+        'https://public.example.com/r?token=abc', 'https://public.example.com/r?a=1&access_token=x', 'https://public.example.com/r?X-Amz-Signature=1',
+        'https://public.example.com/r?sig=1', 'http://[fd00::1]/', 'http://169.254.169.254/'] as $bad) {
+        eq($noCopy, recipe_archive_read($bad, $never, $resolve), "not asked about: $bad");
+    }
+    // A public name, and a name that no longer resolves (a site that has gone: what the archive is for), are asked.
+    $asked = [];
+    $get = function (string $u, array $opt) use (&$asked): array { $asked[] = $u; return ['ok' => true, 'status' => 200, 'body' => '{"archived_snapshots":{}}', 'error' => '']; };
+    foreach (['https://public.example.com/r?id=7&page=2', 'https://gone.example.com/soup'] as $good) {
+        recipe_archive_read($good, $get, $resolve);
+    }
+    eq(['https://archive.org/wayback/available?url=' . rawurlencode('https://public.example.com/r?id=7&page=2'),
+        'https://archive.org/wayback/available?url=' . rawurlencode('https://gone.example.com/soup')], $asked, 'public and gone links are asked about');
+});
+
+t('fetch_url: a hosts list narrows every hop, before any address is looked up', function () {
+    $r = fetch_url('https://example.com/', 0, ['hosts' => ['archive.org']]);
+    eq(false, $r['ok'], 'another host is refused');
+    ok(str_contains($r['error'], 'not one this request may go to'), 'for the hosts reason: ' . $r['error']);
+    $r = fetch_url('http://127.0.0.1/', 0, ['hosts' => ['127.0.0.1']]);
+    ok(str_contains($r['error'], 'not one this server will fetch'), 'a listed host still meets the address guard');
+});
+
+t('recipe_archive: the ENDPOINT is behind auth and refuses links with no public copy without a request', function () {
+    $u = 'arch' . substr((string) mt_rand(), 0, 6);
+    $tok = signup($u, $u . '@example.com', 'recipepassword')['body']['token'] ?? '';
+    ok($tok !== '', 'signed up for a token');
+    eq(401, api(['action' => 'recipe_archive', 'url' => 'https://example.com/'])['status'], 'refused without a token');
+    $r = api(['action' => 'recipe_archive', 'url' => 'http://127.0.0.1/x'], $tok);
+    eq(400, $r['status'], 'a private link');
+    eq('the Internet Archive has no copy of that page', $r['body']['error'] ?? '', 'is answered without asking archive.org');
+    eq(400, api(['action' => 'recipe_archive', 'url' => ''], $tok)['status'], 'an empty url');
 });
 
 t('a sync SPACE is a separate store under the same login', function () use ($rec) {

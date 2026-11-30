@@ -1,12 +1,13 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, WebContentsView } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, session, WebContentsView } = require('electron');
 const { appendFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { homedir } = require('node:os');
 const { origin, localApps, installLocalApp } = require('./local-apps.cjs');
 const { installAcctMind } = require('./acctmind.cjs');
+const { createPageReader, installPageReader } = require('./pagereader.cjs');
 const { openScrollMind } = require('./scrollmind.cjs');
 const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
@@ -169,6 +170,7 @@ function start() {
     const view = new WebContentsView({ webPreferences: {
       ...preferences, session: local ?? session.defaultSession,
       ...(key === 'acctmind' && { preload: join(__dirname, 'acctmind-preload.cjs') }),
+      ...(key === 'mealmind' && { preload: join(__dirname, 'mealmind-preload.cjs') }),
     } });
     const contents = view.webContents;
     lockWebContents(contents, { apple: key === 'notemind', testing });
@@ -359,6 +361,11 @@ function start() {
     installAcctMind(ipcMain, {
       view: () => views.get('acctmind')?.webContents ?? null,
       home: testing ? fixture : homedir(), userData: app.getPath('userData'),
+    });
+    // MealMind's recipe import reads a link no plain fetch can in a hidden, private window (pagereader.cjs).
+    installPageReader(ipcMain, {
+      view: () => views.get('mealmind')?.webContents ?? null,
+      reader: createPageReader({ BrowserWindow, session, powerSaveBlocker }),
     });
     await migrateSignIn();
 

@@ -63,7 +63,7 @@ SHA-256 hash in the shared store. Send it as `Authorization: Bearer <token>`. Pa
   A request whose body names `space: 'chef'` (MealMind sends it on every
   action) follows `mealmind` instead, but only on the space-scoped, sign-in
   and identity actions (`SUITE_SPACE_ACTIONS` in `server/lib/app.php`:
-  `sync`, `shared_*`, `recipe_fetch`, `login`, `logout`, `whoami`, `signup`,
+  `sync`, `shared_*`, `recipe_fetch`, `recipe_archive`, `login`, `logout`, `whoami`, `signup`,
   `recover`, `reset`, `change_password`, `passkey_login_*`, `passkey_list`,
   `signin_info`, `signin_redeem`);
   every other action (`delete_account`, `passkey_register_*`,
@@ -175,6 +175,7 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 | `spaces` | — | `{ spaces: [...] }` — the sync spaces this server knows. |
 | `health` | — | `{ mailWorker: "ok"\|"missing" }` — `missing` only when mail is enabled and no usable worker binary exists (set `php_bin` with `tools/server-config.sh`); no paths or config values. |
 | `recipe_fetch` | Bearer | Server-side fetch of a recipe URL (address-guarded). |
+| `recipe_archive` | Bearer | MealMind's last fallback, asked for only after every other reader failed: the Internet Archive's copy of a recipe URL (availability API, then the `id_` snapshot; both through the guarded fetch, held to archive.org's hosts). Answers `html` and `archived: {timestamp, date, url}`. Counts as an import under the public-accounts hourly cap, unless the same account's `recipe_fetch` of the same URL counted it in the last 15 minutes (one link, one import). A link that is not a public page's (a private or local-network host, a name resolving to a private address, a credential in its query) is answered "no copy" without asking archive.org. |
 | `calsub_fetch` | Bearer | Fetch + cache an iCal feed or a read-only CalDAV calendar. |
 | `calsub_discover` | Bearer | Discover event calendars from a CalDAV account or collection. |
 | `meetreq_slots` | — | Public open/closed slots for the meeting-request page. |
