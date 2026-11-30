@@ -163,7 +163,7 @@ export function ChoreRowView({ row, ctx, options = {} }: { row: ChoreRow; ctx: P
       <Circle row={row} size={size} chip={chip} t={t} onPress={() => write('check')} />
       <Btn className="ch-title" data={{ act: 'owner' }} label={titleName(row)} onPress={() => write('owner')}
         style={[s.title, s.titleBtn, list ? s.titleList : s.titleOneLine, cell && s.titleCell, webColor(titleColor), isWeb && ({ textDecorationLine: titleText.textDecorationLine } as ViewStyle)]}>
-        <Txt numberOfLines={isWeb ? undefined : list ? undefined : 1} style={[titleText, isWeb && !list && s.nowrap]}>{row.title}</Txt>
+        <Txt numberOfLines={isWeb ? undefined : list ? undefined : 1} style={[titleText, isWeb && !list && s.nowrap, isWeb && list && s.wrapAnywhere]}>{row.title}</Txt>
       </Btn>
       {chips}
       {row.kind === 'missed' ? [smallButton('move', 'Fri', 'move', `Move ${row.title} to Friday`, 'move'), smallButton('letgo', 'Let go', 'letgo', `Let go of ${row.title}`, 'letgo')] : null}
@@ -227,6 +227,8 @@ const s = themed(() => StyleSheet.create({
   titleCell: { paddingVertical: 0 },
   titleWrapCell: { flexGrow: 1, flexShrink: 1, flexBasis: 54 },
   nowrap: { whiteSpace: 'nowrap' } as unknown as TextStyle,
+  // The month list's title wraps, a long word anywhere, rather than run under the date chip.
+  wrapAnywhere: { maxWidth: '100%', overflowWrap: 'anywhere', wordBreak: 'break-word' } as unknown as TextStyle,
   chip: { flexShrink: 0, fontSize: 11, lineHeight: 14, color: T.dim, paddingVertical: 1, paddingHorizontal: 6, borderWidth: 1, borderColor: T.line, borderRadius: 6, ...(isWeb ? { whiteSpace: 'nowrap' } as object : {}) },
   chipCell: {},
   chipBtn: { position: 'relative', flexShrink: 0, paddingVertical: 3, paddingHorizontal: 8, borderWidth: 1, borderColor: T.line, borderRadius: 999, backgroundColor: 'transparent' },
