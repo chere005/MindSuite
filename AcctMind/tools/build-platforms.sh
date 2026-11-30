@@ -104,8 +104,8 @@ fi
 # this repo's, another app's, another session's — waits for it and says
 # whose it is, instead of running beside it.
 #
-# It sees only builds that TAKE it: the suite's build-platforms.sh, MyCalMind's
-# deploy-device.sh and the suite's fallback. Any other
+# It sees only builds that TAKE it: the suite's build-platforms.sh
+# and the suite's fallback. Any other
 # app's own build script, a hand-typed xcodebuild/gradle/cargo and an Xcode
 # window's build are not seen.
 #

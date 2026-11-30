@@ -140,7 +140,7 @@ for T in $PLAN; do
       # apps simultaneously."
       #
       # Detected rather than listed. MealMind grew the file first
-      # (2026-08-23, morning); CalMind, AcctMind and MyCalMind grew theirs the
+      # (2026-08-23, morning); CalMind and AcctMind grew theirs the
       # same day — every app ships itself now, and tools/suite/build-platforms.sh
       # below is the fallback for a checkout that predates that.
       SELF_SHIPS=0
@@ -235,7 +235,7 @@ for T in $PLAN; do
       # deployed, tagged and pushed, and none of that comes back because a
       # Rust build or a phone did not cooperate. The run still ends non-zero,
       # so "it all worked" cannot be read off the exit status.
-      if [ "$PLATFORMS" = 1 ] && [ "$SELF_SHIPS" = 0 ] && [ "$T" != "MyCalMind" ]; then
+      if [ "$PLATFORMS" = 1 ] && [ "$SELF_SHIPS" = 0 ]; then
         if sh tools/suite/build-platforms.sh "$T"; then
           PLATFORM_OK="$PLATFORM_OK $T"
         else

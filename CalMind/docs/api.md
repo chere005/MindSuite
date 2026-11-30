@@ -7,7 +7,7 @@ the machine-checked contract both the server and every client core assert
 against — where a value appears in both places, that file is the source of
 truth and this page is describing it.
 
-MyCalMind speaks none of this (it has no server); MealMind speaks all of it,
+MealMind speaks all of this,
 against these same accounts, kept apart by a sync **space**.
 
 ## Shape

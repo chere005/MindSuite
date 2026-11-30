@@ -96,12 +96,9 @@ tools/             The release lane, and the checks no browser can reach.
 
 ## The clones, and the one prod exception
 
-Two clones grew up here and moved into their own repos on 2026-08-22, history
+A clone grew up here and moved into its own repo on 2026-08-22, history
 and all — still kept in lockstep with this one, deliberately, across repos:
 
-- [chere005/MyCalMind](https://github.com/chere005/MyCalMind) (né
-  CalMind-Local) — the server taken out: one device's data, mirrored to
-  paired devices over Bonjour and nowhere else. iOS + watchOS only.
 - MealMind (`../MealMind`) — recipes and a
   shopping list, syncing through THIS server on THESE accounts, kept apart by
   a sync SPACE (`records-chef-<user>.json`), not a second server. Its deploy

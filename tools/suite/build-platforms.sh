@@ -8,13 +8,13 @@
 # bundle before the tag, the devices after the push — so tools/suite/dtp.sh passes
 # --platforms through and never calls this for it. MealMind moved that way on
 # 2026-08-23, after a release tagged and pushed while its Mac bundle stayed a
-# day behind and had never heard of the Pantry tab; CalMind, AcctMind and
-# MyCalMind moved the same day. ALL FOUR ship themselves now, so dtp calls this
+# day behind and had never heard of the Pantry tab; CalMind and AcctMind
+# moved the same day. ALL THREE ship themselves now, so dtp calls this
 # for none of them — it runs only for a checkout that predates that change.
 #
-# It is still the origin those four copies came down from, comments and all, so
+# It is still the origin those three copies came down from, comments and all, so
 # the table below stays complete rather than trimmed to whoever still needs it.
-# A fix learned here is a copy-down into four repos, like packages/core.
+# A fix learned here is a copy-down into three repos, like packages/core.
 #
 #   sh tools/suite/build-platforms.sh CalMind              all three, for that app
 #   sh tools/suite/build-platforms.sh CalMind --mac        just the desktop bundle
@@ -32,21 +32,9 @@
 # that is plugged in, or an emulator that will boot, or it fails. So the
 # machinery is shared and the differences are a table.
 #
-# MyCalMind's "macOS" is not a Tauri shell — it has no web export for one to
-# stage. It is a REAL Mac Catalyst app: built for
-# `platform=macOS,variant=Mac Catalyst,arch=arm64` and copied into
-# /Applications like every other app's. The table says `catalyst` for it.
-#
-# THE ROUTE NOT TAKEN, recorded because this is the one it looks like from
-# outside. "Designed for iPad" is the other Mac path for an iOS-only app, and
-# it is a dead end from a script: AcctMind's README proved it the hard way —
-# the product is a `platform 2` (iOS) Mach-O and macOS's loader
-# refuses to run one from a shell, "incorrect executable format", whether
-# launched with `open` or registered with `lsregister` first. Running one is an
-# XCODE GUI ACTION (Product > Destination > My Mac (Designed for iPad) > Run)
-# with no command-line equivalent. Catalyst is what made an installable Mac app
-# possible instead — d26b647, 26 attempts and four distinct causes, handled
-# below and by MyCalMind's own withMacCatalyst config plugin.
+# "Designed for iPad" is not a route for the Mac: the product is a `platform 2`
+# (iOS) Mach-O and macOS's loader refuses to run one from a shell; running one
+# is an Xcode GUI action with no command-line equivalent.
 set -e
 BIN_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$BIN_DIR/../.."
@@ -70,7 +58,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ "$PICKED" = 1 ] || { WANT_MAC=1; WANT_IOS=1; WANT_ANDROID=1; }
-[ -n "$APP" ] || { echo "name an app: CalMind, MealMind, AcctMind, MyCalMind" >&2; exit 1; }
+[ -n "$APP" ] || { echo "name an app: CalMind, MealMind, AcctMind" >&2; exit 1; }
 if [ "$WANT_MAC" = 1 ] && [ "$DRY" = 0 ]; then
   if [ "$(uname -m)" != arm64 ] || [ "${CARGO_BUILD_TARGET:-aarch64-apple-darwin}" != aarch64-apple-darwin ]; then
     echo 'macOS builds require Apple Silicon.' >&2; exit 1
@@ -88,8 +76,7 @@ fi
 # <app>/.local/machine.env — CalMind/tools/machine-env.sh. Nothing here names a device.
 
 # The table. Where each app keeps its Expo project, how its Mac build works
-# (a Tauri workspace name, "-" (no Mac target), or "catalyst" (build the iOS
-# scheme for the Mac destination instead — MyCalMind's path)), whether --ios
+# (a Tauri workspace name, or "-" (no Mac target)), whether --ios
 # should install onto physical phones, and WHICH ONES.
 #
 # That last column is the point of the 2026-09-21 change, and it is a fact
@@ -98,21 +85,10 @@ fi
 # only gets CalMind", "my phone gets all 6 (including the test ones)". A
 # release is therefore neither "install to the phone" nor "install to every
 # phone" — it is this list, minus whoever is switched off tonight.
-#
-# MyCalMind's iOS build still does NOT install, and the reason it used to give
-# for that was wrong: it said the free Apple dev team caps a device at 3 apps
-# and the slot was already spent on CalMind/MealMind/AcctMind. The team these
-# builds sign with, TEAMID0000, is PAID — its Xcode-managed
-# profile carries TimeToLive 365 where a personal team's carries 7 — so there
-# is no slot and never was one to spend. What is true is the other half of
-# that old sentence: MyCalMind's own lane (tools/deploy-device.sh) owns its
-# device deploy, and two lanes pushing the same app to the same phone is how
-# they disagree. This proves the build compiles and stops there.
 case "$APP" in
-  CalMind)   APPDIR="apps/app"; DESKTOP_WS="-";                 IOS_INSTALL=1; APP_PHONES="" ;;
-  MealMind)  APPDIR="app";      DESKTOP_WS="-";                 IOS_INSTALL=1; APP_PHONES="" ;;
-  AcctMind)  APPDIR="apps/app"; DESKTOP_WS="-";                 IOS_INSTALL=1; APP_PHONES="" ;;
-  MyCalMind) APPDIR="app";      DESKTOP_WS="catalyst";          IOS_INSTALL=0; APP_PHONES="" ;;
+  CalMind)   APPDIR="apps/app"; DESKTOP_WS="-";                 APP_PHONES="" ;;
+  MealMind)  APPDIR="app";      DESKTOP_WS="-";                 APP_PHONES="" ;;
+  AcctMind)  APPDIR="apps/app"; DESKTOP_WS="-";                 APP_PHONES="" ;;
   *) echo "unknown app '$APP'" >&2; exit 1 ;;
 esac
 ROOT="$PARENT/$APP"
@@ -121,7 +97,7 @@ ROOT="$PARENT/$APP"
 # Xcode derivedData stays on the INTERNAL disk, deliberately. A scratch
 # volume mounted exFAT was tried on 2026-08-22 and reverted: exFAT can't
 # store the extended attributes codesign needs, so any signed product
-# (an app extension with entitlements, a hardened-runtime Catalyst build,
+# (an app extension with entitlements, a hardened-runtime build,
 # a real device install) gets a "._<name>" AppleDouble sidecar file that
 # codesign then tries to sign as a subcomponent and fails on — "code
 # object is not signed at all". Same root cause that broke gradle's cache
@@ -133,16 +109,11 @@ if [ "$DRY" = 1 ]; then
   if [ "$WANT_MAC" = 1 ]; then
     case "$DESKTOP_WS" in
       -)        echo "would: skip macOS — $APP has no desktop shell" ;;
-      catalyst) echo "would: source-build prebuild, patch-rndeps-catalyst.js, xcodebuild $APP for 'platform=macOS,variant=Mac Catalyst,arch=arm64', install to /Applications" ;;
       *)        echo "would: (cd $ROOT && npm -w $DESKTOP_WS run build), then install to /Applications" ;;
     esac
   fi
   if [ "$WANT_IOS" = 1 ]; then
-    if [ "$IOS_INSTALL" = 1 ]; then
-      echo "would: prebuild $ROOT/$APPDIR (ios), xcodebuild Release against one of $APP's phones, devicectl install that one bundle to each of them that answers"
-    else
-      echo "would: prebuild $ROOT/$APPDIR (ios), xcodebuild Release for generic/platform=iOS — BUILD ONLY, not installed"
-    fi
+    echo "would: prebuild $ROOT/$APPDIR (ios), xcodebuild Release against one of $APP's phones, devicectl install that one bundle to each of them that answers"
   fi
   [ "$WANT_ANDROID" = 1 ] && echo "would: prebuild $ROOT/$APPDIR (android), gradlew assembleRelease, adb install"
   exit 0
@@ -150,7 +121,7 @@ fi
 
 # An iOS install needs this machine's team and phones: refuse now, before the
 # macOS stage builds anything, when the machine file or a key is missing.
-if [ "$WANT_IOS" = 1 ] && [ "$IOS_INSTALL" = 1 ]; then
+if [ "$WANT_IOS" = 1 ]; then
   . "$PARENT/CalMind/tools/machine-env.sh"
   machine_load "$ROOT" && machine_require APPLE_TEAM_ID || exit 1
   [ -n "${IOS_PHONES:-}" ] || machine_phones "$APP" >/dev/null || exit 1
@@ -204,12 +175,9 @@ OWED_SH="$BIN_DIR/retry-installs.sh"
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$OWED_SH" "$@" || true; }
 
 # --------------------------------------------------------------- the iOS project
-# Shared by the iOS step AND MyCalMind's catalyst step, both of which build
-# out of the SAME generated ios/ directory — prebuilt at most once per run.
+# The generated ios/ directory is prebuilt at most once per run.
 # $1, if given, is extra "VAR=val VAR2=val2" env exported just for the
-# prebuild command — MyCalMind's catalyst step needs
-# EXPO_USE_PRECOMPILED_MODULES=0 RCT_USE_PREBUILT_RNCORE=0 (see its own
-# comment below); a plain iOS build needs neither and stays fast.
+# prebuild command.
 IOS_WS=""
 prebuild_ios() {
   [ -n "$IOS_WS" ] && return 0
@@ -294,74 +262,6 @@ if [ "$WANT_MAC" = 1 ]; then
     -)
       echo "==> [$APP] macOS: no desktop shell in this app — skipped"
       ;;
-    catalyst)
-      echo "==> [$APP] macOS (Mac Catalyst)"
-      # Expo's prebuilt XCFrameworks (ExpoModulesCore, ExpoFont, ExpoFileSystem,
-      # ExpoModulesWorklets) carry NO maccatalyst slice at all in this SDK
-      # version — confirmed via ExpoModulesCore.xcframework's own Info.plist,
-      # which lists only ios-arm64 and ios-arm64_x86_64-simulator — and their
-      # CocoaPods-generated copy scripts have no code path for one either.
-      # Building every module from source sidesteps that: ExpoModulesCore's
-      # own podspec declares `:osx` support directly in its source_files
-      # branch, and source compiles for whatever destination Xcode is asked
-      # to target. RCT_USE_PREBUILT_RNCORE=0 does the same for React
-      # Native's own core (its prebuilt React.xcframework hit the same
-      # "bundle format is ambiguous" class of failure once ExpoModulesCore's
-      # was fixed).
-      prebuild_ios "EXPO_USE_PRECOMPILED_MODULES=0 RCT_USE_PREBUILT_RNCORE=0" || exit 1
-      SCHEME=$(basename "$IOS_WS" .xcworkspace)
-      DERIVED="$BUILD_SCRATCH/derived-mac"
-      echo "    workspace: $(basename "$IOS_WS")  scheme: $SCHEME"
-
-      # ReactNativeDependencies.xcframework (folly/glog/boost — React
-      # Native's third-party C++ deps) has NO source-build option and DOES
-      # ship a maccatalyst slice, but that slice's bundle is malformed —
-      # see tools/suite/patch-rndeps-catalyst.js for the full story and why the fix
-      # has to be baked into its own "Replace React Native Dependencies"
-      # build phase rather than just applied once before this build.
-      node "$BIN_DIR/patch-rndeps-catalyst.js" "$ROOT/$APPDIR/ios/Pods/Pods.xcodeproj/project.pbxproj" \
-        || { echo "[$APP] could not patch ReactNativeDependencies' Catalyst bundle" >&2; exit 1; }
-
-      LOG=$(mktemp "${TMPDIR:-/tmp}/mind-mac.XXXXXX")
-      # arm64-only: see the ExpoModulesCore note above — there is no x86_64
-      # Catalyst slice to link against either, so an x86_64 build attempt
-      # fails deterministically, not intermittently. This machine is Apple
-      # Silicon; arm64-only is the correct scope, not a workaround.
-      if ! xcodebuild -workspace "$IOS_WS" -scheme "$SCHEME" -configuration Release \
-          -destination "platform=macOS,variant=Mac Catalyst,arch=arm64" \
-          -derivedDataPath "$DERIVED" ARCHS=arm64 \
-          -allowProvisioningUpdates build >"$LOG" 2>&1; then
-        echo "[$APP] the macOS (Mac Catalyst) build failed — last lines:" >&2
-        tail -25 "$LOG" >&2; echo "full log: $LOG" >&2; exit 1
-      fi
-      rm -f "$LOG"
-
-      MACAPP="$DERIVED/Build/Products/Release-maccatalyst/$SCHEME.app"
-      [ -d "$MACAPP" ] || { echo "[$APP] the build succeeded and produced no $SCHEME.app" >&2; exit 1; }
-      echo "    built: $MACAPP"
-      # Is he using it? Asked before the rm -rf and answered again after the
-      # verify — see the mac_app_* notes above for the afternoon that bought
-      # this. $SCHEME is the variable the install itself names the bundle
-      # with, so the check cannot drift from what gets replaced.
-      MAC_WAS_RUNNING=0
-      if mac_app_is_running "$SCHEME"; then
-        MAC_WAS_RUNNING=1
-        mac_app_quit "$SCHEME" || true
-      fi
-      rm -rf "/Applications/$SCHEME.app"
-      cp -R "$MACAPP" /Applications/ \
-        || { echo "[$APP] copying $SCHEME.app into /Applications failed" >&2; exit 1; }
-      # Checked on disk, not taken on cp's exit status — the same verification
-      # the Tauri branch below does, and what lets AGENTS.md say the copy is
-      # verified for all four rather than for three of them.
-      INSTALLED="/Applications/$SCHEME.app"
-      [ -d "$INSTALLED" ] || { echo "[$APP] copy reported success but $INSTALLED is not there" >&2; exit 1; }
-      echo "    installed: $INSTALLED"
-      # Back the way we found it, and only if we found it that way.
-      if [ "$MAC_WAS_RUNNING" = 1 ]; then
-        mac_app_reopen "$SCHEME" || true
-      fi
-      ;;
     *)
       echo "==> [$APP] macOS desktop bundle"
       # The export first: the shell stages whatever is in dist, so building
@@ -373,7 +273,7 @@ if [ "$WANT_MAC" = 1 ]; then
       APPBUNDLE=$(ls -d "$ROOT"/desktop/src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1)
       [ -n "$APPBUNDLE" ] || { echo "[$APP] the build reported success and produced no .app" >&2; exit 1; }
       echo "    $APPBUNDLE"
-      # Is he using it? Same question as the Catalyst branch above, asked
+      # Is he using it? Asked
       # HERE rather than down beside the rm -rf because desktop/smoke.sh
       # runs next and quits by app name: it would close his window out from
       # under the check, and then nothing would know to bring it back.
@@ -432,32 +332,7 @@ if [ "$WANT_MAC" = 1 ]; then
 fi
 
 # --------------------------------------------------------------------- iOS
-if [ "$WANT_IOS" = 1 ] && [ "$IOS_INSTALL" = 0 ]; then
-  # MyCalMind: prove the iOS build compiles and stop there — see the app
-  # table's comment for why nothing here touches the phone.
-  echo "==> [$APP] iOS — BUILD ONLY, not installed (its own lane owns the device deploy)"
-  heavy_lock "$APP iOS (build only)" || exit 1
-  prebuild_ios || exit 1
-  SCHEME=$(basename "$IOS_WS" .xcworkspace)
-  DERIVED="$BUILD_SCRATCH/derived-platforms"
-  echo "    workspace: $(basename "$IOS_WS")  scheme: $SCHEME"
-  LOG=$(mktemp "${TMPDIR:-/tmp}/mind-ios.XXXXXX")
-  if ! xcodebuild -workspace "$IOS_WS" -scheme "$SCHEME" -configuration Release \
-      -destination "generic/platform=iOS" -derivedDataPath "$DERIVED" \
-      -allowProvisioningUpdates build >"$LOG" 2>&1; then
-    echo "[$APP] the iOS build failed — last lines:" >&2
-    tail -25 "$LOG" >&2; echo "full log: $LOG" >&2; exit 1
-  fi
-  rm -f "$LOG"
-  BUNDLE="$DERIVED/Build/Products/Release-iphoneos/$SCHEME.app"
-  [ -d "$BUNDLE" ] || { echo "[$APP] the build succeeded and produced no $SCHEME.app" >&2; exit 1; }
-  echo "    built: $BUNDLE"
-  echo "    NOT installed — MyCalMind's device deploy belongs to its own"
-  echo "    tools/deploy-device.sh; run that if it should go on the phone"
-  heavy_unlock
-fi
-
-if [ "$WANT_IOS" = 1 ] && [ "$IOS_INSTALL" = 1 ]; then
+if [ "$WANT_IOS" = 1 ]; then
   echo "==> [$APP] iOS"
   owed_installs   # first: builds owed to phones that were away land before this run's own
   . "$PARENT/CalMind/tools/machine-env.sh"

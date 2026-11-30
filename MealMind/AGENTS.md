@@ -74,7 +74,7 @@ npm -w @calmind/core run test -- --run -t 'pantry'
 - **The app's name on screen is `app/app.json`'s `expo.name`**, read by the shared `app/src/brand.ts` (`APP_NAME`) for `Login.tsx` and `components/ocr.ts`, all three copies of CalMind's; renaming the app is an app.json change, never an edit to those files.
 - **`tools/heavy-lock.sh` is CalMind's bytes** (a group in `../tools/shared-files.json`): fix the origin in CalMind, never here.
 - **No shared-files gate in this lane**; CalMind's lane gate (`--app CalMind`) covers every group MealMind copies, and the core step of the suite's `tools/suite/dtp.sh` runs it too. This repo's members: `node ../tools/check-shared.mjs --app MealMind`.
-- **Suite order**: `npm run tdtp -- all --platforms` (suite root, `tools/suite/dtp.sh`) runs core's checks, then CalMind, then MealMind (deploy needs CalMind's live API); the suite lane passes `--platforms` to apps carrying `tools/build-platforms.sh`. MyCalMind is installed by the suite lane too.
+- **Suite order**: `npm run tdtp -- all --platforms` (suite root, `tools/suite/dtp.sh`) runs core's checks, then CalMind, then MealMind (deploy needs CalMind's live API); the suite lane passes `--platforms` to apps carrying `tools/build-platforms.sh`.
 
 ## The three lists, and the rules they keep
 

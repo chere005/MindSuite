@@ -85,8 +85,8 @@ fi
 # this repo's or another app's, this session's or another's — waits for it,
 # saying whose it is, instead of running beside it.
 #
-# It sees only builds that TAKE it: the suite's build-platforms.sh, MyCalMind's
-# deploy-device.sh, AcctMind's building smoke and the suite's fallback. Other
+# It sees only builds that TAKE it: the suite's build-platforms.sh,
+# AcctMind's building smoke and the suite's fallback. Other
 # lockless builds, the TestMindSuite forks, a hand-typed xcodebuild/gradle/cargo and an Xcode
 # window's build are not seen.
 #
