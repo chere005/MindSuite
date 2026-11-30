@@ -441,9 +441,10 @@ const ts = themed(() => StyleSheet.create({
   title: { fontSize: 14, lineHeight: 18, color: T.text, maxWidth: '100%', ...ellipsis },
   titleDone: { color: T.dim, textDecorationLine: 'line-through' },
   from: { flexShrink: 0, maxWidth: '45%', fontSize: 11, color: T.dim, ...ellipsis, ...Platform.select({ web: { cursor: 'pointer' } as object, default: {} }) },
-  editing: { flexWrap: 'wrap', rowGap: 0 },
+  // Above its neighbours (react-native-web gives every row a stacking context of its own), so a message hanging over the next line is read whole.
+  editing: { flexWrap: 'wrap', rowGap: 0, zIndex: 2 },
   editingPhone: { columnGap: 6 },
-  editingError: { maxHeight: undefined },
+  editingError: { maxHeight: 'none' as never },
   fieldTitle: { paddingVertical: 3, fontSize: 14 },
   fieldPhone: { fontSize: 16 },
   date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: 4, borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: 1, borderColor: T.line },

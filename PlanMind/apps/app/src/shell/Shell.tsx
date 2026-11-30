@@ -81,7 +81,7 @@ export function Shell() {
             </Box>}
           </Box>
           <Banner phone={phone} />
-          <Box id="period-panel" className={ctx.view === 'month' ? 'wide-month' : undefined} data={{ view: ctx.view }} style={s.panel}>
+          <Box id="period-panel" className={ctx.view === 'month' ? 'period-panel wide-month' : 'period-panel'} data={{ view: ctx.view }} style={s.panel}>
             {panel}
           </Box>
           <Txt id="live" className="sr-only" role="status" aria-live="polite" style={s.srOnly}>{live}</Txt>
@@ -169,7 +169,8 @@ const s = themed(() => StyleSheet.create({
   eyebrow: { fontSize: 12, fontWeight: '500', color: T.dim, flexShrink: 1 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   headBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  panel: { position: 'relative', flex: 1, minHeight: 0 },
+  // The DOM app's shell.css: a window too short for the panel scrolls the panel host, never the page.
+  panel: { position: 'relative', flex: 1, minHeight: 0, ...(isWeb ? { overflowY: 'auto', overflowX: 'hidden' } as object : {}) },
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   bannerSlot: { position: 'relative', height: 0, zIndex: 5 },
   banner: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 8, paddingHorizontal: 15, paddingVertical: 8, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 22, shadowOffset: { width: 0, height: 6 } },

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
-import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import { PHONE_TABS, dayView, type DayTab } from '@planmind/core';
 import { useHeld } from '../inplace/quiet';
 import { useCtx } from '../store';
@@ -97,8 +97,9 @@ export function DayPanel() {
 }
 
 const ds = themed(() => StyleSheet.create({
-  wide: { flexGrow: 1, flexShrink: 1, minHeight: 0, minWidth: 0, ...Platform.select({ web: { overflowY: 'auto' } as object, default: {} }) },
-  cols: { flexGrow: 1, flexDirection: 'row', gap: 24, minHeight: '100%' as unknown as number },
+  // As tall as the host, or as its content at its smallest when that is more: then the host (#period-panel) scrolls, as the DOM app's did.
+  wide: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', minWidth: 0 },
+  cols: { flexGrow: 1, flexDirection: 'row', gap: 24 },
   colsOne: { flexDirection: 'column' },
   col: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0, flexDirection: 'column' },
   phone: { flexGrow: 1, flexShrink: 1, minHeight: 0, flexDirection: 'column', backgroundColor: T.bg },
