@@ -50,6 +50,14 @@ export function Settings({ onClose }: { onClose: () => void }) {
     ? (recs.find((r) => r.id === refusedNotes[0].id && r.type === 'note' && !r.deleted) as Rec<'note'> | undefined)
     : undefined;
   const refusedSplit = refusedRec ? splitNote(refusedRec, recs) : null;
+  // A note refused because the account's note storage is full (and nothing is too long, which ranks first): opened from
+  // here so its photos can be removed — never "to shorten it", never a split (splitting frees no storage).
+  const storageFullIds = (store as typeof store & { storageFullIds?: string[] }).storageFullIds ?? [];
+  // A string compare: MealMind shares this screen and its store's refusedWhy has no 'storage_full'.
+  const storageFullRec = (refusedWhy as string) === 'storage_full' && storageFullIds[0]
+    ? (recs.find((r) => r.id === storageFullIds[0] && r.type === 'note' && !r.deleted) as Rec<'note'> | undefined)
+    : undefined;
+  const storageFullLabel = storageFullRec ? (refusedLabels[0] ?? storageFullRec.payload.title) : '';
   const [oldPass, setOldPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [canPasskey, setCanPasskey] = useState(false);
@@ -191,6 +199,23 @@ export function Settings({ onClose }: { onClose: () => void }) {
             >
               <Text style={s.refusedActionText} numberOfLines={1}>
                 Open “{refusedNotes[0].label}” to shorten it
+              </Text>
+            </Pressable>
+          )}
+          {storageFullRec && (
+            <Pressable
+              testID="open-storage-full-note"
+              accessibilityRole="button"
+              accessibilityLabel={`Open note ${storageFullLabel}`}
+              style={s.refusedAction}
+              onPress={() => {
+                const { id } = storageFullRec;
+                onClose();
+                nav.openNote?.(id);
+              }}
+            >
+              <Text style={s.refusedActionText} numberOfLines={1}>
+                Open “{storageFullLabel}”
               </Text>
             </Pressable>
           )}

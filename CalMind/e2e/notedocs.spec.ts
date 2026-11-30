@@ -382,3 +382,65 @@ test('typing at the top of a long note keeps this device\'s part store bounded, 
   await openNote(page, 'Typed at the top');
   await expect(page.getByText(`${TYPED}1. ${LINE}`)).toBeVisible({ timeout: 15_000 });
 });
+
+test("a full account's note storage says so in its own words: never too long, no 64 KB, no split", async ({ page }) => {
+  test.setTimeout(180_000);
+  const FULL = /could not sync — your account’s storage for note attachments is full\. This note is on this device only for now\. Remove photos, files or long notes you no longer need; the space comes back within an hour\./;
+  const LONG_TITLE = 'Kyōto and Ōsaka in late November — every temple, café and river walk, with photos 📸 大阪 ✓';
+  await signup(page);
+  // The server's real 413 for a full part store, as note-documents.php sends it (server/tools/note-documents-test.php
+  // pins that reply); filling a real cap here would mean thousands of uploads.
+  let refusedPuts = 0;
+  await page.route('**/api/index.php', async (route) => {
+    let action = '';
+    try { action = String((route.request().postDataJSON() as { action?: unknown } | null)?.action ?? ''); } catch { /* not JSON */ }
+    if (action !== 'note_part_put') return route.continue();
+    refusedPuts++;
+    return route.fulfill({ status: 413, contentType: 'application/json',
+      body: JSON.stringify({ ok: false, error: 'note document storage is full', reason: 'storage_full' }) });
+  });
+  await page.getByTestId('tab-notes').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('note-title').fill(LONG_TITLE);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('note-attach-photo').click()]);
+  await chooser.setFiles({ name: PHOTO_NAME, mimeType: 'image/png', buffer: PHOTO });
+  await expect(page.getByText(PHOTO_NAME, { exact: true })).toBeVisible({ timeout: 10_000 });
+
+  const line = page.getByTestId('note-storage-full');
+  await expect(line).toHaveText(/^Not synced — your account’s storage for note attachments is full\./, { timeout: 20_000 });
+  expect(refusedPuts).toBeGreaterThan(0);
+  await expect(page.getByTestId('note-toolong')).toHaveCount(0);
+  await expect(page.getByTestId('note-split')).toHaveCount(0);
+  await expect(page.getByText(/too long|64 KB/i)).toHaveCount(0);
+  await line.scrollIntoViewIfNeeded();
+  await shoot(page, 'storagefull-editor-dark-phone');
+  await page.getByTestId('note-back').click();
+  await expect(page.getByTestId('topbar-sync')).toHaveAccessibleName(FULL);
+  await expect(page.getByTestId('topbar-sync')).toHaveAccessibleName(new RegExp(`account menu\\. “${LONG_TITLE}” could not sync`));
+
+  // Settings and the editor, phone and desktop width, dark (Midnight) then light (Sage). A width change redraws the
+  // layout and closes Settings, so each width opens it afresh.
+  const widths = { phone: { width: 420, height: 900 }, desktop: { width: 1280, height: 860 } } as const;
+  for (const look of ['dark', 'light'] as const) {
+    if (look === 'light') await theme(page, 'sage');
+    for (const [name, size] of Object.entries(widths)) {
+      await page.setViewportSize(size);
+      await settings(page);
+      await expect(page.getByText(FULL)).toBeVisible();
+      await expect(page.getByTestId('open-refused-note')).toHaveCount(0);
+      await expect(page.getByTestId('split-refused-note')).toHaveCount(0);
+      await page.waitForTimeout(600); // the sheet fades in; the by-eye shot wants it settled
+      await shoot(page, `storagefull-settings-${look}-${name}`);
+      // Settings names the note and opens it (no shorten wording, no split): the way to the note's photos.
+      const open = page.getByTestId('open-storage-full-note');
+      await expect(open).toHaveText(`Open “${LONG_TITLE}”`);
+      await open.click();
+      const here = page.getByTestId('note-storage-full');
+      await expect(here).toBeVisible();
+      await expect(page.getByTestId('note-toolong')).toHaveCount(0);
+      await here.scrollIntoViewIfNeeded();
+      await shoot(page, `storagefull-editor-${look}-${name}`);
+      await page.getByTestId('note-back').click({ timeout: 1_500 }).catch(() => {});
+    }
+  }
+});

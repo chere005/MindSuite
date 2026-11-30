@@ -26,7 +26,7 @@ import { useSectionDrag, type SectionSlot } from '../components/sectiondrag';
 import { useSwipeLeft } from '../components/swiperow';
 import { Chevron } from '../components/Chevron';
 import { ChefHatGlyph, ClockGlyph } from '../components/KindIcons';
-import { SyncDot, syncWord } from '../components/SyncDot';
+import { STORAGE_FULL_TEXT, SyncDot, syncWord } from '../components/SyncDot';
 import { useToast } from '../components/Toast';
 import { EditExit } from '../components/EditExit';
 import { RecipeEditor } from './RecipeEditor';
@@ -300,6 +300,8 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   const refusedNoteIds = new Set(
     ((store as typeof store & { refusedNotes?: { id: string }[] }).refusedNotes ?? []).map((n) => n.id),
   );
+  // Refused because the account's note storage is full: said in the editor in its own words, never as too long.
+  const storageFullIds = new Set((store as typeof store & { storageFullIds?: string[] }).storageFullIds ?? []);
   const nav = useNav();
   const clock24 = useClock24();
   const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = useFolderView('notes');
@@ -1385,6 +1387,11 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               </View>
             );
           })()}
+          {storageFullIds.has(open.id) && !refusedNoteIds.has(open.id) && (
+            <View testID="note-storage-full" style={s.tooLongRow}>
+              <Text style={s.tooLongText}>Not synced — {STORAGE_FULL_TEXT}</Text>
+            </View>
+          )}
           <View style={s.footRow}>
             <Text
               testID="editor-saved"

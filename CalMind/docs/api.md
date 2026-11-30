@@ -283,6 +283,14 @@ POST <base>/api/index.php    Authorization: Bearer <token>
   forgotten — the bug that hid was an oversized record dropped while the app
   called itself synced. Only `too_large` is the user's to fix; the app says
   "malformed" for the rest.
+- **`storage_full`** never appears in `rejectedWhy`: it is the client's own
+  reason for a note whose part upload (`note_part_put`) was refused because the
+  account's note part store is full. That reply is `413`
+  `{"ok": false, "error": "note document storage is full", "reason": "storage_full"}`;
+  older clients read any 413 there as `too_large` and ignore `reason`. The app
+  says the account's note attachment storage is full (remove photos or files),
+  never "too long", and offers no split. When several kinds are refused at once
+  the status names too long first, then storage full, then malformed.
 - **`dropped`** counts rows that carried no string id (or were not objects),
   so could not be named. Core checks id, type and `updated` before sending, so
   its own rows never land here.

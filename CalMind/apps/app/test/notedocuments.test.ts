@@ -43,7 +43,7 @@ vi.mock('expo-file-system', () => {
 
 const nd = await import('../src/noteDocuments');
 const cache = await import('../src/notePartCache');
-const { apiPost } = await import('../src/api');
+const { apiPost, ApiError } = await import('../src/api');
 type Session = import('../src/api').Session;
 
 const ROOT = resolve(__dirname, '../../..');
@@ -265,7 +265,7 @@ describe('recovery', () => {
     engine.put(note('one-too-many', 'no room ✓'));
     engine.put({ id: 'r1', type: 'reminder', updated: Date.now(), payload: { text: 'still syncs', due: null, time: null, done: false, repeat: null, folderId: 'f', sectionId: 's', indent: 0, ord: 'V' } } as AnyRec);
     await engine.sync(nd.documentSyncTransport('scope-carol', carol), nd.checkDocumentNote);
-    expect(engine.refusals()).toEqual([{ id: 'one-too-many', why: 'too_large' }]);
+    expect(engine.refusals()).toEqual([{ id: 'one-too-many', why: 'storage_full' }]);
     expect(engine.toSnapshot().dirty).toEqual(['one-too-many']);
   });
 });
@@ -417,5 +417,42 @@ describe('two devices with documents', () => {
     expect([a.refusals(), b.refusals()]).toEqual([[], []]);
     const body = (engine: SyncEngine) => (engine.all().find((r) => r.id === 'both') as Rec<'note'>).payload.body;
     expect([body(a), body(b)]).toEqual(['edited on B — 乙', 'edited on B — 乙']);
+  });
+});
+
+describe('telling a full note storage from a too-long note', () => {
+  test('storageFull: the reason, or an older server\'s message; any other 413 stays too long', () => {
+    // Today's server: 413 with reason storage_full (and the same message).
+    expect(nd.storageFull(new ApiError('note document storage is full', 413, false, 'storage_full'))).toBe(true);
+    // A server from before `reason`: the message alone.
+    expect(nd.storageFull(new ApiError('note document storage is full', 413))).toBe(true);
+    // Any other 413, with no reason or another one: too long, as before.
+    expect(nd.storageFull(new ApiError('request too large', 413))).toBe(false);
+    expect(nd.storageFull(new ApiError('request too large', 413, false, 'something_else'))).toBe(false);
+    // Not a 413 at all: never storage full, whatever it says.
+    expect(nd.storageFull(new ApiError('note document storage is full', 400, false, 'storage_full'))).toBe(false);
+  });
+
+  test('apiPost carries the reply\'s reason onto ApiError, and only a string one', async () => {
+    const replies: unknown[] = [
+      { ok: false, error: 'note document storage is full', reason: 'storage_full' },
+      { ok: false, error: 'request too large' },
+      { ok: false, error: 'request too large', reason: 7 },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(replies.shift()), {
+      status: 413, headers: { 'Content-Type': 'application/json' },
+    })));
+    try {
+      const caught = async () => apiPost('https://fixture.invalid/api', { action: 'note_part_put' }, 'tok').then(() => null, (e) => e);
+      const full = await caught();
+      expect(full).toBeInstanceOf(ApiError);
+      expect([full.status, full.message, full.reason, nd.storageFull(full)]).toEqual([413, 'note document storage is full', 'storage_full', true]);
+      const long = await caught();
+      expect([long.status, long.reason, nd.storageFull(long)]).toEqual([413, undefined, false]);
+      const odd = await caught();
+      expect([odd.reason, nd.storageFull(odd)]).toEqual([undefined, false]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

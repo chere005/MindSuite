@@ -9,7 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type Snapshot } from '@calmind/core';
+import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession } from './api';
 import { drainWatchTicks, drainWidgetTicks, onWatchTick, pushWatchIfWidgetMoved, pushWatchList } from './watch';
 import { applyTheme, type ThemeName } from './theme';
@@ -200,7 +200,9 @@ type Store = {
   /** Refused notes can be opened directly from Settings so the user can fix them. */
   refusedNotes: { id: string; label: string }[];
   /** Why: too long (the user's to fix) or malformed (the app's bug). */
-  refusedWhy: 'too_large' | 'invalid';
+  refusedWhy: RefusalKind;
+  /** Notes refused because the account's note storage is full (not too long): the editor says so where the note is. */
+  storageFullIds: string[];
   /** A known refusal, or a lost reply still awaiting reconciliation; see sharedwrites.ts. */
   sharedTrouble: SharedTrouble;
   dismissSharedTrouble: () => void;
@@ -257,7 +259,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   /** The names of records the server refused, for a message that can point. */
   const [refusedLabels, setRefusedLabels] = useState<string[]>([]);
   const [refusedNotes, setRefusedNotes] = useState<{ id: string; label: string }[]>([]);
-  const [refusedWhy, setRefusedWhy] = useState<'too_large' | 'invalid'>('too_large');
+  const [refusedWhy, setRefusedWhy] = useState<RefusalKind>('too_large');
+  const [storageFullIds, setStorageFullIds] = useState<string[]>([]);
   const [sharedTrouble, setSharedTrouble] = useState<SharedTrouble>(false);
   const [partners, setPartners] = useState<PartnerBadge[]>([]);
   const [sharedPartner, setSharedPartner] = useState<string | null>(null);
@@ -618,19 +621,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // the note can be opened from Settings; a malformed record is the app's
       // bug, and calling it "too long" sent people hunting for a length
       // problem that was not there (TODO §2).
+      // A full account's note storage is a third kind (refusalSummary ranks them): the user's to fix, but by
+      // removing attachments, so it is never called too long and never offered a split.
       const refusals = engineRef.current.refusals();
-      const tooLong = refusals.filter((r) => r.why === 'too_large');
-      const shown = tooLong.length > 0 ? tooLong : refusals;
+      const summary = refusalSummary(refusals);
       const snap = engineRef.current.toSnapshot().recs;
-      setRefusedLabels(shown.map(({ id }) => {
+      setRefusedLabels(summary.shown.map((id) => {
         const rec = snap.find((r) => r.id === id);
         return rec ? recLabel(rec) : id;
       }));
-      setRefusedWhy(tooLong.length > 0 || refusals.length === 0 ? 'too_large' : 'invalid');
-      setRefusedNotes(tooLong.flatMap(({ id }) => {
+      setRefusedWhy(summary.why);
+      setRefusedNotes(summary.tooLong.flatMap((id) => {
         const rec = snap.find((r) => r.id === id);
         return rec?.type === 'note' && !rec.deleted ? [{ id, label: recLabel(rec) }] : [];
       }));
+      setStorageFullIds(summary.storageFull);
       setSyncState(refusals.length > 0 ? 'refused' : 'idle');
       void pullShared();
       // MealMind's space, AFTER mine and on its own terms: a server that does
@@ -1149,7 +1154,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [sharedRecs, sharedPartner, sharedPartnerLabel]);
 
   return (
-    <Ctx.Provider value={{ ready, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
+    <Ctx.Provider value={{ ready, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
       {children}
     </Ctx.Provider>
   );

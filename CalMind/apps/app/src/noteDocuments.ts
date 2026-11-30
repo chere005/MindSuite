@@ -414,9 +414,17 @@ export async function noteDocumentsAvailable(session: Session): Promise<boolean>
   return available;
 }
 
+/**
+ * The part store is full (the account's cap of note parts, not this note's length). By `reason`; a server from before
+ * `reason` is known by its message. Any other 413 stays too_large.
+ */
+export function storageFull(e: ApiError): boolean {
+  return e.status === 413 && (e.reason === 'storage_full' || e.message === 'note document storage is full');
+}
+
 export function documentSyncTransport(scope: string, session: Session): (req: { cursor: number; changes: AnyRec[] }) => Promise<SyncResponse> {
   return async (req) => {
-    // A note whose parts the server refuses (its part store is full: 413; a part it calls invalid: 400) is refused
+    // A note whose parts the server refuses (its part store is full: 413, storage_full; a part it calls invalid: 400) is refused
     // HERE, by id, and stays dirty; the rest of the batch still goes. Thrown, it wedged every sync behind it.
     const refused: Record<string, RejectReason> = {};
     const prepare = async (records: AnyRec[], force: boolean) => {
@@ -426,7 +434,7 @@ export function documentSyncTransport(scope: string, session: Session): (req: { 
           out.push(await documentNoteForSync(scope, session, record, force));
         } catch (e) {
           if (!(e instanceof ApiError) || (e.status !== 413 && e.status !== 400)) throw e;
-          refused[record.id] = e.status === 413 ? 'too_large' : 'bad_document';
+          refused[record.id] = e.status === 413 ? (storageFull(e) ? 'storage_full' : 'too_large') : 'bad_document';
         }
       }
       return out;
