@@ -54,7 +54,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
           <Btn id="date-pill" className="date-pill" label={`${pillLabel(ctx.view, ctx.date)}. ${CHOOSE[ctx.view]}`} aria={{ haspopup: 'dialog' }} style={s.pill} onPress={() => setSheet(true)}>
             <Txt style={s.pillText} numberOfLines={1}>{pillLabel(ctx.view, ctx.date)}</Txt>
           </Btn>
-          <Dom tag="input" id="pill-date" className="sr-only" type="date" tabIndex={-1} aria-hidden="true" min="2000-01-01" max="2099-12-31" value={ctx.date}
+          <Dom tag="input" id="pill-date" className="sr-only" type="date" tabIndex={-1} aria-hidden={true} min="2000-01-01" max="2099-12-31" value={ctx.date}
             onChange={(e: { target: HTMLInputElement }) => { if (e.target.value) { ctx.go(e.target.value, true); } }}
             style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', border: 0 }} />
           <Btn id="pill-next" className="icon-button" label={`Next ${ctx.view}`} style={s.icon44} onPress={() => step(1)}><Icon name="right" color={T.dim} /></Btn>

@@ -284,9 +284,9 @@ function PriorityEditor({ kit, s, lane, span, line, color, item: drawn, name }: 
         onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ps.input, { color: t.fg }, kit.phone && ps.inputPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} style={{ color: v.size.over ? badColor() : t.fg, opacity: v.size.over ? 1 : 0.8 }} />
       {stored ? (
-        <Box className="ip-moves" style={ps.moves}>
-          <Btn className="day-move" data={{ ip: 'up' }} label="Move up" disabled={lineNow() <= 1} onPress={() => void move(-1)} style={[ps.move, lineNow() <= 1 && ps.moveOff]}><Txt style={[ps.moveText, { color: t.fg }]}>↑</Txt></Btn>
-          <Btn className="day-move" data={{ ip: 'down' }} label="Move down" disabled={lineNow() >= CAPS.prioritySlots} onPress={() => void move(1)} style={[ps.move, lineNow() >= CAPS.prioritySlots && ps.moveOff]}><Txt style={[ps.moveText, { color: t.fg }]}>↓</Txt></Btn>
+        <Box className="ip-moves" style={[ps.moves, kit.phone && ps.movesPhone]}>
+          <Btn className="day-move" data={{ ip: 'up' }} label="Move up" disabled={lineNow() <= 1} onPress={() => void move(-1)} style={[ps.move, kit.phone && ps.movePhone, lineNow() <= 1 && ps.moveOff]}><Txt style={[ps.moveText, { color: t.fg }]}>↑</Txt></Btn>
+          <Btn className="day-move" data={{ ip: 'down' }} label="Move down" disabled={lineNow() >= CAPS.prioritySlots} onPress={() => void move(1)} style={[ps.move, kit.phone && ps.movePhone, lineNow() >= CAPS.prioritySlots && ps.moveOff]}><Txt style={[ps.moveText, { color: t.fg }]}>↓</Txt></Btn>
         </Box>
       ) : null}
       {stored ? <InDelete what="priority" text={item()?.text ?? ''} confirm={s.confirm}
@@ -325,6 +325,8 @@ const ps = themed(() => StyleSheet.create({
   moves: { flexShrink: 0, flexDirection: 'row', gap: 2 },
   move: { minWidth: 24, height: 24, paddingHorizontal: 4, borderWidth: 1, borderColor: T.line, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   moveOff: { opacity: 0.35 },
+  movesPhone: { gap: 4 },
+  movePhone: { position: 'relative', minWidth: 32 },
   moveText: { fontSize: 13, lineHeight: 14 },
   // A message under a cell hangs below it instead of making the line taller.
   error: { position: 'absolute', top: '100%', left: -1, right: -1, zIndex: 6, marginTop: 3, paddingVertical: 3, paddingHorizontal: 8, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 6, fontSize: 11, lineHeight: 14 },

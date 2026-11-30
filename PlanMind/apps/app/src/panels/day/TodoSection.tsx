@@ -446,7 +446,7 @@ const ts = themed(() => StyleSheet.create({
   editingError: { maxHeight: undefined },
   fieldTitle: { paddingVertical: 3, fontSize: 14 },
   fieldPhone: { fontSize: 16 },
-  date: { flexShrink: 0, width: 122, height: 24, paddingHorizontal: 4, borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: 1, borderColor: T.line },
+  date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: 4, borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: 1, borderColor: T.line },
   datePhone: { width: 112, height: 30 },
   errorWide: { ...wideErr, backgroundColor: T.surface, borderColor: T.line, fontSize: 11, lineHeight: 14 },
   errorAbove: { top: 'auto' as unknown as number, bottom: '100%', marginTop: 0, marginBottom: 2 },
