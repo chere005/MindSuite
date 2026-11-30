@@ -10,7 +10,7 @@
 #   $PUBLIC_BASE/PlanMind -> .planmind/<UTC stamp>-<pid>   THE ONE serving pointer: a symlink with a RELATIVE target,
 #                              flipped atomically by swap_link; on a first install it is created last
 #   $PUBLIC_BASE/.planmind/.htaccess          exactly "Require all denied" (written by the script, not the payload)
-#   $PUBLIC_BASE/.planmind/<stamp>/           one public release: index.php api.php icon.svg build.txt .htaccess assets/ release.txt
+#   $PUBLIC_BASE/.planmind/<stamp>/           one public release: index.php api.php icon.svg build.txt .htaccess assets/ _expo/ release.txt
 #   /home/protected/planmind[-test]/releases/<stamp>/lib/   the same release's lib (only PHP reads it)
 #   /home/protected/planmind[-test]/previous  a file holding the previous release's stamp (rollback bookkeeping)
 #   /home/protected/planmind[-test]/.deploy.lock/            one deploy at a time (owner file inside)
@@ -124,6 +124,9 @@ audit_paths() (   # stdin: one dist path per line; prints one "path: reason" lin
     if [ -d "$p" ]; then
       case $p in
         dist/public|dist/public/PlanMind|dist/public/PlanMind/assets|dist/protected|dist/protected/lib) ;;
+        # The Expo web export: its lazy chunks under _expo/static/, and the images it bundles under assets/<path>/.
+        dist/public/PlanMind/_expo|dist/public/PlanMind/_expo/static|dist/public/PlanMind/_expo/static/js) ;;
+        dist/public/PlanMind/_expo/static/js/web|dist/public/PlanMind/_expo/static/css|dist/public/PlanMind/assets/*) ;;
         *) echo "$p: directory is not on the PlanMind payload allow-list" ;;
       esac
       continue
@@ -137,7 +140,8 @@ audit_paths() (   # stdin: one dist path per line; prints one "path: reason" lin
       dist/public/PlanMind/index.php|dist/public/PlanMind/api.php|dist/public/PlanMind/build.txt) ;;
       dist/public/PlanMind/icon.svg|dist/public/PlanMind/.htaccess) ;;
       dist/public/PlanMind/assets/*.js|dist/public/PlanMind/assets/*.css|dist/public/PlanMind/assets/*.svg) ;;
-      dist/public/PlanMind/assets/*.png|dist/public/PlanMind/assets/*.woff2) ;;
+      dist/public/PlanMind/assets/*.png|dist/public/PlanMind/assets/*.jpg|dist/public/PlanMind/assets/*.woff2|dist/public/PlanMind/assets/*.ttf) ;;
+      dist/public/PlanMind/_expo/static/js/web/*.js|dist/public/PlanMind/_expo/static/css/*.css) ;;
       dist/protected/lib/*.php) case ${p#dist/protected/lib/} in */*) echo "$p: nested lib path" ;; esac ;;
       dist/protected/lib/store-version.txt) ;;
       *) echo "$p: not on the PlanMind payload allow-list" ;;
@@ -160,6 +164,10 @@ audit_payload() {
             dist/protected/lib/bootstrap.php dist/protected/lib/planner.php dist/protected/lib/atomic.php \
             dist/protected/lib/limits.php dist/protected/lib/store-version.txt; do
     [ -f "$_f" ] || { echo "deploy: payload is missing $_f" >&2; return 1; }
+  done
+  # Every chunk the bundle loads by URL must ride with it: a release missing one breaks only the screen that asks for it.
+  for _c in $(grep -o '_expo/static/js/web/[A-Za-z0-9._-]*\.js' dist/public/PlanMind/assets/app.js | sort -u); do
+    [ -f "dist/public/PlanMind/$_c" ] || { echo "deploy: assets/app.js loads $_c, which is not in the payload; run the build again" >&2; return 1; }
   done
   # The rollback checks compare store-version.txt with the version the data was written at, so it must be the store version
   # the shipped lib itself reads and writes (limits.php is generated from model.ts and drift-checked by npm run check:limits).

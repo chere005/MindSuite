@@ -6,11 +6,11 @@
 # plays the web server: it serves THROUGH the public link, refuses /.planmind/ unless its .htaccess denies it,
 # and answers api.php with the X-PlanMind-Release header of the release the link names (optionally lagging).
 # The entrypoint tests run the real index.php and api.php under php-cgi against a fake host tree. dtp.sh and
-# build-platforms.sh run in the same way: a bare origin and a stub deploy.sh, and shimmed npm, cargo, xcrun, adb, emulator and aapt.
+# build-platforms.sh run in the same way: a bare origin and a stub deploy.sh, and shimmed npx, xcodebuild, xcrun, adb, emulator and the SDK.
 #
 #   sh tools/test-deploy.sh                    every test
 #   sh tools/test-deploy.sh --only t_rollback  one test
-#   sh tools/test-deploy.sh --mutations        break deploy.sh, the entrypoints, dtp.sh, build-platforms.sh and package.mjs one rule at a time; each break must be caught
+#   sh tools/test-deploy.sh --mutations        break deploy.sh, the entrypoints, dtp.sh, build-platforms.sh, version.mjs and package.mjs one rule at a time; each break must be caught
 #                                              (MUT_JOBS=n runs n mutants at once, default 4; MUT_APPLY_ONLY=1 only checks that each applies;
 #                                               MUT_ONLY=regex runs only the mutants whose names match it)
 #   REMOTE_SH=dash sh tools/test-deploy.sh     run the remote scripts under another shell
@@ -22,7 +22,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # evidence that this exact clean source passed the complete harness on a genuine POSIX runner.
 case "$(uname -s)" in
   MINGW*|MSYS*)
-    if [ "$#" != 0 ] || [ -n "${DEPLOY_SRC:-}${DTP_SRC:-}${PLATFORMS_SRC:-}${PUBLISH_UPDATE_SRC:-}${PACKAGE_SRC:-}${INDEX_SRC:-}${API_SRC:-}" ]; then
+    if [ "$#" != 0 ] || [ -n "${DEPLOY_SRC:-}${DTP_SRC:-}${PLATFORMS_SRC:-}${VERSION_SRC:-}${PACKAGE_SRC:-}${INDEX_SRC:-}${API_SRC:-}" ]; then
       echo 'The hosted proof covers the complete unmodified harness only; run custom or mutation cases on POSIX.' >&2
       exit 1
     fi
@@ -31,7 +31,7 @@ esac
 DEPLOY_SRC=${DEPLOY_SRC:-$ROOT/tools/deploy.sh}
 DTP_SRC=${DTP_SRC:-$ROOT/tools/dtp.sh}
 PLATFORMS_SRC=${PLATFORMS_SRC:-$ROOT/tools/build-platforms.sh}
-PUBLISH_UPDATE_SRC=${PUBLISH_UPDATE_SRC:-$ROOT/tools/publish-update.sh}
+VERSION_SRC=${VERSION_SRC:-$ROOT/tools/version.mjs}
 PACKAGE_SRC=${PACKAGE_SRC:-$ROOT/tools/package.mjs}
 INDEX_SRC=${INDEX_SRC:-$ROOT/server/public/PlanMind/index.php}
 API_SRC=${API_SRC:-$ROOT/server/public/PlanMind/api.php}
@@ -331,7 +331,7 @@ check() {   # check "description" command...   (passes when the command succeeds
   else
     echo F >> "$TMP/results"
     printf 'not ok - %s  [%s]\n' "$_d" "${CURRENT_TEST:-}" >&2
-    [ -f "$CASE/out" ] && sed 's/^/    | /' "$CASE/out" | tail -n 8 >&2
+    [ -f "${CASE:-}/out" ] && sed 's/^/    | /' "$CASE/out" | tail -n 8 >&2
   fi
 }
 
@@ -474,6 +474,20 @@ t_payload_refused() {
   check 'they are linted on the host (6 + 4 PHP files)' test "$(wc -l < "$LOG/lint" | tr -d ' ')" -eq 10
   new_case; deploy
   check 'a clean payload (with .htaccess) is accepted' test "$RC" -eq 0
+  for rel in public/PlanMind/_expo/other/x.js public/PlanMind/_expo/static/js/x.js public/PlanMind/_expo/static/js/web/x.php \
+             public/PlanMind/_expo/static/js/web/x.js.map public/PlanMind/assets/assets/x.html public/PlanMind/index.html; do
+    new_case; mkdir -p "$(dirname "$REPO/dist/$rel")"; echo x > "$REPO/dist/$rel"; deploy
+    check "export path $rel is refused" test "$RC" -ne 0
+    check "and named, before any network tool" sh -c 'grep -q -- "$1" "$2" && ! grep -qE "^(ssh|rsync|curl)" "$3"' _ "dist/$rel" "$CASE/out" "$LOG/calls"
+  done
+  new_case; mkdir -p "$REPO/dist/public/PlanMind/_expo/static/js/web" "$REPO/dist/public/PlanMind/assets/assets"
+  echo 'chunk' > "$REPO/dist/public/PlanMind/_expo/static/js/web/Crypto-1a2b.js"; echo png > "$REPO/dist/public/PlanMind/assets/assets/icon.9f.png"
+  echo 'import("/PlanMind/_expo/static/js/web/Crypto-1a2b.js")' > "$REPO/dist/public/PlanMind/assets/app.js"; deploy
+  check 'the Expo export (chunks under _expo/, images under assets/) is accepted' test "$RC" -eq 0
+  check 'and reaches the release' test -f "$PR/$(live)/_expo/static/js/web/Crypto-1a2b.js" -a -f "$PR/$(live)/assets/assets/icon.9f.png"
+  new_case; echo 'import("/PlanMind/_expo/static/js/web/Gone-77.js")' > "$REPO/dist/public/PlanMind/assets/app.js"; deploy
+  check 'an app.js that loads a chunk the payload lacks is refused' test "$RC" -ne 0
+  check 'naming the chunk, before any network tool' sh -c 'grep -q "loads _expo/static/js/web/Gone-77.js" "$1" && ! grep -qE "^(ssh|rsync|curl)" "$2"' _ "$CASE/out" "$LOG/calls"
   # store-version.txt must be the store version the shipped lib reads and writes (limits.php, generated from model.ts)
   new_case; printf '4\n' > "$REPO/dist/protected/lib/store-version.txt"; deploy
   check 'a store-version.txt that disagrees with the shipped limits.php is refused' test "$RC" -ne 0
@@ -1414,14 +1428,24 @@ t_package() {
   echo '<?php // index' > "$d/server/public/PlanMind/index.php"; : > "$d/server/public/PlanMind/.DS_Store"
   echo '<?php // bootstrap' > "$d/server/lib/bootstrap.php"; : > "$d/server/lib/.DS_Store"
   echo '<?php // stale: removed from server/lib since' > "$d/dist/protected/lib/removed_since.php"
-  echo 'built' > "$d/dist/public/PlanMind/assets/app.js"
+  echo 'stale' > "$d/dist/public/PlanMind/assets/old.js"
+  # the Expo web export: one entry script named by index.html, its lazy chunks under _expo/, the images it bundles under assets/
+  mkdir -p "$d/apps/app/dist/_expo/static/js/web" "$d/apps/app/dist/assets/assets" "$d/apps/app/web"
+  printf '<html><head></head><body><script src="/PlanMind/_expo/static/js/web/index-abc.js" defer></script></body></html>\n' > "$d/apps/app/dist/index.html"
+  echo 'entry' > "$d/apps/app/dist/_expo/static/js/web/index-abc.js"; echo 'chunk' > "$d/apps/app/dist/_expo/static/js/web/Crypto-def.js"
+  echo png > "$d/apps/app/dist/assets/assets/icon.123.png"; echo '{}' > "$d/apps/app/dist/metadata.json"; echo 'body{}' > "$d/apps/app/web/app.css"
   mkdir -p "$d/packages/core/src"; printf 'export const STORE_VERSION = 7;\nexport const OTHER = 1;\n' > "$d/packages/core/src/model.ts"
   printf '{"name":"planmind","version":"3.2.1"}\n' > "$d/package.json"
   ( cd "$d" && node "$PACKAGE_SRC" ) > "$d/out" 2>&1; rc=$?
   check 'packaging succeeds' test "$rc" -eq 0
   check 'a lib file that no longer exists in server/lib does not ship' test ! -e "$d/dist/protected/lib/removed_since.php"
   check 'the current lib files are packaged' test -f "$d/dist/protected/lib/bootstrap.php"
-  check 'the public side is packaged and the vite assets are kept' test -f "$d/dist/public/PlanMind/index.php" -a -f "$d/dist/public/PlanMind/assets/app.js"
+  check 'the public side is packaged' test -f "$d/dist/public/PlanMind/index.php"
+  check 'the export entry script ships as assets/app.js' test "$(cat "$d/dist/public/PlanMind/assets/app.js")" = entry
+  check 'its chunks under _expo/ and its images under assets/ ride beside it' test -f "$d/dist/public/PlanMind/_expo/static/js/web/Crypto-def.js" -a -f "$d/dist/public/PlanMind/assets/assets/icon.123.png"
+  check 'with the web stylesheet as assets/app.css' test "$(cat "$d/dist/public/PlanMind/assets/app.css")" = 'body{}'
+  check 'the export own index.html and metadata do not ship (index.php is the page)' test ! -e "$d/dist/public/PlanMind/index.html" -a ! -e "$d/dist/public/PlanMind/metadata.json"
+  check 'nothing from an earlier build lingers' test ! -e "$d/dist/public/PlanMind/assets/old.js"
   check 'build.txt carries the package version' test "$(cat "$d/dist/public/PlanMind/build.txt")" = 3.2.1
   check '.DS_Store files are not packaged' test ! -e "$d/dist/public/PlanMind/.DS_Store" -a ! -e "$d/dist/protected/lib/.DS_Store"
   check 'lib/store-version.txt carries the model STORE_VERSION (the rollback checks read it)' test "$(cat "$d/dist/protected/lib/store-version.txt")" = 7
@@ -1429,6 +1453,12 @@ t_package() {
   printf 'export const STORE_VERSION = 0;\n' > "$d/packages/core/src/model.ts"
   ( cd "$d" && node "$PACKAGE_SRC" ) > "$d/out" 2>&1; rc=$?
   check 'a STORE_VERSION that is not a positive integer stops the packaging' test "$rc" -ne 0
+  printf 'export const STORE_VERSION = 7;\n' > "$d/packages/core/src/model.ts"; echo map > "$d/apps/app/dist/_expo/static/js/web/index-abc.js.map"
+  ( cd "$d" && node "$PACKAGE_SRC" ) > "$d/out" 2>&1; rc=$?
+  check 'a source map in the export stops the packaging' test "$rc" -ne 0
+  rm "$d/apps/app/dist/_expo/static/js/web/index-abc.js.map"; printf '<script src="/PlanMind/a.js"></script><script src="/PlanMind/b.js"></script>\n' > "$d/apps/app/dist/index.html"
+  ( cd "$d" && node "$PACKAGE_SRC" ) > "$d/out" 2>&1; rc=$?
+  check 'an export whose index.html names two scripts stops the packaging' test "$rc" -ne 0
 }
 
 t_quick_gates() {
@@ -1438,13 +1468,13 @@ t_quick_gates() {
   check 'a --quick dry run names the spot e2e' sh -c 'cd "$1" && PATH="$2:$PATH" sh tools/deploy.sh --dry-run --quick | grep -q "build, spot e2e)"' _ "$REPO" "$SHIMS"
 }
 
-dtp_case() {   # a bare origin, a clone with tools/dtp.sh and a stub deploy.sh (it only records that it was called)
+dtp_case() {   # a bare origin, a clone with tools/dtp.sh, the version tool and its files, and a stub deploy.sh (it only records that it was called)
   _n=$(( $(cat "$TMP/n") + 1 )); echo "$_n" > "$TMP/n"
   D=$TMP/dtp-$_n; BARE=$D/origin.git; W=$D/work; DLOG=$D/deploy-calls; mkdir -p "$D"; : > "$DLOG"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   git init -q --bare -b main "$BARE"; git clone -q "$BARE" "$W" 2>/dev/null
   git -C "$W" config user.email t@example.invalid; git -C "$W" config user.name t
-  mkdir -p "$W/tools"; cp "$DTP_SRC" "$W/tools/dtp.sh"
+  mkdir -p "$W/tools" "$W/apps/app" "$W/packages/core"; cp "$DTP_SRC" "$W/tools/dtp.sh"; cp "$VERSION_SRC" "$W/tools/version.mjs"
   # the stub deploy.sh stands for the real one, which runs npm test itself; dtp.sh must not run it again (npm test appends to the log)
   cat > "$W/tools/deploy.sh" <<'EOF'
 #!/bin/sh
@@ -1455,61 +1485,49 @@ EOF
   # the stub build-platforms.sh notes whether the version was already tagged and pushed when it ran
   cat > "$W/tools/build-platforms.sh" <<'EOF'
 #!/bin/sh
-echo "platforms tag=$(git tag -l PlanMind/5.0.0) pushed=$(git ls-remote --tags origin PlanMind/5.0.0 | wc -l | tr -d ' ')" >> "$DEPLOY_LOG"
+_v=$(node -p 'require("./package.json").version')
+echo "platforms tag=$(git tag -l "PlanMind/$_v") pushed=$(git ls-remote --tags origin "PlanMind/$_v" | wc -l | tr -d ' ')" >> "$DEPLOY_LOG"
 echo "$*" > "$DEPLOY_LOG.args"
 [ -z "${STUB_OWE:-}" ] || printf '%s\n' "$STUB_OWE" > "$PLANMIND_OWED_FILE"
 [ -z "${STUB_FAIL:-}" ] || exit 3
 EOF
-  # after the push: gh (only `repo view` is asked), the bot follower, the preflight and the update publisher are stubs that note
-  # their calls in $D/follow (the release must be followed before the update is published, and never without it)
-  mkdir -p "$D/bin"; FLOG=$D/follow; : > "$FLOG"
-  cat > "$D/bin/gh" <<'GHEOF'
-#!/bin/sh
-[ "$1 $2" != "repo view" ] || echo https://example.invalid/chere005/MindSuite
-GHEOF
-  chmod +x "$D/bin/gh"
-  cat > "$W/tools/gh-bot.sh" <<'BOTEOF'
-#!/bin/sh
-echo "bot $* tag=$(git ls-remote --tags origin PlanMind/5.0.0 | wc -l | tr -d ' ') prefix=$GH_BOT_TAG_PREFIX wf=$GH_BOT_WORKFLOW" >> "$FOLLOW_LOG"
-[ "$1" != release ] || [ -z "${STUB_RELEASE_FAIL:-}" ] || exit 1
-BOTEOF
-  cat > "$W/tools/publish-update.sh" <<'UPEOF'
-#!/bin/sh
-echo "update $*" >> "$FOLLOW_LOG"
-[ -z "${STUB_UPDATE_FAIL:-}" ] || exit 1
-UPEOF
-  cat > "$W/tools/preflight.sh" <<'PFEOF'
-#!/bin/sh
-echo "preflight $* deployed=$(wc -l < "$DEPLOY_LOG" | tr -d ' ')" >> "$FOLLOW_LOG"
-[ -z "${STUB_PREFLIGHT_FAIL:-}" ] || exit 1
-PFEOF
-  # the stub MindSuite tool (MINDSUITE_RELEASE_TOOL) notes its arguments and whether the app tag was on origin when it ran
+  # the stub MindSuite tool (MINDSUITE_RELEASE_TOOL) notes its arguments, whether the app tag was on origin and whether the builds had run
   SUITE_LOG=$D/suite-calls; : > "$SUITE_LOG"
   cat > "$D/suite-tool.cjs" <<'EOF'
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
 const tag = process.argv[4] || '';
 const pushed = execFileSync('git', ['ls-remote', '--tags', 'origin', tag], { encoding: 'utf8' }).trim() ? 1 : 0;
-require('node:fs').appendFileSync(process.env.SUITE_LOG, `${process.argv.slice(2).join(' ')} pushed=${pushed}\n`);
+const built = fs.readFileSync(process.env.DEPLOY_LOG, 'utf8').split('\n').filter((l) => l.startsWith('platforms ')).length;
+fs.appendFileSync(process.env.SUITE_LOG, `${process.argv.slice(2).join(' ')} pushed=${pushed} built=${built}\n`);
 if (process.env.STUB_SUITE_FAIL) process.exit(1);
 EOF
-  printf '{"name":"planmind","version":"5.0.0","scripts":{"test":"echo npm-test >> \\"$DEPLOY_LOG\\""}}\n' > "$W/package.json"
+  printf '{\n  "name": "planmind",\n  "version": "5.0.0",\n  "scripts": {\n    "test": "echo npm-test >> \\"$DEPLOY_LOG\\""\n  }\n}\n' > "$W/package.json"
+  printf '{\n  "name": "app",\n  "version": "5.0.0"\n}\n' > "$W/apps/app/package.json"
+  printf '{\n  "name": "@planmind/core",\n  "version": "5.0.0"\n}\n' > "$W/packages/core/package.json"
+  printf '{\n  "expo": {\n    "name": "PlanMind",\n    "version": "5.0.0",\n    "ios": {\n      "buildNumber": "7"\n    },\n    "android": {\n      "versionCode": 5000000\n    }\n  }\n}\n' > "$W/apps/app/app.json"
+  printf '{\n  "name": "planmind",\n  "version": "5.0.0",\n  "packages": {\n    "": {\n      "version": "5.0.0"\n    },\n    "apps/app": {\n      "version": "5.0.0"\n    },\n    "packages/core": {\n      "version": "5.0.0"\n    }\n  }\n}\n' > "$W/package-lock.json"
   git -C "$W" add -A; git -C "$W" commit -q -m first; git -C "$W" branch -M main; git -C "$W" push -q -u origin main 2>/dev/null
 }
 dtp_all() {   # with the device builds unless --web is passed
   RC=0
-  (cd "$W" && PATH="$D/bin:$PATH" DEPLOY_LOG=$DLOG FOLLOW_LOG=$FLOG MINDSUITE_RELEASE_TOOL="$D/suite-tool.cjs" SUITE_LOG=$SUITE_LOG sh tools/dtp.sh "$@") > "$D/out" 2>&1 || RC=$?
+  (cd "$W" && DEPLOY_LOG=$DLOG MINDSUITE_RELEASE_TOOL="$D/suite-tool.cjs" SUITE_LOG=$SUITE_LOG sh tools/dtp.sh "$@") > "$D/out" 2>&1 || RC=$?
 }
 dtp() { dtp_all --web "$@"; }
+app_json() { node -p "const e=require('$W/apps/app/app.json').expo; [e.version, e.ios.buildNumber, e.android.versionCode].join(' ')"; }
 
 t_dtp() {
   dtp_case; dtp
   check 'dtp in sync with origin succeeds' test "$RC" -eq 0
   check 'dtp deploys production once, with the spot test (--quick)' test "$(cat "$DLOG")" = 'deploy --prod --yes-prod --quick'
   check 'dtp tags and pushes the version' test "$(git -C "$BARE" tag -l PlanMind/5.0.0)" = PlanMind/5.0.0
+  check 'an untagged version is released as it is: no bump, no commit' test "$(git -C "$W" log --format=%s | head -n 1)" = first -a "$(app_json)" = '5.0.0 7 5000000'
   dtp_case; dtp --full
   check 'tdtp (--full) deploys production with every spec (no --quick)' test "$RC" -eq 0 -a "$(cat "$DLOG")" = 'deploy --prod --yes-prod'
   dtp_case; echo more > "$W/more.txt"; git -C "$W" add -A; git -C "$W" commit -q -m local; dtp
   check 'unpushed local commits do not block dtp' test "$RC" -eq 0 -a "$(wc -l < "$DLOG" | tr -d ' ')" -eq 1
+  dtp_case; echo dirty >> "$W/package.json"; dtp
+  check 'a dirty tree deploys nothing' test "$RC" -ne 0 -a ! -s "$DLOG"
   dtp_case
   git clone -q "$BARE" "$D/other" 2>/dev/null; git -C "$D/other" config user.email o@example.invalid; git -C "$D/other" config user.name o
   echo theirs > "$D/other/theirs.txt"; git -C "$D/other" add -A; git -C "$D/other" commit -q -m theirs; git -C "$D/other" push -q origin main 2>/dev/null
@@ -1527,13 +1545,31 @@ t_dtp() {
   dtp
   check 'dtp refuses when origin cannot be reached' test "$RC" -ne 0
   check 'production was not deployed (origin unreachable)' test ! -s "$DLOG"
-  # the order: deploy, then tag and push at once, then the device builds
+  # the version files: app.json's expo.version (what the phones report) must be package.json's, and a tagged version is bumped
+  dtp_case; sed 's/"version": "5.0.0"/"version": "5.0.1"/' "$W/apps/app/app.json" > "$D/a" && cat "$D/a" > "$W/apps/app/app.json"; git -C "$W" commit -q -am drift; dtp
+  check 'an app.json version that is not package.json'"'"'s deploys nothing' test "$RC" -ne 0 -a ! -s "$DLOG" -a -z "$(git -C "$W" tag -l)"
+  check 'and names the file' grep -q "apps/app/app.json expo.version is '5.0.1', package.json says '5.0.0'" "$D/out"
+  dtp_case; sed 's/"version": "5.0.0"/"version": "4.0.0"/' "$W/packages/core/package.json" > "$D/a" && cat "$D/a" > "$W/packages/core/package.json"; git -C "$W" commit -q -am drift; dtp
+  check 'a workspace package off the version deploys nothing either' test "$RC" -ne 0 -a ! -s "$DLOG"
+  dtp_case; git -C "$W" tag PlanMind/5.0.0; dtp
+  check 'a version already tagged here is bumped to the next minor and released' test "$RC" -eq 0 -a "$(git -C "$BARE" tag -l 'PlanMind/5.1.0')" = PlanMind/5.1.0
+  check 'the bump writes every version file, the build number + 1 and the version code up to the shell formula' \
+    test "$(app_json)" = '5.1.0 8 5001000' -a "$(node -p "require('$W/package-lock.json').packages['apps/app'].version")" = 5.1.0
+  check 'the bump is committed before the deploy, and the tree is clean' test "$(git -C "$W" log --format=%s | head -n 1)" = 'PlanMind 5.1.0' -a -z "$(git -C "$W" status --porcelain)"
+  check 'and pushed with the tag' test "$(git -C "$BARE" log --format=%s -n 1 main)" = 'PlanMind 5.1.0'
+  check 'the bump commit holds only the version files' test "$(git -C "$W" show --name-only --format= HEAD | sort | tr '\n' ' ')" = 'apps/app/app.json apps/app/package.json package-lock.json package.json packages/core/package.json '
+  check 'it says so' grep -q 'version: 5.0.0 (tagged) -> 5.1.0 (committed)' "$D/out"
+  dtp_case; git -C "$W" tag PlanMind/5.0.0; node -e "const f='$W/apps/app/app.json',j=require(f);j.expo.android.versionCode=5009999;require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n')"; git -C "$W" commit -q -am code; dtp
+  check 'a version code already past the formula only moves up by one' test "$RC" -eq 0 -a "$(app_json)" = '5.1.0 8 5010000'
+  dtp_case; git -C "$W" tag PlanMind/5.0.0; git -C "$BARE" tag PlanMind/5.1.0 main; dtp
+  check 'a bump onto a version origin already tagged deploys nothing' test "$RC" -ne 0 -a ! -s "$DLOG"
+  # the order: deploy, then tag and push at once, then the phone builds, then MindSuite's record
   dtp_case; dtp_all
   check 'dtp with the device builds succeeds' test "$RC" -eq 0
   check 'the order is deploy, then the device builds' test "$(cut -d' ' -f1 "$DLOG" | tr '\n' ' ')" = 'deploy platforms '
   check 'the version was already tagged and pushed when the device builds started' grep -q '^platforms tag=PlanMind/5.0.0 pushed=1$' "$DLOG"
-  check 'and it is tagged and pushed afterwards too' test "$(git -C "$BARE" tag -l PlanMind/5.0.0)" = PlanMind/5.0.0
   check 'a clean run reports nothing owed' not grep -qi 'owed' "$D/out"
+  check 'dtp records the pushed tag in MindSuite after the builds' test "$(cat "$SUITE_LOG")" = 'record PlanMind PlanMind/5.0.0 pushed=1 built=1'
   dtp_case; dtp_all --full
   check 'tdtp runs npm test once: in deploy.sh, never again in dtp.sh' test "$RC" -eq 0 -a "$(cut -d' ' -f1 "$DLOG" | tr '\n' ' ')" = 'deploy platforms '
   dtp_case; STUB_FAIL=1 dtp_all
@@ -1541,91 +1577,47 @@ t_dtp() {
   check 'after the push: the version is tagged on origin' test "$(git -C "$BARE" tag -l PlanMind/5.0.0)" = PlanMind/5.0.0
   check 'it says the web shipped' grep -q 'The web shipped (PlanMind 5.0.0 is live, tagged and pushed)' "$D/out"
   check 'and which device build is owed when the build did not say' grep -q 'the device builds (see the output above)' "$D/out"
+  check 'MindSuite still records the live tag' test "$(cut -d' ' -f1-3 "$SUITE_LOG")" = 'record PlanMind PlanMind/5.0.0'
   dtp_case; STUB_FAIL=1 STUB_OWE='the iOS build and its install on every phone' dtp_all
   check 'a failed device build names what it owes' grep -q -- '  - the iOS build and its install on every phone' "$D/out"
   dtp_case; STUB_OWE='the iOS install on the phone 00000000-0000000000000002 (Phone 2, Person B)' dtp_all
   check 'a skipped phone is owed but does not fail the run' test "$RC" -eq 0
   check 'it is named at the end' grep -q -- '  - the iOS install on the phone 00000000-0000000000000002 (Phone 2, Person B)' "$D/out"
-  # which native builds a lane names: none (the build script's own default), the ones named, or all three with --platforms; --web none
+  # which phone builds a lane names: none (the build script's own default: both), the ones named, both with --platforms; --web none
   dtp_case; dtp_all
-  check 'a bare dtp leaves the choice of builds to build-platforms.sh' test "$RC" -eq 0 -a "$(cat "$DLOG.args")" = ''
-  dtp_case; dtp_all --android --windows
-  check 'named builds are passed through, and only those' test "$RC" -eq 0 -a "$(cat "$DLOG.args")" = '--android --windows'
+  check 'a bare dtp leaves the choice of builds to build-platforms.sh (both)' test "$RC" -eq 0 -a "$(cat "$DLOG.args")" = ''
+  dtp_case; dtp_all --android
+  check 'named builds are passed through, and only those' test "$RC" -eq 0 -a "$(cat "$DLOG.args")" = '--android'
   dtp_case; dtp_all --platforms
-  check '--platforms names the Mac, iOS and Android builds' test "$RC" -eq 0 -a "$(cat "$DLOG.args")" = '--mac --ios --android'
+  check '--platforms names the iOS and Android builds' test "$RC" -eq 0 -a "$(cat "$DLOG.args")" = '--ios --android'
   dtp_case; dtp --android
   check '--web beside a build name still builds nothing' test "$RC" -eq 0 -a ! -e "$DLOG.args" -a "$(cut -d' ' -f1 "$DLOG" | tr '\n' ' ')" = 'deploy '
+  for _gone in --mac --windows --skip-preflight; do
+    dtp_case; dtp_all "$_gone"
+    check "the retired $_gone flag is refused before anything ships" test "$RC" -ne 0 -a ! -s "$DLOG"
+  done
   dtp_case; STUB_DEPLOY_FAIL=1 dtp_all
   check 'a failed deploy tags nothing, pushes nothing and builds nothing' test "$RC" -ne 0 -a -z "$(git -C "$BARE" tag -l)" -a -z "$(git -C "$W" tag -l)" -a "$(cat "$DLOG")" = 'deploy --prod --yes-prod --quick'
+  check 'and records nothing in MindSuite' test ! -s "$SUITE_LOG"
   dtp_case
   printf '#!/bin/sh\nexit 1\n' > "$BARE/hooks/pre-receive"; chmod +x "$BARE/hooks/pre-receive"
   dtp_all
   check 'a failed push after deploying does not start native builds' test "$RC" -ne 0 -a "$(cat "$DLOG")" = 'deploy --prod --yes-prod --quick'
   dtp_case; STUB_DEPLOY_TERM=1 dtp_all
   check 'an interrupted deploy exits without tagging or building' test "$RC" -gt 128 -a -z "$(git -C "$BARE" tag -l)" -a "$(cat "$DLOG")" = 'deploy --prod --yes-prod --quick'
-  # MindSuite's minor follows the release: recorded once, after the push, and a failed record ends non-zero without undoing it
-  dtp_case; dtp_all
-  check 'dtp records the pushed tag in MindSuite' test "$(cat "$SUITE_LOG")" = 'record PlanMind PlanMind/5.0.0 pushed=1'
-  dtp_case; STUB_DEPLOY_FAIL=1 dtp_all
-  check 'a failed deploy records nothing in MindSuite' test ! -s "$SUITE_LOG"
   dtp_case; STUB_SUITE_FAIL=1 dtp_all
   check 'a failed MindSuite record still exits non-zero' test "$RC" -ne 0
   check 'the version stays tagged on origin' test "$(git -C "$BARE" tag -l PlanMind/5.0.0)" = PlanMind/5.0.0
   check 'the device builds still ran' grep -q '^platforms ' "$DLOG"
   check 'it names the command that records the tag' grep -q 'node tools/mindsuite-release.mjs record PlanMind PlanMind/5.0.0' "$D/out"
-  unset STUB_SUITE_FAIL STUB_DEPLOY_FAIL
-  # the release follow-up: the bot's release is followed to its end, THEN the signed update feed is published, both after the push
-  dtp_case; dtp_all
-  check 'dtp follows the release of the pushed tag, then publishes the update feed' test "$(cut -d' ' -f1-2 "$FLOG" | tr '\n' '|')" = 'bot last-release|bot release|update |'
-  check 'the release is followed with PlanMind/5.0.0 already on origin, for this app and workflow' grep -q '^bot release PlanMind/5.0.0 tag=1 prefix=PlanMind wf=planmind-release.yml$' "$FLOG"
-  check 'a clean release reports nothing wrong' not grep -q 'LIVE AND TAGGED, BUT' "$D/out"
-  dtp_case; dtp
-  check 'a --web run publishes no update feed and still succeeds' test "$RC" -eq 0 -a "$(cut -d' ' -f1-2 "$FLOG" | tr '\n' '|')" = 'bot last-release|bot release|'
-  check 'and says so' grep -q 'update feed: not published (this run installed no signed Mac app)' "$D/out"
-  dtp_case; STUB_RELEASE_FAIL=1 dtp_all
-  check 'an unpublished release ends non-zero and publishes no update feed' test "$RC" -ne 0 -a "$(grep -c '^update ' "$FLOG")" -eq 0
-  check 'it names the retry commands' grep -q 'gh workflow run planmind-release.yml --ref PlanMind/5.0.0 -f tag=PlanMind/5.0.0, then: sh tools/publish-update.sh' "$D/out"
-  check 'the version stays live and tagged' test "$(git -C "$BARE" tag -l PlanMind/5.0.0)" = PlanMind/5.0.0
-  dtp_case; STUB_UPDATE_FAIL=1 dtp_all
-  check 'a failed update feed ends non-zero after everything else shipped' test "$RC" -ne 0 -a "$(git -C "$BARE" tag -l PlanMind/5.0.0)" = PlanMind/5.0.0
-  check 'it names the command that retries it' grep -q 'once fixed: sh tools/publish-update.sh' "$D/out"
-  dtp_case; STUB_FAIL=1 dtp_all
-  check 'a failed device build still follows the release and tries the feed (the feed tool refuses a stale app)' test "$(grep -c '^update ' "$FLOG")" -eq 1 -a "$(grep -c '^bot release' "$FLOG")" -eq 1
-  dtp_case; STUB_DEPLOY_FAIL=1 dtp_all
-  check 'a failed deploy follows and publishes nothing' test "$(grep -c '^bot release\|^update' "$FLOG")" -eq 0
-  unset STUB_RELEASE_FAIL STUB_UPDATE_FAIL STUB_FAIL STUB_DEPLOY_FAIL
-  # the preflight: only once GitHub knows the workflow (origin/main has it), before anything is deployed, and a red one stops the lane
-  dtp_case; dtp_all
-  check 'no preflight while the workflow is not on origin/main (its first release)' test "$RC" -eq 0 -a "$(grep -c '^preflight' "$FLOG")" -eq 0
-  check 'and it says so' grep -q 'planmind-release.yml is not on origin/main yet' "$D/out"
-  dtp_case; mkdir -p "$W/.github/workflows"; echo 'name: x' > "$W/.github/workflows/planmind-release.yml"; git -C "$W" add -A; git -C "$W" commit -q -m wf; git -C "$W" push -q origin main 2>/dev/null
-  dtp_all
-  check 'with the workflow on origin/main, the preflight runs for the tag BEFORE the deploy' test "$RC" -eq 0 -a "$(grep '^preflight' "$FLOG")" = 'preflight PlanMind/5.0.0 deployed=0'
-  dtp_case; mkdir -p "$W/.github/workflows"; echo 'name: x' > "$W/.github/workflows/planmind-release.yml"; git -C "$W" add -A; git -C "$W" commit -q -m wf; git -C "$W" push -q origin main 2>/dev/null
-  STUB_PREFLIGHT_FAIL=1 dtp_all
-  check 'a red preflight deploys, tags and pushes nothing' test "$RC" -ne 0 -a ! -s "$DLOG" -a -z "$(git -C "$BARE" tag -l)" -a ! -s "$SUITE_LOG"
-  check 'and says nothing was deployed' grep -q 'nothing was deployed, tagged or pushed' "$D/out"
-  dtp_case; mkdir -p "$W/.github/workflows"; echo 'name: x' > "$W/.github/workflows/planmind-release.yml"; git -C "$W" add -A; git -C "$W" commit -q -m wf; git -C "$W" push -q origin main 2>/dev/null
-  STUB_PREFLIGHT_FAIL=1 dtp_all --skip-preflight
-  check '--skip-preflight ships anyway' test "$RC" -eq 0 -a "$(grep -c '^preflight' "$FLOG")" -eq 0
-  check 'and says it loudly' grep -q 'WARNING: --skip-preflight' "$D/out"
-  unset STUB_PREFLIGHT_FAIL
-  # the update feed needs this version's signed Mac app: a run that names builds without --mac installs none, so none is published
-  dtp_case; dtp_all --android --windows
-  check 'a run that builds no Mac app publishes no update feed and still succeeds' test "$RC" -eq 0 -a "$(grep -c '^update ' "$FLOG")" -eq 0 -a "$(grep -c '^bot release' "$FLOG")" -eq 1
-  check 'and says so' grep -q 'update feed: not published (this run installed no signed Mac app)' "$D/out"
-  dtp_case; dtp_all --ios --mac
-  check 'naming --mac among the builds publishes the update feed' test "$RC" -eq 0 -a "$(grep -c '^update ' "$FLOG")" -eq 1
-  dtp_case; dtp_all --platforms
-  check '--platforms includes the Mac build, so it publishes the update feed' test "$RC" -eq 0 -a "$(grep -c '^update ' "$FLOG")" -eq 1
+  unset STUB_SUITE_FAIL STUB_DEPLOY_FAIL STUB_FAIL
 }
 
-platforms_case() {   # a repo with build-platforms.sh and the lock, shimmed npm, cargo and xcrun, a fake home with iOS DeviceSupport
+platforms_case() {   # a repo with build-platforms.sh, the lock and the app's app.json; shimmed npx, xcodebuild, xcrun, adb and the SDK; a fake home
   _n=$(( $(cat "$TMP/n") + 1 )); echo "$_n" > "$TMP/n"
   P=$TMP/platforms-$_n; PLOG=$P/log; POWED=$P/owed
-  mkdir -p "$P/tools" "$P/bin" "$P/native/src-tauri/icons/ios" "$P/home/Library/Developer/Xcode/iOS DeviceSupport"
-  cp "$PLATFORMS_SRC" "$P/tools/build-platforms.sh"; cp "$ROOT/tools/heavy-lock.sh" "$P/tools/heavy-lock.sh"
-  echo icon > "$P/native/src-tauri/icons/ios/AppIcon-512@2x.png"; : > "$PLOG"
+  mkdir -p "$P/tools" "$P/bin" "$P/apps/app" "$P/node_modules/expo" "$P/home/Library/Developer/Xcode/iOS DeviceSupport"
+  cp "$PLATFORMS_SRC" "$P/tools/build-platforms.sh"; cp "$ROOT/tools/heavy-lock.sh" "$P/tools/heavy-lock.sh"; : > "$PLOG"
   cp "$ROOT/tools/machine-env.sh" "$P/tools/machine-env.sh"; mkdir -p "$P/.local"
   cat > "$P/.local/machine.env" <<'MACHINE'
 APPLE_TEAM_ID=TEAMID0000
@@ -1637,18 +1629,50 @@ PHONE2_NAME="Phone 2"
 PHONE2_PERSON="Person B"
 PLANMIND_PHONES="1 2"
 MACHINE
-  printf '#!/bin/sh\nexit 0\n' > "$P/bin/cargo"
-  cat > "$P/bin/npm" <<'EOF'
+  cat > "$P/apps/app/app.json" <<'APPJSON'
+{ "expo": { "name": "PlanMind", "version": "7.1.0",
+  "ios": { "bundleIdentifier": "com.seancheren.planmind", "buildNumber": "4" },
+  "android": { "package": "com.seancheren.planmind", "versionCode": 7001000 } } }
+APPJSON
+  # expo prebuild: ios writes a project as prebuild does (a literal version and build number in Info.plist, the bundle id in the
+  # pbxproj, the sign-in modules in the pods' provider); android writes a gradlew that builds an APK signed with the debug key
+  cat > "$P/bin/npx" <<'EOF'
 #!/bin/sh
-echo "npm $*" >> "$PLOG"
+echo "npx $* team=${APPLE_TEAM_ID:-}" >> "$PLOG"
+[ "$1 $2" = 'expo prebuild' ] || exit 97
+[ -z "${STUB_PREBUILD_FAIL:-}" ] || exit 1
 case "$*" in
-  *"ios init"*) mkdir -p src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset ;;
-  *"ios build"*) [ -z "${STUB_IOS_BUILD_FAIL:-}" ] || exit 1; mkdir -p src-tauri/gen/apple/build/arm64; : > src-tauri/gen/apple/build/arm64/PlanMind.ipa ;;
-  *"build -- --debug"*) _app=src-tauri/target/debug/bundle/macos/PlanMind.app/Contents/MacOS; mkdir -p "$_app"; printf '#!/bin/sh\n' > "$_app/planmind"; chmod +x "$_app/planmind" ;;
-  *"android init"*) mkdir -p src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi; echo stock > src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png ;;
-  *"android build --debug"*) [ -z "${STUB_ANDROID_BUILD_FAIL:-}" ] || exit 1; mkdir -p src-tauri/gen/android/app/build/outputs/apk/debug; echo "$*" > src-tauri/gen/android/app/build/outputs/apk/debug/app-debug.apk ;;
-  *"android build"*) [ -z "${STUB_ANDROID_BUILD_FAIL:-}" ] || exit 1; _r=src-tauri/gen/android/app/build/outputs/apk/universal/release; mkdir -p "$_r"; echo "$*" > "$_r/app-universal-release-unsigned.apk" ;;
+  *'--platform ios'*)
+    rm -rf ios; mkdir -p ios/PlanMind.xcworkspace ios/PlanMind.xcodeproj ios/PlanMind "ios/Pods/Target Support Files/Pods-PlanMind"
+    printf '\t\tCURRENT_PROJECT_VERSION = 1;\n\t\tMARKETING_VERSION = 1.0;\n\t\tPRODUCT_BUNDLE_IDENTIFIER = %s;\n' "${STUB_PREBUILD_ID:-com.seancheren.planmind}" > ios/PlanMind.xcodeproj/project.pbxproj
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string><key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>1</string></dict></plist>\n' > ios/PlanMind/Info.plist
+    [ -n "${STUB_NO_MODULES:-}" ] || printf 'module: WebBrowserModule.self\nmodule: CryptoModule.self\n' > 'ios/Pods/Target Support Files/Pods-PlanMind/ExpoModulesProvider.swift' ;;
+  *'--platform android'*)
+    rm -rf android; mkdir -p android
+    cat > android/gradlew <<'GRADLE'
+#!/bin/sh
+echo "gradlew $*" >> "$PLOG"
+[ -z "${STUB_ANDROID_BUILD_FAIL:-}" ] || exit 1
+mkdir -p app/build/outputs/apk/release; echo "built $*" > app/build/outputs/apk/release/app-release.apk
+GRADLE
+    chmod +x android/gradlew ;;
 esac
+EOF
+  cat > "$P/bin/pod" <<'EOF'
+#!/bin/sh
+echo "pod $*" >> "$PLOG"
+[ -n "${STUB_POD_NOFIX:-}" ] || printf 'module: WebBrowserModule.self\nmodule: CryptoModule.self\n' > 'Pods/Target Support Files/Pods-PlanMind/ExpoModulesProvider.swift'
+EOF
+  # xcodebuild: the built bundle carries the project's (synced) Info.plist; STUB_BUILT_VERSION / STUB_BUILT_ID make it say otherwise
+  cat > "$P/bin/xcodebuild" <<'EOF'
+#!/bin/sh
+echo "xcodebuild $*" >> "$PLOG"
+[ -z "${STUB_IOS_BUILD_FAIL:-}" ] || { echo 'error: build failed (stub)'; exit 65; }
+ws=; dd=; prev=
+for a; do case $prev in -workspace) ws=$a ;; -derivedDataPath) dd=$a ;; esac; prev=$a; done
+app=$dd/Build/Products/Release-iphoneos/PlanMind.app; mkdir -p "$app"; cp "${ws%/*}/PlanMind/Info.plist" "$app/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${STUB_BUILT_ID:-com.seancheren.planmind}" "$app/Info.plist"
+[ -z "${STUB_BUILT_VERSION:-}" ] || /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $STUB_BUILT_VERSION" "$app/Info.plist"
 EOF
   # devicectl failures stand in for a locked phone, an unrelated error, and a timeout that clears on retry.
   cat > "$P/bin/xcrun" <<'EOF'
@@ -1665,16 +1689,6 @@ case " ${STUB_RETRY:-} " in *" $6 "*)
 esac
 echo "Installed to $6"
 EOF
-  # the shared signing script is a stub here (its own tests are tools/ci/test-mac-sign-install.sh): it records its arguments and,
-  # like the real one, installs only when it succeeds
-  cat > "$P/tools/mac-sign-install.sh" <<'EOF'
-#!/bin/sh
-echo "sign $*" >> "$PLOG"
-[ -z "${STUB_SIGN_FAIL:-}" ] || { echo 'mac-sign-install: refused (stub)' >&2; exit 1; }
-[ "$1" = --install-dir ] && [ -d "$3/Contents" ] || exit 98
-mkdir -p "$2/PlanMind.app/Contents/MacOS"; printf '#!/bin/sh\n' > "$2/PlanMind.app/Contents/MacOS/planmind"; chmod +x "$2/PlanMind.app/Contents/MacOS/planmind"
-EOF
-  mkdir -p "$P/native/src-tauri/target/release/bundle/macos/PlanMind.app/Contents"
   # the Android SDK: adb (STUB_ADB_DEVICE names the attached device, STUB_ABI its ABI; an emulator brings one up), emulator, aapt, a JDK
   cat > "$P/bin/adb" <<'EOF'
 #!/bin/sh
@@ -1685,6 +1699,7 @@ case "$*" in
   *"getprop ro.product.cpu.abi"*) echo "${STUB_ABI:-arm64-v8a}" ;;
   *"getprop sys.boot_completed"*) echo 1 ;;
   *" install -r "*) [ -z "${STUB_ADB_INSTALL_FAIL:-}" ] || { echo 'adb: failed to install (shim)' >&2; exit 1; }
+    [ -z "${STUB_ADB_DOWNGRADE:-}" ] || { echo 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]' >&2; exit 1; }
     # STUB_ADB_INCOMPATIBLE: the device holds the app signed with another key until it is uninstalled
     if [ -n "${STUB_ADB_INCOMPATIBLE:-}" ] && [ ! -e "$PLOG.uninstalled" ]; then echo 'Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package signatures do not match]' >&2; exit 1; fi ;;
   *" uninstall "*) : > "$PLOG.uninstalled" ;;
@@ -1696,11 +1711,16 @@ EOF
 echo "emulator $*" >> "$PLOG"
 case "$1" in -list-avds) printf '%s\n' ${STUB_AVDS:-} ;; -avd) : > "$BOOTED" ;; esac
 EOF
-  mkdir -p "$P/sdk/ndk/26.1.0" "$P/sdk/ndk/27.0.2" "$P/sdk/build-tools/34.0.0" "$P/sdk/build-tools/35.0.0" "$P/sdk/system-images/android-35" "$P/jdk/bin" "$P/home/.android/avd/pixel.avd" "$P/native/src-tauri/icons/android/mipmap-xxxhdpi"
+  mkdir -p "$P/sdk/build-tools/34.0.0" "$P/sdk/build-tools/35.0.0" "$P/sdk/system-images/android-35" "$P/jdk/bin" "$P/home/.android/avd/pixel.avd"
   printf 'image.sysdir.1=system-images/android-35/\n' > "$P/home/.android/avd/pixel.avd/config.ini"
-  printf "#!/bin/sh\ncat <<EOT\npackage: name='com.seancheren.planmind' versionCode='1'\nlaunchable-activity: name='com.seancheren.planmind.MainActivity'  label=''\nEOT\n" > "$P/sdk/build-tools/35.0.0/aapt"
+  # aapt reads what the built APK says (STUB_PKG, STUB_CODE, STUB_VNAME make it say something else)
+  cat > "$P/sdk/build-tools/35.0.0/aapt" <<'EOF'
+#!/bin/sh
+echo "package: name='${STUB_PKG:-com.seancheren.planmind}' versionCode='${STUB_CODE:-7001000}' versionName='${STUB_VNAME:-7.1.0}' platformBuildVersionName='15'"
+echo "launchable-activity: name='com.seancheren.planmind.MainActivity'  label='PlanMind' icon=''"
+EOF
   # the release key's tools: keytool makes a keystore (never sees a password but as a file), zipalign copies, apksigner signs (marks the file
-  # with the keystore) and verifies (STUB_DEBUG_CERT: the APK carries the debug certificate)
+  # with the keystore) and verifies (STUB_DEBUG_CERT: the APK carries the debug certificate; STUB_EXTRA_CERT: it carries both)
   cat > "$P/jdk/bin/keytool" <<'EOF'
 #!/bin/sh
 echo "keytool $*" >> "$PLOG"
@@ -1720,16 +1740,16 @@ echo "apksigner $*" >> "$PLOG"
 case "$1" in
   sign) [ -s "$3" ] || exit 1; [ -s "${5#file:}" ] || exit 1; { cat "${10}"; echo "signed-with:$3"; } > "$9" ;;
   verify) grep -q '^signed-with:' "$3" || exit 1
-    if [ -n "${STUB_DEBUG_CERT:-}" ]; then echo 'Signer #1 certificate DN: C=US, O=Android, CN=Android Debug'; else echo 'Signer #1 certificate DN: CN=PlanMind, O=seancheren.com'; fi ;;
+    if [ -n "${STUB_DEBUG_CERT:-}" ]; then echo 'Signer #1 certificate DN: C=US, O=Android, CN=Android Debug'; else echo 'Signer #1 certificate DN: CN=PlanMind, O=seancheren.com'; fi
+    [ -z "${STUB_EXTRA_CERT:-}" ] || echo 'Signer #2 certificate DN: C=US, O=Android, CN=Android Debug' ;;
 esac
 EOF
-  printf '#!/bin/sh\n' > "$P/jdk/bin/java"; echo planmind-icon > "$P/native/src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher.png"
+  printf '#!/bin/sh\n' > "$P/jdk/bin/java"
   BOOTED=$P/booted
-  # the Mac app must never be installed by a test: these only record that they were called
-  for cmd in ditto open pkill codesign; do printf '#!/bin/sh\necho "%s $*" >> "$PLOG"\n' "$cmd" > "$P/bin/$cmd"; done
-  chmod +x "$P/bin"/* "$P/tools/mac-sign-install.sh" "$P/sdk/build-tools/35.0.0/aapt" "$P/sdk/build-tools/35.0.0/zipalign" "$P/sdk/build-tools/35.0.0/apksigner" "$P/jdk/bin/java" "$P/jdk/bin/keytool"
-  unset IOS_PHONES STUB_SIGN_FAIL PLANMIND_INSTALL_DIR STUB_AWAY STUB_BUSY STUB_BROKEN STUB_RETRY STUB_IOS_BUILD_FAIL MIND_DEVICECTL
-  unset STUB_ADB_DEVICE STUB_ABI STUB_AVDS STUB_ADB_INSTALL_FAIL STUB_ANDROID_BUILD_FAIL ANDROID_AVD NDK_HOME STUB_KEYTOOL_FAIL STUB_DEBUG_CERT STUB_ADB_INCOMPATIBLE
+  chmod +x "$P/bin"/* "$P/sdk/build-tools/35.0.0"/* "$P/jdk/bin"/*
+  unset IOS_PHONES STUB_AWAY STUB_BUSY STUB_BROKEN STUB_RETRY STUB_IOS_BUILD_FAIL MIND_DEVICECTL STUB_PREBUILD_FAIL STUB_PREBUILD_ID STUB_NO_MODULES \
+        STUB_POD_NOFIX STUB_BUILT_VERSION STUB_BUILT_ID STUB_ADB_DEVICE STUB_ABI STUB_AVDS STUB_ADB_INSTALL_FAIL STUB_ADB_DOWNGRADE STUB_ANDROID_BUILD_FAIL \
+        ANDROID_AVD STUB_KEYTOOL_FAIL STUB_DEBUG_CERT STUB_EXTRA_CERT STUB_ADB_INCOMPATIBLE STUB_PKG STUB_CODE STUB_VNAME APPLE_TEAM_ID
 }
 platforms() { RC=0; ( cd "$P" && PLOG=$PLOG BOOTED=$BOOTED PATH="$P/bin:$PATH" HOME="$P/home" ANDROID_HOME="$P/sdk" JAVA_HOME="$P/jdk" MIND_HEAVY_LOCK="$P/heavy.lock" PLANMIND_OWED_FILE=$POWED sh tools/build-platforms.sh "$@" ) > "$P/out" 2>&1 || RC=$?; }
 p_out_has() { grep -q -- "$1" "$P/out"; }         # the run's output has this (a regular expression)
@@ -1738,10 +1758,24 @@ p_log_has() { grep -q -- "$1" "$PLOG"; }          # a shimmed tool was called li
 p_log_count() { grep -c -- "$1" "$PLOG" || true; }
 p_mode() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }   # a file's permission bits, BSD or GNU stat
 installed() { grep -c "^xcrun devicectl device install app --device $1 " "$PLOG" || true; }
+p_plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null; }
 PHONE_A=00000000-0000000000000001; PHONE_B=00000000-0000000000000002
 
 t_platforms() {
-  [ "$(uname -s)" = Darwin ] || return 0   # the iOS step insists on macOS and Xcode
+  # The lane runs on an Apple Silicon Mac only (the iOS half needs Xcode's PlistBuddy, which these checks use too)
+  [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || return 0
+  # the desktop is MindSuite Desktop's; nothing of Tauri is left
+  for _gone in --mac --windows --debug; do
+    platforms_case; platforms "$_gone"
+    check "the retired $_gone flag is refused before anything runs" test "$RC" -ne 0 -a ! -s "$PLOG"
+  done
+  platforms_case; platforms --mac
+  check 'and --mac says where the desktop went' p_out_has 'MindSuite Desktop'
+  check 'the lane has no Tauri, cargo or Mac signing left' not grep -qE 'tauri|cargo|mac-sign-install|codesign|/Applications' "$PLATFORMS_SRC"
+  platforms_case; rm -rf "$P/node_modules"; platforms --android
+  check 'without the installed workspace nothing builds' test "$RC" -ne 0 -a "$(p_log_count '^npx')" -eq 0
+  check 'and it says to run npm ci' p_out_has 'run npm ci'
+  # iOS: the machine file names the team and the phones
   platforms_case; rm -rf "$P/.local"; platforms --ios
   check 'without .local/machine.env the iOS step refuses' test "$RC" -ne 0
   check 'and names the missing file' grep -Fq '.local/machine.env does not exist' "$P/out"
@@ -1752,12 +1786,44 @@ t_platforms() {
   check 'a listed phone without its UDID refuses and names the key' test "$RC" -ne 0 && grep -Fq 'key PHONE2_UDID is missing' "$P/out"
   platforms_case; rm -rf "$P/.local"; platforms --ios --dry-run
   check 'the dry run needs no machine.env' test "$RC" -eq 0
+  # iOS: prebuild, version sync, one build, every listed phone
   platforms_case; platforms --ios
+  _PP=$(cd "$P" && pwd)   # the path the script sees (TMPDIR may end in a slash)
+  PBX=$P/apps/app/ios/PlanMind.xcodeproj/project.pbxproj; BUILT=$_PP/apps/app/ios/derived-platforms/Build/Products/Release-iphoneos/PlanMind.app
   check 'the iOS step succeeds with the default phones' test "$RC" -eq 0
-  check 'by default the app is installed on the first listed phone' test "$(installed $PHONE_A)" -eq 1
-  check 'and on the second' test "$(installed $PHONE_B)" -eq 1
+  check 'the project is generated once, with the team from machine.env' test "$(p_log_count '^npx expo prebuild --platform ios --clean team=TEAMID0000$')" -eq 1
+  check 'one Release build for any iOS device, never -sdk' p_log_has "^xcodebuild -workspace $_PP/apps/app/ios/PlanMind.xcworkspace -scheme PlanMind -configuration Release -destination generic/platform=iOS -derivedDataPath $_PP/apps/app/ios/derived-platforms -allowProvisioningUpdates build\$"
+  check 'app.json'"'"'s version and build number are synced into the project' grep -q 'MARKETING_VERSION = 7.1.0;' "$PBX"
+  check 'the build number too' grep -q 'CURRENT_PROJECT_VERSION = 4;' "$PBX"
+  check 'and into its Info.plist' test "$(p_plist "$P/apps/app/ios/PlanMind/Info.plist" CFBundleShortVersionString)" = 7.1.0 -a "$(p_plist "$P/apps/app/ios/PlanMind/Info.plist" CFBundleVersion)" = 4
+  check 'so the built app says 7.1.0' test "$(p_plist "$BUILT/Info.plist" CFBundleShortVersionString)" = 7.1.0
+  check 'by default the built app is installed on the first listed phone' grep -q "^xcrun devicectl device install app --device $PHONE_A $BUILT\$" "$PLOG"
+  check 'and on the second' test "$(installed $PHONE_B)" -eq 1 -a "$(installed $PHONE_A)" -eq 1
+  check 'the sign-in modules were there: no pod install' test "$(p_log_count '^pod ')" -eq 0
   check 'a clean run owes nothing' test ! -s "$POWED"
   check 'and says nothing is owed' not grep -q 'owed' "$P/out"
+  : > "$PLOG"; sed -i '' 's/"version": "7.1.0"/"version": "7.2.0"/; s/"buildNumber": "4"/"buildNumber": "5"/' "$P/apps/app/app.json"; platforms --ios
+  check 'a second run reuses the generated project' test "$RC" -eq 0 -a "$(p_log_count '^npx ')" -eq 0
+  check 'and still brings it to the new version' test "$(p_plist "$BUILT/Info.plist" CFBundleShortVersionString)" = 7.2.0 -a "$(p_plist "$BUILT/Info.plist" CFBundleVersion)" = 5
+  platforms_case; STUB_PREBUILD_ID=com.example.other; export STUB_PREBUILD_ID; platforms --ios
+  check 'a prebuild that builds another bundle id fails before any phone' test "$RC" -ne 0 -a "$(p_log_count '^xcrun')" -eq 0
+  check 'and says which' p_out_has 'building bundle id com.example.other, not com.seancheren.planmind'
+  unset STUB_PREBUILD_ID; : > "$PLOG"; platforms --ios
+  check 'a project left building another id is generated afresh' test "$RC" -eq 0 -a "$(p_log_count '^npx expo prebuild --platform ios')" -eq 1
+  platforms_case; STUB_NO_MODULES=1; export STUB_NO_MODULES; platforms --ios
+  check 'missing sign-in modules are restored by pod install' test "$RC" -eq 0 -a "$(p_log_count '^pod install')" -eq 1
+  platforms_case; STUB_NO_MODULES=1 STUB_POD_NOFIX=1; export STUB_NO_MODULES STUB_POD_NOFIX; platforms --ios
+  check 'and a workspace still without them builds nothing' test "$RC" -ne 0 -a "$(p_log_count '^xcodebuild')" -eq 0
+  check 'naming them' p_out_has 'ExpoWebBrowser or ExpoCrypto is missing'
+  platforms_case; STUB_BUILT_VERSION=1.0; export STUB_BUILT_VERSION; platforms --ios
+  check 'a built app that says another version reaches no phone' test "$RC" -ne 0 -a "$(p_log_count '^xcrun')" -eq 0
+  check 'and says both versions' p_out_has "says version '1.0', and app.json says 7.1.0"
+  check 'the iOS build is owed' p_owed_has 'the iOS build and its install on every phone'
+  platforms_case; STUB_BUILT_ID=com.example.other; export STUB_BUILT_ID; platforms --ios
+  check 'a built app with another bundle id reaches no phone' test "$RC" -ne 0 -a "$(p_log_count '^xcrun')" -eq 0
+  platforms_case; STUB_PREBUILD_FAIL=1; export STUB_PREBUILD_FAIL; platforms --ios
+  check 'a failed prebuild builds nothing and is owed' test "$RC" -ne 0 -a "$(p_log_count '^xcodebuild')" -eq 0 && p_owed_has 'the iOS build'
+  # iOS: phones that are away are owed; any other failure fails the run, after the other phones
   platforms_case; STUB_AWAY=$PHONE_B; export STUB_AWAY; platforms --ios
   check 'a phone that is locked or offline does not fail the run' test "$RC" -eq 0
   check 'the other phone still gets the app' test "$(installed $PHONE_A)" -eq 1
@@ -1794,34 +1860,24 @@ t_platforms() {
   check 'IOS_PHONES takes several udids on one line' test "$(installed $PHONE_B)" -eq 1 -a "$(installed $PHONE_A)" -eq 1
   platforms_case; platforms --ios --dry-run
   check 'the dry run succeeds and names the default phones' test "$RC" -eq 0 && grep -q 'the phones listed for it in .local/machine.env' "$P/out"
-  check 'it does not touch any phone' test "$(grep -c '^xcrun' "$PLOG")" -eq 0
-  check 'the dry run builds nothing either' test ! -s "$PLOG"
-  # --debug is never an iOS mode
-  platforms_case; platforms --ios --debug
-  check '--ios --debug is refused before anything is built' test "$RC" -ne 0 -a ! -s "$PLOG"
-  # Android: --debug builds an APK for aarch64 and touches no device
-  platforms_case; platforms --android --debug
-  check 'a debug Android build succeeds and owes nothing' test "$RC" -eq 0 -a ! -s "$POWED"
-  check 'it regenerates the project and builds, nothing else' test "$(p_log_count '^npm run tauri -- android ')" -eq 2
-  check 'a debug APK for aarch64' p_log_has '^npm run tauri -- android build --debug --apk --target aarch64 --ci$'
-  check 'it uses no device: no adb, no emulator' not grep -Eq '^(adb|emulator) ' "$PLOG"
-  check 'and no release key: nothing is made or signed' not grep -Eq '^(keytool|zipalign|apksigner) ' "$PLOG"
-  check 'no key directory is created' test ! -e "$P/home/.config/planmind"
-  check 'the PlanMind launcher icons replace the stock ones the init wrote' test "$(cat "$P/native/src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")" = planmind-icon
-  check 'and it says the APK is not installed' grep -q 'app-debug.apk (debug; not installed)' "$P/out"
-  # Android: an install goes to the attached device, built for its ABI, then launches and checks the app runs
+  check 'the dry run builds and touches nothing' test ! -s "$PLOG"
+  # Android: a release build for the attached device's ABI, re-signed with the local key, installed as an update, launched
   platforms_case; STUB_ADB_DEVICE=emulator-5554; export STUB_ADB_DEVICE; platforms --android
+  APKS=apps/app/android/app/build/outputs
   check 'an install onto an attached device succeeds and owes nothing' test "$RC" -eq 0 -a ! -s "$POWED"
   check 'no emulator is booted on top of an attached device' not grep -q '^emulator ' "$PLOG"
-  check 'it is a RELEASE build for the device ABI (arm64-v8a is aarch64)' grep -q '^npm run tauri -- android build --apk --target aarch64 --ci$' "$PLOG"
-  check 'and never a debug build' not p_log_has 'android build --debug'
-  check 'installed onto that device, with -r: the signed release APK' grep -q '^adb -s emulator-5554 install -r native/src-tauri/gen/android/app/build/outputs/planmind-release.apk$' "$PLOG"
-  check 'never the unsigned one or a debug one' test "$(p_log_count ' install -r ')" -eq 1
+  check 'the Android project is generated afresh' p_log_has '^npx expo prebuild --platform android --clean'
+  check 'a RELEASE build for the device ABI only' p_log_has '^gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a$'
+  check 'the built APK is aligned' p_log_has "^zipalign -p -f 4 $APKS/apk/release/app-release.apk $APKS/planmind-release.apk.aligned\$"
+  KS=$P/home/.config/planmind/android-release.keystore
+  check 'then signed with the release key' p_log_has "^apksigner sign --ks $KS --ks-pass file:$KS.password --ks-key-alias planmind --out $APKS/planmind-release.apk $APKS/planmind-release.apk.aligned\$"
+  check 'then verified before it is installed' test "$(grep -n '^apksigner verify --print-certs ' "$PLOG" | cut -d: -f1)" -lt "$(grep -n ' install -r ' "$PLOG" | cut -d: -f1)"
+  check 'installed onto that device, with -r: the signed release APK' grep -q "^adb -s emulator-5554 install -r $APKS/planmind-release.apk\$" "$PLOG"
+  check 'never the debug-signed one' test "$(p_log_count ' install -r ')" -eq 1
   check 'the package and activity come from the built APK' grep -q '^adb -s emulator-5554 shell am start -n com.seancheren.planmind/com.seancheren.planmind.MainActivity$' "$PLOG"
   check 'and the app is looked for in the process list' grep -q '^adb -s emulator-5554 shell ps -A$' "$PLOG"
-  check 'it says it is running' grep -q 'installed and running: com.seancheren.planmind on emulator-5554 (release' "$P/out"
+  check 'it says it is running' grep -q 'installed and running: com.seancheren.planmind 7.1.0 on emulator-5554 (release' "$P/out"
   # Android release: the local key, made once, outside the repo, its password never in an argument, the log or the output
-  KS=$P/home/.config/planmind/android-release.keystore
   check 'the release key is made under ~/.config/planmind' test -s "$KS" -a -s "$KS.password"
   check 'once' test "$(p_log_count '^keytool ')" -eq 1
   check 'as a PKCS12 keystore, alias planmind, the password given as a file' p_log_has "^keytool -genkeypair -noprompt -keystore $KS -storetype PKCS12 -storepass:file $KS.password -keypass:file $KS.password -alias planmind "
@@ -1831,9 +1887,6 @@ t_platforms() {
   check 'the password is never in the output' not grep -qF "$(cat "$KS.password")" "$P/out"
   check 'nor in any command line' not grep -qF "$(cat "$KS.password")" "$PLOG"
   check 'it says the key was made and to back it up' p_out_has 'made the Android release key .*back both up'
-  check 'the unsigned APK is aligned' p_log_has '^zipalign -p -f 4 native/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk native/src-tauri/gen/android/app/build/outputs/planmind-release.apk.aligned$'
-  check 'then signed with the release key' p_log_has "^apksigner sign --ks $KS --ks-pass file:$KS.password --ks-key-alias planmind --out native/src-tauri/gen/android/app/build/outputs/planmind-release.apk native/src-tauri/gen/android/app/build/outputs/planmind-release.apk.aligned$"
-  check 'then verified before it is installed' test "$(grep -n '^apksigner verify --print-certs ' "$PLOG" | cut -d: -f1)" -lt "$(grep -n ' install -r ' "$PLOG" | cut -d: -f1)"
   _pw=$(cat "$KS.password"); _ks=$(cat "$KS")
   : > "$PLOG"; platforms --android
   check 'a second run uses the same key: no keytool' test "$RC" -eq 0 -a "$(p_log_count '^keytool ')" -eq 0
@@ -1841,161 +1894,69 @@ t_platforms() {
   check 'and does not say it made one' not p_out_has 'made the Android release key'
   # one file without the other: refused before anything is built, and nothing is replaced
   rm "$KS.password"; : > "$PLOG"; platforms --android
-  check 'a keystore without its password fails before anything is built' test "$RC" -ne 0 -a "$(p_log_count '^npm')" -eq 0 -a "$(p_log_count '^keytool ')" -eq 0
+  check 'a keystore without its password fails before anything is built' test "$RC" -ne 0 -a "$(p_log_count '^npx')" -eq 0 -a "$(p_log_count '^keytool ')" -eq 0
   check 'the keystore is left alone' test "$(cat "$KS")" = "$_ks" -a ! -e "$KS.password"
   check 'it says what is missing' p_out_has 'one is missing'
   check 'and the Android build is owed' p_owed_has 'the Android build, install and launch'
   rm "$KS"; printf %s "$_pw" > "$KS.password"; : > "$PLOG"; platforms --android
   check 'a password without its keystore fails too, and makes no new key' test "$RC" -ne 0 -a "$(p_log_count '^keytool ')" -eq 0 -a ! -e "$KS"
   platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_KEYTOOL_FAIL=1; export STUB_ADB_DEVICE STUB_KEYTOOL_FAIL; platforms --android
-  check 'a keytool that fails stops the run before the build' test "$RC" -ne 0 -a "$(p_log_count '^npm')" -eq 0
+  check 'a keytool that fails stops the run before the build' test "$RC" -ne 0 -a "$(p_log_count '^npx')" -eq 0
   check 'and leaves no half key behind' test ! -e "$P/home/.config/planmind/android-release.keystore" -a ! -e "$P/home/.config/planmind/android-release.keystore.password"
   platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_DEBUG_CERT=1; export STUB_ADB_DEVICE STUB_DEBUG_CERT; platforms --android
   check 'an APK that carries another certificate is never installed' test "$RC" -ne 0 -a "$(p_log_count ' install -r ')" -eq 0
   check 'it says so' p_out_has 'not signed with the PlanMind release key'
   check 'and the Android build is owed' p_owed_has 'the Android build, install and launch'
+  platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_EXTRA_CERT=1; export STUB_ADB_DEVICE STUB_EXTRA_CERT; platforms --android
+  check 'an APK still carrying the debug certificate beside the release key is never installed' test "$RC" -ne 0 -a "$(p_log_count ' install -r ')" -eq 0
+  platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_PKG=com.example.other; export STUB_ADB_DEVICE STUB_PKG; platforms --android
+  check 'an APK of another package (it would not update the installed PlanMind) is never installed' test "$RC" -ne 0 -a "$(p_log_count ' install -r ')" -eq 0
+  platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_VNAME=1.0.0; export STUB_ADB_DEVICE STUB_VNAME; platforms --android
+  check 'an APK that says another version is never installed' test "$RC" -ne 0 -a "$(p_log_count ' install -r ')" -eq 0
+  check 'and says both' p_out_has "the APK says version '1.0.0' (7001000), and app.json says 7.1.0 (7001000)"
+  platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_CODE=1; export STUB_ADB_DEVICE STUB_CODE; platforms --android
+  check 'an APK with another version code is never installed' test "$RC" -ne 0 -a "$(p_log_count ' install -r ')" -eq 0
   platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_ADB_INCOMPATIBLE=1; export STUB_ADB_DEVICE STUB_ADB_INCOMPATIBLE; platforms --android
-  check 'a device holding a debug-signed PlanMind gets the release build in its place' test "$RC" -eq 0 -a ! -s "$POWED"
+  check 'a device holding a differently signed PlanMind gets the release build in its place' test "$RC" -eq 0 -a ! -s "$POWED"
   check 'by uninstalling exactly that package' p_log_has '^adb -s emulator-5554 uninstall com.seancheren.planmind$'
   check 'then installing again' test "$(p_log_count ' install -r ')" -eq 2
   check 'with a warning' p_out_has 'signed with another key; uninstalling it'
+  platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_ADB_DOWNGRADE=1; export STUB_ADB_DEVICE STUB_ADB_DOWNGRADE; platforms --android
+  check 'a device holding a newer version code uninstalls nothing and fails' test "$RC" -ne 0 -a "$(p_log_count ' uninstall ')" -eq 0
+  check 'naming the version code to raise' p_out_has 'raise android.versionCode'
   platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_ADB_INSTALL_FAIL=1; export STUB_ADB_DEVICE STUB_ADB_INSTALL_FAIL; platforms --android
-  check 'any other install failure uninstalls nothing' test "$RC" -ne 0 -a "$(p_log_count ' uninstall ')" -eq 0
+  check 'any other install failure uninstalls nothing and never launches' test "$RC" -ne 0 -a "$(p_log_count ' uninstall ')" -eq 0 -a "$(p_log_count 'am start')" -eq 0
+  check 'it says the install failed' p_out_has 'adb install failed'
+  check 'and the Android build is owed' p_owed_has 'the Android build, install and launch'
   platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_ABI=x86_64; export STUB_ADB_DEVICE STUB_ABI; platforms --android
-  check 'an x86_64 emulator gets an x86_64 build' p_log_has '^npm run tauri -- android build --apk --target x86_64 --ci$'
-  check 'and nothing else' test "$RC" -eq 0 -a "$(p_log_count 'android build')" -eq 1
+  check 'an x86_64 emulator gets an x86_64 build' test "$RC" -eq 0 && p_log_has '^gradlew assembleRelease -PreactNativeArchitectures=x86_64$'
   platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_ABI=mips; export STUB_ADB_DEVICE STUB_ABI; platforms --android
-  check 'an ABI the build cannot target fails and builds nothing' test "$RC" -ne 0 -a "$(p_log_count 'android build')" -eq 0
+  check 'an ABI the build cannot target fails and builds nothing' test "$RC" -ne 0 -a "$(p_log_count '^gradlew')" -eq 0 -a "$(p_log_count '^npx')" -eq 0
   check 'and the Android build is owed' p_owed_has 'the Android build, install and launch'
   platforms_case; STUB_AVDS=pixel; export STUB_AVDS; platforms --android
   check 'with no device running a bootable AVD is booted' p_log_has '^emulator -avd pixel '
   check 'and the app installs on it and the run succeeds' test "$RC" -eq 0 -a "$(p_log_count '^adb -s emulator-5554 install -r ')" -eq 1
   platforms_case; platforms --android
-  check 'no device and no AVD fails and builds nothing' test "$RC" -ne 0 -a "$(p_log_count 'android')" -eq 0
+  check 'no device and no AVD fails and builds nothing' test "$RC" -ne 0 -a "$(p_log_count '^npx')" -eq 0
   check 'with a reason' p_out_has 'no bootable AVD found'
   check 'and no release key is made without a device to install onto' test ! -e "$P/home/.config/planmind"
   check 'and the Android build is owed' p_owed_has 'the Android build, install and launch'
   platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_ANDROID_BUILD_FAIL=1; export STUB_ADB_DEVICE STUB_ANDROID_BUILD_FAIL; platforms --android
   check 'a failed Android build fails the run and installs nothing' test "$RC" -ne 0 -a "$(p_log_count ' install -r ')" -eq 0
   check 'and the Android build is owed' p_owed_has 'the Android build, install and launch'
-  platforms_case; STUB_ADB_DEVICE=emulator-5554; STUB_ADB_INSTALL_FAIL=1; export STUB_ADB_INSTALL_FAIL STUB_ADB_DEVICE; platforms --android
-  check 'a failed adb install fails the run and never launches' test "$RC" -ne 0 -a "$(p_log_count 'am start')" -eq 0
-  check 'it says the install failed' p_out_has 'adb install failed'
-  check 'and the Android build is owed' p_owed_has 'the Android build, install and launch'
-  platforms_case; STUB_ADB_DEVICE=emulator-5554; export STUB_ADB_DEVICE; rm -rf "$P/sdk/ndk"; platforms --android
-  check 'a missing NDK fails the run and nothing is built' test "$RC" -ne 0 -a "$(p_log_count '^npm')" -eq 0
-  check 'and is named' p_out_has 'no Android NDK under'
   platforms_case; STUB_ADB_DEVICE=emulator-5554; export STUB_ADB_DEVICE; platforms --android --dry-run
   check 'the Android dry run builds and installs nothing' test "$RC" -eq 0 -a ! -s "$PLOG"
-  check 'and names the project it would regenerate' p_out_has 'tauri android init'
-  check 'a RELEASE APK signed with the local key it would make' p_out_has 'RELEASE APK.*android-release.keystore (created now'
+  check 'it names the release build signed with the local key it would make' p_out_has 'assembleRelease.*android-release.keystore (created now'
   check 'and makes no key in a dry run' test ! -e "$P/home/.config/planmind"
   mkdir -p "$P/home/.config/planmind"; : > "$P/home/.config/planmind/android-release.keystore"; platforms --android --dry-run
   check 'a dry run with only the keystore says the run would be refused' p_out_has 'REFUSED'
   : > "$P/home/.config/planmind/android-release.keystore.password"; platforms --android --dry-run
   check 'and with both, that the key exists' p_out_has 'android-release.keystore (exists)'
-  platforms --android --debug --dry-run
-  check 'a --debug dry run still builds a debug APK and names no key' test "$RC" -eq 0 -a "$(grep -c 'keystore' "$P/out")" -eq 0
-  # the macOS step: build the .app, then ONLY the shared script installs it (Developer ID, notarized, stapled, arm64; never ad hoc)
-  [ "$(uname -m)" = arm64 ] || return 0
-  # the debug Mac build: proves the toolchain and installs nothing (the real one replaces /Applications/PlanMind.app)
-  platforms_case; platforms --mac --debug
-  check 'a debug Mac build succeeds and owes nothing' test "$RC" -eq 0 -a ! -s "$POWED"
-  check 'it builds the debug bundle only' grep -q '^npm run build -- --debug --bundles app$' "$PLOG"
-  check 'and quits, copies, signs and opens nothing' not grep -Eq '^(ditto|open|pkill|codesign|sign) ' "$PLOG"
-  check 'it says where the bundle is and that it is not installed' grep -q 'target/debug/bundle/macos/PlanMind.app (debug; not installed)' "$P/out"
-  platforms_case; STUB_ADB_DEVICE=emulator-5554; export STUB_ADB_DEVICE; platforms --mac --android --debug
-  check 'the Mac and Android debug builds can be asked for together and owe nothing' test "$RC" -eq 0 -a ! -s "$POWED"
-  check 'the Mac bundle was built' p_out_has 'built native/src-tauri/target/debug/bundle'
-  check 'and the APK' p_out_has 'app-debug.apk'
-  platforms_case; PLANMIND_INSTALL_DIR=$P/apps; export PLANMIND_INSTALL_DIR; mkdir -p "$P/apps"; platforms --mac
-  check 'the macOS step succeeds' test "$RC" -eq 0
-  check 'it builds the .app only (the dmg is the Release workflow)' grep -q '^npm run build -- --bundles app$' "$PLOG"
-  check 'it installs through the shared signing script, from the built .app' grep -q "^sign --install-dir $P/apps native/src-tauri/target/release/bundle/macos/PlanMind.app\$" "$PLOG"
-  check 'and the signed app is there' test -x "$P/apps/PlanMind.app/Contents/MacOS/planmind"
-  check 'a clean macOS run owes nothing' test ! -s "$POWED"
-  check 'the lane has no ad hoc signing, bare ditto or app deletion left' not grep -qE 'codesign|ditto|rm -rf /Applications|pkill' "$PLATFORMS_SRC"
-  platforms_case; PLANMIND_INSTALL_DIR=$P/apps; STUB_SIGN_FAIL=1; export PLANMIND_INSTALL_DIR STUB_SIGN_FAIL; mkdir -p "$P/apps"; platforms --mac
-  check 'a refused signing fails the run and installs nothing' test "$RC" -ne 0 -a ! -e "$P/apps/PlanMind.app"
-  check 'the macOS app is owed' grep -q 'the macOS app (build and install)' "$POWED"
-  unset PLANMIND_INSTALL_DIR STUB_SIGN_FAIL
-}
-
-
-# publish-update.sh: the feed step of the lane. gh and the suite's publish tool are stubs: nothing leaves the machine.
-pu_case() {
-  _n=$(( $(cat "$TMP/n") + 1 )); echo "$_n" > "$TMP/n"
-  U=$TMP/pu-$_n; CASE=$U; mkdir -p "$U/tools" "$U/bin" "$U/docs/releases"; ULOG=$U/log; : > "$ULOG"
-  cp "$PUBLISH_UPDATE_SRC" "$U/tools/publish-update.sh"
-  git -C "$U" init -q 2>/dev/null; git -C "$U" remote add origin git@github.com:chere005/MindSuite.git
-  printf '{"name":"planmind","version":"5.1.0"}\n' > "$U/package.json"
-  cat > "$U/bin/gh" <<'GHEOF'
-#!/bin/sh
-echo "gh $*" >> "$ULOG"
-case "$1 $2" in
-  "release view") echo "${STUB_DRAFT:-false}" ;;
-  "run list") case "${STUB_RUNS:-one}" in one) echo 111; echo 112 ;; none) ;; esac ;;
-  "run view")
-    case " $* " in
-      *" --json "*) echo 9001 ;;
-      *" --job "*)
-        # the log lines carry the job, step and timestamp in front; the script text echoed by the run: block must not count
-        printf 'Windows msi + exe\tRecord\t2026-11-23T01:02:03Z printf MINDSUITE-DIGEST sha256 %%s %%s\n'
-        e=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-        case "${STUB_DIGEST:-match}" in
-          match) printf 'Windows msi + exe\tRecord\t2026-11-23T01:02:04Z MINDSUITE-DIGEST sha256 %s PlanMind_5.1.0_x64_en-US.msi\nWindows msi + exe\tRecord\t2026-11-23T01:02:04Z MINDSUITE-DIGEST sha256 %s PlanMind_5.1.0_x64_fr-FR.msi\nWindows msi + exe\tRecord\t2026-11-23T01:02:04Z MINDSUITE-DIGEST sha256 %s PlanMind_5.1.0_x64-setup.exe\n' "$e" "$e" "$e" ;;
-          swapped) printf 'Windows msi + exe\tRecord\t2026-11-23T01:02:04Z MINDSUITE-DIGEST sha256 %s PlanMind_5.1.0_x64_en-US.msi\nWindows msi + exe\tRecord\t2026-11-23T01:02:04Z MINDSUITE-DIGEST sha256 %064d PlanMind_5.1.0_x64-setup.exe\n' "$e" 7 ;;
-          onlymsi) printf 'Windows msi + exe\tRecord\t2026-11-23T01:02:04Z MINDSUITE-DIGEST sha256 %s PlanMind_5.1.0_x64_en-US.msi\n' "$e" ;;
-          othername) printf 'Windows msi + exe\tRecord\t2026-11-23T01:02:04Z MINDSUITE-DIGEST sha256 %s PlanMind_4.0.0_x64_en-US.msi\nWindows msi + exe\tRecord\t2026-11-23T01:02:04Z MINDSUITE-DIGEST sha256 %s PlanMind_4.0.0_x64-setup.exe\n' "$e" "$e" ;;
-          none) ;;
-        esac ;;
-    esac ;;
-  "release download")
-    while [ $# -gt 0 ]; do [ "$1" != --dir ] || d=$2; shift; done
-    case "${STUB_ASSETS:-both}" in
-      both) : > "$d/PlanMind_5.1.0_x64_en-US.msi"; : > "$d/PlanMind_5.1.0_x64-setup.exe" ;;
-      twomsi) : > "$d/PlanMind_5.1.0_x64_en-US.msi"; : > "$d/PlanMind_5.1.0_x64_fr-FR.msi"; : > "$d/PlanMind_5.1.0_x64-setup.exe" ;;
-      nonsis) : > "$d/PlanMind_5.1.0_x64_en-US.msi" ;;
-    esac ;;
-esac
-GHEOF
-  chmod +x "$U/bin/gh"
-  printf 'require("node:fs").appendFileSync(process.env.ULOG, "tool " + process.argv.slice(2).map((a) => a.replace(/^[/].*[/]/, "")).join(" ") + "\\n");\nif (process.env.STUB_TOOL_FAIL) process.exit(1);\n' > "$U/tool.cjs"
-}
-pu() { RC=0; ( cd "$U" && PATH="$U/bin:$PATH" ULOG=$ULOG MINDSUITE_PUBLISH_UPDATE_TOOL="$U/tool.cjs" PLANMIND_INSTALLED_APP=/scratch/PlanMind.app sh tools/publish-update.sh "$@" ) > "$U/out" 2>&1 || RC=$?; }
-t_publish_update() {
-  pu_case; pu
-  check 'a published release signs and publishes the update feed' test "$RC" -eq 0 -a "$(grep -c '^tool ' "$ULOG")" -eq 1
-  check 'for PlanMind 5.1.0, from the installed app, with both Windows installers and plain notes' grep -q '^tool --app PlanMind --version 5.1.0 --repo chere005/MindSuite --mac-app PlanMind.app --win-nsis PlanMind_5.1.0_x64-setup.exe --win-msi PlanMind_5.1.0_x64_en-US.msi --notes PlanMind 5.1.0$' "$ULOG"
-  check 'it asked about the tag PlanMind/5.1.0 in the origin repo' grep -q '^gh release view PlanMind/5.1.0 --repo chere005/MindSuite' "$ULOG"
-  pu_case; echo 'Fixed things.' > "$U/docs/releases/5.1.0.md"; pu --dry-run /x/feed
-  check 'a notes file for the version is passed as the notes, and extra options reach the tool' grep -q -- '--notes-file docs/releases/5.1.0.md --dry-run feed$' "$ULOG"
-  pu_case; STUB_DRAFT=true; export STUB_DRAFT; pu
-  check 'a draft release is refused before anything is downloaded or signed' test "$RC" -ne 0 -a "$(grep -c '^tool \|release download' "$ULOG")" -eq 0
-  check 'and the message says it is not published' grep -q 'is not published' "$U/out"
-  unset STUB_DRAFT
-  pu_case; STUB_ASSETS=twomsi; export STUB_ASSETS; pu
-  check 'two msi files are refused' test "$RC" -ne 0 -a "$(grep -c '^tool ' "$ULOG")" -eq 0
-  pu_case; STUB_ASSETS=nonsis; export STUB_ASSETS; pu
-  check 'a missing setup exe is refused' test "$RC" -ne 0 -a "$(grep -c '^tool ' "$ULOG")" -eq 0
-  unset STUB_ASSETS
-  pu_case; STUB_TOOL_FAIL=1; export STUB_TOOL_FAIL; pu
-  check 'a failing publish tool fails the step' test "$RC" -ne 0
-  unset STUB_TOOL_FAIL
-  for mode in swapped onlymsi othername none; do
-    pu_case; STUB_DIGEST=$mode; export STUB_DIGEST; pu
-    check "an installer whose digest the workflow did not print ($mode) is never signed" test "$RC" -ne 0 -a "$(grep -c '^tool ' "$ULOG")" -eq 0
-    check "and the message says nothing was signed ($mode)" grep -q 'is not a file the PlanMind/5.1.0 workflow built' "$U/out"
-  done
-  unset STUB_DIGEST
-  pu_case; STUB_RUNS=none; export STUB_RUNS; pu
-  check 'no workflow run at all means no signature' test "$RC" -ne 0 -a "$(grep -c '^tool ' "$ULOG")" -eq 0
-  unset STUB_RUNS
-  pu_case; pu
-  check 'the digests come from the runs of the tag, by the windows job log' grep -q '^gh run list --repo chere005/MindSuite --workflow planmind-release.yml --branch PlanMind/5.1.0' "$ULOG" && grep -q '^gh run view --job 9001 ' "$ULOG"
-  pu_case; printf '{"name":"planmind","version":"5.1"}\n' > "$U/package.json"; pu
-  check 'a version that is not x.y.z is refused' test "$RC" -ne 0 -a "$(grep -c 'gh ' "$ULOG")" -eq 0
-  check 'the temporary download folder is removed' test -z "$(ls -d "${TMPDIR:-/tmp}"/planmind-update.* 2>/dev/null)"
+  # both, by default
+  platforms_case; STUB_ADB_DEVICE=emulator-5554; export STUB_ADB_DEVICE; platforms
+  check 'a bare run builds iOS and Android' test "$RC" -eq 0 -a "$(p_log_count '^xcodebuild')" -eq 1 -a "$(p_log_count '^gradlew')" -eq 1
+  platforms_case; rm -rf "$P/.local"; platforms --dry-run
+  check 'and its dry run names both' test "$RC" -eq 0 -a "$(grep -c '^would:' "$P/out")" -eq 2
 }
 
 t_static() {
@@ -2152,7 +2113,7 @@ t_entrypoints() {
 ALL_TESTS='t_host_link_commands t_dry_run t_missing_host t_host_sources t_prod_consent t_payload_refused t_deploy_test t_data_dir t_protected_perms t_php_host t_prod
   t_rollback t_lint_failure t_switch_after_lint t_verification_rolls_back t_shared_login_page t_stamp_header t_same_version t_first_install t_cas t_lock
   t_phase_failures t_path_guard t_discard_guards t_prune t_public_guard t_activate_guards t_auth_guard t_stale_dist_and_gates
-  t_upload_failure t_excludes t_package t_dtp t_static t_entrypoints t_quick_gates t_slow_answers t_lint_single t_upload_modes t_publish_update
+  t_upload_failure t_excludes t_package t_dtp t_static t_entrypoints t_quick_gates t_slow_answers t_lint_single t_upload_modes
   t_store_version t_platforms'
 
 # ---- Mutations: break a script one rule at a time; the named test must then fail ----------------------------------
@@ -2193,6 +2154,9 @@ run_mutations() {
   mut deny-names-case-sensitive t_payload_refused 's|^    _lc=.*|    _lc=${p##*/}|'
   mut deny-dirs-case-sensitive t_payload_refused 's|^        _clc=.*|        _clc=$_c|'
   mut lib-allow-list-narrowed t_payload_refused 's#^      dist/protected/lib/\*\.php) case#      dist/protected/lib/bootstrap.php|dist/protected/lib/planner.php|dist/protected/lib/atomic.php) case#'
+  mut chunk-check-removed t_payload_refused 's#^    \[ -f "dist/public/PlanMind/$_c" \] || {.*#    :#'
+  mut expo-dirs-not-allowed t_payload_refused '/^        dist\/public\/PlanMind\/_expo|dist/d'
+  mut expo-any-file-allowed t_payload_refused 's#dist/public/PlanMind/_expo/static/js/web/\*.js|#dist/public/PlanMind/_expo/*|#'
   mut required-app-js-dropped t_payload_refused 's# dist/public/PlanMind/assets/app.js##'
   mut required-app-css-dropped t_payload_refused 's# dist/public/PlanMind/assets/app.css##'
   mut required-htaccess-dropped t_payload_refused 's# dist/public/PlanMind/.htaccess##'
@@ -2356,17 +2320,18 @@ swap_link ".planmind/$STAMP" "$PUBLIC"'
   mutf api-release-header-wrong-value t_entrypoints API_SRC "$ROOT/server/public/PlanMind/api.php" "s#'X-PlanMind-Release: ' \. \$stamp#'X-PlanMind-Release: ' . strrev(\$stamp)#"
   mutf api-release-header-with-env t_entrypoints API_SRC "$ROOT/server/public/PlanMind/api.php" "s# \&\& !getenv('PLANMIND_LIB_DIR')##"
   mutf api-release-header-only-when-lib-found t_entrypoints API_SRC "$ROOT/server/public/PlanMind/api.php" "s#^    if (\$stamp !== '' \&\& !getenv('PLANMIND_LIB_DIR')) { header(\(.*\)); }#    if (is_file(\$lib . '/bootstrap.php') \&\& !getenv('PLANMIND_LIB_DIR')) { header(\1); }#"
-  mutf package-keeps-stale-lib t_package PACKAGE_SRC "$ROOT/tools/package.mjs" 's#^await rm(.dist/protected., { recursive: true, force: true });#//#'
+  mutf package-keeps-stale-lib t_package PACKAGE_SRC "$ROOT/tools/package.mjs" 's#^await rm(.dist., { recursive: true, force: true });#//#'
   mutf package-ships-ds-store t_package PACKAGE_SRC "$ROOT/tools/package.mjs" 's#DS_Store#DS_Storx#g'
   mutf dtp-ancestor-check-removed t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^git merge-base --is-ancestor.*#:#'
   mutf dtp-fetch-removed t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^git fetch -q origin main || .*#:#'
   mutf dtp-remote-tag-check-removed t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^\[ "$_rt" = 2 \] || .*#:#'
+  mutf dtp-dirty-tree-allowed t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^\[ -z "$(git status --porcelain)" \] || .*#:#'
   mutf dtp-not-quick t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#--yes-prod --quick; fi#--yes-prod; fi#'
   mutf tdtp-quick t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^if \[ "$FULL" = 1 \]; then sh tools/deploy.sh --prod --yes-prod; else#if false; then :; else#'
   mutf dtp-platforms-before-tag t_dtp DTP_SRC "$ROOT/tools/dtp.sh" '/^git tag "$TAG"$/d; /^git push --atomic origin main/d; $a\
 git tag "$TAG"\
 git push --atomic origin main "refs/tags/$TAG"'
-  mutf dtp-failed-platforms-exit-0 t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#\[ "$DEVICE_FAILED" = 0 \] \&\& ##'
+  mutf dtp-failed-platforms-exit-0 t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#\[ "$SUITE_OWED" = 0 \] \&\& \[ "$DEVICE_FAILED" = 0 \]#[ "$SUITE_OWED" = 0 ]#'
   mutf dtp-web-shipped-not-said t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#The web shipped#Done#'
   mutf dtp-skipped-phone-not-reported t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^  elif \[ -n "$_owed" \]; then$#  elif false; then#'
   mutf dtp-owed-file-not-passed t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#PLANMIND_OWED_FILE=$OWED_FILE ##'
@@ -2374,18 +2339,23 @@ git push --atomic origin main "refs/tags/$TAG"'
   mutf tdtp-npm-test-twice t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^\# deploy.sh runs the gates itself.*#[ "$FULL" = 0 ] || npm test#'
   mutf dtp-suite-not-recorded t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^node "${MINDSUITE_RELEASE_TOOL#true || &#'
   mutf dtp-suite-failure-exit-0 t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#\[ "$SUITE_OWED" = 0 \] \&\& ##'
-  mutf publish-update-draft-allowed t_publish_update PUBLISH_UPDATE_SRC "$ROOT/tools/publish-update.sh" 's#^\[ "$DRAFT" = false \] || .*#:#'
-  mutf publish-update-any-installer-count t_publish_update PUBLISH_UPDATE_SRC "$ROOT/tools/publish-update.sh" 's#^\[ "$NM" = 1 \] \&\& \[ "$NN" = 1 \] || .*#:#'
-  mutf publish-update-no-digest-check t_publish_update PUBLISH_UPDATE_SRC "$ROOT/tools/publish-update.sh" 's#^  grep -Fxq "$want" "$DIGESTS" || .*#  :#'
-  mutf publish-update-wrong-app t_publish_update PUBLISH_UPDATE_SRC "$ROOT/tools/publish-update.sh" 's#--app PlanMind#--app TaskMind#'
-  mutf dtp-update-without-release-check t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^if \[ -n "$RELEASE_FAILED" \]; then$#if false; then#'
-  mutf dtp-update-failure-exit-0 t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#\&\& \[ -z "$UPDATE_FAILED" \] || exit 1#|| exit 1#'
-  mutf dtp-release-failure-exit-0 t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#\&\& \[ -z "$RELEASE_FAILED" \]##'
-  mutf dtp-preflight-failure-ignored t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^  sh tools/preflight.sh "$TAG" || .*#  sh tools/preflight.sh "$TAG" || :#'
-  mutf dtp-preflight-never-runs t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^elif ! git cat-file -e origin/main.*#elif true; then :#'
+  mutf dtp-suite-before-builds t_dtp DTP_SRC "$ROOT/tools/dtp.sh" '/^SUITE_OWED=0$/,/^  SUITE_OWED=1; echo/d; /^DEVICE_FAILED=0$/i\
+SUITE_OWED=0\
+node "${MINDSUITE_RELEASE_TOOL:-../tools/mindsuite-release.mjs}" record PlanMind "$TAG" || SUITE_OWED=1'
+  mutf dtp-web-builds-anyway t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^    --web) PLATFORMS=0 ;;#    --web) ;;#'
+  mutf dtp-platforms-names-one t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^    --platforms) PICKED="--ios --android" ;;#    --platforms) PICKED="--ios" ;;#'
+  mutf dtp-version-unchecked t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^CUR=$(node tools/version.mjs check) || .*#CUR=5.0.0#'
+  mutf dtp-tagged-version-not-bumped t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^if tagged "$CUR"; then$#if false; then#'
+  mutf dtp-bump-not-committed t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^  git commit -q -m "PlanMind $VERSION" --only.*#  :#'
+  mutf dtp-bump-commits-everything t_dtp DTP_SRC "$ROOT/tools/dtp.sh" 's#^  git commit -q -m "PlanMind $VERSION" --only.*#  git add -A; git commit -q -m "PlanMind $VERSION"#'
+  mutf version-build-number-not-raised t_dtp VERSION_SRC "$VERSION_SRC" 's#String(Number(app.ios.buildNumber) + 1)#String(app.ios.buildNumber)#'
+  mutf version-code-below-shell t_dtp VERSION_SRC "$VERSION_SRC" 's#Math.max(app.android.versionCode + 1, tauriCode(next))#app.android.versionCode + 1#'
+  mutf version-code-not-raised t_dtp VERSION_SRC "$VERSION_SRC" 's#Math.max(app.android.versionCode + 1, tauriCode(next))#tauriCode(next)#'
+  mutf version-app-json-unchecked t_dtp VERSION_SRC "$VERSION_SRC" '/^  out.push({ where: `${APP_JSON} expo.version`/d'
+  mutf version-workspace-unchecked t_dtp VERSION_SRC "$VERSION_SRC" "s#^const PKGS = \['package.json', 'apps/app/package.json', 'packages/core/package.json'\];#const PKGS = ['package.json', 'apps/app/package.json'];#"
+  mutf version-patch-bump t_dtp VERSION_SRC "$VERSION_SRC" 's#`${major}.${minor + 1}.0`#`${major}.${minor}.1`#'
+  mutf version-lock-not-bumped t_dtp VERSION_SRC "$VERSION_SRC" '/^  for (const k of LOCK_KEYS) lock.packages\[k\].version = next;/d'
   # build-platforms.sh: both phones by default, a phone that is away is owed and skipped, anything else fails the run
-  mutf platforms-signing-skipped t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^    sh tools/mac-sign-install.sh .*#    mkdir -p "$INSTALL_DIR/PlanMind.app/Contents/MacOS"; cp -R native/src-tauri/target/release/bundle/macos/PlanMind.app/. "$INSTALL_DIR/PlanMind.app/"#'
-  mutf platforms-ad-hoc-install t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^    sh tools/mac-sign-install.sh .*#    codesign --force --sign - native/src-tauri/target/release/bundle/macos/PlanMind.app; sh tools/mac-sign-install.sh --install-dir "$INSTALL_DIR" native/src-tauri/target/release/bundle/macos/PlanMind.app#'
   mutf platforms-first-phone-only t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  \[ -n "${IOS_PHONES:-}" \] || IOS_PHONES=$(machine_phones planmind)#  [ -n "${IOS_PHONES:-}" ] || IOS_PHONES=$(machine_phones planmind | head -1)#'
   mutf platforms-away-not-recognized t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" "s#^PHONE_AWAY=.*#PHONE_AWAY='zzz-never'#"
   mutf platforms-hard-failure-ignored t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  \[ "$HARD" = 0 \] || exit 1#  :#'
@@ -2395,26 +2365,43 @@ git push --atomic origin main "refs/tags/$TAG"'
   mutf platforms-build-failure-not-owed t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" "s#^  \[ \"\$IOS\" = 0 \] || \[ \"\$IOS_BUILT\" = 1 \] || echo .*#  :#"
   mutf platforms-retry-removed t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^     || devicectl_run .*#     ; then#'
   mutf platforms-lock-diagnostic-removed t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^    echo .*is locked .*#    :#'
-  mutf platforms-ios-debug-allowed t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^\[ "$DEBUG" = 0 \] || \[ "$IOS" = 0 \] ||/d'
-  mutf platforms-android-icons-not-copied t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^  cp -R native\/src-tauri\/icons\/android/d'
-  mutf platforms-android-x86-built-as-arm t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#x86_64) ARCH=x86_64 ;;#x86_64) ARCH=aarch64 ;;#'
-  mutf platforms-android-unknown-abi-built t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^      \*) fail "the ABI of .*#      *) ARCH=aarch64 ;;#'
-  mutf platforms-android-debug-installs t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^    echo "built $APK (debug; not installed)"#    adb install -r "$APK"#'
-  mutf platforms-android-boots-over-device t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^    if \[ -z "$SERIAL" \]; then#    if true; then#'
+  mutf platforms-machine-file-optional t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  machine_load "$ROOT" \&\& machine_require APPLE_TEAM_ID PLANMIND_PHONES || exit 1#  machine_load "$ROOT" || :#'
+  mutf platforms-team-not-exported t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^  export APPLE_TEAM_ID /d'
+  mutf platforms-expo-not-required t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/node_modules\/expo" \] ||/d'
+  mutf platforms-ios-prebuild-every-time t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  if \[ ! -d "$IOS_WS" \] || \[ -n "$(foreign_id)" \]; then#  if true; then#'
+  mutf platforms-ios-foreign-project-reused t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  if \[ ! -d "$IOS_WS" \] || \[ -n "$(foreign_id)" \]; then#  if [ ! -d "$IOS_WS" ]; then#'
+  mutf platforms-ios-prebuild-id-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^    \[ -z "$(foreign_id)" \] || fail "prebuild produced a project/d'
+  mutf platforms-ios-pods-not-refreshed t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^    ( cd "$ROOT/$APPDIR/ios" \&\& LANG=en_US.UTF-8 SDKROOT=macosx pod install ) || .*#    :#'
+  mutf platforms-ios-modules-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^  signin_modules || fail /d'
+  mutf platforms-ios-version-not-synced t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#s/MARKETING_VERSION = \[^;\]\*;/MARKETING_VERSION = $WANT_V;/g; ##'
+  mutf platforms-ios-plist-not-synced t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^    "$PLISTBUDDY" -c "Set :$_k $_want" "$PLIST" || .*#    :#'
+  mutf platforms-ios-build-number-not-synced t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's# "CFBundleVersion $WANT_B"##; s#; s/CURRENT_PROJECT_VERSION = \[^;\]\*;/CURRENT_PROJECT_VERSION = $WANT_B;/g##'
+  mutf platforms-ios-built-version-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^  \[ "$GOT_V" = "$WANT_V" \] || fail /d'
+  mutf platforms-ios-built-id-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^  \[ "$GOT_ID" = "$WANT_ID" \] || fail /d'
+  mutf platforms-ios-built-for-sdk t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" "s#-destination 'generic/platform=iOS'#-sdk iphoneos#"
+  mutf platforms-ios-debug-config t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#-configuration Release -destination#-configuration Debug -destination#'
+  mutf platforms-mac-accepted t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^    --mac|--windows) echo/d'
+  mutf platforms-android-unknown-abi-built t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  case $ABI in arm64-v8a|armeabi-v7a|x86_64|x86) ;; \*) fail .*#  :#'
+  mutf platforms-android-all-abis t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's# -PreactNativeArchitectures="$ABI"##'
+  mutf platforms-android-project-reused t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#npx expo prebuild --platform android --clean#npx expo prebuild --platform android#'
+  mutf platforms-android-boots-over-device t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  if \[ -z "$SERIAL" \]; then#  if true; then#'
   mutf platforms-android-install-failure-ignored t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" "s#\[ \"\$_rc\" = 0 \] || fail 'adb install failed'#:#"
-  mutf platforms-android-release-built-as-debug t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#android build --apk --target#android build --debug --apk --target#'
-  mutf platforms-android-unsigned-installed t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#install -r "$APK" 2>&1#install -r "$UNSIGNED" 2>\&1#'
-  mutf platforms-android-certificate-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/certificate DN: $ANDROID_KEY_DN/d'
-  mutf platforms-android-signature-unverified t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^    CERTS=$("$APKSIGNER" verify --print-certs "$APK") || fail .*#    CERTS="certificate DN: $ANDROID_KEY_DN"#'
+  mutf platforms-android-release-built-as-debug t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#./gradlew assembleRelease#./gradlew assembleDebug#'
+  mutf platforms-android-debug-signed-installed t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#install -r "$APK" 2>&1#install -r "$BUILT" 2>\&1#'
+  mutf platforms-android-certificate-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/|| fail .the APK is not signed with the PlanMind release key/d'
+  mutf platforms-android-second-certificate-allowed t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/the APK also carries another certificate/d'
+  mutf platforms-android-signature-unverified t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  CERTS=$("$APKSIGNER" verify --print-certs "$APK") || fail .*#  CERTS="certificate DN: $ANDROID_KEY_DN"#'
+  mutf platforms-android-package-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^  \[ "$PKG" = "$WANT_PKG" \] || fail /d'
+  mutf platforms-android-version-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^  \[ "$GOT_V" = "$WANT_V" \] \&\& \[ "$GOT_CODE" = "$WANT_CODE" \] || fail /d'
   mutf platforms-android-half-key-remade t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#if \[ -e "$ANDROID_KEYSTORE" \] || \[ -e "$ANDROID_KEYPASS" \]; then#if false; then#; s#if \[ ! -e "$ANDROID_KEYSTORE" \] \&\& \[ ! -e "$ANDROID_KEYPASS" \]; then#if [ ! -e "$ANDROID_KEYPASS" ]; then#'
   mutf platforms-android-key-made-every-run t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#if \[ ! -e "$ANDROID_KEYSTORE" \] \&\& \[ ! -e "$ANDROID_KEYPASS" \]; then#if true; then#'
   mutf platforms-android-password-on-command-line t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#--ks-pass "file:$ANDROID_KEYPASS"#--ks-pass "pass:$(cat "$ANDROID_KEYPASS")"#'
   mutf platforms-android-key-dir-open t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#chmod 700 "$ANDROID_KEY_DIR"#chmod 755 "$ANDROID_KEY_DIR"#'
   mutf platforms-android-uninstall-on-any-failure t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" "s#grep -q 'INSTALL_FAILED_UPDATE_INCOMPATIBLE'#true#"
+  mutf platforms-android-downgrade-unexplained t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" "s#grep -q 'INSTALL_FAILED_VERSION_DOWNGRADE'#false#"
   mutf platforms-android-half-key-left t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#rm -f "$ANDROID_KEYSTORE" "$ANDROID_KEYPASS"; fail#fail#'
-  mutf platforms-android-ndk-unchecked t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" '/^  \[ -n "$NDK_HOME" \] && \[ -d "$NDK_HOME" \] ||/d'
   mutf platforms-android-never-paid t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^  ANDROID_DONE=1$#  :#'
-  mutf platforms-mac-debug-not-flagged t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#npm run build -- --debug --bundles app#npm run build -- --bundles app#'
+  mutf platforms-default-ios-only t_platforms PLATFORMS_SRC "$PLATFORMS_SRC" 's#^\[ "$PICKED" = 1 \] || { IOS=1; ANDROID=1; }#[ "$PICKED" = 1 ] || IOS=1#'
   # the store version a release reads, and the rollback that must not go back to a release that cannot read the data
   mut store-marker-check-removed t_store_version '/^if \[ -n "$marker" \]; then$/,/^fi$/d'
   mut store-lower-version-allowed t_store_version '/^  \[ "$have" -ge "$marker" \] || fail_with 13/d'
