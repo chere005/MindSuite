@@ -7,6 +7,9 @@ use tauri_plugin_mind_signin::Shell;
 // do not compile it (its plugins are macOS/Windows dependencies in Cargo.toml).
 #[cfg(any(target_os = "macos", windows))]
 mod updater;
+// The last standalone desktop release: it points to MindSuite Desktop (src/farewell.rs). Not on iOS or Android.
+#[cfg(any(target_os = "macos", windows))]
+mod farewell;
 
 // The real-app update trial (ignored by default; tools/test-real-update.sh runs it against two signed builds).
 #[cfg(all(test, target_os = "macos"))]
@@ -72,6 +75,8 @@ pub fn run() {
             // not the strict one leaves the updater off and the app unaffected.
             #[cfg(any(target_os = "macos", windows))]
             updater::init(app, updater::Options::default())?;
+            #[cfg(any(target_os = "macos", windows))]
+            farewell::announce(app.handle(), "Open it in MindSuite and sign in with the same account: your tasks are kept on the server.");
             let shell = shell(start.clone());
             // The first launch of this build opens the status page, purges the old full-account cookie, then the app.
             let window = WebviewWindowBuilder::new(app, "main", tauri_plugin_mind_signin::first_url(app.handle(), &shell))

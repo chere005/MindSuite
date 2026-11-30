@@ -96,7 +96,7 @@ const APPS: { app: string; stubs: string[]; owns: string[] }[] = [
   {
     app: 'MealMind',
     stubs: [
-      'b64u', 'backup', 'dailylog', 'day', 'folds', 'localmerge', 'manage', 'notesplit', 'order', 'parse',
+      'b64u', 'backup', 'dailylog', 'day', 'folds', 'localmerge', 'manage', 'notesplit', 'ocr', 'order', 'parse',
       'pkce', 'recipe', 'repeats', 'richtext', 'rules', 'search', 'sort', 'sync', 'types', 'undo', 'update',
     ],
     owns: ['normalize'],

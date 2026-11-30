@@ -4,7 +4,7 @@ const { app, clipboard, dialog, ipcMain, screen, session, shell, WebContentsView
 const { once } = require('node:events');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { acquireLease } = require('./scroll-lease.cjs');
+const { acquireLease, releaseLease } = require('./scroll-lease.cjs');
 const { inputMonitoringSettings, scrollPenHelper } = require('./platform.cjs');
 
 const changesWriting = new Set(['notebook:save', 'scroll:save-changes', 'scroll:open',
@@ -18,11 +18,12 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
   let store, view, pen, copy, copyTimer, closeReply, clipboardFixture = '';
   const main = file => require(join(root, 'src/main', file));
   const hasLease = () => lease.exitCode === null && lease.signalCode === null;
+  let releasing = false;
+  lease.once('exit', (code, signal) => { if (!releasing) console.error(`MindSuite: the ScrollMind lease ended on its own (${signal || code})`); });
   async function release() {
     if (!hasLease()) return;
-    const exited = once(lease, 'exit');
-    lease.stdin.end();
-    await exited;
+    releasing = true;
+    await releaseLease(lease);
   }
 
   try {
@@ -55,7 +56,8 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
     function handle(channel, callback) {
       ipcMain.handle(channel, (event, ...args) => {
         if (!hasLease() || event.sender !== contents || event.senderFrame !== contents.mainFrame) {
-          throw new Error('The ScrollMind workspace is unavailable.');
+          const why = !hasLease() ? 'its lease ended' : event.sender !== contents ? 'another page asked' : 'a subframe asked';
+          throw new Error(`The ScrollMind workspace is unavailable (${why}).`);
         }
         const result = callback(...args);
         if (changesWriting.has(channel)) Promise.resolve(result).then(() => copy.changed(), () => {});

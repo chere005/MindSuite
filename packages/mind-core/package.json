@@ -33,7 +33,8 @@
     "./watch": "./src/watch.ts",
     "./normalize": "./src/normalize.ts",
     "./pkce": "./src/pkce.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./ocr": "./src/ocr.ts"
   },
   "scripts": {
     "typecheck": "node ../../tools/suite/node_modules/typescript/bin/tsc -p .",

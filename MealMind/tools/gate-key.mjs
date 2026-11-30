@@ -37,7 +37,6 @@
  *   - the root files that configure either tool: tsconfig*.json,
  *     package.json, package-lock.json, .npmrc, and any vite/vitest/babel/
  *     postcss config or .env.
- *   - the desktop CSP source and configuration read by the app tests.
  *   - node_modules: npm's own record of what is installed,
  *     node_modules/.package-lock.json, which every install rewrites. Also the
  *     NAMES in each node_modules here, top level and @scope, so a package
@@ -76,7 +75,6 @@ const TREES = ['app', 'packages', 'spec'];
 // re-export. The whole package is keyed, more than the stubs reach, which
 // only costs a run that did not need to happen. Missing it means no key.
 const LINKED = ['../packages/mind-core'];
-const DESKTOP_TEST_INPUTS = ['desktop/csp.mjs', 'desktop/src-tauri/tauri.conf.json'];
 // Excluded at the top of app/ only, as expo's tsconfig excludes them
 // (`${configDir}/ios`). A nested ios/ (app/modules/native-ocr/ios) is kept.
 const APP_SKIP = new Set(['app/ios', 'app/android']);
@@ -90,7 +88,7 @@ const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 
 /** Content, minus the fields the bump rewrites. */
 function normalized(rel, buf) {
-  if (rel === 'package.json' || rel === 'desktop/src-tauri/tauri.conf.json') {
+  if (rel === 'package.json') {
     const j = JSON.parse(buf.toString('utf8'));
     delete j.version;
     return JSON.stringify(j);
@@ -146,7 +144,6 @@ function key() {
     if (!existsSync(l)) throw new Unkeyable(`no ${l} to key the shared @mind/core code by`);
     walk(l);
   }
-  for (const f of DESKTOP_TEST_INPUTS) walk(f);
   for (const name of readdirSync('.').sort()) {
     if (ROOT_FILE.test(name) && lstatSync(name).isFile()) file(name);
   }

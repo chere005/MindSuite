@@ -9,13 +9,15 @@
  * note (any non-recipe text rides along after it, still editable there).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 // A Modal renders in its own window, OUTSIDE the app root's SafeAreaView — so
 // its content starts at y=0, under the clock and the Dynamic Island. On the
 // phone that put "← Note" beneath the time and left the 📷 unreachable behind
 // the status bar: not cosmetic, the photo import could not be tapped at all.
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { importedRecipeTitle, ingredientParts, isSubheader, orderIngredients, parseIngredient, recipeBody, recipeFromHtml, recipeFromPages, type Rec } from '@calmind/core';
+import { importedRecipeTitle, ingredientParts, isSubheader, orderIngredients, parseIngredient, recipeBody, recipeFromPages, recipeFromText, type Rec, type RecipeParts } from '@calmind/core';
+import { archiveNote, deviceReader, importFromLink } from '../linkimport';
+import { usePageReader } from '../components/PageReader';
 import { useStore } from '../store';
 import { ShoppingReview } from '../components/ShoppingReview';
 import { newReviewFrom, type ReviewSession } from '../session';
@@ -82,6 +84,13 @@ export function RecipeEditor({ note, onClose, put }: {
   // occasional path, and a permanent text box above every recipe is clutter.
   const [urlOpen, setUrlOpen] = useState(false);
   const [urlField, setUrlField] = useState('');
+  // Paste text, folded the same way; opened by hand or by a link no reader could get.
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteField, setPasteField] = useState('');
+  // The in-app browser reader: a hidden private WebView on the phone,
+  // MindSuite Desktop's hidden window on the desktop, none in a plain browser.
+  const pageReader = usePageReader();
+  const importing = useRef(false);
   // Tap a line to fix it. Before this the only way to mend a typo — and OCR
   // hands you plenty — was to delete the row and type the whole thing again,
   // which on a phone is the difference between correcting a recipe and
@@ -148,59 +157,110 @@ export function RecipeEditor({ note, onClose, put }: {
   };
 
   /**
-   * Import from a URL: the server fetches (a recipe site sends no CORS
-   * headers, and a phone fetching arbitrary pages has the same SSRF problem
-   * the server already solved), core parses the page's own schema.org data.
+   * Import from a URL. linkimport.ts decides who reads it: the server first
+   * (signed in), then this device on iOS and Android, where fetch() is the
+   * platform's own HTTP client with no CORS rule — the reader's phone is
+   * served the page the reader sees, where a datacenter address is refused
+   * by People Inc's sites and Cloudflare (docs/RECIPE-URLS.md). The device
+   * reaching only what the person's own phone can reach is no SSRF: the
+   * server's problem was its privileged place inside the host.
    *
    * Structured data beats OCR outright when a site publishes it — exact
-   * ingredients, exact steps, no chatter to strip. The owner's rule holds for both
-   * paths: ingredients and steps ONLY.
+   * ingredients, exact steps, no chatter to strip. The owner's rule holds for
+   * every path: ingredients and steps ONLY. When no reader gets a recipe the
+   * Paste text box opens, the route that works on every platform.
    */
   const importUrl = async () => {
     const url = urlField.trim();
-    if (!url) return;
-    setBusy('Reading that page…');
+    // One import at a time: a second tap during a 25 s browser read would
+    // cancel it, and two that both succeed would add the ingredients twice.
+    if (!url || importing.current) return;
+    importing.current = true;
     try {
-      if (!session) {
-        setBusy('Sign in to import from a link.');
-        setTimeout(() => setBusy(''), 4000);
-        return;
-      }
-      const res = await apiPost<{ html?: string }>(session.serverUrl, { action: 'recipe_fetch', url }, session.token);
-      const r = res.html ? recipeFromHtml(res.html) : null;
-      if (!r) {
-        // A page with no recipe in it is the common case for a wrong paste,
-        // and saying so beats appearing to work and adding nothing.
-        setBusy('No recipe found on that page.');
-        setTimeout(() => setBusy(''), 5000);
-        return;
-      }
-      setTitle((cur) => importedRecipeTitle(cur, r.title));
-      if (r.ingredients.length) {
-        // The BATCH is first-ordered (dry, wet, rest, unitless last — the owner's
-        // rule for what an import creates); rows already on the page are a
-        // person's order and stay exactly where they are.
-        setIngredients((cur) => [...orderIngredients(r.ingredients), ...cur]);
-        // An import can land while a LINE IS BEING EDITED, and `editing.at` is
-        // an index into a list that has just grown at the front. Left alone,
-        // the commit writes the correction into whichever row now sits at that
-        // index — proven 2026-08-12: editing 'milk' while an import prepended
-        // eggs and salt saved the correction OVER the salt and left the milk
-        // untouched. Shifting the index keeps the edit on its own row and
-        // keeps the typing, which cancelling it would throw away.
-        //
-        // Ingredients prepend, so every index moves; steps append, so theirs
-        // do not.
-        setEditing((e) => (e && e.list === 'ing' ? { ...e, at: e.at + r.ingredients.length } : e));
-      }
-      if (r.steps.length) setSteps((cur) => [...cur, ...r.steps]);
-      setUrlField('');
-      setUrlOpen(false);
-      setBusy('');
-    } catch (err) {
-      setBusy(err instanceof Error ? err.message : 'could not read that page');
-      setTimeout(() => setBusy(''), 5000);
+      await importUrlNow(url);
+    } finally {
+      importing.current = false;
     }
+  };
+  const importUrlNow = async (url: string) => {
+    setBusy('Reading that page…');
+    const res = await importFromLink(url, {
+      server: session
+        ? async (u) => (await apiPost<{ html?: string }>(session.serverUrl, { action: 'recipe_fetch', url: u }, session.token)).html ?? ''
+        : undefined,
+      device: Platform.OS === 'ios' || Platform.OS === 'android' ? deviceReader() : undefined,
+      browser: pageReader.reader,
+      // Last, and only when every reader above found no recipe (linkimport.ts).
+      archive: session
+        ? async (u) => {
+          const r = await apiPost<{ html?: string; archived?: { date?: string } }>(session.serverUrl, { action: 'recipe_archive', url: u }, session.token);
+          return { html: r.html ?? '', date: r.archived?.date ?? '' };
+        }
+        : undefined,
+    }, (via) => {
+      // The browser reader can take its full 25 s on a check page: say so.
+      if (via === 'browser') setBusy('Opening that page in a browser…');
+      if (via === 'archive') setBusy('Looking for a saved copy at the Internet Archive…');
+    });
+    if (!res.ok) {
+      // A refusal is not the end of the road: the person has the page open
+      // somewhere, and the text they can copy from it reads the same way.
+      setBusy(`${res.why.replace(/\.?$/, '.')} Copy the recipe from the page and paste it below.`);
+      setPasteOpen(true);
+      return;
+    }
+    applyImport(res.parts, false);
+    setUrlField('');
+    setUrlOpen(false);
+    setPasteOpen(false); // a retry that worked needs no paste box
+    // An archived copy may be older than the page: say where it came from, and when, and leave it said.
+    setBusy(res.via === 'archive' ? archiveNote(res.archivedDate) : '');
+  };
+
+  /** One import's parts into the page: the title if none, ingredients first-ordered at the top, steps at the bottom. */
+  const applyImport = (r: RecipeParts, withExtra: boolean) => {
+    setTitle((cur) => importedRecipeTitle(cur, r.title));
+    if (r.ingredients.length) {
+      // The BATCH is first-ordered (dry, wet, rest, unitless last — the owner's
+      // rule for what an import creates); rows already on the page are a
+      // person's order and stay exactly where they are.
+      setIngredients((cur) => [...orderIngredients(r.ingredients), ...cur]);
+      // An import can land while a LINE IS BEING EDITED, and `editing.at` is
+      // an index into a list that has just grown at the front. Left alone,
+      // the commit writes the correction into whichever row now sits at that
+      // index — proven 2026-08-12: editing 'milk' while an import prepended
+      // eggs and salt saved the correction OVER the salt and left the milk
+      // untouched. Shifting the index keeps the edit on its own row and
+      // keeps the typing, which cancelling it would throw away.
+      //
+      // Ingredients prepend, so every index moves; steps append, so theirs
+      // do not.
+      setEditing((e) => (e && e.list === 'ing' ? { ...e, at: e.at + r.ingredients.length } : e));
+    }
+    if (r.steps.length) setSteps((cur) => [...cur, ...r.steps]);
+    if (withExtra && r.extra.length) setExtra((cur) => [...cur, ...r.extra]);
+  };
+
+  /**
+   * Paste text: a recipe copied from any page, message or document, read by
+   * the photo import's reader without its line-wrap joining (recipeFromText) — title, ingredients and
+   * steps, the rest kept as notes like a photo's. The fallback that needs no
+   * network and works on the web build, where nothing else can reach a site
+   * that refuses servers.
+   */
+  const importPaste = () => {
+    const text = pasteField.trim();
+    if (!text) return;
+    const r = recipeFromText(text);
+    if (!r.ingredients.length && !r.steps.length) {
+      setBusy('No ingredients or steps found in that text — include the Ingredients and Directions parts.');
+      return;
+    }
+    applyImport(r, true);
+    setPasteField('');
+    setPasteOpen(false);
+    setUrlOpen(false);
+    setBusy('');
   };
 
   const importPhotos = async () => {
@@ -340,6 +400,7 @@ export function RecipeEditor({ note, onClose, put }: {
 
   return (
     <Modal animationType="slide" onRequestClose={finish}>
+      {pageReader.element}
       <Scroll style={[s.page, { paddingTop: insets.top }]} contentContainerStyle={s.inner} scrollEnabled={ingDrag.dragIdx === null && stepDrag.dragIdx === null}>
         <View style={s.headRow}>
           {/* The one circle-chevron every back in the app wears now
@@ -348,6 +409,7 @@ export function RecipeEditor({ note, onClose, put }: {
           <CircleBtn testID="recipe-back" glyph="‹" size={32} label="Back to the note" onPress={finish} />
           <CircleBtn testID="recipe-link" glyph="🔗" label="Import from a link" size={32} onPress={() => setUrlOpen((v) => !v)} />
           <CircleBtn testID="recipe-photos" glyph="📷" label="Read a photo" size={32} onPress={() => void importPhotos()} />
+          <CircleBtn testID="recipe-paste" glyph="📋" label="Paste recipe text" size={32} onPress={() => setPasteOpen((v) => !v)} />
           {/* A WORD, not a glyph, where the three beside it are glyphs: this
               is the only control on the page that writes somewhere other than
               the recipe in front of you, and a cart would have read as a
@@ -373,7 +435,24 @@ export function RecipeEditor({ note, onClose, put }: {
             </Pressable>
           </View>
         )}
-        {busy !== '' && <Text style={s.busy}>{busy}</Text>}
+        {busy !== '' && <Text testID="recipe-busy" style={s.busy}>{busy}</Text>}
+        {pasteOpen && (
+          <View style={s.pasteBox}>
+            <Field
+              testID="recipe-paste-text"
+              value={pasteField}
+              onChangeText={setPasteField}
+              placeholder={'Paste the recipe: title, Ingredients, Directions'}
+              multiline
+              textAlignVertical="top"
+              style={s.pasteField}
+            />
+            <View style={s.pasteActions}>
+              <Pill testID="recipe-paste-cancel" label="Cancel" compact onPress={() => { setPasteOpen(false); setPasteField(''); }} />
+              <Pill testID="recipe-paste-go" label="Read" compact primary onPress={importPaste} />
+            </View>
+          </View>
+        )}
         <Field testID="recipe-title" value={title} onChangeText={setTitle} placeholder="Title" style={s.title} />
 
         <View style={s.secHead}>
@@ -555,6 +634,9 @@ const s = themed(() => StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   h1: { color: T.text, fontSize: 26, fontWeight: '800' },
   busy: { color: T.dim, fontSize: 14 },
+  pasteBox: { gap: 8 },
+  pasteField: { minHeight: 140, maxHeight: 320 },
+  pasteActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   title: { fontSize: 18, fontWeight: '700' },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   secName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600', flex: 1 },

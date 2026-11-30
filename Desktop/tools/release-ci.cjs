@@ -154,8 +154,7 @@ async function publish({ platform, dir, repo, keep = 2, dryRun = false, version,
   for (const name of installers) doGh(['release', 'upload', lib.FEED_TAG, file(name), '--repo', repo, '--clobber'], `the feed upload of ${name}`);
   doGh(['release', 'upload', lib.FEED_TAG, file(spec.feed), '--repo', repo, '--clobber'], 'the feed document upload');
   if (!dryRun) {
-    const back = await fetchText(`${lib.feedUrl(repo)}/${spec.feed}`);
-    if (back !== feedText) fail('the live feed does not read back as what was uploaded; dispatch the release again');
+    if (!(await lib.readsBack(fetchText, `${lib.feedUrl(repo)}/${spec.feed}`, feedText, { wait: deps.wait }))) fail('the live feed does not read back as what was uploaded; dispatch the release again');
     const patterns = spec.files('VERSION').map(name => new RegExp(`^${escape(name).replace('VERSION', '(\\d+\\.\\d+\\.\\d+)')}$`));
     const assets = JSON.parse(doGh(['release', 'view', lib.FEED_TAG, '--repo', repo, '--json', 'assets'], 'listing the feed').stdout || '{"assets":[]}').assets;
     for (const pattern of patterns) {

@@ -8,8 +8,8 @@
 # Deliberately NOT here, and why: the gesture suite needs a fresh export
 # first, and the export is most of a minute — so a "quick" suite carrying it
 # stops being quick and starts being skipped. It runs on every deploy, which
-# is the full run this one sits between. The Swift check needs swiftc and the
-# desktop smoke compiles Rust; both stay manual for the same reason.
+# is the full run this one sits between. The Swift check needs swiftc; it
+# stays manual for the same reason.
 set -e
 cd "$(dirname "$0")/.."
 

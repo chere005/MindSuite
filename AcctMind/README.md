@@ -10,14 +10,14 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 
 ## Quick start / Install
 
-- macOS (Apple silicon) and Windows: installers on the [AcctMind releases](https://github.com/chere005/MindSuite/releases?q=AcctMind) of the MindSuite repository (pick the newest `AcctMind/<version>`). The Mac app is signed with Developer ID and notarized; the Windows installers are not code-signed, so SmartScreen warns once. Both update themselves: choose **Check for Updates** in the app's menu (AcctMind never checks in the background).
+- macOS, Windows and Linux: install MindSuite Desktop (`../Desktop/`), which includes AcctMind. The standalone AcctMind desktop app is retired.
 - Web, iOS and Android: build from source, see Building. The web build signs in with a CalMind account.
 
 ## Platforms
 
 - Web
 - iOS and Android
-- macOS and Windows (Tauri desktop app)
+- macOS, Windows and Linux through MindSuite Desktop
 
 ## Usage
 
@@ -42,7 +42,7 @@ Name, date, category, description, amount.
 ## Notes
 
 - No server, no database. The device holds the ledger.
-- Optional sync: iPhone and iPad over the local network; iPhone and Mac through one file in iCloud Drive; the web app reads the iPhone's copy through CloudKit after an Apple ID sign-in. Windows and Android do not sync.
+- Optional sync: iPhone and iPad over the local network; iPhone and Mac through one file in iCloud Drive; the web app reads the iPhone's copy through CloudKit after an Apple ID sign-in. Android and the desktop off macOS do not sync.
 - One TypeScript core (`packages/core`) shared by every platform.
 
 ## Building
@@ -54,7 +54,7 @@ npm run test:dev     # under a minute, no browser
 npm test             # everything
 ```
 
-Deploy: copy `deploy.conf.sample` to `deploy.conf`, then `./deploy.sh` (sandbox, then production). Release: `npm run dtp` (or `tdtp`, tests first); the tag builds the installers on GitHub, and a `--mac` run also publishes the signed update feed (AGENTS.md).
+Deploy: copy `deploy.conf.sample` to `deploy.conf`, then `./deploy.sh` (sandbox, then production). Release: `npm run dtp` (or `tdtp`, tests first): web, tag, push, then iOS and Android (AGENTS.md). The desktop app ships with MindSuite Desktop.
 
 ## Documentation
 

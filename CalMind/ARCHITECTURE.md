@@ -17,7 +17,7 @@ counts. `docs/api.md` is the sync API reference. Where this file and
 
 ## What this is
 
-One codebase for web, iOS, Android and a macOS desktop shell — plus a SwiftUI
+One codebase for web, iOS, Android and the desktop (inside MindSuite Desktop) — plus a SwiftUI
 watch app, a watch-face complication and an iPhone home-screen widget — for the
 CalMind suite: Reminders, Calendar, Notes, Habits and Add, at full feature
 parity with the plain-PHP suite at
@@ -84,7 +84,7 @@ e2e/               Playwright: the exported web app + the real PHP API on a
 tools/             The release lane, and the checks no browser can reach.
                    `dtp.sh` / `tdtp.sh` are the one gesture that ships (see
                    "The three environments"); `build-platforms.sh` is this
-                   repo's OWN macOS / iOS / Android builder, which that lane
+                   repo's OWN iOS / Android builder, which that lane
                    runs — the platform builds used to live in CoreMind and
                    moved here on 2026-08-23 so a repo ships itself. The rest
                    is the export's plumbing and the seams: the two Swift ones
@@ -92,25 +92,13 @@ tools/             The release lane, and the checks no browser can reach.
                    decoders and their drawing logic), the App Group rule, the
                    deploy guards proven by breaking copies, the web-head
                    patch every export needs, and the tap-target sweep.
-desktop/           CalMind Desktop — a Tauri 2 shell around the identical web
-                   export. Rust opens the window; everything else is the
-                   shared code. macOS builds locally (desktop/README.md);
-                   Windows and Linux build on GitHub runners from the same tag
-                   push as the Mac dmg: the Release workflow (see "Releases").
-packaging/arch/    A PKGBUILD, a .desktop file and INSTALL.md for building the
-                   same desktop shell on Arch Linux. Written 2026-09-21 and
-                   never built — read its "Read this first" before trusting a
-                   line of it.
 ```
 
 ## The clones, and the one prod exception
 
-Two clones grew up here and moved into their own repos on 2026-08-22, history
+A clone grew up here and moved into its own repo on 2026-08-22, history
 and all — still kept in lockstep with this one, deliberately, across repos:
 
-- [chere005/MyCalMind](https://github.com/chere005/MyCalMind) (né
-  CalMind-Local) — the server taken out: one device's data, mirrored to
-  paired devices over Bonjour and nowhere else. iOS + watchOS only.
 - MealMind (`../MealMind`) — recipes and a
   shopping list, syncing through THIS server on THESE accounts, kept apart by
   a sync SPACE (`records-chef-<user>.json`), not a second server. Its deploy
@@ -152,8 +140,7 @@ npm run test:widget                          # the phone widget decodes and draw
                                              #   sends, and no App Group key is read with
                                              #   no writer on the same device
 npm run test:deploy                          # the deploy guards, proven by breaking copies
-./desktop/smoke.sh                           # macOS: builds, carries THIS export, runs, quits
-sh tools/build-platforms.sh --ios            # one platform, no release (--mac, --android,
+sh tools/build-platforms.sh --ios            # one platform, no release (--android,
                                              #   --dry-run; the dtp lane runs this script)
 node tools/sweep-tap-targets.mjs             # every clickable box on the web, in points
                                              #   (wants dist served on :8791 — see its header)
@@ -216,24 +203,17 @@ that iOS had left the wrist on an older build than the phone.
 
 **App sign-in (native and desktop).** On a server that is on the suite's shared sign-in the phones and the desktop shells
 show no username and password form: `apps/app/src/appsignin.ts` (the flow, no platform in it) and `appsignin-browser.ts`
-(ASWebAuthenticationSession on iOS, a Custom Tab on Android, the system browser and a one-shot 127.0.0.1 listener in the
-shell: `desktop/src-tauri/src/signin.rs`, std only, four commands in `main.rs`, `withGlobalTauri` and
-`capabilities/default.json`) open the site's `/account/app/` in the system's authentication browser; the person signs in
+(ASWebAuthenticationSession on iOS, a Custom Tab on Android, the system browser and a one-shot 127.0.0.1 listener that
+the desktop shell provides through `window.__TAURI__`) open the site's `/account/app/` in the system's authentication browser; the person signs in
 there (password, passkey, a password manager), confirms, and the app redeems a PKCE S256 code at `signin_redeem` for the
 same `calmind`-scoped bearer the form gives. The server says whether it takes this (`signin_info`); the form stays only for
 a server that does not. `docs/api.md` "App sign-in" has the contract, the site's `docs/MINDSUITE-LOGIN.md` the threat model.
 MealMind carries the same files and names `space: 'chef'` on every call.
 
-**The desktop shells.** macOS builds locally out of `desktop/` and the
-`dtp`/`tdtp` lane builds the bundle before the tag; the tag push then starts
-the Release workflow, which builds the Windows installers, the Apple-silicon
-dmg and the Linux deb/AppImage on GitHub runners and publishes them on one
-release (see "Releases"). Tauri cannot cross-compile, which is the reason
-Windows and Linux need runners at all. `packaging/arch/` (PKGBUILD,
-`calmind.desktop`, `INSTALL.md`) was written on a Mac on 2026-09-21 and has
-never run; `INSTALL.md` opens with what was verified and what was not, and is
-the honest version. The Linux job of the Release workflow has not been seen to
-run either: treat its first run as the first evidence that any of it works.
+**The desktop app** is MindSuite Desktop (`../Desktop/`, its own release lane): one Electron app for every suite app,
+macOS (Apple silicon), Windows and Linux. CalMind's own Tauri shell (`desktop/`), its Windows/macOS/Linux Release
+workflow, the Arch packaging and the `CalMind-updates` feed were retired on 2026-11-29; the last Tauri release told its
+users on launch to move to MindSuite Desktop (`../docs/PUBLISH.md`, "The retired Tauri desktop apps").
 
 `AGENTS.md`'s "Platforms" section is where the release lane's own order is
 written — which platform builds before the tag, which after the push, and
@@ -263,11 +243,7 @@ unset, web builds keep their origin-based routing and native builds keep the
 production default. Two things make it hold (#80, 2026-11-09):
 `apps/app/metro.config.js` folds every `EXPO_PUBLIC_*` value into Metro's cache
 key — the value is inlined at transform time, so without that a warm cache
-ignored it, and a test-pointed export could leak into the next prod one — and
-the desktop build (`desktop/tauri-build.mjs`, behind `npm -w desktop run
-build`) adds the URL's origin to the window's CSP `connect-src`, refusing an
-export that does not carry the URL. `apps/app/test/desktopcsp.test.mjs` pins
-the merge and that config.ts's default server is in the committed CSP.
+ignored it, and a test-pointed export could leak into the next prod one.
 
 Where a file lands on disk and what the world calls it are two different
 facts: test and dev moved to their own subdomains on 2026-08-20, so test's
@@ -326,99 +302,14 @@ breaking a copy and requiring the copy to fail.
 
 ## Releases
 
-**A tag is a release.** Pushing a namespaced version tag (`CalMind/1.37.0`) starts
-the suite root's `.github/workflows/calmind-release.yml` ("CalMind Release"). It
-checks that the tag's version equals the version in all four files that carry it (`apps/app/app.json`,
-`desktop/package.json`, `desktop/src-tauri/tauri.conf.json`,
-`desktop/src-tauri/Cargo.toml`), makes ONE draft GitHub release "CalMind
-<version>" (notes: the tag annotation, else the tagged commit message, plus
-an install block), and builds on three runners, each of which runs the
-typecheck and the core tests first, then builds, then attaches its files to the
-draft:
-
-| Runner | Files |
-| --- | --- |
-| Windows | `CalMind_<version>_x64_en-US.msi`, `CalMind_<version>_x64-setup.exe` (the MSI is installed and launched on the runner as a smoke) |
-| macOS (Apple silicon) | `CalMind_<version>_aarch64.dmg` (`--bundles dmg` is passed in CI only; the targets in `tauri.conf.json` are what the local lane builds the `.app` from) |
-| Linux (x64) | `CalMind_<version>_amd64.deb`, `CalMind_<version>_amd64.AppImage` (the deb is installed and launched under Xvfb) |
-
-When every one of those is on the draft, the last job writes
-`SHA256SUMS.txt` and publishes the release (never marked Latest, because the
-repo-wide Latest flag moves between apps; a version containing "-" is a
-pre-release). A missing file leaves it a DRAFT that nobody sees. A tag that
-is already a published release is refused: a published version is never
-rebuilt.
-
-**Cutting one** is the lane: `npm run dtp` / `npm run tdtp`. Its order is drift
-gate, deploy, Mac bundle, preflight, tag, push, the watched Release run, device
-builds. tdtp follows the release to the end (`tools/gh-bot.sh release`) and
-prints the published URL; if it is not published, the deploy is still live,
-the lane says so, names the failed jobs and ends non-zero. dtp does not wait;
-the next lane run warns at its start if the last release never published
-(`tools/gh-bot.sh last-release`). The retry is
-`gh workflow run calmind-release.yml --ref <tag> -f tag=<tag>` with the full
-namespaced tag, e.g. `CalMind/1.58.0` (never `gh run rerun`: a re-run is
-yours, so it only hands off again). Run it from the suite root.
-
-**Quiet CI** (AgentSuite/ci.md, checked by
-`python3 ../AgentSuite/tools/check-workflows.py .`). GitHub mails a run's
-outcome to whoever triggered it. A run a person starts (the tag push, a
-dispatch, a re-run) therefore runs one job, `handoff`, which dispatches the
-same workflow as github-actions[bot]; the bot's run does the builds, so no
-failure, flaky smoke, timeout or runner GitHub never provides can mail anyone.
-Every job is also `continue-on-error`, so even the bot's run stays green, and
-the scripts read each job's result instead. A release run that ends with a
-platform missing dispatches itself again (input `attempt`, three runs at most);
-the retry builds only the platforms whose files are not on the draft yet.
-
-**Releasing an existing tag** (a past version's first release, or a redo of a
-tag whose release was deleted): `gh workflow run calmind-release.yml --ref <tag> -f tag=<tag>`
-(for example `CalMind/1.58.0`). The workflow file is the one on the ref you
-name; the source built is the tag.
-
-**Preflight** (`sh tools/preflight.sh [tag]`, run by the lane before the tag,
-skipped with `--skip-preflight`): pushes HEAD to a throwaway
-`preflight/calmind/<sha7>` branch (which triggers nothing), dispatches Release there
-with `preflight=true`, waits, and prints PASS or FAIL naming the failed jobs
-and steps; the branch is always deleted. It waits for the bot's run (see
-Quiet CI), not its own; nothing is uploaded and no release is made. The first
-preflight needs `calmind-release.yml` to be on the default branch, because GitHub
-only dispatches workflows it knows from there.
-
-**Why nothing uploads an Actions artifact.** The account's artifact storage
-quota is full ("Artifact storage quota has been hit"), which failed every run
-of the old dispatch-only Windows job. Release assets are not counted against
-it, so the builds hand their files to `gh release upload` and never use
-`actions/upload-artifact`. Do not add one.
-
-**Signing and installs.** The macOS app is signed with the Developer ID
-(hardened runtime, secure timestamp), notarized and stapled, Apple silicon
-only. The workflow's macOS job does it in CI (Tauri signs and notarizes the app
-in the dmg; `tools/ci/notarize-dmg.sh` then notarizes and staples the dmg;
-`tools/ci/verify-macos-dmg.sh` refuses anything unsigned, unnotarized, unstapled
-or not arm64). The local lane does the same for the installed copy:
-`tools/build-platforms.sh --mac` hands the build to `tools/mac-sign-install.sh`
-(the identity is read from the untracked `.local/machine.env`, the notarytool
-profile is the shared keychain one), smokes the signed bundle, then swaps it into
-`/Applications`; an ad hoc, non-arm64 or wrong-team result is refused before
-anything is installed. The Windows installers are NOT code-signed (a decision,
-not an oversight): SmartScreen says "Windows protected your PC": More info, then
-Run anyway. The AppImage needs `chmod +x`.
-
-**Updates (macOS and Windows).** The desktop shell carries `src-tauri/src/updater.rs`
-(shared; `docs/PUBLISH.md` "Updates"): a "Check for Updates..." menu item and a
-quiet check ten seconds after launch and daily. It reads ONE fixed feed,
-`https://github.com/chere005/MindSuite/releases/download/CalMind-updates/latest.json`
-(a pre-release that only `tools/publish-update.mjs` writes; the repo-wide Latest
-flag is never used), and installs only an archive whose minisign signature checks
-against the public key in `tauri.conf.json` (`plugins.updater.pubkey`) and whose
-signed version is the announced one. The private key lives only in this Mac's
-separate auto-locking keychain (`tools/updater-keygen.sh CalMind --status`), never
-in the repo or in GitHub, so CI builds no update archives: after the Release is
-published the lane runs `../tools/publish-update-from-release.sh`, which signs the
-published dmg's app and the Windows installers locally and writes `latest.json`
-last. `createUpdaterArtifacts` stays unset. Linux builds compile none of it.
-Losing the key strands installed copies: back it up (`updater-keygen.mjs --export-backup`).
+**A tag is a release** of the web: `npm run dtp` / `npm run tdtp` bump the
+version in `apps/app/app.json`, deploy prod and test, tag `CalMind/<version>`,
+push, record MindSuite's next minor (`../tools/mindsuite-release.mjs`) and then
+run the device builds asked for. No GitHub workflow runs for a CalMind tag: the
+desktop Release workflow went with the Tauri shell, and desktop releases are
+MindSuite Desktop's (`../Desktop/`). A failed deploy leaves the version untagged
+and a re-run reuses it; a device build that fails after the push is reported and
+ends the lane non-zero without un-shipping anything.
 
 ## Rules of the road
 

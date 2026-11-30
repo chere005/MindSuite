@@ -50,7 +50,10 @@ if (str_starts_with($uri, '/MealMind')) {
         && ($file === $root || str_starts_with($file, $root . DIRECTORY_SEPARATOR))
         && is_file($file)) {
         $types = ['html' => 'text/html', 'js' => 'text/javascript', 'ico' => 'image/x-icon',
-                  'png' => 'image/png', 'json' => 'application/json', 'webmanifest' => 'application/manifest+json'];
+                  'png' => 'image/png', 'json' => 'application/json', 'webmanifest' => 'application/manifest+json',
+                  // The photo reader: onnxruntime-web's module glue must be a JS type
+                  // or the browser refuses to import it; wasm streams only as wasm.
+                  'mjs' => 'text/javascript', 'wasm' => 'application/wasm'];
         $ext = pathinfo($file, PATHINFO_EXTENSION);
         header('Content-Type: ' . ($types[$ext] ?? 'application/octet-stream'));
         readfile($file);

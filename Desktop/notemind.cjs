@@ -6,7 +6,7 @@ const { readFileSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { dirname, extname, join, sep } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { acquireLease } = require('./scroll-lease.cjs');
+const { acquireLease, releaseLease } = require('./scroll-lease.cjs');
 const { noteMindExecutable } = require('./platform.cjs');
 
 // The native preload and renderer run unchanged. Only NoteMind's main-process
@@ -137,9 +137,7 @@ async function openNoteMind(parent, root, profile, { attach, detach, activate, c
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
     for (const window of windows.values()) if (!window.isDestroyed()) window.destroy();
-    const exited = lease.exitCode === null && lease.signalCode === null ? once(lease, 'exit') : Promise.resolve();
-    lease.stdin.end();
-    exited.then(finished.resolve, finished.reject);
+    releaseLease(lease).then(finished.resolve, finished.reject);
   }
   Object.assign(scopedApp, {
     getPath: key => key === 'userData' ? profile : app.getPath(key),

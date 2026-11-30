@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { mkdtemp, mkdir, realpath, rm, stat } = require('node:fs/promises');
+const { mkdtemp, mkdir, readdir, realpath, rm, stat, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join, resolve, sep } = require('node:path');
 
@@ -83,8 +83,17 @@ async function proveExclusive(root, profile = 'documents/ScrollMind/App') {
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   try {
-    const [answer] = await once(child.stdout, 'data');
-    assert.equal(answer.toString().trim(), 'busy', 'a second editor uses the same exclusive lock');
+    // The first "locked"/"busy" line is the answer; Windows prints a blank line before it.
+    let output = '';
+    const answer = await new Promise((resolve, reject) => {
+      child.stdout.on('data', chunk => {
+        output += chunk;
+        const line = output.split(/\r?\n/).slice(0, -1).map(text => text.trim()).find(text => text === 'busy' || text === 'locked');
+        if (line) resolve(line);
+      });
+      child.once('exit', code => reject(new Error(`the second lease exited (${code}) without answering: ${JSON.stringify(output)}`)));
+    });
+    assert.equal(answer, 'busy', 'a second editor uses the same exclusive lock');
   } finally { child.stdin.end(); }
 }
 
@@ -94,17 +103,56 @@ async function closeAndCheck(running, scroll) {
   assert.equal(result[0], 0, 'the bundled app closed after flushing ScrollMind');
 }
 
+// MealMind and AcctMind run their own local exports in sessions of their own; AcctMind has its Tauri shell's iCloud bridge.
+async function localApps(shell, running) {
+  await evaluate(shell, 'window.suite.select("mealmind", "left")');
+  const meal = await running.page('/MealMind/');
+  const mealUi = await waitFor(() => evaluate(meal, 'document.querySelector("#root")?.textContent?.trim()'), 'the local MealMind page');
+  assert.match(mealUi, /MealMind|Sign in|Recipe|Meal|Pantry/i, mealUi);
+  assert.equal(await evaluate(meal, 'typeof window.__TAURI__'), 'undefined', 'only AcctMind has the bridge');
+  assert.match(await evaluate(meal, 'fetch(location.href).then(r => r.headers.get("content-security-policy"))'), /form-action 'none'/);
+  await evaluate(shell, 'window.suite.select("acctmind", "left")');
+  const acct = await running.page('/AcctMind/');
+  await waitFor(() => evaluate(acct, 'document.querySelector("#root")?.textContent?.trim()'), 'the local AcctMind page');
+  assert(await evaluate(acct, 'localStorage.getItem("acctmind.store.v1")'), 'the standalone ledger was taken over');
+  const handoff = await readdir(join(process.env.MINDSUITE_SMOKE_ROOT_DIR, 'profile', 'handoff'));
+  assert.equal(handoff.length, 1);
+  assert.match(handoff[0], /^acctmind\.\d+\.imported$/);
+  const invoke = (command, args) => evaluate(acct, `window.__TAURI__.core.invoke(${JSON.stringify(command)}${args ? ', ' + JSON.stringify(args) : ''})`);
+  await assert.rejects(invoke('plugin:fs|read', {}), /not available/);
+  assert.equal(await evaluate(acct, 'fetch("https://seancheren.com/calmind/api/index.php").then(r => r.status, () => 0)'), 503, 'AcctMind reaches no server');
+  if (process.platform === 'darwin') {
+    assert.equal(await invoke('icloud_available'), true);
+    assert.equal(await invoke('icloud_write', { value: '{"v":1,"txns":[]}' }), true);
+    assert.equal(await invoke('icloud_read'), '{"v":1,"txns":[]}');
+    await stat(join(process.env.MINDSUITE_SMOKE_ROOT_DIR, 'Library/Mobile Documents/iCloud~com~seancheren~acctmind/Documents/store.json'));
+  } else {
+    assert.equal(await invoke('icloud_status'), 'not macOS');
+    assert.equal(await invoke('icloud_write', { value: 'x' }), false);
+  }
+  await evaluate(shell, 'window.suite.select("calmind", "left")');
+  console.log('MealMind and AcctMind opened locally; AcctMind took over the standalone ledger and has its iCloud bridge.');
+}
+
 async function main() {
   const root = await mkdtemp(join(tmpdir(), 'mindsuite-smoke-'));
+  process.env.MINDSUITE_SMOKE_ROOT_DIR = root;
   let running;
   try {
-    await mkdir(join(root, 'profile'));
+    await mkdir(join(root, 'profile', 'handoff'), { recursive: true });
+    // The standalone AcctMind's final release leaves its ledger here; MindSuite's AcctMind takes it over once.
+    await writeFile(join(root, 'profile', 'handoff', 'acctmind.json'), JSON.stringify({ key: 'acctmind.store.v1', value: '{"v":1,"txns":[]}' }));
+    if (process.platform === 'darwin') await mkdir(join(root, 'Library/Mobile Documents/iCloud~com~seancheren~acctmind'), { recursive: true });
     running = await launch(root);
     const shell = await running.page('/shell.html');
     const cal = await running.page('/calmind/');
     const ui = await waitFor(() => evaluate(cal, 'document.querySelector("#root")?.textContent?.trim()'), 'the local CalMind title');
     assert.match(ui, /CalMind|Reminders|Calendar/i);
     assert.equal(await evaluate(cal, 'typeof window.scrollmind'), 'undefined');
+    assert.equal(await evaluate(cal, 'typeof window.__TAURI__'), 'undefined');
+    const policy = 'fetch(location.href).then(r => r.headers.get("content-security-policy"))';
+    assert.match(await evaluate(cal, policy), /script-src 'self' 'sha256-/);
+    await localApps(shell, running);
     await evaluate(shell, 'window.suite.split()');
     await waitFor(() => evaluate(shell, '!document.querySelector("header .pane-tools").hidden'), 'the pane icon row');
     await evaluate(shell, 'document.querySelector("header .pane-tools button[data-app=scrollmind]").click()');
@@ -188,7 +236,7 @@ async function main() {
     const reopenedDocument = await evaluate(reopenedNote, 'window.notemind.openPath(' + JSON.stringify(file) + ')');
     assert.match(reopenedDocument.text, /Local NoteMind fixture/);
     await closeAndCheck(running, reopened);
-    console.log(`Hidden ${process.platform} smoke passed: three local apps, exclusive workspaces, split layout and restart.`);
+    console.log(`Hidden ${process.platform} smoke passed: five local apps, exclusive workspaces, split layout and restart.`);
   } catch (error) {
     if (running) console.error(running.log());
     throw error;
@@ -198,8 +246,12 @@ async function main() {
       running.child.kill('SIGKILL');
       await exited;
     }
-    await rm(root, { recursive: true, force: true });
+    // Windows holds a dead app's files a moment longer: retry, and never let cleanup hide the smoke's own result.
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(error => console.error('cleanup:', error.message));
   }
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+// A smoke that cannot finish fails instead of hanging the job (a leftover child can keep this process alive).
+const watchdog = setTimeout(() => { console.error('smoke: gave up after 10 minutes'); process.exit(1); }, 10 * 60 * 1000 * patience);
+watchdog.unref();
+main().then(() => process.exit(process.exitCode ?? 0), error => { console.error(error); process.exit(1); });

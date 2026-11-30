@@ -3,10 +3,9 @@
 //
 //   node tools/check-app-ids.mjs
 //
-// App sign-in couples four places, and nothing else compares them:
+// App sign-in couples three places, and nothing else compares them:
 //   - each app's app.json: expo.slug (APP_ID, sent as /account/app/?app=) and expo.scheme (the
 //     redirect "<scheme>:/signin"), which must equal ios.bundleIdentifier and android.package;
-//   - its desktop shell's tauri.conf.json identifier, "<scheme>.desktop";
 //   - the client registry MSA_APP_SIGNIN_CLIENTS (packages/mind-server/lib/mindsuite-app-signin.php):
 //     the slug is a key there and the scheme is that client's scheme;
 //   - CalMind's SUITE_SPACE_APPS (CalMind/server/lib/app.php): every app it maps a space to is a
@@ -22,10 +21,10 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SUITE_ROOT = path.resolve(HERE, '..');
 
-/** The apps that sign in through /account/app/: their app.json and desktop config, from the suite root. */
+/** The apps that sign in through /account/app/: their app.json, from the suite root (their desktop app is MindSuite Desktop). */
 export const APPS = [
-  { app: 'CalMind', appJson: 'CalMind/apps/app/app.json', tauri: 'CalMind/desktop/src-tauri/tauri.conf.json' },
-  { app: 'MealMind', appJson: 'MealMind/app/app.json', tauri: 'MealMind/desktop/src-tauri/tauri.conf.json' },
+  { app: 'CalMind', appJson: 'CalMind/apps/app/app.json' },
+  { app: 'MealMind', appJson: 'MealMind/app/app.json' },
 ];
 /** The native shells (Tauri only) that sign in through /account/app/native.php: the client key is lib.rs's `const APP`, and the
  *  bundle identifier is that client's scheme. */
@@ -82,7 +81,7 @@ export function appIdProblems(root = SUITE_ROOT) {
   const registry = readRegistry(root);
   if (registry.size === 0) problems.push(`${REGISTRY}: MSA_APP_SIGNIN_CLIENTS is empty`);
   const slugs = new Set();
-  for (const { app, appJson, tauri } of APPS) {
+  for (const { app, appJson } of APPS) {
     let expo;
     try { expo = JSON.parse(read(root, appJson)).expo ?? {}; } catch (e) { throw new Error(`${appJson}: ${e.message}`); }
     const slug = expo.slug;
@@ -98,9 +97,6 @@ export function appIdProblems(root = SUITE_ROOT) {
     const android = expo.android?.package;
     if (ios !== scheme) problems.push(`${app}: ios.bundleIdentifier '${ios}' is not expo.scheme '${scheme}'`);
     if (android !== scheme) problems.push(`${app}: android.package '${android}' is not expo.scheme '${scheme}'`);
-    let identifier;
-    try { identifier = JSON.parse(read(root, tauri)).identifier; } catch (e) { throw new Error(`${tauri}: ${e.message}`); }
-    if (identifier !== `${scheme}.desktop`) problems.push(`${app}: ${tauri} identifier '${identifier}' is not '${scheme}.desktop'`);
   }
   for (const { app, lib, tauri } of SHELLS) {
     const m = read(root, lib).match(/^const APP: &str = "([^"]*)";$/m);

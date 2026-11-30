@@ -6,6 +6,8 @@ honest — the next iteration trusts it.
 
 ## Removed
 
+- **The Tauri desktop shell (`desktop/`), its Windows/macOS/Linux Release workflow and the Arch packaging, 2026-11-29.**
+  The desktop is MindSuite Desktop (`../Desktop/`) now; the iterations below that describe `desktop/` are history.
 - **The Scriptable widget, 2026-08-12, entirely, on the owner's word.** The lines
   below that describe it are kept as the ledger they are — it did ship and it
   did work — but the script, its setup page, the server's `widget_token` and

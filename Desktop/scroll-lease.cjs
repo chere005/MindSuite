@@ -7,47 +7,79 @@ const flag = '--mindsuite-scroll-lease';
 
 // The helper uses the same Electron singleton as the standalone ScrollMind app.
 // Holding it until the editor has flushed prevents two processes writing the workspace.
-function runLease(app) {
+// It ends when its stdin closes (macOS, Linux) and never outlives the app that started it. On Windows a packaged
+// Electron app's stdin reads as closed at once, so there it ignores stdin and releaseLease() ends it instead.
+function runLease(app, { platform = process.platform, parent = Number(process.env.MINDSUITE_LEASE_PARENT), alive = isAlive } = {}) {
   const profile = process.env.MINDSUITE_SCROLL_PROFILE;
   mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
-  if (process.platform === 'darwin') app.setActivationPolicy('accessory');
+  if (platform === 'darwin') app.setActivationPolicy('accessory');
   if (!app.requestSingleInstanceLock()) {
     process.stdout.write('busy\n', () => app.exit(0));
     return;
   }
   process.stdout.write('locked\n');
-  process.stdin.resume();
-  process.stdin.once('end', () => app.exit(0));
+  if (platform !== 'win32') {
+    process.stdin.resume();
+    process.stdin.once('end', () => app.exit(0));
+  }
+  if (parent > 0) setInterval(() => { if (!alive(parent)) app.exit(0); }, 1000);
 }
 
-function acquireLease(app, profile) {
+function isAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+}
+
+/** End a lease (letting the profile go) and wait for it to exit; on Windows it is ended outright (see runLease). */
+async function releaseLease(child, { platform = process.platform } = {}) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  child.stdin.end();
+  if (platform === 'win32') child.kill();
+  await exited;
+}
+
+// Resolves the lease process, or null when the profile is busy or the lease could not start. `onRefused` gets why
+// (busy, an early exit, a start error, a timeout, plus the lease's stderr) so a refusal is never silent in the logs.
+function acquireLease(app, profile, { timeout = 30000, onRefused = reason => console.error(`MindSuite: lease for ${profile} refused: ${reason}`) } = {}) {
   // A copy started with --no-sandbox (an AppImage where Chromium's sandbox is unavailable) starts its lease the same way.
   const sandbox = process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : [];
   const args = [...(app.isPackaged ? [] : [app.getAppPath()]), flag, ...sandbox];
   const child = spawn(process.execPath, args, {
-    stdio: ['pipe', 'pipe', 'ignore'],
-    env: { ...process.env, MINDSUITE_SCROLL_PROFILE: profile },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: { ...process.env, MINDSUITE_SCROLL_PROFILE: profile, MINDSUITE_LEASE_PARENT: String(process.pid) },
+    windowsHide: true,
   });
   child.stdin.on('error', () => {});
+  let errors = '';
+  const keepErrors = chunk => { if (errors.length < 2000) errors += chunk; };
+  child.stderr.on('data', keepErrors);
   return new Promise(resolve => {
-    let output = '';
-    function finish(result) {
+    let output = '', done = false;
+    function finish(result, reason) {
+      if (done) return;
+      done = true;
       clearTimeout(timer);
       child.stdout.removeListener('data', receive);
+      if (result) child.stderr.removeListener('data', keepErrors);
+      else onRefused(`${reason}${errors.trim() ? `; stderr: ${errors.trim()}` : ''}`);
       resolve(result);
     }
+    // The answer is the first "locked" or "busy" line; anything else Electron prints first (on Windows a blank line) is skipped.
     function receive(chunk) {
       output += chunk;
-      if (!output.includes('\n')) return;
-      if (output.trim() === 'locked') finish(child);
-      else { child.stdin.end(); finish(null); }
+      const lines = output.split(/\r?\n/);
+      output = lines.pop();
+      for (const line of lines.map(text => text.trim())) {
+        if (line === 'locked') return finish(child);
+        if (line === 'busy') { child.stdin.end(); return finish(null, 'busy'); }
+      }
     }
-    const timer = setTimeout(() => { child.stdin.end(); finish(null); }, 10000);
+    const timer = setTimeout(() => { child.stdin.end(); finish(null, `no answer in ${timeout} ms`); }, timeout);
     child.stdout.on('data', receive);
-    child.once('error', () => finish(null));
-    child.once('exit', () => finish(null));
+    child.once('error', error => finish(null, `could not start: ${error.message}`));
+    child.once('exit', (code, signal) => finish(null, `exited (${signal || code}) before answering`));
   });
 }
 
-module.exports = { flag, runLease, acquireLease };
+module.exports = { flag, runLease, acquireLease, releaseLease };

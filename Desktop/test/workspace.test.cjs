@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { restore, select, toggle, paneBounds } = require('../workspace.cjs');
-const { assetPath } = require('../calmind.cjs');
+const { assetPath, contentSecurityPolicy, localApps } = require('../local-apps.cjs');
 const { visible } = require('../picker.js');
 const layout = ({ picker, ...state }) => state;
 
@@ -46,4 +46,63 @@ test('the local handler serves CalMind assets and leaves account and API routes 
   assert.equal(asset('/calmind/a%2f..%2foutside'), '');
   assert.equal(asset('/calmind/a%5cb.js'), '');
   assert.equal(asset('https://example.test/calmind/'), null);
+});
+
+test('MealMind and AcctMind are served from their own paths and each local page runs under the Tauri shells\' policy', () => {
+  const asset = (url, key) => assetPath(new URL(url, 'https://seancheren.com'), localApps[key].prefix);
+  assert.equal(asset('/MealMind/', 'mealmind'), 'index.html');
+  assert.equal(asset('/MealMind/_expo/b.js', 'mealmind'), '_expo/b.js');
+  assert.equal(asset('/calmind/api/index.php', 'mealmind'), null, 'MealMind syncs through CalMind\'s API on the network');
+  assert.equal(asset('/AcctMind/_expo/c.js', 'acctmind'), '_expo/c.js');
+  assert.equal(asset('/AcctMind/%E0%A4%A', 'acctmind'), '', 'a malformed escape is refused, not thrown');
+  assert.equal(localApps.acctmind.network, false, 'AcctMind never reaches a network');
+  assert.deepEqual(Object.values(localApps).map(app => app.partition).length, new Set(Object.values(localApps).map(app => app.partition)).size);
+  const csp = contentSecurityPolicy('<script id="x">boot()</script><script src="/a.js"></script>');
+  assert.match(csp, /script-src 'self' 'sha256-[A-Za-z0-9+/]+=*'(;|$)/);
+  assert.equal((csp.match(/sha256-/g) || []).length, 1, 'only the inline script is hashed');
+  for (const directive of ["object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-src 'none'", "connect-src 'self'"]) assert(csp.includes(directive), directive);
+  assert(!csp.includes('wasm-unsafe-eval') && !/connect-src[^;]*blob:/.test(csp), 'no app gets the photo reader\'s additions by default');
+  // MealMind's photo reader: onnxruntime-web compiles wasm and reads the picked photo from its blob: URL.
+  const meal = contentSecurityPolicy('<script>boot()</script>', localApps.mealmind.csp);
+  assert.match(meal, /script-src 'self' 'wasm-unsafe-eval' 'sha256-[A-Za-z0-9+/]+=*'(;|$)/);
+  assert(meal.includes("connect-src 'self' blob:;"), meal);
+  assert.equal(localApps.calmind.csp, undefined);
+  assert.equal(localApps.acctmind.csp, undefined);
+});
+
+test('AcctMind\'s bridge touches one fixed iCloud file, never creates the container, and takes the standalone ledger once', () => {
+  const { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync } = require('node:fs');
+  const { join } = require('node:path');
+  const { tmpdir } = require('node:os');
+  const { commands, handoff, storePath, CONTAINER } = require('../acctmind.cjs');
+  const home = mkdtempSync(join(tmpdir(), 'acct-'));
+  assert.equal(storePath({ platform: 'win32', home }), null);
+  const off = commands(null);
+  assert.equal(off.icloud_status(), 'not macOS');
+  assert.equal(off.icloud_write('x'), false);
+  const run = commands(storePath({ platform: 'darwin', home }));
+  assert.equal(run.icloud_available(), false);
+  assert.equal(run.icloud_write('{"a":1}'), false, 'no container, no write');
+  assert.match(run.icloud_status(), /^container unavailable/);
+  const container = join(home, 'Library/Mobile Documents', CONTAINER);
+  mkdirSync(container, { recursive: true });
+  assert.equal(run.icloud_available(), true);
+  assert.equal(run.icloud_read(), null);
+  assert.equal(run.icloud_write('{"a":1}'), true);
+  assert.equal(run.icloud_read(), '{"a":1}');
+  assert.equal(run.icloud_status(), 'container readable; file present');
+  assert.deepEqual(readdirSync(join(container, 'Documents')), ['store.json']);
+  const waiting = handoff(home);
+  assert.equal(waiting.read(), null);
+  mkdirSync(join(home, 'handoff'));
+  writeFileSync(waiting.file, JSON.stringify({ key: 'other', value: 'x' }));
+  assert.equal(waiting.read(), null, 'only the ledger key is taken');
+  writeFileSync(waiting.file, JSON.stringify({ key: 'acctmind.store.v1', value: '{"v":1}' }));
+  assert.equal(waiting.read(), '{"v":1}');
+  waiting.done();
+  assert.equal(waiting.read(), null);
+  const kept = readdirSync(join(home, 'handoff'));
+  assert.equal(kept.length, 1);
+  assert.match(kept[0], /^acctmind\.\d+\.imported$/);
+  assert.equal(JSON.parse(readFileSync(join(home, 'handoff', kept[0]), 'utf8')).value, '{"v":1}');
 });

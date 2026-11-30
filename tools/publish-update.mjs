@@ -2,10 +2,10 @@
 // Publish one app's auto-update feed entry: sign the update artifacts with the app's update key, write latest.json, and
 // upload it to the app's FIXED feed release LAST.
 //
-//   node tools/publish-update.mjs --app CalMind --version 2.3.0 \
-//        --mac-app path/to/CalMind.app                       the stapled, notarized app that was installed/released
-//        --win-nsis path/to/CalMind_2.3.0_x64-setup.exe      the Windows updater artifacts (either or both)
-//        --win-msi  path/to/CalMind_2.3.0_x64_en-US.msi
+//   node tools/publish-update.mjs --app PlanMind --version 2.3.0 \
+//        --mac-app path/to/PlanMind.app                       the stapled, notarized app that was installed/released
+//        --win-nsis path/to/PlanMind_2.3.0_x64-setup.exe      the Windows updater artifacts (either or both)
+//        --win-msi  path/to/PlanMind_2.3.0_x64_en-US.msi
 //        [--notes-file docs/releases/2.3.0.md | --notes TEXT] [--repo OWNER/MindSuite]
 //        [--dry-run DIR]                                      write the feed files into DIR; touch no network
 //        [--mac-archive file.app.tar.gz]                      a prebuilt archive instead of --mac-app
@@ -14,10 +14,10 @@
 //        [--force-feed]       allow a version that is not newer than the one latest.json holds now
 //        [--sign-with-prev-key]  sign with the PREVIOUS key (the transitional release of a key rotation, see updater-keygen.mjs)
 //        [--conf FILE]        the app's tauri.conf.json (default: <App>/*/src-tauri/tauri.conf.json), whose plugins.updater.pubkey the key must match
-//   node tools/publish-update.mjs --app CalMind --preflight [--sign-with-prev-key]
+//   node tools/publish-update.mjs --app PlanMind --preflight [--sign-with-prev-key]
 //                              check, with no artifacts, that a publish WOULD be able to sign: the tauri CLI supports
 //                              `signer sign --app-version`, and the keychain's key is the one the app trusts. dtp runs it BEFORE it ships anything.
-//   node tools/publish-update.mjs --app CalMind --feed-url --repo OWNER/MindSuite    print the endpoint to configure
+//   node tools/publish-update.mjs --app PlanMind --feed-url --repo OWNER/MindSuite    print the endpoint to configure
 //
 // THE FEED. Every app has ONE fixed release, tagged "<App>-updates" (a pre-release, never "Latest"), whose assets are the
 // versioned update artifacts, their .sig files, and latest.json. The endpoint an app's tauri.conf.json carries is
@@ -139,7 +139,7 @@ export function cmpVersions(a, b) {
 }
 
 function macVerifyScript(app) {
-  for (const a of [app, 'CalMind']) {
+  for (const a of [app, 'PlanMind', 'Desktop']) {
     const p = path.join(ROOT, a, 'tools/mac-sign-install.sh');
     if (existsSync(p)) return p;
   }

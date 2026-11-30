@@ -20,18 +20,15 @@ server/data/
 .DS_Store
 .claude/ralph-loop.local.md
 
-# Tauri build output; gen/ is regenerated on every build.
+# Build output the retired Tauri desktop shell left in older checkouts.
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+desktop/dist-desktop/
 
 # Playwright writes failure artefacts here; they are never source. The deploy's
 # gesture shards each write their own, test-results-<port>.
 test-results/
 test-results-*/
-
-# Staged copy of the web export, built for the desktop shell by
-# desktop/stage-dist.sh. Generated on every build; never edited by hand.
-desktop/dist-desktop/
 .claude/*
 !.claude/launch.json
 

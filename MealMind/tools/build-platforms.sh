@@ -1,17 +1,16 @@
 #!/bin/sh
-# The platforms this repo ships that deploy.sh does not: the macOS desktop
-# bundle, an iOS build installed on every phone this app belongs on (built
-# once, installed to each of them), and an Android build on an emulator.
-# Windows is CI's (root .github/workflows/mealmind-release.yml builds it on a tag, and
-# tools/preflight.sh checks it before one) — Tauri does not cross-compile.
+# The platforms this repo ships that deploy.sh does not: an iOS build installed
+# on every phone this app belongs on (built once, installed to each of them),
+# and an Android build on an emulator. There is no desktop build: MealMind's
+# desktop app is MindSuite Desktop (../Desktop, its own release lane), and
+# --mac/--windows/--linux are refused.
 #
-#   sh tools/build-platforms.sh              all three
-#   sh tools/build-platforms.sh --mac        just the desktop bundle
+#   sh tools/build-platforms.sh              both
 #   sh tools/build-platforms.sh --ios        just the phones
 #   sh tools/build-platforms.sh --android    just the emulator
 #   sh tools/build-platforms.sh --dry-run    print the plan
 #
-# Flags compose, and naming none means all three — the same positive selection
+# Flags compose, and naming none means both — the same positive selection
 # the suite's script uses, because zeroing the OTHERS per flag does not compose
 # past two.
 #
@@ -19,11 +18,8 @@
 # table-driven script covering four apps, and this repo's own dtp shipped the
 # web and nothing else. That arrangement had a hole you could not see from
 # inside either repo: a MealMind release could complete, tag and push while
-# the Mac bundle stayed at whatever it was last built from. It did exactly
-# that — the .app on this machine was staged 2026-08-22 16:10, before the
-# Pantry tab existed, so the tab was live on the web for a day while the
-# desktop app had never heard of it (the owner, 2026-08-23: "i don't see the pantry
-# in my macos version").
+# a platform build stayed at whatever it was last built from (the Pantry tab
+# was live on the web for a day before the then-desktop app had it).
 #
 # The owner, same day: "This repo should be able to ship itself (and needed
 # dependencies) on its own... coremind is to ship all apps simultaneously."
@@ -36,13 +32,13 @@ set -e
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 APPDIR="app"
-DESKTOP_WS="@mealmind/desktop"
 
 # ------------------------------------------------------------------- argv
-DRY=0; PICKED=0; WANT_MAC=0; WANT_IOS=0; WANT_ANDROID=0
+DRY=0; PICKED=0; WANT_IOS=0; WANT_ANDROID=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --mac)        WANT_MAC=1;     PICKED=1 ;;
+    --mac|--windows|--linux)
+      echo "$1 is gone: MealMind's desktop app is MindSuite Desktop now (../Desktop, its own release lane)" >&2; exit 1 ;;
     --ios)        WANT_IOS=1;     PICKED=1 ;;
     --android)    WANT_ANDROID=1; PICKED=1 ;;
     --dry-run)    DRY=1 ;;
@@ -50,12 +46,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "$PICKED" = 1 ] || { WANT_MAC=1; WANT_IOS=1; WANT_ANDROID=1; }
-if [ "$WANT_MAC" = 1 ] && [ "$DRY" = 0 ]; then
-  if [ "$(uname -m)" != arm64 ] || [ "${CARGO_BUILD_TARGET:-aarch64-apple-darwin}" != aarch64-apple-darwin ]; then
-    echo 'macOS builds require Apple Silicon.' >&2; exit 1
-  fi
-fi
+[ "$PICKED" = 1 ] || { WANT_IOS=1; WANT_ANDROID=1; }
 
 # Xcode derivedData and gradle's home stay on the INTERNAL disk, deliberately.
 # A scratch volume mounted exFAT was tried on 2026-08-22 and reverted: exFAT
@@ -66,7 +57,6 @@ fi
 BUILD_SCRATCH="$ROOT/$APPDIR/ios"
 
 if [ "$DRY" = 1 ]; then
-  [ "$WANT_MAC" = 1 ]     && echo "would: npm -w $DESKTOP_WS run build, then sign it with Developer ID, notarize and staple it, verify it (arm64, team, hardened runtime) and only then install it to /Applications (tools/mac-sign-install.sh)"
   [ "$WANT_IOS" = 1 ]     && echo "would: prebuild $APPDIR (ios) if it has no workspace or builds another bundle id than app.json's, sync app.json's version into it, xcodebuild Release against one of this app's phones, check the built version and bundle id, devicectl install to each of them that answers"
   [ "$WANT_ANDROID" = 1 ] && echo "would: prebuild $APPDIR (android), gradlew assembleRelease, adb install"
   exit 0
@@ -98,18 +88,17 @@ fi
 # instead of running beside it.
 #
 # It sees ONLY builds that take the lock — the scripts that source canon's
-# helper: as of 2026-10-01 the platform blocks of AcctMind, CalMind, MealMind
-# and MyCalMind, MyCalMind's deploy-device.sh, AcctMind's desktop smoke and
+# helper: the platform blocks of the suite apps' lanes and
 # the suite's fallback tools/suite/build-platforms.sh. It looks for no xcodebuild,
 # gradle or cargo process, so a block here still starts beside, unseen:
 # another app's builds and tests, a TestMindSuite fork's
-# lane (qdtp, after every feature), and any build run by hand — this repo's
-# `npm run desktop` or app/'s `npm run ios`/`android`, an xcodebuild in a
+# lane (qdtp, after every feature), and any build run by hand — app/'s
+# `npm run ios`/`android`, an xcodebuild in a
 # terminal, or a build started from Xcode's own window. For those, "one at a
 # time" is still a rule to remember, not something this lock keeps.
 #
 # Taken around each BLOCK, because a block is the unit the lane runs on its
-# own (--mac before the tag, --ios and --android after the push), and the
+# own (--ios and --android after the push), and the
 # installs inside each one are part of it: two lanes installing onto the same
 # phone at once is the same contention one level down. Let go explicitly at
 # each block's end; every `exit 1` inside a block lets go through the
@@ -143,36 +132,6 @@ devicectl_install() { # udid bundle [label]
 # was away, is recorded with a saved copy of the build and retried when the phone is back; bookkeeping never fails the lane.
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$ROOT/tools/retry-installs.sh" "$@" || true; }
 
-# The export the desktop shell stages: a CLEAN one, plus the head patch.
-#
-# THE PATCH IS NOT OPTIONAL, and this is the bug that was here. the suite fallback's mac
-# path ran `export:web` alone, so the Mac bundle carried the bare export —
-# while the site and the Windows CI bundle both carry the PATCHED index.html.
-# `root .github/workflows/mealmind-release.yml` says why in as many words: the
-# desktop bundle should carry the same index.html the site serves. The Mac was
-# the one build that did not, and nothing compared them.
-#
-# What the patch adds is the PWA furniture — tools/patch-web-html.mjs writes
-# sw.js and manifest.webmanifest and injects the registration — which is why a
-# patched dist stages 9 files where the bare export stages 6. The service
-# worker cannot register from tauri://localhost, and does not have to: the
-# injected call is `navigator.serviceWorker.register('sw.js').catch(...)`, so
-# it fails silently there by construction rather than by luck.
-#
-# CLEAN because `expo export` does not empty the directory, so a dist left by
-# deploy.sh (or by a previous run of this) would be copied along with whatever
-# else is in it. The export is deterministic — the same source produces the
-# same content-hashed bundle name — which is what makes it possible to check a
-# .app against the live site at all, and it costs about thirty seconds.
-ensure_dist() {
-  rm -rf "$ROOT/app/dist"
-  npm run -s export:web >/dev/null || { echo "the web export failed" >&2; return 1; }
-  # The head patch, exactly as deploy.sh runs it — the desktop should carry
-  # the same index.html the site serves, not one missing it.
-  node tools/patch-web-html.mjs app/dist/index.html >/dev/null \
-    || { echo "the head patch failed" >&2; return 1; }
-}
-
 # --------------------------------------------------------------- the iOS project
 # The generated project is REUSED once it exists — a prebuild --clean on every
 # build would also wipe ios/derived-platforms and turn each release into a cold
@@ -180,7 +139,7 @@ ensure_dist() {
 # said the day the workspace was first generated. app/ios/MealMind/Info.plist
 # carries a LITERAL CFBundleShortVersionString, and it said 1.4.0 — the
 # workspace dates from 2026-08-22 — so every phone install since then reported
-# 1.4.0; at 1.25.0 the web, the Mac bundle and the APK all said 1.25.0 (found
+# 1.4.0; at 1.25.0 the web and the APK said 1.25.0 (found
 # 2026-10-01). CalMind found the same hole on 2026-08-30 (1.11.0 against
 # 1.17.0); this is its sync_ios_version, copied across.
 #
@@ -252,6 +211,15 @@ ios_signin_modules_present() {
   grep -Fq 'module: WebBrowserModule.self' "$1" 2>/dev/null &&
     grep -Fq 'module: CryptoModule.self' "$1" 2>/dev/null
 }
+# The photo reader's runtime (onnxruntime-react-native, a plain React Native
+# pod), the resizer in front of it (ExpoImageManipulator, "resize on device
+# first", 2026-11-29) and no trace of the Vision module it replaced
+# (app/modules/native-ocr, gone 2026-11-29). A workspace generated before that
+# still lists NativeOcr, whose sources no longer exist, and lacks ONNX Runtime.
+ios_ocr_runtime_present() {
+  grep -Fq 'onnxruntime-react-native' "$1" 2>/dev/null && grep -Fq 'ExpoImageManipulator' "$1" 2>/dev/null &&
+    ! grep -Fq 'NativeOcr' "$1" 2>/dev/null
+}
 prebuild_ios() {
   [ -n "$IOS_WS" ] && return 0
   # THE WORKSPACE IS NAMED AFTER THE APP: prebuild calls the project, the
@@ -282,6 +250,14 @@ prebuild_ios() {
       echo "    the generated project builds bundle id $FOREIGN, and app.json says $WANT_BUNDLE_ID — generating it afresh"
     fi
   fi
+  # A reused workspace keeps the Info.plist it was generated with, so a usage
+  # string app.json gained later (the camera's, 2026-11-29, for photographing
+  # a recipe card) is missing from it, and iOS kills the app on the first
+  # camera open. Regenerate when it is not there.
+  if [ "$REGEN" = 0 ] && ! grep -q 'NSCameraUsageDescription' "$ROOT/$APPDIR/ios/$IOS_NAME/Info.plist" 2>/dev/null; then
+    REGEN=1
+    echo "    the generated Info.plist has no camera usage string — generating it afresh"
+  fi
   if [ "$REGEN" = 1 ]; then
     # LANG is not optional: CocoaPods dies in unicode_normalize without a UTF-8
     # locale, naming nothing useful. And note app/ios/build/ is NOT disposable —
@@ -298,57 +274,27 @@ prebuild_ios() {
   fi
   # The JS bundle loads both sign-in modules at startup. A reused workspace
   # can compile with stale autolinking and leave the installed app blank.
+  # The same holds for the recipe import's hidden browser (react-native-webview, added 2026-11-29): a workspace
+  # generated before it has no RNCWebView, and the recipe editor would fail on the phone.
   PROVIDER="$ROOT/$APPDIR/ios/Pods/Target Support Files/Pods-$(basename "$IOS_WS" .xcworkspace)/ExpoModulesProvider.swift"
-  if ! ios_signin_modules_present "$PROVIDER"; then
-    echo "    refreshing iOS pods for app sign-in"
+  PODLOCK="$ROOT/$APPDIR/ios/Podfile.lock"
+  if ! ios_signin_modules_present "$PROVIDER" || ! ios_ocr_runtime_present "$PODLOCK" ||
+     ! grep -Fq 'react-native-webview' "$PODLOCK" 2>/dev/null; then
+    echo "    refreshing iOS pods (app sign-in, photo reader, recipe page reader)"
     (cd "$ROOT/$APPDIR/ios" && LANG=en_US.UTF-8 SDKROOT=macosx pod install) || return 1
   fi
   ios_signin_modules_present "$PROVIDER" ||
     { echo "ExpoWebBrowser or ExpoCrypto is missing from the generated iOS workspace" >&2; return 1; }
+  ios_ocr_runtime_present "$PODLOCK" ||
+    { echo "onnxruntime-react-native or ExpoImageManipulator is missing from the generated iOS workspace (or NativeOcr is still in it)" >&2; return 1; }
+  grep -Fq 'react-native-webview' "$PODLOCK" 2>/dev/null ||
+    { echo "react-native-webview is missing from the generated iOS workspace" >&2; return 1; }
   # NOT an early return on an existing workspace, which is what this function
   # did until 2026-10-01 — and that is the path every release takes, so a sync
   # placed after it would never have run. Even a fresh prebuild goes through
   # the sync: the verify is the point.
   sync_ios_version || return 1
 }
-
-# ------------------------------------------------------------------- macOS
-if [ "$WANT_MAC" = 1 ]; then
-  echo "==> macOS desktop bundle"
-  heavy_lock "macOS" || exit 1
-  ensure_dist || exit 1
-  ( cd "$ROOT" && npm -w "$DESKTOP_WS" run build ) \
-    || { echo "the macOS bundle failed to build" >&2; exit 1; }
-  # BY NAME, never the first *.app in the folder: an .app left there by an
-  # older productName (a carried-over target/) can sort before MealMind.app,
-  # and would be the one signed, smoked and installed.
-  PRODUCT=$(cd "$ROOT" && node -p "require('./desktop/src-tauri/tauri.conf.json').productName") && [ -n "$PRODUCT" ] \
-    || { echo "could not read productName from desktop/src-tauri/tauri.conf.json" >&2; exit 1; }
-  APPBUNDLE="$ROOT/desktop/src-tauri/target/release/bundle/macos/$PRODUCT.app"
-  [ -d "$APPBUNDLE" ] || { echo "the build reported success and produced no $PRODUCT.app" >&2; exit 1; }
-  echo "    $APPBUNDLE"
-  # The build is done: let go of the heavy lock before waiting on Apple (notarization is a network wait, not a build).
-  heavy_unlock
-  # SIGNED, NOTARIZED, STAPLED, THEN INSTALLED — never ad hoc. tools/mac-sign-install.sh (a byte copy of CalMind's, group
-  # tools-mac-sign-install-sh) signs a COPY with the full Developer ID name and the hardened runtime, notarizes it with the
-  # DisplayMind notarytool profile, staples, checks it is arm64 and the right team, and only then replaces the installed app.
-  # A running copy is asked to quit and is reopened by the script itself (the old WAS_OPEN/quit/reopen block lived here: a copy
-  # over a live bundle changes nothing on screen — the owner, 2026-09-21: "i was looking at an old acctmind"); an app that was
-  # closed stays closed. Any refusal leaves the installed copy exactly as it was. The identity and the team come from the
-  # untracked .local/machine.env (APPLE_TEAM_ID / MAC_SIGN_IDENTITY) or MIND_SIGN_IDENTITY; nothing here names them.
-  #
-  # MEALMIND_INSTALL_DIR: a scratch install directory (tests, update trials); the default is the real /Applications.
-  #
-  # There is no desktop smoke here (CalMind's smoke.sh is the model: --no-build, aimed at the bundle it was handed). One added
-  # later must run on the SIGNED copy, never on the bare build: launching a bundle whose signature is not valid puts up the
-  # "damaged" dialog.
-  INSTALL_DIR=${MEALMIND_INSTALL_DIR:-/Applications}
-  sh tools/mac-sign-install.sh --install-dir "$INSTALL_DIR" "$APPBUNDLE" \
-    || { echo "the signed install failed — the installed copy was left as it was" >&2; exit 1; }
-  [ -x "$INSTALL_DIR/$(basename "$APPBUNDLE")/Contents/MacOS/mealmind-desktop" ] \
-    || { echo "the installed app has no mealmind-desktop executable" >&2; exit 1; }
-  echo "    installed: $INSTALL_DIR/$(basename "$APPBUNDLE")"
-fi
 
 # --------------------------------------------------------------------- iOS
 if [ "$WANT_IOS" = 1 ]; then

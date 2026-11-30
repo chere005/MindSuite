@@ -189,6 +189,18 @@ t('recipe import: an account is held to an hour of PA_FETCH_HOUR fetches', funct
     for ($i = 0; $i < 61; $i++) { $codes[] = call($port, ['action' => 'recipe_fetch', 'url' => 'http://127.0.0.1/'], $t)['status']; }
     eq([400, 429], [$codes[0], $codes[60]], 'the first is judged, the sixty-first is not');
     eq(60, count(array_filter($codes, fn($c) => $c === 400)), 'sixty judged');
+    // The Internet Archive fallback is an import too, counted in the same hour.
+    eq(429, call($port, ['action' => 'recipe_archive', 'url' => 'https://example.com/'], $t)['status'], 'the archive fallback shares the cap');
+});
+
+t('recipe import: one link is one import, whether or not its archive step follows', function () use ($port) {
+    $t = call($port, ['action' => 'signup', 'public' => true, 'username' => 'val', 'email' => 'val@example.com', 'password' => 'valpassword'])['body']['token'];
+    // Private links: judged after the limiter, with no network. Fifty-nine imports of one link, then the sixtieth.
+    for ($i = 0; $i < 59; $i++) { call($port, ['action' => 'recipe_fetch', 'url' => 'http://127.0.0.1/a'], $t); } // PA_FETCH_HOUR is 60
+    eq(400, call($port, ['action' => 'recipe_fetch', 'url' => 'http://127.0.0.1/last'], $t)['status'], 'the hour\'s last import is judged');
+    eq(400, call($port, ['action' => 'recipe_archive', 'url' => 'http://127.0.0.1/last'], $t)['status'], 'its archive step is the same import, not another');
+    eq(429, call($port, ['action' => 'recipe_archive', 'url' => 'http://127.0.0.1/last'], $t)['status'], 'a receipt is spent once');
+    eq(429, call($port, ['action' => 'recipe_archive', 'url' => 'http://127.0.0.1/other'], $t)['status'], 'another link\'s archive step is an import');
 });
 
 t('an interrupted deletion blocks sign-in and can be retried with the original token', function () use ($port, $cfg, &$tok, &$owner) {

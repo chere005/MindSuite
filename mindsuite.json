@@ -1,13 +1,13 @@
 {
-  "version": "1.35.0",
+  "version": "1.46.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
-      "tag": "CalMind/2.8.0"
+      "tag": "CalMind/2.10.0"
     },
     "MealMind": {
       "repo": "MindSuite",
-      "tag": "MealMind/2.5.0"
+      "tag": "MealMind/2.8.0"
     },
     "PlanMind": {
       "repo": "MindSuite",
@@ -19,11 +19,11 @@
     },
     "AcctMind": {
       "repo": "MindSuite",
-      "tag": "AcctMind/1.3.0"
+      "tag": "AcctMind/1.4.0"
     },
     "NoteMind": {
       "repo": "NoteMind",
-      "tag": "v1.3.0"
+      "tag": "v1.4.0"
     },
     "ScrollMind": {
       "repo": "ScrollMind",
@@ -31,7 +31,7 @@
     },
     "MindSuiteDesktop": {
       "repo": "MindSuite",
-      "tag": "MindSuiteDesktop/0.4.0"
+      "tag": "MindSuiteDesktop/0.8.0"
     },
     "ReadMind": {
       "repo": "MindSuite",

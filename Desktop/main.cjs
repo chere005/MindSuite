@@ -1,10 +1,13 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, WebContentsView } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, session, WebContentsView } = require('electron');
 const { appendFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { origin, installCalMindProtocol } = require('./calmind.cjs');
+const { homedir } = require('node:os');
+const { origin, localApps, installLocalApp } = require('./local-apps.cjs');
+const { installAcctMind } = require('./acctmind.cjs');
+const { createPageReader, installPageReader } = require('./pagereader.cjs');
 const { openScrollMind } = require('./scrollmind.cjs');
 const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
@@ -42,10 +45,10 @@ function start() {
   let initial;
   try { initial = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* a new workspace */ }
   let state = restore(initial);
-  let window, calmindSession, scroll, note, suiteMenu, closing = false, cleanClose = false, quitting = false;
+  let window, scroll, note, suiteMenu, closing = false, cleanClose = false, quitting = false;
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, editingPicker = false;
-  const views = new Map(), pending = new Map(), errors = new Map();
+  const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map();
 
   const splitMenuItem = { label: 'Split View', accelerator: 'CmdOrCtrl+Alt+S', click: () => update(toggle(state)) };
   const updateMenuItem = { label: 'Check for Updates…', click: () => { void checkForUpdates(); } };
@@ -160,12 +163,14 @@ function start() {
       });
       return;
     }
-    const isLocalCalMind = key === 'calmind';
-    if (isLocalCalMind && !existsSync(join(runtime, 'calmind/index.html'))) {
-      throw new Error('The bundled CalMind export is missing.');
+    const local = localSessions.get(key);
+    if (local && !existsSync(join(runtime, key, 'index.html'))) {
+      throw new Error(`The bundled ${appFor(key).label} export is missing.`);
     }
     const view = new WebContentsView({ webPreferences: {
-      ...preferences, session: isLocalCalMind ? calmindSession : session.defaultSession,
+      ...preferences, session: local ?? session.defaultSession,
+      ...(key === 'acctmind' && { preload: join(__dirname, 'acctmind-preload.cjs') }),
+      ...(key === 'mealmind' && { preload: join(__dirname, 'mealmind-preload.cjs') }),
     } });
     const contents = view.webContents;
     lockWebContents(contents, { apple: key === 'notemind', testing });
@@ -282,6 +287,26 @@ function start() {
     });
   }
 
+  // MindSuite 0.5 opened MealMind as the live site in the default session; it is now local, in a session of its own. Its
+  // sign-in (the site's cookies) moves with it once, so nobody is signed out by the update. A failure only means signing in.
+  async function migrateSignIn() {
+    const marker = join(app.getPath('userData'), 'local-sessions.json');
+    if (testing || existsSync(marker)) return;
+    try {
+      const cookies = await session.defaultSession.cookies.get({ url: origin });
+      for (const key of ['mealmind']) {
+        const target = localSessions.get(key);
+        for (const cookie of cookies) {
+          const { name, value, path, secure, httpOnly, expirationDate, sameSite } = cookie;
+          await target.cookies.set({ url: origin + (path || '/'), name, value, path, secure, httpOnly, expirationDate,
+            sameSite, ...(cookie.hostOnly ? {} : { domain: cookie.domain }) }).catch(() => {});
+        }
+        await target.cookies.flushStore();
+      }
+    } catch { /* they sign in again */ }
+    try { writeFileSync(marker, JSON.stringify({ migrated: ['mealmind'] }), { mode: 0o600 }); } catch { /* tried again next start */ }
+  }
+
   function showWindow() {
     if (window) { if (window.isMinimized()) window.restore(); window.focus(); return; }
     cleanClose = false;
@@ -323,13 +348,26 @@ function start() {
     if (window && !cleanClose) { event.preventDefault(); quitting = true; window.close(); }
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     configurePermissions(session.defaultSession);
     if (testing) session.defaultSession.webRequest.onBeforeRequest((details, callback) =>
       callback({ cancel: /^https?:/.test(details.url) }));
-    calmindSession = session.fromPartition('persist:calmind-local');
-    configurePermissions(calmindSession);
-    installCalMindProtocol(calmindSession, join(runtime, 'calmind'), { offline: testing });
+    for (const [key, { partition }] of Object.entries(localApps)) {
+      const local = session.fromPartition(partition);
+      configurePermissions(local);
+      installLocalApp(local, key, join(runtime, key), { offline: testing });
+      localSessions.set(key, local);
+    }
+    installAcctMind(ipcMain, {
+      view: () => views.get('acctmind')?.webContents ?? null,
+      home: testing ? fixture : homedir(), userData: app.getPath('userData'),
+    });
+    // MealMind's recipe import reads a link no plain fetch can in a hidden, private window (pagereader.cjs).
+    installPageReader(ipcMain, {
+      view: () => views.get('mealmind')?.webContents ?? null,
+      reader: createPageReader({ BrowserWindow, session, powerSaveBlocker }),
+    });
+    await migrateSignIn();
 
     const actions = {
       state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,

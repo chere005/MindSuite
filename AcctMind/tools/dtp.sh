@@ -10,69 +10,45 @@
 #      exactly what shipped — and refuse shared-file DRIFT (the gate below)
 #   1. (--full only) `npm test` — typecheck, core, peer, version, server,
 #      deploy guards, and the full gesture run, before anything is touched
-#   2. bump the MINOR version (x.y.0 → x.(y+1).0) in the six files
+#   2. bump the MINOR version (x.y.0 → x.(y+1).0) in the three files
 #      tools/check-version.mjs holds together, restart ios.buildNumber at 1
-#      (its own rule: the build number restarts with the version), let
-#      Cargo.lock follow the crate, PROVE it with check-version.mjs, and
-#      commit the bump. UNLESS the current version is still untagged — a
-#      previous run failed before tagging — in which case that version is
-#      reused rather than skipped past.
+#      (its own rule: the build number restarts with the version), PROVE it
+#      with check-version.mjs, and commit the bump. UNLESS the current
+#      version is still untagged — a previous run failed before tagging — in
+#      which case that version is reused rather than skipped past.
 #   3. deploy: ./deploy.sh --quick for dtp, ./deploy.sh (full) for tdtp.
 #      Both write the sandbox and then production, running their own gates —
 #      tdtp's without a second full gesture run when its export is the one
 #      step 1 just passed, byte for byte (see "the gesture verdict" below).
 #      A failed deploy stops everything — never tag around one.
-#   4. the macOS bundle, from a clean export of what just shipped, SIGNED with Developer ID, notarized,
-#      stapled and verified (tools/mac-sign-install.sh) before it replaces /Applications/AcctMind.app —
-#      BEFORE the tag, so a broken desktop build or a refused signature leaves the version untagged and a
-#      re-run reuses it, exactly as a failed deploy does
-#   5. PREFLIGHT (tools/preflight.sh), right before the tag: the Release
-#      workflow's real jobs (Windows msi/exe build and smoke, macOS dmg
-#      build) run on GitHub against the commit about to be tagged, without
-#      failing the run and without publishing. Red = nothing is tagged and a
-#      re-run reuses the version, exactly as for step 4. --skip-preflight
-#      leaves it out.
-#   6. tag AcctMind/x.y.0 (annotated, namespaced, no v)
-#   7. git push of main and the app tag
-#   8. the tag push starts the Release workflow (.github/workflows/acctmind-release.yml):
-#      this lane finds that run, watches it, and reports its URL and the
-#      published release's. A Release failure here does NOT un-ship the
-#      deploy: it is reported loudly with the exact re-run command and the
-#      lane ends non-zero, like an owed device build
-#   9. the device builds — iOS on the phone, Android on an emulator — AFTER
+#   4. tag AcctMind/x.y.0 (annotated, namespaced, no v)
+#   5. git push of main and the app tag
+#   6. ../tools/mindsuite-release.mjs record: MindSuite's next minor names the tag
+#   7. the device builds — iOS on the phone, Android on an emulator — AFTER
 #      the push and reported rather than fatal, because the release has
 #      already happened and an unplugged phone must not read as a failed one
-#  10. the AUTO-UPDATE FEED (--mac runs only): once the Release is published, tools/publish-update.sh signs
-#      this version's app archive and the Windows installers with AcctMind's update key (it lives in this Mac's updater
-#      keychain, never in GitHub) and writes latest.json LAST to the fixed feed release AcctMind-updates. A --mac run
-#      therefore follows the Release run (dtp too); a bare dtp whose release inputs changed (desktop/, the Release
-#      workflow, a manifest) implies --mac so the feed never lags such a tag; a run that installed no app publishes no
-#      feed and says so.
-#      Reported, never fatal to the version that is already live and tagged.
 #
-# THIS REPO SHIPS ITSELF. Steps 4 and 8 were CoreMind's alone until
-# 2026-08-23 (its bin/build-platforms.sh, the AcctMind row), and the hole
-# that left was invisible from inside either repo: a release could tag and
-# push with the Mac bundle still built from whatever was lying around —
-# MealMind's did exactly that. The owner, 2026-08-23: "all apps should have a
-# deploy on their own mechanism inside their repo". So the machinery is
-# tools/build-platforms.sh, HERE, and this lane runs it.
+# NO DESKTOP HERE. AcctMind's desktop app is MindSuite Desktop (../Desktop),
+# which hosts this app's web build and ships from its own release lane; the
+# standalone Tauri shell, its Release workflow and its update feed are gone.
 #
-# WHICH PLATFORMS: naming one selects only it, naming none means all of them —
-# tools/build-platforms.sh's own convention. `--web` is how you say "the
-# release and no platform builds".
+# THIS REPO SHIPS ITSELF: the device builds are tools/build-platforms.sh,
+# HERE, and this lane runs it (the owner: "all apps should have a deploy on
+# their own mechanism inside their repo").
+#
+# WHICH PLATFORMS: --ios and --android; naming one selects only it. Naming none
+# means both for tdtp and neither for dtp. `--web` is how you say "the release
+# and no platform builds". --mac, --windows and --linux are refused.
 set -e
 cd "$(dirname "$0")/.."
-export GH_BOT_TAG_PREFIX=AcctMind GH_BOT_WORKFLOW=acctmind-release.yml
 
-FULL=0; PICKED=0; WANT_MAC=0; WANT_IOS=0; WANT_ANDROID=0; SKIP_PREFLIGHT=0; MAJOR=0
+FULL=0; PICKED=0; WANT_IOS=0; WANT_ANDROID=0; MAJOR=0
 for a in "$@"; do
   case "$a" in
     --full)    FULL=1 ;;
     --major)   MAJOR=1 ;;   # the next MAJOR (x+1.0.0) instead of the minor: a suite-wide major (MindSuite 1.0.0)
-    # Not a platform either: leaves out the GitHub preflight before the tag.
-    --skip-preflight) SKIP_PREFLIGHT=1 ;;
-    --mac)     WANT_MAC=1;     PICKED=1 ;;
+    --mac|--windows|--linux)
+      echo "$a is gone: AcctMind's desktop app is MindSuite Desktop now (../Desktop, its own release lane)" >&2; exit 1 ;;
     --ios)     WANT_IOS=1;     PICKED=1 ;;
     --android) WANT_ANDROID=1; PICKED=1 ;;
     # The release on its own. Not the same as naming no flag at all, which
@@ -81,11 +57,11 @@ for a in "$@"; do
     *) echo "unknown flag: $a" >&2; exit 1 ;;
   esac
 done
-# --full is not a platform: `tdtp` with no other flag means all three, `dtp`
+# --full is not a platform: `tdtp` with no other flag means iOS and Android, `dtp`
 # with no other flag means the web release alone (the owner, 2026-11-02: "dtp needs
 # to be significantly faster … make sure tdtp is thorough"). Name a platform
 # to build it in a dtp.
-[ "$PICKED" = 1 ] || [ "$FULL" = 0 ] || { WANT_MAC=1; WANT_IOS=1; WANT_ANDROID=1; }
+[ "$PICKED" = 1 ] || [ "$FULL" = 0 ] || { WANT_IOS=1; WANT_ANDROID=1; }
 
 # ---------------------------------------------------------------- the branch
 # The push below names main explicitly, so a lane run from any other branch
@@ -96,22 +72,6 @@ if [ "$BRANCH" != "main" ]; then
   echo "refusing: this lane ships main, and HEAD is on '$BRANCH'" >&2
   exit 1
 fi
-# A release the bot could not finish mails nobody (quiet CI), so the lane is
-# where it is heard about: say so before shipping another. Never fatal.
-sh tools/gh-bot.sh last-release || true
-
-# The Release workflow is started by the tag push and watched with gh; the preflight needs gh too. Found out HERE,
-# while nothing has shipped, rather than after the deploy.
-if ! command -v gh >/dev/null 2>&1; then
-  if [ "$SKIP_PREFLIGHT" = 1 ]; then
-    echo "   WARNING: no gh CLI - the Release run will not be watched; look at the Actions tab" >&2
-  else
-    echo "refusing: the gh CLI is not installed, so the preflight cannot run and the Release run cannot be watched." >&2
-    echo "  Install and log in to gh, or pass --skip-preflight and watch the Release run on GitHub by hand." >&2
-    exit 1
-  fi
-fi
-
 # ----------------------------------------------------------- the shared-files gate
 # Refuse to release a tree whose shared files have drifted from their origin
 # (tools/shared-files.json, one group per file). The gate REFUSES rather than
@@ -219,26 +179,6 @@ if [ "$FULL" = 1 ]; then
   fi
 fi
 
-# What the Release workflow builds from, changed since the last tag? Read
-# BEFORE the bump commit, which touches the manifests every time. A dtp skips
-# the preflight when the answer is no and leaves the Release run unwatched;
-# tdtp always runs and watches both.
-LAST_TAG=$(git describe --tags --abbrev=0 --match 'AcctMind/[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
-RELEASE_INPUTS=1
-if [ -n "$LAST_TAG" ] &&
-    git diff --quiet "$LAST_TAG" HEAD -- ':(top).github/workflows/acctmind-release.yml' &&
-    ! git diff --name-only --relative "$LAST_TAG" HEAD -- . \
-      | grep -qE '^desktop/|(^|/)package(-lock)?\.json$|(^|/)Cargo\.(toml|lock)$|(^|/)app\.config\.js$'; then
-  RELEASE_INPUTS=0
-fi
-# A bare dtp whose release inputs changed also ships the signed app and the update feed: the Release it tags carries new
-# Windows installers and a dmg, and without the feed entry neither platform's installed copy would ever be offered it
-# (nor would the installed Mac app be the new build). Naming a platform, or --web, still selects exactly that.
-if [ "$FULL" = 0 ] && [ "$PICKED" = 0 ] && [ "$RELEASE_INPUTS" = 1 ]; then
-  WANT_MAC=1
-  echo "==> dtp: the desktop/release inputs changed since ${LAST_TAG:-the start}, so the signed app and the update feed follow (--web leaves them out)"
-fi
-
 # ------------------------------------------------------------------ the version
 CUR=$(node -p "require('./package.json').version")
 # x.y.z, three digit parts, nothing else. The glob this replaces claimed to
@@ -273,11 +213,10 @@ fi
 # Each substitution is VERIFIED — by check-version.mjs, which exists because
 # a sed that matched nothing once shipped a build number nothing had set.
 if [ "$NEW" != "$CUR" ]; then
-  for F in package.json apps/app/package.json desktop/package.json desktop/src-tauri/tauri.conf.json; do
+  for F in package.json apps/app/package.json; do
     perl -i -pe "s|\"version\": \"\Q$CUR\E\"|\"version\": \"$NEW\"|" "$F"
   done
   perl -i -pe "s|version: '\Q$CUR\E'|version: '$NEW'|" apps/app/app.config.js
-  perl -i -pe "s|^version = \"\Q$CUR\E\"|version = \"$NEW\"|" desktop/src-tauri/Cargo.toml
   BUILD=$(node -p "require('./apps/app/app.config.js').expo.ios.buildNumber")
   if [ "$BUILD" != "1" ]; then
     perl -i -pe "s|buildNumber: '\Q$BUILD\E'|buildNumber: '1'|" apps/app/app.config.js
@@ -289,12 +228,6 @@ if [ "$NEW" != "$CUR" ]; then
   # after it shipped a build number nothing had set.
   grep -q "buildNumber: '1'" apps/app/app.config.js \
     || { echo "guard: app.config.js does not carry buildNumber '1' after the restart" >&2; exit 1; }
-fi
-
-if command -v cargo >/dev/null 2>&1; then
-  (cd desktop/src-tauri && cargo update -p acctmind-desktop --quiet)
-else
-  echo "   (no cargo on PATH — Cargo.lock will catch up on the next desktop build)"
 fi
 
 echo "==> proving the bump (check-version.mjs --sources-only)"
@@ -324,10 +257,8 @@ if [ -n "$LOCKDIFF" ] && [ "$LOCKDIFF" -gt 30 ]; then
   exit 1
 fi
 
-if ! git diff --quiet -- package.json apps/app/package.json apps/app/app.config.js \
-    desktop/package.json desktop/src-tauri/tauri.conf.json desktop/src-tauri/Cargo.toml desktop/src-tauri/Cargo.lock package-lock.json; then
-  git commit -q -m "AcctMind $NEW" --only -- package.json apps/app/package.json apps/app/app.config.js \
-    desktop/package.json desktop/src-tauri/tauri.conf.json desktop/src-tauri/Cargo.toml desktop/src-tauri/Cargo.lock package-lock.json
+if ! git diff --quiet -- package.json apps/app/package.json apps/app/app.config.js package-lock.json; then
+  git commit -q -m "AcctMind $NEW" --only -- package.json apps/app/package.json apps/app/app.config.js package-lock.json
   echo "==> committed the bump"
 fi
 
@@ -338,44 +269,7 @@ else
   ./deploy.sh --quick
 fi
 
-# ------------------------------------------------------------------ the desktop
-# It makes its OWN clean export rather than trusting whatever is in
-# apps/app/dist by now — the deploy above exports per instance, so what is
-# lying there is the last instance's, not necessarily what the shell should
-# stage. BEFORE the tag, so a broken desktop build leaves the version
-# untagged and a re-run reuses it, exactly as a failed deploy does.
-if [ "$WANT_MAC" = 1 ]; then
-  if ! sh tools/build-platforms.sh --mac; then
-    echo "" >&2
-    echo "THE WEB SHIPPED, but the macOS bundle failed — so nothing was tagged." >&2
-    echo "  Fix it and re-run: the lane reuses ${NEW}, which is the version" >&2
-    echo "  already live." >&2
-    exit 1
-  fi
-fi
-
-# ------------------------------------------------------------------- preflight
-# The Release workflow's own jobs, on GitHub, against THIS commit — the one about to be tagged — without a failed job
-# failing the run (so GitHub sends no failed-job mail) and without creating or publishing anything. What only a
-# Windows or a macOS runner can catch (a typecheck, the msi that will not install, a dmg that will not build) is
-# caught here and not in a release. A red preflight is handled like a failed desktop build above: nothing is tagged,
-# and a re-run reuses ${NEW}. NEVER tag around it; --skip-preflight is the only way past it, and it is typed.
-if [ "$SKIP_PREFLIGHT" = 1 ]; then
-  echo "==> preflight SKIPPED (--skip-preflight)"
-elif [ "$FULL" = 0 ] && [ "$RELEASE_INPUTS" = 0 ]; then
-  echo "==> preflight: skipped (dtp; nothing the Release builds from changed since $LAST_TAG — tdtp always runs it)"
-else
-  echo "==> preflight: the Release workflow's jobs against $(git rev-parse --short HEAD), no publishing"
-  if ! sh tools/preflight.sh "$TAG"; then
-    echo "" >&2
-    echo "THE WEB SHIPPED, but the preflight failed — so nothing was tagged." >&2
-    echo "  Fix what it named, commit, and re-run: the lane reuses ${NEW}, which is the version" >&2
-    echo "  already live. (--skip-preflight goes past it; do that only knowing why it failed.)" >&2
-    exit 1
-  fi
-fi
-
-# --------------------------------------------------------------- tag, push, CI
+# ------------------------------------------------------------------ tag, push
 git tag -a "$TAG" -m "AcctMind $NEW"
 # Push only this app's tag. --atomic keeps it from landing if origin/main
 # moved under a long deploy and rejects our update.
@@ -404,53 +298,6 @@ if ! node "${MINDSUITE_RELEASE_TOOL:-../tools/mindsuite-release.mjs}" record Acc
   echo "$NEW IS LIVE AND TAGGED, BUT $SUITE_FAILED" >&2
 fi
 
-# ------------------------------------------------------------ the Release run
-# The tag push started .github/workflows/acctmind-release.yml, whose run only hands the work to github-actions[bot] (quiet CI:
-# nothing the bot's runs do can mail anyone). The bot builds the Windows msi and exe and the macOS dmg, attaches them to
-# ONE draft release and publishes it when every file is there; a run that leaves a platform missing dispatches the next
-# itself (3 runs at most). NOT FATAL TO THE SHIP: the deploy and the tag are done, so an unpublished release is reported
-# loudly with the command that retries it, and the lane ends non-zero for it (below), like an owed device build.
-RELEASE_FAILED=""
-UPDATE_FAILED=""
-RELEASE_FOLLOWED=0
-if command -v gh >/dev/null 2>&1; then
-  if [ "$FULL" = 0 ] && [ "$WANT_MAC" = 0 ]; then
-    # dtp does not wait; the next lane run says so at its start if it never published (gh-bot.sh last-release).
-    echo "==> Release for $NEW handed to the bot (dtp does not watch it): $(gh repo view --json url --jq .url 2>/dev/null | tr -d '\r')/actions/workflows/acctmind-release.yml"
-  else
-    # tdtp always follows; a dtp that installed the signed app (--mac) follows too, because the update feed (below) needs the PUBLISHED
-    # release: its Windows installers are what the feed offers.
-    RELEASE_FOLLOWED=1
-    echo "==> following the release of $NEW (the Windows and macOS builds take a while)"
-    if ! sh tools/gh-bot.sh release "$TAG"; then
-      RELEASE_FAILED="the release of $NEW was not published"
-      echo "" >&2
-      echo "$NEW is deployed and tagged; the GitHub release stays a DRAFT (tools/gh-bot.sh named the run and jobs above)." >&2
-      echo "  Fix the cause if it is in the code (a new tag is then needed), else run it again:" >&2
-      echo "    gh workflow run acctmind-release.yml --ref $TAG -f tag=$TAG" >&2
-    fi
-  fi
-fi
-
-# ------------------------------------------------------------- the update feed
-# AcctMind updates itself from ONE fixed feed (the pre-release AcctMind-updates on this repository), checked only when the
-# person chooses Check for Updates (never in the background). The feed entry needs the published release (its Windows
-# installers) and THIS version's signed app installed above; it is signed here, on this Mac, because the update key is not in
-# GitHub. A failure leaves the version live and tagged and the feed on the previous version, which is a working state.
-if [ "$WANT_MAC" = 1 ]; then
-  if [ "$RELEASE_FOLLOWED" = 0 ]; then
-    UPDATE_FAILED="gh is not installed, so the Release run was not watched and the update feed was not published; then: sh tools/publish-update.sh"
-  elif [ -n "$RELEASE_FAILED" ]; then
-    echo "==> update feed: not published (the release is not); once it is: sh tools/publish-update.sh"
-  else
-    echo "==> publishing the update feed for $NEW (signs with AcctMind's key from the updater keychain)"
-    sh tools/publish-update.sh \
-      || UPDATE_FAILED="the update feed for $NEW was not published (the lines above say why); once fixed: sh tools/publish-update.sh"
-  fi
-else
-  echo "==> update feed: not published (this run installed no signed app); after sh tools/build-platforms.sh --mac, run: sh tools/publish-update.sh"
-fi
-
 # ------------------------------------------------------------- the device builds
 # After the push, and NOT fatal. The release is done by here — the web is
 # live, the tag is on the remote — so a phone that is not plugged in is a
@@ -474,12 +321,10 @@ if [ -n "$DEVICE_FAILED" ]; then
   echo "    sh tools/build-platforms.sh$DEVICE_FAILED" >&2
 fi
 
-# A release or build failure after the push still makes the lane exit non-zero.
-if [ -n "$DEVICE_FAILED" ] || [ -n "$RELEASE_FAILED" ] || [ -n "$SUITE_FAILED" ] || [ -n "$UPDATE_FAILED" ]; then
-  [ -z "$UPDATE_FAILED" ] || echo "==> $NEW is live and tagged; the lane ends non-zero because $UPDATE_FAILED"
+# A device build or MindSuite record failure after the push still makes the lane exit non-zero.
+if [ -n "$DEVICE_FAILED" ] || [ -n "$SUITE_FAILED" ]; then
   [ -z "$DEVICE_FAILED" ] || echo "==> $NEW is live and tagged; the lane ends non-zero for the device builds above"
   [ -z "$SUITE_FAILED" ] || echo "==> $NEW is live and tagged; the lane ends non-zero because $SUITE_FAILED"
-  [ -z "$RELEASE_FAILED" ] || echo "==> $NEW is live and tagged; the lane ends non-zero because $RELEASE_FAILED (see above)"
   exit 1
 fi
 

@@ -89,6 +89,8 @@ match ((string) ($in['action'] ?? '')) {
     // Public and read-only: only ok|missing for the mail worker. The deploy's served-page proof asks it.
     'health'          => handle_health($cfg),
     'recipe_fetch'    => handle_recipe_fetch($cfg, $in),
+    // The last fallback, asked for by MealMind only after every other reader failed: the Internet Archive's copy.
+    'recipe_archive'  => handle_recipe_archive($cfg, $in),
     'calsub_fetch'    => handle_calsub_fetch($cfg, $in),
     'calsub_discover' => handle_calsub_discover($cfg, $in),
     // The meeting-request pair is PUBLIC (the page is a link anyone may

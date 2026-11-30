@@ -1,10 +1,10 @@
 #!/bin/bash
-# Proves CalMind/tools/mac-sign-install.sh (the origin of every app's copy) with stubbed codesign, notarytool,
+# Proves Desktop/tools/mac-sign-install.sh (the origin of every copy) with stubbed codesign, notarytool,
 # stapler, spctl, lipo, security, osascript and open: nothing reaches Apple, the keychain or /Applications.
 #   bash tools/ci/test-mac-sign-install.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-SCRIPT="$PWD/CalMind/tools/mac-sign-install.sh"
+SCRIPT="$PWD/Desktop/tools/mac-sign-install.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mac-sign-install-test.XXXXXX")
 trap 'pkill -f "$tmp/" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 mkdir "$tmp/bin"

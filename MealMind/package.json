@@ -3,19 +3,14 @@
   "private": true,
   "workspaces": [
     "packages/*",
-    "app",
-    "desktop"
+    "app"
   ],
   "scripts": {
     "test": "npm run test:core && npm run test:app",
     "test:core": "npm -w @calmind/core run test -- --run",
     "test:app": "npx vitest run --root app",
-    "test:desktop": "sh tools/test-desktop.sh",
-    "test:lane": "sh tools/test-publish-update.sh",
-    "web": "npm -w mealmind-app run web",
-    "export:web": "npm -w mealmind-app exec expo export -- -p web",
-    "desktop": "npm -w @mealmind/desktop run build",
-    "desktop:dev": "npm -w @mealmind/desktop run dev",
+    "web": "node tools/stage-ort-web.mjs && npm -w mealmind-app run web",
+    "export:web": "node tools/stage-ort-web.mjs && npm -w mealmind-app exec expo export -- -p web",
     "typecheck": "npx tsc --noEmit -p packages/core && npx tsc --noEmit -p app",
     "deploy": "sh deploy.sh",
     "dtp": "sh tools/dtp.sh",
@@ -25,5 +20,5 @@
   "devDependencies": {
     "typescript": "~6.0.3"
   },
-  "version": "2.5.0"
+  "version": "2.8.0"
 }

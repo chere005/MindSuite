@@ -491,7 +491,7 @@ const SUITE_SCOPE = 'calmind';
  */
 const SUITE_SPACE_APPS = ['chef' => 'mealmind'];
 /**
- * The only actions whose `space` picks the hold: the three whose data is scoped by space, MealMind's own recipe_fetch,
+ * The only actions whose `space` picks the hold: the three whose data is scoped by space, MealMind's own recipe_fetch and recipe_archive,
  * and the ones that carry identity only (sign-in, sign-up, recover/reset, passkey sign-in and list, change_password,
  * whoami, logout, and the two app sign-in actions signin_info and signin_redeem), so a held MealMind is off as a whole. Every other action (delete_account,
  * passkey_register_*, passkey_remove, meetreq_*, calsub_*, ...) reaches CalMind's own data or adds a way into the whole
@@ -499,7 +499,7 @@ const SUITE_SPACE_APPS = ['chef' => 'mealmind'];
  * holds differ.
  */
 const SUITE_SPACE_ACTIONS = ['sync', 'shared_pull', 'shared_put', 'login', 'logout', 'whoami', 'signup', 'recover', 'reset',
-    'change_password', 'passkey_login_begin', 'passkey_login_finish', 'passkey_list', 'recipe_fetch', 'signin_info', 'signin_redeem'];
+    'change_password', 'passkey_login_begin', 'passkey_login_finish', 'passkey_list', 'recipe_fetch', 'recipe_archive', 'signin_info', 'signin_redeem'];
 
 /** The suite app this request follows (SUITE_SPACE_APPS by its `space`, else SUITE_APP). The API sets it once from the body. */
 function suite_app(?array $in = null): string
@@ -1484,6 +1484,28 @@ function handle_calsub_discover(array $cfg, array $in): never
     reply(200, ['ok' => true, 'calendars' => $calendars]);
 }
 
+/** How long a recipe_fetch's receipt lets the same link's archive step go uncounted: the phone's and browser's tries between. */
+const RECIPE_RECEIPT_SECONDS = 15 * 60;
+
+/**
+ * One link is one import. recipe_fetch counts it and leaves a receipt for that user and link; the archive step that
+ * may follow for the same link spends the receipt instead of a second import. $spend false writes a receipt, true
+ * spends one and says whether there was one.
+ */
+function recipe_import_receipt(array $cfg, string $user, string $url, bool $spend): bool
+{
+    return with_lock($cfg, 'abuse-recipe-receipts', function () use ($cfg, $user, $url, $spend) {
+        $f   = $cfg['data_dir'] . '/abuse-recipe-receipts.json';
+        $now = time();
+        $all = array_filter(store_read($cfg, $f), fn($t) => is_int($t) && $t > $now - RECIPE_RECEIPT_SECONDS);
+        $k   = hash('sha256', $user . "\n" . $url);
+        $had = isset($all[$k]);
+        if ($spend) { unset($all[$k]); } else { $all[$k] = $now; }
+        store_write($cfg, $f, $all);
+        return $had;
+    });
+}
+
 function handle_recipe_fetch(array $cfg, array $in): never
 {
     $user = require_auth($cfg);
@@ -1496,7 +1518,11 @@ function handle_recipe_fetch(array $cfg, array $in): never
     if ($url === '') {
         fail(400, 'no url');
     }
-    $res = fetch_url($url);
+    if (pa_enabled($cfg)) {
+        recipe_import_receipt($cfg, $user, $url, false);
+    }
+    // The recipe request: says it is MealMind, asks for HTML, and accepts compression (FETCH_RECIPE_OPTS says why).
+    $res = fetch_url($url, 0, FETCH_RECIPE_OPTS);
     if (!$res['ok']) {
         // The reason travels: 'that is not a public address' and 'the page
         // took too long' are different problems for whoever pasted the link.
@@ -1522,6 +1548,26 @@ function handle_recipe_fetch(array $cfg, array $in): never
         fail(400, 'that page does not look like a web page');
     }
     reply(200, ['ok' => true, 'html' => $body]);
+}
+
+/** The Internet Archive fallback (recipe_archive_read, lib/fetchurl.php): the last way a recipe link is read. */
+function handle_recipe_archive(array $cfg, array $in): never
+{
+    $user = require_auth($cfg);
+    $url = trim((string) ($in['url'] ?? ''));
+    // The same link's recipe_fetch already counted this import (recipe_import_receipt); otherwise this is one.
+    if (pa_enabled($cfg) && !($url !== '' && recipe_import_receipt($cfg, $user, $url, true))
+        && !abuse_take($cfg, 'recipe-fetch', [['key' => 'u:' . hash('sha256', $user), 'max' => PA_FETCH_HOUR]])) {
+        fail(429, 'too many imports this hour — try again later');
+    }
+    if ($url === '') {
+        fail(400, 'no url');
+    }
+    $r = recipe_archive_read($url);
+    if (!$r['ok']) {
+        fail(400, $r['error']);
+    }
+    reply(200, $r);
 }
 
 // ---------------------------------------------------------------- meeting requests

@@ -178,6 +178,7 @@ export function groceryAisle(name: string): Aisle {
  */
 const UNIT_AISLE: Record<string, Aisle> = {
   can: 'Cans & Jars', cans: 'Cans & Jars', jar: 'Cans & Jars', jars: 'Cans & Jars',
+  tin: 'Cans & Jars', tins: 'Cans & Jars', dose: 'Cans & Jars',
 };
 
 /**
