@@ -79,6 +79,13 @@ export function useAddLine(kind: AddKind) {
     const today = todayStr();
     const raw = input.text.trim();
     if (!raw) return { ok: false, err: 'type the line first' };
+    // Nowhere to file it yet: the starter calendar and lists are made only once the first sync has answered (store.tsx,
+    // hydratedRef). Filing before that threw on the missing container inside the Enter handler, so the line stayed and
+    // nothing said why (2 Enters in 12 on a loaded PC); and it ran after the duplicate guard below, which then swallowed
+    // the retry. Say so, before the guard, and keep the line.
+    if (kind === 'event' ? calendars.length === 0 : sectionChoices.length === 0) {
+      return { ok: false, err: `Your ${kind === 'event' ? 'calendars are' : 'lists are'} still loading. Try again in a moment.` };
+    }
     // A deliberate guard, because the accidental one is a race. Nothing here
     // stopped a second press except the screen navigating away and the field
     // clearing, and both of those happen a render later — so two taps inside
