@@ -318,6 +318,12 @@
       "note": "Shared Tauri updater (menu item, check, requireSignedVersion). Inert until a shell adds `mod updater;`, the Cargo deps and plugins.updater; docs/PUBLISH.md, Updates."
     },
     {
+      "id": "desktop-src-tauri-src-farewell-rs",
+      "origin": "CalMind/desktop/src-tauri/src/farewell.rs",
+      "copies": ["MealMind/desktop/src-tauri/src/farewell.rs", "AcctMind/desktop/src-tauri/src/farewell.rs", "PlanMind/native/src-tauri/src/farewell.rs", "TaskMind/native/src-tauri/src/farewell.rs"],
+      "note": "The standalone Tauri desktop apps' last release: a launch notice pointing to MindSuite Desktop (macOS and Windows)."
+    },
+    {
       "id": "desktop-stage-dist-sh",
       "origin": "CalMind/desktop/stage-dist.sh",
       "copies": ["MealMind/desktop/stage-dist.sh"]
