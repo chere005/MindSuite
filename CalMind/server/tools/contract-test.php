@@ -63,7 +63,7 @@ if ($url === '') {
         . ' CALMIND_MEETREQ_USER=contract-owner' . $sharedEnv
         . ' php -d display_errors=1 -d error_reporting=E_ALL -d opcache.enable=0 -S 127.0.0.1:' . $port
         . ' -t ' . escapeshellarg($root . '/server/public'),
-        [1 => ['file', '/dev/null', 'w'], 2 => ['file', $scratch . '/server.log', 'w']],
+        [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $scratch . '/server.log', 'w']],
         $pipes
     );
     if (!is_resource($server)) { fwrite(STDERR, "Could not start the local API\n"); exit(2); }

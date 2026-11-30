@@ -159,7 +159,7 @@ putenv("READMIND_TEST_DATA=$dataDir");
 // process's stdout keeps every pipe and log file open after the harness
 // exits, and the dtp lane hung on exactly that — a release waiting forever
 // on two mock servers nobody needed any more.
-$sink = [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']];
+$sink = [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']];
 $p1 = proc_open("exec php -S 127.0.0.1:$MOCK -t $mockRoot", $sink, $x1);
 // The app itself runs only behind the shared sign-in (the second half below); req() talks to that server.
 usleep(400000);
@@ -330,7 +330,7 @@ function sl_start(string $name, string $lib, string $data, ?string $router = nul
     $log = $F['sb'] . "/$name.out";
     $serve = $router === null ? ['-t', "$ROOT/public"] : [$router];
     $proc = proc_open([PHP_BINARY, ...sl_php_flags($F['sb'] . "/$name.err"), '-S', "127.0.0.1:$port", ...$serve],
-        [0 => ['file', '/dev/null', 'r'], 1 => ['file', $log, 'w'], 2 => ['file', $log, 'a']], $pipes, null, $env);
+        [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', $log, 'w'], 2 => ['file', $log, 'a']], $pipes, null, $env);
     ok(is_resource($proc), "the $name server started");
     $F['procs'][] = $proc;
     for ($i = 0; $i < 200; ++$i) {

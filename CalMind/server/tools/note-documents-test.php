@@ -13,7 +13,7 @@ $socket = stream_socket_server('tcp://127.0.0.1:0');
 $addr = stream_socket_get_name($socket, false);
 fclose($socket);
 $server = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-d', 'error_reporting=E_ALL', '-S', $addr, '-t', $root . '/public'],
-    [1 => ['file', '/dev/null', 'w'], 2 => ['file', $data . '/php.log', 'w']], $pipes, null,
+    [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $data . '/php.log', 'w']], $pipes, null,
     array_merge(getenv(), $fx['env'], ['CALMIND_DATA_DIR' => $data, 'CALMIND_PUBLIC_ACCOUNTS' => '0',
         'CALMIND_NOTE_PART_CAP' => (string) CAP, 'CALMIND_NOTE_PART_GRACE' => '0']));
 register_shutdown_function(function () use ($server, $data) {

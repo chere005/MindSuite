@@ -45,7 +45,7 @@ function mt_with(string $mode, string $tls, callable $fn, string $certcn = 'loca
     $c = mt_cert($dir, $certcn);
     $env = array_merge(getenv(), ['FAKE_SMTP_PASS' => 'hunter2-secret']);
     $p = proc_open([PHP_BINARY, __DIR__ . '/fake-smtp.php', $dir, $mode, $tls, $c['pem']],
-                   [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', "$dir/server.err", 'w']], $pipes, null, $env);
+                   [0 => ['file', $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', $null, 'w'], 2 => ['file', "$dir/server.err", 'w']], $pipes, null, $env);
     try {
         for ($i = 0; $i < 100 && !is_file("$dir/port"); $i++) { usleep(50000); }
         ok(is_file("$dir/port"), 'fake smtp server did not start');

@@ -40,7 +40,7 @@ function sl_server(string $docroot, array $env, string $name, string $sandbox, a
     $port = (int)explode(':', (string)stream_socket_get_name($socket, false))[1];
     fclose($socket);
     $flags = [...sl_php_flags(), '-d', 'error_log=' . $sandbox . "/$name-errors.log", '-d', 'session.save_path=' . $sandbox . '/sessions', ...$more];
-    $process = proc_open([PHP_BINARY, ...$flags, '-S', "127.0.0.1:$port", '-t', $docroot], [0 => ['file', '/dev/null', 'r'], 1 => ['file', $sandbox . "/$name-server.log", 'w'], 2 => ['file', $sandbox . "/$name-server.log", 'a']], $pipes, null, $env + getenv());
+    $process = proc_open([PHP_BINARY, ...$flags, '-S', "127.0.0.1:$port", '-t', $docroot], [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', $sandbox . "/$name-server.log", 'w'], 2 => ['file', $sandbox . "/$name-server.log", 'a']], $pipes, null, $env + getenv());
     check(is_resource($process), "the $name server started");
     for ($i = 0; $i < 200; ++$i) {
         $c = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);

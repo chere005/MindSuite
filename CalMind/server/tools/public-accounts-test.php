@@ -32,7 +32,7 @@ function boot(array $env): array
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
     $servers[] = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root . '/public'],
-        [1 => ['file', '/dev/null', 'w'], 2 => ['file', $dir . '/server.log', 'w']], $pipes, null,
+        [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $dir . '/server.log', 'w']], $pipes, null,
         array_merge(getenv(), ['CALMIND_DATA_DIR' => $dir], $env));
     for ($i = 0; $i < 100; $i++) { $c = @fsockopen('127.0.0.1', $port, $x, $y, 0.2); if ($c) { fclose($c); break; } usleep(100000); }
     $FX[$port] = $fx;

@@ -41,7 +41,7 @@ function boot(array $env): int
     fclose($sock);
     $servers[] = proc_open(
         [PHP_BINARY, '-d', 'display_errors=1', '-d', 'error_reporting=E_ALL', '-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-S', '127.0.0.1:' . $port, '-t', $root . '/public'],
-        [1 => ['file', '/dev/null', 'w'], 2 => ['file', $scratch . '/server-' . $port . '.log', 'w']],
+        [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $scratch . '/server-' . $port . '.log', 'w']],
         $pipes, null, array_merge(getenv(), ['CALMIND_MEETREQ_USER' => 'mrowner', 'CALMIND_DEBUG_LOG_CODES' => '1'], $env)
     );
     for ($i = 0; $i < 100; $i++) {

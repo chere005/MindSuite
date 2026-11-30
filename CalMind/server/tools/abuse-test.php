@@ -60,7 +60,7 @@ function start(string $mode, array $env = [], string $web_kind = 'builtin', arra
     $SERVERS[] = ['dir' => $dir, 'procs' => []];
     $slot = array_key_last($SERVERS);
     $smtp = spawn_group([PHP_BINARY, "$ROOT/tools/fake-smtp.php", "$dir/smtp", $mode === 'hang' ? 'hang' : 'ok', 'starttls', "$dir/smtp/c.pem"],
-        [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', "$dir/smtp.err", 'w']], $p1,
+        [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', "$dir/smtp.err", 'w']], $p1,
         null, array_merge(getenv(), ['FAKE_SMTP_PASS' => 'pw']));
     for ($i = 0; $i < 100 && !is_file("$dir/smtp/port"); $i++) { usleep(50000); }
     ok(is_file("$dir/smtp/port"), 'fake smtp did not start');
@@ -94,11 +94,11 @@ function start(string $mode, array $env = [], string $web_kind = 'builtin', arra
         file_put_contents("$dir/httpd.conf", $conf);
         // Own session: Apache's shutdown signals its whole process group, which would otherwise be this runner.
         $web = spawn_group(['/usr/sbin/httpd', '-D', 'FOREGROUND', '-f', "$dir/httpd.conf"],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', "$dir/web.err", 'w']], $p2, null,
+            [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', "$dir/web.err", 'w']], $p2, null,
             array_merge(getenv(), $env, ['CALMIND_MEETREQ_USER' => 'alex']));
     } else {
     $web = spawn_group([$webBin, '-d', 'display_errors=1', '-d', 'error_reporting=E_ALL', '-d', "auto_prepend_file=$dir/prepend.php", '-S', "127.0.0.1:$port", '-t', "$dir/public"],
-        [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', "$dir/web.log", 'w']], $p2, null,
+        [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', "$dir/web.log", 'w']], $p2, null,
         array_merge(getenv(), $env, ['PHP_CLI_SERVER_WORKERS' => '4', 'CALMIND_MEETREQ_USER' => 'alex']));
     }
     for ($i = 0; $i < 100; $i++) {
