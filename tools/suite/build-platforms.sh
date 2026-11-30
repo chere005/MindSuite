@@ -109,9 +109,9 @@ fi
 # device deploy, and two lanes pushing the same app to the same phone is how
 # they disagree. This proves the build compiles and stops there.
 case "$APP" in
-  CalMind)   APPDIR="apps/app"; DESKTOP_WS="@calmind/desktop";  IOS_INSTALL=1; APP_PHONES="" ;;
-  MealMind)  APPDIR="app";      DESKTOP_WS="@mealmind/desktop"; IOS_INSTALL=1; APP_PHONES="" ;;
-  AcctMind)  APPDIR="apps/app"; DESKTOP_WS="@acctmind/desktop"; IOS_INSTALL=1; APP_PHONES="" ;;
+  CalMind)   APPDIR="apps/app"; DESKTOP_WS="-";                 IOS_INSTALL=1; APP_PHONES="" ;;
+  MealMind)  APPDIR="app";      DESKTOP_WS="-";                 IOS_INSTALL=1; APP_PHONES="" ;;
+  AcctMind)  APPDIR="apps/app"; DESKTOP_WS="-";                 IOS_INSTALL=1; APP_PHONES="" ;;
   MyCalMind) APPDIR="app";      DESKTOP_WS="catalyst";          IOS_INSTALL=0; APP_PHONES="" ;;
   *) echo "unknown app '$APP'" >&2; exit 1 ;;
 esac

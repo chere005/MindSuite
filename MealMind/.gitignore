@@ -14,11 +14,6 @@ app/android/
 # The deploy login. No config ever rides along with source.
 deploy.conf
 
-# Tauri build output; gen/ is regenerated on every build.
-desktop/src-tauri/target/
-desktop/src-tauri/gen/
-desktop/dist-desktop/
-
 # Test artefacts, never source
 test-results/
 *.log

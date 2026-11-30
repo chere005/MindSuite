@@ -22,9 +22,6 @@ fi
 for APP in CalMind MealMind PlanMind TaskMind ReadMind AcctMind; do
   sh -n "$APP/tools/dtp.sh"
 done
-for APP in CalMind MealMind AcctMind; do
-  sh -n "$APP/tools/preflight.sh"
-done
 for SCRIPT in tools/suite/*.sh; do
   sh -n "$SCRIPT"
 done
@@ -43,7 +40,6 @@ node tools/mindsuite-release.mjs check --repo "$ROOT"
   { echo "packages/mind-core needs the suite's Node tools: run npm ci --prefix tools/suite (a checkout from before the CoreMind fold can instead mv CoreMind/node_modules tools/suite/node_modules)." >&2; exit 1; }
 (cd packages/mind-core && npm run --silent check)
 bash tools/ci/test-macos-signing.sh
-bash -n CalMind/tools/mac-sign-install.sh
 bash tools/ci/test-mac-sign-install.sh
 node --check tools/publish-update.mjs
 node --check tools/updater-keygen.mjs
@@ -60,11 +56,8 @@ node --check Desktop/tools/release-ci.cjs
 node --check Desktop/tools/release-mac.cjs
 node --check Desktop/tools/publish-desktop.cjs
 bash -n Desktop/tools/mac-sign-install.sh
-bash tools/ci/test-release-notes.sh
 sh -n tools/publish-update-from-release.sh
 bash tools/ci/test-publish-update-from-release.sh
-# each shell that carries the updater runs its own cargo tests
-bash tools/ci/test-shell-cargo.sh CalMind desktop/src-tauri
 sh tools/suite/check-plan.sh
 sh tools/suite/check-personal-data.sh --self-test
 sh tools/suite/check-personal-data.sh

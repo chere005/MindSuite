@@ -1,27 +1,22 @@
 #!/bin/sh
-# The platforms this repo ships that deploy.sh does not: the macOS desktop
-# bundle, an iOS build installed on every phone this app belongs on, and an
-# Android build on an emulator. Windows is CI's
-# (root .github/workflows/acctmind-release.yml, started by the version tag) — Tauri does not
-# cross-compile.
+# The platforms this repo ships that deploy.sh does not: an iOS build installed
+# on every phone this app belongs on, and an Android build on an emulator. The
+# desktop app is MindSuite Desktop (../Desktop, its own release lane); the
+# standalone Tauri shell is gone, and --mac, --windows and --linux are refused.
 #
-#   sh tools/build-platforms.sh              all three
-#   sh tools/build-platforms.sh --mac        just the desktop bundle
+#   sh tools/build-platforms.sh              both
 #   sh tools/build-platforms.sh --ios        just the phones
 #   sh tools/build-platforms.sh --android    just the emulator
 #   sh tools/build-platforms.sh --dry-run    print the plan
 #
-# Flags compose, and naming none means all three — the same positive selection
+# Flags compose, and naming none means both — the same positive selection
 # the suite's script uses, because zeroing the OTHERS per flag does not compose
 # past two.
 #
-# WHY THIS LIVES HERE. Until 2026-08-23 these three builds lived only in
-# CoreMind's bin/build-platforms.sh, now tools/suite/ (its AcctMind row: apps/app,
-# @acctmind/desktop, iOS installs to the phone), so this repo's own lane
-# shipped the web, dispatched Windows CI, and stopped — a release could tag
-# and push with the Mac bundle still built from whatever was last lying
-# around. MealMind's did exactly that, and the fix is suite-wide on the owner's
-# word (2026-08-23): "all apps should have a deploy on their own mechanism
+# WHY THIS LIVES HERE. These builds once lived only in the suite's
+# tools/suite/build-platforms.sh, so a release could tag and push with a
+# platform built from whatever was last lying around. The fix is suite-wide on
+# the owner's word: "all apps should have a deploy on their own mechanism
 # inside their repo". So the machinery is HERE, the dtp lane runs it, and
 # the suite lane orchestrates ACROSS apps by calling each app's own lane rather
 # than reaching into it.
@@ -56,13 +51,13 @@ APPDIR="apps/app"
 # succeeding — see app.config.js for what each entitlement is for.
 : "${ACCTMIND_ICLOUD:=1}"
 export ACCTMIND_ICLOUD
-DESKTOP_WS="@acctmind/desktop"
 
 # ------------------------------------------------------------------- argv
-DRY=0; PICKED=0; WANT_MAC=0; WANT_IOS=0; WANT_ANDROID=0
+DRY=0; PICKED=0; WANT_IOS=0; WANT_ANDROID=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --mac)        WANT_MAC=1;     PICKED=1 ;;
+    --mac|--windows|--linux)
+      echo "$1 is gone: AcctMind's desktop app is MindSuite Desktop now (../Desktop, its own release lane)" >&2; exit 1 ;;
     --ios)        WANT_IOS=1;     PICKED=1 ;;
     --android)    WANT_ANDROID=1; PICKED=1 ;;
     --dry-run)    DRY=1 ;;
@@ -70,12 +65,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "$PICKED" = 1 ] || { WANT_MAC=1; WANT_IOS=1; WANT_ANDROID=1; }
-if [ "$WANT_MAC" = 1 ] && [ "$DRY" = 0 ]; then
-  if [ "$(uname -m)" != arm64 ] || [ "${CARGO_BUILD_TARGET:-aarch64-apple-darwin}" != aarch64-apple-darwin ]; then
-    echo 'macOS builds require Apple Silicon.' >&2; exit 1
-  fi
-fi
+[ "$PICKED" = 1 ] || { WANT_IOS=1; WANT_ANDROID=1; }
 
 # Xcode derivedData and gradle's home stay on the INTERNAL disk, deliberately.
 # A scratch volume mounted exFAT was tried on 2026-08-22 and reverted: exFAT
@@ -86,7 +76,6 @@ fi
 BUILD_SCRATCH="$ROOT/$APPDIR/ios"
 
 if [ "$DRY" = 1 ]; then
-  [ "$WANT_MAC" = 1 ]     && echo "would: clean export:web, npm -w $DESKTOP_WS run build, smoke that bundle (desktop/smoke.sh --no-build), then install to /Applications"
   [ "$WANT_IOS" = 1 ]     && echo "would: prebuild $APPDIR (ios), test:version:device, xcodebuild Release once, devicectl install to every phone on this app's list"
   [ "$WANT_ANDROID" = 1 ] && echo "would: prebuild $APPDIR (android), gradlew assembleRelease, adb install"
   exit 0
@@ -116,18 +105,15 @@ fi
 # whose it is, instead of running beside it.
 #
 # It sees only builds that TAKE it: the suite's build-platforms.sh, MyCalMind's
-# deploy-device.sh, AcctMind's building smoke and the suite's fallback. Any other
+# deploy-device.sh and the suite's fallback. Any other
 # app's own build script, a hand-typed xcodebuild/gradle/cargo and an Xcode
 # window's build are not seen.
 #
 # Taken around each BLOCK, because a block is the unit the lane runs one at a
-# time (--mac before the tag, --ios and --android after the push), the same
-# shape as the suite's tools/suite/build-platforms.sh. Let go explicitly at each
-# block's end; every `exit 1` inside one lets go through the helper's EXIT
-# trap, and a kill -9 through the next waiter's takeover. desktop/smoke.sh
-# takes it too, but only when it builds — under the macOS block it is called
-# with --no-build, and a heavy block inside a heavy block is refused (it
-# would wait for itself).
+# time (--ios and --android after the push), the same shape as the suite's
+# tools/suite/build-platforms.sh. Let go explicitly at each block's end; every
+# `exit 1` inside one lets go through the helper's EXIT trap, and a kill -9
+# through the next waiter's takeover.
 . "$ROOT/tools/heavy-lock.sh"
 
 # >>> locked-device install (tools/suite/check-locked-install.sh extracts this block)
@@ -157,27 +143,6 @@ devicectl_install() { # udid bundle [label]
 # was away, is recorded with a saved copy of the build and retried when the phone is back; bookkeeping never fails the lane.
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$ROOT/tools/retry-installs.sh" "$@" || true; }
 
-# The export the desktop shell stages: a CLEAN one, through export:web.
-#
-# export:web is the export PLUS tools/patch-web-html.mjs — the head patch and
-# the build stamp. A bare `expo export` ships an index.html that renders a
-# white strip above a dark app and carries no build.json, and the shell's own
-# stage-dist.sh refuses a dist without the stamp — ARCHITECTURE.md's "Nothing
-# should call it directly" is enforced, not advisory. The desktop build then
-# stages the export UNDER /AcctMind (desktop/stage-dist.sh says why: the base
-# path is baked into the JS, so the window opens the path the export was
-# built for and not one byte differs from what the website serves).
-#
-# CLEAN because `expo export` does not empty the directory, so a dist left by
-# deploy.sh (or by a previous run of this) would be copied along with whatever
-# else is in it. The export is deterministic — the same source produces the
-# same content-hashed bundle name — which is what makes it possible to check a
-# .app against the live site at all, and it costs about thirty seconds.
-ensure_dist() {
-  rm -rf "$ROOT/$APPDIR/dist"
-  npm run -s export:web >/dev/null || { echo "the web export failed" >&2; return 1; }
-}
-
 # --------------------------------------------------------------- the iOS project
 IOS_WS=""
 prebuild_ios() {
@@ -195,56 +160,6 @@ prebuild_ios() {
   IOS_WS=$(ls -d "$ROOT/$APPDIR"/ios/*.xcworkspace 2>/dev/null | head -1)
   [ -n "$IOS_WS" ] || { echo "prebuild produced no xcworkspace" >&2; return 1; }
 }
-
-# ------------------------------------------------------------------- macOS
-if [ "$WANT_MAC" = 1 ]; then
-  echo "==> macOS desktop bundle"
-  heavy_lock "macOS desktop bundle" || exit 1
-  ensure_dist || exit 1
-  # The last run's bundle goes first. The smoke below checks this build
-  # rather than making its own, so a .app an earlier run left here must never
-  # be able to stand in for one this build did not write.
-  rm -rf "$ROOT/desktop/src-tauri/target/release/bundle/macos"
-  ( cd "$ROOT" && npm -w "$DESKTOP_WS" run build ) \
-    || { echo "the macOS bundle failed to build" >&2; exit 1; }
-  # The .app is the shipped artifact — no dmg in bundle.targets, because
-  # create-dmg needs Finder/AppleScript and dies on this machine AFTER a
-  # perfectly good bundle (AGENTS.md, "tauri.conf.json takes no notes").
-  APPBUNDLE=$(ls -d "$ROOT"/desktop/src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1)
-  [ -n "$APPBUNDLE" ] || { echo "the build reported success and produced no .app" >&2; exit 1; }
-  echo "    $APPBUNDLE"
-  # --no-build: the build above IS the one under test. Without it the smoke
-  # compiled the same crate a second time from the same staged export, and
-  # the bundle installed below was the smoke's rebuild rather than this one
-  # (desktop/smoke.sh's header has the numbers).
-  if [ -f "$ROOT/desktop/smoke.sh" ]; then
-    ( cd "$ROOT" && sh desktop/smoke.sh --no-build ) || { echo "the macOS smoke failed" >&2; exit 1; }
-  fi
-  # The compile and the smoke are done, so the heavy-build lock goes: what follows waits for Apple, not for the machine.
-  heavy_unlock
-  # SIGNED, NOTARIZED, STAPLED, THEN INSTALLED (tools/mac-sign-install.sh, a byte copy of CalMind's). Until 2026-11-23 this
-  # step re-sealed the bundle ad hoc (`codesign --sign -`) and copied it over /Applications, so the app the owner ran
-  # was not the Developer ID build the release publishes: no team, no hardened runtime, no ticket. The script works on a
-  # COPY, signs with the FULL Developer ID name (never auto-discovered: several identities coexist; the name or the team
-  # comes from .local/machine.env or MIND_SIGN_IDENTITY), applies the hardened runtime, notarizes with the DisplayMind
-  # profile, staples, asserts arm64 and the team, and only then swaps it into the install directory - so a failure
-  # leaves the app that was installed, and nothing ad hoc can ever land. It also asks a running AcctMind to quit (never
-  # kills it: the window holds the only copy of whatever is unsaved) and reopens it afterwards, which is what the
-  # WAS_RUNNING dance that used to be here did for the 2026-09-21 "I was looking at an old acctmind" report.
-  #
-  # NO ENTITLEMENTS FILE, on purpose: the shell reads the ledger by PATH (desktop/src-tauri/src/main.rs, icloud_*), and the
-  # hardened runtime needs no entitlement for that. Checked 2026-11-23 on a Developer ID, hardened, notarized build launched
-  # the ordinary way: icloud_status said "container readable; file present", the file read, and nothing prompted. The
-  # identity is also stable now (team + bundle id) where the ad hoc one it replaces changed with every build.
-  #
-  # ACCTMIND_INSTALL_DIR: a scratch install directory (tests, update trials); the default is the real /Applications.
-  INSTALL_DIR=${ACCTMIND_INSTALL_DIR:-/Applications}
-  sh "$ROOT/tools/mac-sign-install.sh" --install-dir "$INSTALL_DIR" "$APPBUNDLE" \
-    || { echo "the macOS app was not signed, notarized and installed (mac-sign-install.sh said why above)" >&2; exit 1; }
-  INSTALLED="$INSTALL_DIR/$(basename "$APPBUNDLE")"
-  [ -x "$INSTALLED/Contents/MacOS/acctmind-desktop" ] || { echo "the installed app has no binary: $INSTALLED" >&2; exit 1; }
-  echo "    installed: $INSTALLED"
-fi
 
 # --------------------------------------------------------------------- iOS
 if [ "$WANT_IOS" = 1 ]; then

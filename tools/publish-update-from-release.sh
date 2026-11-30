@@ -4,7 +4,7 @@
 #   sh tools/publish-update-from-release.sh <App> <tag> <version> [--repo OWNER/MindSuite] [--wait SECONDS]
 #                                           [--notes-file FILE] [--install] [--dry-run DIR] [--sign-with-prev-key]
 #
-# WHY. The release workflow (calmind-release.yml and its clones) builds the Windows installers and the signed, notarized,
+# WHY. The release workflow (planmind-release.yml and taskmind-release.yml) builds the Windows installers and the signed, notarized,
 # stapled dmg on GitHub runners; the update feed is signed LOCALLY (the update key never leaves the separate keychain,
 # tools/updater-keygen.mjs) by tools/publish-update.mjs. This is the glue between the two, so a lane does not need the
 # app built locally: it waits for the release to be published, downloads the installers and the dmg, checks every file

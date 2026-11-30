@@ -1,5 +1,5 @@
 #!/bin/bash
-# Compile and test the shared Tauri updater (CalMind/desktop/src-tauri/src/updater.rs) in its harness crate, against a
+# Compile and test the shared Tauri updater (PlanMind/native/src-tauri/src/updater.rs) in its harness crate, against a
 # local fixture feed. Heavy (a cargo build of tauri): it holds the suite's heavy-build lock.
 #   bash tools/ci/test-updater.sh [cargo test args]
 set -euo pipefail

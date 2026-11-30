@@ -63,14 +63,4 @@ render 512  "$ROOT/assets/logo-512.png"
 # A tiny headless window can stall on macOS. Downsample the rounded cut.
 sips -z 48 48 "$ROOT/assets/logo-512.png" --out "$ROOT/apps/app/assets/favicon.png" > /dev/null
 
-echo "==> desktop icon set (icns / ico / png)"
-npx --yes @tauri-apps/cli icon "$ROOT/assets/icon.png" -o "$ROOT/desktop/src-tauri/icons" > /dev/null 2>&1
-# Expo generates the phone icons and this project builds no Windows Store
-# package, so the Square*/StoreLogo set and the android/ios folders the
-# generator emits are dead weight. Removing them keeps the repo honest about
-# what it actually ships.
-rm -rf "$ROOT/desktop/src-tauri/icons/android" "$ROOT/desktop/src-tauri/icons/ios"
-rm -f  "$ROOT/desktop/src-tauri/icons/Square"*Logo.png "$ROOT/desktop/src-tauri/icons/StoreLogo.png"
-ls "$ROOT/desktop/src-tauri/icons" | sed 's/^/  desktop\/src-tauri\/icons\//'
-
 echo "==> done"

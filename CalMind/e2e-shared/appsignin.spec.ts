@@ -6,8 +6,8 @@
  * page calls for signin_listen, open_in_browser, signin_wait and signin_cancel (src/appsignin-browser.ts). The fake is
  * node: a real loopback http server answers the return, and "the system browser" is a SECOND browser context with its
  * own cookie jar. Everything between those two is the product's own code: the exported app, the API, the site pages.
- * The Rust listener itself is proven by desktop/test-signin.sh; a real Tauri IPC call and a real https-to-loopback hand
- * back inside a running shell are not provable here.
+ * The faked seam is the one a desktop shell provides (MindSuite Desktop, ../Desktop); a real desktop IPC call and a real
+ * https-to-loopback hand back inside a running shell are not provable here.
  *
  * Accounts are placeholders planted in the shared store (e2e-shared/seed.php).
  */

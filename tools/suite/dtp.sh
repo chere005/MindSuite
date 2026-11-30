@@ -6,8 +6,8 @@
 #   sh tools/suite/dtp.sh --only AcctMind    that one alone
 #   sh tools/suite/dtp.sh all --plan         resolve the order and stop
 #   sh tools/suite/dtp.sh all --full         tdtp: the full test run in each lane
-#   sh tools/suite/dtp.sh all --platforms    …and build the platforms too: the macOS
-#                                    bundle and the iOS build on the phone
+#   sh tools/suite/dtp.sh all --platforms    …and build the platforms too: each lane's
+#                                    iOS and Android builds (and PlanMind/TaskMind's Tauri desktop builds)
 #
 # WHERE A PLATFORM BUILD ACTUALLY HAPPENS depends on the app, and that rule has
 # one home now: AGENTS.md's Platforms section. Short version — an app carrying
@@ -157,9 +157,13 @@ for T in $PLAN; do
       # TaskMind's takes them too, in one `--mac|--ios|--android|--windows)` arm
       # (hence `[|)]`), and its bare call builds only the Mac and iOS apps, so
       # leaving the names out would have skipped its Android build.
+      # CalMind, MealMind and AcctMind build no desktop app any more (MindSuite
+      # Desktop does) and REFUSE --mac in a `--mac|--windows|--linux)` arm, so a
+      # lane with its own `--ios)` arm gets the two device names alone.
       LANE_ARGS=""
       if [ "$SELF_SHIPS" = 1 ]; then
         if [ "$PLATFORMS" = 0 ]; then LANE_ARGS="--web"
+        elif grep -Eq -- '^ *--ios\)' "$R/tools/dtp.sh" 2>/dev/null; then LANE_ARGS="--ios --android"
         elif grep -Eq -- '--mac[|)]' "$R/tools/dtp.sh" 2>/dev/null; then LANE_ARGS="--mac --ios --android"
         fi
       fi

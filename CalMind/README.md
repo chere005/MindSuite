@@ -13,7 +13,7 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 ## Quick start / Install
 
 - Web: <https://seancheren.com/calmind/>.
-- macOS, Windows and Linux: installers on the [MindSuite releases](https://github.com/chere005/MindSuite/releases) page, each version on its own `CalMind/<version>` release. The Mac app is signed with a Developer ID and notarized (Apple silicon only); the Windows installers are not code-signed, so SmartScreen may ask you to choose More info, then Run anyway. The macOS and Windows apps update themselves (Check for Updates in the menu); Linux downloads stay manual.
+- macOS, Windows and Linux: MindSuite Desktop (one desktop app for every suite app; installers on the [MindSuite releases](https://github.com/chere005/MindSuite/releases) page under `MindSuiteDesktop/<version>`). The standalone CalMind desktop app is retired; its last release points to MindSuite Desktop.
 - iOS, Android and Apple Watch: build from source, see Building.
 
 ## Platforms
@@ -21,7 +21,7 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 - Web
 - iOS and Android
 - Apple Watch (app and complication) and an iPhone home-screen widget
-- macOS, Windows and Linux (Tauri desktop app)
+- macOS, Windows and Linux (inside MindSuite Desktop)
 
 ## Usage
 
@@ -73,9 +73,9 @@ npm run web                              # the app on :8081
 npm test
 ```
 
-Phones: `cd apps/app && npx expo start`, then `i` or `a`. `EXPO_PUBLIC_API_URL` points a build at another server. Deploy needs `server/deploy.conf` (copy the sample). Release: `npm run dtp` (or `tdtp`, tests first); the tag builds the desktop installers on GitHub.
+Phones: `cd apps/app && npx expo start`, then `i` or `a`. `EXPO_PUBLIC_API_URL` points a build at another server. Deploy needs `server/deploy.conf` (copy the sample). Release: `npm run dtp` (or `tdtp`, tests first): web deploy, tag, push, then the phone builds when asked.
 
-On Windows, run shell lanes from Git Bash with PHP (cURL, OpenSSL and mbstring) and rsync available. `npm run dtp -- --web` runs the web and GitHub release without local Apple or Android builds. Browser checks can use `CALMIND_CHROMIUM_EXECUTABLE_PATH` for an installed Chromium-compatible browser, or Playwright's installed Chromium.
+On Windows, run shell lanes from Git Bash with PHP (cURL, OpenSSL and mbstring) and rsync available. `npm run dtp -- --web` runs the web release without local Apple or Android builds. Browser checks can use `CALMIND_CHROMIUM_EXECUTABLE_PATH` for an installed Chromium-compatible browser, or Playwright's installed Chromium.
 
 ## Documentation
 

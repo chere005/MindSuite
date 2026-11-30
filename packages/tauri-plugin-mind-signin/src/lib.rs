@@ -17,7 +17,7 @@ use tauri::{AppHandle, Manager, Runtime, Url, WebviewUrl, WebviewWindow};
 pub mod protocol;
 #[cfg(desktop)]
 mod desktop;
-// A byte copy of CalMind/desktop/src-tauri/src/signin.rs (the loopback listener and the browser opener).
+// Began as a byte copy of the retired CalMind Tauri shell's signin.rs (the loopback listener and the browser opener).
 #[cfg(desktop)]
 #[allow(dead_code)]
 mod loopback;

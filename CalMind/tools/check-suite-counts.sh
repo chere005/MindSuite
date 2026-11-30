@@ -17,8 +17,6 @@
 #
 # WHAT IT DOES NOT, and why, because a checker that quietly covers less than it
 # claims is the thing this repo keeps finding:
-#   · desktop 7 — needs a full Tauri release build. Counted statically below
-#     from smoke.sh's own `ok` calls, which is what the number means.
 #   · live 19 — needs the deployed test server (CALMIND_LIVE_URL, plus
 #     CALMIND_LIVE_USER/PASSWORD for a remote target).
 #
@@ -27,7 +25,7 @@ set -e
 cd "$(dirname "$0")/.."
 
 # TWO lines, not one — the counts wrap, and reading only the first left the
-# desktop and deploy-guard claims empty while reporting them as mismatches.
+# deploy-guard claims empty while reporting them as mismatches.
 # Anchored on the FIRST claim only: the line grew an `app **N**` between core
 # and gesture, and a pattern naming the next claim along breaks every time a
 # suite is added — which is the one moment this check has to keep working.
@@ -78,11 +76,6 @@ ACT=$(handed "${CALMIND_COUNT_SERVER:-}") \
 cmp_count server "$(claim server)" "$ACT"
 cmp_count 'deploy guards' "$(printf '%s' "$LINE" | grep -oE 'deploy guards \*\*[0-9]+\*\*' | grep -oE '[0-9]+')" \
   "$(sh tools/check-deploy-guards.sh 2>&1 | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' | head -1)"
-
-# Static, so it costs nothing and still catches a check being added or removed.
-# `ok` is called inline as well as at the start of a line — `[ -x "$BIN" ] &&
-# ok "..."` — so anchoring the pattern undercounts, which it did.
-cmp_count desktop "$(claim desktop)" "$(grep -oE 'ok "' desktop/smoke.sh | wc -l | tr -d ' ')"
 
 echo
 if [ "$BAD" -gt 0 ]; then

@@ -130,8 +130,8 @@ export function remove(app, kind, env = process.env) {
 export function findTauri(root, app, env = process.env) {
   if (env.TAURI_BIN) return env.TAURI_BIN;
   const candidates = [];
-  for (const sub of ['', 'native', 'desktop']) candidates.push(path.join(root, app, sub, 'node_modules/.bin/tauri'));
-  for (const a of ['PlanMind', 'TaskMind', 'CalMind', 'MealMind', 'AcctMind']) for (const sub of ['native', 'desktop', '']) candidates.push(path.join(root, a, sub, 'node_modules/.bin/tauri'));
+  for (const sub of ['', 'native']) candidates.push(path.join(root, app, sub, 'node_modules/.bin/tauri'));
+  for (const a of ['PlanMind', 'TaskMind']) for (const sub of ['native', '']) candidates.push(path.join(root, a, sub, 'node_modules/.bin/tauri'));
   const found = candidates.find((c) => existsSync(c));
   if (found) return found;
   const which = spawnSync('which', ['tauri'], { encoding: 'utf8' });

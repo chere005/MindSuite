@@ -173,14 +173,13 @@ echo "tools/gate-key.mjs — the key moves with every input"
 # edits only its own copy.
 T="$TMP/tree/MealMind"
 # One node process rather than one cp per file: the files the key lists, the
-# two scripts the cases run, desktop/package.json (read by the lock sync,
-# never keyed), and each node_modules as the key sees it: its loose files
+# two scripts the cases run, and each node_modules as the key sees it: its loose files
 # (npm's .package-lock.json) and its package NAMES as empty directories.
 node tools/gate-key.mjs --files | node -e '
   const fs = require("fs"), path = require("path"), T = process.argv[1];
   const put = (f) => { fs.mkdirSync(path.join(T, path.dirname(f)), { recursive: true }); fs.copyFileSync(f, path.join(T, f)); };
   const list = fs.readFileSync(0, "utf8").split("\n").filter(Boolean);
-  for (const f of [...list, "tools/gate-key.mjs", "tools/sync-lock-versions.mjs", "desktop/package.json"]) put(f);
+  for (const f of [...list, "tools/gate-key.mjs", "tools/sync-lock-versions.mjs"]) put(f);
   for (const d of ["node_modules", "app/node_modules", "packages/core/node_modules"]) {
     if (!fs.existsSync(d)) continue;
     // An EMPTY node_modules is still keyed (as no names), so the mirror needs it too.
@@ -217,10 +216,9 @@ mutant() { # mutant <label> <same|moves|nokey> <shell run inside a fresh copy of
   rm -rf "$TMP/m$n"
 }
 BUMP='CUR=$(node -p "require(\"./package.json\").version"); NEW=9.99.0
-  for F in package.json app/app.json desktop/package.json desktop/src-tauri/tauri.conf.json; do perl -i -pe "s|\"version\": \"\Q$CUR\E\"|\"version\": \"$NEW\"|" "$F"; done
+  for F in package.json app/app.json; do perl -i -pe "s|\"version\": \"\Q$CUR\E\"|\"version\": \"$NEW\"|" "$F"; done
   node tools/sync-lock-versions.mjs && grep -q "\"version\": \"$NEW\"" package.json \
-    && grep -q "\"version\": \"$NEW\"" app/app.json && grep -q "\"version\": \"$NEW\"" package-lock.json \
-    && grep -q "\"version\": \"$NEW\"" desktop/src-tauri/tauri.conf.json'
+    && grep -q "\"version\": \"$NEW\"" app/app.json && grep -q "\"version\": \"$NEW\"" package-lock.json'
 mutant "the version bump leaves it alone"                       same  "$BUMP"
 mutant "an edited core test moves it"                           moves 'printf "\n// x\n" >> packages/core/test/shopping.test.ts'
 mutant "an edited shared mind-core test moves it"               moves 'printf "\n// x\n" >> ../packages/mind-core/test/order.test.ts'
@@ -229,8 +227,6 @@ mutant "a new file outside app/src and app/test moves it"       moves 'mkdir -p 
 mutant "a new test in a dot-dir moves it (vitest globs dot files)" moves 'mkdir -p app/.hidden && echo "x" > app/.hidden/x.test.ts'
 mutant "a deleted test moves it"                                moves 'rm app/test/rowslots.test.ts'
 mutant "a generated dist bundle moves it (tsc reads app/dist)"  moves 'mkdir -p app/dist && printf "export {};" > app/dist/guardcheck.js'
-mutant "desktop CSP source moves it"                            moves 'printf "\n// x\n" >> desktop/csp.mjs'
-mutant "desktop CSP configuration moves it"                     moves 'perl -i -pe "s|connect-src|guardcheck-src|" desktop/src-tauri/tauri.conf.json'
 mutant "a spec vector moves it"                                 moves 'printf " " >> ../packages/mind-core/spec/parse.json'
 mutant "tsconfig.base.json moves it"                            moves 'printf " " >> tsconfig.base.json'
 mutant "app/tsconfig.json moves it"                             moves 'printf " " >> app/tsconfig.json'
