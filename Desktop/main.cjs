@@ -77,9 +77,18 @@ function start() {
     // screen hides it) without a resize, so getContentSize() can be a menu bar's height (26 px) out.
     const { width, height } = window.contentView.getBounds();
     const bounds = paneBounds(width, height, state.split, state.ratio);
+    const shown = key => isOpen(key) && !errors.has(key) && !editingPicker;
+    let hiddenFocus = false;
     for (const [key, view] of views) {
-      view.setVisible(isOpen(key) && !errors.has(key) && !editingPicker);
+      view.setVisible(shown(key));
       if (isOpen(key)) view.setBounds(bounds[key === state.right ? 1 : 0]);
+      if (!shown(key) && !view.webContents.isDestroyed() && view.webContents.isFocused()) hiddenFocus = true;
+    }
+    // A pane hidden while it has the keyboard keeps it, and then no key reaches anything (Alt+1-7, Ctrl+W, Ctrl+R): hand
+    // it to the app now shown in its place, or to the shell.
+    if (hiddenFocus) {
+      const active = shown(state.active) ? views.get(state.active)?.webContents : null;
+      (active && !active.isDestroyed() ? active : window.webContents).focus();
     }
     note?.layout();
     publishMenu();
