@@ -102,14 +102,17 @@ Three tabs: **Recipes · Pantry · Shopping**.
   field that holds them; editing the field clears its mark. Nothing is written
   until *Save recipe*, which files an ordinary recipe at the top of the first
   section and opens it. The photo is not kept: notes have no attachments.
-  The reader is the suite's shared OCR (`@mind/core/ocr`, the same PP-OCRv5
-  models and settings NoteMind uses) on ONNX Runtime — react-native on the
-  phones, web (wasm) in a browser and the desktop shell — with the pictures
-  decoded by shared JS decoders, so a photo reads as the same text everywhere
-  (`app/test/ocr-consistency.test.ts`). The recipe parser is
+  With no recipe section to file it in, the review stays open and says so.
+  The reader is the suite's shared OCR (`@mind/core/ocr`: the PP-OCRv5
+  models and OCR_CONFIG v2 of NoteMind's unmerged `ocr/quality` branch) on
+  one ONNX Runtime release — react-native on the phones, web (wasm) in a
+  browser and the desktop shell — with the pictures decoded by shared JS
+  decoders, so a photo reads as the same text everywhere
+  (`app/test/ocr-consistency.test.ts`, on node and web). The recipe parser is
   `core/recipeimport.ts`: it puts back the fractions handwriting loses
-  (`%`, `/4`, `1½4` → ½, ¼, 1 ¼), lifts servings, finds a method written as
-  plain lines, and keys each ingredient the way the pantry does.
+  (`%`, `/4`, `1½4` → ½, ¼, 1 ¼; '14 tsp' → '¼ tsp' only when the reader
+  doubted the 14), marks every such change for checking, lifts servings and
+  finds a method written as plain lines.
 
 The rules those three lists keep — why the pantry subtracts rather than strikes
 through, why conversion stays within a dimension, why a row is filed by its

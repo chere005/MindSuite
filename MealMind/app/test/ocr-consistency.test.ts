@@ -1,9 +1,10 @@
 /**
  * ONE engine, every platform: the same picture through the OCR engine on
- * onnxruntime-node (the CPU kernels onnxruntime-react-native runs on iOS and
- * Android) and on onnxruntime-web (the wasm the browser and the desktop shell
- * run) must give exactly the same text, the same line boxes and the expected
- * reading — and the recipe parsed from it must be the card.
+ * onnxruntime-node (the native CPU kernels, of the release
+ * onnxruntime-react-native runs on iOS and Android) and on onnxruntime-web
+ * (the wasm the browser and the desktop shell run) must give exactly the same
+ * text, the same line boxes and the expected reading — and the recipe parsed
+ * from it must be the card.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

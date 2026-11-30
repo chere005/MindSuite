@@ -1,13 +1,22 @@
 /**
  * OCR for the recipe importer — ONE engine on every platform.
  *
- * PaddleOCR PP-OCRv5 mobile through ONNX Runtime, the same models, settings
- * and shared pipeline NoteMind runs (@mind/core/ocr, OCR_CONFIG). Only the
- * ONNX session runner differs (src/ocr/runtime*.ts): onnxruntime-react-native
- * on iOS and Android, onnxruntime-web in a browser and the desktop shell.
- * Pictures are decoded by the shared JS decoders, never the platform's, so a
- * photo reads as the same text everywhere. Nothing leaves the device: no
- * cloud OCR, and no Apple Vision / tesseract any more.
+ * PaddleOCR PP-OCRv5 mobile through ONNX Runtime: the models and the shared
+ * pipeline of NoteMind's `ocr/quality` branch (@mind/core/ocr, OCR_CONFIG v2).
+ * NoteMind's released app still runs OCR_CONFIG v1 until that branch merges.
+ * Only the ONNX session runner differs (src/ocr/runtime*.ts):
+ * onnxruntime-react-native on iOS and Android, onnxruntime-web in a browser
+ * and the desktop shell, all one ONNX Runtime release (1.24.3; the tests read
+ * the fixtures on onnxruntime-node and -web of that release).
+ *
+ * Pictures are decoded by the shared JS decoders, never the platform's: the
+ * picker hands back the photo's own bytes (readflow.ts pickOptions), so a
+ * photo reads as the same text everywhere. The one exception is a format the
+ * shared decoders do not take (HEIC or WebP in a browser): the browser
+ * decodes it, the reading is marked `platformDecoded`, and the review says
+ * so. A JPEG the shared decoder refuses (CMYK, 12-bit, arithmetic, over
+ * 50 MP) is refused on every platform. Nothing leaves the device: no cloud
+ * OCR, and no Apple Vision / tesseract any more.
  *
  * App-owned since 2026-11-29: CalMind's copy still runs Vision + tesseract.js
  * (see ARCHITECTURE.md, "App-owned").
@@ -17,6 +26,7 @@ import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsy
 import { createOcrEngine, UnsupportedImage, UnsupportedJpeg, type OcrEngine, type PageReading } from '@calmind/core';
 import { APP_NAME } from '../brand';
 import { decodeWithPlatform, ocrRuntime, ocrRuntimeAvailable, readFileBytes } from '../ocr/runtime';
+import { pickOptions, readAll, type Read } from '../ocr/readflow';
 
 /** Whether this build can read a photo at all — asked BEFORE the picker opens. */
 export function ocrSupported(): boolean {
@@ -32,7 +42,7 @@ export type PickedImage = { uri: string; width: number; height: number };
 /** Opens the photo library (or the camera); [] when cancelled. */
 export async function pickImages(options: { camera?: boolean } = {}): Promise<PickedImage[]> {
   // Open the picker before yielding so the browser still has the tap's user activation.
-  const pick = { mediaTypes: ['images' as const], allowsMultipleSelection: !options.camera, quality: 0.9 };
+  const pick = pickOptions(!!options.camera);
   if (options.camera && Platform.OS !== 'web') {
     const perm = await requestCameraPermissionsAsync();
     if (!perm.granted) throw new Error('Camera access is off — turn it on in Settings to photograph a card.');
@@ -51,52 +61,33 @@ function theEngine(): OcrEngine {
   return engine;
 }
 
-/** One picture read; a picture the shared decoders cannot take (HEIC, WebP, a
- *  progressive JPEG) falls back to the platform's decoder where there is one. */
-async function readOne(uri: string, shouldStop?: () => boolean): Promise<PageReading> {
+/** One picture read. Only a format the shared decoders do not take at all
+ *  (HEIC, WebP) goes to the platform's decoder, where there is one; a JPEG
+ *  the shared decoder refuses is refused here as everywhere. */
+async function readOne(uri: string, shouldStop?: () => boolean): Promise<Read> {
   const bytes = await readFileBytes(uri);
   try {
     return await theEngine().read(bytes, { shouldStop });
   } catch (err) {
-    if (!(err instanceof UnsupportedImage || err instanceof UnsupportedJpeg)) throw err;
+    if (err instanceof UnsupportedJpeg) throw new Error(`That photo cannot be read: ${err.message}. Save it as an ordinary JPEG or PNG.`);
+    if (!(err instanceof UnsupportedImage)) throw err;
     const pixels = await decodeWithPlatform(uri);
     if (!pixels) throw new Error('That picture is in a format the reader cannot open — try a JPEG or PNG.');
-    return theEngine().readPixels(pixels, { shouldStop });
+    return { ...(await theEngine().readPixels(pixels, { shouldStop })), platformDecoded: true };
   }
 }
 
 /**
- * Reads each picture in turn, reporting as it goes. Per picture, because one
- * bad frame must not throw away the pages that DID read: a partial failure
- * throws with the good readings attached as `readings` (null where one failed).
+ * Reads each picture in turn (readflow.ts readAll): a partial failure throws
+ * with the good readings attached as `readings` (null where one failed).
  */
 export async function readImages(
   uris: string[],
   onProgress: (done: number, total: number) => void,
   shouldStop?: () => boolean,
-): Promise<(PageReading | null)[]> {
+): Promise<(Read | null)[]> {
   if (!ocrSupported()) throw new Error(OCR_UNSUPPORTED);
-  const readings: (PageReading | null)[] = [];
-  let failed = 0;
-  for (let i = 0; i < uris.length; i++) {
-    try {
-      readings.push(await readOne(uris[i]!, shouldStop));
-    } catch (err) {
-      if ((err as { name?: string })?.name === 'AbortError') throw err;
-      // Said in the console so a failure can be diagnosed; the screen says only that it failed.
-      console.warn('photo reader:', err);
-      readings.push(null);
-      failed++;
-    }
-    onProgress(i + 1, uris.length);
-  }
-  if (failed === uris.length) {
-    throw new Error(uris.length === 1 ? 'That photo could not be read.' : 'None of those photos could be read.');
-  }
-  if (failed > 0) {
-    throw Object.assign(new Error(`${failed} of ${uris.length} photos could not be read.`), { readings });
-  }
-  return readings;
+  return readAll(uris, readOne, onProgress, shouldStop);
 }
 
 /** The text of each picture, for callers that want only text (the link-free

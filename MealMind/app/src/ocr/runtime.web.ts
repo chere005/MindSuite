@@ -99,9 +99,10 @@ export async function readFileBytes(uri: string): Promise<Uint8Array> {
 }
 
 /**
- * The browser's own decoder, for what the shared ones do not take (HEIC in
- * Safari, WebP, progressive JPEG). Its pixels can differ slightly from the
- * shared decoders', so only those formats go this way.
+ * The browser's own decoder, for formats the shared ones do not take at all
+ * (HEIC in Safari, WebP). Its pixels differ by browser, so only those formats
+ * go this way and the reading is marked platformDecoded; every JPEG and PNG
+ * is decoded by the shared decoders.
  */
 export async function decodeWithPlatform(uri: string): Promise<Rgba | null> {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;

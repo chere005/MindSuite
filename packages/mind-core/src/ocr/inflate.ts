@@ -30,19 +30,24 @@ function fixedTables(): { lit: Huffman; dist: Huffman } {
   return FIXED
 }
 
-/** Inflates a zlib stream (2-byte header, DEFLATE blocks, Adler-32 not checked). */
-export function inflateZlib(input: Uint8Array, sizeHint = 0): Uint8Array {
+/**
+ * Inflates a zlib stream (2-byte header, DEFLATE blocks, Adler-32 not
+ * checked). Output past `limit` bytes throws: a small file that inflates to
+ * gigabytes (a compression bomb) is refused, not allowed to exhaust memory.
+ */
+export function inflateZlib(input: Uint8Array, sizeHint = 0, limit = Infinity): Uint8Array {
   if (input.length < 2 || (input[0]! & 0x0f) !== 8 || ((input[0]! << 8) | input[1]!) % 31 !== 0) throw new Error("zlib: bad header")
   if (input[1]! & 0x20) throw new Error("zlib: preset dictionary")
-  return inflateRaw(input.subarray(2), sizeHint)
+  return inflateRaw(input.subarray(2), sizeHint, limit)
 }
 
-/** Inflates raw DEFLATE data. */
-export function inflateRaw(input: Uint8Array, sizeHint = 0): Uint8Array {
-  let out = new Uint8Array(Math.max(1024, sizeHint)), length = 0
+/** Inflates raw DEFLATE data, refusing output past `limit` bytes. */
+export function inflateRaw(input: Uint8Array, sizeHint = 0, limit = Infinity): Uint8Array {
+  let out = new Uint8Array(Math.max(1024, Math.min(sizeHint, limit))), length = 0
   let at = 0, bitBuf = 0, bitCount = 0
   const need = (extra: number) => {
     if (length + extra <= out.length) return
+    if (length + extra > limit) throw new Error("inflate: more data than the picture holds")
     let size = out.length * 2
     while (size < length + extra) size *= 2
     const grown = new Uint8Array(size)

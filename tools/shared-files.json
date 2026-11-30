@@ -437,13 +437,6 @@
       "repo": "seancheren-site",
       "path": "tools/fake-smtp.php",
       "note": "Disposable fake SMTP server for the mail tests."
-    },
-    {
-      "id": "notemind-ocr-ppocr-core-ts",
-      "origin": "packages/mind-core/src/ocr/ppocr-core.ts",
-      "repo": "NoteMind",
-      "path": "src/ocr/ppocr-core.ts",
-      "note": "The shared PP-OCRv5 pipeline (OCR_CONFIG); NoteMind pins a byte copy."
     }
   ]
 }

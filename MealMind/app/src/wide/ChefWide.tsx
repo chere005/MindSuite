@@ -41,6 +41,7 @@ import { DoneShopping } from '../components/DoneShopping';
 import { PantryItem } from '../components/PantryItem';
 import { CookView } from '../components/CookView';
 import { RecipeImport } from '../components/RecipeImport';
+import { importedRecord, NO_SECTION } from '../importflow';
 import { PageIcon, TickCircleIcon } from '../components/KindIcons';
 import { NavCtx, type Tab } from '../nav';
 import { Notes } from '../screens/Notes';
@@ -142,20 +143,18 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
     setEditId(id); setView('edit'); setOpenId(null);
   };
   const [importOpen, setImportOpen] = useState(false);
-  /** A reviewed photo import, saved as a recipe and shown in the pane. */
-  const saveImported = (got: { title: string; body: string }) => {
-    setImportOpen(false);
+  /** A reviewed photo import, saved as a recipe and shown in the pane. With
+   *  no section to hold it the review stays open and says so. */
+  const saveImported = (got: { title: string; body: string }): string | null => {
     const fid = folderId ?? folders[0]?.id;
     const sec = recs.filter((r): r is Rec<'section'> => r.type === 'section' && !r.deleted && r.payload.folderId === fid).sort(byRecOrd)[0];
-    if (!fid || !sec) { toast('Make a recipe folder first.'); return; }
-    const id = newId();
-    const first = allNotes.filter((n) => n.payload.sectionId === sec.id).sort(byRecOrd)[0];
-    mutate((e) => e.put({
-      id, type: 'note', updated: 0,
-      payload: { title: got.title || defaultNoteTitle(), body: got.body, date: null, folderId: fid, sectionId: sec.id, ord: ordBetween(null, first?.payload.ord ?? null), recipe: true, noteType: 'recipe' },
-    }));
+    const rec = importedRecord(recs, fid ? sec : undefined, got, newId());
+    if (!rec) return NO_SECTION;
+    mutate((e) => e.put(rec));
+    setImportOpen(false);
     setView('list');
-    setSel(selectOnly(id));
+    setSel(selectOnly(rec.id));
+    return null;
   };
   const closeDetail = () => {
     if (tab === 'notes') { if (review) setPickedPane(false); else setSel(closeRecipePane(sel)); }

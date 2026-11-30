@@ -4,11 +4,18 @@
 // photo, and that this alone changes the text read on 4 of 6 photos; one
 // shared decoder removes that difference.
 //
-// Scope: baseline and extended sequential Huffman (SOF0/SOF1), 8-bit,
-// greyscale or YCbCr (or Adobe RGB), any sampling factors, restart intervals,
-// multi-scan baseline, and the EXIF orientation. What phone cameras and image
-// pickers write. Progressive (SOF2), arithmetic coding, 12-bit and CMYK throw
-// UnsupportedJpeg, and the caller decides what to do instead.
+// Scope: baseline, extended sequential and progressive Huffman (SOF0, SOF1,
+// SOF2), 8-bit, greyscale or YCbCr (or Adobe RGB), any sampling factors,
+// restart intervals, multi-scan, and the EXIF orientation: what phone cameras,
+// image pickers and image editors write. Arithmetic coding, lossless,
+// 12-bit, CMYK and pictures over MAX_JPEG_PIXELS throw UnsupportedJpeg on
+// every platform alike (the app refuses them; it never hands them to a
+// platform decoder, whose pixels differ).
+//
+// Memory: with `maxSide`, colour conversion and the whole-factor box shrink
+// (engine.ts shrinkToFit's, bit for bit) run as one pass, then the small
+// picture is turned upright. A full-size RGBA picture is never made: a 48 MP
+// photo peaks at its component planes (about 73 MB at 4:2:0), not 460 MB.
 //
 // Determinism: integer IDCT (the libjpeg "islow" algorithm, exact in doubles
 // with floor division), integer colour conversion and a fixed triangle filter
@@ -22,6 +29,7 @@ export class UnsupportedJpeg extends Error {
 
 export const isJpeg = (bytes: Uint8Array): boolean => bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 
+/** Above this a picture is refused: its planes alone would be hundreds of MB on a phone. */
 export const MAX_JPEG_PIXELS = 50_000_000
 
 const ZIGZAG = new Uint8Array([
@@ -53,7 +61,11 @@ function buildHuffman(counts: Uint8Array, values: Uint8Array): HuffTable {
   return { lut, maxcode, valptr, mincode, values }
 }
 
-interface Component { id: number; h: number; v: number; tq: number; plane: Uint8Array; planeW: number; planeH: number; pred: number; dc: number; ac: number; blocksW: number; blocksH: number }
+interface Component {
+  id: number; h: number; v: number; tq: number; plane: Uint8Array; planeW: number; planeH: number; pred: number; dc: number; ac: number; blocksW: number; blocksH: number
+  /** Progressive only: every block's coefficients (natural order), until the last scan. */
+  coeffs: Int16Array | null
+}
 
 const DESCALE = (x: number, n: number): number => Math.floor((x + 2 ** (n - 1)) / 2 ** n)
 const F_0_298 = 2446, F_0_390 = 3196, F_0_541 = 4433, F_0_765 = 6270, F_0_899 = 7373, F_1_175 = 9633, F_1_501 = 12299
@@ -147,20 +159,35 @@ export function orient(image: Rgba, orientation: number): Rgba {
   return { width: ow, height: oh, data: out }
 }
 
-/** Decodes a baseline JPEG to RGBA, upright per its EXIF orientation. */
-export function decodeJpeg(bytes: Uint8Array, options: { ignoreOrientation?: boolean } = {}): Rgba {
+/** Source axes an EXIF orientation reverses (in the stored picture's x and y). */
+const FLIP_X = new Set([2, 3, 7, 8]), FLIP_Y = new Set([3, 4, 6, 7])
+
+export interface JpegOptions {
+  /** Keep the stored orientation (no EXIF rotation). */
+  ignoreOrientation?: boolean
+  /** Overrides the EXIF orientation (tests). */
+  orientation?: number
+  /**
+   * Shrink as engine.ts shrinkToFit(image, maxSide) would, while decoding:
+   * the same pixels, without the full-size picture in memory.
+   */
+  maxSide?: number
+}
+
+/** Decodes a JPEG to RGBA, upright per its EXIF orientation. */
+export function decodeJpeg(bytes: Uint8Array, options: JpegOptions = {}): Rgba {
   if (!isJpeg(bytes)) throw new Error("not a JPEG")
   const quant: Int32Array[] = []
   const dcTables: HuffTable[] = [], acTables: HuffTable[] = []
-  let frame: { width: number; height: number; components: Component[]; hmax: number; vmax: number; mcusX: number; mcusY: number } | null = null
+  let frame: { width: number; height: number; components: Component[]; hmax: number; vmax: number; mcusX: number; mcusY: number; progressive: boolean } | null = null
   let restart = 0, orientation = 1, adobeTransform = -1
   let pos = 2
   const u16 = (o: number) => (bytes[o]! << 8) | bytes[o + 1]!
   const coef = new Int32Array(64), ws = new Float64Array(64)
 
-  const decodeScan = (scan: Component[]): void => {
+  const decodeScan = (scan: Component[], ss: number, se: number, ah: number, al: number): void => {
     const f = frame!
-    let buf = 0, cnt = 0, markerHit = false
+    let buf = 0, cnt = 0, markerHit = false, eobrun = 0
     const fill = () => {
       while (cnt <= 24) {
         let b = 0
@@ -188,18 +215,27 @@ export function decodeJpeg(bytes: Uint8Array, options: { ignoreOrientation?: boo
       }
       throw new Error("JPEG: bad Huffman code")
     }
-    const receive = (s: number): number => {
-      if (s === 0) return 0
+    const bits = (n: number): number => {
+      if (n === 0) return 0
       fill()
-      const v = peek(s)
-      consume(s)
-      return v < 1 << (s - 1) ? v - (1 << s) + 1 : v
+      const v = peek(n)
+      consume(n)
+      return v
     }
+    const receive = (s: number): number => {
+      const v = bits(s)
+      return s === 0 ? 0 : v < 1 << (s - 1) ? v - (1 << s) + 1 : v
+    }
+    const tables = (c: Component) => {
+      const dc = dcTables[c.dc], ac = acTables[c.ac]
+      return { dc, ac }
+    }
+    // Sequential: decode one block and put it straight into the plane.
     const block = (c: Component, bx: number, by: number) => {
       coef.fill(0)
       const q = quant[c.tq]
       if (!q) throw new Error("JPEG: missing quantisation table")
-      const dc = dcTables[c.dc], ac = acTables[c.ac]
+      const { dc, ac } = tables(c)
       if (!dc || !ac) throw new Error("JPEG: missing Huffman table")
       c.pred += receive(decode(dc))
       coef[0] = c.pred * q[0]!
@@ -214,8 +250,63 @@ export function decodeJpeg(bytes: Uint8Array, options: { ignoreOrientation?: boo
       }
       if (bx < c.blocksW && by < c.blocksH) idct(coef, ws, c.plane, by * 8 * c.planeW + bx * 8, c.planeW)
     }
+    // Progressive (libjpeg jdphuff.c): each scan adds to the stored coefficients.
+    const p1 = 1 << al, m1 = -1 << al
+    const progressiveBlock = (c: Component, bx: number, by: number) => {
+      if (bx >= c.blocksW || by >= c.blocksH) return
+      const co = c.coeffs!, at = (by * c.blocksW + bx) * 64
+      if (ss === 0) {
+        if (ah === 0) {
+          const { dc } = tables(c)
+          if (!dc) throw new Error("JPEG: missing Huffman table")
+          c.pred += receive(decode(dc))
+          co[at] = c.pred * p1
+        } else if (bits(1)) co[at] = co[at]! | p1
+        return
+      }
+      const { ac } = tables(c)
+      if (!ac) throw new Error("JPEG: missing Huffman table")
+      if (ah === 0) {
+        if (eobrun > 0) { eobrun -= 1; return }
+        for (let k = ss; k <= se; k += 1) {
+          const rs = decode(ac), s = rs & 15, r = rs >> 4
+          if (s) {
+            k += r
+            if (k > 63) break
+            co[at + ZIGZAG[k]!] = receive(s) * p1
+          } else if (r === 15) k += 15
+          else { eobrun = (1 << r) + bits(r) - 1; break }
+        }
+        return
+      }
+      let k = ss
+      const refine = (z: number) => {
+        const v = co[at + z]!
+        if (bits(1) && (v & p1) === 0) co[at + z] = v >= 0 ? v + p1 : v + m1
+      }
+      if (eobrun === 0) {
+        for (; k <= se; k += 1) {
+          const rs = decode(ac)
+          let r = rs >> 4, s = rs & 15
+          if (s) s = bits(1) ? p1 : m1
+          else if (r !== 15) { eobrun = (1 << r) + bits(r); break }
+          do {
+            const z = ZIGZAG[k]!
+            if (co[at + z] !== 0) refine(z)
+            else if (--r < 0) break
+            k += 1
+          } while (k <= se)
+          if (s && k <= 63) co[at + ZIGZAG[k]!] = s
+        }
+      }
+      if (eobrun > 0) {
+        for (; k <= se; k += 1) { const z = ZIGZAG[k]!; if (co[at + z] !== 0) refine(z) }
+        eobrun -= 1
+      }
+    }
+    const one = f.progressive ? progressiveBlock : block
     const resetAtRestart = () => {
-      buf = 0; cnt = 0; markerHit = false
+      buf = 0; cnt = 0; markerHit = false; eobrun = 0
       for (const c of scan) c.pred = 0
       // Find the RSTn marker (normally right here) and step past it.
       while (pos + 1 < bytes.length && !(bytes[pos] === 0xff && bytes[pos + 1]! >= 0xd0 && bytes[pos + 1]! <= 0xd7)) {
@@ -232,13 +323,13 @@ export function decodeJpeg(bytes: Uint8Array, options: { ignoreOrientation?: boo
       const w = Math.ceil(Math.ceil((f.width * c.h) / f.hmax) / 8), h = Math.ceil(Math.ceil((f.height * c.v) / f.vmax) / 8)
       for (let by = 0; by < h; by += 1) for (let bx = 0; bx < w; bx += 1) {
         if (restart && mcu > 0 && mcu % restart === 0) resetAtRestart()
-        block(c, bx, by)
+        one(c, bx, by)
         mcu += 1
       }
     } else {
       for (let my = 0; my < f.mcusY; my += 1) for (let mx = 0; mx < f.mcusX; mx += 1) {
         if (restart && mcu > 0 && mcu % restart === 0) resetAtRestart()
-        for (const c of scan) for (let v = 0; v < c.v; v += 1) for (let h = 0; h < c.h; h += 1) block(c, mx * c.h + h, my * c.v + v)
+        for (const c of scan) for (let v = 0; v < c.v; v += 1) for (let h = 0; h < c.h; h += 1) one(c, mx * c.h + h, my * c.v + v)
         mcu += 1
       }
     }
@@ -271,22 +362,23 @@ export function decodeJpeg(bytes: Uint8Array, options: { ignoreOrientation?: boo
         ;(tc === 0 ? dcTables : acTables)[th] = buildHuffman(counts, values)
         o += 17 + total
       }
-    } else if (marker === 0xc0 || marker === 0xc1) {
+    } else if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+      if (frame) throw new Error("JPEG: two frames")
       if (body[0] !== 8) throw new UnsupportedJpeg(`${body[0]}-bit JPEG`)
       const height = u16(pos + 5), width = u16(pos + 7), n = body[5]!
       if (width === 0 || height === 0) throw new UnsupportedJpeg("JPEG with no height (DNL)")
-      if (width * height > MAX_JPEG_PIXELS) throw new Error("JPEG: too many pixels")
+      if (width * height > MAX_JPEG_PIXELS) throw new UnsupportedJpeg(`a ${Math.round((width * height) / 1e6)} MP JPEG (the reader takes up to ${MAX_JPEG_PIXELS / 1e6} MP)`)
       if (n !== 1 && n !== 3) throw new UnsupportedJpeg(`${n}-component JPEG`)
       const raw = Array.from({ length: n }, (_, i) => ({ id: body[6 + i * 3]!, h: body[7 + i * 3]! >> 4, v: body[7 + i * 3]! & 15, tq: body[8 + i * 3]! }))
       const hmax = Math.max(...raw.map(c => c.h)), vmax = Math.max(...raw.map(c => c.v))
       const mcusX = Math.ceil(width / (8 * hmax)), mcusY = Math.ceil(height / (8 * vmax))
       const components = raw.map(c => {
         const blocksW = mcusX * c.h, blocksH = mcusY * c.v
-        return { ...c, blocksW, blocksH, planeW: blocksW * 8, planeH: blocksH * 8, plane: new Uint8Array(blocksW * 8 * blocksH * 8), pred: 0, dc: 0, ac: 0 }
+        return { ...c, blocksW, blocksH, planeW: blocksW * 8, planeH: blocksH * 8, plane: new Uint8Array(blocksW * 8 * blocksH * 8), pred: 0, dc: 0, ac: 0, coeffs: marker === 0xc2 ? new Int16Array(blocksW * blocksH * 64) : null }
       })
-      frame = { width, height, components, hmax, vmax, mcusX, mcusY }
-    } else if (marker === 0xc2 || marker === 0xc6 || marker === 0xca || marker === 0xce) {
-      throw new UnsupportedJpeg("progressive JPEG")
+      frame = { width, height, components, hmax, vmax, mcusX, mcusY, progressive: marker === 0xc2 }
+    } else if (marker === 0xc6 || marker === 0xca || marker === 0xce) {
+      throw new UnsupportedJpeg("hierarchical JPEG")
     } else if ((marker >= 0xc3 && marker <= 0xcf) && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       throw new UnsupportedJpeg(`JPEG process 0x${marker.toString(16)}`)
     } else if (marker === 0xcc) {
@@ -307,15 +399,31 @@ export function decodeJpeg(bytes: Uint8Array, options: { ignoreOrientation?: boo
         c.ac = body[2 + i * 2]! & 15
         scan.push(c)
       }
+      const ss = body[1 + n * 2]!, se = body[2 + n * 2]!, ahal = body[3 + n * 2]!
       pos = after
-      decodeScan(scan)
+      if (frame.progressive) {
+        if (ss > se || se > 63 || (ss === 0 && se !== 0) || (ss > 0 && n !== 1)) throw new Error("JPEG: bad progressive scan")
+        decodeScan(scan, ss, se, ahal >> 4, ahal & 15)
+      } else decodeScan(scan, 0, 63, 0, 0)
       continue
     }
     pos = after
   }
   if (!frame) throw new Error("JPEG: no frame")
   const { width, height, components, hmax, vmax } = frame
-  const out = new Uint8Array(width * height * 4)
+  if (frame.progressive) {
+    // Every scan read: dequantise and transform each block into its plane.
+    for (const c of components) {
+      const q = quant[c.tq], co = c.coeffs!
+      if (!q) throw new Error("JPEG: missing quantisation table")
+      for (let by = 0; by < c.blocksH; by += 1) for (let bx = 0; bx < c.blocksW; bx += 1) {
+        const at = (by * c.blocksW + bx) * 64
+        for (let i = 0; i < 64; i += 1) coef[i] = co[at + i]! * q[i]!
+        idct(coef, ws, c.plane, by * 8 * c.planeW + bx * 8, c.planeW)
+      }
+      c.coeffs = null
+    }
+  }
   // Each component sampled at output pixel centres: a 2x factor uses
   // libjpeg's triangle filter (3/4, 1/4), 1x copies, any other factor repeats.
   const axis = (size: number, factor: number, limit: number) => {
@@ -332,34 +440,69 @@ export function decodeJpeg(bytes: Uint8Array, options: { ignoreOrientation?: boo
     const fx = hmax / c.h, fy = vmax / c.v
     const limitX = Math.ceil((width * c.h) / hmax), limitY = Math.ceil((height * c.v) / vmax)
     const ax = axis(width, Number.isInteger(fx) ? fx : 1, limitX), ay = axis(height, Number.isInteger(fy) ? fy : 1, limitY)
-    return { c, ax, ay, simple: fx === 1 && fy === 1 }
+    // The vertical blend of one row, over the plane's columns: sampling is
+    // separable, (wx0 * V[i0] + wx1 * V[i1] + 8) >> 4 with V = wy0 * p[r0] + wy1 * p[r1],
+    // the same integers as blending all four samples at once.
+    return { c, ax, ay, limitX, simple: fx === 1 && fy === 1, blend: new Int32Array(limitX), row: new Int32Array(width) }
   })
-  const sampleAt = (p: (typeof planes)[number], x: number, y: number): number => {
-    const { c, ax, ay } = p
-    if (p.simple) return c.plane[y * c.planeW + x]!
+  /** One row of each component, sampled at output pixel centres, into p.row. */
+  const sampleRow = (p: (typeof planes)[number], y: number): void => {
+    const { c, ax, ay, row, blend } = p, plane = c.plane
+    if (p.simple) { const at = y * c.planeW; for (let x = 0; x < width; x += 1) row[x] = plane[at + x]!; return }
     const r0 = ay.i0[y]! * c.planeW, r1 = ay.i1[y]! * c.planeW, wy0 = ay.w0[y]!, wy1 = 4 - wy0
-    const x0 = ax.i0[x]!, x1 = ax.i1[x]!, wx0 = ax.w0[x]!, wx1 = 4 - wx0
-    return (c.plane[r0 + x0]! * wx0 * wy0 + c.plane[r0 + x1]! * wx1 * wy0 + c.plane[r1 + x0]! * wx0 * wy1 + c.plane[r1 + x1]! * wx1 * wy1 + 8) >> 4
+    for (let x = 0; x < p.limitX; x += 1) blend[x] = plane[r0 + x]! * wy0 + plane[r1 + x]! * wy1
+    const i0 = ax.i0, i1 = ax.i1, w0 = ax.w0
+    for (let x = 0; x < width; x += 1) { const wx0 = w0[x]!; row[x] = (blend[i0[x]!]! * wx0 + blend[i1[x]!]! * (4 - wx0) + 8) >> 4 }
   }
   const rgb = components.length === 3 && (adobeTransform === 0 || (adobeTransform === -1 && components[0]!.id === 82 && components[1]!.id === 71 && components[2]!.id === 66))
-  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
-    const o = (y * width + x) * 4
-    if (components.length === 1) {
-      const g = sampleAt(planes[0]!, x, y)
-      out[o] = g; out[o + 1] = g; out[o + 2] = g
-    } else {
-      const Y = sampleAt(planes[0]!, x, y), cb = sampleAt(planes[1]!, x, y), cr = sampleAt(planes[2]!, x, y)
-      if (rgb) { out[o] = Y; out[o + 1] = cb; out[o + 2] = cr }
-      else {
-        const b = cb - 128, r = cr - 128
-        const R = Y + ((91881 * r + 32768) >> 16), G = Y + ((-22554 * b - 46802 * r + 32768) >> 16), B = Y + ((116130 * b + 32768) >> 16)
-        out[o] = R < 0 ? 0 : R > 255 ? 255 : R
-        out[o + 1] = G < 0 ? 0 : G > 255 ? 255 : G
-        out[o + 2] = B < 0 ? 0 : B > 255 ? 255 : B
+  /** Row y of the stored picture as R, G, B per pixel, into line. */
+  const line = new Int32Array(width * 3)
+  const convertRow = (y: number): void => {
+    for (const p of planes) sampleRow(p, y)
+    const Yr = planes[0]!.row
+    if (components.length === 1) { for (let x = 0, o = 0; x < width; x += 1, o += 3) { const g = Yr[x]!; line[o] = g; line[o + 1] = g; line[o + 2] = g } return }
+    const Cb = planes[1]!.row, Cr = planes[2]!.row
+    if (rgb) { for (let x = 0, o = 0; x < width; x += 1, o += 3) { line[o] = Yr[x]!; line[o + 1] = Cb[x]!; line[o + 2] = Cr[x]! } return }
+    for (let x = 0, o = 0; x < width; x += 1, o += 3) {
+      const Y = Yr[x]!, b = Cb[x]! - 128, r = Cr[x]! - 128
+      const R = Y + ((91881 * r + 32768) >> 16), G = Y + ((-22554 * b - 46802 * r + 32768) >> 16), B = Y + ((116130 * b + 32768) >> 16)
+      line[o] = R < 0 ? 0 : R > 255 ? 255 : R
+      line[o + 1] = G < 0 ? 0 : G > 255 ? 255 : G
+      line[o + 2] = B < 0 ? 0 : B > 255 ? 255 : B
+    }
+  }
+  const turn = options.ignoreOrientation ? 1 : options.orientation ?? orientation
+  const factor = options.maxSide ? Math.ceil(Math.max(width, height) / Math.max(1, options.maxSide)) : 1
+  if (factor <= 1) {
+    const out = new Uint8Array(width * height * 4)
+    for (let y = 0; y < height; y += 1) {
+      convertRow(y)
+      for (let x = 0, o = y * width * 4, i = 0; x < width; x += 1, o += 4, i += 3) { out[o] = line[i]!; out[o + 1] = line[i + 1]!; out[o + 2] = line[i + 2]!; out[o + 3] = 255 }
+    }
+    return orient({ width, height, data: out }, turn)
+  }
+  // Shrink while converting: shrinkToFit's boxes start at the UPRIGHT
+  // picture's top left, so along an axis the orientation reverses they start
+  // at the stored picture's far end. Same boxes, same sums, same pixels.
+  const sw = Math.floor(width / factor), sh = Math.floor(height / factor), n = factor * factor, half = n >> 1
+  const offX = FLIP_X.has(turn) ? width - sw * factor : 0, offY = FLIP_Y.has(turn) ? height - sh * factor : 0
+  const out = new Uint8Array(sw * sh * 4)
+  const alpha = Math.floor((255 * n + half) / n)
+  const sums = new Int32Array(sw * 3)
+  for (let y = 0; y < sh; y += 1) {
+    sums.fill(0)
+    for (let dy = 0; dy < factor; dy += 1) {
+      convertRow(offY + y * factor + dy)
+      for (let x = 0, i = offX * 3, k = 0; x < sw; x += 1, k += 3) {
+        let r = 0, g = 0, b = 0
+        for (let dx = 0; dx < factor; dx += 1, i += 3) { r += line[i]!; g += line[i + 1]!; b += line[i + 2]! }
+        sums[k] = sums[k]! + r; sums[k + 1] = sums[k + 1]! + g; sums[k + 2] = sums[k + 2]! + b
       }
     }
-    out[o + 3] = 255
+    for (let x = 0, o = y * sw * 4, k = 0; x < sw; x += 1, o += 4, k += 3) {
+      out[o] = Math.floor((sums[k]! + half) / n); out[o + 1] = Math.floor((sums[k + 1]! + half) / n)
+      out[o + 2] = Math.floor((sums[k + 2]! + half) / n); out[o + 3] = alpha
+    }
   }
-  const image = { width, height, data: out }
-  return options.ignoreOrientation ? image : orient(image, orientation)
+  return orient({ width: sw, height: sh, data: out }, turn)
 }

@@ -30,6 +30,12 @@ describe('inflate matches zlib', () => {
     expect(inflateZlib(new Uint8Array(deflateSync(data, { level })))).toEqual(data);
     expect(inflateRaw(new Uint8Array(deflateRawSync(data, { level })))).toEqual(data);
   });
+  it('refuses output past its limit (a compression bomb)', () => {
+    const bomb = new Uint8Array(deflateSync(new Uint8Array(5_000_000)));
+    expect(bomb.length).toBeLessThan(10_000);
+    expect(() => inflateZlib(bomb, 1000, 100_000)).toThrow(/more data/);
+    expect(inflateZlib(bomb, 1000, 5_000_000).length).toBe(5_000_000);
+  });
   it('refuses a stream that is not zlib, or is cut short', () => {
     expect(() => inflateZlib(new Uint8Array([1, 2, 3]))).toThrow(/zlib/);
     const whole = new Uint8Array(deflateSync(text));
@@ -138,6 +144,12 @@ describe('PNG', () => {
     expect([img.width, img.height, img.data.length]).toEqual([300, 200, 300 * 200 * 4]);
   });
 
+  it('a 10 x 10 PNG whose data inflates to megabytes is refused', () => {
+    const header = new Uint8Array(13), dv = new DataView(header.buffer);
+    dv.setUint32(0, 10); dv.setUint32(4, 10); header.set([8, 2, 0, 0, 0], 8);
+    const bomb = cat(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', new Uint8Array(deflateSync(new Uint8Array(20_000_000)))), chunk('IEND', new Uint8Array(0)));
+    expect(() => decodePng(bomb)).toThrow(/more data/);
+  });
   it('refuses what is not a PNG', () => {
     expect(isPng(file('gray.jpg'))).toBe(false);
     expect(() => decodePng(file('gray.jpg'))).toThrow(/not a PNG/);
@@ -167,8 +179,24 @@ describe('JPEG against libjpeg (djpeg, islow, fancy upsampling)', () => {
     expect(d.max).toBeLessThanOrEqual(2);
     expect(d.mean).toBeLessThan(0.1);
   });
-  it('a progressive JPEG is refused by name, for the caller to decode another way', () => {
-    expect(() => decodeJpeg(file('progressive.jpg'))).toThrow(UnsupportedJpeg);
+  // The twins are jpegtran's lossless transcodes: the same coefficients, so
+  // the same pixels, progressive or not.
+  it.each([
+    ['progressive.jpg', 'progressive.baseline.jpg'],
+    ['s420-progressive.jpg', 's420-restart.jpg'],
+    ['gray-progressive.jpg', 'gray.jpg'],
+  ])('progressive %s reads as its baseline twin %s, bit for bit', (prog, base) => {
+    expect(diff(decodeJpeg(file(prog)), decodeJpeg(file(base)))).toEqual({ mean: 0, max: 0 });
+  });
+  it('a progressive greyscale picture matches libjpeg exactly', () => {
+    expect(diff(decodeJpeg(file('gray-progressive.jpg')), decodePng(file('gray.libjpeg.png')))).toEqual({ mean: 0, max: 0 });
+  });
+  it('a picture over MAX_JPEG_PIXELS is refused as UnsupportedJpeg, before any decoding', () => {
+    const big = file('s444.jpg').slice();
+    // The SOF0 header's height and width: 9000 x 6000.
+    for (let i = 2; i < big.length - 9; i++) if (big[i] === 0xff && big[i + 1] === 0xc0) { big[i + 5] = 6000 >> 8; big[i + 6] = 6000 & 255; big[i + 7] = 9000 >> 8; big[i + 8] = 9000 & 255; break; }
+    expect(() => decodeJpeg(big)).toThrow(UnsupportedJpeg);
+    expect(() => decodeJpeg(big)).toThrow(/54 MP/);
   });
   it('refuses what is not a JPEG', () => {
     expect(isJpeg(file('s444.libjpeg.png'))).toBe(false);
@@ -198,6 +226,45 @@ describe('EXIF orientation', () => {
   });
   it('ignoreOrientation keeps the stored pixels', () => {
     expect(decodeJpeg(withOrientation(file('s444.jpg'), 6), { ignoreOrientation: true })).toEqual(plain);
+  });
+});
+
+/** Same size and the same bytes (toEqual on megabyte arrays exhausts the heap). */
+const same = (a: Rgba, b: Rgba) => a.width === b.width && a.height === b.height && Buffer.from(a.data.buffer, a.data.byteOffset, a.data.length).equals(Buffer.from(b.data.buffer, b.data.byteOffset, b.data.length));
+
+describe('decoding and shrinking in one pass', () => {
+  function withOrientation(jpeg: Uint8Array, value: number): Uint8Array {
+    const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, value, 0, 0, 0, 0, 0, 0];
+    const body = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    const app1 = [0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 255, ...body];
+    return cat(jpeg.subarray(0, 2), new Uint8Array(app1), jpeg.subarray(2));
+  }
+  // 300 x 200: factor 3 leaves 2 rows over, 7 leaves 6 columns and 4 rows,
+  // so the boxes' anchoring under each orientation is what is tested.
+  const cases = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((o) => [100, 43, 75, 150].map((side) => [o, side] as const));
+  it.each(cases)('orientation %i, maxSide %i: the same pixels as decode, turn, then shrinkToFit', (o, side) => {
+    for (const name of ['s420-restart.jpg', 'progressive.jpg']) {
+      const bytes = withOrientation(file(name), o);
+      expect(same(decodeJpeg(bytes, { maxSide: side }), shrinkToFit(decodeJpeg(bytes), side))).toBe(true);
+    }
+  });
+  it('a 12 MP photo, turned by EXIF, never holds a full-size picture', () => {
+    const bytes = withOrientation(file('big-12mp.jpg'), 6);
+    const sizes: number[] = [];
+    const Real = globalThis.Uint8Array;
+    class Counting extends Real { constructor(...a: unknown[]) { super(...(a as [number])); if (typeof a[0] === 'number') sizes.push(a[0]); } }
+    globalThis.Uint8Array = Counting as unknown as Uint8ArrayConstructor;
+    let small: Rgba | undefined;
+    try { small = decodeJpeg(bytes, { maxSide: 2400 }); } finally { globalThis.Uint8Array = Real; }
+    // 4033 x 3025 at factor 2, turned: 1512 x 2016.
+    if (!small) throw new Error('no picture');
+    expect([small.width, small.height]).toEqual([1512, 2016]);
+    const full = 4033 * 3025 * 4;
+    // The largest buffer is the luma plane (one byte a pixel, padded to whole MCUs).
+    expect(Math.max(...sizes)).toBeLessThan(full / 3);
+    expect(Math.max(...sizes)).toBeGreaterThanOrEqual(4033 * 3025);
+    expect(same(decodeImage(bytes, 2400), small)).toBe(true);
+    expect(same(small, shrinkToFit(decodeJpeg(bytes), 2400))).toBe(true);
   });
 });
 

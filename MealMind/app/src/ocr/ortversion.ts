@@ -4,4 +4,4 @@
  * runtime under a new app. tools/stage-ort-web.mjs writes that folder and
  * refuses to run when this name and the installed package disagree.
  */
-export const ORT_WEB_DIR = 'ort-1.30.0';
+export const ORT_WEB_DIR = 'ort-1.24.3';

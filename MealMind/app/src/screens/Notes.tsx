@@ -41,6 +41,7 @@ import { newCook, newReview, useChefSession } from '../session';
 import { EditExit } from '../components/EditExit';
 import { RecipeEditor } from './RecipeEditor';
 import { RecipeImport } from '../components/RecipeImport';
+import { importedRecord, NO_SECTION } from '../importflow';
 import { ItemModal } from '../components/ItemModal';
 
 // Half, as written, and double — the three a cook actually asks for.
@@ -839,20 +840,15 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
   };
 
   /** A reviewed photo import, saved as a recipe at the top of the first
-   *  section on screen, then opened. */
-  const saveImported = (got: { title: string; body: string }) => {
-    const sec = folders.flatMap((f) => sectionsOf(f.id))[0];
+   *  section on screen, then opened. With no section to hold it, the review
+   *  stays open and says so: nothing the user checked is thrown away. */
+  const saveImported = (got: { title: string; body: string }): string | null => {
+    const rec = importedRecord(recs, folders.flatMap((f) => sectionsOf(f.id))[0], got, newId());
+    if (!rec) return NO_SECTION;
+    mutate((e) => e.put(rec));
     setImportOpen(false);
-    if (!sec) return;
-    const id = newId();
-    mutate((e) => {
-      const first = notesOf(sec.id)[0];
-      e.put({
-        id, type: 'note', updated: 0,
-        payload: { title: got.title || defaultNoteTitle(), body: got.body, date: null, folderId: sec.payload.folderId, sectionId: sec.id, ord: ordBetween(null, first?.payload.ord ?? null), recipe: true, noteType: 'recipe' },
-      });
-    });
-    setOpenId(id);
+    setOpenId(rec.id);
+    return null;
   };
 
   const wrapSel = (before: string, after = before) => {

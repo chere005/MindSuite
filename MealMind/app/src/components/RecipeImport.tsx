@@ -14,84 +14,63 @@
  * (CalMind's note-documents work is unmerged), so the import holds it only
  * while the review is open.
  */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LOW_CONFIDENCE, importedRecipeNote, ingredientText, parseRecipeImport, type PageReading } from '@calmind/core';
+import { LOW_CONFIDENCE } from '@calmind/core';
 import { themed, T } from '../theme';
 import { Pill } from '../ui';
+import { draftFrom, draftHasText, freshId, line, noteFromDraft, saveOnce, type Draft, type Row } from '../importflow';
+import { isAbort, type Read } from '../ocr/readflow';
 import { OCR_UNSUPPORTED, ocrSupported, pickImages, readImages, type PickedImage } from './ocr';
-
-type Row = { id: number; qty: string; unit: string; name: string; sub: boolean; unsure: string[] };
-type Line = { id: number; text: string; unsure: string[] };
-type Draft = { title: Line; servings: Line; ingredients: Row[]; steps: Line[]; notes: Line };
-
-let nextId = 1;
-const line = (text: string, unsure: string[] = []): Line => ({ id: nextId++, text, unsure });
-
-/** The parsed recipe as the review's editable draft. */
-export function draftFrom(readings: (PageReading | null)[]): Draft {
-  const r = parseRecipeImport(readings.filter((x): x is PageReading => !!x).map((x) => x.lines));
-  return {
-    title: line(r.title.text, r.title.unsure),
-    servings: line(r.servings?.text ?? '', r.servings?.unsure ?? []),
-    ingredients: r.ingredients.map((i) => i.subheader
-      ? { id: nextId++, qty: '', unit: '', name: i.text, sub: true, unsure: i.unsure }
-      : { id: nextId++, qty: i.qty ?? '', unit: i.unit ?? '', name: i.name, sub: false, unsure: i.unsure }),
-    steps: r.steps.map((s) => line(s.text, s.unsure)),
-    notes: line(r.notes.map((n) => n.text).join('\n'), r.notes.flatMap((n) => n.unsure)),
-  };
-}
-
-/** The draft as the note it saves. */
-export function noteFromDraft(d: Draft): { title: string; body: string } {
-  return importedRecipeNote({
-    title: d.title.text,
-    servings: d.servings.text,
-    ingredients: d.ingredients.map((i) => (i.sub ? i.name : ingredientText(i.qty, i.unit, i.name))),
-    steps: d.steps.map((s) => s.text),
-    notes: d.notes.text.split('\n'),
-  });
-}
 
 type Stage = { kind: 'choose' } | { kind: 'reading'; done: number; total: number } | { kind: 'review' } | { kind: 'error'; message: string };
 
 export function RecipeImport({ onClose, onSave, initial }: {
   onClose: () => void;
-  onSave: (note: { title: string; body: string }) => void;
+  /** Saves the recipe and closes the sheet; returns what to show instead when it cannot. */
+  onSave: (note: { title: string; body: string }) => string | null;
   /** Already-read pictures (tests and screenshots); skips the picker. */
-  initial?: { images: PickedImage[]; readings: (PageReading | null)[] };
+  initial?: { images: PickedImage[]; readings: (Read | null)[] };
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= 820;
   const [stage, setStage] = useState<Stage>(initial ? { kind: 'review' } : { kind: 'choose' });
   const [images, setImages] = useState<PickedImage[]>(initial?.images ?? []);
-  const [readings, setReadings] = useState<(PageReading | null)[]>(initial?.readings ?? []);
+  const [readings, setReadings] = useState<(Read | null)[]>(initial?.readings ?? []);
   const [draft, setDraft] = useState<Draft | null>(initial ? draftFrom(initial.readings) : null);
   const [partial, setPartial] = useState('');
+  const [saveError, setSaveError] = useState('');
   const stopped = useRef(false);
+  const saving = useRef({ busy: false });
+  // A browser picker hands back blob: urls; let them go with the sheet.
+  const blobs = useRef<string[]>([]);
+  useEffect(() => () => {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') for (const u of blobs.current) URL.revokeObjectURL(u);
+  }, []);
 
   const start = async (camera: boolean) => {
     if (!ocrSupported()) { setStage({ kind: 'error', message: OCR_UNSUPPORTED }); return; }
     try {
       const picked = await pickImages({ camera });
       if (picked.length === 0) return;
+      blobs.current.push(...picked.map((p) => p.uri).filter((u) => u.startsWith('blob:')));
       stopped.current = false;
       setImages(picked);
       setStage({ kind: 'reading', done: 0, total: picked.length });
-      let got: (PageReading | null)[];
+      let got: (Read | null)[];
       try {
         got = await readImages(picked.map((p) => p.uri), (done, total) => setStage({ kind: 'reading', done, total }), () => stopped.current);
         setPartial('');
       } catch (err) {
-        const carried = (err as { readings?: (PageReading | null)[] }).readings;
+        const carried = (err as { readings?: (Read | null)[] }).readings;
         if (!carried) throw err;
         got = carried;
         setPartial((err as Error).message);
       }
       const d = draftFrom(got);
-      if (!d.title.text && d.ingredients.length === 0 && d.steps.length === 0 && !d.notes.text) {
+      if (!draftHasText(d)) {
         setStage({ kind: 'error', message: 'No text found in that photo — try a straighter, brighter shot.' });
         return;
       }
@@ -99,12 +78,17 @@ export function RecipeImport({ onClose, onSave, initial }: {
       setDraft(d);
       setStage({ kind: 'review' });
     } catch (err) {
-      if ((err as { name?: string })?.name === 'AbortError') { setStage({ kind: 'choose' }); return; }
+      if (isAbort(err)) { setStage({ kind: 'choose' }); return; }
       setStage({ kind: 'error', message: err instanceof Error ? err.message : 'could not read the photos' });
     }
   };
 
-  const edit = (fn: (d: Draft) => Draft) => setDraft((d) => (d ? fn(d) : d));
+  const edit = (fn: (d: Draft) => Draft) => { setSaveError(''); setDraft((d) => (d ? fn(d) : d)); };
+  const save = () => {
+    if (!draft) return;
+    const err = saveOnce(saving.current, () => onSave(noteFromDraft(draft)));
+    if (err && err !== 'busy') setSaveError(err);
+  };
   const setLine = (key: 'title' | 'servings' | 'notes', text: string) => edit((d) => ({ ...d, [key]: { ...d[key], text, unsure: [] } }));
   const setRow = (id: number, patch: Partial<Row>) => edit((d) => ({ ...d, ingredients: d.ingredients.map((r) => (r.id === id ? { ...r, ...patch, unsure: [] } : r)) }));
   const setStep = (id: number, text: string) => edit((d) => ({ ...d, steps: d.steps.map((s) => (s.id === id ? { ...s, text, unsure: [] } : s)) }));
@@ -158,7 +142,9 @@ export function RecipeImport({ onClose, onSave, initial }: {
     const unsureCount = [draft.title, draft.servings, draft.notes, ...draft.steps].filter((x) => x.unsure.length).length + draft.ingredients.filter((r) => r.unsure.length).length;
     const form = (
       <ScrollView style={s.form} contentContainerStyle={s.formIn} keyboardShouldPersistTaps="handled" testID="import-form">
+        {saveError ? <Text style={s.error} testID="import-save-error">{saveError}</Text> : null}
         {partial ? <Text style={s.error}>{partial}</Text> : null}
+        {readings.some((r) => r?.platformDecoded) ? <Text style={s.hint} testID="import-platform-decoded">This picture was opened by the browser, not the app's own decoder, so another device may read it slightly differently.</Text> : null}
         <Text style={s.hint} testID="import-unsure-count">
           {unsureCount === 0 ? 'Check the fields against the photo, then save.' : `${unsureCount} ${unsureCount === 1 ? 'field has' : 'fields have'} words the reader was unsure of — marked below and boxed on the photo.`}
         </Text>
@@ -184,7 +170,7 @@ export function RecipeImport({ onClose, onSave, initial }: {
             <Unsure words={r.unsure} />
           </View>
         ))}
-        <View style={s.addRow}><Pill compact label="+ Ingredient" onPress={() => edit((d) => ({ ...d, ingredients: [...d.ingredients, { id: nextId++, qty: '', unit: '', name: '', sub: false, unsure: [] }] }))} /></View>
+        <View style={s.addRow}><Pill compact label="+ Ingredient" onPress={() => edit((d) => ({ ...d, ingredients: [...d.ingredients, { id: freshId(), qty: '', unit: '', name: '', sub: false, unsure: [] }] }))} /></View>
         <Label text={`Steps (${draft.steps.length})`} />
         {draft.steps.map((st, i) => (
           <View key={st.id} testID="import-step">
@@ -212,7 +198,7 @@ export function RecipeImport({ onClose, onSave, initial }: {
           <Pill testID="import-cancel" label="Cancel" onPress={() => { stopped.current = true; onClose(); }} />
           <Text style={s.title} numberOfLines={1}>Import from photo</Text>
           {stage.kind === 'review' && draft ? (
-            <Pill testID="import-save" primary label="Save recipe" disabled={!draft.title.text.trim() && draft.ingredients.length === 0 && draft.steps.length === 0} onPress={() => onSave(noteFromDraft(draft))} />
+            <Pill testID="import-save" primary label="Save recipe" disabled={!draftHasText(draft)} onPress={save} />
           ) : <View style={s.headSpacer} />}
         </View>
         {body}
@@ -253,6 +239,9 @@ function Remove({ onPress, label }: { onPress: () => void; label: string }) {
   );
 }
 
+/** A theme colour (#rrggbb) as a 20% wash, for the unsure marks. */
+const soft = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}33` : hex);
+
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.line },
@@ -270,7 +259,7 @@ const s = themed(() => StyleSheet.create({
   picFrame: { width: '100%', position: 'relative', backgroundColor: T.surface2, borderRadius: 6, overflow: 'hidden' },
   pic: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   picNote: { position: 'absolute', bottom: 8, left: 8, right: 8, color: T.overdue, fontSize: 13, textAlign: 'center' },
-  box: { position: 'absolute', borderWidth: 2, borderColor: T.overdue, backgroundColor: 'rgba(240,168,96,0.18)', borderRadius: 3 },
+  box: { position: 'absolute', borderWidth: 2, borderColor: T.overdue, backgroundColor: soft(T.overdue), borderRadius: 3 },
   form: { flex: 1 },
   formIn: { padding: 16, gap: 6, maxWidth: 680, width: '100%', alignSelf: 'center' },
   hint: { color: T.muted, fontSize: 13, marginBottom: 4 },
@@ -290,5 +279,5 @@ const s = themed(() => StyleSheet.create({
   removeText: { color: T.muted, fontSize: 20 },
   unsureRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 4, marginBottom: 2 },
   unsureLead: { color: T.overdue, fontSize: 12 },
-  unsureWord: { color: T.text, fontSize: 12, backgroundColor: 'rgba(240,168,96,0.22)', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, overflow: 'hidden' },
+  unsureWord: { color: T.text, fontSize: 12, backgroundColor: soft(T.overdue), borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, overflow: 'hidden' },
 }));

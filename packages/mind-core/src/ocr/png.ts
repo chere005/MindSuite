@@ -77,7 +77,10 @@ export function decodePng(bytes: Uint8Array): Rgba {
   let o = 0
   for (const c of chunks) { joined.set(c, o); o += c.length }
   const bitsPerPixel = channels * depth
-  const data = inflateZlib(joined, (Math.ceil((width * bitsPerPixel) / 8) + 1) * height + 64)
+  // What the rows hold (each with its filter byte); Adam7's seven passes add at
+  // most one filter byte per pass row, well inside twice that.
+  const expected = (Math.ceil((width * bitsPerPixel) / 8) + 1) * height + 64
+  const data = inflateZlib(joined, expected, expected * 2)
   const out = new Uint8Array(width * height * 4)
   const maxValue = (1 << depth) - 1
   // Transparent colour keys, compared on the full-depth sample.

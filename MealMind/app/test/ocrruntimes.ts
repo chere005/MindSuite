@@ -1,9 +1,12 @@
 /**
- * The two ONNX runtimes the app's OCR runs on, for tests in node:
- * onnxruntime-node (the CPU kernels onnxruntime-react-native ships on iOS and
- * Android) and onnxruntime-web (the wasm the browser and the desktop shell
- * run). Both open the same bundled model files; nothing else differs, which is
- * the point of the shared engine.
+ * The ONNX runtimes the app's OCR is tested on in node: onnxruntime-node
+ * (native CPU kernels, the stand-in for onnxruntime-react-native, which needs
+ * a device) and onnxruntime-web (the wasm the browser and the desktop shell
+ * run). All three packages are pinned to ONE ONNX Runtime release
+ * (test/ocr-assets.test.ts checks it), so node runs the same release of the
+ * CPU kernels the phones do; on this Apple Silicon Mac, the same arm64 build
+ * of them. Running the fixtures through onnxruntime-react-native itself needs
+ * an emulator or a device and is not part of this suite.
  */
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

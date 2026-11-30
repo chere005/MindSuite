@@ -14,10 +14,14 @@ export class UnsupportedImage extends Error {
   constructor(message: string) { super(message); this.name = "UnsupportedImage" }
 }
 
-/** Decodes a JPEG or PNG file with the shared JS decoders (never the platform's). */
-export function decodeImage(bytes: Uint8Array): Rgba {
-  if (isJpeg(bytes)) return decodeJpeg(bytes)
-  if (isPng(bytes)) return decodePng(bytes)
+/**
+ * Decodes a JPEG or PNG file with the shared JS decoders (never the
+ * platform's). With maxSide the result is shrinkToFit(picture, maxSide); a
+ * JPEG shrinks while it decodes, so a phone never holds the full-size picture.
+ */
+export function decodeImage(bytes: Uint8Array, maxSide?: number): Rgba {
+  if (isJpeg(bytes)) return decodeJpeg(bytes, { maxSide })
+  if (isPng(bytes)) return maxSide ? shrinkToFit(decodePng(bytes), maxSide) : decodePng(bytes)
   throw new UnsupportedImage("only JPEG and PNG pictures can be read")
 }
 
@@ -97,6 +101,34 @@ function wordConfidences(emitted: Emitted[]): number[] {
   return out
 }
 
+/** A line's confidence exactly as ppocr-core's lineFrom computes it (same sum, same order). */
+const lineConfidence = (emitted: Emitted[]): number => {
+  const kept = emitted.filter(one => one.char.trim() !== "")
+  return kept.reduce((sum, one) => sum + one.probability, 0) / Math.max(1, kept.length)
+}
+
+/** One recogniser output, as the line it reads and its words' confidences. */
+export interface DecodedStrip { text: string; confidence: number; words: number[] }
+
+/**
+ * Each line read, with its words' own confidences. A line is matched to the
+ * recogniser output it came from by its text AND its confidence (the same
+ * double lineFrom computes), so two lines that read alike ("1 tsp salt"
+ * twice) each keep their own scores.
+ */
+export function scoreLines(lines: readonly OcrLine[], decoded: readonly DecodedStrip[]): ScoredLine[] {
+  const byKey = new Map<string, number[][]>()
+  for (const d of decoded) {
+    const key = `${d.confidence}\u0000${d.text}`, list = byKey.get(key) ?? []
+    list.push(d.words)
+    byKey.set(key, list)
+  }
+  return lines.map(line => {
+    const scores = byKey.get(`${line.confidence}\u0000${line.text}`)?.shift() ?? []
+    return { ...line, words: line.words.map((w, i) => ({ ...w, confidence: scores[i] ?? line.confidence })) }
+  })
+}
+
 export interface OcrEngine {
   /** Reads one picture file (JPEG or PNG bytes). */
   read(bytes: Uint8Array, call?: ReadCall): Promise<PageReading>
@@ -144,9 +176,9 @@ export function createOcrEngine(runtime: OcrRuntime, options: EngineOptions = {}
     call.onStage?.("read")
     const rec = wanted.includes("rec") ? await alphabet("rec") : null
     const recMulti = wanted.includes("recMulti") ? await alphabet("recMulti") : null
-    // Every recogniser output decoded once more here, keyed by the text it
-    // reads, so each line read can carry its words' own confidences.
-    const decoded = new Map<string, number[][]>()
+    // Every recogniser output decoded once more here, so each line read can
+    // carry its words' own confidences (scoreLines matches them up).
+    const decoded: DecodedStrip[] = []
     const run: RunModel = async (model, input, dims) => {
       const out = await (await session(model)).run(input, dims)
       if (model !== "det") {
@@ -154,19 +186,14 @@ export function createOcrEngine(runtime: OcrRuntime, options: EngineOptions = {}
         const [n, steps, classes] = [out.dims[0] ?? 1, out.dims[1] ?? 0, out.dims[2] ?? 0]
         if (letters && classes === letters.length) for (let i = 0; i < n; i += 1) {
           const emitted = ctcDecode(out.data.subarray(i * steps * classes, (i + 1) * steps * classes), steps, classes, letters)
-          const key = textOf(emitted), list = decoded.get(key) ?? []
-          list.push(wordConfidences(emitted))
-          decoded.set(key, list)
+          decoded.push({ text: textOf(emitted), confidence: lineConfidence(emitted), words: wordConfidences(emitted) })
         }
       }
       return out
     }
     await later()
     const result = await readText(image, run, recMulti ? { rec: rec ?? recMulti, recMulti } : { rec: rec! }, { config, language, shouldStop: call.shouldStop, now })
-    const lines: ScoredLine[] = result.lines.map(line => {
-      const scores = decoded.get(line.text)?.[0] ?? []
-      return { ...line, words: line.words.map((w, i) => ({ ...w, confidence: scores[i] ?? line.confidence })) }
-    })
+    const lines = scoreLines(result.lines, decoded)
     return { lines, text: result.text, width: image.width, height: image.height, timing: { decode: decodeMs, ...result.timing } }
   }
 
@@ -178,7 +205,7 @@ export function createOcrEngine(runtime: OcrRuntime, options: EngineOptions = {}
       call.onStage?.("decode")
       await later()
       const started = now()
-      const image = decodeImage(bytes)
+      const image = decodeImage(bytes, maxSide)
       return readPixels(image, call, now() - started)
     },
   }
