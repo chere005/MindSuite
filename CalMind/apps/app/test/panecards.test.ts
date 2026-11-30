@@ -11,7 +11,7 @@
  * drives the real pane at three window sizes.
  */
 import { describe, expect, test } from 'vitest';
-import { DAY_MIN, DAY_SHARE, EDITOR_MIN, PANE_GAP, UPCOMING_MIN, planPane, type PanePlanInput } from '../src/components/panecards';
+import { DAY_MIN, DAY_SHARE, EDITOR_MIN, PANE_GAP, UPCOMING_MIN, UPCOMING_SLACK, planPane, upcomingMin, type PanePlanInput } from '../src/components/panecards';
 import { contrast, luminance, mixHex, paneColors } from '../src/components/panecolors';
 import { THEMES } from '../src/theme';
 
@@ -206,4 +206,16 @@ describe('paneColors', () => {
       expect(contrast(theme.text, c.card)).toBeGreaterThanOrEqual(7);
     });
   }
+});
+
+describe("Coming up's minimum follows its first day as drawn", () => {
+  test('unmeasured, or measured as on a Mac (127), it is the old 132', () => {
+    expect(upcomingMin(null)).toBe(UPCOMING_MIN);
+    expect(upcomingMin(undefined)).toBe(UPCOMING_MIN);
+    expect(upcomingMin(127)).toBe(132);
+    expect(upcomingMin(90)).toBe(UPCOMING_MIN);
+  });
+  test("taller fonts (Windows' Segoe UI drew 133.4) keep the same slack below the second row", () => {
+    expect(upcomingMin(133.4)).toBe(134 + UPCOMING_SLACK);
+  });
 });

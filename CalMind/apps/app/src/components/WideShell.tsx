@@ -38,7 +38,7 @@ import { BelowTopBar } from '../chrome';
 import { CARD_SECTIONS, useRestingPane, type CardSection } from './restpane';
 import { PaneCard, PaneCardsProvider, PaneWell } from './PaneCard';
 import { paneColors } from './panecolors';
-import { ADD_ESTIMATE, DAY_MIN, EDITOR_MIN, PANE_GAP, PANE_PAD, UPCOMING_MIN, planPane } from './panecards';
+import { ADD_ESTIMATE, DAY_MIN, EDITOR_MIN, PANE_GAP, PANE_PAD, UPCOMING_MIN, planPane, upcomingMin } from './panecards';
 import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame, useWide, type WideColors } from './WideFrame';
 
 /** The sidebar's search field, so the account menu's Search can focus it. */
@@ -126,6 +126,11 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   const report = useCallback((id: 'day' | 'upcoming', n: number) => {
     setNat((p) => (p[id] === n ? p : { ...p, [id]: n }));
   }, []);
+  // Coming up's measured minimum (PaneMinMark), while a card that marks one is on screen.
+  const [upMeasured, setUpMeasured] = useState<number | null>(null);
+  const reportMin = useCallback((id: 'day' | 'upcoming', n: number | null) => {
+    if (id === 'upcoming') setUpMeasured(n);
+  }, []);
   const plan = wellH > 0
     ? planPane({
       avail: wellH - 2 * PANE_PAD,
@@ -136,7 +141,7 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
       // card before its screen has handed one over (a reserved card that never
       // draws would squeeze an open editor for a frame).
       day: (resting ? resting.day === null : cardSection !== 'calendar') ? null : { min: DAY_MIN, natural: nat.day ?? DAY_MIN },
-      upcoming: resting?.upcoming ? { min: UPCOMING_MIN, natural: nat.upcoming ?? UPCOMING_MIN } : null,
+      upcoming: resting?.upcoming ? { min: upcomingMin(upMeasured), natural: nat.upcoming ?? UPCOMING_MIN } : null,
     })
     : null;
 
@@ -185,7 +190,7 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
         // One tree for the pane whether it is a column of cards or just the
         // open item: the item keeps its place when the window crosses
         // 1180 px, and the form inside it is not remounted.
-        <PaneCardsProvider max={{ day: plan?.dayMax, upcoming: plan?.upcomingMax }} report={report}>
+        <PaneCardsProvider max={{ day: plan?.dayMax, upcoming: plan?.upcomingMax }} report={report} reportMin={reportMin}>
           <PaneWell cards={cardsPane} testID={ids?.well.testID} onHeight={setWellH} ready={!cardsPane || wellH > 0}>
             {cardsPane && quickAdd}
             {editor ? (
