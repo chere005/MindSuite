@@ -62,7 +62,8 @@ type Live = { h: DragHandlers };
 export function useDrag(handlers: DragHandlers): { props: Record<string, unknown>; didDrag(): boolean } {
   const live = useRef<Live>({ h: handlers });
   live.current.h = handlers;
-  const dragged = useRef(0);
+  // No drag yet: a page younger than the click window (performance.now() starts at the load) must not swallow its first click.
+  const dragged = useRef(Number.NEGATIVE_INFINITY);
   const didDrag = () => now() - dragged.current < 350;
   const native = useRef<{ start: Point; kind: PointerKind; on: boolean; timer?: ReturnType<typeof setTimeout>; trail: Array<{ t: number; x: number; y: number }>; last: Point; frame?: number; done: boolean } | null>(null);
 
