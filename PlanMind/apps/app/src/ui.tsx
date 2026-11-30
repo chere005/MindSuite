@@ -1,4 +1,4 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useCallback } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { cls, data } from './web';
 import { T, themed } from './theme';
@@ -24,11 +24,16 @@ export type BtnProps = Omit<PressableProps, 'style' | 'children'> & Hooks & {
 
 /** A <button> on web (role button), a Pressable on native. */
 export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d, id, label, style, children, aria, title, tabIndex, role, ...rest }, ref) {
+  // react-native-web drops `title`: it is set on the element itself.
+  const withTitle = useCallback((node: View | null) => {
+    if (isWeb && node) { const el = node as unknown as HTMLElement; if (title) { el.setAttribute('title', title); } else { el.removeAttribute('title'); } }
+    if (typeof ref === 'function') { ref(node); } else if (ref) { ref.current = node; }
+  }, [ref, title]);
   const ariaProps: Record<string, unknown> = {};
   if (aria) { for (const [k, v] of Object.entries(aria)) { if (v !== undefined) { ariaProps[`aria-${k}`] = v; } } }
   return (
     <Pressable
-      ref={ref}
+      ref={withTitle}
       role={role ?? 'button'}
       aria-label={label}
       {...ariaProps}

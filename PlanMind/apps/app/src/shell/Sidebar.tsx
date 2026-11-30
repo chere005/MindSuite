@@ -18,7 +18,7 @@ const LOGO = require('../../assets/icon.png');
  * The sidebar: the view switch, the month and its Today, the 15-row date list, the phone's Day schedule choices and the two people.
  * On a desktop it stands at the left (hidden by the top bar's button); on a phone it is the drawer that slides over the page.
  */
-export function Sidebar({ phone, open, close }: { phone: boolean; open: boolean; close: () => void }) {
+export function Sidebar({ phone, open, close, collapsed = false }: { phone: boolean; open: boolean; close: () => void; collapsed?: boolean }) {
   const ctx = useCtx();
   const tools = useUi();
   const insets = useSafeAreaInsets();
@@ -42,6 +42,11 @@ export function Sidebar({ phone, open, close }: { phone: boolean; open: boolean;
     return () => { document.removeEventListener('keydown', key); (document.getElementById('menu') as HTMLElement | null)?.focus(); };
   }, [open, close]);
 
+  // Hidden by the top bar's button (a desktop): gone, not moved; focus that was inside it goes to that button.
+  useEffect(() => {
+    if (!isWeb || !collapsed) { return; }
+    if (document.activeElement?.closest('#sidebar')) { (document.getElementById('sidebar-toggle') as HTMLElement | null)?.focus(); }
+  }, [collapsed]);
   const showTools = phone && view === 'day' && !ctx.choresPage && ui.tab('day') === 'schedule';
   const rows = periodWindow(center, view).map(d => {
     const current = d === periodStart(today, view), year = d.slice(0, 4);
@@ -64,12 +69,12 @@ export function Sidebar({ phone, open, close }: { phone: boolean; open: boolean;
 
   const body = (
     <Box id="sidebar" className="sidebar" aria-label="Menu" {...(phone && open ? { role: 'dialog', 'aria-modal': true } : {})}
-      style={[s.side, phone ? [s.drawer, { paddingTop: insets.top }] : s.fixed, !phone && { width: width <= 1000 ? 235 : 260 }]}>
-      <View style={s.brand}>
+      style={[s.side, phone ? [s.drawer, { paddingTop: insets.top }] : s.fixed, !phone && { width: width <= 1000 ? 235 : 260 }, !phone && collapsed && s.closed]}>
+      <Box className="sidebar-brand" style={s.brand}>
         <Image source={LOGO} style={s.logo} accessibilityIgnoresInvertColors />
         <Txt style={s.brandText}>PlanMind</Txt>
         {phone && <Btn id="drawer-close" className="icon-button mobile-only" label="Close menu" style={[s.icon44, { marginLeft: 'auto' }]} onPress={close}><Icon name="close" color={T.dim} /></Btn>}
-      </View>
+      </Box>
       <Box className="view-switch" role="group" aria-label="Planner view" style={s.switch}>
         {VIEWS.map(v => (
           <Btn key={v} data={{ view: v }} aria={{ pressed: String(view === v) }} style={[s.switchBtn, phone && { minHeight: 44 }, view === v && s.switchOn]} onPress={() => ctx.setView(v)}>
@@ -106,17 +111,16 @@ export function Sidebar({ phone, open, close }: { phone: boolean; open: boolean;
           <View style={[s.toggle, !ctx.state.calmindHidden && s.toggleOn]}><View style={[s.knob, !ctx.state.calmindHidden && s.knobOn]} /></View>
         </Btn>
       </Box>}
-      <View style={[s.footer, { paddingBottom: Math.max(14, insets.bottom) }]}>
-        <View style={s.privateDot} />
+      <Box className="sidebar-footer" style={[s.footer, { paddingBottom: Math.max(14, insets.bottom) }]}>
+        <Box className="private-dot" style={s.privateDot} />
         <Txt style={s.footerText}>{footer}</Txt>
-      </View>
+      </Box>
     </Box>
   );
   if (!phone) { return body; }
-  if (!open) { return null; }
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Btn id="scrim" className="scrim" label="Close menu" style={s.scrim} onPress={close} />
+    <View style={[StyleSheet.absoluteFill, { zIndex: 20 }, !open && s.closed]} pointerEvents={open ? 'box-none' : 'none'} aria-hidden={!open || undefined}>
+      {open && <Btn id="scrim" className="scrim" label="Close menu" style={s.scrim} onPress={close} />}
       {body}
     </View>
   );
@@ -155,6 +159,7 @@ const s = themed(() => StyleSheet.create({
   toggleOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
   knob: { width: 14, height: 14, borderRadius: 7, backgroundColor: T.muted },
   knobOn: { backgroundColor: T.accent, transform: [{ translateX: 14 }] },
+  closed: { display: 'none' } as object,
   footer: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, borderTopWidth: 1, borderTopColor: T.lineSoft, paddingTop: 14, paddingHorizontal: 12 },
   privateDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: T.accent },
   footerText: { fontSize: 12, color: T.text },

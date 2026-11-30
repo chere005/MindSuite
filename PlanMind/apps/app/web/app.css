@@ -2,6 +2,7 @@
  * The few rules the web build needs beyond react-native-web's own (the page fills the window and the root fills the page;
  * no text selection while something is dragged). The look of every screen is its StyleSheet (apps/app/src), never here.
  */
+html { touch-action: pan-x pan-y; }
 html, body { height: 100%; margin: 0; background: var(--bg, #111111); overscroll-behavior: none; }
 #app, #root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .loading { color: #888; font: 15px system-ui, sans-serif; margin: 40vh auto 0; text-align: center; }
@@ -9,3 +10,14 @@ html, body { height: 100%; margin: 0; background: var(--bg, #111111); overscroll
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 main.login { max-width: 420px; margin: 18vh auto 0; padding: 24px; text-align: center; color: #eee; font: 15px system-ui, sans-serif; }
 main.login .primary { display: inline-block; margin-top: 16px; padding: 10px 18px; border-radius: 10px; background: #34d399; color: #06251b; border: 0; font: inherit; text-decoration: none; }
+/* The color keys as CSS variables on a data-c element (colors.ts writes --c-<key>-*): what the e2e contrast and tone probes read. The screens' own colors come from colors.ts tone(), not from here. */
+[data-c]{--tone-bg:var(--surface-2);--tone-fg:var(--text);--tone-line:var(--line)}
+[data-c=green]{--tone-bg:var(--c-green-bg);--tone-fg:var(--c-green-fg);--tone-line:var(--c-green-line)}
+[data-c=yellow]{--tone-bg:var(--c-yellow-bg);--tone-fg:var(--c-yellow-fg);--tone-line:var(--c-yellow-line)}
+[data-c=purple]{--tone-bg:var(--c-purple-bg);--tone-fg:var(--c-purple-fg);--tone-line:var(--c-purple-line)}
+[data-c=blue]{--tone-bg:var(--c-blue-bg);--tone-fg:var(--c-blue-fg);--tone-line:var(--c-blue-line)}
+[data-c=orange]{--tone-bg:var(--c-orange-bg);--tone-fg:var(--c-orange-fg);--tone-line:var(--c-orange-line)}
+[data-c=red]{--tone-bg:var(--c-red-bg);--tone-fg:var(--c-red-fg);--tone-line:var(--c-red-line)}
+[data-c=teal]{--tone-bg:var(--c-teal-bg);--tone-fg:var(--c-teal-fg);--tone-line:var(--c-teal-line)}
+[data-c=pink]{--tone-bg:var(--c-pink-bg);--tone-fg:var(--c-pink-fg);--tone-line:var(--c-pink-line)}
+[data-c=gray]{--tone-bg:var(--c-gray-bg);--tone-fg:var(--c-gray-fg);--tone-line:var(--c-gray-line)}
