@@ -422,7 +422,7 @@ The two cargo tests hold the heavy-build lock.
 
 ## MindSuite Desktop (the Electron shell)
 
-`Desktop/` is an Electron app that hosts CalMind, ScrollMind and NoteMind in one window. It ships on macOS (Apple silicon), Windows
+`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind, MealMind and AcctMind from their bundled web exports, NoteMind and ScrollMind from their pinned builds, PlanMind and TaskMind as the live site. It is the suite's only desktop app (the Tauri desktop apps were folded into it on 2026-11-29; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon), Windows
 (x64) and Linux (x64): the owner's decision of 2026-11-29. A release `MindSuiteDesktop/<x.y.z>` has two halves on one release page
 and one feed release: the Mac half is signed, notarized, packaged and published by the local lane (`Desktop/tools/release-mac.cjs`,
 `publish-desktop.cjs`); the Windows and Linux half is built, smoked and published by `.github/workflows/desktop-release.yml`, which
@@ -450,7 +450,9 @@ launched from a scratch copy: the smoke test passes, `koffi.node` is mapped and 
 
 Desktop does not contain NoteMind or ScrollMind source: `stage-local.cjs` copies their running parts out of the INSTALLED apps
 (`/Applications/NoteMind.app`, `/Applications/ScrollMind.app`, or `MINDSUITE_NOTEMIND_APP` / `MINDSUITE_SCROLLMIND_APP`), and the
-CalMind web export from `CalMind/apps/app/dist` (`npm --prefix CalMind run export:web`; `MINDSUITE_CALMIND_DIST`). So Desktop cannot
+web exports of CalMind, MealMind and AcctMind from `CalMind/apps/app/dist`, `MealMind/app/dist` and `AcctMind/apps/app/dist`
+(`npm --prefix <App> run export:web`; `MINDSUITE_CALMIND_DIST`, `MINDSUITE_MEALMIND_DIST`, `MINDSUITE_ACCTMIND_DIST`), each refused
+unless its `index.html` loads its bundle from the app's own base path. So Desktop cannot
 be built on a GitHub runner: there is no installed copy there. This lane is therefore LOCAL-ONLY, on a Mac that has the pinned
 builds installed, and it is kept honest like this:
 
@@ -460,7 +462,7 @@ builds installed, and it is kept honest like this:
 - A release (`stage-local.cjs --release`, which `release-mac.cjs` passes unless `--scratch`) accepts only a hardened and notarized
   hosted app, so a release cannot embed a development build. A scratch build skips that check.
 - What went in is recorded in `Resources/mindsuite-local/MANIFEST.json` inside the app (versions, team, SHA-256 of NoteMind's tree,
-  of ScrollMind's `app.asar` and `scroll-pen`, of the CalMind export) and copied into `release.json`.
+  of ScrollMind's `app.asar` and `scroll-pen`, of each web export's `index.html` and staged tree) and copied into `release.json`.
 - `runtime-pins.json` also pins each app's public repository, tag and commit. Windows and Linux stage from those checkouts
   instead (`MINDSUITE_NOTEMIND_SOURCE`, `MINDSUITE_SCROLLMIND_SOURCE`; `--for <platform>` refuses any other host, and the Mac
   never stages from checkouts, because the hosted apps' native parts are the host's): the
@@ -542,7 +544,7 @@ An unpacked folder does not update itself, and Windows and Linux arm64 copies sa
 `.github/workflows/desktop-release.yml` (quiet CI: handoff, bot-only jobs, `continue-on-error`, self-retry up to three runs):
 `prepare` checks the tag against `Desktop/package.json` and the notes file, and skips a platform whose live feed document already
 announces the version; `build` (windows-latest, ubuntu-latest) clones NoteMind and ScrollMind at the pinned tag and checks the
-commit, builds NoteMind, exports CalMind, runs `npm run check`, stages with `--release --for <platform>`, runs electron-builder, runs the hidden
+commit, builds NoteMind, exports CalMind, MealMind and AcctMind, runs `npm run check`, stages with `--release --for <platform>`, runs electron-builder, runs the hidden
 integration smoke (`test/smoke.cjs`) against the packaged app, then `tools/release-ci.cjs assemble` and `publish`. `publish`
 refuses a scratch build, files that do not match their checksums or feed, a version not newer than the live feed document, a
 missing tag or notes; it then creates the release page (`--latest=false`) or joins the one the Mac half made (adding missing files and

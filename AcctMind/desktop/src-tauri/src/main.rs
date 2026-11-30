@@ -30,6 +30,43 @@ use std::path::PathBuf;
 // Updates..." menu item is the one thing that asks the network, and nothing asks in the background.
 #[cfg(any(target_os = "macos", windows))]
 mod updater;
+// The last standalone release: it points to MindSuite Desktop (src/farewell.rs) and hands it the ledger.
+#[cfg(any(target_os = "macos", windows))]
+mod farewell;
+
+/// The ledger's storage key in the page (apps/app/src/persist.ts).
+const LEDGER_KEY: &str = "acctmind.store.v1";
+
+/// MindSuite Desktop takes the ledger over from this file once, while its own AcctMind has none
+/// (Desktop/acctmind.cjs): `<config dir>/MindSuite/handoff/acctmind.json`, the folder MindSuite keeps its settings in on
+/// every platform (~/Library/Application Support, %APPDATA%, ~/.config). A fixed path; only the ledger's text comes from
+/// the page, and only under its fixed key.
+fn handoff_path<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<PathBuf> {
+    use tauri::Manager;
+    Some(app.path().config_dir().ok()?.join("MindSuite").join("handoff").join("acctmind.json"))
+}
+
+/// Leave the ledger where MindSuite will find it (written to a neighbour and renamed). `false` means it did not go.
+#[tauri::command]
+fn mindsuite_handoff(app: tauri::AppHandle, value: String) -> bool {
+    let Some(path) = handoff_path(&app) else { return false };
+    let Some(dir) = path.parent() else { return false };
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let body = serde_json::json!({ "key": LEDGER_KEY, "value": value }).to_string();
+    let temp = dir.join("acctmind.json.writing");
+    if std::fs::write(&temp, body).is_err() {
+        return false;
+    }
+    std::fs::rename(&temp, &path).is_ok() || { let _ = std::fs::remove_file(&temp); false }
+}
+
+/// Run in the page after each load: hand the current ledger over now, every half minute and when the page goes away.
+const HANDOFF_JS: &str = "(function(){if(window.__acctmindHandoff)return;window.__acctmindHandoff=1;\
+var last=null;function send(){try{var v=localStorage.getItem('acctmind.store.v1');if(v===null||v===last)return;\
+window.__TAURI__.core.invoke('mindsuite_handoff',{value:v}).then(function(ok){if(ok)last=v;},function(){});}catch(e){}}\
+send();setInterval(send,30000);addEventListener('pagehide',send);document.addEventListener('visibilitychange',send);})();";
 
 /// The container's folder name, as the FILESYSTEM spells it: the
 /// identifier `iCloud.com.seancheren.acctmind` with every `.` turned into
@@ -165,11 +202,19 @@ fn main() {
             // updater off, saying why on stderr, and the app unaffected.
             #[cfg(any(target_os = "macos", windows))]
             updater::init(app, updater::Options { manual_only: true, ..Default::default() })?;
+            #[cfg(any(target_os = "macos", windows))]
+            farewell::announce(app.handle(), "Open it in MindSuite on this computer: it takes over this ledger the first time it opens.");
             #[cfg(not(any(target_os = "macos", windows)))]
             let _ = app;
             Ok(())
         })
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                let _ = webview.eval(HANDOFF_JS);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            mindsuite_handoff,
             icloud_read,
             icloud_write,
             icloud_available,

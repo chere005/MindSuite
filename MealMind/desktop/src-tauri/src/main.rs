@@ -10,6 +10,9 @@ mod signin;
 // macOS and Windows only: Linux has no update feed entry (docs/PUBLISH.md, "Updates").
 #[cfg(any(target_os = "macos", windows))]
 mod updater;
+// The last standalone release: it points to MindSuite Desktop (src/farewell.rs).
+#[cfg(any(target_os = "macos", windows))]
+mod farewell;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -82,6 +85,8 @@ fn main() {
             // BEFORE the window exists, so the window gets the "Check for Updates..." menu item.
             #[cfg(any(target_os = "macos", windows))]
             updater::init(app, updater::Options::default())?;
+            #[cfg(any(target_os = "macos", windows))]
+            farewell::announce(app.handle(), "Open it in MindSuite and sign in with the same account: everything is kept on the server.");
             #[cfg(not(any(target_os = "macos", windows)))]
             let _ = app;
             Ok(())
