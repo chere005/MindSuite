@@ -302,7 +302,11 @@ check_doc(parts_on_disk('alice') === CAP, 'a cap full of live parts refuses the 
 
 // Purge in its own process: the site library this one loaded declares the same helpers as CalMind's lib.
 $purge = 'require ' . var_export($root . '/lib/app.php', true) . '; purge_account_data(["data_dir" => ' . var_export($data, true) . '], "alice", "");';
-exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($purge) . ' 2>&1', $purgeOut, $purgeStatus);
-check_doc($purgeStatus === 0, 'account purge runs (' . implode(' ', $purgeOut) . ')');
+// An argv array, no shell: cmd.exe would strip the code's double quotes.
+$purgeProc = proc_open([PHP_BINARY, '-r', $purge], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $purgePipes);
+$purgeOut = trim((string) stream_get_contents($purgePipes[1]));
+fclose($purgePipes[1]);
+$purgeStatus = proc_close($purgeProc);
+check_doc($purgeStatus === 0, 'account purge runs (' . preg_replace('/\s+/', ' ', $purgeOut) . ')');
 check_doc(!is_dir($data . '/note-parts/' . hash('sha256', 'alice')), 'deleting an account purges its note parts');
 echo "  $passed passed\n";
