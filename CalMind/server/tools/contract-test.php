@@ -123,9 +123,10 @@ if (!preg_match('/^[A-Za-z0-9.-]+$/', $rpId)) {
     fwrite(STDERR, "--rp-id must be a host name\n"); exit(2);
 }
 
+require_once __DIR__ . '/fs-tools.php';
 register_shutdown_function(function () use (&$server, $scratch) {
     if (is_resource($server)) { proc_terminate($server); proc_close($server); }
-    if ($scratch !== null) { exec('rm -rf ' . escapeshellarg($scratch)); }
+    if ($scratch !== null) { tools_rmtree($scratch); }
 });
 
 function contract_request(array $body, string $token = ''): array

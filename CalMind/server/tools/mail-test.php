@@ -375,7 +375,7 @@ t('[scrub] mail_scrub and mail_log take out secrets of any length in every encod
     $c = ['data_dir' => $dir, 'smtp_user' => 'alice@example.com', 'smtp_pass' => 'hunter2'];
     mail_log($c, 'mailed alice@example.com: pw hunter2 b64 ' . base64_encode('hunter2'));
     $log = mt_log($dir);
-    exec('rm -rf ' . escapeshellarg($dir));
+    mt_rmtree($dir);
     hasnt('hunter2', $log);
     hasnt(base64_encode('hunter2'), $log);
     has('mailed alice@example.com', $log);
@@ -386,7 +386,7 @@ t('[scrub] mail_log flattens control characters so a value cannot forge a line',
     mkdir($dir, 0700, true);
     mail_log(['data_dir' => $dir], "first\r\n2026-01-01T00:00:00+00:00 forged line\x00\x1b[31m");
     $log = mt_log($dir);
-    exec('rm -rf ' . escapeshellarg($dir));
+    mt_rmtree($dir);
     eq(1, substr_count($log, "\n"), 'one line only');
     ok(preg_match('/[\x00-\x09\x0b-\x1f\x7f]/', $log) !== 1, 'a control character reached the log');
     has('first', $log);

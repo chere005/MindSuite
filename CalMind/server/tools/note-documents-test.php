@@ -7,6 +7,7 @@ $root = dirname(__DIR__);
 $data = sys_get_temp_dir() . '/calmind-note-documents-test-' . bin2hex(random_bytes(8));
 mkdir($data, 0700);
 require_once __DIR__ . '/shared-fixture.php';
+require_once __DIR__ . '/fs-tools.php';
 $fx = fx_shared($data . '-site');
 const CAP = 12;
 $socket = stream_socket_server('tcp://127.0.0.1:0');
@@ -19,7 +20,7 @@ $server = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-d', 'error_reportin
 register_shutdown_function(function () use ($server, $data) {
     proc_terminate($server);
     proc_close($server);
-    exec('rm -rf ' . escapeshellarg($data) . ' ' . escapeshellarg($data . '-site'));
+    tools_rmtree($data, $data . '-site');
 });
 [$host, $port] = explode(':', $addr);
 for ($i = 0; $i < 100; $i++) {

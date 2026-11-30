@@ -32,6 +32,7 @@ $scratch = sys_get_temp_dir() . '/calmind-api-test-' . getmypid();
 @mkdir($scratch, 0700, true);
 // The shared sign-in is the only sign-in: a scratch site config and store beside the data dir, the real site library.
 require_once __DIR__ . '/shared-fixture.php';
+require_once __DIR__ . '/fs-tools.php';
 $fx = fx_shared($scratch . '-site');
 
 $sock = stream_socket_server('tcp://127.0.0.1:0', $e1, $e2);
@@ -47,10 +48,8 @@ $srv = proc_open(
 );
 register_shutdown_function(function () use (&$srv, $scratch) {
     if (is_resource($srv)) { proc_terminate($srv); proc_close($srv); }
-    @array_map('unlink', glob($scratch . '/*') ?: []);
-    @array_map('unlink', glob($scratch . '/.*') ?: []);
-    @rmdir($scratch);
-    exec('rm -rf ' . escapeshellarg($scratch . '-site'));
+    rs_pdo_close(); gc_collect_cycles();   // Windows will not delete an SQLite file that is still open
+    tools_rmtree($scratch, $scratch . '-site');
 });
 for ($i = 0; $i < 100; $i++) {
     $c = @fsockopen('127.0.0.1', $port, $x, $y, 0.2);
@@ -1494,7 +1493,8 @@ t('health: mailWorker is ok|missing and nothing else, and says missing only when
     // from a link named "httpd" so only a usable php_bin can make the answer ok. One server per config.
     $dir = sys_get_temp_dir() . '/calmind-api-test-health-' . getmypid();
     @mkdir($dir . '/data', 0700, true);
-    exec('cp -R ' . escapeshellarg($root . '/lib') . ' ' . escapeshellarg($dir . '/lib') . ' && cp -R ' . escapeshellarg($root . '/public') . ' ' . escapeshellarg($dir . '/public'));
+    tools_copytree($root . '/lib', $dir . '/lib');
+    tools_copytree($root . '/public', $dir . '/public');
     $odd = $dir . '/httpd';
     @unlink($odd); @link(PHP_BINARY, $odd) || copy(PHP_BINARY, $odd);
     chmod($odd, 0755);
@@ -1538,7 +1538,7 @@ t('health: mailWorker is ok|missing and nothing else, and says missing only when
             if (is_resource($proc)) { proc_terminate($proc); proc_close($proc); }
         }
     }
-    exec('rm -rf ' . escapeshellarg($dir));
+    tools_rmtree($dir);
 });
 
 t('an instance with no usable meetreq_user serves no request page, whatever account the caller names', function () use ($root, $fx) {
@@ -1550,7 +1550,8 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
     // caller's shell cannot configure one.
     $dir = sys_get_temp_dir() . '/calmind-api-test-nomr-' . getmypid();
     @mkdir($dir . '/data', 0700, true);
-    exec('cp -R ' . escapeshellarg($root . '/lib') . ' ' . escapeshellarg($dir . '/lib') . ' && cp -R ' . escapeshellarg($root . '/public') . ' ' . escapeshellarg($dir . '/public'));
+    tools_copytree($root . '/lib', $dir . '/lib');
+    tools_copytree($root . '/public', $dir . '/public');
     @unlink($dir . '/lib/config.php');
     $snapshot = function () use ($dir): array {
         $all = [];
@@ -1565,7 +1566,9 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
         'a name that is no name' => "<?php return ['meetreq_user' => 'not a name!'];",
     ];
     foreach ($cases as $label => $config) {
-        exec('rm -rf ' . escapeshellarg($dir . '/data') . ' && mkdir -m 0700 ' . escapeshellarg($dir . '/data'));
+        tools_rmtree($dir . '/data');
+        mkdir($dir . '/data', 0700);
+        chmod($dir . '/data', 0700);   // as mkdir -m: the mode exactly, whatever the umask
         file_put_contents($dir . '/lib/config.php', $config);
         $s = stream_socket_server('tcp://127.0.0.1:0', $e1, $e2);
         $p = (int) explode(':', stream_socket_get_name($s, false))[1];
@@ -1613,7 +1616,7 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
             proc_close($proc);
         }
     }
-    exec('rm -rf ' . escapeshellarg($dir));
+    tools_rmtree($dir);
 });
 
 echo "\n────────────────────────────────\n$pass passed, $fail failed\n";

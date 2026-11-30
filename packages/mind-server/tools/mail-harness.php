@@ -24,6 +24,17 @@ function hasnt(string $n, string $h, string $why = ''): void { if (strpos($h, $n
 
 area('mail');
 
+/** Removes a scratch dir and everything in it, in PHP: cmd.exe has no `rm -rf`, so a shell call left it behind on Windows. */
+function mt_rmtree(string $path): void
+{
+    if (is_dir($path) && !is_link($path)) {
+        foreach (scandir($path) ?: [] as $n) { if ($n !== '.' && $n !== '..') { mt_rmtree("$path/$n"); } }
+        @rmdir($path);
+    } elseif (file_exists($path) || is_link($path)) {
+        @unlink($path);
+    }
+}
+
 /** A scratch dir, a self-signed cert for $cn (SAN to match), and its paths. */
 function mt_cert(string $dir, string $cn): array
 {
@@ -57,7 +68,7 @@ function mt_with(string $mode, string $tls, callable $fn, string $certcn = 'loca
     } finally {
         proc_terminate($p);
         proc_close($p);
-        exec('rm -rf ' . escapeshellarg($dir));
+        mt_rmtree($dir);
     }
 }
 

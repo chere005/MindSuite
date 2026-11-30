@@ -22,6 +22,7 @@ date_default_timezone_set('America/Chicago');
 $scratch = sys_get_temp_dir() . '/calmind-shared-test-' . getmypid();
 // fx_posix(): the site library takes POSIX absolute paths, so its lib and store go drive-less on Windows (unchanged elsewhere).
 require_once __DIR__ . '/shared-fixture.php';
+require_once __DIR__ . '/fs-tools.php';
 @mkdir($scratch . '/data', 0700, true);
 @mkdir($scratch . '/site', 0700, true);
 @mkdir($scratch . '/data-missing', 0700, true);
@@ -32,7 +33,7 @@ $servers = [];
 
 register_shutdown_function(function () use (&$servers, $scratch) {
     foreach ($servers as $p) { if (is_resource($p)) { proc_terminate($p); proc_close($p); } }
-    exec('rm -rf ' . escapeshellarg($scratch));
+    tools_rmtree($scratch);
 });
 
 function boot(array $env): int
