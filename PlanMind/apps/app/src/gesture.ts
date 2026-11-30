@@ -121,6 +121,8 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
         on = true;
         if (touch) { (navigator as any).vibrate?.(10); }
         try { target.setPointerCapture(down.pointerId); } catch { /* already gone */ }
+        // The system taking the pointer away (capture lost) cancels the drag, as a pointercancel does.
+        target.addEventListener('lostpointercapture', ev => { if ((ev as PointerEvent).pointerId === down.pointerId) { finish(true); } }, { signal: idle.signal });
         document.documentElement.classList.add('dragging');
         if (!touch) { getSelection()?.removeAllRanges(); }
         document.addEventListener('selectstart', noSelect, { capture: true, signal: idle.signal });

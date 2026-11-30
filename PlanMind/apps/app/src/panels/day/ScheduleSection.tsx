@@ -136,7 +136,8 @@ export function ScheduleSection() {
   const open = openEvent();
   let half: Half = ui.half;
   // The entry being edited stays on the screen: a page that has none of it gives way to the page it is on.
-  if (open && !shape(open.draft.start, open.draft.start + open.draft.length, WINDOWS[half])) { half = half === 'am' ? 'pm' : 'am'; }
+  // (A save on its way decides it: the page asked for is drawn, and the entry, saved, is on the other one.)
+  if (open && !open.saving && !shape(open.draft.start, open.draft.start + open.draft.length, WINDOWS[half])) { half = half === 'am' ? 'pm' : 'am'; }
   const win: Win = WINDOWS[half];
   const seenHalf = useRef(ui.half);
   useEffect(() => ui.subscribe(() => {
@@ -149,6 +150,12 @@ export function ScheduleSection() {
   const lanesRect = useRect<View>();
   const timelineRef = useRef<ScrollView>(null);
   const sectionRect = useRect<View>();
+  /** The timeline's scrolling element on web (React Native Web's ScrollView ref may be the component, not the element). */
+  const timelineNode = (): HTMLElement | null => {
+    if (!isWeb) { return null; }
+    const r = timelineRef.current as unknown as { getScrollableNode?(): HTMLElement } | null;
+    return (r?.getScrollableNode?.() ?? (r as unknown as HTMLElement | null)) || null;
+  };
   const [size, setSize] = useState({ width: 0, height: 0 });
   const laneCount = view.lanes.length;
   // On web the box is read as soon as it is drawn (onLayout comes a frame or a timer later; the first tap may come before it).
@@ -270,7 +277,7 @@ export function ScheduleSection() {
 
   // ---- the handles' places and the edit's pill (web: from the page's boxes, as the DOM app did) ----
   const room = () => {
-    const box = nodeOf(timelineRef as never)?.getBoundingClientRect();
+    const box = timelineNode()?.getBoundingClientRect();
     const frame = isWeb ? document.querySelector('#period-panel')?.getBoundingClientRect() : null;
     if (!box) { return { top: 0, bottom: 1e6 }; }
     return { top: Math.max(box.top, frame?.top ?? -1e6), bottom: Math.min(box.bottom, frame?.bottom ?? 1e6) };
@@ -307,7 +314,7 @@ export function ScheduleSection() {
   useEffect(() => {
     if (!isWeb || !open) { return; }
     const settle = () => { fit(); redraw(); };
-    const scrollers = [nodeOf(timelineRef as never), document.querySelector('#period-panel')].filter(Boolean) as HTMLElement[];
+    const scrollers = [timelineNode(), document.querySelector('#period-panel')].filter(Boolean) as HTMLElement[];
     scrollers.forEach(el => el.addEventListener('scroll', settle, { passive: true }));
     window.addEventListener('resize', settle);
     return () => { scrollers.forEach(el => el.removeEventListener('scroll', settle)); window.removeEventListener('resize', settle); };
@@ -439,7 +446,7 @@ export function ScheduleSection() {
       if (!(to && ((b && b.contains(to)) || (del && del.contains(to))))) { closeDelete(); }
     }, on);
     document.querySelector('#period-panel')?.addEventListener('scroll', () => closeDelete(), { passive: true, ...on });
-    nodeOf(timelineRef as never)?.addEventListener('scroll', () => closeDelete(), { passive: true, ...on });
+    timelineNode()?.addEventListener('scroll', () => closeDelete(), { passive: true, ...on });
     return () => abort.abort();
   });
 
@@ -527,7 +534,7 @@ export function ScheduleSection() {
     root.addEventListener('pointerleave', hide);
     root.addEventListener('pointerdown', down, { capture: true });
     root.addEventListener('pointercancel', () => { awayTap.current = false; hide(); });
-    const scrollers = [nodeOf(timelineRef as never), document.querySelector('#period-panel')].filter(Boolean) as HTMLElement[];
+    const scrollers = [timelineNode(), document.querySelector('#period-panel')].filter(Boolean) as HTMLElement[];
     scrollers.forEach(el => el.addEventListener('scroll', hide, { passive: true }));
     window.addEventListener('resize', hide);
     return () => {
@@ -540,8 +547,8 @@ export function ScheduleSection() {
   const dragBusy = useRef(false);
   const grid = () => lanesRect.get();
   const scroller = () => ({
-    box: () => { const r = isWeb ? nodeOf(timelineRef as never)?.getBoundingClientRect() : null; return r ? { top: r.top, bottom: r.bottom } : null; },
-    scrollBy: (dy: number) => { const el = nodeOf(timelineRef as never); if (el) { el.scrollTop += dy; } },
+    box: () => { const r = isWeb ? timelineNode()?.getBoundingClientRect() : null; return r ? { top: r.top, bottom: r.bottom } : null; },
+    scrollBy: (dy: number) => { const el = timelineNode(); if (el) { el.scrollTop += dy; } },
   });
   const sameOwners = (a: Owners, b: Owners) => a.join() === b.join();
   /** In the Both view with exactly the two lanes the pointer's third says whom the entry is for; anywhere else a drag keeps its owners. */
@@ -693,9 +700,11 @@ export function ScheduleSection() {
   const hourH = size.height / HOURS, laneW = size.width / Math.max(1, laneCount);
   const corner = phone ? (win.half === 'am' ? 'AM' : 'PM') : '';
   const sessionKey = open?.key ?? '';
-  const drags = useMemo(() => new Map<string, DragHandlers>(), [sessionKey, win.half, size.width, size.height, ctx.session, ctx.selection]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A drag's handlers keep their own state from the press to the release: they are made once per block and half (a draw in the middle of a
+  // drag, a window that changes size, must not start them over). What they read of the page (ctx, the grid's box) they read live.
+  const drags = useMemo(() => new Map<string, DragHandlers>(), [sessionKey, win.half]); // eslint-disable-line react-hooks/exhaustive-deps
   const dragFor = (id: string, editing: boolean) => { const k = `${editing ? 'e' : 's'}:${id}`; let d = drags.get(k); if (!d) { d = moveDrag(id, editing); drags.set(k, d); } return d; };
-  const handles = useMemo(() => ({ start: handleDrag('start'), end: handleDrag('end') }), [sessionKey, win.half, size.width, size.height, ctx.session]); // eslint-disable-line react-hooks/exhaustive-deps
+  const handles = useMemo(() => ({ start: handleDrag('start'), end: handleDrag('end') }), [sessionKey, win.half]); // eslint-disable-line react-hooks/exhaustive-deps
   const swipedCell = swiped ? view.schedule.find(c => c.item.id === swiped) ?? null : null;
   const swipedAt = swipedCell ? shape(swipedCell.start, swipedCell.end, win) : null;
 
@@ -753,7 +762,7 @@ export function ScheduleSection() {
         {...{ role: 'region', 'aria-label': 'Schedule timeline', tabIndex: 0 } as object}>
         <View style={s.grid}>
           <Box className="day-hours" aria-hidden style={s.hours}>
-            {hours.map(({ label, hour }) => <Tag key={hour} tag="span" text style={[s.hour, { height: hourH || undefined, flexBasis: `${100 / HOURS}%` }]}>{label}</Tag>)}
+            {hours.map(({ label, hour }) => <Tag key={hour} tag="span" text style={[s.hour, { flexBasis: `${100 / HOURS}%` }]}>{label}</Tag>)}
           </Box>
           <Box ref={lanesRect.ref} className={`day-lanes n${Math.min(Math.max(laneCount, 1), 4)}`} data={{ from: win.from, to: win.to, span: win.span }} style={s.lanes}
             onLayout={e => { const { width, height } = e.nativeEvent.layout; setSize(was => was.width === width && was.height === height ? was : { width, height }); lanesRect.onLayout(e); }}>

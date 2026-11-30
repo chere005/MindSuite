@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import type { View } from 'react-native';
+import { StyleSheet, type View } from 'react-native';
 import { useDomBits } from './scheduleDom';
 import { itemColor, spanBox, timeLabel, type AllDayChip, type CalmindCell, type DayView } from '@planmind/core';
 import type { PanelContext } from '../../store';
@@ -34,7 +34,7 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
     <Box className="day-cal" role="listitem" data={{ c: color, span: cell.span, cal: event.color, clip: at.clip, n: at.n, y: at.y, h: at.h, x: cell.x, w: cell.w }}
       aria-label={`CalMind${cell.owners.length === 2 ? ', both of you' : ''}: ${event.text}, ${timeLabel(event.start)} to ${timeLabel(end)}`}
       style={[s.cal, box, phone && { paddingHorizontal: 6 }]}>
-      <Box className="day-cal-in" style={[s.calIn, { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe, paddingTop: pad, paddingBottom: pad },
+      <Box className="day-cal-in" style={[inline(s.calIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe, paddingTop: pad, paddingBottom: pad },
         clip.includes('top') && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, clip.includes('bottom') && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
         oneLine && !chip && { alignItems: 'center', paddingTop: 0, paddingBottom: 0 }, chip && { overflow: 'visible' }]}>
         <Txt className="day-cal-time" style={[s.calTime, { color: paint.ink }, hideTime && { display: 'none' }]}>{timeLabel(event.start)}</Txt>
@@ -64,7 +64,7 @@ export function AllDayStrip({ chips, view, ctx }: { chips: readonly AllDayChip[]
             return (
               <Titled key={`more:${chip.lane}:${chip.row}`} title={names} className="day-ad day-ad-more" role="listitem" data={{ ...where, c: view.lanes[chip.lane]!.color }} aria-label={`${chip.more} more CalMind all-day events: ${names}`}
                 style={[s.ad, box]}>
-                <Box className="day-ad-in" style={[s.adIn, s.adMoreIn, { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.border }]}>
+                <Box className="day-ad-in" style={[inline(s.adIn), inline(s.adMoreIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.border }]}>
                   <Txt className="day-ad-text" style={[s.adText, s.adMoreText, { color: paint.ink }]}>{`+${chip.more}`}</Txt>
                 </Box>
               </Titled>
@@ -76,7 +76,7 @@ export function AllDayStrip({ chips, view, ctx }: { chips: readonly AllDayChip[]
           return (
             <Titled key={`${item.id}:${i}`} title={item.text} className="day-ad" role="listitem" data={{ ...where, c: color, cal: item.color }} aria-label={`CalMind all day${owners.length === 2 ? ', both of you' : ''}: ${item.text}`}
               style={[s.ad, box]}>
-              <Box className="day-ad-in" style={[s.adIn, { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe }]}>
+              <Box className="day-ad-in" style={[inline(s.adIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe }]}>
                 <Txt className="day-ad-text" style={[s.adText, { color: paint.ink }]}>{item.text}</Txt>
               </Box>
             </Titled>
@@ -93,3 +93,6 @@ function Titled({ title, ...props }: { title: string } & React.ComponentProps<ty
   useDomBits(ref, {}, { title });
   return <Box ref={ref} {...props} />;
 }
+
+/** A style drawn inline, not as React Native Web's atomic classes: the inner box's own class (day-cal-in, day-ad-in) stays the last of its classes, which the e2e suite finds it by. */
+const inline = <S,>(style: S) => ({ ...(StyleSheet.flatten(style as never) as object) });

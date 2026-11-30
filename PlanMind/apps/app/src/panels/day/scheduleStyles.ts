@@ -52,7 +52,8 @@ export const s = themed(() => StyleSheet.create({
   srOnly: { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', opacity: 0 },
   label: { fontSize: 12, fontWeight: '500', color: T.dim, marginBottom: 4, fontFamily: FONT },
   skip: { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', borderWidth: 0 },
-  skipFocus: { position: 'relative', width: 'auto' as never, height: 'auto' as never, margin: 0, marginBottom: 6, paddingVertical: 2, paddingHorizontal: 8, borderWidth: 1, borderColor: T.line, borderRadius: 6 },
+  // Shown where it is while it has the focus, over the heading's line (it takes no room: a press elsewhere that takes its focus away moves nothing under the pointer).
+  skipFocus: { position: 'absolute', left: 64, top: 0, zIndex: 5, width: 'auto' as never, height: 'auto' as never, margin: 0, paddingVertical: 2, paddingHorizontal: 8, borderWidth: 1, borderColor: T.line, borderRadius: 6, backgroundColor: T.surface },
   tools: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   pillBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 9, borderWidth: 1, borderColor: T.line, borderRadius: 999, backgroundColor: T.surface },
   pillOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
@@ -74,7 +75,7 @@ export const s = themed(() => StyleSheet.create({
   timelineContent: { flexGrow: 1, paddingVertical: 5 },
   grid: { flexGrow: 1, flexShrink: 0, flexDirection: 'row', minHeight: 14 * 32 + 1, borderBottomWidth: 1, borderBottomColor: T.line },
   hours: { width: GUT, flexDirection: 'column' },
-  hour: { flexGrow: 0, flexShrink: 0, minHeight: 0, paddingTop: 2, fontSize: 11, color: T.dim, fontFamily: FONT, lineHeight: 13, ...webOnly({ display: 'block' } as object) },
+  hour: { flexGrow: 0, flexShrink: 0, minHeight: 0, paddingTop: 2, fontSize: 11, color: T.dim, fontFamily: FONT, lineHeight: 13, overflow: 'hidden', ...webOnly({ display: 'block', boxSizing: 'border-box' } as object) },
   lanes: { position: 'relative', flex: 1, minWidth: 0 },
   layer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   layerNone: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' },
