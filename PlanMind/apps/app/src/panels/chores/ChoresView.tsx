@@ -41,7 +41,7 @@ export function ChoresView() {
       {view === 'day'
         ? <Box className="ch-body" {...panelProps} style={[s.body, s.bodyDay]}>{body}</Box>
         : isWeb
-          ? <Box className="ch-body ch-scroll" {...panelProps} style={[s.body, s.bodyScroll, s.webScroll]}>{body}</Box>
+          ? <Box key={view} className="ch-body ch-scroll" {...panelProps} style={[s.body, s.bodyScroll, s.webScroll]}>{body}</Box>
           : <ScrollView style={s.body} contentContainerStyle={s.bodyScroll} {...panelProps}>{body}</ScrollView>}
       <PeriodTabBar view={view} active="chores" select={leave} />
     </Box>
