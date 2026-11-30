@@ -47,7 +47,7 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
     <Btn ref={ref} className={`day-ev ${laneCls(cell.lane, cell.span)}`} label={spoken(text, cell.start, cell.end, who)} title={item.text}
       data={{ c: cell.color, id: item.id, key: `event:${item.id}`, who, q: at.q, n: at.n, clip: at.clip, swiped: swiped || null, moving: moving || null }}
       style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: 1 }], one && s.evShort,
-        { left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0), backgroundColor: t.bg, borderColor: t.line },
+        { left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0), backgroundColor: t.bg, borderColor: t.line, ...webOnly({ color: t.fg } as object) },
         clip.includes('top') && s.clipTop, clip.includes('bottom') && s.clipBottom, swiped && s.evSwiped, moving && s.evMoving, webOnly({ cursor: 'grab' } as object)]}
       onLayout={e => { const { height, width } = e.nativeEvent.layout; const pad = one || half ? 0 : at.n === 1 ? 2 : compact ? 4 : 8; onLines(item.id, Math.max(1, Math.floor((height - 2 - pad + 0.5) / (half ? 14 : 16))), width); }}
       onPress={() => { if (!g.didDrag()) { onPress(); } }}
