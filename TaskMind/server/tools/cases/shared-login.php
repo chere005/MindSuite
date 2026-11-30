@@ -82,6 +82,13 @@ function sl_tree(string $dir): array {
 
 // ---- the sandbox ----
 $sb = harness_dir();
+if (PHP_OS_FAMILY === 'Windows') {
+    // The site library takes a POSIX absolute store root (the host is Linux; part of the sign-in contract), and a path from the
+    // current drive's root is one. Verify it resolves to the same disposable directory; never relax the production validator.
+    $rooted = (string)preg_replace('~^[A-Za-z]:~', '', str_replace('\\', '/', $sb));
+    check(str_starts_with($rooted, '/') && realpath($rooted) === realpath($sb), 'the shared-login fixture temp directory is on the current drive');
+    $sb = $rooted;
+}
 $data = $sb . '/data'; $accounts = $sb . '/accounts'; $docroot = $sb . '/docroot';
 $legacyData = $sb . '/data-legacy';       // part 1 signs people in and out with the app's own limiter; the shared parts must see a store nobody has opened
 foreach ([$data, $legacyData, $accounts, $sb . '/sessions', $docroot . '/TaskMind'] as $d) { mkdir($d, 0700, true); }
@@ -387,7 +394,11 @@ try {
     check(!is_file($data . '/attempts.enc'), 'the app\'s password limiter was never reached');
     // A session the account page signed out is gone: revoke it in the store the way /account/ does, then ask again.
     file_put_contents($sb . '/revoke.php', '<?php [, $lib, $dir, $token] = $argv; require $lib . "/mindsuite-auth.php"; $cfg = msa_config("prod", "disposable-site-auth-fixture", $dir . "/protected"); $s = msa_session($cfg, ["REMOTE_ADDR" => "203.0.113.1"], ["MSSESS" => $token]); msa_revoke($cfg, $s); echo "revoked";');
-    $spare = json_decode((string)shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, ...sl_php_flags(), '-r', 'require $argv[1] . "/mindsuite-auth.php"; $c = msa_config("prod", "disposable-site-auth-fixture", $argv[2] . "/protected"); echo json_encode(msa_login($c, "alex", "alex-password-1", "spare", "203.0.113.2"));', $lib, $accounts])) . ' 2>&1'), true);
+    // An argv array, no shell: cmd.exe would strip the double quotes of the -r code.
+    $spareProc = proc_open([PHP_BINARY, ...sl_php_flags(), '-r', 'require $argv[1] . "/mindsuite-auth.php"; $c = msa_config("prod", "disposable-site-auth-fixture", $argv[2] . "/protected"); echo json_encode(msa_login($c, "alex", "alex-password-1", "spare", "203.0.113.2"));', $lib, $accounts], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $sparePipes);
+    $spare = json_decode((string)stream_get_contents($sparePipes[1]), true);
+    fclose($sparePipes[1]);
+    proc_close($spareProc);
     check(is_array($spare) && isset($spare['token']), 'a spare session for alex');
     check(sl_http($scratch, 'GET', '/TaskMind/api.php', ['Cookie: MSSESS=' . $spare['token']])['status'] === 200, 'the spare session opens the API');
     check(trim((string)shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, ...sl_php_flags(), $sb . '/revoke.php', $lib, $accounts, $spare['token']])) . ' 2>&1')) === 'revoked', 'and is revoked (what Sign out at the account page does)');
