@@ -116,7 +116,7 @@ export function Sidebar({ phone, open, close }: { phone: boolean; open: boolean;
   // TEMP(shell): the closed drawer stays in the page, hidden (the DOM app kept it off screen; the e2e login waits for its selected date row).
   if (!open) { return <View style={{ display: 'none' }}>{body}</View>; }
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={[StyleSheet.absoluteFill, { zIndex: 50 }]} pointerEvents="box-none">
       <Btn id="scrim" className="scrim" label="Close menu" style={s.scrim} onPress={close} />
       {body}
     </View>
