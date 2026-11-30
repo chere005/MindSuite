@@ -640,6 +640,7 @@ export function ScheduleSection() {
     };
     const show = (p: Point) => { const o = openEvent(); if (o) { showBubble(spanLabel(o.draft.start, o.draft.length), p.x, p.y); } };
     return {
+      immediate: true,
       canStart: () => !!openEvent(),
       lift: (start: Point) => {
         const o = openEvent(), rect = grid();

@@ -47,6 +47,8 @@ export type DragHandlers = {
   swipe?(): void;
   /** Whether a mouse or pen press here lifts only when it goes mostly up or down (a press in a text field: sideways selects text). Read at the press. */
   vertical?(at: Point, kind: PointerKind): boolean;
+  /** Lifts at the press for every pointer, a finger included (a resize handle: it has no other use, and touch-action none). */
+  immediate?: boolean;
 };
 /** Where a press that has not lifted yet stands: a swipe, a sideways wait, or nothing decided. */
 function sideways(dx: number, dy: number, far: number, slop: number): 'swipe' | 'wait' | null {
@@ -168,8 +170,18 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
       document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && on) { ev.preventDefault(); ev.stopPropagation(); finish(true); } }, { capture: true, signal: idle.signal });
       window.addEventListener('blur', () => finish(true), { signal: idle.signal });
       // A click that follows a drag is swallowed (it would open the row's editor).
-      document.addEventListener('click', ev => { if (on || swiped || didDrag()) { ev.stopPropagation(); ev.preventDefault(); } }, { capture: true, once: true });
-      if (touch) { timer = setTimeout(lift, HOLD_MS); }
+      // The guard lives only until the pointer is up (and its click, if any, has gone by): a swipe or a finger's drag makes no click, and a guard
+      // left armed would eat the next tap.
+      const swallow = (ev: Event) => { document.removeEventListener('click', swallow, true); if (on || swiped || didDrag()) { ev.stopPropagation(); ev.preventDefault(); } };
+      document.addEventListener('click', swallow, true);
+      const disarm = (ev: PointerEvent) => {
+        if (!mine(ev)) { return; }
+        document.removeEventListener('pointerup', disarm, true); document.removeEventListener('pointercancel', disarm, true);
+        setTimeout(() => document.removeEventListener('click', swallow, true), 0);
+      };
+      document.addEventListener('pointerup', disarm, true);
+      document.addEventListener('pointercancel', disarm, true);
+      if (live.current.h.immediate) { lift(); } else if (touch) { timer = setTimeout(lift, HOLD_MS); }
     };
     return { props: { onPointerDown }, didDrag };
   }
@@ -201,7 +213,7 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
           };
           g.frame = requestAnimationFrame(pan);
         }
-      }, HOLD_MS);
+      }, live.current.h.immediate ? 0 : HOLD_MS);
     },
     onResponderMove: (e: GestureResponderEvent) => {
       const g = native.current;
