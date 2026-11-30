@@ -61,6 +61,13 @@ test('MealMind and AcctMind are served from their own paths and each local page 
   assert.match(csp, /script-src 'self' 'sha256-[A-Za-z0-9+/]+=*'(;|$)/);
   assert.equal((csp.match(/sha256-/g) || []).length, 1, 'only the inline script is hashed');
   for (const directive of ["object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-src 'none'", "connect-src 'self'"]) assert(csp.includes(directive), directive);
+  assert(!csp.includes('wasm-unsafe-eval') && !/connect-src[^;]*blob:/.test(csp), 'no app gets the photo reader\'s additions by default');
+  // MealMind's photo reader: onnxruntime-web compiles wasm and reads the picked photo from its blob: URL.
+  const meal = contentSecurityPolicy('<script>boot()</script>', localApps.mealmind.csp);
+  assert.match(meal, /script-src 'self' 'wasm-unsafe-eval' 'sha256-[A-Za-z0-9+/]+=*'(;|$)/);
+  assert(meal.includes("connect-src 'self' blob:;"), meal);
+  assert.equal(localApps.calmind.csp, undefined);
+  assert.equal(localApps.acctmind.csp, undefined);
 });
 
 test('AcctMind\'s bridge touches one fixed iCloud file, never creates the container, and takes the standalone ledger once', () => {

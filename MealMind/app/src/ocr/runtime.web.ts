@@ -91,13 +91,6 @@ export function ocrRuntime(): OcrRuntime {
   };
 }
 
-/** A picked picture's bytes (a blob: or data: url from the file input). */
-export async function readFileBytes(uri: string): Promise<Uint8Array> {
-  const res = await fetch(uri);
-  if (!res.ok) throw new Error('that picture could not be opened');
-  return new Uint8Array(await res.arrayBuffer());
-}
-
 /**
  * The browser's own decoder, for formats the shared ones do not take at all
  * (HEIC in Safari, WebP). Its pixels differ by browser, so only those formats

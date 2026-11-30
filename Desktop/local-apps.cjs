@@ -16,7 +16,10 @@ const { extname, join } = require('node:path');
 const origin = 'https://seancheren.com';
 const localApps = {
   calmind: { prefix: '/calmind/', partition: 'persist:calmind-local', network: true },
-  mealmind: { prefix: '/MealMind/', partition: 'persist:mealmind-local', network: true },
+  // MealMind's photo reader (onnxruntime-web: a wasm module, run in a worker from its own script) reads the picked photo
+  // from its blob: URL; the policy adds exactly what its retired Tauri shell's did for it.
+  mealmind: { prefix: '/MealMind/', partition: 'persist:mealmind-local', network: true,
+    csp: { script: ["'wasm-unsafe-eval'"], connect: ['blob:'] } },
   acctmind: { prefix: '/AcctMind/', partition: 'persist:acctmind-local', network: false },
 };
 const contentTypes = {
@@ -24,6 +27,8 @@ const contentTypes = {
   '.json': 'application/json', '.ico': 'image/x-icon', '.png': 'image/png', '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
+  // onnxruntime-web: its module loader is refused under nosniff without a JavaScript type, and wasm streams only as wasm.
+  '.mjs': 'text/javascript', '.wasm': 'application/wasm',
 };
 
 /** The file under the app's folder that `url` names, null for a request that is not the app's, '' for a refused name. */
@@ -47,19 +52,20 @@ function inlineScriptHashes(html) {
   return hashes;
 }
 
-/** The policy a local page runs under: the Tauri shells' (connect-src 'self' is the site; AcctMind's handler answers none of it). */
-function contentSecurityPolicy(html) {
+/** The policy a local page runs under: the Tauri shells' (connect-src 'self' is the site; AcctMind's handler answers none of it),
+ *  plus an app's own `csp` additions. */
+function contentSecurityPolicy(html, extra = {}) {
   return [
-    "default-src 'self'", ["script-src 'self'", ...inlineScriptHashes(html)].join(' '),
+    "default-src 'self'", ["script-src 'self'", ...(extra.script || []), ...inlineScriptHashes(html)].join(' '),
     "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
-    "connect-src 'self'", "object-src 'none'", "base-uri 'none'",
+    ["connect-src 'self'", ...(extra.connect || [])].join(' '), "object-src 'none'", "base-uri 'none'",
     "form-action 'none'", "frame-src 'none'", "frame-ancestors 'none'",
   ].join('; ');
 }
 
 /** Serve `directory` as the app `key` on `session`; everything else goes to the network, or (offline, or no network) nowhere. */
 function installLocalApp(session, key, directory, { offline = false } = {}) {
-  const { prefix, network } = localApps[key];
+  const { prefix, network, csp } = localApps[key];
   session.protocol.handle('https', async request => {
     let file = null;
     try { file = assetPath(new URL(request.url), prefix); } catch { return new Response(null, { status: 400 }); }
@@ -70,7 +76,7 @@ function installLocalApp(session, key, directory, { offline = false } = {}) {
         const body = await readFile(join(directory, file));
         const headers = { 'Content-Type': contentTypes[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
-        if (extname(file) === '.html') headers['Content-Security-Policy'] = contentSecurityPolicy(body.toString('utf8'));
+        if (extname(file) === '.html') headers['Content-Security-Policy'] = contentSecurityPolicy(body.toString('utf8'), csp);
         return new Response(body, { headers });
       } catch { return new Response(null, { status: 404 }); }
     }

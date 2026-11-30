@@ -2,7 +2,7 @@
  * The photo reader's flow, free of React Native so it is tested in node:
  * what the picker is asked for, and reading several pictures in turn.
  */
-import type { PageReading } from '@calmind/core';
+import type { PageReading, Rgba } from '@calmind/core';
 
 /**
  * The picker's options. `quality: 1` hands back the photo's own JPEG bytes
@@ -14,6 +14,17 @@ import type { PageReading } from '@calmind/core';
 export function pickOptions(camera: boolean): { mediaTypes: ['images']; allowsMultipleSelection: boolean; quality: number } {
   return { mediaTypes: ['images'], allowsMultipleSelection: !camera, quality: 1 };
 }
+
+/**
+ * A picture ready for the shared engine (src/ocr/prepare*.ts): a file's bytes
+ * for the shared decoders, or, in a browser and MindSuite Desktop when the
+ * photo was resized there, the resized pixels themselves. `resizedFrom` is
+ * the photo's own (upright) size when the platform resized it to
+ * resizeTarget(); a picture at or below PHOTO_MAX_SIDE keeps its own bytes.
+ */
+export type Picture =
+  | { bytes: Uint8Array; resizedFrom?: { width: number; height: number } }
+  | { pixels: Rgba; resizedFrom: { width: number; height: number } };
 
 /** One reading, and whether the platform's decoder made its pixels (web only: HEIC, WebP). */
 export type Read = PageReading & { platformDecoded?: boolean };

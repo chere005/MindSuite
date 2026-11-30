@@ -106,9 +106,46 @@ Three tabs: **Recipes · Pantry · Shopping**.
   The reader is the suite's shared OCR (`@mind/core/ocr`: the PP-OCRv5
   models and OCR_CONFIG v2 of NoteMind's unmerged `ocr/quality` branch) on
   one ONNX Runtime release — react-native on the phones, web (wasm) in a
-  browser and the desktop shell — with the pictures decoded by shared JS
-  decoders, so a photo reads as the same text everywhere
-  (`app/test/ocr-consistency.test.ts`, on node and web). The recipe parser is
+  browser and MindSuite Desktop — with the pictures decoded by shared JS
+  decoders (`app/test/ocr-consistency.test.ts`, on node and web).
+
+  *Resize on the device first.* A phone photo (12 MP and up) is first resized
+  by the platform's own image pipeline to one shared size, longest side
+  `PHOTO_MAX_SIDE` = 2560 (`app/src/ocr/prepare.ts`: expo-image-manipulator,
+  JPEG 0.95; `prepare.web.ts`: createImageBitmap, high quality, pixels handed
+  straight to the engine), so the JS decoder never reads the full photo.
+  Smaller pictures are read from their own bytes, exactly as before, and read
+  the same on every platform; a resized photo reads within 1% of characters
+  across platforms (the resamplers differ), which the owner accepted for speed.
+  Measured 2026-11-29 on rendered 12 MP phone photos (NoteMind's benchmark
+  layouts drawn at 4032 x 3024, `onnxruntime-node`, M1 Pro):
+
+  | Longest side read | mean CER, 17 close-up photos | mean CER, 6 photos from further away |
+  |---|---|---|
+  | full 12 MP | 0.89% | 6.97% |
+  | 2016 (the old whole-factor shrink) | 0.82% | 7.98% |
+  | 1280 | 0.65% | 8.86% |
+  | 2048 | 0.61% | 9.60% |
+  | **2560 (PNG / JPEG 0.95)** | 0.82% / 0.64% | **7.00% / 7.21%** |
+
+  Close-ups read alike at every size; small lines decide it, and 2560 is the
+  smallest size that keeps them within ~0.1 pt of full resolution. JPEG 0.95
+  rather than PNG for the phones' resized file: CER within noise, 4.7x smaller,
+  and its JS decode 37% faster in an interpreter. Time per 12 MP photo, before
+  (shared decoder over the whole photo) and after (resize, then read 2560):
+
+  | | before | after |
+  |---|---|---|
+  | node (JIT), 4 photos | 1536 ms (decode 588) | 1206 ms + ~170 ms native resize (decode 235) |
+  | `node --jitless` (Hermes stand-in), 4 photos | 18.8 s (decode 11.2 s, detect 6.0 s) | 11.9 s + ~0.2 s native resize (decode 4.1 s, detect 6.0 s) |
+  | MindSuite Desktop (Electron 44, wasm, 1 thread), fixture | 2231 ms (decode 343) | 2002 ms (resize 99, decode 0) |
+
+  Hermes itself was not run (no Hermes VM here); its interpreter is in the
+  range of V8's, so expect roughly 6-12 s on a phone after, from 9-19 s.
+  What remains is the shared detector's JS pre-processing (~6 s interpreted
+  at 2560, ~1.9 s at 1280) and the 2560 JPEG decode.
+
+  The recipe parser is
   `core/recipeimport.ts`: it puts back the fractions handwriting loses
   (`%`, `/4`, `1½4` → ½, ¼, 1 ¼; '14 tsp' → '¼ tsp' only when the reader
   doubted the 14), marks every such change for checking, lifts servings and

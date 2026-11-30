@@ -9,13 +9,20 @@
  * and the desktop shell, all one ONNX Runtime release (1.24.3; the tests read
  * the fixtures on onnxruntime-node and -web of that release).
  *
- * Pictures are decoded by the shared JS decoders, never the platform's: the
- * picker hands back the photo's own bytes (readflow.ts pickOptions), so a
- * photo reads as the same text everywhere. The one exception is a format the
- * shared decoders do not take (HEIC or WebP in a browser): the browser
- * decodes it, the reading is marked `platformDecoded`, and the review says
- * so. A JPEG the shared decoder refuses (CMYK, 12-bit, arithmetic, over
- * 50 MP) is refused on every platform. Nothing leaves the device: no cloud
+ * Resize on the device first (the owner, 2026-11-29): a photo larger than
+ * PHOTO_MAX_SIDE (2560 px) is resized by the platform's own image pipeline to
+ * one shared size before anything else (src/ocr/prepare*.ts:
+ * expo-image-manipulator on iOS and Android, createImageBitmap/canvas in a
+ * browser and MindSuite Desktop), so the JS decoder never reads 12 MP. Only
+ * that resampler differs per platform: a resized photo reads as text equal
+ * within a tolerance everywhere (test/ocr-consistency.test.ts), no longer bit
+ * for bit. A picture at or below the target is decoded from its own bytes by
+ * the shared JS decoders (the picker hands back the photo's own bytes,
+ * readflow.ts pickOptions), identically everywhere. A small picture in a
+ * format the shared decoders do not take (HEIC or WebP in a browser) is
+ * decoded by the browser and marked `platformDecoded`. A JPEG the shared
+ * decoder refuses (CMYK, 12-bit, arithmetic, over 50 MP) is refused on every
+ * platform unless the platform resized it first. Nothing leaves the device: no cloud
  * OCR, and no Apple Vision / tesseract any more.
  *
  * App-owned since 2026-11-29: CalMind's copy still runs Vision + tesseract.js
@@ -25,7 +32,8 @@ import { Platform } from 'react-native';
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker';
 import { createOcrEngine, UnsupportedImage, UnsupportedJpeg, type OcrEngine, type PageReading } from '@calmind/core';
 import { APP_NAME } from '../brand';
-import { decodeWithPlatform, ocrRuntime, ocrRuntimeAvailable, readFileBytes } from '../ocr/runtime';
+import { decodeWithPlatform, ocrRuntime, ocrRuntimeAvailable } from '../ocr/runtime';
+import { preparePicture } from '../ocr/prepare';
 import { pickOptions, readAll, type Read } from '../ocr/readflow';
 
 /** Whether this build can read a photo at all — asked BEFORE the picker opens. */
@@ -61,11 +69,14 @@ function theEngine(): OcrEngine {
   return engine;
 }
 
-/** One picture read. Only a format the shared decoders do not take at all
+/** One picture read: resized on the device when it is larger than the shared
+ *  target, then read. Only a format the shared decoders do not take at all
  *  (HEIC, WebP) goes to the platform's decoder, where there is one; a JPEG
  *  the shared decoder refuses is refused here as everywhere. */
 async function readOne(uri: string, shouldStop?: () => boolean): Promise<Read> {
-  const bytes = await readFileBytes(uri);
+  const picture = await preparePicture(uri);
+  if ('pixels' in picture) return theEngine().readPixels(picture.pixels, { shouldStop });
+  const { bytes } = picture;
   try {
     return await theEngine().read(bytes, { shouldStop });
   } catch (err) {

@@ -15,6 +15,46 @@ export class UnsupportedImage extends Error {
 }
 
 /**
+ * The one picture size every platform reads (2026-11-29, the owner: "resize
+ * on device first"). A photo whose longest side is larger is resized by the
+ * platform's own image pipeline BEFORE the shared decoder sees it
+ * (expo-image-manipulator on iOS and Android, createImageBitmap/canvas in a
+ * browser and in MindSuite Desktop), to exactly resizeTarget(): longest side
+ * PHOTO_MAX_SIDE, so the JS decoder never touches 12 MP. Only the resampler
+ * differs per platform; its pixels differ slightly, so a resized photo reads
+ * as text equal within a tolerance on every platform, not byte for byte
+ * (MealMind app/test/ocr-consistency.test.ts). A picture at or below it is
+ * read from its own bytes, untouched, as before.
+ *
+ * 2560: on the 23 rendered 12 MP phone photos of MealMind's resize benchmark
+ * (MealMind ARCHITECTURE.md, "From photo"), the smallest target whose mean
+ * CER stays within ~0.1 pt of reading the full 12 MP (2048 and below lose
+ * 0.4-1.9 pt on photos taken from further away, where lines are small).
+ */
+export const PHOTO_MAX_SIDE = 2560
+
+/**
+ * How a native resize is stored for the shared decoder: JPEG at this quality.
+ * JPEG, not PNG: at 2560 px it decodes ~37% faster in an interpreter (the
+ * phones' Hermes) and is ~4.7x smaller to read, with CER within noise of PNG.
+ */
+export const PHOTO_JPEG_QUALITY = 0.95
+
+/**
+ * The exact size a picture of width x height (upright, after its EXIF
+ * orientation) is resized to before reading, or null when it is read as it is.
+ * Every platform asks for BOTH sides, so none rounds the short side its own way.
+ */
+export function resizeTarget(width: number, height: number, maxSide = PHOTO_MAX_SIDE): { width: number; height: number } | null {
+  const longest = Math.max(width, height)
+  if (!(longest > maxSide)) return null
+  const scale = maxSide / longest
+  return width >= height
+    ? { width: maxSide, height: Math.max(1, Math.round(height * scale)) }
+    : { width: Math.max(1, Math.round(width * scale)), height: maxSide }
+}
+
+/**
  * Decodes a JPEG or PNG file with the shared JS decoders (never the
  * platform's). With maxSide the result is shrinkToFit(picture, maxSide); a
  * JPEG shrinks while it decodes, so a phone never holds the full-size picture.
@@ -75,7 +115,8 @@ export interface EngineOptions {
   config?: OcrConfig
   /** Read with the English recogniser only (skips the 16.6 MB multilingual model). */
   language?: "auto" | "en"
-  /** Longest side read; larger pictures shrink by a whole factor first. */
+  /** Longest side read (default PHOTO_MAX_SIDE); a larger picture the platform did not
+   *  resize first shrinks by a whole factor (shrinkToFit) instead. */
   maxSide?: number
   now?: () => number
 }
@@ -142,7 +183,7 @@ export interface OcrEngine {
 export function createOcrEngine(runtime: OcrRuntime, options: EngineOptions = {}): OcrEngine {
   const config = options.config ?? OCR_CONFIG
   const language = options.language ?? "auto"
-  const maxSide = options.maxSide ?? 2400
+  const maxSide = options.maxSide ?? PHOTO_MAX_SIDE
   const now = options.now ?? (() => Date.now())
   const wanted: ModelName[] = language === "en" || config.rec.mode === "en" ? ["det", "rec"] : config.rec.mode === "multi" ? ["det", "recMulti"] : ["det", "rec", "recMulti"]
   const sessions = new Map<ModelName, Promise<OcrSession>>()

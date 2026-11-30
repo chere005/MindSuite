@@ -253,11 +253,13 @@ ios_signin_modules_present() {
     grep -Fq 'module: CryptoModule.self' "$1" 2>/dev/null
 }
 # The photo reader's runtime (onnxruntime-react-native, a plain React Native
-# pod) and no trace of the Vision module it replaced (app/modules/native-ocr,
-# gone 2026-11-29). A workspace generated before that still lists NativeOcr,
-# whose sources no longer exist, and lacks ONNX Runtime.
+# pod), the resizer in front of it (ExpoImageManipulator, "resize on device
+# first", 2026-11-29) and no trace of the Vision module it replaced
+# (app/modules/native-ocr, gone 2026-11-29). A workspace generated before that
+# still lists NativeOcr, whose sources no longer exist, and lacks ONNX Runtime.
 ios_ocr_runtime_present() {
-  grep -Fq 'onnxruntime-react-native' "$1" 2>/dev/null && ! grep -Fq 'NativeOcr' "$1" 2>/dev/null
+  grep -Fq 'onnxruntime-react-native' "$1" 2>/dev/null && grep -Fq 'ExpoImageManipulator' "$1" 2>/dev/null &&
+    ! grep -Fq 'NativeOcr' "$1" 2>/dev/null
 }
 prebuild_ios() {
   [ -n "$IOS_WS" ] && return 0
@@ -322,7 +324,7 @@ prebuild_ios() {
   ios_signin_modules_present "$PROVIDER" ||
     { echo "ExpoWebBrowser or ExpoCrypto is missing from the generated iOS workspace" >&2; return 1; }
   ios_ocr_runtime_present "$PODLOCK" ||
-    { echo "onnxruntime-react-native is missing from the generated iOS workspace (or NativeOcr is still in it)" >&2; return 1; }
+    { echo "onnxruntime-react-native or ExpoImageManipulator is missing from the generated iOS workspace (or NativeOcr is still in it)" >&2; return 1; }
   # NOT an early return on an existing workspace, which is what this function
   # did until 2026-10-01 — and that is the path every release takes, so a sync
   # placed after it would never have run. Even a fresh prebuild goes through

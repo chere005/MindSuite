@@ -58,11 +58,6 @@ export function ocrRuntime(): OcrRuntime {
   };
 }
 
-/** A picked picture's bytes (a file:// or content:// uri from the picker). */
-export async function readFileBytes(uri: string): Promise<Uint8Array> {
-  return new File(uri).bytes();
-}
-
 /** No platform decoder on native: the picker hands back JPEG, which the shared decoder reads. */
 export async function decodeWithPlatform(_uri: string): Promise<Rgba | null> {
   return null;
