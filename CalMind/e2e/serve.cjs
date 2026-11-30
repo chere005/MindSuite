@@ -21,6 +21,18 @@ function siteLib() {
   return lib;
 }
 
+/**
+ * A path as the site library takes it: POSIX absolute (the host is Linux; that check is part of the sign-in contract, so the
+ * harness adapts, never the library). On Windows: no drive letter, forward slashes, which PHP resolves against the drive of
+ * its working directory (this checkout's). Unchanged on macOS and Linux.
+ */
+function phpRooted(p) {
+  const drive = process.platform === 'win32' ? /^([A-Za-z]):[\\/]/.exec(p) : null;
+  if (!drive) return p;
+  if (!process.cwd().toUpperCase().startsWith(drive[1].toUpperCase() + ':')) throw new Error(`PHP reads ${p} from the drive of ${process.cwd()}: put TEMP on that drive`);
+  return p.slice(2).replaceAll('\\', '/');
+}
+
 /** The Playwright config of one harness server. `opts.loopbackCookie`: see e2e/router.php (WebKit only). */
 function e2eServer(port, opts = {}) {
   siteLib();
@@ -77,10 +89,10 @@ function serve() {
     ...process.env,
     CALMIND_DATA_DIR: join(data, 'calmind'),
     CALMIND_MEETREQ_USER: 'alex',
-    CALMIND_SITE_LIB: siteLib(),
+    CALMIND_SITE_LIB: phpRooted(siteLib()),
     CALMIND_SITE_CONFIG: join(data, 'site-config.php'),
     SUITE_CONFIG_FILE: join(data, 'site-config.php'),
-    SUITE_DATA_DIR: join(data, 'site'),
+    SUITE_DATA_DIR: phpRooted(join(data, 'site')),
     SUITE_MINDSUITE_AUTH_TEST: '1',
     SUITE_MINDSUITE_RESET_OUTBOX: join(data, 'site', 'reset-outbox.jsonl'),
   };
