@@ -6,8 +6,8 @@
 // defect each fix closed.
 import { describe, expect, it } from 'vitest';
 import {
-  canonicalUnit, formatRecipe, ingredientParts, orderIngredients, parseIngredient, qtyValue,
-  recipeFromHtml, recipeFromPages, scaleIngredient, scaleRecipeBody, singularOf, stripIngredientNoise,
+  canonicalUnit, formatRecipe, ingredientParts, orderIngredients, parseIngredient, precleanOcrLine, qtyValue,
+  recipeFromHtml, recipeFromPages, scaleIngredient, scaleRecipeBody, scrubLine, singularOf, stripIngredientNoise,
 } from '../src/recipe';
 
 /** [line, qty, unit, name] — ingredientParts of the line as written. */
@@ -939,5 +939,89 @@ describe('scaling, regression per audit defect', () => {
 
   it('a body typed straight into a note scales the same way', () => {
     expect(scaleRecipeBody('**Ingredients**\n- 1½ cups rice\n- 1–2 cups broth', 2)).toBe('**Ingredients**\n- 3 cups rice\n- 2-4 cups broth');
+  });
+});
+
+// The review of the audit branch: what its own fixes broke, and what main
+// already got wrong in the same lines.
+describe('audit review, regression per finding', () => {
+  it('half-and-half with a price keeps the ingredient (it has no letter)', () => {
+    expect(parseIngredient('1/2 & 1/2 ($0.40)')).toBe('1/2 & 1/2');
+    expect(parseIngredient('½ & ½ $0.40')).toBe('½ & ½');
+    // …while a price's own count is still dropped.
+    expect(parseIngredient('$1.99 for 2')).toBe('');
+  });
+
+  it('½ & ½ written in glyphs is a name, not a quantity', () => {
+    expect(ingredientParts('½ & ½')).toEqual({ qty: null, unit: null, name: '½ & ½' });
+  });
+
+  it("a price's own measure goes with it: ($1.20 for 4 cups)", () => {
+    expect(parseIngredient('3 cups broth ($1.20 for 4 cups)')).toBe('3 cups broth');
+    expect(parseIngredient('2 eggs ($0.50 each)')).toBe('2 eggs');
+    // Words that are not a measure stay.
+    expect(parseIngredient('1 cup broth (with juices, $0.50)')).toBe('1 cup broth (with juices)');
+  });
+
+  it('cost summary lines are not ingredients', () => {
+    for (const l of ['Total: $5.67', 'Recipe cost: $8.12', '$8.12 recipe / $2.03 serving', 'Total cost: $8.12 ($2.03 per serving)', 'Cost per serving: $2.03']) {
+      expect(stripIngredientNoise(l), l).toBe('');
+      expect(parseIngredient(l), l).toBe('');
+    }
+    // A real ingredient that only shares a word stays.
+    expect(parseIngredient('1 recipe pie crust ($1.20)')).toBe('1 recipe pie crust');
+  });
+
+  it('an unclosed price bracket (a wrapped line) is dropped', () => {
+    expect(parseIngredient('1 1/2 cups rice ($0.42')).toBe('1 ½ cups rice');
+  });
+
+  it('the fused-unit splitter leaves one space', () => {
+    expect(ingredientParts('1 tbspsoy sauce')).toEqual({ qty: '1', unit: 'tbsp', name: 'soy sauce' });
+    expect(ingredientParts('1 cupshredded cheese')).toEqual({ qty: '1', unit: 'cup', name: 'shredded cheese' });
+  });
+
+  it('a fused singular unit keeps the s of the word after it', () => {
+    expect(ingredientParts('1 cupsugar')).toEqual({ qty: '1', unit: 'cup', name: 'sugar' });
+    expect(ingredientParts('1 tablespoonsugar')).toEqual({ qty: '1', unit: 'tbsp', name: 'sugar' });
+    expect(ingredientParts('2 lbsausage')).toEqual({ qty: '2', unit: 'lb', name: 'sausage' });
+    expect(ingredientParts('1 cupshallots')).toEqual({ qty: '1', unit: 'cup', name: 'shallots' });
+    // A fused PLURAL still reads as one.
+    expect(ingredientParts('2 cupsflour')).toEqual({ qty: '2', unit: 'cups', name: 'flour' });
+    expect(ingredientParts('2 cupsmilk')).toEqual({ qty: '2', unit: 'cups', name: 'milk' });
+    expect(ingredientParts('2 lbground beef')).toEqual({ qty: '2', unit: 'lb', name: 'ground beef' });
+  });
+
+  it("OCR's l, I and O for a digit at the front of a quantity", () => {
+    expect(precleanOcrLine('1l/2 cups sugar')).toBe('1 1/2 cups sugar');
+    expect(precleanOcrLine('l cup sugar')).toBe('1 cup sugar');
+    expect(precleanOcrLine('I cup sugar')).toBe('1 cup sugar');
+    expect(precleanOcrLine('l tsp salt')).toBe('1 tsp salt');
+    expect(precleanOcrLine('O.5 tsp salt')).toBe('0.5 tsp salt');
+    // Words keep their letters.
+    expect(precleanOcrLine('Instant yeast')).toBe('Instant yeast');
+    expect(precleanOcrLine('lemon juice')).toBe('lemon juice');
+    expect(recipeFromPages(['Ingredients\n1l/2 cups sugar\nl cup flour']).ingredients).toEqual(['1 ½ cups sugar', '1 cup flour']);
+  });
+
+  it('OCR price shapes at the end of a line', () => {
+    expect(scrubLine('1 cup sugar ........ 0.68')).toBe('1 cup sugar');
+    expect(scrubLine('1 cup rice S0.50')).toBe('1 cup rice');
+    expect(scrubLine('2 eggs $O.50')).toBe('2 eggs');
+    expect(scrubLine('200 g flour 15p')).toBe('200 g flour');
+    expect(scrubLine('1 cup sugar ($)')).toBe('1 cup sugar');
+    expect(scrubLine('1 cup sugar, $')).toBe('1 cup sugar');
+    expect(scrubLine('1 can (15 oz.) black beans, $0.89')).toBe('1 can (15 oz.) black beans');
+    expect(scrubLine('1.5 cups rice')).toBe('1.5 cups rice');
+  });
+
+  it('a slash dual measure with a two-word unit takes the bracket shape', () => {
+    expect(parseIngredient('100 ml / 3.5 fl oz cream')).toBe('100 ml (3.5 fl oz) cream');
+    expect(parseIngredient('225 g/8 oz. plain flour')).toBe('225 g (8 oz) plain flour');
+    expect(scaleIngredient(parseIngredient('100 ml / 3.5 fl oz cream'), 2)).toBe('200 ml (7 fl oz) cream');
+  });
+
+  it('full-width digits read as digits', () => {
+    expect(ingredientParts('１ cup rice')).toEqual({ qty: '1', unit: 'cup', name: 'rice' });
   });
 });

@@ -94,13 +94,24 @@ const PREP_WORDS = new Set([
  * meet in the middle at 'onion'.
  */
 function looseNameKey(name: string): string {
-  const words = nameKey(bareName(name)).split(' ').filter(Boolean);
+  // One carton and one mince however a card spells them — the pantry's own
+  // readings (halfAndHalf, the UK's mince), so the list merges what the
+  // pantry already treats as one: '1 cup half & half' + '½ cup half-and-half',
+  // '500 g beef mince' + '1 lb ground beef', '85% lean ground beef'.
+  const plain = bareName(halfAndHalf(name)).replace(GRADE_LEAD, '');
+  const words = nameKey(plain).replace(MINCE, (_m, a?: string, b?: string) => `ground ${a ?? b ?? 'beef'}`)
+    .split(' ').filter(Boolean);
   const kept = words.filter((w) => !PREP_WORDS.has(w)).map((w) => singularOf(w));
   // Never reduce a name to nothing: a line that says only 'chopped' is a line
   // that says 'chopped', and it should combine with itself rather than with
   // every other emptied name on the list.
   return (kept.length > 0 ? kept : words).join(' ');
 }
+
+/** A beef grade in front of the name: '85% lean', '80/20', '93% lean 7% fat'. */
+const GRADE_LEAD = /^\s*(?:\d{1,2}\s*%\s*(?:lean|fat)\b\s*(?:[,/]?\s*\d{1,2}\s*%\s*(?:lean|fat)\b\s*)?|\d{2}\s*\/\s*\d{2}\s+(?:lean\s+)?(?=ground\b)|lean\s+(?=ground\b))/i;
+/** UK mince, in nameKey's spelling: 'minced beef', 'beef mince', 'mince'. */
+const MINCE = /\bminced (beef|pork|lamb|turkey|chicken|veal)\b|\b(beef|pork|lamb|turkey|chicken|veal) mince\b|^mince$/;
 
 /**
  * THE QUANTITIES A COOK WRITES IN WORDS, and the articles around them.
@@ -733,7 +744,7 @@ const UNIT_KEY: Record<string, string> = { tin: 'can', pkg: 'package' };
 
 /** A line that is the oven, not an ingredient: '180°C / 160°C fan / gas mark
  *  4', 'Oven 200 °C'. It reached the shopping list as '180 °C oven'. */
-const OVEN_LINE = /^\s*(?:\d+\s*[°º]\s*[CF]?(?![a-z])|gas\s+mark\b|(?:pre)?heat\b|oven\b)/i;
+const OVEN_LINE = /^\s*(?:\d+\s*(?:[°º]\s*[CF]?(?![a-z])|degrees?\b)|gas\s+mark\b|(?:pre)?heat\b|oven\b)/i;
 
 /** An amount a line ADDS after its first: '1 cup plus 2 tablespoons flour',
  *  '1 tsp + 1/2 tsp salt', '1/4 cup sugar, plus 2 Tbsp'. Only the first was
@@ -927,12 +938,19 @@ function buildEntries(
       // the loose pass: it is a second reading of the SAME line rather than a
       // conversion, so it can never be wrong in the way a density would be.
       // Behind a container it is the size of EACH, and counts that many times.
-      const aside = loose ? metricAside(text) : null;
+      // A typed row the parser rewrote ('2 x 400g tins chickpeas' → tins
+      // '(400g) chickpeas') carries its size in the NAME: read it there.
+      let asideText = text;
+      let aside = loose ? metricAside(text) : null;
+      if (loose && aside === null && p.qty !== null && p.unit !== null && /^\(/.test(p.name.trim())) {
+        asideText = `${p.qty} ${p.unit} ${p.name.trim()}`;
+        aside = metricAside(asideText);
+      }
       const leadQty = p.qty === null ? null : qtyValue(p.qty);
       let asideQty: number | null = null;
       if (aside) {
         const av = qtyValue(aside.qty);
-        const each = unitDimension(p.unit) === null && asideIsEach(text, p.unit, aside);
+        const each = unitDimension(p.unit) === null && asideIsEach(asideText, p.unit, aside);
         asideQty = av === null ? null : each ? (leadQty === null ? null : av * leadQty) : av;
       }
       const unit = (aside?.unit ?? p.unit)?.toLowerCase() ?? null;

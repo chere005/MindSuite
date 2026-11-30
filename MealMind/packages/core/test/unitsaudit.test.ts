@@ -761,3 +761,46 @@ describe('the pantry holds what the audit found it missing', () => {
     expect(pantryHas(rows, line)).toBe(false);
   });
 });
+
+// The review of the audit branch: list merges and lines it found wrong.
+describe('audit review, list regressions', () => {
+  it('a typed row keeps the size of each container', () => {
+    expect(mergeIntoList([], ['2 x 400g tins chickpeas']).added).toEqual(['800 g chickpeas']);
+    expect(mergeIntoList(['800 g chickpeas'], ['2 x 400g tins chickpeas']).kept).toEqual(['1.6 kg chickpeas']);
+    expect(mergeIntoList([], ['1 400g tin chickpeas', '400 g chickpeas']).added).toEqual(['800 g chickpeas']);
+  });
+
+  it('half-and-half with a price stays on the list', () => {
+    expect(shoppingLines([{ title: 'a', ingredients: ['1/2 & 1/2 ($0.40)'] }])).toEqual(['1/2 & 1/2']);
+  });
+
+  it('cost summary lines never reach the list', () => {
+    expect(shoppingLines([{ title: 'a', ingredients: ['Total: $5.67', 'Recipe cost: $8.12', '$8.12 recipe / $2.03 serving', '1 cup sugar'] }]))
+      .toEqual(['237 ml sugar']);
+  });
+
+  it("a price's own measure leaves no bracket", () => {
+    expect(shoppingLines([{ title: 'a', ingredients: ['3 cups broth ($1.20 for 4 cups)'] }])).toEqual(['710 ml broth']);
+  });
+
+  it('fused singular units name the whole word, and merge with it', () => {
+    expect(shoppingLines([{ title: 'a', ingredients: ['1 cupsugar', '1 cup sugar'] }])).toEqual(['473 ml sugar']);
+    expect(pantryHas(['sugar'], '1 cupsugar')).toBe(true);
+  });
+
+  it('half-and-half and mince merge on the list as they do in the pantry', () => {
+    expect(mergeIntoList([], ['1 cup half & half', '1/2 cup half-and-half', '2 tbsp 1/2 & 1/2']).added).toHaveLength(1);
+    expect(mergeIntoList([], ['500 g beef mince', '1 lb ground beef']).added).toHaveLength(1);
+    expect(mergeIntoList([], ['1 lb 85% lean ground beef', '1 lb ground beef']).added).toEqual(['907 g ground beef']);
+    // 2% milk is a different carton from milk on the list.
+    expect(mergeIntoList([], ['1 cup 2% milk', '1 cup milk']).added).toHaveLength(2);
+  });
+
+  it('a slash dual in fl oz merges with the metric amount', () => {
+    expect(mergeIntoList([], ['100 ml / 3.5 fl oz cream', '100 ml cream']).added).toEqual(['200 ml cream']);
+  });
+
+  it('an oven line in degrees is not an ingredient', () => {
+    expect(shoppingLines([{ title: 'a', ingredients: ['350 degrees F', '350 degrees', '1 cup sugar'] }])).toEqual(['237 ml sugar']);
+  });
+});

@@ -143,8 +143,12 @@ const UNIT_KEYS_BY_LENGTH = [
   'tablespoons', 'tablespoon', 'teaspoons', 'teaspoon', 'tbsp', 'tsp', 'tbs', 'cups', 'cup',
   'grams', 'gram', 'kilograms', 'kilogram', 'ounces', 'ounce', 'pounds', 'pound', 'lbs',
   'milliliters', 'milliliter', 'liters', 'liter', 'cloves', 'clove', 'pinch', 'sticks', 'stick',
-  'slices', 'slice', 'quarts', 'quart', 'pints', 'pint', 'gallons', 'gallon',
+  'slices', 'slice', 'quarts', 'quart', 'pints', 'pint', 'gallons', 'gallon', 'lb',
 ].sort((a, b) => b.length - a.length);
+/** The s-words a fused SINGULAR unit runs into: '1 cupsugar' is a cup of
+ *  sugar, where the longest-first rule read 'cups' and named it 'ugar'.
+ *  '2 cupsflour' (no s-word after the singular) stays plural. */
+const S_WORD_TAIL = /^s(?:ugar|alt|auce|ausage|hallots?|hredded|liced|oy|our|pinach|tock|trawberr|esame|emolina|riracha|callions?|hrimp|eeds?|weet|ifted|oftened|ingle|kim|moked|quash|ultanas|unflower|yrup|elf|ea\b|harp|hortening|parkling|ticky|ago|alsa|ardines?|avoy)/;
 /** What is left after a fused unit that shows the "unit" was the front of a
  *  real word: '2 cupcakes', '1 cupful', '1 stickers', '1 tablespoonful'. */
 const NOT_A_FUSED_TAIL = /^(?:fuls?|cakes?|ers?|ed|ing|boards?|s|es|y|ies)$/;
@@ -291,12 +295,14 @@ export function stripIngredientNoise(raw: string): string {
     dropped = true;
     const left = inner.replace(PRICE, ' ').replace(/\s+/g, ' ')
       .replace(/^[\s,;:=–—-]+|[\s,;:=–—-]+$/g, '').replace(/\s+([,;])/g, '$1').replace(/([,;])\s*([,;])/g, '$1');
-    if (!/[\p{L}\p{N}]/u.test(left)) return ' ';
+    // '($1.20 for 4 cups)' leaves 'cups': the price's own measure, not an aside.
+    if (!/[\p{L}\p{N}]/u.test(left) || priceLeftover(left)) return ' ';
     return a !== undefined ? `(${left})` : `[${left}]`;
   });
   // A price that leads the line is gone, and so is the 'for' that tied it
   // to the count after it: '$1.99 for 2 avocados' is 2 avocados.
   const noisy = s;
+  s = s.replace(UNCLOSED_PRICE, '');
   s = s.replace(PRICE_LEADING, '');
   s = s.replace(PRICE_IN_LINE, ' ').replace(FOOTNOTE_TAIL, '');
   const priced = dropped || s !== noisy;
@@ -312,9 +318,26 @@ export function stripIngredientNoise(raw: string): string {
   if (priced) s = s.replace(/[\s,;:–—-]+$/, '');
   // What is left of a priced line with no word in it ('$1.99 for 2' → '2')
   // was the price's own count, not an ingredient.
-  if (priced && !/\p{L}/u.test(s)) return '';
+  // Half-and-half ('1/2 & 1/2 ($0.40)') is the one ingredient with no letter.
+  if (priced && /^[\d\s½¼¾⅓⅔⅛⅜⅝⅞⅙⅚.,/-]*$/.test(s)) return '';
+  // …and the cost summary a budget card ends on ('Total: $5.67', 'Recipe
+  // cost: $8.12', '$8.12 recipe / $2.03 serving') is not an ingredient.
+  if (priced && COST_SUMMARY.test(s)) return '';
   return /[\p{L}\p{N}]/u.test(s) ? s : '';
 }
+
+/** What a priced bracket may leave that is still only the price's own
+ *  measure or count: 'cups' of '($1.20 for 4 cups)', 'each', 'servings'. */
+function priceLeftover(left: string): boolean {
+  return left.split(/\s+/).every((w) => {
+    const bare = w.replace(/\.$/, '');
+    return /^(?:each|ea|apiece|servings?|portions?|pieces?|items?)$/i.test(bare) || unitWord(bare) !== null;
+  });
+}
+/** A price whose bracket a wrapped or cut line never closed: '($0.42'. */
+const UNCLOSED_PRICE = new RegExp(String.raw`\s*\(\s*${PRICE_BEFORE}${PRICE_CORE}${PRICE_AFTER}\s*$`, 'i');
+/** A line left with only the words of a cost summary once its prices went. */
+const COST_SUMMARY = /^(?:\s*(?:total|estimated|est\.?|approx\.?|recipe|costs?|price|per|a|serving|servings|batch|budget|\/|:|-|=)\s*)+$/i;
 
 /** A character or word without which none of the noise rules can match. */
 const MAYBE_NOISE = /[$£€¥₹¢([&<*¹²³⁴⁵⁶⁷⁸⁹⁰†‡§]|\bsee\b|\bbuy\b|\bprices?\b|\b(?:USD|CAD|AUD|EUR|GBP)\b/i;
@@ -357,6 +380,8 @@ const TIMES_LEAD = new RegExp(`^(${NUM})\\s*x\\s+(?=[A-Za-z\\u00C0-\\u024F])`);
  */
 function normalizeAmounts(raw: string): string {
   let s = raw
+    // Full-width digits ('１ cup rice') from a CJK keyboard or page.
+    .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
     .replace(/(\d)\s*[⁄∕]\s*(\d)/g, '$1/$2')
     .replace(/[‐-―−](?=\s*[\d½¼¾⅓⅔⅛⅜⅝⅞⅙⅚])/g, (d, at: number, str: string) =>
       /[\d½¼¾⅓⅔⅛⅜⅝⅞⅙⅚]\s*$/.test(str.slice(0, at)) ? '-' : d)
@@ -395,7 +420,7 @@ function normalizeAmounts(raw: string): string {
 }
 
 const WORD_AT_START = new RegExp(`^${WORD}`);
-const SLASH_DUAL = new RegExp(`^\\.?\\s*\\/\\s*(${NUM})\\s*(${WORD}\\.?)`);
+const SLASH_DUAL = new RegExp(`^\\.?\\s*\\/\\s*(${NUM})\\s*`);
 
 /** A unit word's canonical spelling, or null. Case-sensitive single letters
  *  and EL/TL first, then the case-folded table. */
@@ -425,9 +450,13 @@ function readUnit(s: string): { unit: string; len: number; fused?: string } | nu
   // when the line LED with a quantity, and '2 cupboard' is not a thing a
   // recipe says.
   const low = word.toLowerCase();
-  for (const key of UNIT_KEYS_BY_LENGTH) {
+  for (const key0 of UNIT_KEYS_BY_LENGTH) {
+    if (!low.startsWith(key0)) continue;
+    // 'cupsugar', 'tablespoonsugar', 'lbsausage': the s belongs to the word.
+    const key = key0.endsWith('s') && UNIT_MAP[key0.slice(0, -1)] !== undefined
+      && S_WORD_TAIL.test(low.slice(key0.length - 1)) ? key0.slice(0, -1) : key0;
     const tail = low.slice(key.length);
-    if (low.startsWith(key) && tail.length >= 3 && !NOT_A_FUSED_TAIL.test(tail) && !/^-/.test(tail)) {
+    if (tail.length >= 3 && !NOT_A_FUSED_TAIL.test(tail) && !/^-/.test(tail)) {
       return { unit: UNIT_MAP[key]!, len: word.length, fused: word.slice(key.length) };
     }
   }
@@ -458,7 +487,7 @@ function readLead(t: string): Lead | null {
   // Not a quantity at all: '7-Up', '5-spice powder', '2% milk', '00 flour',
   // '1/2 & 1/2' (half and half), '180°C', '350 degrees'. Each read as one
   // and doubled to '14 -Up' and '360 °C oven'.
-  if (/^0+$/.test(m[1]!) || /^(?:-[A-Za-z\u00C0-\u024F]|\s*%|\s*[°º]|\s*degrees?\b|\s*&\s*\d)/.test(after)) return null;
+  if (/^0+$/.test(m[1]!) || /^(?:-[A-Za-z\u00C0-\u024F]|\s*%|\s*[°º]|\s*degrees?\b|\s*&\s*[\d½¼¾⅓⅔⅛])/.test(after)) return null;
   let sep = m[2] ?? '';
   let q2 = m[3] ?? '';
   // A slash range must climb ('200/250 g'); '250/200' is not one, and the
@@ -478,7 +507,7 @@ function readLead(t: string): Lead | null {
   const u = readUnit(body);
   const hedge = h ? h[1]!.replace(/\s+/g, ' ') : '';
   if (u) {
-    let rest = (u.fused ? u.fused + ' ' : '') + body.slice(u.len);
+    let rest = (u.fused ?? '') + body.slice(u.len);
     // An abbreviation's dot goes with a spelling it no longer has: '1 T.
     // sugar' is '1 tbsp sugar', while '1 lb. ground lamb' keeps its own.
     if (!u.fused && u.unit !== body.slice(0, u.len).toLowerCase()) rest = rest.replace(/^\./, '');
@@ -486,10 +515,12 @@ function readLead(t: string): Lead | null {
     // tbsp/15 ml oil' — is the same amount said twice; it takes the bracket
     // shape the rest of the code already reads ('225 g (8 oz) plain flour')
     // instead of leaving '/8 oz' as the start of the name.
+    // readUnit, not one word: '100 ml / 3.5 fl oz cream' has a two-word unit.
     const dual = SLASH_DUAL.exec(rest);
-    if (dual) {
-      const u2 = readUnit(dual[2]!.replace(/\.$/, ''));
-      if (u2) rest = ` (${oneQty(dual[1]!)} ${u2.unit})` + rest.slice(dual[0].length);
+    const u2 = dual ? readUnit(rest.slice(dual[0].length)) : null;
+    if (dual && u2 && !u2.fused) {
+      const after = rest.slice(dual[0].length + u2.len).replace(/^\./, '');
+      rest = ` (${oneQty(dual[1]!)} ${u2.unit})` + after;
     }
     return { hedge, q1: m[1]!, sep, q2, mid, unit: u.unit, word: '', rest: rest.trim() };
   }
@@ -645,6 +676,12 @@ export function recipeBody(ingredients: string[], steps: string[]): string {
  */
 const URL_IN_TEXT = /\bhttps?:\/\/\S+/gi;
 
+/** A price as a photo garbles it, at the end of the line: a dot leader to
+ *  cents with the '$' lost ('........ 0.68'), the '$' read as S or its 0 as
+ *  O ('S0.50', '$O.50'), pence ('15p'), or a '$' with its number lost.
+ *  OCR path only: a typed '1 cup sugar 0.68' is not a photo's. */
+const OCR_PRICE_TAIL = /\s*[,;:]?(?:\s*\.{2,}\s*\$?\s*\d*[.,]\d{2}|\s+(?:S|\$\s?)[O0-9]*[.,][O0-9]{2}|\s+\d{1,3}p|\s*,?\s*\$)\s*$/;
+
 export function scrubLine(raw: string): string {
   // Lifted out before scrubbing and put back after. The placeholder is
   // letters and digits only, so the character filter cannot eat it either.
@@ -660,7 +697,7 @@ export function scrubLine(raw: string): string {
   });
   // Prices and footnote marks go BEFORE the character filter below, which
   // deletes the '$' that is the only thing saying '0.68' is money.
-  const cleaned = stripIngredientNoise(masked)
+  const cleaned = stripIngredientNoise(masked.replace(OCR_PRICE_TAIL, '').replace(/\(\s*\$\s*\)/g, ' '))
     .replace(/(\d)\s*[\u2044\u2215]\s*(\d)/g, '$1/$2')
     .replace(/[\u2019\u2018`\u00b4]/g, "'")
     .replace(/[\u201c\u201d\u00ab\u00bb]/g, '"')
@@ -693,6 +730,12 @@ export function precleanOcrLine(l: string): string {
       .replace(/^-\s+/, '')
       // '1and 1/2 cups' — the OCR fuses the written-out 'and'.
       .replace(/^(\d)and\s+/, '$1 and ')
+      // '1l/2 cups' is OCR's 11/2 (one and a half), never 1 litre of '/2
+      // cups'; 'l cup', 'I tsp' lead with a 1; 'O.5 tsp' with a 0.
+      .replace(/^(\d)[lI](?=\/\d)/, '$1 1')
+      .replace(/^[lI](?=\s+(?:cups?|c\.?|tsp|tbsp|tbs|teaspoons?|tablespoons?|[tT]\.?|oz|lbs?|pinch|clove|can|egg)\b)/, '1')
+      .replace(/^[lI](?=\/\d)/, '1')
+      .replace(/^O(?=[.,]\d)/, '0')
       // "11/4tspsalt": a multi-digit run before a fraction is a whole number
       // and a fraction fused — '1 1/4', never eleven quarters.
       .replace(/^(\d)(\d\/\d)/, '$1 $2')
@@ -1191,7 +1234,7 @@ const SECOND_MEASURE = new RegExp(`^(${NUM})\\s*([a-zA-Z]+)\\b(.*)$`);
 
 /** '(300 g)' straight after a known unit — the same amount in a second
  *  measure, bracketed. */
-const PAREN_DUAL = new RegExp(String.raw`^\(\s*(${NUM})\s*([a-zA-Z]+)\s*\)`);
+const PAREN_DUAL = new RegExp(String.raw`^\(\s*(${NUM})\s*(fl\.?\s?oz\.?|[a-zA-Z]+)\s*\)`);
 
 /** '… or ½ tsp. Morton kosher salt' — an alternative amount of the thing. */
 const OR_ALT = new RegExp(String.raw`\bor\s+(${NUM})\s*([a-zA-Z]+)`, 'i');
@@ -1402,6 +1445,8 @@ function scaleClean(t: string, factor: number): string {
   if (unit !== '' && knownUnit(unit) && !PER_ITEM.has(singularOf(unitWord(unit) ?? unit.toLowerCase()).toLowerCase())) {
     after = after.replace(PAREN_DUAL, (mm, num: string, u2: string) => {
       const v = qtyValue(num);
+      // 'fl oz' is two words and never takes a plural.
+      if (/^fl/i.test(u2)) return v === null ? mm : `(${qtyText(v * factor)} ${u2})`;
       if (v === null || !knownUnit(u2)) return mm;
       return `(${qtyText(v * factor)} ${countWord(u2, v * factor)})`;
     });
