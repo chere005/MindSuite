@@ -1,0 +1,9 @@
+{
+ "config": "OCR_CONFIG version 2",
+ "note": "What the shared engine must read from each picture here, on every runtime. The PNG texts are NoteMind's benchmark results (test/ocr-bench/expected-v2.json there), byte for byte. The photo's is this engine's own: NoteMind's benchmark decoded photos with macOS ImageIO, and MealMind decodes every JPEG with the shared JS decoder (@mind/core/ocr jpeg.ts), so its pixels, and here two characters, differ.",
+ "texts": {
+  "recipe-hand-noteworthy.png": "Fluffy Pancakes\n11/ cups flour\n3 %½ tsp baking powder\n/4 tsp salt\nI tbsp sugar\n1½4 cups milk\n1egg\n3 tbsp butter, melted\n1. Sift dry ingredients together.\n2. Whisk in milk, egg and butter.\n3. Cook /4 cup batter per pancake.",
+  "recipe-hand-marker.png": "Banana Bread\nIngredients\n3 ripe bananas\n1/3 cup melted butter\n3/4 cup sugar\n1 egg, beaten\n1 tsp vanilla\n1 tsp baking soda\npinch of salt\n1 1/2 cups flour\nMethod\n1. Preheat oven to 350°F.\n2. Mash bananas in a bowl.\n3. Stir in butter, sugar, egg and vanilla.\n4. Mix in soda, salt and flour.\n5. Bake 60 min in a greased loaf pan.",
+  "photo-recipe-hand-noteworthy.jpg": "Fluffy Pancakes\n1% cups flour\n3 % tsp baking powder\n14 tsp salt\nI tbsp sugar\n1%4 cups milk\nl egg\n3 tbsp butter, melted\n1. Sift dry ingredients together.\n2.Whisk in milk, egg and butter.\n3. Cook %4 cup batter per pancake."
+ }
+}

@@ -31,7 +31,7 @@ deploy.sh       The web client deploy, to a fixed production or TEST target.
 spec/           The behaviour contract, copied so core's suite runs here.
 ```
 
-App-owned, not shared (not listed in `tools/shared-files.json`, plus the config seam): `app/src/api.ts` (SYNC_SPACE and the space field on every sync request); `app/src/components/FolderPick.tsx` (!payload.shopping filter, FolderDot split out, button-controlled open/onClose mode); `app/src/screens/RecipeEditor.tsx` (the Shop pill, addToShopping over the page's ingredients); `app/src/screens/Search.tsx` (no Events filter, kinds read Shopping/Recipes); `app/src/config.ts` (cross-path API derivation on the same origin, host-matched local dev); `packages/core/src/appconfig.ts` (this app's seed profile seam); `tools/app-identity.json` (appDir "app", id "mealmind"); `desktop/package.json`, `desktop/src-tauri/Cargo.toml`, `desktop/src-tauri/tauri.conf.json` (own name, identifier, URL, fixed 480-wide window, and the VERSION the release lane rewrites; the shared origins hold the shape, never the numbers).
+App-owned, not shared (not listed in `tools/shared-files.json`, plus the config seam): `app/src/components/ocr.ts`, `app/src/components/RecipeImport.tsx` and `app/src/ocr/` (the photo reader, below; CalMind's ocr.ts still runs Vision and tesseract.js); `app/src/api.ts` (SYNC_SPACE and the space field on every sync request); `app/src/components/FolderPick.tsx` (!payload.shopping filter, FolderDot split out, button-controlled open/onClose mode); `app/src/screens/RecipeEditor.tsx` (the Shop pill, addToShopping over the page's ingredients); `app/src/screens/Search.tsx` (no Events filter, kinds read Shopping/Recipes); `app/src/config.ts` (cross-path API derivation on the same origin, host-matched local dev); `packages/core/src/appconfig.ts` (this app's seed profile seam); `tools/app-identity.json` (appDir "app", id "mealmind"); `desktop/package.json`, `desktop/src-tauri/Cargo.toml`, `desktop/src-tauri/tauri.conf.json` (own name, identifier, URL, fixed 480-wide window, and the VERSION the release lane rewrites; the shared origins hold the shape, never the numbers).
 
 ## Platforms
 
@@ -92,6 +92,24 @@ Three tabs: **Recipes · Pantry · Shopping**.
   the cook's own — `2 cups (250 g) flour` counts as 250 g — and cups summed
   with tablespoons. It still will not turn a cup into a gram, because that
   needs a density (`core/shopping.ts`, `recombineLines`, tested).
+
+- **From photo** (the owner's outcome: import handwritten recipe notes). On
+  the Recipes list, *From photo* takes a picture or picks several (each one
+  page of the same recipe), reads them ON THE DEVICE and opens a review: the
+  photo beside the fields (above them on a phone), title, servings, each
+  ingredient as amount · unit · name, the steps and the notes, all editable.
+  Words the reader was unsure of are boxed on the photo and listed under the
+  field that holds them; editing the field clears its mark. Nothing is written
+  until *Save recipe*, which files an ordinary recipe at the top of the first
+  section and opens it. The photo is not kept: notes have no attachments.
+  The reader is the suite's shared OCR (`@mind/core/ocr`, the same PP-OCRv5
+  models and settings NoteMind uses) on ONNX Runtime — react-native on the
+  phones, web (wasm) in a browser and the desktop shell — with the pictures
+  decoded by shared JS decoders, so a photo reads as the same text everywhere
+  (`app/test/ocr-consistency.test.ts`). The recipe parser is
+  `core/recipeimport.ts`: it puts back the fractions handwriting loses
+  (`%`, `/4`, `1½4` → ½, ¼, 1 ¼), lifts servings, finds a method written as
+  plain lines, and keys each ingredient the way the pantry does.
 
 The rules those three lists keep — why the pantry subtracts rather than strikes
 through, why conversion stays within a dimension, why a row is filed by its

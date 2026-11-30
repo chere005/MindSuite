@@ -40,6 +40,7 @@ import { ShoppingReview } from '../components/ShoppingReview';
 import { DoneShopping } from '../components/DoneShopping';
 import { PantryItem } from '../components/PantryItem';
 import { CookView } from '../components/CookView';
+import { RecipeImport } from '../components/RecipeImport';
 import { PageIcon, TickCircleIcon } from '../components/KindIcons';
 import { NavCtx, type Tab } from '../nav';
 import { Notes } from '../screens/Notes';
@@ -139,6 +140,22 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
       payload: { title: defaultNoteTitle(), body: '', date: null, folderId: fid, sectionId: sec.id, ord: ordBetween(null, first?.payload.ord ?? null) },
     }));
     setEditId(id); setView('edit'); setOpenId(null);
+  };
+  const [importOpen, setImportOpen] = useState(false);
+  /** A reviewed photo import, saved as a recipe and shown in the pane. */
+  const saveImported = (got: { title: string; body: string }) => {
+    setImportOpen(false);
+    const fid = folderId ?? folders[0]?.id;
+    const sec = recs.filter((r): r is Rec<'section'> => r.type === 'section' && !r.deleted && r.payload.folderId === fid).sort(byRecOrd)[0];
+    if (!fid || !sec) { toast('Make a recipe folder first.'); return; }
+    const id = newId();
+    const first = allNotes.filter((n) => n.payload.sectionId === sec.id).sort(byRecOrd)[0];
+    mutate((e) => e.put({
+      id, type: 'note', updated: 0,
+      payload: { title: got.title || defaultNoteTitle(), body: got.body, date: null, folderId: fid, sectionId: sec.id, ord: ordBetween(null, first?.payload.ord ?? null), recipe: true, noteType: 'recipe' },
+    }));
+    setView('list');
+    setSel(selectOnly(id));
   };
   const closeDetail = () => {
     if (tab === 'notes') { if (review) setPickedPane(false); else setSel(closeRecipePane(sel)); }
@@ -284,6 +301,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
         picked={picked}
         shownId={shownId}
         onNew={newRecipe}
+        onImport={() => setImportOpen(true)}
         onTick={(id) => setSel(tickRecipe(sel, id))}
         onTap={(id) => setSel(tapRecipe(sel, id))}
         onClear={() => setSel(NO_SELECTION)}
@@ -385,6 +403,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
       <WideFrame sidebar={sidebar} main={<View style={s.fill}><TopBar title={barTitle} controls={picker} />{main}</View>}
         detail={detail} onCloseDetail={closeDetail} colors={colors} />
       {manageFolders && <FolderManager app="notes" onClose={() => setManageFolders(false)} />}
+      {importOpen && <RecipeImport onClose={() => setImportOpen(false)} onSave={saveImported} />}
     </NavCtx.Provider>
   );
 }

@@ -57,21 +57,6 @@
       "copies": ["MealMind/app/index.ts"]
     },
     {
-      "id": "app-modules-native-ocr-expo-module-config-json",
-      "origin": "CalMind/apps/app/modules/native-ocr/expo-module.config.json",
-      "copies": ["MealMind/app/modules/native-ocr/expo-module.config.json"]
-    },
-    {
-      "id": "app-modules-native-ocr-ios-nativeocr-podspec",
-      "origin": "CalMind/apps/app/modules/native-ocr/ios/NativeOcr.podspec",
-      "copies": ["MealMind/app/modules/native-ocr/ios/NativeOcr.podspec"]
-    },
-    {
-      "id": "app-modules-native-ocr-ios-nativeocrmodule-swift",
-      "origin": "CalMind/apps/app/modules/native-ocr/ios/NativeOcrModule.swift",
-      "copies": ["MealMind/app/modules/native-ocr/ios/NativeOcrModule.swift"]
-    },
-    {
       "id": "app-src-logo-tsx",
       "origin": "CalMind/apps/app/src/Logo.tsx",
       "copies": ["MealMind/app/src/Logo.tsx"]
@@ -160,11 +145,6 @@
       "id": "app-src-components-toasthost-web-tsx",
       "origin": "CalMind/apps/app/src/components/ToastHost.web.tsx",
       "copies": ["MealMind/app/src/components/ToastHost.web.tsx"]
-    },
-    {
-      "id": "app-src-components-ocr-ts",
-      "origin": "CalMind/apps/app/src/components/ocr.ts",
-      "copies": ["MealMind/app/src/components/ocr.ts"]
     },
     {
       "id": "app-src-components-rowdrag-ts",
@@ -457,6 +437,13 @@
       "repo": "seancheren-site",
       "path": "tools/fake-smtp.php",
       "note": "Disposable fake SMTP server for the mail tests."
+    },
+    {
+      "id": "notemind-ocr-ppocr-core-ts",
+      "origin": "packages/mind-core/src/ocr/ppocr-core.ts",
+      "repo": "NoteMind",
+      "path": "src/ocr/ppocr-core.ts",
+      "note": "The shared PP-OCRv5 pipeline (OCR_CONFIG); NoteMind pins a byte copy."
     }
   ]
 }

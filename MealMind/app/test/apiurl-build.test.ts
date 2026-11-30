@@ -26,16 +26,17 @@ describe('desktop CSP follows the configured API', () => {
     expect(connectOrigin(undefined)).toBe('https://seancheren.com');
     expect(connectOrigin('  ')).toBe('https://seancheren.com');
     expect(tauriConfigOverride(undefined, conf)).toBeNull();
-    expect(CSP).toContain("connect-src 'self' https://seancheren.com;");
+    // blob: after the origin: the photo reader fetches the picture it was handed.
+    expect(CSP).toContain("connect-src 'self' https://seancheren.com blob:;");
   });
   test('a configured URL replaces only the connect-src origin', () => {
     const out = cspFor(CSP, 'https://test.seancheren.com/calmind/api/index.php');
-    expect(out).toContain("connect-src 'self' https://test.seancheren.com;");
+    expect(out).toContain("connect-src 'self' https://test.seancheren.com blob:;");
     expect(out).not.toContain('https://seancheren.com');
     expect(out.replace('https://test.seancheren.com', 'https://seancheren.com')).toBe(CSP);
-    expect(cspFor(CSP, 'http://127.0.0.1:8788/api/index.php')).toContain("connect-src 'self' http://127.0.0.1:8788;");
+    expect(cspFor(CSP, 'http://127.0.0.1:8788/api/index.php')).toContain("connect-src 'self' http://127.0.0.1:8788 blob:;");
     const o = tauriConfigOverride('https://x.example:8443/api', conf);
-    expect(o!.app.security.csp).toContain('https://x.example:8443;');
+    expect(o!.app.security.csp).toContain('https://x.example:8443 blob:;');
   });
   test('garbage fails loudly', () => {
     expect(() => connectOrigin('not a url')).toThrow();

@@ -40,6 +40,7 @@ import { okColor } from '../components/chefui';
 import { newCook, newReview, useChefSession } from '../session';
 import { EditExit } from '../components/EditExit';
 import { RecipeEditor } from './RecipeEditor';
+import { RecipeImport } from '../components/RecipeImport';
 import { ItemModal } from '../components/ItemModal';
 
 // Half, as written, and double — the three a cook actually asks for.
@@ -283,6 +284,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
   const { picked: selected, setPicked: setSelected, setReview, setCook } = useChefSession();
   /** The "Can make now" filter: only recipes with nothing left to buy. */
   const [canMake, setCanMake] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const countCache = useRef(new Map<string, { body: string; key: string; n: number }>());
   /**
    * "2 to buy" per recipe, computed ONCE per change of recipes or pantry —
@@ -833,6 +835,23 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
       });
     });
     freshEdit.current = id;
+    setOpenId(id);
+  };
+
+  /** A reviewed photo import, saved as a recipe at the top of the first
+   *  section on screen, then opened. */
+  const saveImported = (got: { title: string; body: string }) => {
+    const sec = folders.flatMap((f) => sectionsOf(f.id))[0];
+    setImportOpen(false);
+    if (!sec) return;
+    const id = newId();
+    mutate((e) => {
+      const first = notesOf(sec.id)[0];
+      e.put({
+        id, type: 'note', updated: 0,
+        payload: { title: got.title || defaultNoteTitle(), body: got.body, date: null, folderId: sec.payload.folderId, sectionId: sec.id, ord: ordBetween(null, first?.payload.ord ?? null), recipe: true, noteType: 'recipe' },
+      });
+    });
     setOpenId(id);
   };
 
@@ -1470,7 +1489,12 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
           <Text style={[s.filterText, canMake && s.filterTextOn]}>Can make now</Text>
         </Pressable>
         {canMake && <Text style={s.filterNote}>Recipes with nothing left to buy</Text>}
+        <View style={s.filterGrow} />
+        <Pressable testID="recipes-import-photo" accessibilityRole="button" onPress={() => setImportOpen(true)} style={s.filterChip}>
+          <Text style={s.filterText}>From photo</Text>
+        </Pressable>
       </View>
+      {importOpen && <RecipeImport onClose={() => setImportOpen(false)} onSave={saveImported} />}
       {/* A live drag holds the scroll still — see Habits for the why. */}
       <Scroll contentContainerStyle={s.scrollWrap} scrollEnabled={drag.dragIdx === null && secDrag.dragging === null}>
         {/* The phone's tap-to-exit; the web keeps its document listener.
@@ -2039,6 +2063,7 @@ const s = themed(() => StyleSheet.create({
   toBuy: { color: T.dim, fontSize: 13, marginTop: 1 },
   toBuyOk: { color: okColor(), fontWeight: '600' },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
+  filterGrow: { flex: 1 },
   filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: T.line },
   filterChipOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   filterText: { color: T.dim, fontSize: 14, fontWeight: '600' },

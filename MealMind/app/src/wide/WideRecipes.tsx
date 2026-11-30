@@ -34,6 +34,8 @@ export type WideRecipesProps = {
   /** The recipe the detail pane shows (`shownRecipe`). */
   shownId: string | null;
   onNew: () => void;
+  /** Import a recipe from a photo (the review sheet). */
+  onImport: () => void;
   /** The tick: in or out of the set. */
   onTick: (id: string) => void;
   /** The row: select just this one (or, already alone, deselect). */
@@ -61,6 +63,7 @@ export function WideRecipes(p: WideRecipesProps) {
           sub={`${p.title} · ${total} ${total === 1 ? 'recipe' : 'recipes'}`}
           right={(
             <>
+              <Pill testID="recipes-import-photo" label="From photo" onPress={p.onImport} />
               <Pill testID="recipes-new" primary label="New recipe" onPress={p.onNew} />
             </>
           )}

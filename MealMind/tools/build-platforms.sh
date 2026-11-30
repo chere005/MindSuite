@@ -252,6 +252,13 @@ ios_signin_modules_present() {
   grep -Fq 'module: WebBrowserModule.self' "$1" 2>/dev/null &&
     grep -Fq 'module: CryptoModule.self' "$1" 2>/dev/null
 }
+# The photo reader's runtime (onnxruntime-react-native, a plain React Native
+# pod) and no trace of the Vision module it replaced (app/modules/native-ocr,
+# gone 2026-11-29). A workspace generated before that still lists NativeOcr,
+# whose sources no longer exist, and lacks ONNX Runtime.
+ios_ocr_runtime_present() {
+  grep -Fq 'onnxruntime-react-native' "$1" 2>/dev/null && ! grep -Fq 'NativeOcr' "$1" 2>/dev/null
+}
 prebuild_ios() {
   [ -n "$IOS_WS" ] && return 0
   # THE WORKSPACE IS NAMED AFTER THE APP: prebuild calls the project, the
@@ -282,6 +289,14 @@ prebuild_ios() {
       echo "    the generated project builds bundle id $FOREIGN, and app.json says $WANT_BUNDLE_ID — generating it afresh"
     fi
   fi
+  # A reused workspace keeps the Info.plist it was generated with, so a usage
+  # string app.json gained later (the camera's, 2026-11-29, for photographing
+  # a recipe card) is missing from it, and iOS kills the app on the first
+  # camera open. Regenerate when it is not there.
+  if [ "$REGEN" = 0 ] && ! grep -q 'NSCameraUsageDescription' "$ROOT/$APPDIR/ios/$IOS_NAME/Info.plist" 2>/dev/null; then
+    REGEN=1
+    echo "    the generated Info.plist has no camera usage string — generating it afresh"
+  fi
   if [ "$REGEN" = 1 ]; then
     # LANG is not optional: CocoaPods dies in unicode_normalize without a UTF-8
     # locale, naming nothing useful. And note app/ios/build/ is NOT disposable —
@@ -299,12 +314,15 @@ prebuild_ios() {
   # The JS bundle loads both sign-in modules at startup. A reused workspace
   # can compile with stale autolinking and leave the installed app blank.
   PROVIDER="$ROOT/$APPDIR/ios/Pods/Target Support Files/Pods-$(basename "$IOS_WS" .xcworkspace)/ExpoModulesProvider.swift"
-  if ! ios_signin_modules_present "$PROVIDER"; then
-    echo "    refreshing iOS pods for app sign-in"
+  PODLOCK="$ROOT/$APPDIR/ios/Podfile.lock"
+  if ! ios_signin_modules_present "$PROVIDER" || ! ios_ocr_runtime_present "$PODLOCK"; then
+    echo "    refreshing iOS pods (app sign-in, photo reader)"
     (cd "$ROOT/$APPDIR/ios" && LANG=en_US.UTF-8 SDKROOT=macosx pod install) || return 1
   fi
   ios_signin_modules_present "$PROVIDER" ||
     { echo "ExpoWebBrowser or ExpoCrypto is missing from the generated iOS workspace" >&2; return 1; }
+  ios_ocr_runtime_present "$PODLOCK" ||
+    { echo "onnxruntime-react-native is missing from the generated iOS workspace (or NativeOcr is still in it)" >&2; return 1; }
   # NOT an early return on an existing workspace, which is what this function
   # did until 2026-10-01 — and that is the path every release takes, so a sync
   # placed after it would never have run. Even a fresh prebuild goes through

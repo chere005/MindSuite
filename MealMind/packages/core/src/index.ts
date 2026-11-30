@@ -31,3 +31,7 @@ export * from './folds';
 export * from './dailylog';
 // MealMind's config seam for canon core (the seed profile normalize reads).
 export * from './appconfig';
+// The on-device OCR (shared with NoteMind through @mind/core) and MealMind's
+// reader of a photographed recipe card into the review screen's fields.
+export * from './ocr';
+export * from './recipeimport';
