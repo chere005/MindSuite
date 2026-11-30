@@ -8,6 +8,17 @@ import { php, phpArgs } from './php-runtime.mjs';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 /** The password of every account the fixture plants in its scratch shared store (the two people and the specs' outsiders). */
 export const password = 'planmind-test-only';
+/**
+ * A path as the site library takes it: POSIX absolute (the host is Linux; that check is part of the sign-in contract, so the
+ * harness adapts, never the library). On Windows that is the path without its drive letter, with forward slashes, which PHP
+ * resolves against the drive of its working directory (the servers run in `root`); unchanged on macOS and Linux.
+ */
+export function phpRooted(p) {
+  const drive = process.platform === 'win32' ? /^([A-Za-z]):[\\/]/.exec(p) : null;
+  if (!drive) return p;
+  if (!root.toUpperCase().startsWith(drive[1].toUpperCase() + ':')) throw new Error(`PHP reads ${p} from the drive of ${root}: put TEMP on that drive`);
+  return p.slice(2).replaceAll('\\', '/');
+}
 /** The main checkout of the repository that holds PlanMind (a linked worktree's sits elsewhere), or null outside git. */
 function mainCheckout() {
   const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' });
@@ -63,7 +74,7 @@ export async function fixture(port, opts = {}) {
   const env = {
     ...process.env,
     PLANMIND_SITE_LIB: lib, PLANMIND_DATA_DIR: path.join(dir, 'planner'), PLANMIND_LIB_DIR: path.join(root, 'server/lib'), PLANMIND_CALMIND_DIR: calmind,
-    SUITE_CONFIG_FILE: config, SUITE_DATA_DIR: path.join(dir, 'site'), SUITE_MINDSUITE_AUTH_TEST: '1', SUITE_MINDSUITE_RESET_OUTBOX: path.join(dir, 'site', 'reset-outbox.jsonl'), PLANMIND_E2E_READY: path.join(dir, 'ready'),
+    SUITE_CONFIG_FILE: config, SUITE_DATA_DIR: phpRooted(path.join(dir, 'site')), SUITE_MINDSUITE_AUTH_TEST: '1', SUITE_MINDSUITE_RESET_OUTBOX: path.join(dir, 'site', 'reset-outbox.jsonl'), PLANMIND_E2E_READY: path.join(dir, 'ready'),
     ...(opts.loopbackCookie || process.env.PLANMIND_E2E_LOOPBACK_COOKIE === '1' ? { PLANMIND_E2E_LOOPBACK_COOKIE: '1' } : {}),
   };
   delete env.PHP_CLI_SERVER_WORKERS;

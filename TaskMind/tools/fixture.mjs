@@ -7,6 +7,17 @@ import { existsSync } from 'node:fs';
 import { php, phpArgs } from './php-runtime.mjs';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const password = 'taskmind-test-only';
+/**
+ * A path as the site library takes it: POSIX absolute (the host is Linux; that check is part of the sign-in contract, so the
+ * harness adapts, never the library). On Windows that is the path without its drive letter, with forward slashes, which PHP
+ * resolves against the drive of its working directory (the servers run in `root`); unchanged on macOS and Linux.
+ */
+export function phpRooted(p) {
+  const drive = process.platform === 'win32' ? /^([A-Za-z]):[\\/]/.exec(p) : null;
+  if (!drive) return p;
+  if (!root.toUpperCase().startsWith(drive[1].toUpperCase() + ':')) throw new Error(`PHP reads ${p} from the drive of ${root}: put TEMP on that drive`);
+  return p.slice(2).replaceAll('\\', '/');
+}
 /** The seed accounts in the scratch shared store: alex (owner) and sam (admin) are the team, outsider has an account but is not on it. */
 export const accounts = ['alex', 'sam', 'outsider'];
 /** The site's account library beside a standalone checkout or its containing MindSuite checkout; an explicit test override wins. */
@@ -41,7 +52,7 @@ async function start(dir, lib, port) {
     TASKMIND_DATA_DIR: path.join(dir, 'workspace'),
     TASKMIND_LIB_DIR: path.join(root, 'server/lib'),
     SUITE_CONFIG_FILE: config,
-    SUITE_DATA_DIR: path.join(dir, 'site'),
+    SUITE_DATA_DIR: phpRooted(path.join(dir, 'site')),
     SUITE_MINDSUITE_AUTH_TEST: '1',
     SUITE_MINDSUITE_RESET_OUTBOX: path.join(dir, 'site', 'reset-outbox.jsonl'),
   };
