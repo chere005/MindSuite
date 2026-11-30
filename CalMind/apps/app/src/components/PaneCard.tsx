@@ -29,8 +29,8 @@ type Ctx = {
   max: Record<PaneCardId, number | undefined>;
   /** A card's natural height: its header, its content and its border. */
   report: (id: PaneCardId, natural: number) => void;
-  /** The height that shows a card's header and its PaneMinMark whole (border included); null once it is gone. */
-  reportMin?: (id: PaneCardId, min: number | null) => void;
+  /** The height that shows a card's header and its PaneMinMark whole (border included). Kept by the shell when the card goes. */
+  reportMin?: (id: PaneCardId, min: number) => void;
 };
 const PaneCardsCtx = createContext<Ctx>({ max: { day: undefined, upcoming: undefined }, report: () => {} });
 
@@ -117,7 +117,6 @@ export function PaneCard({
   useEffect(() => {
     if (!id || !reportMin || min === null) return;
     reportMin(id, min);
-    return () => reportMin(id, null);
   }, [id, min, reportMin]);
   const edit = tone === 'edit' && !bare;
   const pc = paneColors();

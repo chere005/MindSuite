@@ -126,10 +126,16 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   const report = useCallback((id: 'day' | 'upcoming', n: number) => {
     setNat((p) => (p[id] === n ? p : { ...p, [id]: n }));
   }, []);
-  // Coming up's measured minimum (PaneMinMark), while a card that marks one is on screen.
-  const [upMeasured, setUpMeasured] = useState<number | null>(null);
-  const reportMin = useCallback((id: 'day' | 'upcoming', n: number | null) => {
-    if (id === 'upcoming') setUpMeasured(n);
+  // Coming up's measured minimum (PaneMinMark), and the section whose card measured it. It outlives the card: a card
+  // hidden because its measured minimum does not fit must not come back on the unmeasured 132 (which cuts its second
+  // row with Windows fonts), be measured, hide again, and so on as the window changes.
+  const [upMeasured, setUpMeasured] = useState<{ section: CardSection; h: number } | null>(null);
+  const sectionRef = useRef(cardSection);
+  sectionRef.current = cardSection;
+  const reportMin = useCallback((id: 'day' | 'upcoming', n: number) => {
+    const at = sectionRef.current;
+    if (id !== 'upcoming' || !at) return;
+    setUpMeasured((p) => (p && p.section === at && p.h === n ? p : { section: at, h: n }));
   }, []);
   const plan = wellH > 0
     ? planPane({
@@ -141,7 +147,7 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
       // card before its screen has handed one over (a reserved card that never
       // draws would squeeze an open editor for a frame).
       day: (resting ? resting.day === null : cardSection !== 'calendar') ? null : { min: DAY_MIN, natural: nat.day ?? DAY_MIN },
-      upcoming: resting?.upcoming ? { min: upcomingMin(upMeasured), natural: nat.upcoming ?? UPCOMING_MIN } : null,
+      upcoming: resting?.upcoming ? { min: upcomingMin(upMeasured && upMeasured.section === cardSection ? upMeasured.h : null), natural: nat.upcoming ?? UPCOMING_MIN } : null,
     })
     : null;
 
