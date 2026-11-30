@@ -20,7 +20,9 @@
  * the shared JS decoders (the picker hands back the photo's own bytes,
  * readflow.ts pickOptions), identically everywhere. A small picture in a
  * format the shared decoders do not take (HEIC or WebP in a browser) is
- * decoded by the browser and marked `platformDecoded`. A JPEG the shared
+ * decoded by the browser and marked `platformDecoded`, and so is a large one the
+ * browser resized; a resized JPEG or PNG carries no mark (within tolerance
+ * everywhere, readflow.ts Picture). A JPEG the shared
  * decoder refuses (CMYK, 12-bit, arithmetic, over 50 MP) is refused on every
  * platform unless the platform resized it first. Nothing leaves the device: no cloud
  * OCR, and no Apple Vision / tesseract any more.
@@ -75,7 +77,10 @@ function theEngine(): OcrEngine {
  *  the shared decoder refuses is refused here as everywhere. */
 async function readOne(uri: string, shouldStop?: () => boolean): Promise<Read> {
   const picture = await preparePicture(uri);
-  if ('pixels' in picture) return theEngine().readPixels(picture.pixels, { shouldStop });
+  if ('pixels' in picture) {
+    const read = await theEngine().readPixels(picture.pixels, { shouldStop });
+    return picture.platformDecoded ? { ...read, platformDecoded: true } : read;
+  }
   const { bytes } = picture;
   try {
     return await theEngine().read(bytes, { shouldStop });

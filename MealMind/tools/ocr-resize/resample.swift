@@ -1,31 +1,57 @@
 // Stand-ins for the phones' resamplers, for the OCR resize fixtures
-// (tools/ocr-resize/make-fixtures.mjs). macOS only.
-//   ios      CGContext draw at the default interpolation into an exact-size
-//            bitmap, JPEG through ImageIO: what expo-image-manipulator's
-//            UIGraphicsImageRenderer + UIImage.jpegData do on iOS.
-//   android  bilinear sampling, pixel centres aligned, no mipmaps: what
+// (tools/ocr-resize/make-fixtures.mjs). macOS only. STAND-INS: neither ran
+// on a phone; the real resize is expo-image-manipulator on the device.
+//   ios      the photo turned upright from its EXIF (UIKit's FixOrientation),
+//            drawn at the default interpolation into an exact-size DISPLAY P3
+//            bitmap and stored as JPEG with that P3 profile: what
+//            expo-image-manipulator's UIGraphicsImageRenderer (default format,
+//            wide colour on every recent iPhone) + UIImage.jpegData do on iOS.
+//            The shared decoder ignores ICC profiles, so it reads P3 values
+//            as they are stored, as it does on the phone.
+//   android  turned upright from its EXIF (Glide), then bilinear sampling,
+//            pixel centres aligned, no mipmaps: what
 //            Bitmap.createScaledBitmap(filter = true) does; JPEG through
 //            ImageIO (the phone uses Skia's libjpeg-turbo; the quality matches).
-// Usage: resample <ios|android> <in.jpg> <out.jpg> <width> <height> <quality>
+//   exif6    not a resampler: stores the (upright) input turned a quarter
+//            anticlockwise with EXIF orientation 6, at the given quality, so
+//            it is seen upright only by a reader that applies EXIF: a phone
+//            held sideways. Width and height are ignored.
+// Usage: resample <ios|android|exif6> <in.jpg> <out.jpg> <width> <height> <quality>
 import Foundation
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 
 let a = CommandLine.arguments
-guard a.count == 7, let w = Int(a[4]), let h = Int(a[5]), let q = Double(a[6]) else { FileHandle.standardError.write("usage: resample <ios|android> in out width height quality\n".data(using: .utf8)!); exit(2) }
-let space = CGColorSpace(name: CGColorSpace.sRGB)!
-guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: a[2]) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else { exit(3) }
-func ctx(_ w: Int, _ h: Int) -> CGContext { CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)! }
+guard a.count == 7, let w = Int(a[4]), let h = Int(a[5]), let q = Double(a[6]) else { FileHandle.standardError.write("usage: resample <ios|android|exif6> in out width height quality\n".data(using: .utf8)!); exit(2) }
+let srgb = CGColorSpace(name: CGColorSpace.sRGB)!, p3 = CGColorSpace(name: CGColorSpace.displayP3)!
+guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: a[2]) as CFURL, nil), let stored = CGImageSourceCreateImageAtIndex(src, 0, nil) else { exit(3) }
+// Upright at full size: ImageIO applies the EXIF orientation, with no scaling at the stored long side.
+let upright = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+  kCGImageSourceThumbnailMaxPixelSize: max(stored.width, stored.height), kCGImageSourceShouldCacheImmediately: true,
+] as CFDictionary)!
+func ctx(_ w: Int, _ h: Int, _ space: CGColorSpace = srgb) -> CGContext { CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)! }
 var out: CGImage
-if a[1] == "ios" {
-  let c = ctx(w, h)
+var props: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: q]
+switch a[1] {
+case "ios":
+  let c = ctx(w, h, p3)
   c.interpolationQuality = .default
-  c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+  c.draw(upright, in: CGRect(x: 0, y: 0, width: w, height: h))
   out = c.makeImage()!
-} else {
-  let sw = image.width, sh = image.height
-  let s = ctx(sw, sh); s.draw(image, in: CGRect(x: 0, y: 0, width: sw, height: sh))
+case "exif6":
+  // Stored = upright turned a quarter anticlockwise; EXIF 6 says "turn me clockwise to view".
+  let c = ctx(upright.height, upright.width)
+  // CG is y-up: rotate a quarter anticlockwise, then shift back into the H x W frame.
+  c.translateBy(x: CGFloat(upright.height), y: 0)
+  c.rotate(by: .pi / 2)
+  c.draw(upright, in: CGRect(x: 0, y: 0, width: upright.width, height: upright.height))
+  out = c.makeImage()!
+  props[kCGImagePropertyOrientation] = 6
+default:
+  let sw = upright.width, sh = upright.height
+  let s = ctx(sw, sh); s.draw(upright, in: CGRect(x: 0, y: 0, width: sw, height: sh))
   let sp = s.data!.bindMemory(to: UInt8.self, capacity: sw * sh * 4)
   let d = ctx(w, h); let dp = d.data!.bindMemory(to: UInt8.self, capacity: w * h * 4)
   let fx = Double(sw) / Double(w), fy = Double(sh) / Double(h)
@@ -43,5 +69,5 @@ if a[1] == "ios" {
   out = d.makeImage()!
 }
 let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: a[3]) as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
-CGImageDestinationAddImage(dest, out, [kCGImageDestinationLossyCompressionQuality: q] as CFDictionary)
+CGImageDestinationAddImage(dest, out, props as CFDictionary)
 if !CGImageDestinationFinalize(dest) { exit(4) }

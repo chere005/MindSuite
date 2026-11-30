@@ -135,6 +135,34 @@ function exifOrientation(body: Uint8Array): number {
   return 1
 }
 
+/**
+ * A JPEG's stored size and EXIF orientation from its headers alone (no
+ * decoding): what a platform needs to know, before it decodes anything,
+ * whether and to what size to resize a photo. Null when no frame header is
+ * found before the first scan.
+ */
+export function jpegLayout(bytes: Uint8Array): { width: number; height: number; orientation: number } | null {
+  if (!isJpeg(bytes)) return null
+  const u16 = (o: number) => (bytes[o]! << 8) | bytes[o + 1]!
+  let pos = 2, orientation = 1
+  while (pos + 4 <= bytes.length) {
+    if (bytes[pos] !== 0xff) return null
+    const marker = bytes[pos + 1]!
+    if (marker === 0xff) { pos += 1; continue }
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) { pos += 2; continue }
+    if (marker === 0xd9 || marker === 0xda) return null
+    const len = u16(pos + 2), body = bytes.subarray(pos + 4, pos + 2 + len)
+    if (marker === 0xe1 && orientation === 1) orientation = exifOrientation(body)
+    // Any SOFn (not DHT 0xc4, JPG 0xc8, DAC 0xcc): the frame's size.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (pos + 9 > bytes.length) return null
+      return { width: u16(pos + 7), height: u16(pos + 5), orientation }
+    }
+    pos += 2 + len
+  }
+  return null
+}
+
 /** Applies an EXIF orientation so the picture stands upright. */
 export function orient(image: Rgba, orientation: number): Rgba {
   if (orientation <= 1 || orientation > 8) return image

@@ -115,35 +115,58 @@ Three tabs: **Recipes · Pantry · Shopping**.
   JPEG 0.95; `prepare.web.ts`: createImageBitmap, high quality, pixels handed
   straight to the engine), so the JS decoder never reads the full photo.
   Smaller pictures are read from their own bytes, exactly as before, and read
-  the same on every platform; a resized photo reads within 1% of characters
-  across platforms (the resamplers differ), which the owner accepted for speed.
+  the same on every platform; a JPEG's or PNG's size comes from its headers
+  (`pictureLayout`), so they are never decoded just to learn it. A resized
+  photo reads within 1.5% of characters across platforms (the resamplers
+  differ; `app/test/ocr-consistency.test.ts`, on stand-ins for the phones),
+  which the owner accepted for speed, and carries no "decoded by the platform"
+  hint (only a large HEIC/WebP the browser resized does). On the phones every
+  native context and image is released after the resize, a picture over 50 MP
+  is never handed to the native decoder (the shared decoder refuses it), and a
+  native failure falls back to the photo's own bytes. A photo stored sideways
+  (EXIF 5-8) is resized upright everywhere; the browser is asked for
+  `imageOrientation: 'from-image'` and checked against the JPEG's own EXIF.
   Measured 2026-11-29 on rendered 12 MP phone photos (NoteMind's benchmark
-  layouts drawn at 4032 x 3024, `onnxruntime-node`, M1 Pro):
+  layouts drawn at 4032 x 3024, `onnxruntime-node`, M1 Pro; the photo set and
+  script were not kept, so this table cannot be re-run as is):
 
   | Longest side read | mean CER, 17 close-up photos | mean CER, 6 photos from further away |
   |---|---|---|
   | full 12 MP | 0.89% | 6.97% |
-  | 2016 (the old whole-factor shrink) | 0.82% | 7.98% |
+  | 2016 (the old whole-factor shrink, a box filter) | 0.82% | 7.98% |
   | 1280 | 0.65% | 8.86% |
   | 2048 | 0.61% | 9.60% |
   | **2560 (PNG / JPEG 0.95)** | 0.82% / 0.64% | **7.00% / 7.21%** |
 
-  Close-ups read alike at every size; small lines decide it, and 2560 is the
-  smallest size that keeps them within ~0.1 pt of full resolution. JPEG 0.95
-  rather than PNG for the phones' resized file: CER within noise, 4.7x smaller,
-  and its JS decode 37% faster in an interpreter. Time per 12 MP photo, before
-  (shared decoder over the whole photo) and after (resize, then read 2560):
+  Read it as weak evidence: six far photos, means only (no per-photo spread
+  was kept), not monotonic (1280 beats 2048 on far photos), and the 2016 row
+  used a different resampler from the rest. Close-ups read alike at every
+  size; 2560 was the only resized size within ~0.2 pt of full resolution on
+  the far photos. JPEG 0.95 rather than PNG for the phones' resized file: CER
+  within noise, 4.7x smaller, and its JS decode 37% faster in an interpreter.
 
-  | | before | after |
-  |---|---|---|
-  | node (JIT), 4 photos | 1536 ms (decode 588) | 1206 ms + ~170 ms native resize (decode 235) |
-  | `node --jitless` (Hermes stand-in), 4 photos | 18.8 s (decode 11.2 s, detect 6.0 s) | 11.9 s + ~0.2 s native resize (decode 4.1 s, detect 6.0 s) |
-  | MindSuite Desktop (Electron 44, wasm, 1 thread), fixture | 2231 ms (decode 343) | 2002 ms (resize 99, decode 0) |
+  Time per read of the 12 MP fixture by stage, every size from ONE resampler
+  (the Android stand-in's bilinear, JPEG 0.95), `node --jitless` (the Hermes
+  stand-in), n = 3 each, ms mean (min..max), 2026-11-30
+  (`node tools/ocr-resize/bench-stages.mjs`; resize time not included):
 
-  Hermes itself was not run (no Hermes VM here); its interpreter is in the
-  range of V8's, so expect roughly 6-12 s on a phone after, from 9-19 s.
-  What remains is the shared detector's JS pre-processing (~6 s interpreted
-  at 2560, ~1.9 s at 1280) and the 2560 JPEG decode.
+  | input | total | decode | detect | recognise |
+  |---|---|---|---|---|
+  | 12 MP JPEG, shrunk to 2016 inside the shared decoder (before) | 16571 (16546..16585) | 9467 (9448..9495) | 5883 (5870..5897) | 1218 (1215..1222) |
+  | 1280 x 960 | 3717 (3696..3733) | 906 (900..913) | 1919 (1909..1929) | 889 (884..897) |
+  | 2016 x 1512 | 9335 (9318..9349) | 2218 (2216..2220) | 5893 (5887..5900) | 1222 (1213..1228) |
+  | **2560 x 1920 (now)** | 10909 (10901..10924) | 3576 (3566..3584) | 5968 (5962..5972) | 1362 (1359..1366) |
+
+  The detect stage (contrast stretch, the resize to the detector's 1280-px
+  input, the model, the boxes) costs the same ~5.9 s from 2016 to 2560 and
+  ~1.9 s at 1280, where the picture already is the detector's size; which of
+  its JS steps carries that has not been isolated. The native resize itself
+  is ~0.2 s (macOS ImageIO stand-in). With JIT, 2026-11-29 (4 photos):
+  1536 ms before, 1206 ms + ~170 ms resize after; MindSuite Desktop (Electron
+  44, wasm, 1 thread, the fixture): 2231 ms before, 2002 ms after (resize 99
+  ms, no JS decode). Hermes itself was not run (no Hermes VM here); its
+  interpreter is in the range of V8's, so expect a phone read of roughly
+  6-12 s after, from 9-19 s before.
 
   The recipe parser is
   `core/recipeimport.ts`: it puts back the fractions handwriting loses

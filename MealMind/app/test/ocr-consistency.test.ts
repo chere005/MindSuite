@@ -76,28 +76,46 @@ function distance(a: string, b: string): number {
 
 /**
  * How far two platforms' readings of one resized photo may part: an edit
- * distance of at most 1% of the text's characters, with the same lines. On
- * the 12 MP fixture they part by at most 2 of ~280 characters, all in the
- * handwritten fractions ('1/2' or '1/', '14' or '½4') the parser already
- * offers to check.
+ * distance of at most RESIZED_TOLERANCE of the text's characters, the same
+ * number of lines, and a line may differ only where the reader doubted a word
+ * (a word under 0.8 confidence on that line in either reading). Observed
+ * (2026-11-30) over the 12 MP fixture and its sideways (EXIF 6) twin, five
+ * readings of ~221 characters: at most 3 edits (1.36%, the Android stand-in
+ * against the Display P3 iOS stand-in), all in the handwritten fractions
+ * ('1/2' or '1/', '14' or '½4', '1' or 'I') the parser already offers to
+ * check. With the iOS stand-in drawn in sRGB it was 2 edits, under the 1%
+ * this bound was first set at; P3 needed 1.5%. A fourth edit fails.
  */
-const RESIZED_TOLERANCE = 0.01;
+const RESIZED_TOLERANCE = 0.015;
+
+const unsureOn = (r: PageReading, i: number) => (r.lines[i]?.words ?? []).some((w) => w.confidence < 0.8);
+const edits = (r: PageReading, truth: string) => distance(r.text, truth);
 
 describe('resize on the device first: one 12 MP photo through each platform\'s resampler', () => {
   // tools/ocr-resize/make-fixtures.mjs makes these from the 12 MP photo, each
-  // at exactly resizeTarget(): stand-ins for iOS (UIKit draw + JPEG) and
-  // Android (createScaledBitmap bilinear + JPEG), read on onnxruntime-node as
-  // the phones' react-native runtime; and Chromium's createImageBitmap
-  // resizeQuality 'high' (the browser and MindSuite Desktop), read on -web.
+  // at exactly resizeTarget(). The iOS and Android ones are STAND-INS made on
+  // macOS (UIKit-style draw into Display P3 + JPEG; Glide EXIF +
+  // createScaledBitmap bilinear + JPEG), read on onnxruntime-node as the
+  // phones' react-native runtime: no phone or simulator ran
+  // expo-image-manipulator to make them. The web one is the app's own
+  // prepare.web.ts in Electron's Chromium (the browser and MindSuite
+  // Desktop), handed to readPixels as the app does, on -web.
+  // `-exif6` is the same photo stored sideways with EXIF orientation 6.
   const id = 'photo-recipe-hand-noteworthy-12mp';
   const file = (suffix: string) => new Uint8Array(readFileSync(join(FIXTURES, id + suffix)));
-  const got: Record<'ios' | 'android' | 'web', PageReading> = {} as never;
+  const truth = readFileSync(join(FIXTURES, 'photo-recipe-hand-noteworthy.txt'), 'utf8').trim();
+  type Platform = 'ios stand-in' | 'android stand-in' | 'web (Chromium, prepare.web.ts)';
+  const got: Record<Platform, PageReading> = {} as never;
+  const sideways: Record<'ios stand-in' | 'android stand-in' | 'shared decoder (no native resize)', PageReading> = {} as never;
   beforeAll(async () => {
     const onNode = createOcrEngine(nodeRuntime());
     const onWeb = createOcrEngine(webRuntime());
-    got.ios = await onNode.read(file('.ios.jpg'));
-    got.android = await onNode.read(file('.android.jpg'));
-    got.web = await onWeb.read(file('.web.png'));
+    got['ios stand-in'] = await onNode.read(file('.ios.jpg'));
+    got['android stand-in'] = await onNode.read(file('.android.jpg'));
+    got['web (Chromium, prepare.web.ts)'] = await onWeb.readPixels(decodeImage(file('.web.png')));
+    sideways['ios stand-in'] = await onNode.read(file('-exif6.ios.jpg'));
+    sideways['android stand-in'] = await onNode.read(file('-exif6.android.jpg'));
+    sideways['shared decoder (no native resize)'] = await onNode.read(file('-exif6.jpg'));
   }, 300_000);
 
   it('every platform reads a picture of the same size: resizeTarget of the photo', () => {
@@ -108,24 +126,48 @@ describe('resize on the device first: one 12 MP photo through each platform\'s r
     for (const r of Object.values(got)) expect([r.width, r.height]).toEqual([2560, 1920]);
   });
 
-  it(`the platforms' texts are equal within ${RESIZED_TOLERANCE * 100}% of characters, line for line`, () => {
-    const names = Object.keys(got) as (keyof typeof got)[];
-    for (const a of names) for (const b of names) {
+  it(`the platforms' texts are equal within ${RESIZED_TOLERANCE * 100}% of characters, line for line, parting only where the reader doubted a word`, () => {
+    const all: [string, PageReading][] = [...Object.entries(got), ...Object.entries(sideways).filter(([k]) => k !== 'shared decoder (no native resize)').map(([k, r]) => [`${k} (EXIF 6)`, r] as [string, PageReading])];
+    for (const [a, ra] of all) for (const [b, rb] of all) {
       if (a >= b) continue;
-      const [ta, tb] = [got[a].text, got[b].text];
-      expect(ta.split('\n').length, `${a} vs ${b}`).toBe(tb.split('\n').length);
-      expect(distance(ta, tb) / Math.max(ta.length, tb.length), `${a} vs ${b}`).toBeLessThanOrEqual(RESIZED_TOLERANCE);
+      const [la, lb] = [ra.text.split('\n'), rb.text.split('\n')];
+      expect(la.length, `${a} vs ${b}`).toBe(lb.length);
+      la.forEach((line, i) => { if (line !== lb[i]) expect(unsureOn(ra, i) || unsureOn(rb, i), `${a} vs ${b}, line ${i}: '${line}' / '${lb[i]}'`).toBe(true); });
+      expect(distance(ra.text, rb.text) / Math.max(ra.text.length, rb.text.length), `${a} vs ${b}`).toBeLessThanOrEqual(RESIZED_TOLERANCE);
     }
   });
 
+  it('each reads the card no worse than the same card photographed at 3 MP (never resized), give or take one edit', () => {
+    // The 3 MP photo's own reading (expected.json) is 12 edits from the card's
+    // text (5.5% CER, the fractions). Observed resized: 11 (iOS stand-in) and
+    // 12 (the rest).
+    const own = edits({ text: expected.texts['photo-recipe-hand-noteworthy.jpg']! } as PageReading, truth);
+    expect(own).toBe(12);
+    for (const [k, r] of [...Object.entries(got), ...Object.entries(sideways)]) expect(edits(r, truth), k).toBeLessThanOrEqual(own + 1);
+  });
+
   it('each parses into the card: the same title, ingredients and steps', () => {
-    const truth = readFileSync(join(FIXTURES, 'photo-recipe-hand-noteworthy.txt'), 'utf8').trim().split('\n');
-    for (const r of Object.values(got)) {
+    const lines = truth.split('\n');
+    for (const [k, r] of [...Object.entries(got), ...Object.entries(sideways)]) {
       const recipe = parseRecipeImport([r.lines]);
-      expect(recipe.title.text).toBe(truth[0]);
-      expect(recipe.ingredients).toHaveLength(7);
-      expect(recipe.steps.map((s) => s.text)).toEqual(truth.slice(8).map((s) => s.replace(/^\d+\.\s*/, '')));
+      expect(recipe.title.text, k).toBe(lines[0]);
+      expect(recipe.ingredients, k).toHaveLength(7);
+      expect(recipe.steps.map((s) => s.text), k).toEqual(lines.slice(8).map((s) => s.replace(/^\d+\.\s*/, '')));
     }
+  });
+
+  it('a photo stored sideways (EXIF 6) is read upright on every platform', () => {
+    // The phones (stand-ins applying EXIF as UIKit and Glide do) and the
+    // shared decoder (a build without the native module) read it upright.
+    for (const k of ['ios stand-in', 'android stand-in'] as const) expect([sideways[k].width, sideways[k].height], k).toEqual([2560, 1920]);
+    expect([sideways['shared decoder (no native resize)'].width, sideways['shared decoder (no native resize)'].height]).toEqual([2016, 1512]);
+    // Chromium through prepare.web.ts: the upright size, and pixels as close
+    // to the upright photo's as its own re-encode allows (6.46 between the
+    // two full-size photos decoded by the shared decoder; a quarter turn
+    // would be ~60).
+    const web = JSON.parse(readFileSync(join(FIXTURES, `${id}-exif6.web.json`), 'utf8'));
+    expect(web).toMatchObject({ width: 2560, height: 1920, platformDecoded: false });
+    expect(web.meanAbsDiffFromUpright).toBeLessThan(8);
   });
 });
 

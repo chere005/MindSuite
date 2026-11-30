@@ -6,7 +6,7 @@
 // (onnxruntime-react-native on iOS/Android, onnxruntime-web in a browser and
 // the desktop shell, onnxruntime-node in tests).
 
-import { decodeJpeg, isJpeg } from "./jpeg"
+import { decodeJpeg, isJpeg, jpegLayout } from "./jpeg"
 import { decodePng, isPng } from "./png"
 import { OCR_CONFIG, ctcAlphabet, ctcDecode, readText, type Emitted, type ModelName, type OcrConfig, type OcrLine, type OcrWord, type Rgba, type RunModel } from "./ppocr-core"
 
@@ -52,6 +52,29 @@ export function resizeTarget(width: number, height: number, maxSide = PHOTO_MAX_
   return width >= height
     ? { width: maxSide, height: Math.max(1, Math.round(height * scale)) }
     : { width: Math.max(1, Math.round(width * scale)), height: maxSide }
+}
+
+/**
+ * A picture file's UPRIGHT size (after its EXIF orientation) and that
+ * orientation, from its headers alone: JPEG (SOFn + APP1) or PNG (IHDR).
+ * Null for anything else (HEIC, WebP) or a header it cannot find. The
+ * platforms ask this before decoding, so a picture at or below the target is
+ * never decoded just to learn its size, and a photo that is resized is
+ * resized to resizeTarget() of the size it is seen at.
+ */
+export function pictureLayout(bytes: Uint8Array): { width: number; height: number; orientation: number } | null {
+  if (isJpeg(bytes)) {
+    const l = jpegLayout(bytes)
+    if (!l || l.width === 0 || l.height === 0) return null
+    return l.orientation >= 5 ? { width: l.height, height: l.width, orientation: l.orientation } : l
+  }
+  if (isPng(bytes) && bytes.length >= 24) {
+    const u32 = (o: number) => bytes[o]! * 16777216 + ((bytes[o + 1]! << 16) | (bytes[o + 2]! << 8) | bytes[o + 3]!)
+    if (String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!) !== "IHDR") return null
+    const width = u32(16), height = u32(20)
+    return width > 0 && height > 0 ? { width, height, orientation: 1 } : null
+  }
+  return null
 }
 
 /**

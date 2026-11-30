@@ -17,14 +17,17 @@ export function pickOptions(camera: boolean): { mediaTypes: ['images']; allowsMu
 
 /**
  * A picture ready for the shared engine (src/ocr/prepare*.ts): a file's bytes
- * for the shared decoders, or, in a browser and MindSuite Desktop when the
- * photo was resized there, the resized pixels themselves. `resizedFrom` is
- * the photo's own (upright) size when the platform resized it to
- * resizeTarget(); a picture at or below PHOTO_MAX_SIDE keeps its own bytes.
+ * for the shared decoders (its own, or the phone's resized JPEG), or, in a
+ * browser and MindSuite Desktop when the photo was resized there, the resized
+ * pixels themselves. `platformDecoded` marks pixels the browser decoded from a
+ * format the shared decoders do not take at all (a large HEIC or WebP). A
+ * resized JPEG or PNG deliberately carries no mark: every platform's resize
+ * reads within RESIZED_TOLERANCE (test/ocr-consistency.test.ts), and every
+ * phone photo is resized, so a hint there would be on every reading.
  */
 export type Picture =
-  | { bytes: Uint8Array; resizedFrom?: { width: number; height: number } }
-  | { pixels: Rgba; resizedFrom: { width: number; height: number } };
+  | { bytes: Uint8Array }
+  | { pixels: Rgba; platformDecoded?: boolean };
 
 /** One reading, and whether the platform's decoder made its pixels (web only: HEIC, WebP). */
 export type Read = PageReading & { platformDecoded?: boolean };
