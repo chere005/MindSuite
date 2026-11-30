@@ -11,15 +11,27 @@ const changesWriting = new Set(['notebook:save', 'scroll:save-changes', 'scroll:
   'workspace:switch', 'workspace:new', 'workspace:rename', 'workspace:delete',
   'workspace:close', 'workspace:select']);
 
+function windowIcon(root) {
+  const file = join(root, 'build/icon.png');
+  return require('node:fs').existsSync(file) ? file : undefined;
+}
+
 async function openScrollMind(window, root, dataDirectory, { testing = false } = {}) {
   const lease = await acquireLease(app, join(dataDirectory, 'App'));
   if (!lease) throw new Error('ScrollMind’s workspace is unavailable. If its standalone window is open, close it and retry here.');
   const channels = [];
-  let store, view, pen, copy, copyTimer, closeReply, clipboardFixture = '';
+  let store, view, pen, copy, sync, copyTimer, closeReply, clipboardFixture = '';
+  const syncHolds = new Map();
+  let syncListener = null, syncHoldSeq = 0;
   const main = file => require(join(root, 'src/main', file));
   const hasLease = () => lease.exitCode === null && lease.signalCode === null;
   let releasing = false;
-  lease.once('exit', (code, signal) => { if (!releasing) console.error(`MindSuite: the ScrollMind lease ended on its own (${signal || code})`); });
+  lease.once('exit', (code, signal) => {
+    if (releasing) return;
+    console.error(`MindSuite: the ScrollMind lease ended on its own (${signal || code})`);
+    // Another app may now open this workspace; iCloud sync must not keep writing beside it.
+    void sync?.dispose().catch(() => {});
+  });
   async function release() {
     if (!hasLease()) return;
     releasing = true;
@@ -49,6 +61,40 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
       sandbox: true, nodeIntegration: false, contextIsolation: true, backgroundThrottling: false,
     } });
     const contents = view.webContents;
+    // Two-way iCloud sync (ScrollMind 2.4+): the same service the standalone app runs. The view holds the document on screen
+    // while sync replaces or removes it, so nothing is changed behind it.
+    // Scoped to this page (contents.ipc), so they go away with it and never touch another host's listeners.
+    contents.ipc.on('sync:listening', event => { if (event.senderFrame === contents.mainFrame) syncListener = contents; });
+    contents.ipc.on('sync:held', (event, value) => {
+      const waiting = syncHolds.get(value?.id);
+      if (!waiting || syncListener !== contents || event.senderFrame !== contents.mainFrame) return;
+      syncHolds.delete(value.id);
+      waiting(value.ok === true);
+    });
+    const answerHolds = () => { for (const [id, resolve] of syncHolds) { syncHolds.delete(id); resolve(false); } };
+    async function holdShown(key) {
+      if (!hasLease()) throw Object.assign(new Error('The ScrollMind workspace is unavailable.'), { code: 'LOCAL_CHANGED' });
+      if (contents.isDestroyed() || contents.isCrashed() || syncListener !== contents || contents.isLoading()) return async () => {};
+      const id = ++syncHoldSeq;
+      const ok = await new Promise(resolve => {
+        syncHolds.set(id, resolve);
+        setTimeout(() => { if (syncHolds.delete(id)) resolve(false); }, 15000).unref?.();
+        contents.send('sync:hold', { id, key });
+      });
+      if (!ok) throw Object.assign(new Error('This document is open and being written in; iCloud brings the other version in when writing pauses.'), { code: 'LOCAL_CHANGED' });
+      return async update => { if (!contents.isDestroyed()) contents.send('sync:release', { id, ...(update || {}) }); };
+    }
+    let createSyncService = null, CLOUD = null;
+    try { ({ createSyncService } = main('icloud-sync-service.cjs')); ({ CLOUD } = main('icloud-web.cjs')); } catch { createSyncService = null; }
+    if (createSyncService && CLOUD && !testing) {
+      sync = createSyncService({
+        dataDirectory, getStore: () => { if (!hasLease()) throw new Error('The ScrollMind workspace is unavailable.'); return store; },
+        config: CLOUD, icon: windowIcon(root),
+        log: line => console.log(`ScrollMind ${line}`), holdShown,
+        openReader: () => { void shell.openExternal('https://seancheren.com/MindSuite/#scrollmind').catch(() => {}); },
+        onChanged: what => { copy.changed(); if (!contents.isDestroyed()) contents.send('sync:changed', what); },
+      });
+    }
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', event => event.preventDefault());
     contents.on('will-attach-webview', event => event.preventDefault());
@@ -60,7 +106,7 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
           throw new Error(`The ScrollMind workspace is unavailable (${why}).`);
         }
         const result = callback(...args);
-        if (changesWriting.has(channel)) Promise.resolve(result).then(() => copy.changed(), () => {});
+        if (changesWriting.has(channel)) Promise.resolve(result).then(() => { copy.changed(); sync?.changed(); }, () => {});
         return result;
       });
       channels.push(channel);
@@ -100,7 +146,8 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
       if (error) throw new Error(error);
     });
     const { version } = require(join(root, 'version.json'));
-    handle('app:info', () => ({ version, dataPath: store.filePath, testMode: testing }));
+    handle('app:info', () => ({ version, dataPath: store.filePath, testMode: testing, webSync: Boolean(sync), sync: Boolean(sync) }));
+    handle('web:show', () => { if (!sync) throw new Error('iCloud sync needs ScrollMind 2.4 or later.'); sync.show(); });
     handle('display:list', () => {
       const current = screen.getDisplayMatching(window.getBounds());
       return screen.getAllDisplays().map(display => ({
@@ -121,6 +168,7 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
       copyTimer = setTimeout(() => { void copy.sync(); }, 20000);
       copyTimer.unref();
     }
+    void sync?.startup().catch(error => console.error(`ScrollMind iCloud sync: ${error?.message ?? error}`));
     if (!testing && penHelper) {
       const { penAccessPrompt } = main('pen-access.cjs');
       let asked = false;
@@ -180,6 +228,9 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
           contents.send('app:before-close');
         });
       }
+      answerHolds();
+      await sync?.dispose().catch(() => {});
+      answerHolds();
       await store.flush();
       await store.close();
       clearTimeout(copyTimer);
@@ -191,6 +242,7 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
     }
     return { view, finish };
   } catch (error) {
+    await sync?.dispose().catch(() => {});
     pen?.stop();
     clearTimeout(copyTimer);
     for (const channel of channels) ipcMain.removeHandler(channel);
