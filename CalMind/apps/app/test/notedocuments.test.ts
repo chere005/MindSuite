@@ -265,7 +265,7 @@ describe('recovery', () => {
     engine.put(note('one-too-many', 'no room ✓'));
     engine.put({ id: 'r1', type: 'reminder', updated: Date.now(), payload: { text: 'still syncs', due: null, time: null, done: false, repeat: null, folderId: 'f', sectionId: 's', indent: 0, ord: 'V' } } as AnyRec);
     await engine.sync(nd.documentSyncTransport('scope-carol', carol), nd.checkDocumentNote);
-    expect(engine.refusals()).toEqual([{ id: 'one-too-many', why: 'too_large' }]);
+    expect(engine.refusals()).toEqual([{ id: 'one-too-many', why: 'storage_full' }]);
     expect(engine.toSnapshot().dirty).toEqual(['one-too-many']);
   });
 });

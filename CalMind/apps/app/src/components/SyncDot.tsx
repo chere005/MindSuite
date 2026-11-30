@@ -19,6 +19,12 @@ import type { SharedTrouble } from '../sharedwrites';
 
 export type SyncLook = { color: string; text: string };
 
+/**
+ * A full account's note storage (the server's part store, note_part_put's `storage_full`): not this note's length,
+ * so no "too long", no 64 KB and no split (splitting adds parts, it frees none). The way out is removing attachments.
+ */
+export const STORAGE_FULL_TEXT = 'your account’s storage for note attachments is full. It is on this device only. Remove photos or files from notes to make room.';
+
 /** Pure, so both surfaces and any test agree on what a state looks like. */
 export function syncLook(
   syncState: 'idle' | 'syncing' | 'offline' | 'refused',
@@ -29,8 +35,9 @@ export function syncLook(
    * WHY they were refused. 'too_large' is the user's to fix; 'invalid' means
    * the app wrote a record the server's rules forbid — calling that "too long"
    * sent people hunting for a length problem that was not there (TODO §2).
+   * 'storage_full' is the user's too, account-wide: see STORAGE_FULL_TEXT.
    */
-  why: 'too_large' | 'invalid' = 'too_large',
+  why: 'too_large' | 'storage_full' | 'invalid' = 'too_large',
   /**
    * A write into the PARTNER's shared list was refused or failed and has been
    * taken back. Not an own-list state: my own copy is fine, so 'offline' (which
@@ -59,6 +66,12 @@ export function syncLook(
         text: named
           ? `“${named}” could not be saved — the server refused it as malformed. It is on this device only.`
           : 'A change could not be saved — the server refused it as malformed. It is on this device only.',
+      };
+    }
+    if (why === 'storage_full') {
+      return {
+        color: T.danger,
+        text: named ? `“${named}” could not sync — ${STORAGE_FULL_TEXT}` : `A note could not sync — ${STORAGE_FULL_TEXT}`,
       };
     }
     return {

@@ -39,7 +39,13 @@ export type SyncRequest = { cursor: number; changes: AnyRec[] };
  * the APP wrote a record the protocol forbids, and saying "too long" about
  * one of those sends the user hunting for a length problem that is not there.
  */
-export type RejectReason = 'bad_id' | 'bad_type' | 'bad_updated' | 'too_large' | 'bad_document';
+export type ProtocolRejectReason = 'bad_id' | 'bad_type' | 'bad_updated' | 'too_large' | 'bad_document';
+/**
+ * The protocol's reasons plus `storage_full`, which no sync reply carries: a note-document transport sets it when the
+ * account's part store refuses an upload (note_part_put's 413 with `reason: 'storage_full'`). Like `too_large` it is
+ * the user's to fix, but by removing attachments, not by shortening or splitting the note.
+ */
+export type RejectReason = ProtocolRejectReason | 'storage_full';
 
 export type SyncResponse = {
   cursor: number;
@@ -99,7 +105,9 @@ export function protocolFault(rec: AnyRec): RejectReason | null {
 }
 
 /** spec/protocol.json `rejectReasons`, in its order. */
-export const REJECT_REASONS: readonly RejectReason[] = ['bad_id', 'bad_type', 'bad_updated', 'too_large', 'bad_document'];
+export const REJECT_REASONS: readonly ProtocolRejectReason[] = ['bad_id', 'bad_type', 'bad_updated', 'too_large', 'bad_document'];
+/** Every reason a transport may hand the engine: the protocol's and the client-side `storage_full`. */
+const KNOWN_REJECT_REASONS: readonly string[] = [...REJECT_REASONS, 'storage_full'];
 
 export class SyncEngine {
   private recs = new Map<string, AnyRec>();
@@ -224,7 +232,7 @@ export class SyncEngine {
     this.rejectedIds = new Set([...(res.rejected ?? []), ...local.keys()]);
     this.rejectedWhy = new Map(local);
     for (const [id, why] of Object.entries(res.rejectedWhy ?? {})) {
-      if ((REJECT_REASONS as readonly string[]).includes(why)) this.rejectedWhy.set(id, why as RejectReason);
+      if (KNOWN_REJECT_REASONS.includes(why)) this.rejectedWhy.set(id, why as RejectReason);
     }
     this.droppedCount = typeof res.dropped === 'number' ? res.dropped : 0;
     // Only forget what we actually sent — an edit made mid-flight stays dirty

@@ -52,3 +52,16 @@ test('local mode (no account) never claims to be synced, and never hides a faile
   expect(syncLook('idle', true, [], 'too_large', false, true).text).toMatch(/cannot save its copy/);
   expect(syncLook('idle', false).text).toMatch(/^Online/); // off by default
 });
+
+test('a full note storage says so in its own words: no "too long", no 64 KB, no split', () => {
+  const one = syncLook('refused', false, ['Trip photos'], 'storage_full');
+  expect(one).toEqual({ color: 'danger', text: '“Trip photos” could not sync — your account’s storage for note attachments is full. It is on this device only. Remove photos or files from notes to make room.' });
+  const none = syncLook('refused', false, [], 'storage_full');
+  expect(none.text).toBe('A note could not sync — your account’s storage for note attachments is full. It is on this device only. Remove photos or files from notes to make room.');
+  for (const t of [one.text, none.text]) expect(t).not.toMatch(/too long|KB|split|shorten|malformed/i);
+  // The other two kinds keep their words.
+  expect(syncLook('refused', false, ['Long note'], 'too_large').text).toBe('“Long note” is too long to save — it is on this device only. Shorten it to sync.');
+  expect(syncLook('refused', false, ['Odd'], 'invalid').text).toMatch(/malformed/);
+  // It never outranks a device that cannot save its own copy.
+  expect(syncLook('refused', true, ['Trip photos'], 'storage_full').text).toMatch(/cannot save its copy/);
+});

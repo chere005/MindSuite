@@ -243,7 +243,11 @@ function handle_note_part_put(array $cfg, array $in): never
     $data = base64_encode($bytes);
     note_parts_lock($cfg, $owner, function () use ($cfg, $owner, $hash, $size, $data) {
         if (!account_exists($cfg, $owner)) { fail(401, 'account no longer exists'); }
-        if (!note_part_store_locked($cfg, $owner, $hash, $size, $data)) { fail(413, 'note document storage is full'); }
+        // `reason` is the machine-readable half: a client tells a full account from a too-long note by it (old clients
+        // read any 413 as too long and ignore the extra field).
+        if (!note_part_store_locked($cfg, $owner, $hash, $size, $data)) {
+            reply(413, ['ok' => false, 'error' => 'note document storage is full', 'reason' => 'storage_full']);
+        }
     });
     reply(200, ['ok' => true]);
 }

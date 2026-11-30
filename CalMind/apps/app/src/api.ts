@@ -81,7 +81,8 @@ export function apiProbe(
 
 function answer<T>(r: { status: number; data: Reply | null }): T {
   if (!r.data || r.data.ok !== true) {
-    throw new ApiError(r.data?.error ?? `server error (${r.status})`, r.status, r.data?.shared === true);
+    const reason = typeof r.data?.reason === 'string' ? r.data.reason : undefined;
+    throw new ApiError(r.data?.error ?? `server error (${r.status})`, r.status, r.data?.shared === true, reason);
   }
   return r.data as unknown as T;
 }
@@ -102,7 +103,8 @@ export async function apiPost<T = Record<string, unknown>>(
 
 export class ApiError extends Error {
   /** `shared`: the server's reply carried `shared: true`, i.e. the suite's shared sign-in answered. */
-  constructor(message: string, public status: number, public shared = false) {
+  /** `reason`: the reply's machine-readable `reason`, when it gave one (note_part_put's `storage_full`). */
+  constructor(message: string, public status: number, public shared = false, public reason?: string) {
     super(message);
   }
 }

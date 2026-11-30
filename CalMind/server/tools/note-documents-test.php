@@ -297,8 +297,10 @@ for ($i = 0; parts_on_disk('alice') < CAP; $i++) {
         'payload' => ['title' => 'f', 'body' => '', 'folderId' => 'work', 'document' => ['version' => 1, 'text' => upload_doc("filler $i", $alice), 'attachments' => []]]];
     call_doc('sync', $sync + ['changes' => [$filler]], 200, $alice);
 }
-call_doc('note_part_put', ['hash' => hash('sha256', 'over'), 'size' => 4, 'data' => base64_encode('over')], 413, $alice);
+$full = call_doc('note_part_put', ['hash' => hash('sha256', 'over'), 'size' => 4, 'data' => base64_encode('over')], 413, $alice);
 check_doc(parts_on_disk('alice') === CAP, 'a cap full of live parts refuses the upload (413) and evicts nothing');
+check_doc(($full['reason'] ?? null) === 'storage_full' && $full['ok'] === false && $full['error'] === 'note document storage is full',
+    'a full part store says so by reason (storage_full), so the app does not call the note too long');
 
 // Purge in its own process: the site library this one loaded declares the same helpers as CalMind's lib.
 $purge = 'require ' . var_export($root . '/lib/app.php', true) . '; purge_account_data(["data_dir" => ' . var_export($data, true) . '], "alice", "");';
