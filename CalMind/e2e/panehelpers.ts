@@ -29,12 +29,23 @@ export const LONG_TITLES = [
   'Call the contractor about the kitchen permit and the revised quote',
 ];
 
+/**
+ * Enter in the quick-add field until it files the line. Before the first sync
+ * has made the starter calendars and lists, quick add keeps the line and says
+ * they are still loading (quickaddload.spec.ts); a fresh signup can be there.
+ */
+export async function enterQuick(field: Locator) {
+  await expect(async () => {
+    if ((await field.inputValue()) !== '') await field.press('Enter');
+    await expect(field).toHaveValue('', { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 async function quick(page: Page, kind: 'event' | 'reminder', line: string) {
   await page.getByTestId(`quick-kind-${kind}`).click();
   const field = page.getByTestId('quick-add');
   await field.fill(line);
-  await field.press('Enter');
-  await expect(field).toHaveValue('');
+  await enterQuick(field);
 }
 
 /**
