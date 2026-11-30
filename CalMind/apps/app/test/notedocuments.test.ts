@@ -1,5 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, unlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -200,6 +201,29 @@ describe('recovery', () => {
     const clean = JSON.stringify({ ...JSON.parse(raw), dirty: [], cursor: 9 });
     const dropped = await nd.decodeNoteSnapshot('scope-r', clean);
     expect([dropped.recs.length, dropped.cursor]).toEqual([0, 0]);
+  });
+
+  test("a deleted note whose parts the server collected neither wedges a new device's sync nor its snapshot", async () => {
+    const engine = new SyncEngine();
+    const text = 'deleted soon — 削除 ✓';
+    engine.put(note('tomb', text));
+    await engine.sync(nd.documentSyncTransport('scope-t1', alice), nd.checkDocumentNote);
+    engine.del('tomb');
+    await engine.sync(nd.documentSyncTransport('scope-t1', alice), nd.checkDocumentNote);
+    expect(engine.rejected()).toEqual([]);
+    // What note_parts_gc does once the tombstone is older than its grace: the part file goes.
+    const bytes = new TextEncoder().encode(text);
+    const owner = createHash('sha256').update('alice').digest('hex');
+    unlinkSync(join(data, 'api', 'note-parts', owner, `${notePartHash(bytes)}.${bytes.length}.json`));
+    const fresh = new SyncEngine();
+    await fresh.sync(nd.documentSyncTransport('scope-t2', alice), nd.checkDocumentNote);
+    expect(fresh.all().some((r) => r.id === 'photo-note'), 'the rest of the account still arrived').toBe(true);
+    const tomb = fresh.toSnapshot().recs.find((r) => r.id === 'tomb') as Rec<'note'>;
+    expect([tomb.deleted, tomb.payload.body]).toEqual([true, '']);
+    // A saved snapshot naming the lost part keeps the tombstone and its cursor.
+    const raw = JSON.stringify({ cursor: 5, dirty: ['tomb'], noteDocuments: 1, recs: [{ ...tomb, payload: { ...tomb.payload, body: '', document: { version: 1, text: { bytes: bytes.length, parts: [notePartHash(bytes)] }, attachments: [] } } }] });
+    const back = await nd.decodeNoteSnapshot('scope-t3', raw);
+    expect([back.cursor, back.recs.length, back.dirty]).toEqual([5, 1, ['tomb']]);
   });
 
   test('a damaged cached part reads as missing, is deleted, and the next write repairs it', async () => {

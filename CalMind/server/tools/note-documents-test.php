@@ -127,6 +127,25 @@ $legacyWrite['updated']++;
 unset($legacyWrite['payload']['document']);
 check_doc(call_doc('sync', ['cursor' => 0, 'changes' => [$legacyWrite]], 200, $alice)['rejected'] === ['doc-note'], 'an old client cannot overwrite a document');
 
+// A delete whose manifest the server cannot vouch for (its parts collected, or an old client's) is still a delete.
+$gone = $note;
+$gone['id'] = 'gone-parts';
+call_doc('sync', $sync + ['changes' => [$gone]], 200, $alice);
+$gone['updated']++;
+$gone['deleted'] = true;
+$gone['payload']['document']['text'] = ['bytes' => 3, 'parts' => [str_repeat('0', 64)]];
+check_doc(call_doc('sync', $sync + ['changes' => [$gone]], 200, $alice)['rejected'] === [],
+    'a tombstone naming missing parts is accepted, not wedged');
+$oldDel = $note;
+$oldDel['id'] = 'old-delete';
+call_doc('sync', $sync + ['changes' => [$oldDel]], 200, $alice);
+$oldDel['updated']++;
+$oldDel['deleted'] = true;
+unset($oldDel['payload']['document']);
+$after = call_doc('sync', ['cursor' => 0, 'changes' => [$oldDel]], 200, $alice);
+$stored = array_values(array_filter($after['changes'], fn($r) => $r['id'] === 'old-delete'))[0];
+check_doc($after['rejected'] === [] && !empty($stored['deleted']), 'an old client can delete a document note');
+
 call_doc('note_part_get', $imageRequest, 404, $bob);
 call_doc('note_part_get', $imageRequest + ['partner' => 'alice', 'note' => 'doc-note'], 403, $bob);
 $share = fn($partner) => ['type' => 'share', 'id' => 'share', 'updated' => 1000,
@@ -150,6 +169,13 @@ check_doc(base64_decode(call_doc('note_part_get', ['hash' => $newText['parts'][0
     === 'Changed by a partner', 'a permitted shared edit copies immutable content to the note owner');
 $stored = array_values(array_filter(call_doc('sync', $sync, 200, $alice)['changes'], fn($r) => $r['id'] === 'doc-note'))[0]['payload'];
 check_doc($stored['body'] === '', 'a shared edit is stored without its inline body');
+$sharedGone = $edit;
+$sharedGone['updated']++;
+$sharedGone['deleted'] = true;
+$sharedGone['payload']['document']['text'] = ['bytes' => 3, 'parts' => [str_repeat('0', 64)]];
+call_doc('shared_put', ['partner' => 'alice', 'record' => $sharedGone, 'note_documents' => 1], 200, $bob);
+$stored = array_values(array_filter(call_doc('sync', $sync, 200, $alice)['changes'], fn($r) => $r['id'] === 'doc-note'))[0];
+check_doc(!empty($stored['deleted']) && !isset($stored['payload']['document']), "a partner's delete naming missing parts is accepted, without a manifest");
 
 // GC: the cap is CAP parts and grace is 0. Alice's live notes name 1 text part + the image; the long note's old
 // revision (3 parts) and the refused notes' uploads are garbage, so revisions keep fitting instead of wedging.

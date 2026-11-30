@@ -140,6 +140,12 @@ export async function decodeNoteSnapshot(scope: string, raw: string, session?: S
     try {
       body = fromUtf8(await readContent(scope, text, dirty.has(record.id) ? undefined : session));
     } catch {
+      // A tombstone's text is only what an undo would bring back, and its parts may be collected everywhere: it stays,
+      // with no body, rather than hold the snapshot or refetch for ever.
+      if (record.deleted) {
+        recs.push({ ...record, payload: { ...record.payload, body: '' } });
+        continue;
+      }
       if (dirty.has(record.id)) held.push(record.id);
       else cursor = 0;
       continue;
@@ -207,7 +213,14 @@ export async function hydrateDocumentNote(scope: string, session: Session, recor
   if (record.type !== 'note' || !record.payload.document) return record;
   const source = partner ? { partner, note: record.id } : undefined;
   const content = record.payload.document.text;
-  const body = fromUtf8(await readContent(scope, content, session, source));
+  let body: string;
+  try {
+    body = fromUtf8(await readContent(scope, content, session, source));
+  } catch (e) {
+    // The server collects a deleted note's parts (note_parts_gc): its tombstone must not stop every sync behind it.
+    if (!record.deleted) throw e;
+    return { ...record, payload: { ...record.payload, body: '' } };
+  }
   const payload = { ...record.payload, body };
   savedBodies.set(payload, { scope, body, content });
   return { ...record, payload };

@@ -970,9 +970,14 @@ function handle_sync(array $cfg, array $in): never
                 $hasDoc = ($cur['payload']['document'] ?? null) !== null;
                 $ready = $documents && $nextDoc !== null ? note_document_ready($cfg, $user, $nextDoc) : null;
                 if (($hasDoc || $nextDoc !== null) && $ready === null) {
-                    $rejected[] = $id;
-                    $why[$id] = 'bad_document';
-                    continue;
+                    // A delete is never held back by its content: the parts a tombstone names may already be collected
+                    // (note_parts_gc), and an old client's delete is still a delete. The tombstone keeps no manifest.
+                    if (empty($c['deleted'])) {
+                        $rejected[] = $id;
+                        $why[$id] = 'bad_document';
+                        continue;
+                    }
+                    if (is_array($c['payload'] ?? null)) { unset($c['payload']['document']); }
                 }
                 // Stored as the canonical manifest with no inline body: the text lives in the parts, once.
                 if ($ready !== null) {
@@ -1212,11 +1217,15 @@ function handle_shared_put(array $cfg, array $in): never
             $doc = $payload['document'] ?? null;
             if (($curPayload['document'] ?? null) !== null || $doc !== null) {
                 $ready = $documents && $doc !== null ? note_copy_parts($cfg, $me, $partner, $doc) : null;
-                if ($ready === null) {
+                if ($ready !== null) {
+                    $payload['document'] = $ready;
+                    $payload['body'] = '';
+                } elseif (!empty($c['deleted'])) {
+                    // As in sync: a delete is never held back by its content; the tombstone keeps no manifest.
+                    if (is_array($payload)) { unset($payload['document']); }
+                } else {
                     fail(409, 'update CalMind or retry uploading the note document');
                 }
-                $payload['document'] = $ready;
-                $payload['body'] = '';
             }
         }
         // THE SAME TIE-BREAK AS sync, and it was missing here.
