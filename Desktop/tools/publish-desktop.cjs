@@ -97,8 +97,7 @@ async function publish({ dir, repo = 'chere005/MindSuite', keep = 2, dryRun = fa
   doGh(['release', 'upload', lib.FEED_TAG, file(zip), '--repo', repo, '--clobber'], 'the feed zip upload');
   doGh(['release', 'upload', lib.FEED_TAG, file('latest-mac.yml'), '--repo', repo, '--clobber'], 'the feed document upload');
   if (!dryRun) {
-    const back = await fetchText(`${lib.feedUrl(repo)}/latest-mac.yml`);
-    if (back !== feedText) fail('the live feed does not read back as what was uploaded; run this again (an existing release page with these files is resumed, not refused)');
+    if (!(await lib.readsBack(fetchText, `${lib.feedUrl(repo)}/latest-mac.yml`, feedText, { wait: deps.wait }))) fail('the live feed does not read back as what was uploaded; run this again (an existing release page with these files is resumed, not refused)');
     const listed = JSON.parse(doGh(['release', 'view', lib.FEED_TAG, '--repo', repo, '--json', 'assets'], 'listing the feed').stdout || '{"assets":[]}').assets
       .map(asset => ({ name: asset.name, version: /^MindSuite-(\d+\.\d+\.\d+)-arm64-mac\.zip$/.exec(asset.name)?.[1] })).filter(asset => asset.version)
       .sort((a, b) => compare(b.version, a.version));

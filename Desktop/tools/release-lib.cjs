@@ -101,7 +101,19 @@ function checkAppFeedFile(text, repo) {
   if (provider !== 'generic' || url !== feedUrl(repo)) throw new Error(`The packaged app's update feed is not ${feedUrl(repo)}.`);
 }
 
-module.exports = {
+/**
+ * Read a just-uploaded feed document back until it matches what was uploaded. GitHub's download URL can serve the
+ * previous copy for a few seconds after an upload, so a first mismatch is retried before it counts.
+ */
+async function readsBack(fetchText, url, expected, { attempts = 8, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt) await wait(5000);
+    if (await fetchText(url) === expected) return true;
+  }
+  return false;
+}
+
+module.exports = { readsBack,
   CI_PLATFORMS, ciPlatform, feedYamlFiles, parseFeedFiles,
   FEED_TAG, feedUrl, releaseTag, zipName, dmgName, feedYaml, parseFeed, sha512Base64, sha256Hex, checkFeedAgainstZip, sha256Line, checkAppFeedFile,
 };
