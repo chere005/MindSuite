@@ -8,13 +8,15 @@ $root = dirname(__DIR__);
 date_default_timezone_set('America/Chicago');
 require_once $root . '/lib/records.php';
 require_once __DIR__ . '/shared-fixture.php';
+require_once __DIR__ . '/fs-tools.php';
 if (!defined('SYNC_SPACES')) { define('SYNC_SPACES', ['chef']); }
 
 $servers = [];
 $scratchDirs = [];
 register_shutdown_function(function () use (&$servers, &$scratchDirs) {
     foreach ($servers as $p) { if (is_resource($p)) { proc_terminate($p); proc_close($p); } }
-    foreach ($scratchDirs as $d) { exec('rm -rf ' . escapeshellarg($d)); }
+    rs_pdo_close(); gc_collect_cycles();   // Windows will not delete an SQLite file that is still open
+    tools_rmtree(...$scratchDirs);
 });
 
 /** A php -S on a fresh data dir with $env; returns [port, data dir]. */

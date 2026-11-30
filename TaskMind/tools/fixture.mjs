@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,9 +38,28 @@ export async function fixture(port) {
   if (!existsSync(path.join(lib, 'mindsuite-site-auth.php'))) {
     throw new Error(`the browser harness signs in through the suite's shared sign-in and needs the site lib: set TASKMIND_TEST_SITE_LIB=<seancheren-site>/lib (looked in ${lib})`);
   }
+  await sweepOrphans('taskmind-test-');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'taskmind-test-'));
+  // The scratch world names the process it belongs to, so a later run can remove it if that process was killed before it could.
+  await writeFile(path.join(dir, OWNER), String(process.pid));
   try { return await start(dir, lib, port); }
   catch (error) { await rm(dir, { recursive: true, force: true }); throw error; }
+}
+const OWNER = 'owner.pid';
+/**
+ * Removes the scratch worlds of previews whose process is gone. A preview removes its own on a signal, but Windows has no SIGTERM:
+ * Playwright stops the web server there by killing its process tree, so no cleanup runs. Only a directory that names its owner, and
+ * whose owner no longer runs, is removed; anything else (another worktree's live preview, a directory from before this) is left alone.
+ */
+export async function sweepOrphans(prefix) {
+  const tmp = os.tmpdir();
+  for (const name of await readdir(tmp).catch(() => [])) {
+    if (!name.startsWith(prefix)) continue;
+    const pid = Number(await readFile(path.join(tmp, name, OWNER), 'utf8').catch(() => ''));
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) continue;
+    try { process.kill(pid, 0); continue; } catch (error) { if (error.code !== 'ESRCH') continue; }
+    await rm(path.join(tmp, name), { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
 }
 async function start(dir, lib, port) {
   for (const sub of ['sessions', 'site', 'workspace']) await mkdir(path.join(dir, sub), { mode: 0o700 });

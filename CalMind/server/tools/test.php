@@ -32,6 +32,7 @@ $scratch = sys_get_temp_dir() . '/calmind-api-test-' . getmypid();
 @mkdir($scratch, 0700, true);
 // The shared sign-in is the only sign-in: a scratch site config and store beside the data dir, the real site library.
 require_once __DIR__ . '/shared-fixture.php';
+require_once __DIR__ . '/fs-tools.php';
 $fx = fx_shared($scratch . '-site');
 
 $sock = stream_socket_server('tcp://127.0.0.1:0', $e1, $e2);
@@ -47,10 +48,8 @@ $srv = proc_open(
 );
 register_shutdown_function(function () use (&$srv, $scratch) {
     if (is_resource($srv)) { proc_terminate($srv); proc_close($srv); }
-    @array_map('unlink', glob($scratch . '/*') ?: []);
-    @array_map('unlink', glob($scratch . '/.*') ?: []);
-    @rmdir($scratch);
-    exec('rm -rf ' . escapeshellarg($scratch . '-site'));
+    rs_pdo_close(); gc_collect_cycles();   // Windows will not delete an SQLite file that is still open
+    tools_rmtree($scratch, $scratch . '-site');
 });
 for ($i = 0; $i < 100; $i++) {
     $c = @fsockopen('127.0.0.1', $port, $x, $y, 0.2);
@@ -119,6 +118,13 @@ function t(string $label, callable $fn): void
     global $pass, $fail;
     try { $fn(); $pass++; echo "  \033[32m✓\033[0m $label\n"; }
     catch (Throwable $e) { $fail++; echo "  \033[31m✗ $label — {$e->getMessage()}\033[0m\n"; }
+}
+/** A test that cannot run on this platform: named, counted and reported as skipped, never as passed. */
+function skip(string $label, string $why): void
+{
+    global $skipped;
+    $skipped = ($skipped ?? 0) + 1;
+    echo "  \033[33m- SKIP $label: $why\033[0m\n";
 }
 function ok($cond, string $why): void { if (!$cond) { throw new RuntimeException($why); } }
 function eq($want, $got, string $why = ''): void
@@ -1489,12 +1495,18 @@ t('the create throttle holds, per IP, and the mail stub logs without sending', f
     eq(400, $bk['status'], 'an unknown kind refuses');
 });
 
+if (PHP_OS_FAMILY === 'Windows') {
+    // The detached mail worker is POSIX-only by design (/bin/sh, an absolute /path php_bin, a php named php*), so on
+    // Windows the health answer is honestly 'missing' for every mail-on case; this test proves the POSIX rules.
+    skip('health: mailWorker is ok|missing and nothing else', 'the mail worker is POSIX-only (lib/app.php worker_spawn); run on macOS/Linux');
+} else
 t('health: mailWorker is ok|missing and nothing else, and says missing only when mail is on with no usable worker binary', function () use ($root) {
     // PHP_BINARY under mod_php/php-fpm is httpd/php-fpm, which cannot run the worker: the server here is started
     // from a link named "httpd" so only a usable php_bin can make the answer ok. One server per config.
     $dir = sys_get_temp_dir() . '/calmind-api-test-health-' . getmypid();
     @mkdir($dir . '/data', 0700, true);
-    exec('cp -R ' . escapeshellarg($root . '/lib') . ' ' . escapeshellarg($dir . '/lib') . ' && cp -R ' . escapeshellarg($root . '/public') . ' ' . escapeshellarg($dir . '/public'));
+    tools_copytree($root . '/lib', $dir . '/lib');
+    tools_copytree($root . '/public', $dir . '/public');
     $odd = $dir . '/httpd';
     @unlink($odd); @link(PHP_BINARY, $odd) || copy(PHP_BINARY, $odd);
     chmod($odd, 0755);
@@ -1538,7 +1550,7 @@ t('health: mailWorker is ok|missing and nothing else, and says missing only when
             if (is_resource($proc)) { proc_terminate($proc); proc_close($proc); }
         }
     }
-    exec('rm -rf ' . escapeshellarg($dir));
+    tools_rmtree($dir);
 });
 
 t('an instance with no usable meetreq_user serves no request page, whatever account the caller names', function () use ($root, $fx) {
@@ -1550,7 +1562,8 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
     // caller's shell cannot configure one.
     $dir = sys_get_temp_dir() . '/calmind-api-test-nomr-' . getmypid();
     @mkdir($dir . '/data', 0700, true);
-    exec('cp -R ' . escapeshellarg($root . '/lib') . ' ' . escapeshellarg($dir . '/lib') . ' && cp -R ' . escapeshellarg($root . '/public') . ' ' . escapeshellarg($dir . '/public'));
+    tools_copytree($root . '/lib', $dir . '/lib');
+    tools_copytree($root . '/public', $dir . '/public');
     @unlink($dir . '/lib/config.php');
     $snapshot = function () use ($dir): array {
         $all = [];
@@ -1565,7 +1578,9 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
         'a name that is no name' => "<?php return ['meetreq_user' => 'not a name!'];",
     ];
     foreach ($cases as $label => $config) {
-        exec('rm -rf ' . escapeshellarg($dir . '/data') . ' && mkdir -m 0700 ' . escapeshellarg($dir . '/data'));
+        tools_rmtree($dir . '/data');
+        mkdir($dir . '/data', 0700);
+        chmod($dir . '/data', 0700);   // as mkdir -m: the mode exactly, whatever the umask
         file_put_contents($dir . '/lib/config.php', $config);
         $s = stream_socket_server('tcp://127.0.0.1:0', $e1, $e2);
         $p = (int) explode(':', stream_socket_get_name($s, false))[1];
@@ -1613,8 +1628,8 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
             proc_close($proc);
         }
     }
-    exec('rm -rf ' . escapeshellarg($dir));
+    tools_rmtree($dir);
 });
 
-echo "\n────────────────────────────────\n$pass passed, $fail failed\n";
+echo "\n────────────────────────────────\n$pass passed, $fail failed" . (($skipped ?? 0) > 0 ? ", $skipped skipped" : '') . "\n";
 exit($fail === 0 ? 0 : 1);

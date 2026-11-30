@@ -13,7 +13,7 @@ check($store->transaction('workspace', fn($db) => $doc) === $doc, 'a transaction
 check($store->transaction('workspace', fn($db) => $db) === $doc, 'and a later read gives it back, unicode included');
 check(str_starts_with((string)file_get_contents($dir . '/workspace.enc'), 'TM1:'), 'the file carries the format tag');
 check(!str_contains((string)file_get_contents($dir . '/workspace.enc'), 'alex'), 'and no plaintext');
-foreach (['workspace.enc', '.key'] as $name) { check((fileperms($dir . '/' . $name) & 0777) === 0600, "$name is private to its owner"); }
+foreach (['workspace.enc', '.key'] as $name) { check(harness_mode_is($dir . '/' . $name, 0600), "$name is private to its owner"); }
 check(!glob($dir . '/*.tmp'), 'no partial files are left');
 fails(fn() => $store->transaction('tasks', fn($db) => $db), 'Unknown store');
 
@@ -53,7 +53,7 @@ check(file_get_contents($dir . '/workspace.enc') === $before, 'a workspace over 
 [$store, $dir] = harness_store();
 $store->transaction('workspace', fn($db) => $doc);
 check(file_get_contents($dir . '/workspace.version') === "1\n", 'the marker names the version the file holds');
-check((fileperms($dir . '/workspace.version') & 0777) === 0640, 'and is readable by the group (the deploy user), unlike the data');
+check(harness_mode_is($dir . '/workspace.version', 0640), 'and is readable by the group (the deploy user), unlike the data');
 $store->transaction('attempts', fn($db) => ['x' => 1]);
 check(!file_exists($dir . '/attempts.version'), 'only the workspace has a marker');
 $store->transaction('workspace', fn($db) => $doc + ['note' => 'same version']);

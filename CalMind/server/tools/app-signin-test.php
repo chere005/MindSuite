@@ -17,6 +17,7 @@ date_default_timezone_set('America/Chicago');
 $scratch = sys_get_temp_dir() . '/calmind-signin-test-' . getmypid();
 // fx_posix(): the site library takes POSIX absolute paths, so its lib and store go drive-less on Windows (unchanged elsewhere).
 require_once __DIR__ . '/shared-fixture.php';
+require_once __DIR__ . '/fs-tools.php';
 @mkdir($scratch . '/data', 0700, true);
 @mkdir($scratch . '/site', 0700, true);
 @mkdir($scratch . '/data-missing', 0700, true);
@@ -27,7 +28,7 @@ $servers = [];
 
 register_shutdown_function(function () use (&$servers, $scratch) {
     foreach ($servers as $p) { if (is_resource($p)) { proc_terminate($p); proc_close($p); } }
-    exec('rm -rf ' . escapeshellarg($scratch));
+    tools_rmtree($scratch);
 });
 
 function boot(array $env): int
@@ -116,7 +117,7 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php') || !is_fi
     site([]);
     // A copy of the site lib that predates app sign-in: the same files without the newer app sign-in files.
     $oldLib = $scratch . '/lib-old';
-    exec('cp -R ' . escapeshellarg($siteLib) . ' ' . escapeshellarg($oldLib));
+    tools_copytree($siteLib, $oldLib);
     @unlink($oldLib . '/mindsuite-app-signin.php');
     @unlink($oldLib . '/mindsuite-app-page.php');
     // The site's native-app layer came later and requires app sign-in; an old lib has neither.

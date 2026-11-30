@@ -259,10 +259,24 @@ final class JsonRecordSet implements RecordSet
 
 // ---------------------------------------------------------------- sql
 
+/** The request's connections, by DSN. */
+function &rs_pdo_pool(): array
+{
+    static $pool = [];
+    return $pool;
+}
+
+/** Forgets every pooled connection, so a test can delete its SQLite file (Windows refuses to delete an open one). */
+function rs_pdo_close(): void
+{
+    $pool = &rs_pdo_pool();
+    $pool = [];
+}
+
 /** One connection per DSN per request; the schema is made on first use. */
 function rs_pdo(array $cfg): PDO
 {
-    static $pool = [];
+    $pool = &rs_pdo_pool();
     $dsn = (string) ($cfg['storage_dsn'] ?? (getenv('CALMIND_STORAGE_DSN') ?: ''));
     if ($dsn === '') { $dsn = 'sqlite:' . $cfg['data_dir'] . '/records.sqlite'; }
     if (isset($pool[$dsn])) { return $pool[$dsn]; }

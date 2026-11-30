@@ -188,7 +188,7 @@ const candidateHits = count([...parseFails.values()].flatMap((d) => d.hits));
 const perUrl = corpus.map((c) => {
   const cells = Object.fromEntries(variants.map((v) => { const r = byVariant[v].find((x) => x.id === c.id); return [v, r ? causeOf(r) : '-']; }));
   const okRow = variants.map((v) => byVariant[v].find((x) => x.id === c.id)).find((r) => r?.recipe);
-  const v0 = byVariant.v0.find((x) => x.id === c.id);
+  const v0 = byVariant.v0?.find((x) => x.id === c.id);   // a run without the plain v0 fetch (only ns, say) has no v0 rows
   return { id: c.id, url: c.url, v0status: v0?.status ?? 0, cells, title: okRow?.recipe.title ?? null,
     ing: okRow?.recipe.ing ?? 0, steps: okRow?.recipe.steps ?? 0, rescuedBy: Object.entries(fbWins).filter(([, s]) => s.has(c.id)).map(([k]) => k) };
 });
@@ -202,7 +202,7 @@ const lines = [];
 lines.push('| variant | fetched | recipe | median ms |', '|---|---:|---:|---:|');
 for (const [v, s] of Object.entries(summary)) lines.push(`| ${v} | ${s.fetched}/${s.urls} | ${s.recipe}/${s.urls} | ${s.medianMs} |`);
 lines.push('', '| cause (v0) | URLs |', '|---|---:|');
-for (const [k, n] of causes.v0) lines.push(`| ${k} | ${n} |`);
+for (const [k, n] of causes.v0 ?? []) lines.push(`| ${k} | ${n} |`);
 const cols = variants.filter((v) => ['v0', 'v2', 'v3', 'v7', 'ns'].includes(v));
 lines.push('', `| URL | ${cols.join(' | ')} | title, ingredients/steps |`, `|---|${cols.map(() => '---|').join('')}---|`);
 for (const u of perUrl) lines.push(`| [${u.id}](${u.url}) | ${cols.map((v) => u.cells[v]).join(' | ')} | ${u.title ? `${u.title.replace(/\|/g, '/')} ${u.ing}/${u.steps}` : ''} |`);

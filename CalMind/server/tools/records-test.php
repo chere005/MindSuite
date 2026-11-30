@@ -9,12 +9,14 @@
 
 $root = dirname(__DIR__);
 require_once $root . '/lib/records.php';
+require_once __DIR__ . '/fs-tools.php';
 if (!defined('SYNC_SPACES')) { define('SYNC_SPACES', ['chef']); }   // app.php's list; the JSON walk skips a user's own files by it
 
 $scratch = sys_get_temp_dir() . '/calmind-records-test-' . getmypid();
 @mkdir($scratch, 0700, true);
 register_shutdown_function(function () use ($scratch) {
-    exec('rm -rf ' . escapeshellarg($scratch));
+    rs_pdo_close(); gc_collect_cycles();   // Windows will not delete an SQLite file that is still open
+    tools_rmtree($scratch);
 });
 
 $pass = 0; $fail = 0;

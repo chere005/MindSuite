@@ -42,7 +42,11 @@ function e2eServer(port, opts = {}) {
     globalTeardown: './e2e/serve.cjs',
     webServer: {
       command: 'node e2e/serve.cjs',
-      env: { CALMIND_E2E_PORT: String(port), CALMIND_E2E_SERVER_ID: id, ...(opts.loopbackCookie ? { CALMIND_E2E_LOOPBACK_COOKIE: '1' } : {}) },
+      env: {
+        CALMIND_E2E_PORT: String(port), CALMIND_E2E_SERVER_ID: id, ...(opts.loopbackCookie ? { CALMIND_E2E_LOOPBACK_COOKIE: '1' } : {}),
+        // The Playwright runner that owns this server (the config is read in it): see the watch in serve().
+        ...(process.platform === 'win32' ? { CALMIND_E2E_RUNNER_PID: String(process.pid) } : {}),
+      },
       url: `http://127.0.0.1:${port}/calmind/`,
       reuseExistingServer: false,
       timeout: 15_000,
@@ -139,6 +143,15 @@ function serve() {
     });
   });
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, stop);
+  // Windows: a Playwright runner that dies without its teardown (killed, crashed, its terminal closed) leaves this process and
+  // PHP holding the port, since a Windows child outlives its parent. Stop with the runner instead.
+  const runner = Number(process.env.CALMIND_E2E_RUNNER_PID);
+  if (process.platform === 'win32' && Number.isInteger(runner) && runner > 0) {
+    const watch = setInterval(() => {
+      try { process.kill(runner, 0); } catch (error) { if (error.code === 'ESRCH') { clearInterval(watch); stop(); } }
+    }, 1_000);
+    watch.unref();
+  }
   process.once('exit', () => { stop(); clean(); });
 }
 

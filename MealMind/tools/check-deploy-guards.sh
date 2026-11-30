@@ -27,6 +27,7 @@ cd "$(dirname "$0")/.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/mealguards.XXXXXX")
 trap 'rm -rf "$TMP" ./_guardcheck-*.sh' EXIT
 PASS=0; FAIL=0
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) GITBASH=1 ;; *) GITBASH=0 ;; esac
 ok()  { PASS=$((PASS+1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  \033[31m✗\033[0m %s\n' "$1"; }
 
@@ -207,7 +208,12 @@ mutant() { # mutant <label> <same|moves|nokey> <shell run inside a fresh copy of
   if ! ( cd "$M" && eval "$3" ) >/dev/null 2>&1; then
     bad "$1 — the change itself did not apply"; rm -rf "$TMP/m$n"; return 0
   fi
-  K=$( cd "$M" && env ${4:-} node tools/gate-key.mjs 2>/dev/null ) && krc=0 || krc=$?
+  if [ -n "${4:-}" ] && [ "$GITBASH" = 1 ]; then
+    # Git Bash drops TZ on its way to a Windows program, so node never saw it: set the variables inside node instead.
+    K=$( cd "$M" && node --input-type=module -e 'for (const a of process.argv.slice(1)) { const i = a.indexOf("="); process.env[a.slice(0, i)] = a.slice(i + 1); } await import("./tools/gate-key.mjs");' $4 2>/dev/null ) && krc=0 || krc=$?
+  else
+    K=$( cd "$M" && env ${4:-} node tools/gate-key.mjs 2>/dev/null ) && krc=0 || krc=$?
+  fi
   case "$2" in
     same)  [ "$K" = "$K0" ] && ok "$1" || bad "$1 — the key moved" ;;
     moves) [ -n "$K" ] && [ "$K" != "$K0" ] && ok "$1" || bad "$1 — the key did NOT move" ;;
@@ -240,7 +246,9 @@ mutant "another TZ in the environment moves it"                 moves ':' TZ=Pac
 mutant "a shared @mind/core stub moves it"                      moves 'printf "\n// x\n" >> packages/core/src/parse.ts'
 mutant "the @mind/core code a stub re-exports moves it"         moves 'printf "\n// x\n" >> ../packages/mind-core/src/parse.ts'
 mutant "the @mind/core tsconfig.json moves it (vitest reads it)" moves 'printf " " >> ../packages/mind-core/tsconfig.json'
-mutant "a symlinked directory gives NO key, so the checks run"  nokey 'ln -s ../packages app/linked'
+# Git Bash's `ln -s` copies without Developer Mode; a junction is Windows' directory link that needs no privilege (node reports it as a symlink).
+if [ "$GITBASH" = 1 ]; then LINK='node -e "require(\"fs\").symlinkSync(require(\"path\").resolve(\"packages\"), \"app/linked\", \"junction\")"'; else LINK='ln -s ../packages app/linked'; fi
+mutant "a symlinked directory gives NO key, so the checks run"  nokey "$LINK"
 
 # And the key's reach, checked against tsc's own list: every file either
 # project reads, outside node_modules, must be one the key read. That
