@@ -27,6 +27,14 @@ for consumer in "$@"; do
   check grep -q 'owed_installs record' "${MIND_DIR:-.}/$consumer/tools/build-platforms.sh"
 done
 
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+  # retry-installs.sh retries macOS device installs (devicectl) and its Python locks with fcntl, which Windows has
+  # not: the copies are checked above, its behaviour only on macOS/Linux.
+  printf '  SKIP retry-installs behaviour: POSIX-only (fcntl, devicectl); not run on Windows\n'
+  echo "$PASS passed, $FAIL failed, behaviour skipped"
+  [ "$FAIL" = 0 ]; exit ;;
+esac
+
 export MIND_OWED_DIR="$TMP/state"
 export STUB_LOG="$TMP/calls"
 U1=00000000-0000000000000001; U2=00000000-0000000000000002
