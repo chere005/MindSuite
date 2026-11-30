@@ -62,7 +62,7 @@ export function PeriodTabBar({ view, active, select }: { view: PlanView; active:
             onPress={() => select(tab, false)} {...(isWeb ? { onKeyDown: key(i) } as object : {})}
             style={[s.tab, !day && s.tabWm, on && s.on, on && many && s.wide, isWeb && ({ color } as ViewStyle)]}>
             <TabIcon tab={tab} day={day} color={color} />
-            {!many || on ? <Txt style={s.labelBox}><Txt style={[s.label, { color }]}>{LABEL[tab]}</Txt></Txt> : null}
+            <Txt style={[s.labelBox, many && !on && s.hidden]}><Txt style={[s.label, { color }]}>{LABEL[tab]}</Txt></Txt>
           </Btn>
         );
       })}
@@ -79,5 +79,7 @@ const s = themed(() => StyleSheet.create({
   wide: { flex: 1.8 },
   labelBox: { lineHeight: 14 },
   label: { fontSize: 11, lineHeight: 14 },
+  // The Month's five tabs show the chosen one's label alone; the others keep theirs as their name (aria-label) and in the page, hidden.
+  hidden: { display: 'none' },
 }));
 void View;

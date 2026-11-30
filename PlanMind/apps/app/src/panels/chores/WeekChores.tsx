@@ -22,7 +22,7 @@ function El({ tag, className, style, children, ...rest }: { tag: string; classNa
   if (!isWeb) { return <View style={style}>{children}</View>; }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { unstable_createElement } = require('react-native-web');
-  return unstable_createElement(tag, { ...rest, style: [cls(className || undefined), s.reset, style] }, children);
+  return unstable_createElement(tag, { ...rest, children, style: [cls(className || undefined), s.reset, style] });
 }
 
 function Cell({ ctx, row, cell }: { ctx: PanelContext; row: ChoreGridRow; cell: ChoreGridCell }) {
@@ -57,7 +57,7 @@ function Grid({ ctx, week }: { ctx: PanelContext; week: Week }) {
       </El>
       <El tag="tbody" style={s.group}>
         {week.grid.map((row, r) => (
-          <El key={row.rule.id} tag="tr" data-c={row.color} style={[s.tr, r > 0 && s.trLine]}>
+          <El key={row.rule.id} tag="tr" dataSet={{ c: row.color }} style={[s.tr, r > 0 && s.trLine]}>
             <El tag="th" scope="row" className="ch-gname" style={[s.nameCol, s.gname]}>
               <View aria-hidden style={[s.dot, { backgroundColor: tone(row.color).line }]} />
               <Txt numberOfLines={1} style={s.gnameText}>{row.title}</Txt>

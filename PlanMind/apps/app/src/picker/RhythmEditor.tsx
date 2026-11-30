@@ -11,6 +11,7 @@ import type { SendResult } from '../state';
 import { isPhone, useCtx } from '../store';
 import { T, themed } from '../theme';
 import { Box, Btn, Dom, FONT, Txt, isWeb } from '../ui';
+import { cls } from '../web';
 
 const DAY_SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'] as const;
 const DAY_NAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
@@ -290,8 +291,8 @@ export function RhythmEditor({ close }: { close: () => void }) {
                   style={[s.addInput, phone && s.addInputPhone]} />
                 {count(`add:${group.key}`, add.title)}
                 {isWeb
-                  ? <Dom tag="button" type="submit" className="primary" data-writes="" data-focus={`add:${group.key}`} data-blocked={String(blocked)} disabled={busy || blocked}
-                      onClick={() => void addRule(group.key)} style={[s.addGo, phone && s.addGoPhone, (busy || blocked) && s.addGoOff]}>Add</Dom>
+                  ? <Dom tag="button" type="submit" data-writes="" data-focus={`add:${group.key}`} data-blocked={String(blocked)} disabled={busy || blocked}
+                      onClick={() => void addRule(group.key)} style={[cls('primary'), s.addGo, phone && s.addGoPhone, (busy || blocked) && s.addGoOff]}>Add</Dom>
                   : <Btn className="primary" disabled={busy || blocked} onPress={() => void addRule(group.key)} style={[s.addGo, phone && s.addGoPhone, (busy || blocked) && s.addGoOff]}><Txt style={s.addGoText}>Add</Txt></Btn>}
               </Box>
             ),
