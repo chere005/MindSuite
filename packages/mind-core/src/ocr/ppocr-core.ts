@@ -80,6 +80,8 @@ export type RunModel = (model: ModelName, input: Float32Array, dims: number[]) =
 
 /** Decoded pixels, RGBA 8-bit, row-major, no padding. Alpha composes over white. */
 export interface Rgba { width: number; height: number; data: Uint8Array | Uint8ClampedArray }
+/** Pixels read through a tone map: each channel, composed over white, is looked up in `map` (the contrast stretch without a copy). */
+export interface MappedRgba extends Rgba { map: Uint8Array }
 
 export interface OcrWord { text: string; x: number; y: number; width: number; height: number }
 /** A line of text; boxes are fractions of the picture, top-left origin. */
@@ -91,7 +93,9 @@ export interface OcrResult {
   timing: { detect: number; recognise: number; boxes: number; recCalls: number }
 }
 
-export interface Alphabets { rec: string[]; recMulti?: string[] }
+/** A recogniser's alphabet, or a loader for it (called once, when a line first needs that recogniser). */
+export type AlphabetSource = string[] | (() => Promise<string[]>)
+export interface Alphabets { rec: AlphabetSource; recMulti?: AlphabetSource }
 
 export interface ReadOptions {
   config?: OcrConfig
@@ -99,6 +103,12 @@ export interface ReadOptions {
   language?: "auto" | "en"
   shouldStop?: () => boolean
   now?: () => number
+  /**
+   * Told about each array the read no longer uses: the tensors it built and the
+   * outputs `run` returned. An app that owns them may free them at once
+   * instead of waiting for the garbage collector; the read never touches them again.
+   */
+  release?: (data: Float32Array) => void
 }
 
 const stop = (shouldStop?: () => boolean): void => {
@@ -166,8 +176,8 @@ export function alphabetFromKeys(keys: string): string[] {
 
 // MARK: - Pixels
 
-/** Luminance percentiles (0.5% and 99.5%) stretched to full range, per channel alike. Integer maths only. */
-export function stretchContrast(image: Rgba): Rgba {
+/** The contrast stretch's tone map: luminance percentiles (0.5% and 99.5%) to full range, per channel alike; null when the picture needs none. Integer maths only. */
+export function contrastMap(image: Rgba): Uint8Array | null {
   const { width, height, data } = image
   const histogram = new Uint32Array(256)
   const luma = (o: number): number => {
@@ -185,9 +195,17 @@ export function stretchContrast(image: Rgba): Rgba {
     return 255
   }
   const lo = at(0.005), hi = at(0.995)
-  if (hi - lo < 16 || (lo <= 8 && hi >= 247)) return image
+  if (hi - lo < 16 || (lo <= 8 && hi >= 247)) return null
   const map = new Uint8Array(256)
   for (let v = 0; v < 256; v += 1) map[v] = v <= lo ? 0 : v >= hi ? 255 : ((v - lo) * 255 + ((hi - lo) >> 1)) / (hi - lo) | 0
+  return map
+}
+
+/** The contrast-stretched picture as a new opaque RGBA copy (readText samples through the map instead, without the copy). */
+export function stretchContrast(image: Rgba): Rgba {
+  const map = contrastMap(image)
+  if (!map) return image
+  const { width, height, data } = image
   const out = new Uint8Array(width * height * 4)
   for (let o = 0; o < out.length; o += 4) {
     const a = data[o + 3]!
@@ -197,9 +215,26 @@ export function stretchContrast(image: Rgba): Rgba {
   return { width, height, data: out }
 }
 
-/** Bilinear sampler at pixel centres, alpha composed over white. */
-function sampler(image: Rgba): (x: number, y: number, out: Float32Array) => void {
+/** Bilinear sampler at pixel centres, alpha composed over white (then through the tone map, if any). */
+function sampler(image: Rgba | MappedRgba): (x: number, y: number, out: Float32Array) => void {
   const { width, height, data } = image
+  const map = (image as MappedRgba).map
+  if (map) {
+    // Exactly what sampling the opaque stretched copy gives: its alpha is 1, so v * 1 + 255 * (1 - 1) is v.
+    const tone = (o: number, c: number): number => { const a = data[o + 3]!; return map[(data[o + c]! * a + 255 * (255 - a) + 127) / 255 | 0]! }
+    return (x, y, out) => {
+      const fx = Math.min(width - 1, Math.max(0, x - 0.5)), fy = Math.min(height - 1, Math.max(0, y - 0.5))
+      const x0 = Math.floor(fx), y0 = Math.floor(fy)
+      const x1 = Math.min(width - 1, x0 + 1), y1 = Math.min(height - 1, y0 + 1)
+      const ax = fx - x0, ay = fy - y0
+      const p00 = (y0 * width + x0) * 4, p10 = (y0 * width + x1) * 4, p01 = (y1 * width + x0) * 4, p11 = (y1 * width + x1) * 4
+      for (let c = 0; c < 3; c += 1) {
+        const top = tone(p00, c) * (1 - ax) + tone(p10, c) * ax
+        const bottom = tone(p01, c) * (1 - ax) + tone(p11, c) * ax
+        out[c] = top * (1 - ay) + bottom * ay
+      }
+    }
+  }
   return (x, y, out) => {
     const fx = Math.min(width - 1, Math.max(0, x - 0.5)), fy = Math.min(height - 1, Math.max(0, y - 0.5))
     const x0 = Math.floor(fx), y0 = Math.floor(fy)
@@ -378,14 +413,22 @@ const REC_MIN_WIDTH = 320, REC_MAX_WIDTH = 3200
 
 export interface Strip { data: Float32Array; width: number; padded: number; origin: Point; along: Point; across: Point }
 
-/** A line box cut out upright at 48 px high, [-1, 1] BGR, zero-padded to at least 320 wide. */
-export function cutStrip(image: Rgba, box: LineBox, padMultiple = 1): Strip {
+export type StripShape = Omit<Strip, "data">
+
+/** Where a line box's strip lies and how wide it is, without sampling it (cheap; strips are sampled when read). */
+export function stripShape(box: LineBox, padMultiple = 1): StripShape {
   let u = box.u, v = box.v, hw = box.halfWidth, hh = box.halfHeight
   if (hh * 2 >= hw * 2 * 1.5) { const nu = v, nv = { x: -u.x, y: -u.y }; u = nu; v = nv; [hw, hh] = [hh, hw] }
   const along = { x: u.x * hw * 2, y: u.y * hw * 2 }, across = { x: v.x * hh * 2, y: v.y * hh * 2 }
   const origin = { x: box.center.x - u.x * hw - v.x * hh, y: box.center.y - u.y * hw - v.y * hh }
   const width = Math.max(1, Math.min(REC_MAX_WIDTH, Math.ceil((REC_HEIGHT * hw) / Math.max(1e-6, hh))))
-  const padded = Math.max(REC_MIN_WIDTH, Math.ceil(width / Math.max(1, padMultiple)) * Math.max(1, padMultiple)), plane = padded * REC_HEIGHT
+  const padded = Math.max(REC_MIN_WIDTH, Math.ceil(width / Math.max(1, padMultiple)) * Math.max(1, padMultiple))
+  return { width, padded, origin, along, across }
+}
+
+/** Samples a strip: upright at 48 px high, [-1, 1] BGR, zero-padded to its padded width. */
+export function sampleStrip(image: Rgba, shape: StripShape): Strip {
+  const { width, padded, origin, along, across } = shape, plane = padded * REC_HEIGHT
   const data = new Float32Array(plane * 3)
   sampleQuad(image, origin, along, across, width, REC_HEIGHT, (p, r, g, b) => {
     const y = (p - (p % width)) / width, at = y * padded + (p % width)
@@ -393,7 +436,12 @@ export function cutStrip(image: Rgba, box: LineBox, padMultiple = 1): Strip {
     data[plane + at] = g / 127.5 - 1
     data[2 * plane + at] = r / 127.5 - 1
   })
-  return { data, width, padded, origin, along, across }
+  return { data, ...shape }
+}
+
+/** A line box cut out upright at 48 px high, [-1, 1] BGR, zero-padded to at least 320 wide. */
+export function cutStrip(image: Rgba, box: LineBox, padMultiple = 1): Strip {
+  return sampleStrip(image, stripShape(box, padMultiple))
 }
 
 export interface Emitted { char: string; first: number; last: number; probability: number }
@@ -414,7 +462,7 @@ export function ctcDecode(probabilities: Float32Array, steps: number, classes: n
 }
 
 /** A decoded strip as a line with word boxes; stepWidth is the strip pixels per CTC step. */
-export function lineFrom(emitted: Emitted[], stepWidth: number, strip: Strip, pictureWidth: number, pictureHeight: number): OcrLine | null {
+export function lineFrom(emitted: Emitted[], stepWidth: number, strip: StripShape, pictureWidth: number, pictureHeight: number): OcrLine | null {
   const text = emitted.map(one => one.char).join("").replace(/\s+/g, " ").trim()
   if (text === "") return null
   const kept = emitted.filter(one => one.char.trim() !== "")
@@ -450,36 +498,61 @@ export function pickReading(english: OcrLine | null, multi: OcrLine | null): Ocr
   return english
 }
 
-/** Reads strips with one recogniser, `batch` at a time (grouped by width so padding stays small). */
-async function recogniseAll(run: RunModel, model: ModelName, alphabet: string[], strips: Strip[], which: number[], batch: number, image: Rgba, shouldStop?: () => boolean): Promise<{ lines: Map<number, OcrLine | null>; calls: number }> {
-  const lines = new Map<number, OcrLine | null>()
-  const order = [...which].sort((a, b) => strips[a]!.padded - strips[b]!.padded || a - b)
+interface Reader { model: ModelName; alphabet: AlphabetSource; lines: Map<number, OcrLine | null> }
+
+/**
+ * Reads every strip with each reader, `batch` strips at a time (grouped by
+ * width so padding stays small). A group is sampled, read by every reader and
+ * released before the next, so only one group of strips is ever held.
+ */
+async function recogniseAll(run: RunModel, readers: Reader[], shapes: StripShape[], batch: number, image: Rgba, options: ReadOptions): Promise<number> {
+  const { shouldStop, release } = options
+  const order = shapes.map((_, i) => i).sort((a, b) => shapes[a]!.padded - shapes[b]!.padded || a - b)
+  const size = Math.max(1, batch), alphabets = new Map<Reader, string[]>()
   let calls = 0
-  for (let at = 0; at < order.length; at += Math.max(1, batch)) {
+  for (let at = 0; at < order.length; at += size) {
     stop(shouldStop)
-    const group = order.slice(at, at + Math.max(1, batch))
-    const width = Math.max(...group.map(i => strips[i]!.padded)), plane = REC_HEIGHT * width
+    const group = order.slice(at, at + size)
+    const width = Math.max(...group.map(i => shapes[i]!.padded)), plane = REC_HEIGHT * width
+    const strips = group.map(i => sampleStrip(image, shapes[i]!))
     let input: Float32Array
-    if (group.length === 1 && strips[group[0]!]!.padded === width) input = strips[group[0]!]!.data
+    // A single unpadded strip IS the input: one buffer with two names, read by
+    // every reader and released once, as `input`, after the group. Release a
+    // strip early only in the batched branch below, where it was copied.
+    if (group.length === 1 && strips[0]!.padded === width) input = strips[0]!.data
     else {
       input = new Float32Array(group.length * 3 * plane)
-      group.forEach((i, n) => {
-        const strip = strips[i]!, from = strip.padded * REC_HEIGHT
+      strips.forEach((strip, n) => {
+        const from = strip.padded * REC_HEIGHT
         for (let c = 0; c < 3; c += 1) for (let y = 0; y < REC_HEIGHT; y += 1) {
           input.set(strip.data.subarray(c * from + y * strip.padded, c * from + (y + 1) * strip.padded), n * 3 * plane + c * plane + y * width)
         }
       })
+      for (const strip of strips) release?.(strip.data)
     }
-    const out = await run(model, input, [group.length, 3, REC_HEIGHT, width])
-    calls += 1
-    const steps = out.dims[1]!, classes = out.dims[2]!
-    if (classes !== alphabet.length) throw new Error(`the ${model} recogniser has ${classes} classes and its alphabet ${alphabet.length}`)
-    group.forEach((i, n) => {
-      const emitted = ctcDecode(out.data.subarray(n * steps * classes, (n + 1) * steps * classes), steps, classes, alphabet)
-      lines.set(i, lineFrom(emitted, width / Math.max(1, steps), strips[i]!, image.width, image.height))
-    })
+    try {
+      for (const reader of readers) {
+        let alphabet = alphabets.get(reader)
+        if (!alphabet) {
+          alphabet = typeof reader.alphabet === "function" ? await reader.alphabet() : reader.alphabet
+          alphabets.set(reader, alphabet)
+          stop(shouldStop)
+        }
+        const out = await run(reader.model, input, [group.length, 3, REC_HEIGHT, width])
+        calls += 1
+        try {
+          const steps = out.dims[1]!, classes = out.dims[2]!
+          if (classes !== alphabet.length) throw new Error(`the ${reader.model} recogniser has ${classes} classes and its alphabet ${alphabet.length}`)
+          group.forEach((i, n) => {
+            const emitted = ctcDecode(out.data.subarray(n * steps * classes, (n + 1) * steps * classes), steps, classes, alphabet!)
+            reader.lines.set(i, lineFrom(emitted, width / Math.max(1, steps), shapes[i]!, image.width, image.height))
+          })
+        } finally { release?.(out.data) }
+        stop(shouldStop)
+      }
+    } finally { release?.(input) }
   }
-  return { lines, calls }
+  return calls
 }
 
 // MARK: - Reading order
@@ -506,35 +579,35 @@ export function readingOrder(lines: readonly { text: string; x: number; y: numbe
 
 /** Reads a picture: detect lines, recognise each, order them. */
 export async function readText(image: Rgba, run: RunModel, alphabets: Alphabets, options: ReadOptions = {}): Promise<OcrResult> {
-  const config = options.config ?? OCR_CONFIG, now = options.now ?? (() => Date.now()), { shouldStop } = options
+  const config = options.config ?? OCR_CONFIG, now = options.now ?? (() => Date.now()), { shouldStop, release } = options
   const started = now()
-  const source = config.normalise === "stretch" ? stretchContrast(image) : image
-  const size = detectorSize(source.width, source.height, config.det)
-  stop(shouldStop)
-  const map = await run("det", detectorInput(source, size), [1, 3, size.height, size.width])
-  stop(shouldStop)
-  const mapH = map.dims[2]!, mapW = map.dims[3]!
-  const boxes = linesInMap(map.data, mapW, mapH, config.det).map(box => toPicture(box, source.width / mapW, source.height / mapH))
-  const detect = now() - started
+  const tone = config.normalise === "stretch" ? contrastMap(image) : null
+  const source: Rgba | MappedRgba = tone ? { width: image.width, height: image.height, data: image.data, map: tone } : image
+  {
+    const size = detectorSize(source.width, source.height, config.det)
+    stop(shouldStop)
+    const detInput = detectorInput(source, size)
+    let boxes: LineBox[]
+    try {
+      const map = await run("det", detInput, [1, 3, size.height, size.width])
+      try {
+        stop(shouldStop)
+        const mapH = map.dims[2]!, mapW = map.dims[3]!
+        boxes = linesInMap(map.data, mapW, mapH, config.det).map(box => toPicture(box, source.width / mapW, source.height / mapH))
+      } finally { release?.(map.data) }
+    } finally { release?.(detInput) }
+    const detect = now() - started
 
-  const strips = boxes.map(box => cutStrip(source, box, config.rec.padMultiple))
-  const all = strips.map((_, i) => i)
-  const mode = options.language === "en" || !alphabets.recMulti ? "en" : config.rec.mode
-  let chosen: (OcrLine | null)[], recCalls = 0
-  if (mode === "multi") {
-    const multi = await recogniseAll(run, "recMulti", alphabets.recMulti!, strips, all, config.rec.batch, source, shouldStop)
-    recCalls = multi.calls
-    chosen = all.map(i => multi.lines.get(i) ?? null)
-  } else {
-    const en = await recogniseAll(run, "rec", alphabets.rec, strips, all, config.rec.batch, source, shouldStop)
-    recCalls = en.calls
-    if (mode === "en+multi") {
-      const multi = await recogniseAll(run, "recMulti", alphabets.recMulti!, strips, all, config.rec.batch, source, shouldStop)
-      recCalls += multi.calls
-      chosen = all.map(i => pickReading(en.lines.get(i) ?? null, multi.lines.get(i) ?? null))
-    } else chosen = all.map(i => en.lines.get(i) ?? null)
+    const shapes = boxes.map(box => stripShape(box, config.rec.padMultiple))
+    const mode = options.language === "en" || !alphabets.recMulti ? "en" : config.rec.mode
+    const en: Reader = { model: "rec", alphabet: alphabets.rec, lines: new Map() }
+    const multi: Reader | undefined = alphabets.recMulti ? { model: "recMulti", alphabet: alphabets.recMulti, lines: new Map() } : undefined
+    const readers = mode === "multi" ? [multi!] : mode === "en+multi" ? [en, multi!] : [en]
+    const recCalls = await recogniseAll(run, readers, shapes, config.rec.batch, source, options)
+    const chosen = shapes.map((_, i) => mode === "multi" ? multi!.lines.get(i) ?? null
+      : mode === "en+multi" ? pickReading(en.lines.get(i) ?? null, multi!.lines.get(i) ?? null) : en.lines.get(i) ?? null)
+    const lines = chosen.filter((line): line is OcrLine => !!line && line.confidence >= config.minConfidence)
+    lines.sort((a, b) => (a.y + a.height / 2) - (b.y + b.height / 2) || a.x - b.x)
+    return { lines, text: readingOrder(lines, config.rowOverlap), timing: { detect, recognise: now() - started - detect, boxes: boxes.length, recCalls } }
   }
-  const lines = chosen.filter((line): line is OcrLine => !!line && line.confidence >= config.minConfidence)
-  lines.sort((a, b) => (a.y + a.height / 2) - (b.y + b.height / 2) || a.x - b.x)
-  return { lines, text: readingOrder(lines, config.rowOverlap), timing: { detect, recognise: now() - started - detect, boxes: boxes.length, recCalls } }
 }

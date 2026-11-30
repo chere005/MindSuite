@@ -48,13 +48,10 @@ SC="sh $S/tools/publish/public-scan.sh"
 mkfix() { # DIR [extra-file-content]
   d=$1
   git init -q -b main "$d"
-  mkdir -p "$d/AcctMind" "$d/PlanMind" "$d/CalMind/apps/app" "$d/CalMind/desktop/src-tauri" "$d/tools/suite" "$d/ReadMind"
+  mkdir -p "$d/AcctMind" "$d/PlanMind" "$d/CalMind/apps/app" "$d/tools/suite" "$d/ReadMind"
   echo '{"version":"0.62.0"}' > "$d/AcctMind/package.json"
   echo '{"version":"0.1.0"}' > "$d/PlanMind/package.json"
   echo '{"expo":{"version":"1.61.0"}}' > "$d/CalMind/apps/app/app.json"
-  echo '{"version":"1.61.0"}' > "$d/CalMind/desktop/package.json"
-  echo '{"version":"1.61.0"}' > "$d/CalMind/desktop/src-tauri/tauri.conf.json"
-  printf '[package]\nversion = "1.61.0"\n' > "$d/CalMind/desktop/src-tauri/Cargo.toml"
   : > "$d/tools/suite/names-strict"
   echo 'plain readme' > "$d/ReadMind/README.md"
   [ -z "${2:-}" ] || printf '%s\n' "$2" > "$d/ReadMind/notes.txt"
@@ -86,9 +83,9 @@ check "refuses the seed tag's own name without --replace" 1 -- $SQ --repo "$T/r1
 no_ "nothing was created by the refusals" git -C "$T/r1" rev-parse --verify -q refs/heads/public-main
 
 mkfix "$T/r2"
-printf '[package]\nversion = "1.60.0"\n' > "$T/r2/CalMind/desktop/src-tauri/Cargo.toml"
+echo '{"expo":{"version":"1.60.0"}}' > "$T/r2/CalMind/apps/app/app.json"
 git -C "$T/r2" -c core.hooksPath=/dev/null commit -q -am 'drift'
-check "refuses CalMind when its four version files disagree" 1 -- $SQ --repo "$T/r2" --marker CalMind/1.61.0
+check "refuses a CalMind marker its app.json does not carry" 1 -- $SQ --repo "$T/r2" --marker CalMind/1.61.0
 
 mkfix "$T/r3"
 git -C "$T/r3" rm -q tools/suite/names-strict
@@ -183,14 +180,15 @@ refs/tags/CalMind/1.63.0 $HT refs/tags/CalMind/1.63.0 $Z"
 check "allows the suite's own version tag MindSuite/<x.y.z>" 0 -- push pub "refs/tags/MindSuite/1.0.0 $HT refs/tags/MindSuite/1.0.0 $Z"
 check "allows a suite commit pushed by sha with its MindSuite tag" 0 -- push pub "$HS $HS refs/heads/main $Z
 refs/tags/MindSuite/1.1.0 $HT refs/tags/MindSuite/1.1.0 $Z"
-check "allows a lane preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/calmind/$(printf '%s' "$HS" | cut -c1-7) $Z"
-check "allows deleting a lane preflight branch" 0 -- push pub "(delete) $Z refs/heads/preflight/mealmind/abcdef1 $HS"
+check "allows a lane preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/planmind/$(printf '%s' "$HS" | cut -c1-7) $Z"
+check "allows deleting a lane preflight branch" 0 -- push pub "(delete) $Z refs/heads/preflight/taskmind/abcdef1 $HS"
 check "refuses a legacy marker tag" 1 -- push pub "refs/tags/CalMind/legacy/1.62.0 $HL refs/tags/CalMind/legacy/1.62.0 $Z"
 check "refuses another branch" 1 -- push pub "refs/heads/main $HS refs/heads/feature $Z"
 check "allows PlanMind's preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/planmind/abcdef1 $Z"
 check "allows TaskMind's preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/taskmind/abcdef1 $Z"
 check "allows MindSuite Desktop's preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/desktop/abcdef1 $Z"
 check "refuses a preflight branch of an app without a preflight lane" 1 -- push pub "HEAD $HS refs/heads/preflight/readmind/abcdef1 $Z"
+check "refuses a retired Tauri desktop app's preflight branch" 1 -- push pub "HEAD $HS refs/heads/preflight/calmind/abcdef1 $Z"
 check "refuses an old-style tag (v1.2.3)" 1 -- push pub "refs/tags/v1.2.3 $HT refs/tags/v1.2.3 $Z"
 check "refuses an old-style tag (lowercase app-v)" 1 -- push pub "refs/tags/calmind-v1.63.0 $HT refs/tags/calmind-v1.63.0 $Z"
 check "refuses a tag of an unknown app" 1 -- push pub "refs/tags/Nope/1.0.0 $HT refs/tags/Nope/1.0.0 $Z"

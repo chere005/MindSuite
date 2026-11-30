@@ -30,12 +30,11 @@ which is why they are listed here rather than left to be discovered.
 | `npm run test:widget` | core's JSON through HomeWidget's real decoder and `drawnDays`; every App Group key read has a writer on its own device | no |
 | `npm run test:deploy` | the deploy guards, each proven by breaking a copy | no |
 | `npm run test:serverconfig` | `tools/server-config.sh` (the only way an instance's `lib/config.php` changes) against stubbed ssh/scp/curl: every command, every refusal, stale/raced copies, restore on a broken served result, no secret in any output or argument | no |
-| `./desktop/smoke.sh` | the macOS shell carries THIS export | no |
 
-The four outside the gate are outside it for a reason each — the native
+The checks outside the gate are outside it for a reason each — the native
 checks need `swift` and `python3` (they lift the real Swift out of the
-targets rather than re-typing it), the deploy guards rewrite copies of the
-real scripts, and the desktop smoke compiles Rust — but "outside the gate"
+targets rather than re-typing it) and the deploy guards rewrite copies of the
+real scripts — but "outside the gate"
 has already cost a real bug (below, where WebKit earned its way in). Run
 them by hand after anything they touch. Counts live in TODO.md's steady-state line; a number
 written into prose goes stale, and this file is not exempt.
@@ -383,7 +382,8 @@ Two details that were bugs in the comparison before they were features of it:
 
 ### The desktop check passed over an eight-hour-old stage, 2026-08-11
 
-`npm run test:desktop` runs `desktop/check-assets.sh`, which verifies that
+(History: the Tauri shell and this check were retired with it; the desktop is MindSuite Desktop, `../Desktop/`.)
+`npm run test:desktop` ran `desktop/check-assets.sh`, which verifies that
 everything index.html asks for is present in the staged bundle. It reported
 green over a stage carrying `index-564c1cba…` while the export had moved on to
 `index-bc127492…` — nearly eight hours behind. Nothing was wrong with what it
@@ -995,8 +995,8 @@ the shared store, no request ever carried `login`); the scheme return (a 303 to 
 64-hex code that redeems once and ends its session on replay); a wrong verifier; Cancel on the page (`access_denied` back to
 the listener, the Sign in card, no error) and the app's own Cancel pill; held, where the API is legacy and the old form is
 shown; and the screens by eye (the confirm page in midnight and sage at 420 and 1280 wide, the invalid-link page, the app's
-Sign in, waiting and offline cards). The desktop Rust listener is `sh desktop/test-signin.sh`. Not provable here: a real
-Tauri IPC call and an https-to-loopback hand-back inside a running shell (no app is launched).
+Sign in, waiting and offline cards). Not provable here: a real desktop IPC call and an https-to-loopback hand-back inside
+a running shell (no app is launched).
 "Forgot password?" in the same harness: the app's button opens `/account/?view=recover&next=` the app sign-in page, the
 account page's own reset form mails a code (the site's `SUITE_MINDSUITE_RESET_OUTBOX` seam, so nobody is mailed), the code
 typed in lower case sets a new password, signing in there lands on "Continue to CalMind as rory?", and the app is signed in
@@ -1100,7 +1100,7 @@ Two more shapes the suite had never taken, both added the same way — by
 looking at what the tests DON'T vary rather than at the code:
 
 ```sh
-npx playwright test e2e/desktop.spec.ts             # 1160×800, the Tauri width
+npx playwright test e2e/desktop.spec.ts             # 1160×800, a desktop window
 npx playwright install webkit                       # once
 npx playwright test -c playwright.webkit.config.ts  # the spine, in WebKit
 ```
@@ -1239,7 +1239,7 @@ literally — search for the silent catches and triage each by what is lost.
 Nineteen of them; eighteen lose fold state, which costs a re-open. The
 nineteenth was this.
 
-The DESKTOP has its own smoke, `./desktop/smoke.sh`, and one of its five
+The DESKTOP had its own smoke, `./desktop/smoke.sh` (retired with the Tauri shell; kept for the lesson), and one of its five
 checks is the only one that says anything hard. Tauri compiles the frontend
 into the binary and compresses it, so neither the html nor the app's own
 strings can be grepped back out — which makes "it built" extremely easy to
@@ -1519,14 +1519,8 @@ temptation to report them was real:
   all (kill it hard — a plain pkill doesn't — and restart with `-gpu
   swiftshader_indirect`), and `expo run:android --device` wants the AVD
   NAME, not the adb serial.
-- **Desktop** (desktop/): the shell holds NO behavior — it is the same web
-  bundle the e2e suite drives, so the three runs above cover it. The by-eye
-  residue is only the shell itself: window opens, CM dock icon, signs into
-  the live test API, quits clean. Windows and Linux: the Release
-  workflow's jobs install and launch the package on the runner; `sh
-  tools/preflight.sh` runs them without publishing.
-
-The local desktop smoke verifies the bundle signature before opening it in the background; `bash desktop/test-smoke.sh` checks refusal and launch ordering against OS command stand-ins without opening a window.
+- **Desktop**: MindSuite Desktop (`../Desktop/`) carries CalMind and has its own tests and smoke; the bundle it shows
+  is the same web export the e2e suite drives.
 
 The stalled-sync browser check advances the browser clock through three poll intervals and a request deadline, measures concurrent fetches and verifies retry and status. Removing the in-flight guard makes it fail; healthy sequential retries are allowed. The `requestdeadline` unit in each app also covers headers arriving before a JSON body stalls: the request deadline remains active until the body settles.
 

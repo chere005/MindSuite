@@ -2,8 +2,7 @@
  * OCR for the recipe importer — ONE engine on every platform.
  *
  * PaddleOCR PP-OCRv5 mobile through ONNX Runtime: the models and the shared
- * pipeline of NoteMind's `ocr/quality` branch (@mind/core/ocr, OCR_CONFIG v2).
- * NoteMind's released app still runs OCR_CONFIG v1 until that branch merges.
+ * pipeline NoteMind 1.4.0 ships (@mind/core/ocr, OCR_CONFIG v2).
  * Only the ONNX session runner differs (src/ocr/runtime*.ts):
  * onnxruntime-react-native on iOS and Android, onnxruntime-web in a browser
  * and the desktop shell, all one ONNX Runtime release (1.24.3; the tests read

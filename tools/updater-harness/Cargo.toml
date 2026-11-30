@@ -1,4 +1,4 @@
-# Compiles and tests the shared updater module (CalMind/desktop/src-tauri/src/updater.rs, the origin of every shell's
+# Compiles and tests the shared updater module (PlanMind/native/src-tauri/src/updater.rs, the origin of every shell's
 # copy) on its own: the same dependencies a shell adds, nothing else. `sh tools/ci/test-updater.sh` runs it.
 [package]
 name = "updater-harness"

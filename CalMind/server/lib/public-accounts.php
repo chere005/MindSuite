@@ -164,7 +164,7 @@ function pa_route(array $cfg, array $in): void
         'logout' => pa_logout($cfg, $who),
         'delete_account' => pa_delete($cfg, $who),
         'change_password' => pa_change_password($cfg, $who, $in),
-        'sync', 'shared_pull', 'shared_put', 'recipe_fetch', 'calsub_fetch', 'calsub_discover',
+        'sync', 'shared_pull', 'shared_put', 'recipe_fetch', 'recipe_archive', 'calsub_fetch', 'calsub_discover',
         'signin_info', 'spaces', 'health', 'meetreq_slots', 'meetreq_create' => null,
         default => fail(501, 'not available for this account yet'),
     };

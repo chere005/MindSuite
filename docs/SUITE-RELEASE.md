@@ -65,9 +65,6 @@ Per-app seams, so a shared body never forks for a value:
 | PlanMind | a private web app with a PHP server, and Tauri shells that open it |
 | TaskMind | a private web app on PlanMind's pattern, with macOS, iOS and Android shells |
 
-MyCalMind (CalMind with the server taken out) is paused and not in this
-checkout.
-
 AcctMind takes the fold rule through `@mind/core/folds` (its
 `packages/core/src/folds.ts` is the one-line stub) and carries the drag rule
 `packages/core/src/rowslots.ts` as a listed copy; both import nothing, which is
@@ -196,8 +193,7 @@ other build costs only its remaining minutes. tools/suite/AGENTS.md's Platforms
 section has the details, and `tools/suite/check-heavy-lock.sh` the proofs.
 
 What takes it today: every app's `tools/build-platforms.sh` (PlanMind's and
-TaskMind's too, each carrying the lock byte for byte), MyCalMind's
-`tools/deploy-device.sh`, AcctMind's `desktop/smoke.sh` when it builds, and
+TaskMind's too, each carrying the lock byte for byte), AcctMind's `desktop/smoke.sh` when it builds, and
 the fallback here. It looks for no build process, only for the lock, so it
 does not see a build that never takes it: a private target's (in the dtp
 ORDER, carrying no copy of the helper), the TestMindSuite forks', an xcodebuild, gradle or cargo typed by hand, or a
@@ -230,8 +226,7 @@ have tagged and pushed two releases, and those do not come back.
 - **Each edition's seams**: the `packages/core/src/index.ts` barrels (the
   export set IS the edition), `store.tsx`, `chrome.tsx`, per-app screens that
   diverged by design.
-- **Single-owner modules**: MealMind's `shopping.ts`, MyCalMind's
-  `fetchguard.ts`/`recipefetch.ts`/`peer.ts`, CalMind's request/QuickTick
+- **Single-owner modules**: MealMind's `shopping.ts`, CalMind's request/QuickTick
   surface.
 - **AcctMind's core and spec** — a re-implementation, documented above.
 - **Deploy scripts and their guard provers** — three genuinely different

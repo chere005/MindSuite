@@ -10,8 +10,8 @@ work in here.
 
 A ledger. One list of transactions, on every screen the owner owns.
 
-Five surfaces — web, iOS, Android, macOS, Windows — from two builds and
-a shell. Every rule the product has is written once, in TypeScript, and every
+Web, iOS and Android from two builds; on macOS, Windows and Linux the web
+build runs inside MindSuite Desktop (`../Desktop/`). Every rule the product has is written once, in TypeScript, and every
 surface renders it. Two tabs today — a ledger grouped by account, and a
 two-level budget — plus the optional sync links below.
 
@@ -150,8 +150,8 @@ txn.ts carry the why).
 ## Where the data lives
 
 **On the device.** There is no API and no database. The web app keeps its
-ledger in the browser's own storage; the phone and the desktop
-shells keep theirs on the machine. On Apple, the iPhone and the Mac also share
+ledger in the browser's own storage; the phone and MindSuite
+Desktop keep theirs on the machine. On Apple, the iPhone and the Mac also share
 one iCloud Drive file (see Sync, below); Windows, Android and web do not sync.
 
 That has one consequence worth stating plainly, because the code is shaped
@@ -172,7 +172,7 @@ can deliver in any order, twice, or years late.
 | Link | Between | Needs | State |
 | --- | --- | --- | --- |
 | Local network | iOS binaries — iPhone, iPad | A free Apple team | **On** |
-| iCloud Drive file | iPhone ⇄ Mac (Tauri) | A **paid** Apple team | **On** |
+| iCloud Drive file | iPhone ⇄ Mac (MindSuite Desktop) | A **paid** Apple team | **On** |
 
 Windows, Android and the web build have neither link: their ledger is the one
 on that device.
@@ -198,11 +198,11 @@ the string.
 
 - **iPhone**: the `icloud-file` Expo module (FileManager + NSFileCoordinator),
   with a metadata query that wakes it when the file changes.
-- **Mac**: the Tauri shell has no native modules, so Rust reads and writes
-  `~/Library/Mobile Documents/iCloud~com~seancheren~acctmind/Documents/store.json`
-  by path (`desktop/src-tauri/src/main.rs`, macOS only; elsewhere it reports no
-  container). It reads on launch and after its own writes — macOS sends no
-  change event. It will not create the container: the phone has to launch once.
+- **Mac**: MindSuite Desktop (`../Desktop/`) hosts this web build and reads and
+  writes `~/Library/Mobile Documents/iCloud~com~seancheren~acctmind/Documents/store.json`
+  by path through the `window.__TAURI__` bridge its preload provides (macOS
+  only; elsewhere it reports no container). It will not create the container:
+  the phone has to launch once.
 - **Cost**: iCloud needs a paid Apple Developer membership (the team is).
   `ACCTMIND_ICLOUD=1` requests the entitlements; `tools/build-platforms.sh`
   defaults it on, `app.config.js` defaults it off so a free team can still build.
@@ -244,8 +244,6 @@ server/          The doorway, in plain PHP — index.php, an .htaccess that
                  pins DirectoryIndex, and the suite that tests them. Under
                  seventy lines of code in a 185-line file; the rest is the
                  note on why it is that short.
-desktop/         A Tauri 2 shell around the identical web export -> macOS
-                 locally, Windows on a CI runner. It has its own README.
 e2e/             Playwright: the real export at the real base path, on
                  desktop and phone viewports. Mouse for most of it; the
                  swipe needs a real touch stream over CDP, which is
@@ -265,8 +263,6 @@ npm run web                       # Expo web on :8083 (pinned — 8081 is where
 npm run export:web                # the dist every shell and the e2e suite run on
 npx playwright test --ui          # the gesture suite, watchable
 npm run test:peer                 # the Bonjour service type, plist against core
-sh desktop/check-assets.sh        # the desktop's cheap checks
-./desktop/smoke.sh                # macOS: build, carry THIS export, launch, quit
 cd apps/app && npx expo start     # then i / a for the iOS / Android simulator
 ```
 
@@ -279,8 +275,8 @@ it directly.
 
 The iOS binary can also be run natively on the Mac — no Catalyst, no second
 codebase, and the same bundle identifier as the phone, which is what would let
-the two share a pairing. It is **not** the macOS surface (that is `desktop/`'s
-Tauri bundle) and it is part of no deploy. It builds:
+the two share a pairing. It is **not** the macOS surface (that is MindSuite
+Desktop, `../Desktop/`) and it is part of no deploy. It builds:
 
 ```sh
 cd apps/app/ios && xcodebuild -workspace AcctMind.xcworkspace -scheme AcctMind -configuration Release -destination 'platform=macOS,variant=Designed for iPad' build
@@ -364,17 +360,14 @@ carries the why next to the code.
 `npm run dtp` and `npm run tdtp` are the release lanes — deploy, tag, push,
 with the full test run in front for `tdtp`. `AGENTS.md` carries both in full,
 along with the version files, the hand-bumped iOS build number, and which
-platform each lane builds. The pushed tag also builds the Windows and macOS
-installers on GitHub and publishes them as one release (README.md, "Releases"); a lane run
-that installed the signed Mac app then signs and publishes the auto-update feed.
+platform each lane builds. The desktop app is MindSuite Desktop (`../Desktop/`,
+its own release lane); see "Releases".
 
 ## Where the rest is written down
 
 - `TESTING.md` — every harness, what it watches, and what nobody is watching.
 - `AGENTS.md` — the standing rules, the version and release mechanics, the
   platform notes, and the traps that have already cost real time here.
-- `desktop/README.md` — the Tauri shell, and the base-path bug it is shaped
-  around.
 - `spec/*.json` — the behaviour contract itself, as data.
 
 ## License
@@ -395,81 +388,13 @@ is build tooling that never reaches the binary.
 
 ## Releases
 
-Pushing a version tag releases the desktop apps. The tag is namespaced (`AcctMind/0.56.0`) and
-the suite root's `.github/workflows/acctmind-release.yml` does the rest on GitHub's own runners:
+`npm run dtp` (or `npm run tdtp`, with the full test run in front) bumps the
+version, deploys, tags `AcctMind/x.y.0`, pushes, records MindSuite's next minor
+and then builds iOS and Android (AGENTS.md, Shorthand). There is no GitHub
+Release workflow for this app any more.
 
-1. checks that the tag equals the version in every file that carries it (the six
-   `tools/check-version.mjs` holds together) and that the release is not already
-   published, then opens a **draft** GitHub release named `AcctMind <version>`, with
-   the tag's annotation as its notes;
-2. builds on Windows (typecheck, core suite, web export, Tauri build, and an
-   install-and-launch smoke of the `.msi`) and on macOS (Apple silicon), attaching
-   each build's files to that draft;
-3. when every expected file is on the draft, writes `SHA256SUMS.txt` and publishes
-   the release (never marked Latest, because each app has its own update feed; a version with a `-` is a pre-release). If a file is missing,
-   the release stays a draft.
-
-The assets, for version `X`:
-
-| Platform | File |
-| --- | --- |
-| Windows (x64) | `AcctMind_X_x64_en-US.msi`, `AcctMind_X_x64-setup.exe` |
-| macOS (Apple silicon) | `AcctMind_X_aarch64.dmg` |
-| All | `SHA256SUMS.txt` |
-
-There is no Linux build and nothing for Intel Macs.
-
-**Cutting one.** `npm run dtp` (or `npm run tdtp`, with the full test run in front)
-bumps the version, deploys, runs the preflight, tags and pushes. tdtp then follows the
-release (`tools/gh-bot.sh release`) and prints the run and the published release; so does a
-dtp that named `--mac` (the update feed needs the published release); a web-only dtp
-does not wait, and the next lane run warns at its start if the last release never
-published. If it is not published, the deploy stands: the lane says so, prints
-`gh workflow run acctmind-release.yml --ref <tag> -f tag=<tag>` (e.g. `AcctMind/0.56.0`), and exits non-zero.
-
-**Quiet CI** (AgentSuite/ci.md; `python3 ../AgentSuite/tools/check-workflows.py .`).
-GitHub mails a run's outcome to whoever triggered it. A run a person starts (the tag
-push, a dispatch, a re-run) runs only `handoff`, which dispatches the same workflow as
-github-actions[bot]; the bot's run does the builds, so no failure, timeout or runner
-GitHub never provides can mail anyone. Every job is `continue-on-error`; the scripts
-read each job. A release run that ends with a platform missing dispatches itself again
-(input `attempt`, three runs at most), building only what the draft lacks.
-
-**Releasing a tag that already exists** (the first release of a past version, or a
-retry once a fix is on the tag's commit):
-
-```sh
-gh workflow run acctmind-release.yml --ref AcctMind/0.55.0 -f tag=AcctMind/0.55.0
-```
-
-**Preflight.** `sh tools/preflight.sh` runs the same jobs against HEAD before it is
-tagged: it pushes HEAD to a throwaway `preflight/acctmind/<sha>` branch, starts the workflow
-there with `preflight=true`, prints PASS or the failing jobs and steps, and deletes the
-branch. It waits for the bot's run (see Quiet CI); nothing is created, uploaded or
-published.
-The lane does this before every tag; `--skip-preflight` leaves it out. The workflow
-must already be on the default branch to be started by name.
-
-**Why no build artifacts.** The workflow never uses `actions/upload-artifact`: this
-account's Actions artifact storage quota is full, and every run that tried to upload
-one failed. Release assets do not count against it, so each build uploads straight to
-the release with `gh release upload`.
-
-**Installing.** The Mac dmg holds an app signed with Developer ID, hardened, notarized and
-stapled (the workflow notarizes and staples the dmg too, and `tools/ci/verify-macos-dmg.sh` refuses
-anything else, or anything not arm64), so it opens without a warning. The Windows installers are
-NOT code-signed (decision, 2026-11-23): on first run SmartScreen says "Windows protected your PC";
-choose *More info*, then *Run anyway*.
-
-**Updates.** The app has a *Check for Updates...* menu item (macOS: under the AcctMind menu, next to
-About; Windows: Help) and NO background check: nothing asks the network until the person chooses it
-(an owner decision for this app). The feed is the pre-release `AcctMind-updates` on the MindSuite
-repository (`.../releases/download/AcctMind-updates/latest.json`; never `releases/latest`, which
-moves between apps). Every update is verified twice: Tauri checks a minisign signature made with
-AcctMind's own update key (private half only in the updater keychain on the owner's Mac, public
-half in `tauri.conf.json`), and on macOS the shell then checks that the downloaded app has this
-app's identifier and version and satisfies the running app's designated requirement. The release
-workflow never sees the key: after it publishes, the lane runs `tools/publish-update.sh`, which
-signs the stapled app of this version and the Windows installers and writes `latest.json` last
-(`docs/PUBLISH.md`, "Signing, installers and updates"). The Windows update path is unrun until a
-Windows machine has updated from one published version to the next.
+**Desktop** = MindSuite Desktop (`../Desktop/`), which carries this app on
+macOS, Windows and Linux and ships from its own release lane (`docs/PUBLISH.md`
+at the suite root). The standalone Tauri desktop app is retired: its last
+release showed a notice pointing to MindSuite Desktop and handed the ledger to
+it, and it has no update feed after that.

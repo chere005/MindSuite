@@ -46,8 +46,6 @@ if [ -f "$_pf" ]; then
       *[!A-Za-z0-9_.-]*|.*|-*)
         echo "$_pf: a line that is not a bare target name" >&2; exit 1 ;;
     esac
-    # A paused project cannot enter this suite through a local override.
-    [ "$_line" != MyCalMind ] || continue
     case " $PUBLIC_ORDER $PRIVATE " in
       *" $_line "*) ;;
       *) PRIVATE="$PRIVATE $_line" ;;
