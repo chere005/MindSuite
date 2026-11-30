@@ -35,12 +35,40 @@ function rm_rf(string $path): void
     foreach (@scandir($path) ?: [] as $f) { if ($f !== '.' && $f !== '..') { rm_rf("$path/$f"); } }
     @rmdir($path);
 }
+/**
+ * `$path` as the sign-in library takes a store root: unchanged on macOS and Linux; on Windows without its drive letter and with
+ * forward slashes (a path from the root of the current drive, where this process then stands), because msa_config() takes a
+ * POSIX absolute root and that check is the sign-in contract's (docs/AUTH-CONTRACT.md), not this harness's to loosen. The
+ * same rule as packages/mind-server/tools/test-dir.php and CalMind's fx_posix().
+ */
+function posix_path(string $path): string
+{
+    if (PHP_OS_FAMILY !== 'Windows' || preg_match('#\A([A-Za-z]):[/\\\\]#', $path, $m) !== 1) { return $path; }
+    if (!preg_match('#\A' . $m[1] . ':#i', (string) getcwd())) { chdir($m[1] . ':\\'); }
+    return str_replace('\\', '/', substr($path, 2));
+}
+/**
+ * `php -r $code` in a process of its own, started from an argv array with `$env` laid over this process's environment: no shell,
+ * so no POSIX `VAR=x cmd` prefix and no escapeshellarg (which on Windows turns every " of the code into a space). Its output,
+ * with stderr unless `$quiet`.
+ */
+function php_code(string $code, array $env = [], bool $quiet = false): string
+{
+    $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+    $proc = proc_open([PHP_BINARY, '-r', $code], [0 => ['file', $null, 'r'], 1 => ['pipe', 'w'], 2 => $quiet ? ['file', $null, 'w'] : ['redirect', 1]],
+        $pipes, null, $env + getenv());
+    if (!is_resource($proc)) { return ''; }
+    $out = (string) stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    proc_close($proc);
+    return $out;
+}
 $PORT = free_port();
 do { $MOCK = free_port(); } while ($MOCK === $PORT);
 
 // Everything this run makes lives under ONE directory, and every server it starts is stopped, on every way out: a failed check, an
 // uncaught error, exit() (a killed process cannot run this, but nothing else leaves anything behind).
-$TMP = sys_get_temp_dir() . '/readmind-run-' . getmypid();
+$TMP = posix_path(sys_get_temp_dir() . '/readmind-run-' . getmypid());
 @mkdir($TMP, 0700, true);
 $p1 = $p2 = $p3 = null;
 register_shutdown_function(function () use (&$p1, &$p2, &$p3, $TMP) {
@@ -102,7 +130,7 @@ t('the owner lane comes from people.owner and is absent without it', function ()
     $probe = function (string $cfgEnv, array $row) use ($ROOT): string {
         $code = 'require ' . var_export("$ROOT/lib/app.php", true) . '; echo json_encode([app_people(), hit_lane('
               . var_export($row, true) . ')]);';
-        return (string) shell_exec('READMIND_CONFIG=' . escapeshellarg($cfgEnv) . ' php -r ' . escapeshellarg($code) . ' 2>&1');
+        return php_code($code, ['READMIND_CONFIG' => $cfgEnv]);
     };
     $cfg = $GLOBALS['TMP'] . '/people-config.php';
     file_put_contents($cfg, "<?php return ['people' => ['owner' => 'alex']];");
@@ -160,7 +188,7 @@ putenv("READMIND_TEST_DATA=$dataDir");
 // exits, and the dtp lane hung on exactly that — a release waiting forever
 // on two mock servers nobody needed any more.
 $sink = [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']];
-$p1 = proc_open("exec php -S 127.0.0.1:$MOCK -t $mockRoot", $sink, $x1);
+$p1 = proc_open([PHP_BINARY, '-S', "127.0.0.1:$MOCK", '-t', $mockRoot], $sink, $x1);
 // The app itself runs only behind the shared sign-in (the second half below); req() talks to that server.
 usleep(400000);
 
@@ -199,7 +227,7 @@ function req(string $method, string $path, array $post = [], array &$jar = [], a
 t('the redirect target is this page\'s own path, collapsed to a single leading slash', function () use ($ROOT) {
     $probe = function (string $uri) use ($ROOT): string {
         $code = '$_SERVER["REQUEST_URI"] = ' . var_export($uri, true) . '; require ' . var_export("$ROOT/lib/app.php", true) . '; echo bm_self_path();';
-        return (string) shell_exec('php -r ' . escapeshellarg($code) . ' 2>&1');
+        return php_code($code);
     };
     ok($probe('/ReadMind/?book=1') === '/ReadMind/', 'query dropped');
     ok($probe('//evil.example/x?y=1') === '/evil.example/x', 'a protocol-relative request line stays on this host');
@@ -237,7 +265,7 @@ t('the shelf file is the exact spelling of the account, whatever else the direct
         foreach (['books-Alex.json', 'books-ALEX.json', 'booknotes-Alex.json', 'books-alexs.json', 'books-alex2.json', 'books-alex-x.json', 'prefs-Alex.json'] as $f) { touch("$dir/$f"); }
         $code = 'require ' . var_export("$ROOT/lib/app.php", true) . '; echo basename(user_data_file(' . var_export($dir, true) . ', '
               . var_export($base, true) . ', ' . var_export($user, true) . '));';
-        return trim((string) shell_exec('php -r ' . escapeshellarg($code) . ' 2>/dev/null'));
+        return trim(php_code($code, [], true));
     };
     ok($pick('alex') === 'books-alex.json', 'the lowercase account gets its own file, not the Alex one (got ' . $pick('alex') . ')');
     ok($pick('Alex') === 'books-Alex.json' && $pick('ALEX') === 'books-ALEX.json', 'a spelling with capitals is exactly that file');
@@ -424,7 +452,10 @@ foreach (['prod', 'test'] as $env) {
 }
 echo json_encode($out);
 PHP);
-$seeded = (string) shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, ...sl_php_flags("$sb/seed.err"), "$sb/seed.php", $lib, "$sb/acct/protected", $F['key']])) . ' 2>&1');
+$seedProc = proc_open([PHP_BINARY, ...sl_php_flags("$sb/seed.err"), "$sb/seed.php", $lib, "$sb/acct/protected", $F['key']],
+    [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $seedPipes);
+$seeded = is_resource($seedProc) ? (string) stream_get_contents($seedPipes[1]) : '';
+if (is_resource($seedProc)) { fclose($seedPipes[1]); proc_close($seedProc); }
 $tok = json_decode($seeded, true);
 $haveTokens = is_array($tok) && isset($tok['prod']['alex']['token'], $tok['prod']['sam']['token'], $tok['prod']['alex-calmind']['token'], $tok['test']['alex']['token']);
 t('the shared store is seeded by the library (two readers, a phone token, a test instance)', function () use ($haveTokens, $seeded) { ok($haveTokens, 'seed said: ' . substr($seeded, 0, 300)); });
@@ -520,7 +551,7 @@ try {
         global $ROOT, $dataDir;
         $code = 'require ' . var_export("$ROOT/lib/app.php", true) . '; $b = []; for ($i = 0; $i < ' . $n . '; $i++) { $b[] = ["id" => sprintf("b%04d", $i), "title" => "Title $i", "author" => "Author $i", "cover" => 1000 + $i, "rating" => $i % 3 === 0 ? 4 : 0, "created" => 1700000000 + $i, "updated" => 1700000000 + $i]; }'
               . ' store_write(user_data_file(app_config()["data_dir"], "books", "alex"), $b);';
-        shell_exec('READMIND_TEST_DATA=' . escapeshellarg($dataDir) . ' php -r ' . escapeshellarg($code) . ' 2>&1');
+        php_code($code, ['READMIND_TEST_DATA' => $dataDir]);
         return array_map(fn($i) => sprintf('b%04d', $i), range(0, $n - 1));
     }
 
@@ -656,7 +687,7 @@ try {
         if (fs_case_insensitive()) { echo "      (skipped: this filesystem cannot hold both spellings; the file name rule is covered above)\n"; return; }
         foreach (glob("$dataMain/*.json") ?: [] as $f) { unlink($f); }
         $code = 'require ' . var_export("$ROOT/lib/app.php", true) . '; store_write(user_data_file(app_config()["data_dir"], "books", "Alex"), [["id" => "s", "title" => "Old Dune", "rating" => 0]]);';
-        shell_exec('READMIND_TEST_DATA=' . escapeshellarg($dataMain) . ' php -r ' . escapeshellarg($code) . ' 2>&1');
+        php_code($code, ['READMIND_TEST_DATA' => $dataMain]);
         $before = md5_file("$dataMain/books-Alex.json");
         $cookie = "Cookie: {$web('alex')}";
         $page = sh($main, 'GET', '/', [$cookie])['body'];
