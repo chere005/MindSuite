@@ -388,6 +388,8 @@ function fetch_url(string $url, int $hops = 0, array $opt = []): array
  */
 function fetch_curl_options(array $opt, string $host, int $port, array $pinned, int $max, string &$headers, string &$body): array
 {
+    // Without the extension the CURLOPT_ constants are undefined: say so rather than die on the first one.
+    if (!function_exists('curl_init')) { throw new RuntimeException('Fetching a page needs the server’s cURL extension'); }
     $set = [
         CURLOPT_FOLLOWLOCATION => false,   // hops are followed BY HAND, re-checked
         CURLOPT_TIMEOUT        => FETCH_TIMEOUT,
@@ -432,6 +434,9 @@ function fetch_curl_options(array $opt, string $host, int $port, array $pinned, 
  */
 function fetch_transfer(string $url, array $opt, string $host, int $port, array $pinned, int $max): array
 {
+    if (!function_exists('curl_init')) {
+        return ['status' => 0, 'headers' => '', 'body' => '', 'error' => 'this server cannot fetch pages (its PHP has no cURL extension)'];
+    }
     $headers = '';
     $body = '';
     $ch = curl_init($url);
