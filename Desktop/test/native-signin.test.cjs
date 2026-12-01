@@ -245,6 +245,36 @@ test('the pane\'s judge: the app loads, the gate shows the status page, "Sign in
   signin.dispose();
 });
 
+test('a signed-out pane opens on the status page: the gate\'s 303 aborts the first load, and the pane stays', async () => {
+  // Electron: will-redirect to /account/?next= runs the judge, which refuses it and queues the status page; the first
+  // loadURL then rejects (ERR_ABORTED -3, or ERR_FAILED -2 for the refused redirect, as Electron 44 gives it). That is the
+  // pane opening, not failing (main.cjs createView keeps the view).
+  const { signin, pane } = setup();
+  const aborted = Object.assign(new Error("ERR_ABORTED (-3) loading 'https://seancheren.com/PlanMind/'"), { errno: -3, code: 'ERR_ABORTED' });
+  const first = [];
+  await signin.open(async url => {
+    first.push(url);
+    assert.equal(signin.judge('https://seancheren.com/account/?next=%2FPlanMind%2F'), false);
+    throw aborted;
+  });
+  assert.deepEqual(first, ['https://seancheren.com/PlanMind/']);
+  assert.deepEqual(pane.loads, ['https://seancheren.com/account/app/native.php?app=planmind']);
+  await signin.open(async () => {
+    signin.judge('https://seancheren.com/account/?next=%2FPlanMind%2F');
+    throw Object.assign(new Error("ERR_FAILED (-2) loading 'https://seancheren.com/PlanMind/'"), { errno: -2, code: 'ERR_FAILED' });
+  });
+  assert.equal(pane.loads.length, 2);
+  // A signed-in pane just loads, and the app's own pages are no redirect.
+  await signin.open(async url => { first.push(url); assert.equal(signin.judge('https://seancheren.com/PlanMind/?day=1'), true); });
+  assert.equal(first.length, 2);
+  // A failure the judge did not answer by moving the pane is still the pane failing to open.
+  await assert.rejects(signin.open(async () => { throw aborted; }), /ERR_ABORTED/);
+  await assert.rejects(signin.open(async () => {
+    signin.judge('https://seancheren.com/PlanMind/');
+    throw Object.assign(new Error('ERR_NAME_NOT_RESOLVED (-105)'), { errno: -105, code: 'ERR_NAME_NOT_RESOLVED' });
+  }), /ERR_NAME_NOT_RESOLVED/);
+});
+
 test('a whole sign-in: browser, loopback return, redemption, the app cookie in the pane\'s store, back to the app', async () => {
   const cookies = fakeCookies([{ name: 'MSSESS', value: 'old', domain: 'seancheren.com', path: '/', hostOnly: true }]);
   const { signin, pane, browser, redeemed, focused } = setup({ cookies });

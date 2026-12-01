@@ -105,12 +105,13 @@ test('the account pages never render in a pane; the app and its API do', () => {
   const contents = fakeContents();
   wc.lockWebContents(contents, { testing: true });
   for (const url of [`${ORIGIN}/account/`, `${ORIGIN}/account/?next=%2Fcalmind%2F`, `${ORIGIN}/account/app/?app=calmind`, `${ORIGIN}/account`,
-    `${ORIGIN}/test/account/`, `${ORIGIN}/Account/`]) {
+    `${ORIGIN}/test/account/`, `${ORIGIN}/Account/`, `${ORIGIN}//account/`, `${ORIGIN}//account/?next=%2Fcalmind%2F`,
+    `${ORIGIN}/test//account/`, `${ORIGIN}///dev///account`]) {
     assert.equal(navigate(contents, url), true, url);
     assert.equal(navigate(contents, url, { name: 'will-redirect' }), true, url);
     assert.equal(contents.openHandler({ url }).action, 'deny', url);
   }
-  for (const url of [`${ORIGIN}/calmind/`, `${ORIGIN}/calmind/api/index.php`, `${ORIGIN}/accounts-help/`]) {
+  for (const url of [`${ORIGIN}/calmind/`, `${ORIGIN}/calmind/api/index.php`, `${ORIGIN}/accounts-help/`, `${ORIGIN}//calmind/account/`]) {
     assert.equal(navigate(contents, url), false, url);
   }
   assert.ok(wc.isGateRedirect(`${ORIGIN}/account/?next=%2Fcalmind%2F`));
@@ -145,7 +146,7 @@ test('Apple ID sign-in never renders: refused in every frame and window, sent to
     assert.equal(contents.openHandler({ url }).action, 'deny', url);
   }
   assert.equal(navigate(contents, 'https://api.apple-cloudkit.com/database'), false);
-  // Any other window (the app-wide guard): the browser opens it instead, once per navigation.
+  // Any other window refuseAppleSignIn guards (a locked pane's popup): the browser opens it instead, once per navigation.
   const opened = [];
   const bridge = fakeContents();
   wc.refuseAppleSignIn(bridge, { open: url => opened.push(url) });
@@ -166,4 +167,12 @@ test('Apple ID sign-in never renders: refused in every frame and window, sent to
   wc.refuseAppleSignIn(quiet, { testing: true, open: url => opened.push(url) });
   assert.equal(navigate(quiet, appleSignIn[0]), true);
   assert.equal(opened.length, 2);
+});
+
+test('main.cjs refuses Apple ID sign-in only in the locked panes until the site hands NoteMind and ScrollMind a token', () => {
+  // NoteMind's and ScrollMind's iCloud bridges sign in with CloudKit JS's in-window Apple popup: an app-wide guard
+  // (web-contents-created) would strand them. It ships with the site's /account/apple/ page and loopback hand-off.
+  const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'main.cjs'), 'utf8');
+  assert.doesNotMatch(main, /refuseAppleSignIn\s*[(,}]/);
+  assert.doesNotMatch(main, /\.on\(\s*['"]web-contents-created/);
 });

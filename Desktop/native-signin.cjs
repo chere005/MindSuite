@@ -199,6 +199,7 @@ async function purgeLegacyCookies(cookies, host) {
  * One pane's sign-in. `start` is the address the pane opens; `nativePath` the path the site fixes its cookie to
  * (MSA_NATIVE_WEB_PATHS). The pane is `contents()` (an Electron WebContents or null), its store `cookies`.
  *   firstUrl()            purge the old full-account cookie, then the app; the status page when the purge failed
+ *   open(load)            load firstUrl() with `load`; a first load the judge sent elsewhere is not a failure
  *   judge(url, details)   true loads it; otherwise the navigation is refused and its action runs beside it
  *   signIn()              the whole sign-in; ends on the app or the status page
  *   dispose()             end a sign-in that is waiting
@@ -210,9 +211,10 @@ function createNativeSignin({
   const startUrl = new URL(start);
   const origin = startUrl.origin;
   const status = s => statusPage(origin, app, s);
-  let generation = 0, flight = null;
+  let generation = 0, flight = null, redirects = 0;
 
   function navigate(url) {
+    redirects++;
     defer(() => {
       const wc = contents();
       if (wc && !wc.isDestroyed()) wc.loadURL(url).catch(() => {});
@@ -223,6 +225,21 @@ function createNativeSignin({
 
   async function firstUrl() {
     try { await purge(); return startUrl.href; } catch { return status(); }
+  }
+
+  /** Open the pane: `load(url)` loads the first address (contents.loadURL). The web gate answers a pane with no app
+   *  credential with a 303 to /account/?next=; the judge refuses that redirect and sends the pane to the status page, so
+   *  the first load rejects (ERR_ABORTED, or ERR_FAILED for the refused redirect). Once the judge has sent the pane
+   *  elsewhere, the first load's fate is moot: that is the pane opening, not failing. */
+  async function open(load) {
+    const url = await firstUrl();
+    const before = redirects;
+    try {
+      await load(url);
+    } catch (error) {
+      if (redirects !== before) return;
+      throw error;
+    }
   }
 
   async function attempt() {
@@ -290,7 +307,7 @@ function createNativeSignin({
     return false;
   }
 
-  return { firstUrl, judge, signIn, dispose: () => flight?.cancel(), get origin() { return origin; } };
+  return { firstUrl, open, judge, signIn, dispose: () => flight?.cancel(), get origin() { return origin; } };
 }
 
 module.exports = {

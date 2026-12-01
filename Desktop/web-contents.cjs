@@ -7,8 +7,9 @@ const { origin } = require('./local-apps.cjs');
 //    (settings, passkeys) opens in the system browser instead. The web gate's /account/?next= is only refused: signing in
 //    there would not sign the pane in. PlanMind and TaskMind panes pass a `judge` (native-signin.cjs) that decides their
 //    suite navigations itself.
-//  - appleid.apple.com and idmsa.apple.com (Apple ID sign-in): refused in every web contents of the app (refuseAppleSignIn,
-//    which main.cjs installs app-wide), and opened in the system browser instead.
+//  - appleid.apple.com and idmsa.apple.com (Apple ID sign-in): refused in every locked pane and its popups (refuseAppleSignIn,
+//    which lockWebContents installs), and opened in the system browser instead. Not app-wide yet: NoteMind's and
+//    ScrollMind's iCloud bridges still need CloudKit JS's in-window Apple popup until the site's hand-off ships.
 
 function electronShell() { return require('electron').shell; }
 
@@ -32,10 +33,11 @@ function isAppleSignIn(value) {
   return ['appleid.apple.com', 'idmsa.apple.com'].some(name => host === name || host.endsWith('.' + name));
 }
 
-/** A suite account page: /account or /account/... at the suite's origin, optionally under /test or /dev. */
+/** A suite account page: /account or /account/... at the suite's origin, optionally under /test or /dev. Repeated slashes
+ *  count as one, as Apache maps them (//account/ is the account page). */
 function isAccountPage(value) {
   const url = isSuiteURL(value) ? httpsURL(value) : null;
-  return Boolean(url) && /^\/(?:(?:test|dev)\/)?account(?:\/|$)/i.test(url.pathname);
+  return Boolean(url) && /^\/+(?:(?:test|dev)\/+)?account(?:\/|$)/i.test(url.pathname);
 }
 
 /** The web gate's redirect to sign in (/account/?next=...): never useful outside the pane, so only refused. */
