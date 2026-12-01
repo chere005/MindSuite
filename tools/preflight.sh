@@ -32,8 +32,9 @@ mind_python
 $MIND_PYTHON "$CHECK" "$ROOT"
 node tools/check-shared.mjs
 node tools/check-app-ids.mjs
+node tools/check-icons.mjs
 # one node --test runs the files in parallel processes (each works in its own temp dir)
-node --test tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-app-ids.mjs tools/test-mindsuite-release.mjs
+node --test tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs
 node tools/mindsuite-release.mjs check --repo "$ROOT"
 # @mind/core has no install of its own; it borrows the tsc and vitest installed in tools/suite.
 [ -f tools/suite/node_modules/vitest/vitest.mjs ] ||

@@ -5,6 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // assets/logo.svg owns the mark; the square mobile cut and every export follow it.
+// Desktop icons (Windows .ico, macOS .icns, the Linux/window PNGs) come from the rounded cut, so their corners are
+// transparent; only iOS and Android get the full-bleed square, because those systems mask icons themselves.
+// node tools/check-icons.mjs at the suite root checks both.
 const root = fileURLToPath(new URL('..', import.meta.url));
 const at = (name) => path.join(root, name);
 const rounded = await readFile(at('assets/logo.svg'), 'utf8');
@@ -44,7 +47,8 @@ const work = await mkdtemp(path.join(tmpdir(), 'TaskMind-icons-'));
 try {
   // Tauri renders SVG directly; only mobile icons use the full-bleed cut.
   await writeFile(path.join(work, 'mobile.svg'), square);
-  const cli = at('native/node_modules/.bin/tauri');
+  // The CLI's JS entry, not .bin/tauri: on Windows that is a shell shim node cannot run.
+  const cli = at('native/node_modules/@tauri-apps/cli/tauri.js');
   for (const [input, output] of [[at('assets/logo.svg'), 'desktop'], [path.join(work, 'mobile.svg'), 'mobile']]) {
     const result = spawnSync(process.execPath, [cli, 'icon', input, '--output', path.join(work, output), '--ios-color', '#111111'], { cwd: root, stdio: 'inherit' });
     if (result.error || result.status !== 0) throw result.error ?? new Error('Tauri icon generation failed.');
@@ -65,6 +69,8 @@ try {
   }
   await writeFile(at('assets/logo-square.svg'), square);
   await writeFile(at('server/public/TaskMind/icon.svg'), rounded);
+  // MindSuite Desktop's app picker shows the same rounded cut.
+  await writeFile(path.join(root, '..', 'Desktop/assets/apps/taskmind.svg'), rounded);
   await writeFile(at('app/shell/Shell.ts'), shell);
   for (const item of exports) await copyFile(item.source, item.target);
   console.log(`Updated TaskMind's web mark and ${exports.length} native icon assets.`);
