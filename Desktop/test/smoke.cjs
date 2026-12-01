@@ -103,13 +103,15 @@ async function closeAndCheck(running, scroll) {
   assert.equal(result[0], 0, 'the bundled app closed after flushing ScrollMind');
 }
 
-// MealMind and AcctMind run their own local exports in sessions of their own; AcctMind has its Tauri shell's iCloud bridge.
+// MealMind and AcctMind run their own local exports in sessions of their own; AcctMind has its Tauri shell's iCloud bridge; CalMind and MealMind only the browser sign-in's.
 async function localApps(shell, running) {
   await evaluate(shell, 'window.suite.select("mealmind", "left")');
   const meal = await running.page('/MealMind/');
   const mealUi = await waitFor(() => evaluate(meal, 'document.querySelector("#root")?.textContent?.trim()'), 'the local MealMind page');
   assert.match(mealUi, /MealMind|Sign in|Recipe|Meal|Pantry/i, mealUi);
-  assert.equal(await evaluate(meal, 'typeof window.__TAURI__'), 'undefined', 'only AcctMind has the bridge');
+  // MealMind's bridge is the browser sign-in's four commands only (appsignin.cjs): nothing else gets through.
+  assert.equal(await evaluate(meal, 'typeof window.__TAURI__?.core?.invoke'), 'function', 'MealMind signs in through the browser');
+  await assert.rejects(evaluate(meal, 'window.__TAURI__.core.invoke("plugin:fs|read", {})'));
   assert.match(await evaluate(meal, 'fetch(location.href).then(r => r.headers.get("content-security-policy"))'), /form-action 'none'/);
   await evaluate(shell, 'window.suite.select("acctmind", "left")');
   const acct = await running.page('/AcctMind/');
@@ -149,7 +151,9 @@ async function main() {
     const ui = await waitFor(() => evaluate(cal, 'document.querySelector("#root")?.textContent?.trim()'), 'the local CalMind title');
     assert.match(ui, /CalMind|Reminders|Calendar/i);
     assert.equal(await evaluate(cal, 'typeof window.scrollmind'), 'undefined');
-    assert.equal(await evaluate(cal, 'typeof window.__TAURI__'), 'undefined');
+    // CalMind's bridge is the browser sign-in's four commands only (appsignin.cjs): nothing else gets through.
+    assert.equal(await evaluate(cal, 'typeof window.__TAURI__?.core?.invoke'), 'function', 'CalMind signs in through the browser');
+    await assert.rejects(evaluate(cal, 'window.__TAURI__.core.invoke("plugin:fs|read", {})'));
     const policy = 'fetch(location.href).then(r => r.headers.get("content-security-policy"))';
     assert.match(await evaluate(cal, policy), /script-src 'self' 'sha256-/);
     await localApps(shell, running);
