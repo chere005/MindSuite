@@ -1,6 +1,6 @@
 'use strict';
 
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const { hostname } = require('node:os');
 const { join } = require('node:path');
@@ -29,6 +29,14 @@ function runLease(app, { platform = process.platform, parent = Number(process.en
   if (parent > 0) setInterval(() => { if (!alive(parent)) app.exit(0); }, 1000);
 }
 
+// A PID in a SingletonLock can be reused by an unrelated process after a crash; only an Electron-family process counts.
+function isAppProcess(pid) {
+  try {
+    const out = spawnSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 2000 });
+    return out.status === 0 && /electron|scrollmind|notemind|mindsuite/i.test(out.stdout);
+  } catch { return false; }
+}
+
 function isAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 }
@@ -38,9 +46,9 @@ function isAlive(pid) {
  * requestSingleInstanceLock does when it loses: the holder gets 'second-instance', and the standalone NoteMind and
  * ScrollMind answer that by showing and focusing their window, so a mere check from MindSuite raised them. Chromium's
  * lock is `lockfile` held open unshared on Windows (EBUSY to anyone opening it for writing) and the `SingletonLock`
- * symlink "<host>-<pid>" elsewhere. Only a clear hold counts; anything unclear is left to the lease itself.
+ * symlink "<host>-<pid>" elsewhere. Only a confirmed hold counts (on POSIX the pid must also be an app process, since a stale lock's pid may be reused); anything unclear is left to the lease itself.
  */
-function profileHeld(profile, { platform = process.platform, files = fs, host = hostname(), alive = isAlive } = {}) {
+function profileHeld(profile, { platform = process.platform, files = fs, host = hostname(), alive = isAlive, isApp = isAppProcess } = {}) {
   if (platform === 'win32') {
     try { files.closeSync(files.openSync(join(profile, 'lockfile'), 'r+')); return false; }
     catch (error) { return error.code === 'EBUSY'; }
@@ -48,7 +56,7 @@ function profileHeld(profile, { platform = process.platform, files = fs, host = 
   let target;
   try { target = files.readlinkSync(join(profile, 'SingletonLock')); } catch { return false; }
   const dash = target.lastIndexOf('-'), pid = Number(target.slice(dash + 1));
-  return dash > 0 && target.slice(0, dash) === host && Number.isInteger(pid) && pid > 0 && alive(pid);
+  return dash > 0 && target.slice(0, dash) === host && Number.isInteger(pid) && pid > 0 && alive(pid) && isApp(pid);
 }
 
 /** End a lease (letting the profile go) and wait for it to exit; on Windows it is ended outright (see runLease). */

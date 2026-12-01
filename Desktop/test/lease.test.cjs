@@ -102,15 +102,15 @@ test('a profile a running app holds is refused without starting a lease, so that
   const reasons = [];
   const release = holdProfile(dir);
   try {
-    assert.equal(profileHeld(dir), true);
-    assert.equal(await acquireLease(fake.app, dir, { onRefused: reason => reasons.push(reason) }), null);
+    assert.equal(profileHeld(dir, { isApp: () => true }), true);
+    assert.equal(await acquireLease(fake.app, dir, { held: p => profileHeld(p, { isApp: () => true }), onRefused: reason => reasons.push(reason) }), null);
     assert.deepEqual(reasons, ['busy (held by a running app, not asked)']);
     assert.equal(existsSync(marker), false, 'no lease process was started');
   } finally { release(); }
   try {
     // Let go, the same profile is free and the lease is asked as before.
-    assert.equal(profileHeld(dir), false);
-    assert.equal(await acquireLease(fake.app, dir, { onRefused: reason => reasons.push(reason) }), null);
+    assert.equal(profileHeld(dir, { isApp: () => true }), false);
+    assert.equal(await acquireLease(fake.app, dir, { held: p => profileHeld(p, { isApp: () => true }), onRefused: reason => reasons.push(reason) }), null);
     assert.equal(existsSync(marker), true, 'a free profile starts the lease');
   } finally { fake.done(); rmSync(dir, { recursive: true, force: true }); }
 });
@@ -118,9 +118,10 @@ test('a profile a running app holds is refused without starting a lease, so that
 test('profileHeld: only a clear hold counts; a stale, foreign or unreadable lock is left to the lease', () => {
   const link = target => ({ readlinkSync: () => target });
   const gone = { readlinkSync: () => { throw Object.assign(new Error('none'), { code: 'ENOENT' }); } };
-  const posix = (files, alive = () => true) => profileHeld('p', { platform: 'linux', files, host: 'mac-1.local', alive });
+  const posix = (files, alive = () => true, isApp = () => true) => profileHeld('p', { platform: 'linux', files, host: 'mac-1.local', alive, isApp });
   assert.equal(posix(link('mac-1.local-4242')), true, 'this machine, a live pid');
   assert.equal(posix(link('mac-1.local-4242'), () => false), false, 'a dead pid: stale, Chromium takes it over');
+  assert.equal(posix(link('mac-1.local-4242'), () => true, () => false), false, 'a live pid that is not an app (reused after a crash): stale');
   assert.equal(posix(link('other-host-4242')), false, 'another machine: the lease answers busy and notifies no one');
   assert.equal(posix(link('garbage')), false);
   assert.equal(posix(gone), false);

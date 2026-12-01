@@ -190,6 +190,8 @@ export type PartnerBadge = { name: string; mutual: boolean };
 
 type Store = {
   ready: boolean;
+  /** True once the first sync (or a stored snapshot with a cursor, or local mode) has filled the store. */
+  hydrated: boolean;
   session: Session | null;
   recs: AnyRec[];
   syncState: SyncState;
@@ -311,6 +313,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // duplicate everything the server already holds — normalize only runs once the
   // store is hydrated: a snapshot with a cursor, or one completed sync.
   const hydratedRef = useRef(false);
+  // The same fact for screens (quick add): hydratedRef itself is a ref and cannot re-render anyone.
+  const [hydrated, setHydrated] = useState(false);
+  const setHydratedBoth = (v: boolean) => { hydratedRef.current = v; setHydrated(v); };
 
   /**
    * The partner's records as the watch feed wants them, in a REF.
@@ -485,7 +490,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     sessionRef.current = null;
     engineRef.current = new SyncEngine();
     chefRef.current = new SyncEngine();
-    hydratedRef.current = false;
+    setHydratedBoth(false);
     holdAccountRef.current = { mine: false, chef: false };
     setSessionState(null);
     setRecs([]);
@@ -538,7 +543,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // `chef` space; with no account there is none. A later build can read
     // MealMind's LOCAL store on the device through a shared App Group instead.
     chefRef.current = new SyncEngine();
-    hydratedRef.current = true; // nothing to pull: starters are safe to seed now
+    setHydratedBoth(true); // nothing to pull: starters are safe to seed now
     localRef.current = true;
     setLocalMode(true);
     setSignInOpen(false);
@@ -600,7 +605,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await engine.sync(syncTransport(s), checkInlineNote);
       }
       if (sessionRef.current !== s) return;
-      hydratedRef.current = true; // the server has spoken — seeding is safe now
+      setHydratedBoth(true); // the server has spoken — seeding is safe now
       // Signed in from local mode: only now does this device know every
       // starter the account already had, so fold the adopted ones into them
       // (localmerge.ts) before normalize sees two of each, and push the fold.
@@ -943,7 +948,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // (openAccountCache; a REFUSED read is held, not dropped).
       await openAccountCache(owner);
       if (OPTIONAL) await adoptLocal(owner, localSnap, keepLocal);
-      hydratedRef.current = engineRef.current.toSnapshot().cursor > 0;
+      setHydratedBoth(engineRef.current.toSnapshot().cursor > 0);
       } catch (e) {
         if (fromLocal) {
           // Back to local mode as it was, saved again: whatever happened
@@ -951,7 +956,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await forgetSession();
           engineRef.current = localEngine;
           chefRef.current = new SyncEngine();
-          hydratedRef.current = true;
+          setHydratedBoth(true);
           localRef.current = true;
           refresh();
           persistNow(LOCAL_USER);
@@ -1092,7 +1097,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           // A local store still on disk beside a session: a sign-in from
           // local mode that did not finish. Finish it (a no-op if it had).
           if (OPTIONAL) await adoptLocal(owner, null, false);
-          hydratedRef.current = engineRef.current.toSnapshot().cursor > 0;
+          setHydratedBoth(engineRef.current.toSnapshot().cursor > 0);
           setSessionState(s);
           sessionRef.current = s;
           refresh();
@@ -1154,7 +1159,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [sharedRecs, sharedPartner, sharedPartnerLabel]);
 
   return (
-    <Ctx.Provider value={{ ready, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
+    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
       {children}
     </Ctx.Provider>
   );

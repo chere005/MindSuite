@@ -41,8 +41,18 @@ export type AddLineInput = {
 /** `err` is '' when the add was swallowed by the double-tap guard. */
 export type AddLineResult = { ok: true; noteId: string | null } | { ok: false; err: string };
 
+/**
+ * Why a line cannot be filed when there is no calendar or list to put it in: still loading only before the first
+ * sync has answered; after it the account really has none, and "loading" would be said forever.
+ */
+export function noDestinationMessage(kind: AddKind, hydrated: boolean): string {
+  const what = kind === 'event' ? 'calendar' : kind === 'note' ? 'folder' : 'list';
+  if (!hydrated) return `Your ${what}s are still loading. Try again in a moment.`;
+  return `There is no ${what} to file this into. Add one first.`;
+}
+
 export function useAddLine(kind: AddKind) {
-  const { recs, mutate, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
+  const { hydrated, recs, mutate, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
   const lastFiled = useRef<{ text: string; at: number } | null>(null);
 
   /**
@@ -84,7 +94,7 @@ export function useAddLine(kind: AddKind) {
     // nothing said why (2 Enters in 12 on a loaded PC); and it ran after the duplicate guard below, which then swallowed
     // the retry. Say so, before the guard, and keep the line.
     if (kind === 'event' ? calendars.length === 0 : sectionChoices.length === 0) {
-      return { ok: false, err: `Your ${kind === 'event' ? 'calendars are' : 'lists are'} still loading. Try again in a moment.` };
+      return { ok: false, err: noDestinationMessage(kind, hydrated) };
     }
     // A deliberate guard, because the accidental one is a race. Nothing here
     // stopped a second press except the screen navigating away and the field
