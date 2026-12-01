@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, session, WebContentsView } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, session, shell, WebContentsView } = require('electron');
 const { appendFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -11,7 +11,9 @@ const { createPageReader, installPageReader } = require('./pagereader.cjs');
 const { openScrollMind } = require('./scrollmind.cjs');
 const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
-const { configurePermissions, external, lockWebContents, preferences } = require('./web-contents.cjs');
+const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
+const { installAppSignin } = require('./appsignin.cjs');
+const { createNativeSignin, purgeLegacyCookies } = require('./native-signin.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
 const picker = require('./picker.js');
 const updater = require('./updater.cjs');
@@ -48,7 +50,16 @@ function start() {
   let window, scroll, note, suiteMenu, closing = false, cleanClose = false, quitting = false;
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, editingPicker = false;
-  const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map();
+  const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSignins = new Map();
+  // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs).
+  const NATIVE_APPS = { planmind: { app: 'planmind', name: 'PlanMind' }, taskmind: { app: 'taskmind', name: 'TaskMind' } };
+  // Every sign-in page opens in the system browser; tests open nothing.
+  const openBrowser = url => (testing ? Promise.resolve() : shell.openExternal(url));
+  const bringBack = key => {
+    if (!window || window.isDestroyed()) return;
+    showWindow();
+    if (isOpen(key)) selectApp(key);
+  };
 
   const splitMenuItem = { label: 'Split View', accelerator: platform.splitAccelerator(process.platform), click: () => update(toggle(state)) };
   const updateMenuItem = { label: 'Check for Updates…', click: () => { void checkForUpdates(); } };
@@ -181,13 +192,24 @@ function start() {
     const view = new WebContentsView({ webPreferences: {
       ...preferences, session: local ?? session.defaultSession,
       ...(key === 'acctmind' && { preload: join(__dirname, 'acctmind-preload.cjs') }),
+      ...(key === 'calmind' && { preload: join(__dirname, 'calmind-preload.cjs') }),
       ...(key === 'mealmind' && { preload: join(__dirname, 'mealmind-preload.cjs') }),
     } });
     const contents = view.webContents;
-    lockWebContents(contents, { apple: key === 'notemind', testing });
+    let native = null;
+    if (NATIVE_APPS[key]) {
+      const path = appFor(key).path;
+      native = createNativeSignin({
+        ...NATIVE_APPS[key], start: origin + path, nativePath: path, cookies: (local ?? session.defaultSession).cookies,
+        contents: () => (views.get(key) === view ? contents : null), openExternal: openBrowser, focus: () => bringBack(key),
+      });
+      nativeSignins.get(key)?.dispose();
+      nativeSignins.set(key, native);
+    }
+    lockWebContents(contents, { testing, judge: native ? (url, details) => native.judge(url, details) : null });
     attach(key, view);
     try {
-      await contents.loadURL(origin + appFor(key).path);
+      await contents.loadURL(native ? await native.firstUrl() : origin + appFor(key).path);
     } catch (error) {
       if (!contents.isDestroyed()) contents.close();
       window.contentView.removeChildView(view);
@@ -371,6 +393,14 @@ function start() {
     if (window && !cleanClose) { event.preventDefault(); quitting = true; window.close(); }
   });
 
+  // Apple ID sign-in never renders in MindSuite (web-contents.cjs): every window refuses it, and all but the page reader's
+  // hidden window (which hands nothing to the system) open it in the system browser instead.
+  app.on('web-contents-created', (_event, contents) => {
+    // The reader's in-memory session, with the reader's own options (whichever asks first creates it).
+    const reader = contents.session === session.fromPartition('mindsuite-pagereader', { cache: false });
+    refuseAppleSignIn(contents, { testing, ...(reader && { open: () => {} }) });
+  });
+
   void app.whenReady().then(async () => {
     configurePermissions(session.defaultSession);
     if (testing) session.defaultSession.webRequest.onBeforeRequest((details, callback) =>
@@ -391,6 +421,14 @@ function start() {
       reader: createPageReader({ BrowserWindow, session, powerSaveBlocker }),
     });
     await migrateSignIn();
+    // CalMind and MealMind sign in through the system browser with a scoped bearer token (appsignin.cjs); the suite's
+    // full-account cookie an older MindSuite let their panes hold is removed, so they ask for one sign-in. A failure only
+    // leaves the cookie unused: those apps no longer read it in MindSuite.
+    for (const key of ['calmind', 'mealmind']) await purgeLegacyCookies(localSessions.get(key).cookies, new URL(origin).hostname).catch(() => {});
+    const appSignin = installAppSignin(ipcMain, {
+      origin, view: key => views.get(key)?.webContents ?? null, openExternal: openBrowser, focus: bringBack,
+    });
+    app.on('will-quit', () => { appSignin.dispose(); for (const native of nativeSignins.values()) native.dispose(); });
 
     const actions = {
       state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,

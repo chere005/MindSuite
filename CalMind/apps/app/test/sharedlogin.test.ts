@@ -437,4 +437,19 @@ describe('restoring the web session uses the shared account', () => {
     expect(await api.restoreWebSession(saved)).toEqual(saved);
     expect(calls).toEqual([]);
   });
+  test('MindSuite Desktop serves the export at the site\'s address: with its shell commands the pane never uses the cookie', async () => {
+    vi.stubGlobal('location', { href: 'https://seancheren.com/calmind/' });
+    vi.stubGlobal('__TAURI__', { core: { invoke: async () => null } });
+    const { api, calls } = await load([WHOAMI_OK('sam')]);
+    expect(api.cookieApi(API, 'https://seancheren.com/calmind/')).toBe(false);
+    expect(api.accountUrl(API, 'https://seancheren.com/calmind/')).toBeNull();
+    expect(api.manageAccountUrl(API, 'https://seancheren.com/calmind/')).toEqual({ url: 'https://seancheren.com/account/', web: false });
+    expect(await api.probeSharedSignIn(API)).toEqual({ kind: 'legacy' });
+    // A scoped bearer is kept; a cookie session an older MindSuite left asks for one sign-in through the browser.
+    expect(await api.restoreWebSession(saved)).toEqual(saved);
+    expect(await api.restoreWebSession({ ...saved, token: api.cookieToken('alex') })).toBeNull();
+    expect(calls).toEqual([]);
+    vi.stubGlobal('__TAURI__', { core: {} });
+    expect(api.cookieApi(API, 'https://seancheren.com/calmind/')).toBe(true);
+  });
 });

@@ -1,9 +1,13 @@
 'use strict';
 
-// The MealMind view's preload (sandboxed): one capability, the recipe import's in-app browser reader
-// (pagereader.cjs), as window.mindsuiteDesktop.readPage, and cancelRead to end it when the recipe editor closes. Not
-// window.__TAURI__: MealMind reads that as "the standalone Tauri shell" and would sign in through commands MindSuite
-// does not have. Only plain values cross.
+// The MealMind view's preload (sandboxed). Two capabilities:
+//  - the recipe import's in-app browser reader (pagereader.cjs), as window.mindsuiteDesktop.readPage, and cancelRead to
+//    end it when the recipe editor closes;
+//  - app sign-in through the system browser (appsignin.cjs), as window.__TAURI__.core.invoke with exactly the four
+//    commands MealMind's desktop-shell flow calls (MealMind/app/src/appsignin-browser.ts). MealMind reads __TAURI__ as
+//    "a desktop shell": it then signs in with a scoped bearer token, never the suite cookie, and hides its in-pane passkey
+//    buttons. The same lines are in calmind-preload.cjs (a sandboxed preload can require nothing of its own).
+// Only plain values cross.
 
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -20,4 +24,18 @@ function cancelRead() {
   return ipcRenderer.invoke('mealmind:cancel-read').then(() => undefined, () => undefined);
 }
 
+const COMMANDS = new Set(['signin_listen', 'open_in_browser', 'signin_wait', 'signin_cancel']);
+
+async function invoke(cmd, args) {
+  if (!COMMANDS.has(cmd)) throw new Error('unavailable');
+  const a = args && typeof args === 'object' ? args : {};
+  const plain = {};
+  if (typeof a.state === 'string') plain.state = a.state;
+  if (typeof a.url === 'string') plain.url = a.url;
+  const r = await ipcRenderer.invoke('appsignin:invoke', cmd, plain);
+  if (r && r.ok === true) return r.value;
+  throw new Error(r && typeof r.error === 'string' ? r.error : 'the sign-in stopped');
+}
+
 contextBridge.exposeInMainWorld('mindsuiteDesktop', Object.freeze({ readPage, cancelRead }));
+contextBridge.exposeInMainWorld('__TAURI__', Object.freeze({ core: Object.freeze({ invoke }) }));

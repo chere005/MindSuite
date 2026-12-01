@@ -140,6 +140,29 @@ async function main() {
     assert.equal(menu.getMenuItemById(platform.MAXIMIZE_ID).enabled, true);
     assert.equal(menu.getMenuItemById(platform.RESTORE_ID).enabled, false);
   }
+  // 4. CalMind and MealMind get the desktop shell's four sign-in commands through their preloads; AcctMind none of them.
+  const inPane = (key, code) => view(key).webContents.executeJavaScript(code);
+  for (const key of ['calmind', 'mealmind']) {
+    assert.equal(await inPane(key, 'typeof window.__TAURI__?.core?.invoke'), 'function', key);
+    const answer = await inPane(key, `(async () => {
+      const invoke = window.__TAURI__.core.invoke, out = {};
+      out.port = await invoke('signin_listen', { state: 'a'.repeat(43) });
+      await invoke('signin_cancel');
+      for (const [name, call] of [['wait', () => invoke('signin_wait')], ['open', () => invoke('open_in_browser', { url: 'https://evil.example/account/' })],
+        ['state', () => invoke('signin_listen', { state: 'short' })], ['other', () => invoke('plugin:fs|read', {})]]) {
+        try { await call(); out[name] = 'resolved'; } catch (e) { out[name] = e.message; }
+      }
+      return out;
+    })()`);
+    assert.ok(Number.isInteger(answer.port) && answer.port >= 1024, JSON.stringify(answer));
+    assert.deepEqual({ ...answer, port: 0 }, { port: 0, wait: 'no sign-in is waiting', open: 'not an account page', state: 'invalid state', other: 'unavailable' });
+  }
+  assert.equal(await inPane('mealmind', 'typeof window.mindsuiteDesktop?.readPage'), 'function');
+  // AcctMind's own bridge answers its iCloud commands only.
+  assert.equal(await inPane('acctmind', "window.__TAURI__.core.invoke('signin_listen', { state: 'a'.repeat(43) }).then(() => 'resolved', e => e.message)"),
+    'signin_listen is not available');
+  console.log('CalMind and MealMind sign in through the system browser; AcctMind has no sign-in.');
+
   console.log(`Hidden ${process.platform} layout test passed.`);
 }
 
