@@ -7,9 +7,9 @@ const { origin } = require('./local-apps.cjs');
 //    (settings, passkeys) opens in the system browser instead. The web gate's /account/?next= is only refused: signing in
 //    there would not sign the pane in. PlanMind and TaskMind panes pass a `judge` (native-signin.cjs) that decides their
 //    suite navigations itself.
-//  - appleid.apple.com and idmsa.apple.com (Apple ID sign-in): refused in every locked pane and its popups (refuseAppleSignIn,
-//    which lockWebContents installs), and opened in the system browser instead. Not app-wide yet: NoteMind's and
-//    ScrollMind's iCloud bridges still need CloudKit JS's in-window Apple popup until the site's hand-off ships.
+//  - appleid.apple.com and idmsa.apple.com (Apple ID sign-in): refused in every window (refuseAppleSignIn, which main.cjs
+//    installs app-wide and lockWebContents per pane), and opened in the system browser instead. NoteMind and ScrollMind
+//    sign in to iCloud in the browser on the site's /account/apple/ page.
 
 function electronShell() { return require('electron').shell; }
 

@@ -169,10 +169,9 @@ test('Apple ID sign-in never renders: refused in every frame and window, sent to
   assert.equal(opened.length, 2);
 });
 
-test('main.cjs refuses Apple ID sign-in only in the locked panes until the site hands NoteMind and ScrollMind a token', () => {
-  // NoteMind's and ScrollMind's iCloud bridges sign in with CloudKit JS's in-window Apple popup: an app-wide guard
-  // (web-contents-created) would strand them. It ships with the site's /account/apple/ page and loopback hand-off.
+test('main.cjs refuses Apple ID sign-in in every window', () => {
+  // NoteMind and ScrollMind sign in to iCloud in the system browser (the site's /account/apple/ page), so no window may
+  // render Apple's sign-in.
   const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'main.cjs'), 'utf8');
-  assert.doesNotMatch(main, /refuseAppleSignIn\s*[(,}]/);
-  assert.doesNotMatch(main, /\.on\(\s*['"]web-contents-created/);
+  assert.match(main, /\.on\(\s*['"]web-contents-created['"][\s\S]{0,400}refuseAppleSignIn\(contents/);
 });

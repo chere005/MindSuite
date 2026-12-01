@@ -11,7 +11,7 @@ const { createPageReader, installPageReader } = require('./pagereader.cjs');
 const { openScrollMind } = require('./scrollmind.cjs');
 const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
-const { configurePermissions, external, lockWebContents, preferences } = require('./web-contents.cjs');
+const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
 const { installAppSignin } = require('./appsignin.cjs');
 const { createNativeSignin, purgeLegacyCookies } = require('./native-signin.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
@@ -396,10 +396,14 @@ function start() {
     if (window && !cleanClose) { event.preventDefault(); quitting = true; window.close(); }
   });
 
-  // Apple ID sign-in is refused only in the locked panes (lockWebContents: CalMind, MealMind, PlanMind, TaskMind, AcctMind
-  // and their popups). NoteMind's and ScrollMind's iCloud bridges still sign in with CloudKit JS's in-window Apple popup:
-  // an app-wide refuseAppleSignIn waits for the site's /account/apple/ page and its loopback token hand-off (part C), in
-  // the same release. test/appsignin.test.cjs holds main.cjs to this.
+  // Apple ID sign-in never renders in MindSuite (web-contents.cjs): every window refuses it, and all but the page reader's
+  // hidden window (which hands nothing to the system) open it in the system browser instead. NoteMind and ScrollMind sign
+  // in to iCloud through the site's /account/apple/ page in the browser and a loopback token hand-off.
+  app.on('web-contents-created', (_event, contents) => {
+    // The reader's in-memory session, with the reader's own options (whichever asks first creates it).
+    const reader = contents.session === session.fromPartition('mindsuite-pagereader', { cache: false });
+    refuseAppleSignIn(contents, { testing, ...(reader && { open: () => {} }) });
+  });
 
   void app.whenReady().then(async () => {
     configurePermissions(session.defaultSession);
