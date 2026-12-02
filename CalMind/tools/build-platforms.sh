@@ -1,24 +1,23 @@
 #!/bin/sh
-# The platforms this repo ships that server/deploy.sh does not: the macOS
-# desktop bundle, one iOS build installed on every phone CalMind belongs on —
-# carrying the watch companion onto a paired Apple Watch when one is reachable
-# — and an Android build on an emulator. Windows and Linux are CI's
-# (root .github/workflows/calmind-release.yml) — Tauri does not cross-compile.
+# The platforms this repo ships that server/deploy.sh does not: one iOS build
+# installed on every phone CalMind belongs on — carrying the watch companion
+# onto a paired Apple Watch when one is reachable — and an Android build on an
+# emulator. CalMind's desktop app is MindSuite Desktop (../Desktop, its own
+# release lane); the Tauri desktop shell and its Release workflow are retired.
 #
-#   sh tools/build-platforms.sh              all three
-#   sh tools/build-platforms.sh --mac        just the desktop bundle
+#   sh tools/build-platforms.sh              both
 #   sh tools/build-platforms.sh --ios        just the phones (watch rides along)
 #   sh tools/build-platforms.sh --android    just the emulator
 #   sh tools/build-platforms.sh --dry-run    print the plan
 #
-# Flags compose, and naming none means all three — the same positive selection
+# Flags compose, and naming none means both — the same positive selection
 # the suite's script uses, because zeroing the OTHERS per flag does not compose
 # past two.
 #
 # WHY THIS LIVES HERE. These builds were CoreMind's alone
 # (bin/build-platforms.sh CalMind), and this repo's own dtp shipped the web
 # and nothing else. MealMind fell into the hole that arrangement leaves,
-# first: a release tagged and pushed while its Mac bundle stayed a day
+# first: a release tagged and pushed while its platform builds stayed a day
 # behind, built before the Pantry tab existed. The owner, 2026-08-23: "all apps
 # should have a deploy on their own mechanism inside their repo" — so the
 # machinery is HERE, the dtp lane runs it, and the suite lane orchestrates ACROSS
@@ -30,13 +29,13 @@ set -e
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 APPDIR="apps/app"
-DESKTOP_WS="@calmind/desktop"
 
 # ------------------------------------------------------------------- argv
-DRY=0; PICKED=0; WANT_MAC=0; WANT_IOS=0; WANT_ANDROID=0
+DRY=0; PICKED=0; WANT_IOS=0; WANT_ANDROID=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --mac)        WANT_MAC=1;     PICKED=1 ;;
+    --mac|--windows|--linux)
+      echo "$1 is gone: CalMind's desktop app is MindSuite Desktop now (../Desktop, its own release lane)" >&2; exit 1 ;;
     --ios)        WANT_IOS=1;     PICKED=1 ;;
     --android)    WANT_ANDROID=1; PICKED=1 ;;
     --dry-run)    DRY=1 ;;
@@ -44,12 +43,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "$PICKED" = 1 ] || { WANT_MAC=1; WANT_IOS=1; WANT_ANDROID=1; }
-if [ "$WANT_MAC" = 1 ] && [ "$DRY" = 0 ]; then
-  if [ "$(uname -m)" != arm64 ] || [ "${CARGO_BUILD_TARGET:-aarch64-apple-darwin}" != aarch64-apple-darwin ]; then
-    echo 'macOS builds require Apple Silicon.' >&2; exit 1
-  fi
-fi
+[ "$PICKED" = 1 ] || { WANT_IOS=1; WANT_ANDROID=1; }
 
 # Xcode derivedData and gradle's home stay on the INTERNAL disk, deliberately.
 # A scratch volume mounted exFAT was tried on 2026-08-22 and reverted: exFAT
@@ -60,7 +54,6 @@ fi
 BUILD_SCRATCH="$ROOT/$APPDIR/ios"
 
 if [ "$DRY" = 1 ]; then
-  [ "$WANT_MAC" = 1 ]     && echo "would: npm run export:web (clean), npm -w $DESKTOP_WS run build, cargo test, sign + notarize + staple (tools/mac-sign-install.sh), smoke, then install the signed app to /Applications"
   [ "$WANT_IOS" = 1 ]     && echo "would: prebuild $APPDIR (ios) unless its generated ios/ is buildable (Pods, codegen, inputs unchanged), sync app.json's version into it, xcodebuild Release against one reachable phone, devicectl install that one bundle to every phone this app belongs on (watch companion too, when one is reachable)"
   [ "$WANT_ANDROID" = 1 ] && echo "would: prebuild $APPDIR (android), gradlew assembleRelease, adb install"
   echo "each block under the suite's heavy-build lock (tools/heavy-lock.sh)"
@@ -92,13 +85,13 @@ fi
 # this repo's or another app's, this session's or another's — waits for it,
 # saying whose it is, instead of running beside it.
 #
-# It sees only builds that TAKE it: the suite's build-platforms.sh, MyCalMind's
-# deploy-device.sh, AcctMind's building smoke and the suite's fallback. Other
+# It sees only builds that TAKE it: the suite's build-platforms.sh,
+# AcctMind's building smoke and the suite's fallback. Other
 # lockless builds, the TestMindSuite forks, a hand-typed xcodebuild/gradle/cargo and an Xcode
 # window's build are not seen.
 #
 # Taken around each BLOCK, because a block is the unit the lane runs one at a
-# time (--mac before the tag, --ios and --android after the push). Let go
+# time (--ios and --android, after the push). Let go
 # explicitly at each block's end; every `exit 1` inside one lets go through
 # the helper's EXIT trap — or, in the iOS block, through the trap that block
 # sets for its own temp file, which calls heavy_unlock too — and a kill -9
@@ -131,25 +124,6 @@ devicectl_install() { # udid bundle [label]
 # Owed installs (tools/retry-installs.sh, shared byte for byte from tools/suite): an install that failed, or a phone that
 # was away, is recorded with a saved copy of the build and retried when the phone is back; bookkeeping never fails the lane.
 owed_installs() { IOS_PHONES="${IOS_PHONES:-}" sh "$ROOT/tools/retry-installs.sh" "$@" || true; }
-
-# The export the desktop shell stages: a CLEAN one. Unlike MealMind, whose
-# deploy runs the head patch as a separate step, this repo's `export:web`
-# script already ends in tools/patch-web-html.mjs — so one npm script produces
-# the same patched dist the site serves, PWA furniture (sw.js,
-# manifest.webmanifest, the registration snippet) included. The desktop
-# build's beforeBuildCommand (desktop/stage-dist.sh) then stages that dist
-# UNDER the /calmind base path it was exported for — see stage-dist.sh for
-# the blank-window bug that staging exists to prevent.
-#
-# CLEAN because `expo export` does not empty the directory, so a dist left by
-# a previous run would be copied along with whatever else is in it. The export
-# is deterministic — the same source produces the same content-hashed bundle
-# name — which is what makes it possible to check a .app against the live
-# site at all, and it costs about thirty seconds.
-ensure_dist() {
-  rm -rf "$ROOT/$APPDIR/dist"
-  npm run -s export:web >/dev/null || { echo "the web export failed" >&2; return 1; }
-}
 
 # --------------------------------------------------------------- the iOS project
 # Prebuild only runs when the workspace is MISSING — regenerating it every
@@ -218,135 +192,6 @@ prebuild_ios() {
   # Even a fresh prebuild goes through the sync: the verify is the point.
   sync_ios_version || return 1
 }
-
-# ------------------------------------------------------------------- macOS
-if [ "$WANT_MAC" = 1 ]; then
-  echo "==> macOS desktop bundle"
-  heavy_lock "CalMind macOS" || exit 1
-  ensure_dist || exit 1
-  ( cd "$ROOT" && npm -w "$DESKTOP_WS" run build ) \
-    || { echo "the macOS bundle failed to build" >&2; exit 1; }
-  APPBUNDLE=$(ls -d "$ROOT"/desktop/src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1)
-  [ -n "$APPBUNDLE" ] || { echo "the build reported success and produced no .app" >&2; exit 1; }
-  echo "    $APPBUNDLE"
-  # THE SHELL'S OWN TESTS (the updater against a local fixture feed, sign-in): before anything is signed or installed.
-  ( cd "$ROOT/desktop/src-tauri" && PATH="$HOME/.cargo/bin:$PATH" cargo test --locked ) \
-    || { echo "cargo test of the desktop shell failed" >&2; exit 1; }
-  # SIGN AND NOTARIZE FIRST, WHILE HIS COPY IS STILL OPEN: Developer ID + hardened runtime, notarized and stapled by
-  # tools/mac-sign-install.sh, which refuses an ad hoc, non-arm64 or wrong-team result (it waits for Apple, 20 to 60 s).
-  # The build output is only COPIED by it; the signed copy replaces the unsigned bundle, so the smoke below launches
-  # the very bundle that is installed afterwards (a hardened, notarized one), and no ad hoc copy ever lands anywhere.
-  APPNAME=$(basename "$APPBUNDLE" .app)
-  SIGNED_DIR=$(mktemp -d "${TMPDIR:-/tmp}/calmind-signed.XXXXXX")
-  sh "$ROOT/tools/mac-sign-install.sh" --no-install --out "$SIGNED_DIR" "$APPBUNDLE" \
-    || { rm -rf "$SIGNED_DIR"; echo "signing or notarizing the macOS app failed; nothing was installed" >&2; exit 1; }
-  rm -rf "$APPBUNDLE"
-  ditto "$SIGNED_DIR/$APPNAME.app" "$APPBUNDLE" \
-    || { rm -rf "$SIGNED_DIR"; echo "could not put the signed app back beside the build" >&2; exit 1; }
-  rm -rf "$SIGNED_DIR"
-  # WAS IT OPEN? The owner, 2026-09-21: "make sure to reopen already opened apps in
-  # a dtp.. i was looking at an old acctmind". An rm -rf and a cp -R under a
-  # RUNNING app change nothing you can see: macOS still has the old bundle's
-  # code mapped, the window keeps the JS it launched with, and the release
-  # looks like it did nothing. That is the afternoon he spent reading a stale
-  # AcctMind while the same build was live on the web, on his phone and in
-  # /Applications.
-  #
-  # MATCH THE BUNDLE PATH, NOT THE APP NAME. The executable inside the bundle
-  # is not named after the app — AcctMind.app runs
-  # Contents/MacOS/acctmind-desktop, and CalMind.app runs
-  # Contents/MacOS/calmind-desktop — so `pgrep -x CalMind` finds nothing and
-  # the whole feature silently no-ops on exactly the app that prompted it.
-  # APPNAME comes off $APPBUNDLE, the same variable the install below uses, so
-  # the two can never disagree about which app this is, and the leading
-  # /Applications/ keeps MyCalMind.app out of CalMind.app's match.
-  #
-  # THIS ASKS BEFORE THE SMOKE RUNS, NOT AFTER, and that ordering is the whole
-  # feature. desktop/smoke.sh launches the new bundle, then quits `app
-  # "CalMind"` BY NAME and, if that is refused, `pkill -f calmind-desktop` —
-  # neither of which can tell his /Applications copy from the one it launched
-  # itself. Probe after the smoke and his app is already gone, WASRUNNING
-  # reads 0, and the reopen never fires: the exact stale-window afternoon this
-  # exists to prevent, with a clean lane log over it. Quitting first also
-  # means the smoke launches the bundle it is trying to test, instead of
-  # LaunchServices activating the already-running instance of the same bundle
-  # id.
-  WASRUNNING=0
-  # 1 means "nothing of his is in the way" — the state the install wants, and
-  # the state we are already in when he had nothing open.
-  GONE=1
-  if pgrep -f "/Applications/$APPNAME.app/Contents/MacOS/" >/dev/null 2>&1; then
-    WASRUNNING=1
-  fi
-  if [ "$WASRUNNING" = 1 ]; then
-    echo "    $APPNAME is open — quitting it so the copy lands on a bundle nobody is running"
-    # ASKED, NOT KILLED. This is the gesture desktop/smoke.sh already uses. The
-    # app holds the only copy of whatever is unsaved in that window, and a
-    # release has no business destroying it, so this never escalates to a
-    # TERM or kill -9 (the install below passes --no-kill): if it has not gone
-    # after a few seconds, say so and SKIP the install — the old copy stays, the
-    # app stays open, the release goes on, and the way out is printed below.
-    #
-    # `with timeout` is not decoration. A quit is an Apple Event, and osascript
-    # WAITS for the reply — two minutes by default. An app sitting on a "save
-    # changes?" sheet, or a first run where macOS is still showing its
-    # "Terminal wants to control CalMind" prompt, would hold the whole release
-    # there before the few-second loop below ever got to run. Five seconds
-    # abandons the WAIT, never the quit: the app goes on quitting, and the
-    # process table underneath is the signal we actually trust.
-    osascript -e "with timeout of 5 seconds" \
-              -e "quit app \"$APPNAME\"" \
-              -e "end timeout" >/dev/null 2>&1 || true
-    GONE=0
-    for _ in 1 2 3 4 5 6 7 8; do
-      pgrep -f "/Applications/$APPNAME.app/Contents/MacOS/" >/dev/null 2>&1 || { GONE=1; break; }
-      sleep 1
-    done
-    [ "$GONE" = 1 ] || echo "    $APPNAME would not quit — it is left running and the signed copy will not be installed over it" >&2
-  fi
-  # The smoke's middle check is the one worth having: the content-hashed
-  # bundle name links the .app to THIS export, so "it built" cannot be
-  # mistaken for "it has tonight's work in it". --no-build: the build above
-  # already happened, and tauri build twice is twice the wait for no proof.
-  if [ -f "$ROOT/desktop/smoke.sh" ]; then
-    ( cd "$ROOT" && sh desktop/smoke.sh --no-build ) || { echo "the macOS smoke failed" >&2; exit 1; }
-  fi
-  # INSTALL IT. A build sitting in target/release/bundle/macos/ is not a
-  # deploy — it is the thing nobody looks at while the app in /Applications
-  # goes stale. The script verifies the signed copy IN FULL again (Developer ID,
-  # hardened runtime, timestamp, notarized, stapled, arm64), stages it beside
-  # /Applications, swaps it in, verifies it THERE, and puts the old copy back
-  # on any failure. It never reopens the app: this block does, below, when the
-  # app was open before the lane started.
-  if sh "$ROOT/tools/mac-sign-install.sh" --already-signed --no-relaunch --no-kill "$APPBUNDLE"; then
-    echo "    installed: /Applications/$(basename "$APPBUNDLE")"
-  elif [ "$GONE" = 0 ]; then
-    # His open window would not quit, and --no-kill means it was never terminated: the script left the installed copy
-    # alone. Say so, keep the release going (a stale window is a smaller problem than a skipped deploy) and name the way out.
-    echo "    $APPNAME is open and did not quit — the signed copy was NOT installed and the app was left running; quit it and run: sh tools/mac-sign-install.sh --already-signed $APPBUNDLE" >&2
-  else
-    echo "the signed app could not be installed into /Applications" >&2; exit 1
-  fi
-  # AND PUT HIS SESSION BACK — only if it was open when this started. An app he
-  # had closed stays closed: a release that conjures windows onto his desktop
-  # is its own kind of rude. Best-effort, like the quit: failing to reopen a
-  # window must never turn a shipped release into a failed lane, so nothing
-  # here touches the exit status.
-  if [ "$WASRUNNING" = 1 ] && [ "$GONE" = 1 ]; then
-    if open -a "/Applications/$APPNAME.app" >/dev/null 2>&1; then
-      echo "    reopened: $APPNAME (it was running before the install)"
-    else
-      echo "    could not reopen $APPNAME — it was running before the install" >&2
-    fi
-  elif [ "$WASRUNNING" = 1 ]; then
-    # It refused to quit, so the process still on his screen is the one that
-    # was mapped BEFORE the copy — `open -a` would only bring that stale
-    # window forward and let the lane log call it "reopened", which is the
-    # same lie in different words. Say what is actually true instead.
-    echo "    $APPNAME never quit — the window still open is the build from BEFORE this install; quit and reopen it to see this one" >&2
-  fi
-  heavy_unlock
-fi
 
 # --------------------------------------------------------------------- iOS
 if [ "$WANT_IOS" = 1 ]; then

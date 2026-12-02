@@ -15,11 +15,9 @@ and nobody is looking at it.
 | `npm run test:server` | the doorway over real HTTP, against the real suite auth lib: its own sign-in, and the suite's shared sign-in (off, held, on) | **yes** |
 | `npm run test:e2e` | the whole app on the EXPORTED bundle, desktop and phone viewports — mouse, plus a real touch stream for the swipe | **yes** (a spot subset on `--quick`; once per `tdtp` — see below) |
 | `npm run test:deploy` | every deploy guard, each proven by breaking a copy | no — only under `npm test` |
-| `npm run test:version` | one version across the SIX source files, plus a build number that exists. `--sources-only`: it does NOT read the plist, and says so | no — only under `npm test` |
+| `npm run test:version` | one version across the THREE source files, plus a build number that exists. `--sources-only`: it does NOT read the plist, and says so | no — only under `npm test` |
 | `npm run test:version:device` | the same, plus the generated `Info.plist` — version AND build number. Run by this repo's `tools/build-platforms.sh --ios` around the prebuild, the one moment the plist is both fresh and about to be installed | no — see below |
 | `npm run test:peer` | the Bonjour service type and usage string in Info.plist, against core's `PEER_SERVICE` | no — only under `npm test` |
-| `sh desktop/check-assets.sh` | the desktop window opens the path the export was built for | no |
-| `./desktop/smoke.sh` | the macOS shell builds, carries THIS export, launches, quits. `--no-build` runs the same checks on the bundle already built — the lane's form, straight after `tools/build-platforms.sh --mac` has built it, so the shell is compiled once per release, not twice | no — compiles Rust (the lane's `--mac` step runs it before the tag) |
 
 **The deploy gate is `deploy.sh`'s own four** — typechecks, core, server, and
 the browser run (a spot subset on `--quick`). Under `tdtp` the full browser
@@ -30,8 +28,8 @@ what passed (`tools/dist-key.mjs`; `tools/dtp.sh` and `deploy.sh` say how the
 key is minted and checked). Same bytes, same verdict; anything else and it
 runs. A standalone `./deploy.sh` always runs it. Everything else in this table
 runs under `npm test`, which is what `tdtp` puts in front of a release; the
-`swiftc` row went with the watch, so nothing here needs a Swift compiler any
-more, and only `./desktop/smoke.sh` needs a Rust one. "Outside the gate" is
+`swiftc` row went with the watch and the Rust rows with the desktop shell, so
+nothing here needs a Swift or Rust compiler any more. "Outside the gate" is
 exactly how a check stops being run, so the column says so per row rather
 than leaving it to be discovered.
 
@@ -302,16 +300,10 @@ visibility assertion reads. Both are in `rowactions.spec.ts` and
   reasoning, not observation: two simulators proved the transport.
 - **iCloud actually carrying the file.** `ubiquity.test.ts` pins the path and
   `sync.test.ts` pins `planSync`. Nothing automates iCloud
-  delivering `store.json` between a phone and the Mac, or macOS letting the
-  Tauri shell read the container — `icloud_status` on the Devices screen is
+  delivering `store.json` between a phone and the Mac, or macOS letting
+  MindSuite Desktop read the container — `icloud_status` on the Devices screen is
   the tell.
 
-- **That the desktop window actually RENDERS.** A window showing an error page
-  launches, survives eight seconds and quits exactly like a working one. The
-  smoke guards the specific failure that caused it in CalMind — the window
-  opening a path the embedded assets do not have — by reading the asset paths
-  out of the built binary. It does not watch pixels. Proving that needs
-  screen-recording permission or a probe build.
 - **Anything that only breaks on a finger.** Three bugs shipped through a
   green gesture suite on 2026-08-21: a tab bar restyled as a bottom bar but
   left first in the JSX; a swipe handler that claimed the gesture at six
@@ -373,14 +365,6 @@ visibility assertion reads. Both are in `rowactions.spec.ts` and
   the push — but non-fatally: a failure is collected and reported, never
   stops the lane. So a release can be tagged and pushed with neither device
   build having succeeded, and the report is the only place that says so.
-
-- **The Windows bundle's contents.** The workflow installs the MSI, finds the
-  binary, launches it and requires a window titled *AcctMind* (commit 3dd5c36
-  fixed a smoke step that had blamed the bundle for an install it never
-  checked). The 0.54.0 setup `.exe` was also installed and launched by hand on
-  Windows 10 on 2026-10-21: it ran with that window title. Nobody compares the
-  window's CONTENTS — a blank Tauri shell would pass both — and Windows has no
-  iCloud link, so its ledger is local only.
 
 ## Before you trust a new check
 

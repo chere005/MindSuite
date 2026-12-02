@@ -33,8 +33,9 @@ function threw(callable $fn, string $class): bool
 
 function bearer(string $token): array { return ['HTTP_AUTHORIZATION' => 'Bearer ' . $token]; }
 
-$dir = sys_get_temp_dir() . '/mindsuite-app-signin-test-' . bin2hex(random_bytes(8));
-mkdir($dir, 0700);
+require_once __DIR__ . '/test-dir.php';
+// msa_config takes a POSIX absolute store root; test-dir.php gives one on Windows too.
+$dir = msa_test_dir('mindsuite-app-signin-test-');
 try {
     $cfg = msa_config('prod', bin2hex(random_bytes(16)), $dir);
     $cfg['invite_code'] = 'fixture-invite';
@@ -307,6 +308,83 @@ try {
         msa_native_web_session($test, 'planmind', $srv('/test/PlanMind/'), [$cookieName => $s['token']]) !== null, 'the path check keeps the instance prefix');
     msa_revoke($cfg, ['id' => hash('sha256', $s['token'])] + $ctx);
     check(msa_native_web_session($cfg, 'planmind', $srv('/PlanMind/'), [$cookieName => $s['token']]) === null, 'a revoked app session is refused');
+
+    // 20. A MindSuite desktop request: several apps, one loopback return, one confirm, one code per app.
+    $db = msa_store_read($cfg);
+    unset($db['app_codes']);
+    msa_store_write($cfg, $db);
+    $loop = 'http://127.0.0.1:49152/signin';
+    $ver = ['calmind' => str_repeat('c', 43), 'mealmind' => str_repeat('m', 43), 'planmind' => str_repeat('p', 43), 'taskmind' => str_repeat('t', 43)];
+    $chs = array_map('msa_app_signin_s256', $ver);
+    $many = static fn(array $ctx, array $c, string $redirect = '', ?int $at = null): array =>
+        msa_app_signin_issue_many($cfg, $ctx, $c, $redirect !== '' ? $redirect : $loop, $at ?? time());
+    $alex = $browser('alex');
+    check(msa_app_signin_suite_ok($chs, $loop) && MSA_APP_SIGNIN_SUITE_MAX === count(MSA_APP_SIGNIN_CLIENTS), 'every registered app in one request is allowed');
+    $refusedSuite = [
+        'one app' => [['calmind' => $chs['calmind']], $loop],
+        'an unknown client' => [['calmind' => $chs['calmind'], 'nosuchapp' => $chs['mealmind']], $loop],
+        'a client in the wrong case' => [['calmind' => $chs['calmind'], 'MealMind' => $chs['mealmind']], $loop],
+        'a numeric key' => [['calmind' => $chs['calmind'], 0 => $chs['mealmind']], $loop],
+        'the same challenge twice' => [['calmind' => $chs['calmind'], 'mealmind' => $chs['calmind']], $loop],
+        'a bad challenge' => [['calmind' => $chs['calmind'], 'mealmind' => 'short'], $loop],
+        'a non-string challenge' => [['calmind' => $chs['calmind'], 'mealmind' => ['x']], $loop],
+        'too many' => [$chs + ['extra' => str_repeat('E', 43)], $loop],
+        'an app scheme return' => [['calmind' => $chs['calmind'], 'mealmind' => $chs['mealmind']], 'com.seancheren.calmind:/signin'],
+        'localhost' => [['calmind' => $chs['calmind'], 'mealmind' => $chs['mealmind']], 'http://localhost:49152/signin'],
+        'a low port' => [['calmind' => $chs['calmind'], 'mealmind' => $chs['mealmind']], 'http://127.0.0.1:80/signin'],
+        'another path' => [['calmind' => $chs['calmind'], 'mealmind' => $chs['mealmind']], 'http://127.0.0.1:49152/other'],
+    ];
+    $passed = array_keys(array_filter($refusedSuite, static fn($r) => msa_app_signin_suite_ok($r[0], $r[1])));
+    check($passed === [], 'refused MindSuite requests: ' . implode(', ', array_keys($refusedSuite)) . ($passed ? ' (passed: ' . implode(', ', $passed) . ')' : ''));
+    $beforeMany = count(msa_store_read($cfg)['app_codes'] ?? []);
+    check($many($alex, ['calmind' => $chs['calmind'], 'nosuchapp' => $chs['mealmind']]) === ['ok' => false, 'why' => 'request'] &&
+        $many($alex, ['calmind' => $chs['calmind'], 'mealmind' => $chs['calmind']]) === ['ok' => false, 'why' => 'request'] &&
+        $many($scopedCtx, $chs) === ['ok' => false, 'why' => 'request'] && $many($forged, $chs) === ['ok' => false, 'why' => 'session'] &&
+        count(msa_store_read($cfg)['app_codes'] ?? []) === $beforeMany, 'an unknown client, a duplicate, a scoped or forged session issue nothing');
+
+    // One confirm issues every code.
+    $r = $many($alex, $chs);
+    check($r['ok'] === true && array_keys($r['codes']) === array_keys($chs) && count(array_unique($r['codes'])) === 4 &&
+        !array_filter($r['codes'], static fn($c) => preg_match('/\A[a-f0-9]{64}\z/', $c) !== 1), 'one confirm answers four distinct 64-hex codes, one per app');
+    $codesMany = $r['codes'];
+    $rows = msa_store_read($cfg)['app_codes'];
+    check(count($rows) === 4 && $rows[hash('sha256', $codesMany['planmind'])]['app'] === 'planmind' &&
+        $rows[hash('sha256', $codesMany['planmind'])]['challenge'] === $chs['planmind'], 'each code is its own row bound to its own app and challenge');
+    // Each code is bound to its own challenge: another app's verifier burns it.
+    check(msa_app_signin_redeem($cfg, 'calmind', $codesMany['calmind'], $ver['mealmind'], $loop, 'test', 'calmind', time()) === null &&
+        msa_app_signin_redeem($cfg, 'calmind', $codesMany['calmind'], $ver['calmind'], $loop, 'test', 'calmind', time()) === null,
+        'a code redeemed with another app\'s verifier is refused, and burned');
+    check(msa_app_signin_redeem($cfg, 'calmind', $codesMany['mealmind'], $ver['mealmind'], $loop, 'test', 'calmind', time()) === null,
+        'a mealmind code redeemed as calmind is refused');
+    $sm = msa_app_signin_redeem($cfg, 'planmind', $codesMany['planmind'], $ver['planmind'], $loop, 'PlanMind test', 'native_planmind', time());
+    $st = msa_app_signin_redeem($cfg, 'taskmind', $codesMany['taskmind'], $ver['taskmind'], $loop, 'TaskMind test', 'native_taskmind', time());
+    check($sm !== null && $st !== null && $sm['token'] !== $st['token'], 'the other codes still redeem, each on its own');
+    check(msa_app_signin_redeem($cfg, 'planmind', $codesMany['planmind'], $ver['planmind'], $loop, 'PlanMind test', 'native_planmind', time()) === null &&
+        msa_session($cfg, bearer($sm['token']), []) === null && msa_session($cfg, bearer($st['token']), []) !== null,
+        'each code is single-use: a replay revokes only the session it minted');
+    $db = msa_store_read($cfg);
+    unset($db['app_codes']);
+    msa_store_write($cfg, $db);
+    $late = $many($alex, ['calmind' => $chs['calmind'], 'mealmind' => $chs['mealmind']])['codes'] ?? [];
+    check(isset($late['calmind']) && msa_app_signin_redeem($cfg, 'calmind', $late['calmind'], $ver['calmind'], $loop, 'test', 'calmind', time() + MSA_APP_SIGNIN_TTL) === null,
+        'the same 120 s life applies to every code');
+
+    // All or none against the live budget.
+    $db = msa_store_read($cfg);
+    unset($db['app_codes']);
+    msa_store_write($cfg, $db);
+    $issue($alex);
+    $issue($alex);
+    check($many($alex, $chs) === ['ok' => false, 'why' => 'busy'] && count(msa_store_read($cfg)['app_codes']) === 2,
+        'four codes over the five-code budget issue none');
+    $db = msa_store_read($cfg);
+    unset($db['app_codes']);
+    msa_store_write($cfg, $db);
+    $issue($alex);
+    check($many($alex, $chs)['ok'] === true, 'four codes within it issue all');
+    $db = msa_store_read($cfg);
+    unset($db['app_codes']);
+    msa_store_write($cfg, $db);
 } finally {
     if (is_dir($dir)) { erase($dir); }
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { olderServer } from './olderserver';
 
 /**
  * The sync status dot, in the top bar, on every screen.
@@ -40,6 +41,7 @@ test('the dot is in the bar on every screen, and says what it means', async ({ p
 test('it goes red where it matters — a note too long to save', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
+  await olderServer(page); // the 64KB limit is an inline note's (e2e/olderserver.ts)
   await signup(page);
 
   await page.getByTestId('tab-notes').click();

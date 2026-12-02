@@ -27,6 +27,7 @@ cd "$(dirname "$0")/.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/mealguards.XXXXXX")
 trap 'rm -rf "$TMP" ./_guardcheck-*.sh' EXIT
 PASS=0; FAIL=0
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) GITBASH=1 ;; *) GITBASH=0 ;; esac
 ok()  { PASS=$((PASS+1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  \033[31m✗\033[0m %s\n' "$1"; }
 
@@ -173,14 +174,13 @@ echo "tools/gate-key.mjs — the key moves with every input"
 # edits only its own copy.
 T="$TMP/tree/MealMind"
 # One node process rather than one cp per file: the files the key lists, the
-# two scripts the cases run, desktop/package.json (read by the lock sync,
-# never keyed), and each node_modules as the key sees it: its loose files
+# two scripts the cases run, and each node_modules as the key sees it: its loose files
 # (npm's .package-lock.json) and its package NAMES as empty directories.
 node tools/gate-key.mjs --files | node -e '
   const fs = require("fs"), path = require("path"), T = process.argv[1];
   const put = (f) => { fs.mkdirSync(path.join(T, path.dirname(f)), { recursive: true }); fs.copyFileSync(f, path.join(T, f)); };
   const list = fs.readFileSync(0, "utf8").split("\n").filter(Boolean);
-  for (const f of [...list, "tools/gate-key.mjs", "tools/sync-lock-versions.mjs", "desktop/package.json"]) put(f);
+  for (const f of [...list, "tools/gate-key.mjs", "tools/sync-lock-versions.mjs"]) put(f);
   for (const d of ["node_modules", "app/node_modules", "packages/core/node_modules"]) {
     if (!fs.existsSync(d)) continue;
     // An EMPTY node_modules is still keyed (as no names), so the mirror needs it too.
@@ -208,7 +208,12 @@ mutant() { # mutant <label> <same|moves|nokey> <shell run inside a fresh copy of
   if ! ( cd "$M" && eval "$3" ) >/dev/null 2>&1; then
     bad "$1 — the change itself did not apply"; rm -rf "$TMP/m$n"; return 0
   fi
-  K=$( cd "$M" && env ${4:-} node tools/gate-key.mjs 2>/dev/null ) && krc=0 || krc=$?
+  if [ -n "${4:-}" ] && [ "$GITBASH" = 1 ]; then
+    # Git Bash drops TZ on its way to a Windows program, so node never saw it: set the variables inside node instead.
+    K=$( cd "$M" && node --input-type=module -e 'for (const a of process.argv.slice(1)) { const i = a.indexOf("="); process.env[a.slice(0, i)] = a.slice(i + 1); } await import("./tools/gate-key.mjs");' $4 2>/dev/null ) && krc=0 || krc=$?
+  else
+    K=$( cd "$M" && env ${4:-} node tools/gate-key.mjs 2>/dev/null ) && krc=0 || krc=$?
+  fi
   case "$2" in
     same)  [ "$K" = "$K0" ] && ok "$1" || bad "$1 — the key moved" ;;
     moves) [ -n "$K" ] && [ "$K" != "$K0" ] && ok "$1" || bad "$1 — the key did NOT move" ;;
@@ -217,10 +222,9 @@ mutant() { # mutant <label> <same|moves|nokey> <shell run inside a fresh copy of
   rm -rf "$TMP/m$n"
 }
 BUMP='CUR=$(node -p "require(\"./package.json\").version"); NEW=9.99.0
-  for F in package.json app/app.json desktop/package.json desktop/src-tauri/tauri.conf.json; do perl -i -pe "s|\"version\": \"\Q$CUR\E\"|\"version\": \"$NEW\"|" "$F"; done
+  for F in package.json app/app.json; do perl -i -pe "s|\"version\": \"\Q$CUR\E\"|\"version\": \"$NEW\"|" "$F"; done
   node tools/sync-lock-versions.mjs && grep -q "\"version\": \"$NEW\"" package.json \
-    && grep -q "\"version\": \"$NEW\"" app/app.json && grep -q "\"version\": \"$NEW\"" package-lock.json \
-    && grep -q "\"version\": \"$NEW\"" desktop/src-tauri/tauri.conf.json'
+    && grep -q "\"version\": \"$NEW\"" app/app.json && grep -q "\"version\": \"$NEW\"" package-lock.json'
 mutant "the version bump leaves it alone"                       same  "$BUMP"
 mutant "an edited core test moves it"                           moves 'printf "\n// x\n" >> packages/core/test/shopping.test.ts'
 mutant "an edited shared mind-core test moves it"               moves 'printf "\n// x\n" >> ../packages/mind-core/test/order.test.ts'
@@ -229,8 +233,6 @@ mutant "a new file outside app/src and app/test moves it"       moves 'mkdir -p 
 mutant "a new test in a dot-dir moves it (vitest globs dot files)" moves 'mkdir -p app/.hidden && echo "x" > app/.hidden/x.test.ts'
 mutant "a deleted test moves it"                                moves 'rm app/test/rowslots.test.ts'
 mutant "a generated dist bundle moves it (tsc reads app/dist)"  moves 'mkdir -p app/dist && printf "export {};" > app/dist/guardcheck.js'
-mutant "desktop CSP source moves it"                            moves 'printf "\n// x\n" >> desktop/csp.mjs'
-mutant "desktop CSP configuration moves it"                     moves 'perl -i -pe "s|connect-src|guardcheck-src|" desktop/src-tauri/tauri.conf.json'
 mutant "a spec vector moves it"                                 moves 'printf " " >> ../packages/mind-core/spec/parse.json'
 mutant "tsconfig.base.json moves it"                            moves 'printf " " >> tsconfig.base.json'
 mutant "app/tsconfig.json moves it"                             moves 'printf " " >> app/tsconfig.json'
@@ -244,7 +246,9 @@ mutant "another TZ in the environment moves it"                 moves ':' TZ=Pac
 mutant "a shared @mind/core stub moves it"                      moves 'printf "\n// x\n" >> packages/core/src/parse.ts'
 mutant "the @mind/core code a stub re-exports moves it"         moves 'printf "\n// x\n" >> ../packages/mind-core/src/parse.ts'
 mutant "the @mind/core tsconfig.json moves it (vitest reads it)" moves 'printf " " >> ../packages/mind-core/tsconfig.json'
-mutant "a symlinked directory gives NO key, so the checks run"  nokey 'ln -s ../packages app/linked'
+# Git Bash's `ln -s` copies without Developer Mode; a junction is Windows' directory link that needs no privilege (node reports it as a symlink).
+if [ "$GITBASH" = 1 ]; then LINK='node -e "require(\"fs\").symlinkSync(require(\"path\").resolve(\"packages\"), \"app/linked\", \"junction\")"'; else LINK='ln -s ../packages app/linked'; fi
+mutant "a symlinked directory gives NO key, so the checks run"  nokey "$LINK"
 
 # And the key's reach, checked against tsc's own list: every file either
 # project reads, outside node_modules, must be one the key read. That

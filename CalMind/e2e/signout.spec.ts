@@ -1,5 +1,5 @@
 /**
- * Log out has to survive a storage that will not delete.
+ * Sign out has to survive a storage that will not delete.
  *
  * store.tsx treats removing the stored session as allowed to fail, and it is
  * right to: clearing memory is what signs you out, and a refusing store must
@@ -15,7 +15,7 @@
  *
  * OFFLINE there is no server to say no. That is the second test, and it is
  * the one that failed: the launch path restored the session and showed the
- * account's cached snapshot on a device where Log out had been pressed.
+ * account's cached snapshot on a device where Sign out had been pressed.
  *
  * Both need storage to refuse, which is rare — a full quota, a browser wiping
  * site data, a store under pressure. Rare is the point. The failures this
@@ -69,7 +69,7 @@ test('online, the server refuses the leftover token', async ({ page }) => {
   const onDisk = await page.evaluate((k) => localStorage.getItem(k), SESSION_KEY);
   expect(onDisk, 'the session should still be on disk; the removal was refused').not.toBeNull();
 
-  // The next launch: the app again (Log out left this browser on /account/).
+  // The next launch: the app again (Sign out left this browser on /account/).
   await page.goto('.');
   await expectSignedOut(page);
 });

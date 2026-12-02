@@ -6,23 +6,28 @@
     "@calmind/core": "*",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~57.0.11",
+    "expo-asset": "~57.0.13",
     "expo-clipboard": "~57.0.1",
     "expo-crypto": "~57.0.4",
     "expo-file-system": "~57.0.4",
+    "expo-image-manipulator": "~57.0.23",
     "expo-image-picker": "^57.0.8",
     "expo-sharing": "~57.0.13",
     "expo-web-browser": "~57.0.3",
+    "onnxruntime-react-native": "1.24.3",
+    "onnxruntime-web": "1.24.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.2",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-svg": "15.15.4",
     "react-native-web": "^0.21.2",
-    "tesseract.js": "^7.0.0"
+    "react-native-webview": "13.16.1"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
     "@types/react-dom": "^19.2.4",
+    "onnxruntime-node": "1.24.3",
     "typescript": "~6.0.3"
   },
   "scripts": {

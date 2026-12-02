@@ -67,7 +67,7 @@ if [ "$(uname -m)" != arm64 ]; then
   skip "fallback lane names the missing file before the macOS stage (host is $(uname -m), not arm64; --mac is Apple Silicon only)"
 else
 C="$TMP/fallback"; mkdir -p "$C/tools/suite" "$TMP/suite/CalMind/tools"
-cp tools/suite/build-platforms.sh "$C/tools/suite/"; for F in gh-bot heavy-lock machine-env tdtp; do cp "$PARENT/CalMind/tools/$F.sh" "$TMP/suite/CalMind/tools/"; done
+cp tools/suite/build-platforms.sh "$C/tools/suite/"; for F in heavy-lock machine-env tdtp; do cp "$PARENT/CalMind/tools/$F.sh" "$TMP/suite/CalMind/tools/"; done
 ( cd "$C" && MIND_DIR="$TMP/suite" HOME="$TMP/home" MIND_HEAVY_LOCK="$TMP/lock" MIND_MACHINE_ENV="$TMP/absent.env" \
   sh tools/suite/build-platforms.sh CalMind --mac --ios ) >"$TMP/out" 2>&1 \
   && bad "fallback lane ran without a machine file" \

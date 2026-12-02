@@ -1,7 +1,7 @@
 /**
  * The web build on the suite's shared sign-in, in a real browser, against the REAL CalMind API and the REAL /account/ page
  * (e2e-shared/router.php). The gesture suite signs in through the same page (e2e/account.ts) to reach every screen; this
- * file is the sign-in's own proof: the redirect out, the cookie session back, the CSRF header on writes, a Log out that
+ * file is the sign-in's own proof: the redirect out, the cookie session back, the CSRF header on writes, a Sign out that
  * sticks, and a cookie that changes under the page.
  *
  * Accounts are placeholders planted in the shared store (e2e-shared/seed.php); nothing here touches a real site.
@@ -89,7 +89,10 @@ test('a fresh browser at /calmind/ goes to /account/ and comes back signed in, h
   // Real writes reach the server with the CSRF secret and without a bearer.
   await addReminder(page, 'shared milk');
   await expect.poll(() => seen.filter((s) => s.action === 'sync' && s.status === 200).length, { timeout: 15_000 }).toBeGreaterThan(0);
-  const writes = seen.filter((s) => s.action !== 'whoami');
+  // whoami (the sign-in check) and spaces (the public, credential-free capability probe noteDocuments.ts makes) are no session's
+  // calls; every other one is, and carries the secret.
+  const writes = seen.filter((s) => s.action !== 'whoami' && s.action !== 'spaces');
+  expect(seen.some((s) => s.action === 'sync'), 'the session calls were seen').toBe(true);
   expect(writes.length).toBeGreaterThan(0);
   for (const w of writes) expect(w.csrf, `${w.action} carries X-CSRF-Token`).toMatch(/^[a-f0-9]{16,}$/);
   for (const s of seen) expect(s.authorization, `${s.action} sends no Authorization`).toBeUndefined();
@@ -113,7 +116,7 @@ test('what one browser wrote is there for the next that signs in (the cookie ses
   await b.close();
 });
 
-test('Log out ends the browser\'s session: back at /account/, and the old cookie does not sign them straight back in', async ({ page, context }) => {
+test('Sign out ends the browser\'s session: back at /account/, and the old cookie does not sign them straight back in', async ({ page, context }) => {
   await enter(page, 'alex');
   await logOut(page);
   await page.waitForURL(/\/account\/\?next=/);

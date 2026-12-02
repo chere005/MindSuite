@@ -6,8 +6,8 @@
  * page calls for signin_listen, open_in_browser, signin_wait and signin_cancel (src/appsignin-browser.ts). The fake is
  * node: a real loopback http server answers the return, and "the system browser" is a SECOND browser context with its
  * own cookie jar. Everything between those two is the product's own code: the exported app, the API, the site pages.
- * The Rust listener itself is proven by desktop/test-signin.sh; a real Tauri IPC call and a real https-to-loopback hand
- * back inside a running shell are not provable here.
+ * The faked seam is the one a desktop shell provides (MindSuite Desktop, ../Desktop); a real desktop IPC call and a real
+ * https-to-loopback hand back inside a running shell are not provable here.
  *
  * Accounts are placeholders planted in the shared store (e2e-shared/seed.php).
  */
@@ -279,6 +279,22 @@ test('the Cancel pill in the app stops the wait and brings the Sign in card back
     await d.app.getByTestId('app-signin-cancel').click();
     await expect(d.app.getByTestId('app-signin')).toBeVisible();
     expect(d.shell.commands).toContain('signin_cancel');
+  } finally { await d.close(); }
+});
+
+test('desktop path, a session the server stopped honouring: the card says "Your session has ended." over Sign in, and a fresh launch does not', async ({ browser }, testInfo) => {
+  const d = await desktopApp(browser);
+  try {
+    await d.app.goto(BASE);
+    await expect(d.app.getByTestId('app-signin')).toBeVisible({ timeout: 15_000 });
+    await expect(d.app.getByTestId('session-ended'), 'nothing ended on a first launch').toHaveCount(0);
+    // A saved desktop session whose bearer the server no longer knows: the first sync answers 401.
+    await d.app.evaluate(([k, api]) => localStorage.setItem(k, JSON.stringify({ token: 'f'.repeat(64), username: 'alex', serverUrl: api, suite: true })), [SESSION_KEY, API] as const);
+    await d.app.reload();
+    await expect(d.app.getByTestId('session-ended')).toHaveText('Your session has ended.', { timeout: 20_000 });
+    await expect(d.app.getByTestId('app-signin')).toHaveText('Sign in');
+    await d.app.screenshot({ path: testInfo.outputPath('session-ended.png') });
+    expect(d.shell.commands, 'nothing opened the browser on its own').toEqual([]);
   } finally { await d.close(); }
 });
 

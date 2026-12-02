@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,17 @@ import { php, phpArgs } from './php-runtime.mjs';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 /** The password of every account the fixture plants in its scratch shared store (the two people and the specs' outsiders). */
 export const password = 'planmind-test-only';
+/**
+ * A path as the site library takes it: POSIX absolute (the host is Linux; that check is part of the sign-in contract, so the
+ * harness adapts, never the library). On Windows that is the path without its drive letter, with forward slashes, which PHP
+ * resolves against the drive of its working directory (the servers run in `root`); unchanged on macOS and Linux.
+ */
+export function phpRooted(p) {
+  const drive = process.platform === 'win32' ? /^([A-Za-z]):[\\/]/.exec(p) : null;
+  if (!drive) return p;
+  if (!root.toUpperCase().startsWith(drive[1].toUpperCase() + ':')) throw new Error(`PHP reads ${p} from the drive of ${root}: put TEMP on that drive`);
+  return p.slice(2).replaceAll('\\', '/');
+}
 /** The main checkout of the repository that holds PlanMind (a linked worktree's sits elsewhere), or null outside git. */
 function mainCheckout() {
   const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' });
@@ -50,7 +61,14 @@ export async function fixture(port, opts = {}) {
   if (!existsSync(path.join(lib, 'mindsuite-site-auth.php')) || !existsSync(path.join(sitePublic, 'account/index.php'))) {
     throw new Error(`PlanMind signs in through the suite's shared sign-in only: the preview needs a seancheren-site checkout (its lib and public/account). Set PLANMIND_TEST_SITE_LIB to <seancheren-site>/lib (looked in ${lib}).`);
   }
+  await sweepOrphans('planmind-test-');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'planmind-test-'));
+  // The scratch world names the process it belongs to, so a later run can remove it if that process was killed before it could.
+  await writeFile(path.join(dir, OWNER), String(process.pid));
+  try { return await start(dir, lib, sitePublic, port, opts); }
+  catch (error) { await rm(dir, { recursive: true, force: true, maxRetries: 5 }); throw error; }
+}
+async function start(dir, lib, sitePublic, port, opts) {
   await mkdir(path.join(dir, 'sessions'));
   await mkdir(path.join(dir, 'site'), { mode: 0o700 });
   // CalMind's store for the Day's CalMind events: the run's own directory when one is named (e2e/calmind.spec.ts writes it), else an empty one.
@@ -63,7 +81,7 @@ export async function fixture(port, opts = {}) {
   const env = {
     ...process.env,
     PLANMIND_SITE_LIB: lib, PLANMIND_DATA_DIR: path.join(dir, 'planner'), PLANMIND_LIB_DIR: path.join(root, 'server/lib'), PLANMIND_CALMIND_DIR: calmind,
-    SUITE_CONFIG_FILE: config, SUITE_DATA_DIR: path.join(dir, 'site'), SUITE_MINDSUITE_AUTH_TEST: '1', SUITE_MINDSUITE_RESET_OUTBOX: path.join(dir, 'site', 'reset-outbox.jsonl'), PLANMIND_E2E_READY: path.join(dir, 'ready'),
+    SUITE_CONFIG_FILE: config, SUITE_DATA_DIR: phpRooted(path.join(dir, 'site')), SUITE_MINDSUITE_AUTH_TEST: '1', SUITE_MINDSUITE_RESET_OUTBOX: path.join(dir, 'site', 'reset-outbox.jsonl'), PLANMIND_E2E_READY: path.join(dir, 'ready'),
     ...(opts.loopbackCookie || process.env.PLANMIND_E2E_LOOPBACK_COOKIE === '1' ? { PLANMIND_E2E_LOOPBACK_COOKIE: '1' } : {}),
   };
   delete env.PHP_CLI_SERVER_WORKERS;
@@ -73,7 +91,7 @@ export async function fixture(port, opts = {}) {
   let diagnostics = ''; server.stderr.on('data', data => { diagnostics += data; });
   const origin = `http://127.0.0.1:${port}`, url = `${origin}/PlanMind/`;
   for (let i = 0; i < 80; i++) {
-    if (server.exitCode !== null) throw new Error(diagnostics);
+    if (server.exitCode !== null) throw new Error('Preview failed to start: ' + diagnostics);
     try {
       // Up when the API's public health answer says the config names the two people; then the two are planted in the scratch store.
       const health = await fetch(`${origin}/PlanMind/api.php?health`);
@@ -85,8 +103,28 @@ export async function fixture(port, opts = {}) {
         await writeFile(path.join(dir, 'ready'), '');
         return { server, dir, url, people, diagnostics: () => diagnostics };
       }
-    } catch (error) { if (/could not plant/.test(String(error))) { server.kill(); throw error; } }
+    } catch (error) { if (/could not plant/.test(String(error))) { await stopServer(server); throw error; } }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
-  server.kill(); throw new Error('Preview failed to start: ' + diagnostics);
+  await stopServer(server); throw new Error('Preview failed to start: ' + diagnostics);
+}
+/** Stops PHP and waits for it to be gone, so its pipes are closed before anything throws or exits. */
+async function stopServer(server) {
+  if (server.exitCode === null && server.signalCode === null) { server.kill(); await new Promise(resolve => server.once('exit', resolve)); }
+}
+const OWNER = 'owner.pid';
+/**
+ * Removes the scratch worlds of previews whose process is gone. A preview removes its own on a signal, but Windows has no SIGTERM:
+ * Playwright stops the web server there by killing its process tree, so no cleanup runs. Only a directory that names its owner, and
+ * whose owner no longer runs, is removed; anything else (another worktree's live preview, a directory from before this) is left alone.
+ */
+export async function sweepOrphans(prefix) {
+  const tmp = os.tmpdir();
+  for (const name of await readdir(tmp).catch(() => [])) {
+    if (!name.startsWith(prefix)) continue;
+    const pid = Number(await readFile(path.join(tmp, name, OWNER), 'utf8').catch(() => ''));
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) continue;
+    try { process.kill(pid, 0); continue; } catch (error) { if (error.code !== 'ESRCH') continue; }
+    await rm(path.join(tmp, name), { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
 }

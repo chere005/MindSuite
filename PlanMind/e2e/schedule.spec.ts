@@ -1188,7 +1188,8 @@ test.describe('Schedule: what a block shows of its words', () => {
       // As many lines as the block holds, judged by its layout: they fit, one more would not, the box clips the rest (an ellipsis after the last), and the words
       // take more lines than are shown. A short text, which takes fewer, is whole and clips nothing.
       for (const name of NAMES) { expectFilled(name, m[name]); }
-      for (const name of ['hour', 'two', 'half', 'four'] as const) {
+      // Windows' narrower fonts fit all of LONG (499 characters; a block's text holds 500) in the four-hour block, so it has nothing to cut there.
+      for (const name of process.platform === 'win32' ? ['hour', 'two', 'half'] as const : ['hour', 'two', 'half', 'four'] as const) {
         const one = m[name];
         expect(Number(one.lines), `${name} sets its lines`).toBeGreaterThanOrEqual(1);
         expect(one.whole, `${name}: the words are cut off after the last line`).toBeGreaterThan(one.shown + one.line);

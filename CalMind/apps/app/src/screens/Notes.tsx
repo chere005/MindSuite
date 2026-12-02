@@ -26,12 +26,13 @@ import { useSectionDrag, type SectionSlot } from '../components/sectiondrag';
 import { useSwipeLeft } from '../components/swiperow';
 import { Chevron } from '../components/Chevron';
 import { ChefHatGlyph, ClockGlyph } from '../components/KindIcons';
-import { SyncDot, syncWord } from '../components/SyncDot';
+import { STORAGE_FULL_TEXT, SyncDot, syncWord } from '../components/SyncDot';
 import { useToast } from '../components/Toast';
 import { EditExit } from '../components/EditExit';
 import { RecipeEditor } from './RecipeEditor';
 import { ItemModal } from '../components/ItemModal';
 import { NoteBodyInput, type NoteInputReveal } from '../components/NoteBodyInput';
+import { NoteAttachments } from '../components/NoteAttachments';
 
 // Half, as written, and double — the three a cook actually asks for.
 // The id stays ASCII: it reaches native as an accessibility identifier, and
@@ -299,6 +300,8 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   const refusedNoteIds = new Set(
     ((store as typeof store & { refusedNotes?: { id: string }[] }).refusedNotes ?? []).map((n) => n.id),
   );
+  // Refused because the account's note storage is full: said in the editor in its own words, never as too long.
+  const storageFullIds = new Set((store as typeof store & { storageFullIds?: string[] }).storageFullIds ?? []);
   const nav = useNav();
   const clock24 = useClock24();
   const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = useFolderView('notes');
@@ -1327,6 +1330,13 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
             </Pressable>
           )}
 
+          <NoteAttachments key={open.id} note={open} onChange={(change) => mutate((e) => {
+            const current = e.get(open.id);
+            if (current?.type !== 'note') return;
+            const document = current.payload.document ?? { version: 1, text: { bytes: 0, parts: [] }, attachments: [] };
+            e.put({ ...current, payload: { ...current.payload, document: { ...document, attachments: change(document.attachments) } } });
+          })} />
+
           {recipeOpen && (
             <RecipeEditor note={open} onClose={() => setRecipeOpen(false)} />
           )}
@@ -1377,6 +1387,11 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               </View>
             );
           })()}
+          {storageFullIds.has(open.id) && !refusedNoteIds.has(open.id) && (
+            <View testID="note-storage-full" style={s.tooLongRow}>
+              <Text style={s.tooLongText}>Not synced — {STORAGE_FULL_TEXT}</Text>
+            </View>
+          )}
           <View style={s.footRow}>
             <Text
               testID="editor-saved"
@@ -2026,6 +2041,9 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
               <NoteBody body={sharedScale === 1 ? openShared.payload.body : scaleRecipeBody(openShared.payload.body, sharedScale)} recipe={isRecipeNote(openShared.payload)} />
             </Pressable>
           )}
+          {/* The partner's photos, to look at: read through the share (the
+              server checks this note names the part), never edited here. */}
+          <NoteAttachments key={`sh:${openShared.id}`} note={openShared} partner={partner} />
           {/* Deleting a partner's note is a tombstone written where it
               lives, through sharedPut; the server accepts it inside the
               shared scope exactly as it accepts an edit. Same pill as my

@@ -47,8 +47,9 @@ if (($argv[1] ?? '') === 'child') {
     exit(0);
 }
 
-$root = sys_get_temp_dir() . '/mindsuite-reset-test-' . bin2hex(random_bytes(8));
-mkdir($root, 0700);
+require_once __DIR__ . '/test-dir.php';
+// msa_config takes a POSIX absolute store root; test-dir.php gives one on Windows too.
+$root = msa_test_dir('mindsuite-reset-test-');
 try {
     $key = bin2hex(random_bytes(16));
     $cfg = msa_config('dev', $key, $root);
@@ -100,7 +101,7 @@ try {
     $plain = json_encode($state);
     check(!str_contains($plain, 'alex') && !str_contains($plain, 'outsider') && !str_contains($plain, str_replace('-', '', $code)) &&
         isset($state['codes'][msr_name_key($cfg, 'ALEX')]), 'and inside it names and codes are only HMACs');
-    check((fileperms($stateFile) & 0777) === 0600, 'the state file is 0600');
+    check(PHP_OS_FAMILY === 'Windows' || (fileperms($stateFile) & 0777) === 0600, 'the state file is 0600'); // Windows has no POSIX mode bits
 
     // Limits: the gap, 3 an hour, 6 a day per account.
     $jobs = [];

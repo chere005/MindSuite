@@ -1,7 +1,7 @@
 {
 	"name": "mindsuite-desktop",
 	"productName": "MindSuite",
-	"version": "0.6.0",
+	"version": "0.12.0",
 	"private": true,
 	"description": "The MindSuite desktop workspace.",
 	"author": {
@@ -22,6 +22,8 @@
 		"install:mac": "sh tools/mac-sign-install.sh --install-prebuilt dist/release/signed/MindSuite.app",
 		"test:update": "node test/update-e2e.cjs",
 		"test:smoke": "node test/smoke.cjs",
+		"test:pagereader": "node test/pagereader-e2e.cjs",
+		"test:layout": "node test/layout-e2e.cjs",
 		"release:ci": "node tools/release-ci.cjs"
 	},
 	"dependencies": {
@@ -42,6 +44,7 @@
 			"shell.js",
 			"picker.js",
 			"picker.css",
+			"apps.json",
 			"assets/icon.png",
 			"assets/apps/*.svg"
 		],

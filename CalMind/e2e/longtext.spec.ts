@@ -15,6 +15,13 @@ const LONG =
   'Ring the vet about the prescription refill and also ask whether the dosage changes now that she is over twelve kilos, and whether they can post it rather than making me drive out there on a Saturday morning again';
 const NOSPACE = 'https://example.com/a/very/long/path/that/never/breaks/because/it/has/no/spaces/in/it/at/all/whatsoever/ok';
 
+/**
+ * Exact on macOS and Linux. Windows' fallback fonts (Segoe UI and friends) can round a
+ * one-line row 1 px taller depending on the glyphs in it; a wrapped row is a whole line
+ * (about 20 px) taller, so 1 px still tells one line from two.
+ */
+const FONT_PX = process.platform === 'win32' ? 1 : 0;
+
 let seq = 0;
 async function signup(page: Page): Promise<string> {
   const user = `lng${Date.now()}${seq++}`;
@@ -106,8 +113,8 @@ test('a long reminder is one line high, in the list and in the day panel', async
   const heights = await page.getByTestId('rem-row').evaluateAll((els) =>
     els.map((e) => Math.round(e.getBoundingClientRect().height)));
   const [short, long, nospace] = heights as [number, number, number];
-  expect(long, 'the long row is the short row\'s height, not a paragraph').toBe(short);
-  expect(nospace, 'and so is the unbreakable URL').toBe(short);
+  expect(Math.abs(long - short), 'the long row is the short row\'s height, not a paragraph').toBeLessThanOrEqual(FONT_PX);
+  expect(Math.abs(nospace - short), 'and so is the unbreakable URL').toBeLessThanOrEqual(FONT_PX);
 
   // The text really is longer than its box — otherwise the heights above
   // would agree because the viewport is wide, and the claim would be empty.
@@ -137,7 +144,7 @@ test('a long reminder is one line high, in the list and in the day panel', async
   const panel = await page.getByTestId('dp-rem-body').evaluateAll((els) =>
     els.map((e) => Math.round(e.getBoundingClientRect().height)));
   expect(panel.length, 'both reminders are in the panel').toBe(2);
-  expect(Math.max(...panel), 'the day panel row stays one line too').toBe(Math.min(...panel));
+  expect(Math.max(...panel) - Math.min(...panel), 'the day panel row stays one line too').toBeLessThanOrEqual(FONT_PX);
 });
 
 test('a long note title is one line high in the day panel too', async ({ page }) => {

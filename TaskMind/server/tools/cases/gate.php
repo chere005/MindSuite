@@ -23,7 +23,7 @@ function app_config(): array { return ['timezone' => 'America/Chicago', 'taskmin
 function theme_get(): string { return 'sage'; }
 PHP);
 /** php-cgi: the one PHP that reports the headers a script sets (the CLI does not), found next to this PHP or named by PHP_CGI. */
-$cgi = getenv('PHP_CGI') ?: dirname(PHP_BINARY) . '/php-cgi';
+$cgi = getenv('PHP_CGI') ?: dirname(PHP_BINARY) . (PHP_OS_FAMILY === 'Windows' ? '/php-cgi.exe' : '/php-cgi');
 check(is_executable($cgi), "php-cgi is needed to see response headers (found next to php, or set PHP_CGI); looked for $cgi");
 /** One request: [status, decoded body, headers as name => value]. */
 $childLog = '';
@@ -32,6 +32,8 @@ $request = function (string $dir, string $method, string $user, array $options =
     $env = $options + ['CONTENT_LENGTH' => (string)strlen($payload), 'PATH' => (string)getenv('PATH'), 'REDIRECT_STATUS' => '1', 'GATEWAY_INTERFACE' => 'CGI/1.1', 'SCRIPT_FILENAME' => $api, 'SCRIPT_NAME' => '/TaskMind/api.php',
         'REQUEST_METHOD' => $method, 'HTTP_HOST' => '127.0.0.1:8870', 'REMOTE_ADDR' => '127.0.0.1', 'TASKMIND_LIB_DIR' => realpath(__DIR__ . '/../../lib'),
         'TASKMIND_SITE_LIB' => $site, 'TASKMIND_DATA_DIR' => $dir, 'GATE_USER' => $user];
+    // Windows: a child without SystemRoot cannot seed its random source, and without TEMP/TMP it has no temp dir.
+    if (PHP_OS_FAMILY === 'Windows') { foreach (['SystemRoot', 'TEMP', 'TMP'] as $name) { if (getenv($name) !== false) { $env += [$name => (string)getenv($name)]; } } }
     $p = proc_open([$cgi, ...harness_php_flags(), '-f', $api], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     check(is_resource($p), 'child started');
     if ($payload !== '') { fwrite($pipes[0], $payload); }

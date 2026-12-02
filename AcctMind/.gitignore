@@ -3,10 +3,6 @@ node_modules/
 .expo/
 apps/app/dist/
 apps/app/web-build/
-desktop/dist-desktop/
-desktop/src-tauri/target/
-desktop/.smoke-build.log
-desktop/.smoke-launch.log
 
 # Continuous native generation: ios/ and android/ are `expo prebuild` output
 # and are disposable. The watch target is NOT in there — it lives in
@@ -28,9 +24,6 @@ playwright-report/
 !.claude/launch.json
 
 .DS_Store
-
-# Tauri regenerates these on every build.
-desktop/src-tauri/gen/schemas/
 
 # Local, per-machine build settings (APPLE_TEAM_ID and the like).
 .env

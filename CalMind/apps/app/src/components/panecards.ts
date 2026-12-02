@@ -44,6 +44,17 @@ export const ADD_ESTIMATE = 143;
 export const EDITOR_MIN = 520;
 export const DAY_MIN = 150;
 export const UPCOMING_MIN = 132;
+/** What Coming up's minimum keeps beyond its measured first day (132 over the 127 measured with Mac fonts). */
+export const UPCOMING_SLACK = 5;
+
+/**
+ * Coming up's minimum from the card's own measure of its header and first day (`measured`, card border included), so the
+ * first day stays whole in whatever font the platform draws it: Windows' Segoe UI made it 133 where Mac fonts made 127,
+ * and the fixed 132 cut its second row. Never below UPCOMING_MIN, so where the old number fitted nothing moves.
+ */
+export function upcomingMin(measured: number | null | undefined): number {
+  return measured ? Math.max(UPCOMING_MIN, Math.ceil(measured) + UPCOMING_SLACK) : UPCOMING_MIN;
+}
 
 /** With Coming up beside it, the day card never takes more than this share of the column. */
 export const DAY_SHARE = 0.55;

@@ -31,7 +31,7 @@ for p in $(git config --get-all mindsuite.publicRemote); do
   if [ "$p" = "$remote" ] || [ "$p" = "$url" ]; then public=1; fi
 done
 APPS='AcctMind|CalMind|MealMind|CoreMind|PlanMind|ReadMind|TaskMind|MindSuiteDesktop|MindSuite'
-PREFLIGHT='refs/heads/preflight/(acctmind|calmind|mealmind|planmind|taskmind|desktop)/[0-9a-f]{7,40}'
+PREFLIGHT='refs/heads/preflight/(planmind|taskmind|desktop)/[0-9a-f]{7,40}'
 public_ref_ok() {
   printf '%s\n' "$1" | grep -Eqx "refs/heads/main|refs/tags/($APPS)/[0-9]+\.[0-9]+\.[0-9]+|$PREFLIGHT"
 }

@@ -111,6 +111,7 @@ export type NoteType = 'note' | 'recipe' | 'daily-log';
 export type DailyLogCard = { id: string; date: string; food: string; exercise: string; mood: string; graffirmations?: string };
 export type Note = {
   title: string; body: string; date: string | null;
+  document?: import('./notedocument').NoteDocument;
   folderId: string; sectionId: string; ord: string; recipe?: boolean; noteType?: NoteType; logCards?: DailyLogCard[];
   /**
    * VARIANTS of one recipe (the owner, 2026-08-22, of the Cheese card: "a dropdown

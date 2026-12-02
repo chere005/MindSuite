@@ -40,7 +40,9 @@ if (!is_file($lib . '/auth.php')) {
 }
 
 // ------------------------------------------------------------ the scratch instance
-$tmp = sys_get_temp_dir() . '/acctmind-test-' . getmypid();
+// The site library takes a POSIX absolute store root (the server is Linux; part of the sign-in contract), so on Windows the
+// scratch directory goes without its drive letter (posix_root()); macOS and Linux keep the path as it is.
+$tmp = posix_root(sys_get_temp_dir() . '/acctmind-test-' . getmypid());
 $web = "$tmp/web";
 @mkdir($web . '/_expo', 0700, true);
 @mkdir("$tmp/data", 0700, true);
@@ -55,12 +57,13 @@ file_put_contents("$web/_expo/bundle.js", "console.log('bundle')");
 file_put_contents("$tmp/data/accounts.json", json_encode(['tester' => ['password' => password_hash('correct horse', PASSWORD_BCRYPT, ['cost' => 4])]]));
 
 // ------------------------------------------------------------------ the server
-$env = "SUITE_DATA_DIR=$tmp/data ACCTMIND_LIB=" . escapeshellarg($lib)
-     . ' ACCTMIND_SHELL=' . escapeshellarg("$tmp/shell/app.html");
+// An argv array and an env array, no shell: the same server on every OS (9 is SIGKILL; the constant needs pcntl).
+$null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 $srv = proc_open(
-    "$env exec php -d opcache.enable=0 -S 127.0.0.1:$port -t " . escapeshellarg($web) . ' 2>/dev/null',
-    [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, null, ['bypass_shell' => false]);
-register_shutdown_function(static function () use ($srv) { if (is_resource($srv)) { proc_terminate($srv, SIGKILL); } });
+    ['php', '-d', 'opcache.enable=0', '-S', "127.0.0.1:$port", '-t', $web],
+    [1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $pipes, null,
+    array_merge(getenv(), ['SUITE_DATA_DIR' => "$tmp/data", 'ACCTMIND_LIB' => $lib, 'ACCTMIND_SHELL' => "$tmp/shell/app.html"]));
+register_shutdown_function(static function () use ($srv) { if (is_resource($srv)) { proc_terminate($srv, 9); } });
 for ($i = 0; $i < 100 && @fsockopen('127.0.0.1', $port) === false; $i++) { usleep(50_000); }
 
 // ------------------------------------------------------------------- the checks
@@ -487,6 +490,13 @@ exit($fail === 0 ? 0 : 1);
 function expect(bool $ok, string $what): void { check($what, $ok); }
 
 /** A port nothing is listening on, from the OS's ephemeral range: never one of the suite's reserved lane ports. */
+/** `$path` without its drive letter, with forward slashes, on Windows (moving to that drive's root when elsewhere); unchanged on other OSes. */
+function posix_root(string $path): string {
+    if (PHP_OS_FAMILY !== 'Windows' || preg_match('#\A([A-Za-z]):[/\\\\]#', $path, $m) !== 1) { return $path; }
+    if (!preg_match('#\A' . $m[1] . ':#i', (string) getcwd())) { chdir($m[1] . ':\\'); }
+    return str_replace('\\', '/', substr($path, 2));
+}
+
 function free_port(): int {
     $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
     if ($socket === false) { fwrite(STDERR, "server suite: no free port ($errstr)\n"); exit(1); }
@@ -515,7 +525,7 @@ function start_server(string $docroot, array $env, string $name, string $sandbox
     $port = free_port();
     $flags = [...php_flags(), '-d', "error_log=$sandbox/$name-errors.log", '-d', "session.save_path=$sandbox/sessions", ...$more];
     $out = ['file', "$sandbox/$name-server.log", 'a'];
-    $process = proc_open([PHP_BINARY, ...$flags, '-S', "127.0.0.1:$port", '-t', $docroot], [0 => ['file', '/dev/null', 'r'], 1 => $out, 2 => $out], $pipes, null, $env);
+    $process = proc_open([PHP_BINARY, ...$flags, '-S', "127.0.0.1:$port", '-t', $docroot], [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => $out, 2 => $out], $pipes, null, $env);
     if (!is_resource($process)) { expect(false, "the $name server started"); }
     for ($i = 0; $i < 200; $i++) {
         $c = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);

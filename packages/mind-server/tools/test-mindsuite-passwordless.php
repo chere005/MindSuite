@@ -4,13 +4,9 @@ declare(strict_types=1);
 define('MSA_BCRYPT_COST', 4);
 require_once __DIR__ . '/../lib/mindsuite-passkeys.php';
 function assert_ok(bool $ok, string $why): void { if (!$ok) { throw new RuntimeException($why); } echo "ok - $why\n"; }
-$dir = sys_get_temp_dir() . '/mindsuite-passwordless-' . bin2hex(random_bytes(8));
-mkdir($dir, 0700);
+require_once __DIR__ . '/test-dir.php';
+$dir = msa_test_dir('mindsuite-passwordless-');
 $store = $dir;
-if (PHP_OS_FAMILY === 'Windows' && preg_match('#\A[A-Za-z]:[/\\\\]#', $dir) === 1) {
-    chdir(substr($dir, 0, 3));
-    $store = str_replace('\\', '/', substr($dir, 2));
-}
 try {
     $cfg = msa_config('dev', 'passwordless-fixture-key', $store) + ['rp_id' => 'localhost', 'origin' => 'http://localhost'];
     $db = ['version' => 1, 'accounts' => [], 'sessions' => [], 'passkeys' => [], 'challenges' => []];

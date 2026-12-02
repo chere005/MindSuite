@@ -6,7 +6,7 @@
  * (the ticks describe the All canvas). View + hidden live in the synced pref
  * record, so the choice follows the account across devices.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { byRecOrd, prefsOf, prefsPut, type Rec } from '@calmind/core';
 import { useStore } from '../store';
@@ -51,10 +51,34 @@ export function useFolderView(app: 'reminders' | 'notes'): FolderView {
   }, [recs, sharedRecs, sharedPartner, app]);
 }
 
+/**
+ * Which app's picker menu is open, outside any one picker. A screen that lands on a shared folder is drawn twice: the own-folders
+ * screen while the partner's folders load, then the shared screen, each with its own picker. The menu opened on the first must
+ * still be open on the second (it then lists the shared rows), not vanish under the finger. A picker that goes away with no other
+ * taking its place in the same commit (sign-out, another tab) forgets it.
+ */
+const openMenus = new Set<string>();
+const livePickers = new Map<string, number>();
+function useMenuOpen(app: string): [boolean, (next: boolean) => void] {
+  const [open, setOpenState] = useState(() => openMenus.has(app));
+  useEffect(() => {
+    livePickers.set(app, (livePickers.get(app) ?? 0) + 1);
+    return () => {
+      livePickers.set(app, (livePickers.get(app) ?? 1) - 1);
+      setTimeout(() => { if (!livePickers.get(app)) openMenus.delete(app); }, 0);
+    };
+  }, [app]);
+  const setOpen = (next: boolean) => {
+    if (next) openMenus.add(app); else openMenus.delete(app);
+    setOpenState(next);
+  };
+  return [open, setOpen];
+}
+
 export function FolderPick({ app }: { app: 'reminders' | 'notes' }) {
   const { recs, mutate, sharedPartnerLabel } = useStore();
   const { view, hidden, folders, visible, sharedFolders, hiddenShared, sharedPartner, sharedView } = useFolderView(app);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useMenuOpen(app);
   const [manage, setManage] = useState(false);
 
   const active = folders.find((f) => f.id === view);

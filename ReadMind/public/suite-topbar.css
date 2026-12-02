@@ -59,6 +59,10 @@
   overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
 }
 .ms-app-bar .ms-app-menu[hidden] { display: none; }
+/* The containing suite owns identity; the app keeps its own settings and actions. */
+:root[data-ms-account-managed="true"] [data-ms-account-action] { display: none !important; }
+:root[data-ms-account-managed="true"] .ms-app-account-label { display: none; }
+:root[data-ms-account-managed="true"] .ms-app-account-face::before { content: 'Settings'; font-size: 14px; font-weight: 600; }
 .ms-app-bar .ms-app-menu form { margin: 0; padding: 0; }
 .ms-app-bar .ms-app-menu .ms-app-menu-row {
   box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px;

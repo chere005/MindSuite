@@ -1,0 +1,63 @@
+/**
+ * Expo config plugin: the photo reader's ONNX Runtime, made to build here and
+ * pinned to the version of the JS package (onnxruntime-react-native).
+ *
+ * onnxruntime-react-native is autolinked like any React Native library, but
+ * its native side as published does not build with this toolchain and does
+ * not say which runtime it wants:
+ *  - android/build.gradle calls Gradle's internal `VersionNumber`, which
+ *    Gradle 9 (React Native 0.86) no longer has, so the whole Android build
+ *    fails at configuration ("Could not get unknown property 'VersionNumber'");
+ *    the call only guards React Native < 0.71, so it is removed;
+ *  - it asks for onnxruntime-android `latest.integration` and the
+ *    `onnxruntime-c` pod unversioned: every build could pick up a different
+ *    runtime. Both are pinned to the package's own version.
+ *
+ * The gradle file lives in node_modules, so it is patched at prebuild (every
+ * lane build runs one) by an idempotent rewrite; the pod is pinned in the
+ * generated Podfile. Neither changes anything when it is already right.
+ */
+const fs = require('fs');
+const path = require('path');
+const { withDangerousMod } = require('expo/config-plugins');
+
+function ortPackageDir(projectRoot) {
+  return path.dirname(require.resolve('onnxruntime-react-native/package.json', { paths: [projectRoot] }));
+}
+
+/** Rewrites onnxruntime-react-native's android/build.gradle; returns the new text. */
+function patchGradle(text, version) {
+  return text
+    .replace(/\n\s*if \(VersionNumber\.parse\(REACT_NATIVE_VERSION\) < VersionNumber\.parse\("0\.71"\)\) \{[^}]*\}\n/, '\n')
+    .replace(/(com\.microsoft\.onnxruntime:onnxruntime-android(?:-qnn)?):latest\.integration@aar/g, `$1:${version}@aar`);
+}
+
+const withOnnxruntime = (config) => {
+  config = withDangerousMod(config, ['android', (cfg) => {
+    const dir = ortPackageDir(cfg.modRequest.projectRoot);
+    const version = require(path.join(dir, 'package.json')).version;
+    const file = path.join(dir, 'android', 'build.gradle');
+    const before = fs.readFileSync(file, 'utf8');
+    const after = patchGradle(before, version);
+    if (after.includes('VersionNumber') || after.includes('onnxruntime-android:latest')) {
+      throw new Error('with-onnxruntime: onnxruntime-react-native android/build.gradle changed shape; update app/plugins/with-onnxruntime.js');
+    }
+    if (after !== before) fs.writeFileSync(file, after);
+    return cfg;
+  }]);
+  config = withDangerousMod(config, ['ios', (cfg) => {
+    const version = require(path.join(ortPackageDir(cfg.modRequest.projectRoot), 'package.json')).version;
+    const file = path.join(cfg.modRequest.platformProjectRoot, 'Podfile');
+    const text = fs.readFileSync(file, 'utf8');
+    if (!text.includes("pod 'onnxruntime-c'")) {
+      const pinned = text.replace(/^(target .+ do\n)/m, `$1  # The photo reader's ONNX Runtime, the same version as onnxruntime-react-native (app/plugins/with-onnxruntime.js).\n  pod 'onnxruntime-c', '${version}'\n`);
+      if (pinned === text) throw new Error('with-onnxruntime: no target block in the Podfile');
+      fs.writeFileSync(file, pinned);
+    }
+    return cfg;
+  }]);
+  return config;
+};
+
+module.exports = withOnnxruntime;
+module.exports.patchGradle = patchGradle;

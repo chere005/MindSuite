@@ -3,7 +3,7 @@ import { dayLabel, periodStart, shiftPeriod } from '../packages/core/src/planner
 import { MIN_CONTRAST } from '../packages/core/src/planner';
 import { weekRange } from '../packages/core/src/dates';
 import { THEMES, type ThemeName } from '../apps/app/src/theme';
-import { apiLogin, browserStorage, hitSizes, login, showHalf, showTheme, textContrast, today } from './helpers';
+import { apiLogin, browserStorage, hitSizes, login, restFinger, showHalf, showTheme, textContrast, today } from './helpers';
 import { OWNER, OWNER_NAME } from './people';
 
 // Phone project only (the file name says phone), all of it in the real app against the real server:
@@ -356,6 +356,7 @@ test('phone: the controls used every day are 44px targets', async ({ page, baseU
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
     await touch('touchStart', from.x, from.y);
     for (let i = 1; i <= 8; i++) { await touch('touchMove', from.x - (90 * i) / 8, from.y); }
+    await restFinger(page);
     await touch('touchEnd');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await reach('entry swipe', '.day-ev-del');

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DAY_MIN, EDITOR_MIN, UPCOMING_MIN } from '../apps/app/src/components/panecards';
-import { LONG_TITLES, cardBoxes, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, subscribeTeamSync, useTheme, type Box } from './panehelpers';
+import { DAY_MIN, EDITOR_MIN, UPCOMING_MIN, upcomingMin } from '../apps/app/src/components/panecards';
+import { LONG_TITLES, cardBoxes, enterQuick, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, subscribeTeamSync, useTheme, type Box } from './panehelpers';
 
 /**
  * The Calendar's right pane at desktop width: a column of cards on a recessed
@@ -26,13 +26,29 @@ const PANE_PAD = 12;
 const IDS = ['cal-pane-add', 'cal-pane-editor', 'cal-pane-day', 'cal-pane-upcoming'] as const;
 type Id = (typeof IDS)[number];
 
+/**
+ * Coming up's minimum as the app works it out (panecards.ts upcomingMin): the card's header and its first day's heading
+ * and two rows as drawn, plus the slack, never below UPCOMING_MIN. Mac fonts give UPCOMING_MIN itself; Segoe UI on
+ * Windows draws that block taller, so there the rule's numbers come from the page, not the constant (elsewhere the
+ * constant, as before). Coming up must be shown.
+ */
+async function upcomingMinAsDrawn(page: Page): Promise<number> {
+  await expect(page.getByTestId('cal-pane-upcoming')).toBeVisible();
+  const card = (await page.getByTestId('cal-pane-upcoming').boundingBox())!;
+  const partBottom = await page.getByTestId('cal-up-day').first().evaluate((el) => {
+    const b = (el.firstElementChild as HTMLElement).getBoundingClientRect();
+    return b.y + b.height;
+  });
+  // The card's own sum: header and marked block from inside its top border, then both border lines.
+  return upcomingMin(partBottom - card.y - 1 + 2);
+}
+
 /** A small data set that fits a tall window whole: two events today, one each on the next two days. */
 async function seedLight(page: Page) {
   const quick = async (line: string) => {
     await page.getByTestId('quick-kind-event').click();
     await page.getByTestId('quick-add').fill(line);
-    await page.getByTestId('quick-add').press('Enter');
-    await expect(page.getByTestId('quick-add')).toHaveValue('');
+    await enterQuick(page.getByTestId('quick-add'));
   };
   await quick(`${LONG_TITLES[0]} 9am`);
   await quick(`${LONG_TITLES[1]} 11am`);
@@ -198,6 +214,8 @@ test('a short window: the editor keeps its priority, Coming up then the day give
   await page.setViewportSize({ width: 1440, height: 1200 });
   await signup(page);
   await seedDays(page);
+  await settle(page);
+  const upMin = process.platform === 'win32' ? await upcomingMinAsDrawn(page) : UPCOMING_MIN;
   await openFirstEvent(page);
 
   // The rule, measured on the real layout at a run of window heights: a card
@@ -212,7 +230,7 @@ test('a short window: the editor keeps its priority, Coming up then the day give
     expect(shown, `h${height}: Add and the editor are never dropped`).toEqual(expect.arrayContaining(['cal-pane-add', 'cal-pane-editor']));
     const avail = well.height - 2 * PANE_PAD;
     const add = boxes['cal-pane-add']!.height;
-    const need = (day: boolean, up: boolean) => add + EDITOR_MIN + (day ? DAY_MIN : 0) + (up ? UPCOMING_MIN : 0) + PANE_GAP * (1 + (day ? 1 : 0) + (up ? 1 : 0));
+    const need = (day: boolean, up: boolean) => add + EDITOR_MIN + (day ? DAY_MIN : 0) + (up ? upMin : 0) + PANE_GAP * (1 + (day ? 1 : 0) + (up ? 1 : 0));
     // Coming up goes when the full set's minimums do not fit; the day goes when the day's and the editor's alone do not.
     if (!boxes['cal-pane-upcoming']) expect(need(true, true), `h${height}: Coming up is dropped only when the minimums do not fit`).toBeGreaterThan(avail);
     if (!boxes['cal-pane-day']) expect(need(true, false), `h${height}: the day is dropped only when its minimum does not fit`).toBeGreaterThan(avail);
@@ -222,15 +240,20 @@ test('a short window: the editor keeps its priority, Coming up then the day give
     // What is shown is in order, inside the well, with the gap, and shrunk no lower than its minimum.
     expectStack(boxes, well, shown);
     if (boxes['cal-pane-day']) expect(boxes['cal-pane-day'].height, `h${height}: day minimum`).toBeGreaterThanOrEqual(DAY_MIN - 1);
-    if (boxes['cal-pane-upcoming']) expect(boxes['cal-pane-upcoming'].height, `h${height}: Coming up minimum`).toBeGreaterThanOrEqual(UPCOMING_MIN - 1);
+    if (boxes['cal-pane-upcoming']) expect(boxes['cal-pane-upcoming'].height, `h${height}: Coming up minimum`).toBeGreaterThanOrEqual(upMin - 1);
     // The minimum is real content: tomorrow's heading and both its rows are whole inside the card, not cut by its edge.
     if (boxes['cal-pane-upcoming']) {
       const up = boxes['cal-pane-upcoming'];
       const first = (await page.getByTestId('cal-up-day').first().boundingBox())!;
       expect(first.y + first.height, `h${height}: Coming up's first day is not cut off`).toBeLessThanOrEqual(up.y + up.height - 1);
     }
-    // The editor has the largest share of what is left once Add is counted.
-    expect(boxes['cal-pane-editor']!.height, `h${height}: editor height`).toBeGreaterThanOrEqual(Math.min(EDITOR_MIN, avail - add - PANE_GAP) - 1);
+    // The editor has the largest share of what is left once Add is counted. EDITOR_MIN is the form's
+    // height in macOS fonts (its date row wraps there); Windows' narrower fonts keep that row on one
+    // line, so the whole form is shorter than the minimum and needs only its own height.
+    const editorNeed = process.platform === 'win32'
+      ? Math.min(EDITOR_MIN, boxes['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor')))
+      : EDITOR_MIN;
+    expect(boxes['cal-pane-editor']!.height, `h${height}: editor height`).toBeGreaterThanOrEqual(Math.min(editorNeed, avail - add - PANE_GAP) - 1);
   }
   // Taller windows only ever add cards, in order: the day, then Coming up.
   expect(seen[520]).toEqual(['cal-pane-add', 'cal-pane-editor']);
@@ -259,6 +282,8 @@ test('a short item (a read-only event, a reminder) reserves only its own height:
   await signup(page);
   await seedDays(page);
   await subscribeTeamSync(page);
+  await settle(page);
+  const upMin = process.platform === 'win32' ? await upcomingMinAsDrawn(page) : UPCOMING_MIN;
   const items = {
     readonly: page.getByTestId('dp-sub-body').filter({ hasText: 'Team sync' }),
     reminder: page.getByTestId('dp-rem-body').filter({ hasText: 'Renew the parking permit' }),
@@ -288,7 +313,7 @@ test('a short item (a read-only event, a reminder) reserves only its own height:
       const add = boxes['cal-pane-add']!.height;
       const item = boxes['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
       expect(item, `${name}: shorter than an event form`).toBeLessThan(EDITOR_MIN);
-      const need = (day: boolean, up: boolean) => add + item + (day ? DAY_MIN : 0) + (up ? UPCOMING_MIN : 0) + PANE_GAP * (1 + (day ? 1 : 0) + (up ? 1 : 0));
+      const need = (day: boolean, up: boolean) => add + item + (day ? DAY_MIN : 0) + (up ? upMin : 0) + PANE_GAP * (1 + (day ? 1 : 0) + (up ? 1 : 0));
       // Within a pixel of rounding either way: a card is shown exactly when its minimum fits.
       if (need(true, true) <= avail - 2) expect(shown, `${name} h${height}: room for every card`).toEqual([...IDS]);
       if (need(true, false) <= avail - 2) expect(shown, `${name} h${height}: room for the day`).toContain('cal-pane-day');
@@ -299,7 +324,7 @@ test('a short item (a read-only event, a reminder) reserves only its own height:
         expect(boxes['cal-pane-day'].height, `${name} h${height}: day minimum`).toBeGreaterThanOrEqual(DAY_MIN - 1);
         expect(await clippedBy(page, 'cal-pane-editor'), `${name} h${height}: the item is not cut for the day`).toBeLessThanOrEqual(1);
       }
-      if (boxes['cal-pane-upcoming']) expect(boxes['cal-pane-upcoming'].height, `${name} h${height}: Coming up minimum`).toBeGreaterThanOrEqual(UPCOMING_MIN - 1);
+      if (boxes['cal-pane-upcoming']) expect(boxes['cal-pane-upcoming'].height, `${name} h${height}: Coming up minimum`).toBeGreaterThanOrEqual(upMin - 1);
     }
     // An event's form would have dropped the day at 820 (see the short-window test); a short item does not.
     expect(seen[820], `${name} at 820`).toContain('cal-pane-day');
@@ -312,7 +337,14 @@ test('a short item (a read-only event, a reminder) reserves only its own height:
       const before = (await cardBoxes(page))['cal-pane-editor']!.height;
       await form.getByRole('button', { name: 'Event', exact: true }).click();
       await settle(page);
-      const grown = (await cardBoxes(page))['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
+      let grown = (await cardBoxes(page))['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
+      if (process.platform === 'win32' && grown <= before + 20) {
+        // Windows' narrower fonts keep the all-day event's "date to date" row on one line, so the switch
+        // alone does not grow the form there; giving it a time does, and the rule under test is the same.
+        await form.getByText('+ Time', { exact: true }).click();
+        await settle(page);
+        grown = (await cardBoxes(page))['cal-pane-editor']!.height + (await clippedBy(page, 'cal-pane-editor'));
+      }
       expect(grown, 'the form grew').toBeGreaterThan(before + 20);
       const boxes = await cardBoxes(page);
       const avail = (await page.getByTestId('cal-pane-cards').boundingBox())!.height - 2 * PANE_PAD;
@@ -365,8 +397,7 @@ test('a busy day: the day card gives up height and scrolls inside while the edit
   const quick = async (line: string) => {
     await page.getByTestId('quick-kind-event').click();
     await page.getByTestId('quick-add').fill(line);
-    await page.getByTestId('quick-add').press('Enter');
-    await expect(page.getByTestId('quick-add')).toHaveValue('');
+    await enterQuick(page.getByTestId('quick-add'));
   };
   for (const n of names) await quick(`Busy review ${n} 9am`);
   await quick(`Piano lesson 5pm ${mdIn(1)}`);
@@ -500,7 +531,7 @@ test('below 1180 px an open reminder keeps the whole pane: no cards around it', 
   await signup(page);
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('quick-add').fill('Buy milk');
-  await page.getByTestId('quick-add').press('Enter');
+  await enterQuick(page.getByTestId('quick-add'));
   await page.getByTestId('rem-body').filter({ hasText: 'Buy milk' }).first().click();
   const pane = page.getByTestId('wide-detail');
   await expect(pane.getByPlaceholder(/What\?/)).toHaveValue('Buy milk');
@@ -522,7 +553,7 @@ test('at 1440 px Notes and Habits get no card column, and an open reminder does 
   await signup(page);
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('quick-add').fill('Buy milk');
-  await page.getByTestId('quick-add').press('Enter');
+  await enterQuick(page.getByTestId('quick-add'));
   await page.getByTestId('rem-body').filter({ hasText: 'Buy milk' }).first().click();
   await expect(page.getByTestId('rem-pane-editor')).toBeVisible();
   const none = ['cal-pane-cards', 'cal-pane-add', 'cal-pane-editor', 'rem-pane-cards', 'rem-pane-add', 'rem-pane-editor', 'wide-item', 'wide-detail'];

@@ -229,6 +229,17 @@ describe('a refusal says WHY (TODO §2: a bad id was reported as "too long")', (
     expect(e.refusals()).toEqual([{ id: 'big', why: 'too_large' }]);
   });
 
+  it("a full account's note storage keeps its own reason, not too_large", async () => {
+    const e = new SyncEngine();
+    e.put(note('photo'), 1);
+    e.put(note('big'), 1);
+    await e.sync(async () => ({
+      cursor: 1, changes: [], rejected: ['photo', 'big'], rejectedWhy: { photo: 'storage_full', big: 'too_large' },
+    }));
+    expect(e.refusals()).toEqual([{ id: 'photo', why: 'storage_full' }, { id: 'big', why: 'too_large' }]);
+    expect(e.hasPending(), 'both are still owed').toBe(true);
+  });
+
   it('an unknown reason word is not trusted as a reason', async () => {
     const e = new SyncEngine();
     e.put(note('big'), 1);

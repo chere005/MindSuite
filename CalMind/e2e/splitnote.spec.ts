@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { olderServer } from './olderserver';
 
 /**
  * A note too long to save can be SPLIT, not only shortened by hand (#75).
@@ -15,6 +16,7 @@ const BODY = Array.from({ length: 100 }, (_, i) => `${i} ${PARA.repeat(10)}`).jo
 
 async function writeLongNote(page: Page, title: string) {
   const user = `split${Date.now()}`;
+  await olderServer(page); // the 64KB limit is an inline note's (e2e/olderserver.ts)
   await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 

@@ -40,14 +40,26 @@ export const ACCOUNTS = { alex: 'alex-e2e-password', sam: 'sam-e2e-password', ro
 /** Where the site's /account/ (and the API's shared recover) put their reset jobs in this harness, instead of mailing. */
 export const RESET_OUTBOX = join(DIR, 'site', 'reset-outbox.jsonl');
 
+/**
+ * A path as the site library takes it: POSIX absolute (the host is Linux; that check is part of the sign-in contract, so the
+ * harness adapts, never the library). On Windows: no drive letter, forward slashes, which PHP resolves against the drive of
+ * its working directory (this checkout's). Unchanged on macOS and Linux.
+ */
+function phpRooted(p: string): string {
+  const drive = process.platform === 'win32' ? /^([A-Za-z]):[\\/]/.exec(p) : null;
+  if (!drive) return p;
+  if (!process.cwd().toUpperCase().startsWith(drive[1].toUpperCase() + ':')) throw new Error(`PHP reads ${p} from the drive of ${process.cwd()}: put TEMP on that drive`);
+  return p.slice(2).replaceAll('\\', '/');
+}
+
 /** The environment both the PHP server and the seed script run in. */
 export function phpEnv(): Record<string, string> {
   return {
     CALMIND_DATA_DIR: join(DIR, 'calmind'),
-    CALMIND_SITE_LIB: SITE_LIB,
+    CALMIND_SITE_LIB: phpRooted(SITE_LIB),
     CALMIND_SITE_CONFIG: CONFIG_FILE,
     CALMIND_MEETREQ_USER: 'alex',
-    SUITE_DATA_DIR: join(DIR, 'site'),
+    SUITE_DATA_DIR: phpRooted(join(DIR, 'site')),
     SUITE_MINDSUITE_AUTH_TEST: '1',
     SUITE_MINDSUITE_RESET_OUTBOX: RESET_OUTBOX,
   };

@@ -14,6 +14,7 @@ Release orchestration, the platform-build origin and the suite's guards. Everyth
 - **Shared code lives elsewhere.** TypeScript bodies in `packages/mind-core` (`@mind/core`; apps reach them through one-line `packages/core/src/<m>.ts` stubs pinned by its `test/facade.test.ts`), PHP origins in `packages/mind-server`, and every other byte-identical app file is a group in `tools/shared-files.json`.
 - **A shared file changes at its origin,** then the SAME BYTES go over its `copies` (`npm run check:shared -- --fix <id|all>`, clean tree only); never edit one copy alone. `shared-files.json` is hand-kept; never drop a group or copy to go green. `retry-installs.sh` here is the origin of every app's `tools/retry-installs.sh`.
 - **The site's copies are `external` entries,** compared only by `npm run check:shared` (`--external`) against a sibling `seancheren-site` checkout (`MIND_SITE_DIR` names another; an absent one prints `skipped`: read the output, not the exit code).
+- **Copies with no origin here** (both in standalone repos, e.g. NoteMind's and ScrollMind's `apple-signin.cjs`) are pairs in `check-sibling-copies.mjs`, run by `npm run check:shared` and preflight against `../<repo>` checkouts (`MIND_SIBLINGS_DIR` names another parent; an absent one prints `skipped`). `MealMind/packages/core` is a twin of CalMind's: every identical file is a group; `src/appconfig.ts` and `src/index.ts` differ on purpose. The app table (key, label, path, colour) is `packages/mind-server/assets/mindsuite-apps.json`, copied to `Desktop/apps.json` and the site's `lib/mindsuite-apps.json`; `Desktop/picker.{js,css}` is the origin of the site's `public/MindSuite/` copies.
 - **The deploy graph lives only in `plan.sh`** (`ORDER`, `downstream_of()`, `resolve_plan`); `deploy.sh` and `dtp.sh` source it before reading flags; a new edge goes there. Deploys CASCADE; `--only` ships one thing.
 - **`npm run dtp` / `tdtp` wrap `dtp.sh`**, the suite orchestrator (not a per-repo release script). No default target: pass one after `--`. tdtp (`--full`) runs each lane's tests first.
 - **The core lane ships and tags nothing:** it runs `check:mind-core` and `tools/check-shared.mjs` (`--full`: also root `npm test` and `typecheck`), then refuses if `packages/` or `tools/` or a `downstream_of core` app has uncommitted tracked changes. `dtp.sh core` still ships the downstream apps after it unless `--only`; `deploy.sh core` drops apps that were there only by cascade.
@@ -27,7 +28,7 @@ npm test                              # storage, auth (incl. webauthn, app sign-
 npm run typecheck                     # @mind/core
 npm run dtp -- all --plan             # resolve the release order and stop
 npm run deploy -- all --dry-run       # every deploy step, writing nothing
-npm run tdtp -- all --platforms       # test-first, whole suite, plus each app's macOS/iOS/Android builds
+npm run tdtp -- all --platforms       # test-first, whole suite, plus each app's platform builds
 sh tools/suite/check-heavy-lock.sh    # after any change to CalMind/tools/heavy-lock.sh (~2.5 min; no lane runs it)
 sh tools/suite/check-plan.sh          # release order and the .private-targets extension (seconds)
 ```
@@ -36,7 +37,7 @@ sh tools/suite/check-plan.sh          # release order and the .private-targets e
 
 ## Platforms
 
-- Each app carries `tools/build-platforms.sh`; `dtp.sh` DETECTS it and passes `--platforms` through as `--mac --ios --android` to lanes that take those names (else bare; `--web` = release with no platform builds when the flag is unset). The suite owns the ORDER and the pass-through only.
+- Each app carries `tools/build-platforms.sh`; `dtp.sh` DETECTS it and passes `--platforms` through as `--ios --android` to a lane with its own `--ios)` arm (CalMind, MealMind, AcctMind: their desktop app is MindSuite Desktop) or `--mac --ios --android` to one that takes those names (else bare; `--web` = release with no platform builds when the flag is unset). The suite owns the ORDER and the pass-through only.
 - `build-platforms.sh` here is the **fallback** (run only for an app with no script of its own: today none) and the ORIGIN of the app copies; keep it complete. Its marked `devicectl_install` block must stay identical in every app (`check-locked-install.sh`).
 - **Private targets:** one name per line in the untracked `.private-targets` at the suite root (per machine; default none); `plan.sh` appends them last and they run their own `tools/` lane, taking `--web` as a no-op.
 - **Per-machine values** (devices, Apple team, people) live in the untracked `<app>/.local/machine.env` (`CalMind/tools/machine-env.sh`, shape in `CalMind/tools/machine.env.sample`); lanes stop naming the missing key (`check-machine-env.sh`). `check-personal-data.sh` fails on a UDID, team id, gmail address, `/Users/<name>/` path or any machine-file value in a tracked file; a list of SHA-256 digests of scrubbed values may sit untracked at `.local/personal-data.sha256` (never commit one).

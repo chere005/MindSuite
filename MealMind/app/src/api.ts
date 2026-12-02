@@ -120,7 +120,7 @@ export const changePassword = (s: Session, oldPass: string, newPass: string) =>
   apiPost<{ token: string }>(s.serverUrl, { action: 'change_password', old: oldPass, new: newPass }, s.token);
 export const deleteAccount = (s: Session) =>
   apiPost(s.serverUrl, { action: 'delete_account' }, s.token);
-/** The last logout still in flight: a sign-in check made right after Log out waits for it (settleLogout). */
+/** The last logout still in flight: a sign-in check made right after Sign out waits for it (settleLogout). */
 let lastLogout: Promise<unknown> | null = null;
 export const logout = (s: Session) => {
   const p = apiPost(s.serverUrl, { action: 'logout' }, s.token).catch(() => null);
@@ -169,6 +169,12 @@ export function cookieUserOf(token: string | undefined): string | null {
 
 const pageHref = (): string | null => (typeof location !== 'undefined' && typeof location.href === 'string' ? location.href : null);
 
+/** Does this page run in a desktop shell that carries the system-browser sign-in (window.__TAURI__.core.invoke)? */
+function desktopShell(): boolean {
+  const t = (globalThis as { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__;
+  return typeof t?.core?.invoke === 'function';
+}
+
 /** The page and the API as URLs, when this page may use the suite cookie with that API: web, same origin, not the desktop shell. */
 function sameOriginWeb(page: string | null, serverUrl: string): { page: URL; api: URL } | null {
   if (!page) return null;
@@ -177,6 +183,9 @@ function sameOriginWeb(page: string | null, serverUrl: string): { page: URL; api
     const a = new URL(serverUrl, page);
     if (p.protocol !== 'http:' && p.protocol !== 'https:') return null;
     if (p.hostname === 'tauri.localhost') return null;
+    // A desktop shell (MindSuite Desktop serves this export at the site's own address) signs in through the system
+    // browser with a scoped bearer token: its pane never uses the suite cookie, whatever the page's origin.
+    if (desktopShell()) return null;
     return a.origin === p.origin ? { page: p, api: a } : null;
   } catch {
     return null;
@@ -290,7 +299,7 @@ const PROBE_TIMEOUT_MS = 8_000;
 let learned: { api: string; user: string; csrf: string } | null = null;
 let learning: { key: string; promise: Promise<string> } | null = null;
 
-/** Wait (briefly) for a Log out that is still in flight, so a check made right after it cannot find the old cookie. */
+/** Wait (briefly) for a Sign out that is still in flight, so a check made right after it cannot find the old cookie. */
 async function settleLogout(): Promise<void> {
   const p = lastLogout;
   if (!p) return;
@@ -337,7 +346,8 @@ export async function restoreWebSession(saved: Session): Promise<Session | null>
   if (saved.publicAccount === true) {
     return isPublicAccountId(saved.accountId) && cookieUserOf(saved.token) === null ? saved : null;
   }
-  if (!cookieApi(saved.serverUrl)) return saved;
+  // Where the cookie cannot go (native, a desktop shell), a cookie session's stand-in is no session: sign in again.
+  if (!cookieApi(saved.serverUrl)) return cookieUserOf(saved.token) === null ? saved : null;
   const p = await probeSharedSignIn(saved.serverUrl);
   if (p.kind === 'cookie') return { token: cookieToken(p.username), username: p.username, serverUrl: saved.serverUrl };
   if (p.kind === 'legacy') return cookieUserOf(saved.token) === null ? saved : null;

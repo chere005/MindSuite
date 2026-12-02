@@ -24,6 +24,7 @@
     "./rules": "./src/rules.ts",
     "./manage": "./src/manage.ts",
     "./notesplit": "./src/notesplit.ts",
+    "./notedocument": "./src/notedocument.ts",
     "./dailylog": "./src/dailylog.ts",
     "./search": "./src/search.ts",
     "./chefdate": "./src/chefdate.ts",
@@ -32,7 +33,9 @@
     "./watch": "./src/watch.ts",
     "./normalize": "./src/normalize.ts",
     "./pkce": "./src/pkce.ts",
-    "./types": "./src/types.ts"
+    "./signin": "./src/signin.ts",
+    "./types": "./src/types.ts",
+    "./ocr": "./src/ocr.ts"
   },
   "scripts": {
     "typecheck": "node ../../tools/suite/node_modules/typescript/bin/tsc -p .",

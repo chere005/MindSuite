@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// CalMind, MealMind and AcctMind build no desktop app (folded into MindSuite Desktop): their lanes refuse --mac outright.
+const RETIRED = ['CalMind', 'MealMind', 'AcctMind'];
 
 test('Mac release lanes reject an Intel host before building; iOS plans remain available', { skip: process.platform === 'win32' }, () => {
   const tmp = mkdtempSync(join(tmpdir(), 'mindsuite-mac-target-'));
@@ -27,6 +29,18 @@ test('Mac release lanes reject an Intel host before building; iOS plans remain a
       if (app !== 'suite') copyFileSync(join(root, app, 'tools', 'machine-env.sh'), join(tools, 'machine-env.sh'));
       writeFileSync(join(tools, 'heavy-lock.sh'), 'heavy_lock() { echo "unexpected build" >&2; return 1; }\nheavy_unlock() { :; }\n');
       const args = app === 'suite' ? [script, 'CalMind', '--mac'] : [script, '--mac'];
+      if (RETIRED.includes(app)) {
+        // Their desktop app is MindSuite Desktop: --mac is refused on any host, naming it, before anything builds.
+        for (const arch of ['x86_64', 'arm64']) {
+          const r = spawnSync('sh', args, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_UNAME_ARCH: arch } });
+          assert.notEqual(r.status, 0, `${app} accepted --mac`);
+          assert.match(r.stderr, /MindSuite Desktop/, `${app} did not name MindSuite Desktop: ${r.stderr}`);
+          assert.doesNotMatch(r.stderr, /unexpected build/, `${app} started a build`);
+        }
+        const ios = spawnSync('sh', [script, '--ios', '--dry-run'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+        assert.equal(ios.status, 0, `${app} blocked an iOS-only plan: ${ios.stderr}`);
+        continue;
+      }
       const result = spawnSync('sh', args, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_UNAME_ARCH: 'x86_64', CARGO_BUILD_TARGET: '' } });
       assert.notEqual(result.status, 0, `${app} accepted an Intel Mac build`);
       assert.match(result.stderr, /Apple Silicon/, `${app} did not explain the refusal: ${result.stderr}`);

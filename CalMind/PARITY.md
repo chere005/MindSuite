@@ -6,6 +6,8 @@ honest — the next iteration trusts it.
 
 ## Removed
 
+- **The Tauri desktop shell (`desktop/`), its Windows/macOS/Linux Release workflow and the Arch packaging, 2026-11-29.**
+  The desktop is MindSuite Desktop (`../Desktop/`) now; the iterations below that describe `desktop/` are history.
 - **The Scriptable widget, 2026-08-12, entirely, on the owner's word.** The lines
   below that describe it are kept as the ledger they are — it did ship and it
   did work — but the script, its setup page, the server's `widget_token` and
@@ -34,7 +36,7 @@ honest — the next iteration trusts it.
 - Notes: folders/sections/rows, editor (title/body autosave, marker toolbar),
   create→editor from everywhere, FolderPick.
 - Habits: week tick grid, deterministic tick ids, per-section colours, add row.
-- Chrome: TopBar (status dot · picker · username→menu[Settings/Log out]),
+- Chrome: TopBar (status dot · picker · username→menu[Settings/Sign out]),
   640px column, tab bar (✅ pie + 📝 🔥), pie/rainbow picker buttons,
   per-app palettes (lib/palette.php computed values), CalMind logo (pie-C+M).
 - Server: dumb-store sync, hashed auth, recovery, caps, ENC1; seeder

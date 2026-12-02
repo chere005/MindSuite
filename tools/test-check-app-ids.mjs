@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { APPS, SHELLS, REGISTRY, SPACE_APPS, SUITE_ROOT, appIdProblems } from './check-app-ids.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-app-ids.mjs');
-const FILES = [REGISTRY, SPACE_APPS, ...APPS.flatMap((a) => [a.appJson, a.tauri].filter(Boolean)), ...SHELLS.flatMap((a) => [a.lib, a.tauri])];
+const FILES = [REGISTRY, SPACE_APPS, ...APPS.flatMap((a) => [a.appJson]), ...SHELLS.flatMap((a) => [a.lib, a.tauri])];
 
 /** A disposable suite root holding copies of the real files the check reads. */
 function suite(t) {
@@ -63,14 +63,12 @@ test('a scheme that is not the registry client\'s scheme is reported', (t) => {
   assert.ok(p.some((x) => /MealMind: expo\.scheme '.*' is not the registry's scheme 'com\.seancheren\.nosuchapp'/.test(x)), p.join('\n'));
 });
 
-test('a bundle id, package or desktop identifier off the scheme is reported', (t) => {
+test('a bundle id or package off the scheme is reported', (t) => {
   const s = suite(t);
   s.editJson(meal.appJson, (j) => { j.expo.ios.bundleIdentifier = 'com.seancheren.nosuchapp'; j.expo.android.package = 'com.seancheren.nosuchapp'; });
-  s.editJson(meal.tauri, (j) => { j.identifier = 'com.seancheren.nosuchapp.desktop'; });
   const p = appIdProblems(s.root);
   assert.ok(p.some((x) => /MealMind: ios\.bundleIdentifier/.test(x)), p.join('\n'));
   assert.ok(p.some((x) => /MealMind: android\.package/.test(x)), p.join('\n'));
-  assert.ok(p.some((x) => /MealMind: .*tauri\.conf\.json identifier/.test(x)), p.join('\n'));
 });
 
 test('a native shell whose APP or identifier is off the registry is reported', (t) => {

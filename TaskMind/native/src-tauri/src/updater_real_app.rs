@@ -40,6 +40,9 @@ impl Ui for Recorder {
         self.offered.lock().unwrap().push(version.into());
         self.confirm
     }
+    fn ready(&self, _version: &str) -> bool {
+        self.confirm
+    }
     fn inform(&self, title: &str, message: &str) {
         self.shown.lock().unwrap().push(format!("{title}: {message}"));
     }

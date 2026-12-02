@@ -1,16 +1,21 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, WebContentsView } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, session, shell, WebContentsView } = require('electron');
 const { appendFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { homedir } = require('node:os');
 const { origin, localApps, installLocalApp } = require('./local-apps.cjs');
 const { installAcctMind } = require('./acctmind.cjs');
+const { createPageReader, installPageReader } = require('./pagereader.cjs');
 const { openScrollMind } = require('./scrollmind.cjs');
 const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
-const { configurePermissions, external, lockWebContents, preferences } = require('./web-contents.cjs');
+const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
+const { installAppSignin } = require('./appsignin.cjs');
+const { createNativeSignin, nativeCookie, purgeLegacyCookies, redeemNativeCode, signOutNative } = require('./native-signin.cjs');
+const { createSuiteSignin, redeemAtApi, revokeAtApi } = require('./suite-signin.cjs');
+const { STORES: ICLOUD_STORES, shareICloudToken } = require('./icloud-share.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
 const picker = require('./picker.js');
 const updater = require('./updater.cjs');
@@ -47,9 +52,19 @@ function start() {
   let window, scroll, note, suiteMenu, closing = false, cleanClose = false, quitting = false;
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, editingPicker = false;
-  const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map();
+  const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSignins = new Map();
+  let suiteSignin = null;
+  // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs).
+  const NATIVE_APPS = { planmind: { app: 'planmind', name: 'PlanMind' }, taskmind: { app: 'taskmind', name: 'TaskMind' } };
+  // Every sign-in page opens in the system browser; tests open nothing.
+  const openBrowser = url => (testing ? Promise.resolve() : shell.openExternal(url));
+  const bringBack = key => {
+    if (!window || window.isDestroyed()) return;
+    showWindow();
+    if (isOpen(key)) selectApp(key);
+  };
 
-  const splitMenuItem = { label: 'Split View', accelerator: 'CmdOrCtrl+Alt+S', click: () => update(toggle(state)) };
+  const splitMenuItem = { label: 'Split View', accelerator: platform.splitAccelerator(process.platform), click: () => update(toggle(state)) };
   const updateMenuItem = { label: 'Check for Updates…', click: () => { void checkForUpdates(); } };
   const appFor = key => apps.find(entry => entry.key === key);
   const isOpen = key => key === state.left || key === state.right;
@@ -72,11 +87,22 @@ function start() {
 
   function publish() {
     if (!window || window.isDestroyed()) return;
-    const [width, height] = window.getContentSize();
+    // The panes fill the content view as it is laid out now. On Windows and Linux the menu bar comes and goes (full
+    // screen hides it) without a resize, so getContentSize() can be a menu bar's height (26 px) out.
+    const { width, height } = window.contentView.getBounds();
     const bounds = paneBounds(width, height, state.split, state.ratio);
+    const shown = key => isOpen(key) && !errors.has(key) && !editingPicker;
+    let hiddenFocus = false;
     for (const [key, view] of views) {
-      view.setVisible(isOpen(key) && !errors.has(key) && !editingPicker);
+      view.setVisible(shown(key));
       if (isOpen(key)) view.setBounds(bounds[key === state.right ? 1 : 0]);
+      if (!shown(key) && !view.webContents.isDestroyed() && view.webContents.isFocused()) hiddenFocus = true;
+    }
+    // A pane hidden while it has the keyboard keeps it, and then no key reaches anything (Alt+1-7, Ctrl+W, Ctrl+R): hand
+    // it to the app now shown in its place, or to the shell.
+    if (hiddenFocus) {
+      const active = shown(state.active) ? views.get(state.active)?.webContents : null;
+      (active && !active.isDestroyed() ? active : window.webContents).focus();
     }
     note?.layout();
     publishMenu();
@@ -169,12 +195,28 @@ function start() {
     const view = new WebContentsView({ webPreferences: {
       ...preferences, session: local ?? session.defaultSession,
       ...(key === 'acctmind' && { preload: join(__dirname, 'acctmind-preload.cjs') }),
+      ...(key === 'calmind' && { preload: join(__dirname, 'calmind-preload.cjs') }),
+      ...(key === 'mealmind' && { preload: join(__dirname, 'mealmind-preload.cjs') }),
     } });
     const contents = view.webContents;
-    lockWebContents(contents, { apple: key === 'notemind', testing });
+    let native = null;
+    if (NATIVE_APPS[key]) {
+      const path = appFor(key).path;
+      native = createNativeSignin({
+        ...NATIVE_APPS[key], start: origin + path, nativePath: path, cookies: (local ?? session.defaultSession).cookies,
+        contents: () => (views.get(key) === view ? contents : null), openExternal: openBrowser, focus: () => bringBack(key),
+        broker: suiteSignin,
+      });
+      nativeSignins.get(key)?.dispose();
+      nativeSignins.set(key, native);
+    }
+    lockWebContents(contents, { testing, judge: native ? (url, details) => native.judge(url, details) : null });
     attach(key, view);
     try {
-      await contents.loadURL(origin + appFor(key).path);
+      // A signed-out PlanMind or TaskMind pane: the gate's 303 is refused and the pane shown the status page instead,
+      // which aborts this first load; native.open() keeps the pane for that.
+      if (native) await native.open(url => contents.loadURL(url));
+      else await contents.loadURL(origin + appFor(key).path);
     } catch (error) {
       if (!contents.isDestroyed()) contents.close();
       window.contentView.removeChildView(view);
@@ -319,6 +361,18 @@ function start() {
     window.webContents.on('will-navigate', event => event.preventDefault());
     keyboard(window.webContents);
     window.on('resize', publish);
+    // The content view changes size without a resize when the menu bar shows or hides (entering and leaving full screen).
+    window.contentView.on('bounds-changed', publish);
+    for (const event of ['enter-full-screen', 'leave-full-screen']) window.on(event, publish);
+    // Windows and Linux: the Window menu offers Maximize or Restore, whichever applies (macOS has neither item).
+    const maximized = () => {
+      const maxItem = suiteMenu?.getMenuItemById(platform.MAXIMIZE_ID), restoreItem = suiteMenu?.getMenuItemById(platform.RESTORE_ID);
+      if (!maxItem || !restoreItem || !window || window.isDestroyed()) return;
+      maxItem.enabled = !window.isMaximized();
+      restoreItem.enabled = window.isMaximized();
+    };
+    for (const event of ['maximize', 'unmaximize', 'restore']) window.on(event, maximized);
+    maximized();
     window.on('close', event => { if (!cleanClose) { event.preventDefault(); void finishClose(); } });
     window.on('closed', () => {
       errors.clear();
@@ -346,6 +400,15 @@ function start() {
     if (window && !cleanClose) { event.preventDefault(); quitting = true; window.close(); }
   });
 
+  // Apple ID sign-in never renders in MindSuite (web-contents.cjs): every window refuses it, and all but the page reader's
+  // hidden window (which hands nothing to the system) open it in the system browser instead. NoteMind and ScrollMind sign
+  // in to iCloud through the site's /account/apple/ page in the browser and a loopback token hand-off.
+  app.on('web-contents-created', (_event, contents) => {
+    // The reader's in-memory session, with the reader's own options (whichever asks first creates it).
+    const reader = contents.session === session.fromPartition('mindsuite-pagereader', { cache: false });
+    refuseAppleSignIn(contents, { testing, ...(reader && { open: () => {} }) });
+  });
+
   void app.whenReady().then(async () => {
     configurePermissions(session.defaultSession);
     if (testing) session.defaultSession.webRequest.onBeforeRequest((details, callback) =>
@@ -356,11 +419,50 @@ function start() {
       installLocalApp(local, key, join(runtime, key), { offline: testing });
       localSessions.set(key, local);
     }
+    // One Apple ID for NoteMind and ScrollMind: a sign-in (or sign-out) of iCloud in one reaches the other (icloud-share.cjs).
+    const icloud = shareICloudToken(ICLOUD_STORES.map(({ partition, path }) => ({ cookies: session.fromPartition(partition).cookies, path })),
+      { log: line => console.error(`MindSuite: ${line}`) });
+    app.on('will-quit', () => icloud.dispose());
     installAcctMind(ipcMain, {
       view: () => views.get('acctmind')?.webContents ?? null,
       home: testing ? fixture : homedir(), userData: app.getPath('userData'),
     });
+    // MealMind's recipe import reads a link no plain fetch can in a hidden, private window (pagereader.cjs).
+    installPageReader(ipcMain, {
+      view: () => views.get('mealmind')?.webContents ?? null,
+      reader: createPageReader({ BrowserWindow, session, powerSaveBlocker }),
+    });
     await migrateSignIn();
+    // CalMind and MealMind sign in through the system browser with a scoped bearer token (appsignin.cjs); the suite's
+    // full-account cookie an older MindSuite let their panes hold is removed, so they ask for one sign-in. A failure only
+    // leaves the cookie unused: those apps no longer read it in MindSuite.
+    for (const key of ['calmind', 'mealmind']) await purgeLegacyCookies(localSessions.get(key).cookies, new URL(origin).hostname).catch(() => {});
+    // One sign-in for every account app (suite-signin.cjs): a pane's Sign in, or Sign In to MindSuite…, is one browser trip
+    // and one Continue for CalMind, MealMind, PlanMind and TaskMind; each still gets only its own credential.
+    const nativeStore = () => session.defaultSession.cookies;
+    const nativePath = key => appFor(key).path;
+    const memoryFile = join(app.getPath('userData'), 'suite-signin.json');
+    suiteSignin = createSuiteSignin({
+      origin, openExternal: openBrowser, focus: () => bringBack(state.active),
+      signedIn: async key => Boolean(await nativeCookie(nativeStore(), origin, key, nativePath(key))),
+      redeemNative: (key, code, verifier, redirect) => redeemNativeCode({ origin, app: key, startPath: nativePath(key), cookies: nativeStore(), code, verifier, redirect }),
+      redeemPage: (key, code, verifier, redirect) => redeemAtApi(origin, key, code, verifier, redirect),
+      signOutNative: key => signOutNative({ origin, app: key, path: nativePath(key), cookies: nativeStore() }),
+      revokePage: (key, token) => revokeAtApi(origin, key, token),
+      onSignedIn: (key, { atGate }) => {
+        if (NATIVE_APPS[key]) nativeSignins.get(key)?.show(true);
+        else if (atGate) views.get(key)?.webContents.reload();
+      },
+      onSignedOut: key => { if (NATIVE_APPS[key]) nativeSignins.get(key)?.show(false); },
+      memory: {
+        load: () => JSON.parse(readFileSync(memoryFile, 'utf8')),
+        save: value => { writeFileSync(memoryFile + '.tmp', JSON.stringify(value), { mode: 0o600 }); renameSync(memoryFile + '.tmp', memoryFile); },
+      },
+    });
+    const appSignin = installAppSignin(ipcMain, {
+      origin, view: key => views.get(key)?.webContents ?? null, openExternal: openBrowser, focus: bringBack, suite: suiteSignin,
+    });
+    app.on('will-quit', () => { appSignin.dispose(); suiteSignin.dispose(); for (const native of nativeSignins.values()) native.dispose(); });
 
     const actions = {
       state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,
@@ -381,7 +483,11 @@ function start() {
       if ((state.active === 'scrollmind' && scroll) || (state.active === 'notemind' && note)) return;
       views.get(state.active)?.webContents.reload();
     } };
-    suiteMenu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: app.name, splitMenuItem, updateMenuItem, reloadItem }));
+    const accountItems = [
+      { label: 'Sign In to MindSuite…', click: () => { void suiteSignin.request(null).catch(() => {}); } },
+      { label: 'Sign Out of MindSuite', click: () => { void suiteSignin.signOutAll().catch(() => {}); } },
+    ];
+    suiteMenu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: app.name, splitMenuItem, updateMenuItem, reloadItem, accountItems }));
     Menu.setApplicationMenu(suiteMenu);
     startUpdates();
     showWindow();

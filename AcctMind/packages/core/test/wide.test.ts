@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  accountBalances, budgetSheet, ledgerAccess, ledgerTable, isLocalHost, parseDayInput, quickAmount, quickCategory,
+  accountBalances, budgetSheet, ledgerAccess, ledgerTable, isLocalHost, shellHasICloud, parseDayInput, quickAmount, quickCategory,
   quickDraft, syncLine, readOnlyBanner, formatWritten, EMPTY_TXN_FILTER, monthSet,
   type Account, type Category, type Line, type Txn,
 } from '../src/index';
@@ -43,6 +43,16 @@ describe('sync lines', () => {
     expect(syncLine({ source: 'copy', readAt: read, savedAt: null, writtenAt: read, signedIn: true }, now))
       .toBe('iPhone copy · written today at 9:40 AM');
     expect(formatWritten(new Date(2026, 10, 9, 14, 5).getTime(), now)).toBe('Nov 9 at 2:05 PM');
+  });
+  it('MindSuite off macOS says the ledger is on this computer, not in iCloud Drive', () => {
+    const read = new Date(2026, 10, 21, 9, 40).getTime();
+    const file = { source: 'file' as const, readAt: read, savedAt: null, writtenAt: null, signedIn: false };
+    expect(syncLine({ ...file, icloud: false }, now)).toBe('On this computer · not synced');
+    expect(syncLine({ ...file, readAt: null, icloud: false }, now)).toBe('On this computer · not synced');
+    expect(syncLine({ ...file, icloud: true }, now)).toBe('iCloud Drive · read 9:40 AM');
+    expect(syncLine(file, now)).toBe('iCloud Drive · read 9:40 AM');
+    expect(shellHasICloud('MacIntel')).toBe(true);
+    for (const p of ['Win32', 'Linux x86_64', '']) expect(shellHasICloud(p)).toBe(false);
   });
   const copy = { source: 'copy' as const, readAt: null, savedAt: null, writtenAt: null, signedIn: false };
   it('banner: sign in, connecting, normal', () => {

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +7,17 @@ import { existsSync } from 'node:fs';
 import { php, phpArgs } from './php-runtime.mjs';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const password = 'taskmind-test-only';
+/**
+ * A path as the site library takes it: POSIX absolute (the host is Linux; that check is part of the sign-in contract, so the
+ * harness adapts, never the library). On Windows that is the path without its drive letter, with forward slashes, which PHP
+ * resolves against the drive of its working directory (the servers run in `root`); unchanged on macOS and Linux.
+ */
+export function phpRooted(p) {
+  const drive = process.platform === 'win32' ? /^([A-Za-z]):[\\/]/.exec(p) : null;
+  if (!drive) return p;
+  if (!root.toUpperCase().startsWith(drive[1].toUpperCase() + ':')) throw new Error(`PHP reads ${p} from the drive of ${root}: put TEMP on that drive`);
+  return p.slice(2).replaceAll('\\', '/');
+}
 /** The seed accounts in the scratch shared store: alex (owner) and sam (admin) are the team, outsider has an account but is not on it. */
 export const accounts = ['alex', 'sam', 'outsider'];
 /** The site's account library beside a standalone checkout or its containing MindSuite checkout; an explicit test override wins. */
@@ -27,9 +38,28 @@ export async function fixture(port) {
   if (!existsSync(path.join(lib, 'mindsuite-site-auth.php'))) {
     throw new Error(`the browser harness signs in through the suite's shared sign-in and needs the site lib: set TASKMIND_TEST_SITE_LIB=<seancheren-site>/lib (looked in ${lib})`);
   }
+  await sweepOrphans('taskmind-test-');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'taskmind-test-'));
+  // The scratch world names the process it belongs to, so a later run can remove it if that process was killed before it could.
+  await writeFile(path.join(dir, OWNER), String(process.pid));
   try { return await start(dir, lib, port); }
   catch (error) { await rm(dir, { recursive: true, force: true }); throw error; }
+}
+const OWNER = 'owner.pid';
+/**
+ * Removes the scratch worlds of previews whose process is gone. A preview removes its own on a signal, but Windows has no SIGTERM:
+ * Playwright stops the web server there by killing its process tree, so no cleanup runs. Only a directory that names its owner, and
+ * whose owner no longer runs, is removed; anything else (another worktree's live preview, a directory from before this) is left alone.
+ */
+export async function sweepOrphans(prefix) {
+  const tmp = os.tmpdir();
+  for (const name of await readdir(tmp).catch(() => [])) {
+    if (!name.startsWith(prefix)) continue;
+    const pid = Number(await readFile(path.join(tmp, name, OWNER), 'utf8').catch(() => ''));
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) continue;
+    try { process.kill(pid, 0); continue; } catch (error) { if (error.code !== 'ESRCH') continue; }
+    await rm(path.join(tmp, name), { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
 }
 async function start(dir, lib, port) {
   for (const sub of ['sessions', 'site', 'workspace']) await mkdir(path.join(dir, sub), { mode: 0o700 });
@@ -41,7 +71,7 @@ async function start(dir, lib, port) {
     TASKMIND_DATA_DIR: path.join(dir, 'workspace'),
     TASKMIND_LIB_DIR: path.join(root, 'server/lib'),
     SUITE_CONFIG_FILE: config,
-    SUITE_DATA_DIR: path.join(dir, 'site'),
+    SUITE_DATA_DIR: phpRooted(path.join(dir, 'site')),
     SUITE_MINDSUITE_AUTH_TEST: '1',
     SUITE_MINDSUITE_RESET_OUTBOX: path.join(dir, 'site', 'reset-outbox.jsonl'),
   };

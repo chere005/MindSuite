@@ -77,10 +77,12 @@ function draw(state) {
   if (lastOrder !== order) {
     lastOrder = order;
     const visible = picker.visible(config);
+    const spacers = picker.shownSpacers(config);
     nav.replaceChildren();
     rightBar.replaceChildren();
-    for (const key of config.order) {
+    for (const [position, key] of config.order.entries()) {
       if (key === picker.spacer) {
+        if (!spacers.has(position)) continue;
         for (const bar of [nav, rightBar]) {
           const spacer = document.createElement('span');
           spacer.className = 'picker-spacer';
@@ -115,6 +117,16 @@ function draw(state) {
   for (const [key, button] of rightButtons) button.setAttribute('aria-pressed', String(key === state.right));
   document.getElementById('right').hidden = !state.split;
   for (const side of slots) showSlot(side, state[side], state.errors[state[side]], state.ready.includes(state[side]));
+  revealActive();
+}
+
+// A narrow window scrolls the tab strip: keep the selected tab wholly in it, never a clipped sliver at an edge.
+function revealActive() {
+  const tab = nav.querySelector('button[data-active="true"]:not([hidden])');
+  if (!tab) return;
+  const strip = nav.getBoundingClientRect(), box = tab.getBoundingClientRect();
+  if (box.left < strip.left) nav.scrollLeft -= strip.left - box.left;
+  else if (box.right > strip.right) nav.scrollLeft += Math.min(box.right - strip.right, box.left - strip.left);
 }
 
 split.onclick = () => void window.suite.split();
@@ -144,6 +156,7 @@ divider.onkeydown = event => {
 };
 function orientDivider() { divider.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical'); }
 window.addEventListener('resize', orientDivider);
+window.addEventListener('resize', revealActive);
 orientDivider();
 window.suite.subscribe(draw);
 void window.suite.state().then(draw);

@@ -85,13 +85,19 @@ test(`overflow on a phone: one chip and +3 in ${OWNER_NAME}'s lane, ${PARTNER_NA
 test('a chip across both lanes spans the lane area on a phone, and the timed cards do not move', async ({ page }) => {
   await login(page, OWNER);
   await openDay(page, DAYS.pair);
-  const lanes = (await page.locator('.day-lanes').boundingBox())!, across = await box(chip(page, 'Family day'));
+  // CalMind's events come in their own read after the day is drawn: measure once the chip is there.
+  await expect(chip(page, 'Family day')).toBeVisible();
   await expect(page.locator('.day-ad')).toHaveCount(1);
+  const lanes = (await page.locator('.day-lanes').boundingBox())!, across = await box(chip(page, 'Family day'));
   expect(across.x).toBeLessThan(lanes.x + 3);
   expect(across.x + across.width).toBeGreaterThan(lanes.x + lanes.width - 3);
   const place = () => page.locator('.day-cal', { hasText: 'Dentist' }).evaluate(el => { const h = el as HTMLElement; return [h.dataset.y, h.dataset.h, h.dataset.x, h.dataset.w]; });
   await openDay(page, DAYS.both);
+  await expect(chip(page, 'Anniversary')).toBeVisible();
+  await expect(page.locator('.day-cal', { hasText: 'Dentist' })).toBeVisible();
   const withStrip = await place();
   await openDay(page, DAYS.timedOnly);
+  await expect(page.locator('.day-cal', { hasText: 'Dentist' })).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
   expect(await place()).toEqual(withStrip);
 });

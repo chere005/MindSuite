@@ -20,6 +20,9 @@
 $root = dirname(__DIR__);
 date_default_timezone_set('America/Chicago');
 $scratch = sys_get_temp_dir() . '/calmind-shared-test-' . getmypid();
+// fx_posix(): the site library takes POSIX absolute paths, so its lib and store go drive-less on Windows (unchanged elsewhere).
+require_once __DIR__ . '/shared-fixture.php';
+require_once __DIR__ . '/fs-tools.php';
 @mkdir($scratch . '/data', 0700, true);
 @mkdir($scratch . '/site', 0700, true);
 @mkdir($scratch . '/data-missing', 0700, true);
@@ -30,18 +33,19 @@ $servers = [];
 
 register_shutdown_function(function () use (&$servers, $scratch) {
     foreach ($servers as $p) { if (is_resource($p)) { proc_terminate($p); proc_close($p); } }
-    exec('rm -rf ' . escapeshellarg($scratch));
+    tools_rmtree($scratch);
 });
 
 function boot(array $env): int
 {
     global $root, $servers, $scratch;
+    foreach (['CALMIND_SITE_LIB', 'SUITE_DATA_DIR'] as $k) { if (isset($env[$k])) { $env[$k] = fx_posix($env[$k]); } }
     $sock = stream_socket_server('tcp://127.0.0.1:0', $e1, $e2);
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
     $servers[] = proc_open(
         [PHP_BINARY, '-d', 'display_errors=1', '-d', 'error_reporting=E_ALL', '-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0', '-S', '127.0.0.1:' . $port, '-t', $root . '/public'],
-        [1 => ['file', '/dev/null', 'w'], 2 => ['file', $scratch . '/server-' . $port . '.log', 'w']],
+        [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $scratch . '/server-' . $port . '.log', 'w']],
         $pipes, null, array_merge(getenv(), ['CALMIND_MEETREQ_USER' => 'mrowner', 'CALMIND_DEBUG_LOG_CODES' => '1'], $env)
     );
     for ($i = 0; $i < 100; $i++) {
@@ -130,7 +134,7 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php')) {
     $port = boot(['CALMIND_DATA_DIR' => $data, 'CALMIND_SITE_LIB' => $siteLib, 'CALMIND_SITE_CONFIG' => $siteConfig,
         'SUITE_DATA_DIR' => $scratch . '/site', 'SUITE_MINDSUITE_RESET_OUTBOX' => $scratch . '/reset-outbox.jsonl']);
     // The store the API opens on: the same instance, key and root, so the harness can plant accounts and sessions.
-    $acfg = msa_app_config('test', ON + ['mindsuite_store_root' => $scratch . '/site/protected'], 'calmind', '/', true);
+    $acfg = msa_app_config('test', ON + ['mindsuite_store_root' => fx_posix($scratch . '/site/protected')], 'calmind', '/', true);
     \MindSuite\Files\ensure_directory($acfg['data_dir']);
     msa_lock($acfg, fn() => msa_store_write($acfg, ['version' => 1, 'accounts' => [], 'sessions' => [], 'passkeys' => [], 'challenges' => []]));
     $account = function (string $user, string $password) use ($acfg): void {

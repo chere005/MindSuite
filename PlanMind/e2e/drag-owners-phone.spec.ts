@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { apiLogin, farDate, field, login, pickList, resetPrefs, showHalf, type Api } from './helpers';
+import { apiLogin, farDate, field, login, pickList, resetPrefs, restFinger, showHalf, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 // Dragging an entry across the owner / Both / the partner with a finger (press and hold about 0.4 s, then move): in the Both view with the two lanes the
@@ -151,6 +151,7 @@ test.describe(`dragging an entry across ${OWNER_NAME}, Both and ${PARTNER_NAME} 
       const right = at.x + at.box.width / 2 - 14;
       await f.down(right, at.y);
       await f.to(right - 80, at.y, 8);
+      await restFinger(page);
       await f.up();
       await expect(page.locator('.day-ev-del')).toHaveCount(1);
       await expect(moving(page)).toHaveCount(0);

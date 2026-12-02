@@ -62,6 +62,16 @@ export function ledgerAccess(i: AccessInput): LedgerAccess {
   return { source: 'local', readOnly: false };
 }
 
+/**
+ * Does the desktop shell (`window.__TAURI__`) reach the iCloud Drive file?
+ * Only on macOS: MindSuite answers every iCloud command with "none" on
+ * Windows and Linux, where the ledger stays on the computer. `platform` is
+ * `navigator.platform` ("MacIntel" on any Mac, "Win32", "Linux x86_64").
+ */
+export function shellHasICloud(platform: string): boolean {
+  return /^Mac/i.test(platform);
+}
+
 /** Is this a host where CloudKit's API token cannot work? */
 export function isLocalHost(hostname: string): boolean {
   const h = hostname.toLowerCase();
@@ -78,6 +88,12 @@ export type SyncInfo = {
   /** When the iPhone wrote the CloudKit copy, ms. */
   writtenAt: number | null;
   signedIn: boolean;
+  /**
+   * For the `file` source: false where the desktop shell has no iCloud Drive
+   * (MindSuite on Windows and Linux), so the ledger stays on the computer.
+   * Undefined (the phone, the Mac) keeps the iCloud Drive line.
+   */
+  icloud?: boolean;
   /** CloudKit JS: not answered yet, running, or unavailable. */
   engine?: 'pending' | 'ready' | 'off';
   /** CloudKit could not be reached or the read failed. */
@@ -130,6 +146,8 @@ export function syncLine(info: SyncInfo, now: number): string {
     return info.noCopy === true ? 'iPhone copy · none written yet' : 'iPhone copy · time not recorded';
   }
   if (info.source === 'local') return 'This browser only · not synced';
+  // MindSuite off macOS: the ledger is kept on this computer, and there is no iCloud Drive to name.
+  if (info.icloud === false) return 'On this computer · not synced';
   const parts = ['iCloud Drive'];
   if (info.readAt !== null) parts.push(`read ${clock(info.readAt)}`);
   if (info.savedAt !== null) parts.push(`saved ${clock(info.savedAt)}`);

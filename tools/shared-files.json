@@ -57,21 +57,6 @@
       "copies": ["MealMind/app/index.ts"]
     },
     {
-      "id": "app-modules-native-ocr-expo-module-config-json",
-      "origin": "CalMind/apps/app/modules/native-ocr/expo-module.config.json",
-      "copies": ["MealMind/app/modules/native-ocr/expo-module.config.json"]
-    },
-    {
-      "id": "app-modules-native-ocr-ios-nativeocr-podspec",
-      "origin": "CalMind/apps/app/modules/native-ocr/ios/NativeOcr.podspec",
-      "copies": ["MealMind/app/modules/native-ocr/ios/NativeOcr.podspec"]
-    },
-    {
-      "id": "app-modules-native-ocr-ios-nativeocrmodule-swift",
-      "origin": "CalMind/apps/app/modules/native-ocr/ios/NativeOcrModule.swift",
-      "copies": ["MealMind/app/modules/native-ocr/ios/NativeOcrModule.swift"]
-    },
-    {
       "id": "app-src-logo-tsx",
       "origin": "CalMind/apps/app/src/Logo.tsx",
       "copies": ["MealMind/app/src/Logo.tsx"]
@@ -160,11 +145,6 @@
       "id": "app-src-components-toasthost-web-tsx",
       "origin": "CalMind/apps/app/src/components/ToastHost.web.tsx",
       "copies": ["MealMind/app/src/components/ToastHost.web.tsx"]
-    },
-    {
-      "id": "app-src-components-ocr-ts",
-      "origin": "CalMind/apps/app/src/components/ocr.ts",
-      "copies": ["MealMind/app/src/components/ocr.ts"]
     },
     {
       "id": "app-src-components-rowdrag-ts",
@@ -293,40 +273,20 @@
     },
     {
       "id": "desktop-src-tauri-build-rs",
-      "origin": "CalMind/desktop/src-tauri/build.rs",
-      "copies": ["MealMind/desktop/src-tauri/build.rs", "AcctMind/desktop/src-tauri/build.rs", "PlanMind/native/src-tauri/build.rs", "TaskMind/native/src-tauri/build.rs"]
-    },
-    {
-      "id": "desktop-src-tauri-capabilities-default-json",
-      "origin": "CalMind/desktop/src-tauri/capabilities/default.json",
-      "copies": ["MealMind/desktop/src-tauri/capabilities/default.json"]
-    },
-    {
-      "id": "desktop-src-tauri-src-signin-rs",
-      "origin": "CalMind/desktop/src-tauri/src/signin.rs",
-      "copies": ["MealMind/desktop/src-tauri/src/signin.rs"]
-    },
-    {
-      "id": "desktop-src-tauri-src-main-rs",
-      "origin": "CalMind/desktop/src-tauri/src/main.rs",
-      "copies": ["MealMind/desktop/src-tauri/src/main.rs"]
+      "origin": "PlanMind/native/src-tauri/build.rs",
+      "copies": ["TaskMind/native/src-tauri/build.rs"]
     },
     {
       "id": "desktop-src-tauri-src-updater-rs",
-      "origin": "CalMind/desktop/src-tauri/src/updater.rs",
-      "copies": ["MealMind/desktop/src-tauri/src/updater.rs", "AcctMind/desktop/src-tauri/src/updater.rs", "PlanMind/native/src-tauri/src/updater.rs", "TaskMind/native/src-tauri/src/updater.rs"],
-      "note": "Shared Tauri updater (menu item, check, requireSignedVersion). Inert until a shell adds `mod updater;`, the Cargo deps and plugins.updater; docs/PUBLISH.md, Updates."
+      "origin": "PlanMind/native/src-tauri/src/updater.rs",
+      "copies": ["TaskMind/native/src-tauri/src/updater.rs"],
+      "note": "Shared Tauri updater (menu item, check, requireSignedVersion) of the PlanMind and TaskMind shells; tools/ci/test-updater.sh tests the origin; docs/PUBLISH.md, Updates."
     },
     {
       "id": "desktop-src-tauri-src-farewell-rs",
-      "origin": "CalMind/desktop/src-tauri/src/farewell.rs",
-      "copies": ["MealMind/desktop/src-tauri/src/farewell.rs", "AcctMind/desktop/src-tauri/src/farewell.rs", "PlanMind/native/src-tauri/src/farewell.rs", "TaskMind/native/src-tauri/src/farewell.rs"],
+      "origin": "PlanMind/native/src-tauri/src/farewell.rs",
+      "copies": ["TaskMind/native/src-tauri/src/farewell.rs"],
       "note": "The standalone Tauri desktop apps' last release: a launch notice pointing to MindSuite Desktop (macOS and Windows)."
-    },
-    {
-      "id": "desktop-stage-dist-sh",
-      "origin": "CalMind/desktop/stage-dist.sh",
-      "copies": ["MealMind/desktop/stage-dist.sh"]
     },
     {
       "id": "tools-app-identity-mjs",
@@ -335,8 +295,8 @@
     },
     {
       "id": "tools-gh-bot-sh",
-      "origin": "CalMind/tools/gh-bot.sh",
-      "copies": ["MealMind/tools/gh-bot.sh", "AcctMind/tools/gh-bot.sh", "PlanMind/tools/gh-bot.sh", "TaskMind/tools/gh-bot.sh"]
+      "origin": "PlanMind/tools/gh-bot.sh",
+      "copies": ["TaskMind/tools/gh-bot.sh"]
     },
     {
       "id": "tools-heavy-lock-sh",
@@ -345,8 +305,8 @@
     },
     {
       "id": "tools-mac-sign-install-sh",
-      "origin": "CalMind/tools/mac-sign-install.sh",
-      "copies": ["MealMind/tools/mac-sign-install.sh", "AcctMind/tools/mac-sign-install.sh", "PlanMind/tools/mac-sign-install.sh", "TaskMind/tools/mac-sign-install.sh", "Desktop/tools/mac-sign-install.sh"],
+      "origin": "Desktop/tools/mac-sign-install.sh",
+      "copies": ["PlanMind/tools/mac-sign-install.sh", "TaskMind/tools/mac-sign-install.sh"],
       "note": "Sign, notarize, staple, verify, then install a built .app. Tests: tools/ci/test-mac-sign-install.sh."
     },
     {
@@ -394,6 +354,150 @@
       "id": "tsconfig-base-json",
       "origin": "CalMind/tsconfig.base.json",
       "copies": ["MealMind/tsconfig.base.json"]
+    },
+    {
+      "id": "desktop-apps-json",
+      "origin": "packages/mind-server/assets/mindsuite-apps.json",
+      "copies": ["Desktop/apps.json"],
+      "note": "The suite's app table (key, label, path, colour) MindSuite Desktop reads (Desktop/workspace.cjs); the site reads its own copy (external site-lib-mindsuite-apps-json)."
+    },
+    {
+      "id": "calmind-core-src-b64u-ts",
+      "origin": "CalMind/packages/core/src/b64u.ts",
+      "copies": ["MealMind/packages/core/src/b64u.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-backup-ts",
+      "origin": "CalMind/packages/core/src/backup.ts",
+      "copies": ["MealMind/packages/core/src/backup.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-dailylog-ts",
+      "origin": "CalMind/packages/core/src/dailylog.ts",
+      "copies": ["MealMind/packages/core/src/dailylog.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-day-ts",
+      "origin": "CalMind/packages/core/src/day.ts",
+      "copies": ["MealMind/packages/core/src/day.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-folds-ts",
+      "origin": "CalMind/packages/core/src/folds.ts",
+      "copies": ["MealMind/packages/core/src/folds.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-localmerge-ts",
+      "origin": "CalMind/packages/core/src/localmerge.ts",
+      "copies": ["MealMind/packages/core/src/localmerge.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-manage-ts",
+      "origin": "CalMind/packages/core/src/manage.ts",
+      "copies": ["MealMind/packages/core/src/manage.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-normalize-ts",
+      "origin": "CalMind/packages/core/src/normalize.ts",
+      "copies": ["MealMind/packages/core/src/normalize.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-notesplit-ts",
+      "origin": "CalMind/packages/core/src/notesplit.ts",
+      "copies": ["MealMind/packages/core/src/notesplit.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-order-ts",
+      "origin": "CalMind/packages/core/src/order.ts",
+      "copies": ["MealMind/packages/core/src/order.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-parse-ts",
+      "origin": "CalMind/packages/core/src/parse.ts",
+      "copies": ["MealMind/packages/core/src/parse.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-pkce-ts",
+      "origin": "CalMind/packages/core/src/pkce.ts",
+      "copies": ["MealMind/packages/core/src/pkce.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-recipe-ts",
+      "origin": "CalMind/packages/core/src/recipe.ts",
+      "copies": ["MealMind/packages/core/src/recipe.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-repeats-ts",
+      "origin": "CalMind/packages/core/src/repeats.ts",
+      "copies": ["MealMind/packages/core/src/repeats.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-richtext-ts",
+      "origin": "CalMind/packages/core/src/richtext.ts",
+      "copies": ["MealMind/packages/core/src/richtext.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-rules-ts",
+      "origin": "CalMind/packages/core/src/rules.ts",
+      "copies": ["MealMind/packages/core/src/rules.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-search-ts",
+      "origin": "CalMind/packages/core/src/search.ts",
+      "copies": ["MealMind/packages/core/src/search.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-sort-ts",
+      "origin": "CalMind/packages/core/src/sort.ts",
+      "copies": ["MealMind/packages/core/src/sort.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-sync-ts",
+      "origin": "CalMind/packages/core/src/sync.ts",
+      "copies": ["MealMind/packages/core/src/sync.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-types-ts",
+      "origin": "CalMind/packages/core/src/types.ts",
+      "copies": ["MealMind/packages/core/src/types.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-undo-ts",
+      "origin": "CalMind/packages/core/src/undo.ts",
+      "copies": ["MealMind/packages/core/src/undo.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-src-update-ts",
+      "origin": "CalMind/packages/core/src/update.ts",
+      "copies": ["MealMind/packages/core/src/update.ts"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-core-tsconfig-json",
+      "origin": "CalMind/packages/core/tsconfig.json",
+      "copies": ["MealMind/packages/core/tsconfig.json"],
+      "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
     }
   ],
   "external": [
@@ -457,6 +561,34 @@
       "repo": "seancheren-site",
       "path": "tools/fake-smtp.php",
       "note": "Disposable fake SMTP server for the mail tests."
+    },
+    {
+      "id": "notemind-ocr-ppocr-core-ts",
+      "origin": "packages/mind-core/src/ocr/ppocr-core.ts",
+      "repo": "NoteMind",
+      "path": "src/ocr/ppocr-core.ts",
+      "note": "The shared PP-OCRv5 pipeline (OCR_CONFIG); NoteMind pins a byte copy."
+    },
+    {
+      "id": "site-lib-mindsuite-apps-json",
+      "origin": "packages/mind-server/assets/mindsuite-apps.json",
+      "repo": "seancheren-site",
+      "path": "lib/mindsuite-apps.json",
+      "note": "The suite's app table, read by the site's lib/mindsuite.php (MINDSUITE_APPS)."
+    },
+    {
+      "id": "site-mindsuite-picker-js",
+      "origin": "Desktop/picker.js",
+      "repo": "seancheren-site",
+      "path": "public/MindSuite/picker.js",
+      "note": "The app picker (order, spacers, hidden apps, the edit dialog) both hosts draw their bar with."
+    },
+    {
+      "id": "site-mindsuite-picker-css",
+      "origin": "Desktop/picker.css",
+      "repo": "seancheren-site",
+      "path": "public/MindSuite/picker.css",
+      "note": "The app picker dialog styles both hosts share."
     }
   ]
 }

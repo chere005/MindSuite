@@ -28,23 +28,45 @@ function inputMonitoringSettings(platform) {
 }
 
 /**
+ * Split View's shortcut. Ctrl+Alt is AltGr on Windows (and on Linux with many layouts), so Ctrl+Alt+S types a letter
+ * there (ś on Polish keyboards) instead of reaching the menu: those systems use Ctrl+\ (split, as in code editors).
+ */
+function splitAccelerator(platform) {
+  return platform === 'darwin' ? 'CmdOrCtrl+Alt+S' : 'Ctrl+\\';
+}
+
+/** Ids of the Window menu's Maximize and Restore items on Windows and Linux (main.cjs enables the one that applies). */
+const MAXIMIZE_ID = 'window-maximize';
+const RESTORE_ID = 'window-restore';
+
+/**
  * The suite menu. macOS: the app menu holds About, Check for Updates and Quit. Windows and Linux have no app menu, so
  * File holds Quit and Help holds Check for Updates and About (the same places NoteMind and ScrollMind use there).
+ * Their Window menu is spelled out: the windowMenu role's Zoom is a macOS action and does nothing there.
  */
-function menuTemplate(platform, { appName, splitMenuItem, updateMenuItem, reloadItem }) {
+function menuTemplate(platform, { appName, splitMenuItem, updateMenuItem, reloadItem, accountItems = [] }) {
+  // The MindSuite account (Sign In to MindSuite…, Sign Out of MindSuite): the app menu on the Mac, File elsewhere.
+  const account = accountItems.length ? [...accountItems, { type: 'separator' }] : [];
   const view = { label: 'View', submenu: [splitMenuItem, { type: 'separator' }, reloadItem, { role: 'togglefullscreen' }] };
   if (platform === 'darwin') {
     return [
       { label: appName, submenu: [
-        { role: 'about' }, updateMenuItem, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+        { role: 'about' }, updateMenuItem, { type: 'separator' }, ...account, { role: 'services' }, { type: 'separator' },
         { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
       ] },
       { role: 'editMenu' }, view, { role: 'windowMenu' },
     ];
   }
   return [
-    { label: 'File', submenu: [{ role: 'quit', label: 'Exit' }] },
-    { role: 'editMenu' }, view, { role: 'windowMenu' },
+    { label: 'File', submenu: [...account, { role: 'quit', label: 'Exit' }] },
+    { role: 'editMenu' }, view,
+    { label: 'Window', submenu: [
+      { role: 'minimize' },
+      { id: MAXIMIZE_ID, label: 'Maximize', click: (_, window) => window?.maximize() },
+      { id: RESTORE_ID, label: 'Restore', enabled: false, click: (_, window) => window?.unmaximize() },
+      { type: 'separator' },
+      { role: 'close' },
+    ] },
     { label: 'Help', submenu: [updateMenuItem, { type: 'separator' }, { role: 'about', label: `About ${appName}` }] },
   ];
 }
@@ -94,4 +116,4 @@ function updaterKind(platform, { env = process.env, execPath = process.execPath,
   return null;
 }
 
-module.exports = { PLATFORMS, DEB_PACKAGE, DEB_ROOT, NSIS_UNINSTALLER, isDebInstall, isNsisInstall, keepNoSandbox, noteMindExecutable, scrollPenHelper, inputMonitoringSettings, menuTemplate, feedFile, updaterKind };
+module.exports = { PLATFORMS, MAXIMIZE_ID, RESTORE_ID, splitAccelerator, DEB_PACKAGE, DEB_ROOT, NSIS_UNINSTALLER, isDebInstall, isNsisInstall, keepNoSandbox, noteMindExecutable, scrollPenHelper, inputMonitoringSettings, menuTemplate, feedFile, updaterKind };

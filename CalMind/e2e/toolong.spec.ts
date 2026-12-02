@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { enroll } from './account';
+import { olderServer } from './olderserver';
 
 /**
  * A note too long to save.
@@ -15,6 +16,7 @@ import { enroll } from './account';
 test('an over-long note says so instead of quietly living on one device', async ({ page }) => {
   test.setTimeout(90_000);
   const user = `big${Date.now()}`;
+  await olderServer(page); // the 64KB limit is an inline note's (e2e/olderserver.ts)
   await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 

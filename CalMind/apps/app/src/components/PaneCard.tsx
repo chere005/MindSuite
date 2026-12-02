@@ -17,7 +17,7 @@
  * the window crosses 1180 px and keeps what was typed.
  */
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent, type ViewProps } from 'react-native';
 import { themed, T } from '../theme';
 import { paneColors } from './panecolors';
 import { PANE_GAP, PANE_PAD } from './panecards';
@@ -29,12 +29,40 @@ type Ctx = {
   max: Record<PaneCardId, number | undefined>;
   /** A card's natural height: its header, its content and its border. */
   report: (id: PaneCardId, natural: number) => void;
+  /** The height that shows a card's header and its PaneMinMark whole (border included). Kept by the shell when the card goes. */
+  reportMin?: (id: PaneCardId, min: number) => void;
 };
 const PaneCardsCtx = createContext<Ctx>({ max: { day: undefined, upcoming: undefined }, report: () => {} });
 
-export function PaneCardsProvider({ max, report, children }: { max: Ctx['max']; report: Ctx['report']; children: React.ReactNode }) {
-  const value = useMemo(() => ({ max, report }), [max.day, max.upcoming, report]);
+export function PaneCardsProvider({ max, report, reportMin, children }: { max: Ctx['max']; report: Ctx['report']; reportMin?: Ctx['reportMin']; children: React.ReactNode }) {
+  const value = useMemo(() => ({ max, report, reportMin }), [max.day, max.upcoming, report, reportMin]);
   return <PaneCardsCtx.Provider value={value}>{children}</PaneCardsCtx.Provider>;
+}
+
+/** Hands the bottom of the marked part, in the body's content, to the card around it. */
+const MinMarkCtx = createContext<((bottom: number) => void) | null>(null);
+const MinPartCtx = createContext<((bottom: number) => void) | null>(null);
+
+/**
+ * What a card must show whole at its minimum (Coming up: its first day's heading and two rows), measured in the fonts
+ * the platform really draws rather than trusted from a number measured on one machine. PaneMinMark is a View that is a
+ * direct child of the body's scroll content (its layout y is its offset there); the PaneMinPart inside it is what must
+ * fit. Outside a card both are plain Views.
+ */
+export function PaneMinMark({ children, ...view }: ViewProps) {
+  const set = useContext(MinMarkCtx);
+  const [y, setY] = useState<number | null>(null);
+  const [part, setPart] = useState<number | null>(null);
+  useEffect(() => { if (set && y !== null && part !== null) set(y + part); }, [set, y, part]);
+  return (
+    <MinPartCtx.Provider value={set ? setPart : null}>
+      <View {...view} onLayout={set ? (e: LayoutChangeEvent) => setY(e.nativeEvent.layout.y) : undefined}>{children}</View>
+    </MinPartCtx.Provider>
+  );
+}
+export function PaneMinPart({ children, style }: { children: React.ReactNode; style?: ViewProps['style'] }) {
+  const set = useContext(MinPartCtx);
+  return <View style={style} onLayout={set ? (e: LayoutChangeEvent) => set(e.nativeEvent.layout.y + e.nativeEvent.layout.height) : undefined}>{children}</View>;
 }
 
 export function PaneCard({
@@ -75,14 +103,21 @@ export function PaneCard({
   const cap = maxHeight ?? (id ? ctx.max[id] : undefined);
   const [headH, setHeadH] = useState(0);
   const [bodyH, setBodyH] = useState<number | null>(null);
+  const [markBottom, setMarkBottom] = useState<number | null>(null);
   // Reported once header and body have both been measured, never from half of it.
   const natural = bodyH === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + bodyH) + 2;
-  const { report } = ctx;
+  const { report, reportMin } = ctx;
   useEffect(() => {
     if (natural === null) return;
     if (id) report(id, natural);
     onNatural?.(natural);
   }, [id, natural, report, onNatural]);
+  // Header, the marked block and the two border lines; nothing until both are measured.
+  const min = markBottom === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + markBottom) + 2;
+  useEffect(() => {
+    if (!id || !reportMin || min === null) return;
+    reportMin(id, min);
+  }, [id, min, reportMin]);
   const edit = tone === 'edit' && !bare;
   const pc = paneColors();
   return (
@@ -101,7 +136,9 @@ export function PaneCard({
           {header}
         </View>
       ) : false}
-      <PaneBody bare={bare} onContent={setBodyH}>{children}</PaneBody>
+      <MinMarkCtx.Provider value={setMarkBottom}>
+        <PaneBody bare={bare} onContent={setBodyH}>{children}</PaneBody>
+      </MinMarkCtx.Provider>
     </View>
   );
 }

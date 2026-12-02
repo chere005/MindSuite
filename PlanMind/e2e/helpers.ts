@@ -16,6 +16,13 @@ export const unique = (label: string) => `${label} ${crypto.randomUUID().slice(0
 /** A date nobody else uses in this run: 2040-01-01 plus n days. */
 export const farDate = (n: number) => new Date(Date.UTC(2040, 0, 1 + n)).toISOString().slice(0, 10);
 export const isPhone = (projectName: string) => projectName === 'phone';
+/**
+ * A finger at rest before it lifts. Synthetic touch moves (CDP) arrive milliseconds apart, so a swipe that lifts at once leaves the glass
+ * at thousands of px/s: Chromium on Windows, Linux and Android turns that into a touchscreen fling, and the next tap only stops the fling
+ * and makes no click (macOS Chromium has no such fling). A finger still for longer than Chromium's 40 ms "pointer stopped" window lifts
+ * with no speed, as a real finger does once it has stopped. Await it before the touchEnd of a swipe that a tap follows.
+ */
+export const restFinger = (page: Page) => page.waitForTimeout(100);
 
 /*
  * Signing in. The suite's shared sign-in is PlanMind's only one: PlanMind sends a browser with no session to the site's /account/ page

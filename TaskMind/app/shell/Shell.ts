@@ -1,5 +1,6 @@
 import { ROLE_LABELS, displayName, type Screen, type Session } from '../../packages/core/src/taskmind';
 import { setTheme } from '../colors';
+import { SESSION_ENDED, SIGN_IN, SIGN_IN_AGAIN, SIGN_OUT } from '../../packages/core/src/signin';
 import './suite-topbar.js';
 
 declare global { interface Window { MindSuiteTopBar: { mountAccountMenu(root: ParentNode): () => void }; } }
@@ -19,7 +20,7 @@ function mark(): SVGSVGElement {
   const tile = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
   tile.setAttribute('width', '96'); tile.setAttribute('height', '96'); tile.setAttribute('rx', '20'); tile.setAttribute('fill', '#111111');
   const stroke = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  stroke.setAttribute('d', 'M 14 26 H 46 M 30 26 V 70 M 56 70 V 44 L 68 57 L 80 44 V 70');
+  stroke.setAttribute('d', 'M 14 26 H 46 M 30 26 V 70 M 58 70 L 58 40 L 68 54 L 78 40 L 78 70');
   for (const [name, value] of Object.entries({ fill: 'none', stroke: '#d58dee', 'stroke-width': '9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) stroke.setAttribute(name, value);
   svg.append(tile, stroke);
   return svg;
@@ -107,7 +108,7 @@ function signOut(csrf: string): HTMLFormElement {
   for (const [name, value] of plan.fields) {
     const input = h('input', ''); input.type = 'hidden'; input.name = name; input.value = value; form.append(input);
   }
-  const button = h('button', 'quiet', 'Sign out'); button.type = 'submit';
+  const button = h('button', 'quiet', SIGN_OUT); button.type = 'submit';
   form.append(button);
   return form;
 }
@@ -115,7 +116,7 @@ function signOut(csrf: string): HTMLFormElement {
 /** What the page shows instead of the app. Private content is never in the DOM when one of these is. */
 export function renderScreen(root: HTMLElement, screen: Exclude<Screen, 'signedIn'>) {
   document.body.classList.remove('drawer-open');
-  if (screen === 'signedOut') { card(root, 'Sign in again', h('p', 'dim', 'Your session has ended.'), link('Sign in')); return; }
+  if (screen === 'signedOut') { card(root, SIGN_IN_AGAIN, h('p', 'dim', SESSION_ENDED), link(SIGN_IN)); return; }
   if (screen === 'denied') { card(root, 'Members only', h('p', 'dim', 'TaskMind is for members of its team. Sign in as a member.'), link('Back to sign-in')); return; }
   card(root, 'Unable to open TaskMind', h('p', 'dim', 'Your saved work is preserved. Reconnect and try again.'), link('Try again'));
 }

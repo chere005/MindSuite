@@ -256,7 +256,7 @@ button.day-ev[data-n="1"] .day-ev-text{position:absolute;z-index:2;inset-block-s
 .day-circle::before{content:"";position:absolute;inset:-5px -13px}
 .day-circle:checked{background:var(--tone-bg)}
 .day-circle:checked::after{content:"✓";position:absolute;inset:0;text-align:center;font-size:12px;line-height:15px;color:var(--tone-fg)}
-.day-task-title{flex:1;min-width:0;padding:3px 0;font-size:14px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day-task-title{flex:1;min-width:0;padding:3px 0;font-size:14px;line-height:1.2;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .day-task.day-done .day-task-title{color:var(--dim);text-decoration:line-through}
 /* A to-do carried over from an earlier day says where it comes from; the real record keeps its own day. */
 .day-from{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dim);cursor:pointer}

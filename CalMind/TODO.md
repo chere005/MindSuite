@@ -30,8 +30,8 @@ file, and run this as part of ANY future compression.
 
 ## Suite counts, as of this commit
 
-core **1095** · app **287** · gesture **372** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **70** ·
-live **19** with the API · desktop **7** (+3 and the 11 Rust cases of `desktop/test-signin.sh` in `npm run test:desktop`) · deploy guards **12** · plus the four
+core **1095** · app **282** · gesture **374** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **70** ·
+live **19** with the API · deploy guards **12** · plus the four
 native seam checkers no browser can reach: `npm run test:watch`,
 `npm run test:widget`, `npm run test:deploy`.
 
@@ -160,14 +160,12 @@ read the note-focus flake's twelve-occurrence history first
   some things could occasionally break"), then tag and push; **tdtp** = the
   same command without `--quick`, so every suite runs. One gesture each
   since 2026-08-22: `npm run dtp` / `npm run tdtp` (tools/dtp.sh bumps the
-  minor, deploys, tags vx.y.0, pushes, the tag push starts the Release workflow). Test ships in the
+  minor, deploys, tags CalMind/x.y.0, pushes). Test ships in the
   same command rather than in a second run — the gates are what cost the
   time, and they run once for both. `deploy-test.sh` still exists and is
   still test-only; nothing routine uses it now. A failed deploy in either lane gets fixed BEFORE tagging and
-  pushing, never tagged around. Both lanes run `tools/preflight.sh` (the Release builds on this
-  commit, no publish) BEFORE the tag, then watch the Release workflow the tag
-  push starts. Windows stays
-  untested by hand on his word: "i just want it to stay up to date."
+  pushing, never tagged around. The desktop app is MindSuite Desktop
+  (../Desktop, its own lane); the Tauri desktop Release workflow is retired.
 - Keep every suite in the counts above green, including the native four.
   `npm run test:dev` between runs; the deploy runs the browser gates
   itself. Never two Playwright runs on one port (the deploy's shards each

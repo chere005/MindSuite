@@ -10,6 +10,19 @@
 
 const FX_KEY = 'calmind-shared-fixture-key';
 
+/**
+ * `$path` as the site library accepts it: it takes POSIX absolute lib and store paths (the server is Linux; that check is
+ * part of the sign-in contract, so the tests adapt, not the library). On Windows that is the path without its drive letter
+ * and with forward slashes, which PHP resolves against the current drive; the process moves to that drive's root when it
+ * is on another one. On macOS and Linux the path is returned unchanged.
+ */
+function fx_posix(string $path): string
+{
+    if (PHP_OS_FAMILY !== 'Windows' || preg_match('#\A([A-Za-z]):[/\\\\]#', $path, $m) !== 1) { return $path; }
+    if (!preg_match('#\A' . $m[1] . ':#i', (string) getcwd())) { chdir($m[1] . ':\\'); }
+    return str_replace('\\', '/', substr($path, 2));
+}
+
 /** The site lib directory, or the run stops: without it no CalMind account action can answer anything but 503. */
 function fx_site_lib(): string
 {
@@ -19,7 +32,7 @@ function fx_site_lib(): string
         fwrite(STDERR, "The shared sign-in is CalMind's only sign-in, so these tests need the site library: set CALMIND_SITE_LIB_TEST=<seancheren-site checkout>/lib (looked in $lib)\n");
         exit(2);
     }
-    return $lib;
+    return fx_posix($lib);
 }
 
 /** Write the scratch site config the API reads on its next request: instance `test` on with the fixture key, plus `$extra`. */
@@ -39,6 +52,7 @@ function fx_site_config(string $file, array $extra = []): void
 function fx_shared(string $siteDir, array $extra = []): array
 {
     $lib = fx_site_lib();
+    $siteDir = fx_posix($siteDir);
     require_once $lib . '/mindsuite-auth.php';
     require_once $lib . '/mindsuite-passkeys.php';
     @mkdir($siteDir, 0700, true);

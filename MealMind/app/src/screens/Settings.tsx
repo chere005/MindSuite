@@ -1,6 +1,6 @@
 /**
  * The settings window: change password (revokes every other device, keeps this
- * one signed in on the fresh token), then Log out / Done — the suite's layout,
+ * one signed in on the fresh token), then Sign out / Done — the suite's layout,
  * one modal. Under the suite's shared sign-in the password and the account are
  * the suite's: one "Manage your account" action opens its account page instead
  * of the password form and Delete account.
@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { exportFilename, exportStore, exportText, prefsOf, prefsPut, splitNote, type AnyRec, type Rec } from '@calmind/core';
+import { exportFilename, exportStore, exportText, prefsOf, prefsPut, splitNote, type AnyRec, type ExportAttachment, type Rec, SIGN_OUT } from '@calmind/core';
 import { changePassword, deleteAccount, logout, sharedAccount } from '../api';
 import { signInFacts } from '../appsignin';
 import { inDesktopShell, openAccountPage, returnBrowser } from '../appsignin-browser';
@@ -50,6 +50,14 @@ export function Settings({ onClose }: { onClose: () => void }) {
     ? (recs.find((r) => r.id === refusedNotes[0].id && r.type === 'note' && !r.deleted) as Rec<'note'> | undefined)
     : undefined;
   const refusedSplit = refusedRec ? splitNote(refusedRec, recs) : null;
+  // A note refused because the account's note storage is full (and nothing is too long, which ranks first): opened from
+  // here so its photos can be removed — never "to shorten it", never a split (splitting frees no storage).
+  const storageFullIds = (store as typeof store & { storageFullIds?: string[] }).storageFullIds ?? [];
+  // A string compare: MealMind shares this screen and its store's refusedWhy has no 'storage_full'.
+  const storageFullRec = (refusedWhy as string) === 'storage_full' && storageFullIds[0]
+    ? (recs.find((r) => r.id === storageFullIds[0] && r.type === 'note' && !r.deleted) as Rec<'note'> | undefined)
+    : undefined;
+  const storageFullLabel = storageFullRec ? (refusedLabels[0] ?? storageFullRec.payload.title) : '';
   const [oldPass, setOldPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [canPasskey, setCanPasskey] = useState(false);
@@ -122,11 +130,17 @@ export function Settings({ onClose }: { onClose: () => void }) {
   // moment to offer them a copy (App Store 5.1.1(v) asks for deletion; the
   // copy is the courtesy that goes with it, #81). What the file holds is
   // core's; this is only the hand-off to the platform.
+  // Notes' attachments go in with their bytes, where this app's store holds them (MealMind's has none): a photo
+  // named only by hash is not a copy of anything. A part that cannot be read fails the export rather than drop it.
+  const exportAttachments = (store as typeof store & { exportAttachments?: () => Promise<ExportAttachment[]> }).exportAttachments;
   const exportData = () => {
     setErr('');
-    const file = exportStore(recs, session?.username ?? 'me', Date.now(),
-      chefRecs && chefRecs.length > 0 ? { chef: chefRecs } : {});
-    void saveTextFile(exportFilename(file.account, file.exported), exportText(file))
+    void (async () => {
+      const attachments = exportAttachments ? await exportAttachments() : [];
+      const file = exportStore(recs, session?.username ?? 'me', Date.now(),
+        { ...(chefRecs && chefRecs.length > 0 ? { chef: chefRecs } : {}), ...(attachments.length ? { attachments } : {}) });
+      await saveTextFile(exportFilename(file.account, file.exported), exportText(file));
+    })()
       .then(() => setMsg('Exported.'))
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : 'could not export'));
   };
@@ -185,6 +199,23 @@ export function Settings({ onClose }: { onClose: () => void }) {
             >
               <Text style={s.refusedActionText} numberOfLines={1}>
                 Open “{refusedNotes[0].label}” to shorten it
+              </Text>
+            </Pressable>
+          )}
+          {storageFullRec && (
+            <Pressable
+              testID="open-storage-full-note"
+              accessibilityRole="button"
+              accessibilityLabel={`Open note ${storageFullLabel}`}
+              style={s.refusedAction}
+              onPress={() => {
+                const { id } = storageFullRec;
+                onClose();
+                nav.openNote?.(id);
+              }}
+            >
+              <Text style={s.refusedActionText} numberOfLines={1}>
+                Open “{storageFullLabel}”
               </Text>
             </Pressable>
           )}
@@ -316,7 +347,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
           {!localMode && (
           <View style={s.row}>
             <Pill
-              label="Sign out"
+              label={SIGN_OUT}
               onPress={async () => {
                 if (session) void logout(session);
                 await signOut();

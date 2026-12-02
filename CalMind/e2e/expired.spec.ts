@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { enroll } from './account';
 
 /**
- * A session that dies is the same ending as pressing Log out.
+ * A session that dies is the same ending as pressing Sign out.
  *
  * Both roads land on the sign-in (on the shared sign-in, /account/ and then the
  * app's own card), and only one of them used to tidy up: a 401 dropped the session and left the records, the partner and the THEME

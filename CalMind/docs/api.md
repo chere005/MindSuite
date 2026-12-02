@@ -7,7 +7,7 @@ the machine-checked contract both the server and every client core assert
 against — where a value appears in both places, that file is the source of
 truth and this page is describing it.
 
-MyCalMind speaks none of this (it has no server); MealMind speaks all of it,
+MealMind speaks all of this,
 against these same accounts, kept apart by a sync **space**.
 
 ## Shape
@@ -63,7 +63,7 @@ SHA-256 hash in the shared store. Send it as `Authorization: Bearer <token>`. Pa
   A request whose body names `space: 'chef'` (MealMind sends it on every
   action) follows `mealmind` instead, but only on the space-scoped, sign-in
   and identity actions (`SUITE_SPACE_ACTIONS` in `server/lib/app.php`:
-  `sync`, `shared_*`, `recipe_fetch`, `login`, `logout`, `whoami`, `signup`,
+  `sync`, `shared_*`, `recipe_fetch`, `recipe_archive`, `login`, `logout`, `whoami`, `signup`,
   `recover`, `reset`, `change_password`, `passkey_login_*`, `passkey_list`,
   `signin_info`, `signin_redeem`);
   every other action (`delete_account`, `passkey_register_*`,
@@ -128,7 +128,7 @@ The **web build** (`apps/app/src/api.ts`, `screens/Login.tsx`; MealMind's copy i
   origin's `/account/` (the referrer) within ten minutes, which is the account page sending them back to an API that
   still refuses; nor when `sessionStorage` cannot say. The card then offers a "Sign in" button, and a person who presses
   it is not a loop.
-- **Log out** (`logout` with the cookie session) revokes the browser's session and clears the cookie; the next check waits
+- **Sign out** (`logout` with the cookie session) revokes the browser's session and clears the cookie; the next check waits
   for it, so the old cookie cannot sign the person straight back in.
 - **Native, the desktop shell and every build off the API's origin** keep the bearer login and its reply shapes unchanged, and sign in through `/account/app/` when the server says so (below).
 
@@ -175,6 +175,7 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 | `spaces` | — | `{ spaces: [...] }` — the sync spaces this server knows. |
 | `health` | — | `{ mailWorker: "ok"\|"missing" }` — `missing` only when mail is enabled and no usable worker binary exists (set `php_bin` with `tools/server-config.sh`); no paths or config values. |
 | `recipe_fetch` | Bearer | Server-side fetch of a recipe URL (address-guarded). |
+| `recipe_archive` | Bearer | MealMind's last fallback, asked for only after every other reader failed: the Internet Archive's copy of a recipe URL (availability API, then the `id_` snapshot; both through the guarded fetch, held to archive.org's hosts). Answers `html` and `archived: {timestamp, date, url}`. Counts as an import under the public-accounts hourly cap, unless the same account's `recipe_fetch` of the same URL counted it in the last 15 minutes (one link, one import). A link that is not a public page's (a private or local-network host, a name resolving to a private address, a credential in its query) is answered "no copy" without asking archive.org. |
 | `calsub_fetch` | Bearer | Fetch + cache an iCal feed or a read-only CalDAV calendar. |
 | `calsub_discover` | Bearer | Discover event calendars from a CalDAV account or collection. |
 | `meetreq_slots` | — | Public open/closed slots for the meeting-request page. |
@@ -282,6 +283,14 @@ POST <base>/api/index.php    Authorization: Bearer <token>
   forgotten — the bug that hid was an oversized record dropped while the app
   called itself synced. Only `too_large` is the user's to fix; the app says
   "malformed" for the rest.
+- **`storage_full`** never appears in `rejectedWhy`: it is the client's own
+  reason for a note whose part upload (`note_part_put`) was refused because the
+  account's note part store is full. That reply is `413`
+  `{"ok": false, "error": "note document storage is full", "reason": "storage_full"}`;
+  older clients read any 413 there as `too_large` and ignore `reason`. The app
+  says the account's note attachment storage is full (remove photos or files),
+  never "too long", and offers no split. When several kinds are refused at once
+  the status names too long first, then storage full, then malformed.
 - **`dropped`** counts rows that carried no string id (or were not objects),
   so could not be named. Core checks id, type and `updated` before sending, so
   its own rows never land here.

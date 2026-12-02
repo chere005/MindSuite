@@ -12,6 +12,10 @@ require_once __DIR__ . '/mindsuite-auth.php';
  * generation. The app redeems the code at its own API (msa_app_signin_redeem) for the same scoped bearer token a
  * password sign-in gives. This file never mints a full-account session, and nothing in it logs a code, a verifier or a
  * token. The code exists in clear only in the issue result; the store keeps sha256(code) under `app_codes`.
+ *
+ * MindSuite Desktop signs every account app in with one trip (msa_app_signin_issue_many): one request names several apps,
+ * each with its own challenge, one loopback return address and one confirm; the site then issues one code per app, and
+ * each code is exactly a single-app code from there on (its own row, app, challenge, 120 s, one attempt).
  */
 const MSA_APP_SIGNIN_TTL = 120;   // seconds a code lives
 const MSA_APP_SIGNIN_LIVE = 5;    // unspent codes one account may hold at once
@@ -129,11 +133,60 @@ function msa_app_signin_put(array &$db, array $rows): void
  */
 function msa_app_signin_issue(array $cfg, array $session, string $app, string $redirect, string $challenge, int $now): array
 {
-    if (($session['carrier'] ?? null) !== 'cookie' || ($session['scope'] ?? null) !== '' || !is_string($session['id'] ?? null) ||
-        !is_string($session['user'] ?? null) || !msa_app_signin_redirect_ok($app, $redirect) || !msa_app_signin_challenge_ok($challenge)) {
+    if (!msa_app_signin_session_ok($session) || !msa_app_signin_redirect_ok($app, $redirect) || !msa_app_signin_challenge_ok($challenge)) {
         return ['ok' => false, 'why' => 'request'];
     }
-    return msa_lock($cfg, function () use ($cfg, $session, $app, $redirect, $challenge, $now): array {
+    $r = msa_app_signin_issue_rows($cfg, $session, [$app => $challenge], $redirect, $now);
+    return $r['ok'] ? ['ok' => true, 'code' => $r['codes'][$app]] : $r;
+}
+
+/** Most apps one MindSuite request may name (every registered client, each once). */
+const MSA_APP_SIGNIN_SUITE_MAX = 4;
+
+/**
+ * A MindSuite desktop request (one browser trip for several apps), checked: 2 to MSA_APP_SIGNIN_SUITE_MAX registered apps,
+ * each once, each with its own S256 challenge, and one loopback return address (`http://127.0.0.1:<port>/signin` only:
+ * never an app scheme, which belongs to one app). `$challenges` is app => challenge, in the order the request named them.
+ */
+function msa_app_signin_suite_ok(array $challenges, string $redirect): bool
+{
+    $n = count($challenges);
+    if ($n < 2 || $n > MSA_APP_SIGNIN_SUITE_MAX || preg_match('#\Ahttp://127\.0\.0\.1:[1-9][0-9]{3,4}/signin\z#', $redirect) !== 1) { return false; }
+    $seen = [];
+    foreach ($challenges as $app => $challenge) {
+        if (!is_string($app) || msa_app_signin_client($app) === null || !msa_app_signin_redirect_ok($app, $redirect)
+            || !is_string($challenge) || !msa_app_signin_challenge_ok($challenge) || in_array($challenge, $seen, true)) {
+            return false;
+        }
+        $seen[] = $challenge;
+    }
+    return true;
+}
+
+/**
+ * Issue one code per app for one confirm: ['ok' => true, 'codes' => [app => 64 hex]] or the same refusals as
+ * msa_app_signin_issue. All or none: every code is its own row, bound to its own app and challenge, to the shared return
+ * address and to the confirming session, and each is redeemed (and spent) on its own exactly as a single code is.
+ */
+function msa_app_signin_issue_many(array $cfg, array $session, array $challenges, string $redirect, int $now): array
+{
+    if (!msa_app_signin_session_ok($session) || !msa_app_signin_suite_ok($challenges, $redirect)) {
+        return ['ok' => false, 'why' => 'request'];
+    }
+    return msa_app_signin_issue_rows($cfg, $session, $challenges, $redirect, $now);
+}
+
+/** A live FULL cookie session context (the shape msa_session gives the site page), judged before the lock. */
+function msa_app_signin_session_ok(array $session): bool
+{
+    return ($session['carrier'] ?? null) === 'cookie' && ($session['scope'] ?? null) === '' && is_string($session['id'] ?? null)
+        && is_string($session['user'] ?? null);
+}
+
+/** The store half of both issuers: the rows for already-checked requests, under one lock, all or none. */
+function msa_app_signin_issue_rows(array $cfg, array $session, array $challenges, string $redirect, int $now): array
+{
+    return msa_lock($cfg, function () use ($cfg, $session, $challenges, $redirect, $now): array {
         $db = msa_store_read($cfg);
         if (!msa_session_full($db, $session)) { return ['ok' => false, 'why' => 'session']; }
         $user = (string) $session['user'];
@@ -142,15 +195,21 @@ function msa_app_signin_issue(array $cfg, array $session, string $app, string $r
         foreach ($rows as $row) {
             if (($row['user'] ?? null) === $user && !isset($row['spent'])) { $mine++; }
         }
-        if ($mine >= MSA_APP_SIGNIN_LIVE || count($rows) >= MSA_APP_SIGNIN_ROWS) { return ['ok' => false, 'why' => 'busy']; }
-        $code = bin2hex(random_bytes(32));
-        $rows[hash('sha256', $code)] = [
-            'user' => $user, 'app' => $app, 'redirect' => $redirect, 'challenge' => $challenge, 'sid' => (string) $session['id'],
-            'gen' => msa_account_gen($db, $user), 'created' => $now, 'until' => $now + MSA_APP_SIGNIN_TTL,
-        ];
+        $n = count($challenges);
+        if ($mine + $n > MSA_APP_SIGNIN_LIVE || count($rows) + $n > MSA_APP_SIGNIN_ROWS) { return ['ok' => false, 'why' => 'busy']; }
+        $codes = [];
+        $gen = msa_account_gen($db, $user);
+        foreach ($challenges as $app => $challenge) {
+            $code = bin2hex(random_bytes(32));
+            $rows[hash('sha256', $code)] = [
+                'user' => $user, 'app' => $app, 'redirect' => $redirect, 'challenge' => $challenge, 'sid' => (string) $session['id'],
+                'gen' => $gen, 'created' => $now, 'until' => $now + MSA_APP_SIGNIN_TTL,
+            ];
+            $codes[$app] = $code;
+        }
         msa_app_signin_put($db, $rows);
         msa_store_write($cfg, $db);
-        return ['ok' => true, 'code' => $code];
+        return ['ok' => true, 'codes' => $codes];
     });
 }
 

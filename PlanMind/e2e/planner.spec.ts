@@ -423,6 +423,8 @@ test.describe('shell', () => {
     await page.route(isApi, route => isGet(route) ? route.fulfill({ status: 401, json: { ok: false, signin: '/account/?next=%2FPlanMind%2F' } }) : route.continue());
     await page.clock.runFor(POLL);
     await expect(page.getByRole('heading', { name: 'Sign in again', exact: true })).toBeVisible();
+    await expect(page.getByText('Your session has ended.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
     await expect(page.locator('#app')).not.toContainText(title);
     await expect(page.locator('.day-task')).toHaveCount(0);
     await removeTitled(owner, title);

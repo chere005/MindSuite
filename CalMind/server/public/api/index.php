@@ -80,6 +80,8 @@ match ((string) ($in['action'] ?? '')) {
     'shared_pull'     => handle_shared_pull($cfg, $in),
     'shared_put'      => handle_shared_put($cfg, $in),
     'sync'            => handle_sync($cfg, $in),
+    'note_part_put'   => handle_note_part_put($cfg, $in),
+    'note_part_get'   => handle_note_part_get($cfg, $in),
     // Public, and deliberately: the MealMind deploy asks this before it ships,
     // so a client can never go out in front of an API that would silently
     // merge its records into CalMind's store. See handle_spaces().
@@ -87,6 +89,8 @@ match ((string) ($in['action'] ?? '')) {
     // Public and read-only: only ok|missing for the mail worker. The deploy's served-page proof asks it.
     'health'          => handle_health($cfg),
     'recipe_fetch'    => handle_recipe_fetch($cfg, $in),
+    // The last fallback, asked for by MealMind only after every other reader failed: the Internet Archive's copy.
+    'recipe_archive'  => handle_recipe_archive($cfg, $in),
     'calsub_fetch'    => handle_calsub_fetch($cfg, $in),
     'calsub_discover' => handle_calsub_discover($cfg, $in),
     // The meeting-request pair is PUBLIC (the page is a link anyone may

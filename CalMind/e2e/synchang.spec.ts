@@ -24,6 +24,10 @@ test('a sync that never answers does not leave the app looking synced', async ({
   });
   await page.clock.install();
   await signup(page);
+  // The tab bar shows before the first sync has seeded the starter sections: a clock paused before they are drawn left a
+  // Reminders tab with no General to add to, and the spec hung on it (7 runs in 8 on a Windows PC). Wait for it first.
+  await page.getByTestId('tab-reminders').click();
+  await expect(page.getByTestId('secadd-General').first()).toBeVisible({ timeout: 20_000 });
   await page.clock.pauseAt(new Date(Date.now() + 1_000));
 
   let hung = 0;

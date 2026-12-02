@@ -14,6 +14,7 @@ require_once __DIR__ . '/store.php';
 require_once __DIR__ . '/records.php';
 // Public accounts (App Store strangers), off unless the instance turns them on: lib/public-accounts.php.
 require_once __DIR__ . '/public-accounts.php';
+require_once __DIR__ . '/note-documents.php';
 // Mail is log-only unless the instance explicitly enables SMTP.
 require_once __DIR__ . '/mail.php';
 // Built for .ics and wired to nothing for months; recipe_fetch is its first
@@ -429,7 +430,7 @@ const SYNC_SPACES = ['chef'];
  */
 function handle_spaces(): never
 {
-    reply(200, ['ok' => true, 'spaces' => SYNC_SPACES]);
+    reply(200, ['ok' => true, 'spaces' => SYNC_SPACES, 'note_documents' => 1]);
 }
 
 /**
@@ -490,7 +491,7 @@ const SUITE_SCOPE = 'calmind';
  */
 const SUITE_SPACE_APPS = ['chef' => 'mealmind'];
 /**
- * The only actions whose `space` picks the hold: the three whose data is scoped by space, MealMind's own recipe_fetch,
+ * The only actions whose `space` picks the hold: the three whose data is scoped by space, MealMind's own recipe_fetch and recipe_archive,
  * and the ones that carry identity only (sign-in, sign-up, recover/reset, passkey sign-in and list, change_password,
  * whoami, logout, and the two app sign-in actions signin_info and signin_redeem), so a held MealMind is off as a whole. Every other action (delete_account,
  * passkey_register_*, passkey_remove, meetreq_*, calsub_*, ...) reaches CalMind's own data or adds a way into the whole
@@ -498,7 +499,7 @@ const SUITE_SPACE_APPS = ['chef' => 'mealmind'];
  * holds differ.
  */
 const SUITE_SPACE_ACTIONS = ['sync', 'shared_pull', 'shared_put', 'login', 'logout', 'whoami', 'signup', 'recover', 'reset',
-    'change_password', 'passkey_login_begin', 'passkey_login_finish', 'passkey_list', 'recipe_fetch', 'signin_info', 'signin_redeem'];
+    'change_password', 'passkey_login_begin', 'passkey_login_finish', 'passkey_list', 'recipe_fetch', 'recipe_archive', 'signin_info', 'signin_redeem'];
 
 /** The suite app this request follows (SUITE_SPACE_APPS by its `space`, else SUITE_APP). The API sets it once from the body. */
 function suite_app(?array $in = null): string
@@ -717,6 +718,7 @@ function handle_delete_account(array $cfg): never
  */
 function purge_account_data(array $cfg, string $user, string $email): void
 {
+    note_parts_drop($cfg, $user);
     // Calendar caches BEFORE the records go: a subscription's events are
     // fetched through this server and cached in icscache/, under a name made
     // from the URL (and for CalDAV, this account and its credentials) — so
@@ -917,16 +919,20 @@ function handle_sync(array $cfg, array $in): never
         fail(400, 'batch too large');
     }
     $space = sync_space($in);
+    $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
     // The LOCK is per space as well as per user, and has to be: two apps
     // writing one lock name would serialise for no reason, and — worse — a
     // lock named for the wrong file protects nothing at all.
-    $out = rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $cursor, $changes) {
+    // The note part lock is taken FIRST and held through the commit (lock order: parts, then records): part GC runs only
+    // under it, so it can never collect a part between note_document_ready's check and the record that names it.
+    $tx = fn() => rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents) {
         if (pa_is_owner($user)) {
             pa_require_active(pa_owner_state($cfg, $user));
         } elseif (!account_exists($cfg, $user)) {
             fail(401, 'account no longer exists');
         }
         $rejected = [];
+        $docWrites = false;
         $why      = [];   // id => one of spec/protocol.json rejectReasons
         $dropped  = 0;    // rows with no string id to name them by
         foreach ($changes as $c) {
@@ -961,6 +967,31 @@ function handle_sync(array $cfg, array $in): never
                 continue;
             }
             $cur = $rs->get($id);
+            if ($space === '' && ($type === 'note' || ($cur['type'] ?? null) === 'note')) {
+                $nextDoc = $type === 'note' ? ($c['payload']['document'] ?? null) : null;
+                $hasDoc = ($cur['payload']['document'] ?? null) !== null;
+                $ready = $documents && $nextDoc !== null ? note_document_ready($cfg, $user, $nextDoc) : null;
+                // An inline edit (an old build) of a document note: stored as a document, its attachments kept.
+                if ($hasDoc && $nextDoc === null && $type === 'note' && empty($c['deleted']) && is_array($c['payload'] ?? null)) {
+                    $ready = note_inline_document($cfg, $user, $cur, $c['payload']['body'] ?? null);
+                }
+                if (($hasDoc || $nextDoc !== null) && $ready === null) {
+                    // A delete is never held back by its content: the parts a tombstone names may already be collected
+                    // (note_parts_gc), and an old client's delete is still a delete. The tombstone keeps no manifest.
+                    if (empty($c['deleted'])) {
+                        $rejected[] = $id;
+                        $why[$id] = 'bad_document';
+                        continue;
+                    }
+                    if (is_array($c['payload'] ?? null)) { unset($c['payload']['document']); }
+                }
+                // Stored as the canonical manifest with no inline body: the text lives in the parts, once.
+                if ($ready !== null) {
+                    $c['payload']['document'] = $ready;
+                    $c['payload']['body'] = '';
+                    $docWrites = true;
+                }
+            }
             // THE TIE-BREAK, and the reason this is not just `>`.
             //
             // Strictly-newer on both sides meant an equal stamp left every
@@ -1001,12 +1032,15 @@ function handle_sync(array $cfg, array $in): never
         // Only the rows past the client's cursor: in the database that is an
         // index range, not a walk of the whole store.
         $tail = $rs->since($cursor);
-        return ['cursor' => $rs->seq(), 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped,
-            'changes' => array_map(function ($r) {
+        return ['cursor' => $rs->seq(), 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped, 'docWrites' => $docWrites,
+            'changes' => array_map(function ($r) use ($cfg, $user, $space, $documents) {
                 unset($r['seq']);
-                return $r;
+                return $space === '' ? note_wire_record($cfg, $user, $r, $documents) : $r;
             }, $tail)];
     });
+    $out = $space === '' ? note_parts_lock($cfg, $user, $tx) : $tx();
+    if ($out['docWrites'] ?? false) { note_parts_gc($cfg, $user); }
+    unset($out['docWrites']);
     usage_log($cfg, 'sync', $user);
     // `rejectedWhy` is an OBJECT even when empty: json_encode([]) is `[]`, and
     // a client indexing it by id should never meet an array.
@@ -1132,6 +1166,9 @@ function handle_shared_pull(array $cfg, array $in): never
             $records = shared_records($cfg, $p, $space, $me);
         }
     }
+    if ($space === '' && $from !== null && ($in['note_documents'] ?? null) !== 1) {
+        $records = array_map(fn($r) => note_wire_record($cfg, $from, $r, false), $records);
+    }
     reply(200, ['ok' => true, 'partners' => $partners, 'partner' => $from, 'records' => $records]);
 }
 
@@ -1167,9 +1204,11 @@ function handle_shared_put(array $cfg, array $in): never
     }
     $share   = share_sel(share_of($cfg, $partner, $space), $me);
     $payload = is_array($c['payload'] ?? null) ? $c['payload'] : null;
+    $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
     // The lock name carries the space for the same reason handle_sync's does:
     // a lock named for the wrong file protects nothing.
-    rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload) {
+    // Lock order as in sync: the owner's note part lock, then their records.
+    $tx = fn() => rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload, $documents, $space) {
         if (!account_exists($cfg, $me) || !account_exists($cfg, $partner)) { fail(401, 'account no longer exists'); }
         $cur  = $rs->get($id);
         $curPayload = is_array($cur['payload'] ?? null) ? $cur['payload'] : null;
@@ -1181,6 +1220,27 @@ function handle_shared_put(array $cfg, array $in): never
         }
         if ($cur === null && $payload === null) {
             fail(400, 'nothing to write');
+        }
+        $docWrite = false;
+        if ($space === '' && $type === 'note') {
+            $doc = $payload['document'] ?? null;
+            if (($curPayload['document'] ?? null) !== null || $doc !== null) {
+                $ready = $documents && $doc !== null ? note_copy_parts_locked($cfg, $me, $partner, $doc, $cur) : null;
+                // An old build's inline edit of a document note, as in sync.
+                if ($ready === null && $doc === null && $cur !== null && empty($c['deleted']) && is_array($payload)) {
+                    $ready = note_inline_document($cfg, $partner, $cur, $payload['body'] ?? null);
+                }
+                $docWrite = $ready !== null;
+                if ($ready !== null) {
+                    $payload['document'] = $ready;
+                    $payload['body'] = '';
+                } elseif (!empty($c['deleted'])) {
+                    // As in sync: a delete is never held back by its content; the tombstone keeps no manifest.
+                    if (is_array($payload)) { unset($payload['document']); }
+                } else {
+                    fail(409, 'update CalMind or retry uploading the note document');
+                }
+            }
         }
         // THE SAME TIE-BREAK AS sync, and it was missing here.
         //
@@ -1203,7 +1263,11 @@ function handle_shared_put(array $cfg, array $in): never
             $rs->put(['id' => $id, 'type' => $type, 'updated' => $updated,
                       'deleted' => !empty($c['deleted']), 'payload' => $payload]);
         }
+        return $docWrite;
     });
+    $docWrite = $space === '' ? note_parts_lock($cfg, $partner, $tx) : $tx();
+    // A partner's revisions are collected like the owner's own.
+    if ($docWrite) { note_parts_gc($cfg, $partner); }
     usage_log($cfg, 'shared_put', $me);
     reply(200, ['ok' => true]);
 }
@@ -1447,6 +1511,28 @@ function handle_calsub_discover(array $cfg, array $in): never
     reply(200, ['ok' => true, 'calendars' => $calendars]);
 }
 
+/** How long a recipe_fetch's receipt lets the same link's archive step go uncounted: the phone's and browser's tries between. */
+const RECIPE_RECEIPT_SECONDS = 15 * 60;
+
+/**
+ * One link is one import. recipe_fetch counts it and leaves a receipt for that user and link; the archive step that
+ * may follow for the same link spends the receipt instead of a second import. $spend false writes a receipt, true
+ * spends one and says whether there was one.
+ */
+function recipe_import_receipt(array $cfg, string $user, string $url, bool $spend): bool
+{
+    return with_lock($cfg, 'abuse-recipe-receipts', function () use ($cfg, $user, $url, $spend) {
+        $f   = $cfg['data_dir'] . '/abuse-recipe-receipts.json';
+        $now = time();
+        $all = array_filter(store_read($cfg, $f), fn($t) => is_int($t) && $t > $now - RECIPE_RECEIPT_SECONDS);
+        $k   = hash('sha256', $user . "\n" . $url);
+        $had = isset($all[$k]);
+        if ($spend) { unset($all[$k]); } else { $all[$k] = $now; }
+        store_write($cfg, $f, $all);
+        return $had;
+    });
+}
+
 function handle_recipe_fetch(array $cfg, array $in): never
 {
     $user = require_auth($cfg);
@@ -1459,7 +1545,11 @@ function handle_recipe_fetch(array $cfg, array $in): never
     if ($url === '') {
         fail(400, 'no url');
     }
-    $res = fetch_url($url);
+    if (pa_enabled($cfg)) {
+        recipe_import_receipt($cfg, $user, $url, false);
+    }
+    // The recipe request: says it is MealMind, asks for HTML, and accepts compression (FETCH_RECIPE_OPTS says why).
+    $res = fetch_url($url, 0, FETCH_RECIPE_OPTS);
     if (!$res['ok']) {
         // The reason travels: 'that is not a public address' and 'the page
         // took too long' are different problems for whoever pasted the link.
@@ -1485,6 +1575,26 @@ function handle_recipe_fetch(array $cfg, array $in): never
         fail(400, 'that page does not look like a web page');
     }
     reply(200, ['ok' => true, 'html' => $body]);
+}
+
+/** The Internet Archive fallback (recipe_archive_read, lib/fetchurl.php): the last way a recipe link is read. */
+function handle_recipe_archive(array $cfg, array $in): never
+{
+    $user = require_auth($cfg);
+    $url = trim((string) ($in['url'] ?? ''));
+    // The same link's recipe_fetch already counted this import (recipe_import_receipt); otherwise this is one.
+    if (pa_enabled($cfg) && !($url !== '' && recipe_import_receipt($cfg, $user, $url, true))
+        && !abuse_take($cfg, 'recipe-fetch', [['key' => 'u:' . hash('sha256', $user), 'max' => PA_FETCH_HOUR]])) {
+        fail(429, 'too many imports this hour — try again later');
+    }
+    if ($url === '') {
+        fail(400, 'no url');
+    }
+    $r = recipe_archive_read($url);
+    if (!$r['ok']) {
+        fail(400, $r['error']);
+    }
+    reply(200, $r);
 }
 
 // ---------------------------------------------------------------- meeting requests

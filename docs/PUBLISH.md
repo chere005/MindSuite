@@ -70,8 +70,8 @@ sh tools/publish/squash-reroot.sh \
   --export "$W/export.git"
 ```
 
-The versions above are the ones the tree must carry; the script refuses a marker that differs (CalMind: all four files
-the Release workflow compares must agree). It writes:
+The versions above are the ones the tree must carry; the script refuses a marker that differs (CalMind: its
+`apps/app/app.json`). It writes:
 
 - branch `public-main`: one commit, no parent, the tree of `main` byte for byte, author, committer and tagger
   `MindSuite <noreply@users.noreply.github.com>` (override with `PUBLISH_NAME` / `PUBLISH_EMAIL`; the email must be a
@@ -113,8 +113,8 @@ gh repo create OWNER/MindSuite --private                           # no README, 
 gh repo view OWNER/MindSuite --json visibility,defaultBranchRef -q .visibility # PRIVATE
 ```
 
-Actions secrets and variables do not move. The Release workflows (`acctmind-release.yml`, `calmind-release.yml`,
-`mealmind-release.yml`, macOS job) read these repository secrets, and nothing else (no variables, no environments;
+Actions secrets and variables do not move. The Tauri Release workflows (`planmind-release.yml`, `taskmind-release.yml`, macOS job) read these repository
+secrets, and nothing else (no variables, no environments;
 `GITHUB_TOKEN` is automatic). Names only; each value comes from the owner's Apple developer account or keychain and is
 entered at the prompt, never on a command line, in a file or in a chat:
 
@@ -130,8 +130,8 @@ gh secret list --repo OWNER/MindSuite      # the six names
 
 ## 6. First push `[agent]`, after step 5
 
-The release lanes push to a remote named `origin` (`git push --atomic origin main refs/tags/<tag>`, `tools/gh-bot.sh`,
-`tools/preflight.sh`), so the new repository is `origin` from the start.
+The release lanes push to a remote named `origin` (`git push --atomic origin main refs/tags/<tag>`; PlanMind's and TaskMind's
+`tools/gh-bot.sh` and `tools/preflight.sh`), so the new repository is `origin` from the start.
 
 ```
 git remote add origin https://github.com/OWNER/MindSuite.git
@@ -198,8 +198,9 @@ Before the first lane run after publication, read "Lanes and the public remote" 
 
 ## Which Actions runs the pushes start
 
-The release workflows trigger only on `push` of a tag `AcctMind|CalMind|MealMind|PlanMind|TaskMind/<x.y.z>*` or
-`MindSuiteDesktop/<x.y.z>` (`desktop-release.yml`: the Windows and Linux half of a Desktop release) and on `workflow_dispatch`. So:
+The release workflows trigger only on `push` of a tag `PlanMind|TaskMind/<x.y.z>*` or
+`MindSuiteDesktop/<x.y.z>` (`desktop-release.yml`: the Windows and Linux half of a Desktop release) and on `workflow_dispatch`. CalMind, MealMind and AcctMind tags start no workflow: their Tauri desktop builds were folded
+into MindSuite Desktop on 2026-11-29 (see "The retired Tauri desktop apps"). So:
 
 - The first push (`refs/heads/main`) starts no run at all.
 - A release tag push starts that app's Release workflow. The run the person triggers has one job, `handoff`, which
@@ -210,7 +211,7 @@ The release workflows trigger only on `push` of a tag `AcctMind|CalMind|MealMind
 - Never `gh run rerun` (the re-run is the person's, so its bot-only jobs skip); re-dispatch with
   `gh workflow run <file> --ref <ref> -f ...`.
 - The secrets of step 5 must exist before the first tag. Dry run without publishing anything:
-  `gh workflow run calmind-release.yml --repo OWNER/MindSuite --ref main -f preflight=true`. Runs on a private repository
+  `gh workflow run planmind-release.yml --repo OWNER/MindSuite --ref main -f preflight=true`. Runs on a private repository
   spend billed minutes (macOS counts ten times); on a public one they are free, so do the dry run after step 8.
 
 ## Lanes and the public remote
@@ -223,7 +224,7 @@ refuses everything else (fail closed):
 | `refs/heads/main` | step 6, every lane (`git push --atomic origin main refs/tags/<tag>`), and `tools/mindsuite-release.mjs` (`<sha>:refs/heads/main` with its MindSuite tag, also run by the NoteMind, ScrollMind and DisplayMind releases) |
 | `refs/tags/<App>/<x.y.z>`, App one of AcctMind, CalMind, MealMind, PlanMind, ReadMind, TaskMind (and CoreMind, whose existing tags are history: it was folded into the suite root on 2026-11-29 and tags nothing new) | the app's lane (three numeric parts, nothing after them) |
 | `refs/tags/MindSuite/<x.y.z>` | `tools/mindsuite-release.mjs`, after every app release (the suite's own version) |
-| `refs/heads/preflight/<acctmind\|calmind\|mealmind\|planmind\|taskmind\|desktop>/<sha>` (7 to 40 hex digits) | that app's `tools/preflight.sh`, which also deletes it; `desktop` is a Desktop release's Windows and Linux preflight (`desktop-release.yml -f preflight=true`), deleted after it |
+| `refs/heads/preflight/<planmind\|taskmind\|desktop>/<sha>` (7 to 40 hex digits) | that app's `tools/preflight.sh`, which also deletes it; `desktop` is a Desktop release's Windows and Linux preflight (`desktop-release.yml -f preflight=true`), deleted after it |
 
 A `<App>/legacy/<version>` marker, any other branch or tag, an old-style tag (`v1.2.3`, `<app>-v1.2.3`, a two-part
 version) and the deletion of anything but a preflight branch are refused. Every pushed object still gets a
@@ -248,6 +249,10 @@ MealMind, CalMind and CoreMind REUSE a version that is not tagged, PlanMind and 
 | ReadMind | none: the newest tag | 0.5.0 | 0.5.0 | marker only |
 | TaskMind | `package.json` | 0.1.0 | 0.1.0 | marker only |
 
+The table is the state at publication. Since the Tauri desktop builds were folded into MindSuite Desktop (2026-11-29),
+CalMind's version lives in `apps/app/app.json` (and `package-lock.json`) only; MealMind and AcctMind lost their `desktop/`
+version files the same way.
+
 The CalMind bump was the lane's own substitution, six lines in six files (the same shape as the old `CalMind 1.60.0`
 commit), committed before step 3 ("CalMind: version files at 1.62.0"); for the record:
 
@@ -270,7 +275,9 @@ into the suite root (2026-11-29), `COREMIND_DIR` must name a directory directly 
 
 ## Signing, installers and updates
 
-The shared pieces every Tauri app (AcctMind, CalMind, MealMind, PlanMind, TaskMind) consumes. macOS is Apple Silicon only.
+The shared pieces the Tauri apps PlanMind and TaskMind consume; MindSuite Desktop uses the signing half
+(`mac-sign-install.sh`, `notarize-dmg.sh`, `verify-macos-dmg.sh`). CalMind, MealMind and AcctMind consumed them until their
+desktop builds were folded into MindSuite Desktop on 2026-11-29. macOS is Apple Silicon only.
 Windows installers are NOT Authenticode signed (decision); the Windows update is protected by Tauri's own minisign signature
 plus HTTPS. Nothing here is released by being merged: each app's lane adopts it in its own release.
 
@@ -278,7 +285,7 @@ plus HTTPS. Nothing here is released by being merged: each app's lane adopts it 
 
 | Piece | What it does | Tested by |
 | --- | --- | --- |
-| `<App>/tools/mac-sign-install.sh <built .app>` (byte copy of `CalMind/tools/mac-sign-install.sh`, group `tools-mac-sign-install-sh`) | Works on a COPY of the app: signs inside-out with the FULL Developer ID name, hardened runtime, secure timestamp and optional entitlements (`--entitlements`, `--nested-entitlements`); refuses ad hoc, non-arm64, wrong team; notarizes with the `DisplayMind` keychain profile; staples; verifies (`codesign --verify --deep --strict`, `spctl` says Notarized Developer ID, `stapler validate`, `lipo` arm64 for every Mach-O); only then installs: staged beside the target, quit the running copy, atomic `renamex_np` swap, verify again, delete the old copy. Any failure keeps the old copy (and reopens it). `--no-install --out DIR` keeps the result without installing; `--verify-only APP` checks an existing app. | `bash tools/ci/test-mac-sign-install.sh` (stubs), plus one real run |
+| `<App>/tools/mac-sign-install.sh <built .app>` (byte copy of `Desktop/tools/mac-sign-install.sh`, group `tools-mac-sign-install-sh`) | Works on a COPY of the app: signs inside-out with the FULL Developer ID name, hardened runtime, secure timestamp and optional entitlements (`--entitlements`, `--nested-entitlements`); refuses ad hoc, non-arm64, wrong team; notarizes with the `DisplayMind` keychain profile; staples; verifies (`codesign --verify --deep --strict`, `spctl` says Notarized Developer ID, `stapler validate`, `lipo` arm64 for every Mach-O); only then installs: staged beside the target, quit the running copy, atomic `renamex_np` swap, verify again, delete the old copy. Any failure keeps the old copy (and reopens it). `--no-install --out DIR` keeps the result without installing; `--verify-only APP` checks an existing app. | `bash tools/ci/test-mac-sign-install.sh` (stubs), plus one real run |
 | `tools/ci/notarize-dmg.sh <dmg>` | Notarizes and staples the dmg wrapper (Tauri only notarizes the app inside). CI: `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`; local: `--profile DisplayMind`. | `bash tools/ci/test-macos-signing.sh` |
 | `tools/ci/verify-macos-dmg.sh <dmg> <App>` | The release gate: dmg signed by the team, notarized and stapled itself; app Developer ID, hardened runtime, timestamp, notarized, stapled, every Mach-O arm64. No Windows gate. | same |
 
@@ -294,9 +301,9 @@ Consuming it in an app's `tools/build-platforms.sh --mac`: replace the ad hoc `c
 sh tools/mac-sign-install.sh [--entitlements path] native/src-tauri/target/release/bundle/macos/X.app
 ```
 
-(it quits and reopens the running app itself, so the `WAS_OPEN`/`pkill` lines go). A lane that smoke-tests the signed app before installing it signs once with `--no-install --out DIR`, tests that copy, then installs it with `--already-signed` (full verification, no second Apple submission; CalMind's `build-platforms.sh --mac` does this). Hardened runtime is applied by the script, so
-no `tauri.conf.json` change is needed for that; an app that needs entitlements passes the file. The three release workflows run
-`notarize-dmg.sh` before `verify-macos-dmg.sh`; a new release workflow cloned from them keeps both steps.
+(it quits and reopens the running app itself, so the `WAS_OPEN`/`pkill` lines go). A lane that smoke-tests the signed app before installing it signs once with `--no-install --out DIR`, tests that copy, then installs it with `--already-signed` (full verification, no second Apple submission). Hardened runtime is applied by the script, so
+no `tauri.conf.json` change is needed for that; an app that needs entitlements passes the file. The two Tauri release workflows (and
+MindSuite Desktop's `release-mac.cjs`) run `notarize-dmg.sh` before `verify-macos-dmg.sh`; a new release path keeps both steps.
 
 ### Release pages and the Latest flag
 
@@ -390,10 +397,10 @@ failed `latest.json` upload is retried 3 times and, if it still fails, the tool 
 
 ### In the app
 
-`<App>/.../src/updater.rs` is a byte copy of `CalMind/desktop/src-tauri/src/updater.rs` (group
+`<App>/.../src/updater.rs` is a byte copy of `PlanMind/native/src-tauri/src/updater.rs` (group
 `desktop-src-tauri-src-updater-rs`), inert until a shell adds:
 
-- `Cargo.toml` (tauri and the CLI at 2.12 or later first; CalMind, MealMind and AcctMind are on 2.11 today):
+- `Cargo.toml` (tauri and the CLI at 2.12 or later first):
   `[target.'cfg(any(target_os = "macos", windows))'.dependencies]` `tauri-plugin-updater = "2.14"`, `tauri-plugin-dialog = "2"`,
   `semver = "1"`; `serde_json = "1"` under plain `[dependencies]` (a shell that also builds for iOS needs it there: the `plugins`
   block makes `tauri::generate_context!()` name `serde_json`, and the phone build compiles that macro; PlanMind's
@@ -402,7 +409,7 @@ failed `latest.json` upload is retried 3 times and, if it still fails, the tool 
   The module turns itself off, saying why on stderr, if the block is missing, lax (no `requireSignedVersion`, a non-https endpoint,
   a `dangerous*` flag, `allowDowngrades`) or the key is empty. No capability or CSP change: it is driven from Rust only.
 - the code: `#[cfg(desktop)] mod updater;` and, in `setup` BEFORE the window is built,
-  `updater::init(app, updater::Options::default())?` (AcctMind: `Options { manual_only: true, ..Default::default() }`, the menu item
+  `updater::init(app, updater::Options::default())?` (`Options { manual_only: true, ..Default::default() }` gives the menu item
   only, no background check). The build must NOT set `createUpdaterArtifacts` (CI has no key); `publish-update.mjs` makes them.
 
 Behaviour: a "Check for Updates..." item (macOS: under About; Windows: Help), a background check 10 s after launch and daily, native
@@ -427,6 +434,18 @@ The two cargo tests hold the heavy-build lock.
 and one feed release: the Mac half is signed, notarized, packaged and published by the local lane (`Desktop/tools/release-mac.cjs`,
 `publish-desktop.cjs`); the Windows and Linux half is built, smoked and published by `.github/workflows/desktop-release.yml`, which
 the tag push starts (below, "Windows and Linux").
+
+### The retired Tauri desktop apps
+
+CalMind, MealMind and AcctMind each had a standalone Tauri desktop app (`<App>/desktop/`), built for macOS by the app's lane
+and for Windows, macOS and Linux by `<app>-release.yml` on GitHub, with a signed update feed (`<App>-updates`). On 2026-11-29
+their desktop builds were folded into MindSuite Desktop. Their last Tauri desktop release (the one carrying `farewell.rs`)
+showed a notice on every launch pointing to MindSuite Desktop and its download page (AcctMind's also handed its ledger over).
+After it, the shells, their release workflows, the Release preflight and the desktop half of each lane were removed: those
+apps ship web (the prod deploy), iOS and Android, their lanes refuse `--mac`, and an `<App>/x.y.0` tag of theirs starts no
+workflow. Their old `<App>-updates` feed releases stay as they are; nothing publishes to them any more. PlanMind and TaskMind
+keep their Tauri shells (`native/`) and lanes, so the shared Tauri pieces above (updater, feed tools, release workflows)
+stay for them.
 
 ### What a release is
 

@@ -135,11 +135,8 @@ def jver(p, *keys):
 if app == 'ReadMind':
     print('-')                     # the lane counts tags; no file carries its version
     sys.exit(0)
-if app == 'CalMind':                # the four files the Release workflow compares
-    vs = [jver('CalMind/apps/app/app.json', 'expo', 'version'), jver('CalMind/desktop/package.json', 'version'),
-          jver('CalMind/desktop/src-tauri/tauri.conf.json', 'version')]
-    m = re.search(r'^version = "([^"]*)"', show('CalMind/desktop/src-tauri/Cargo.toml') or '', re.M)
-    vs.append(m.group(1) if m else None)
+if app == 'CalMind':                # its one version file (the Tauri shell's three went with it)
+    vs = [jver('CalMind/apps/app/app.json', 'expo', 'version')]
 else:
     vs = [jver('%s/package.json' % app, 'version')]
 if None in vs or len(set(vs)) != 1:

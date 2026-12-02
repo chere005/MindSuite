@@ -949,7 +949,8 @@ function fromMarkers(text: string): RecipeParts {
 }
 
 /** OCR pages into the structured parts the Add-Recipe page edits. */
-export function recipeFromPages(pages: string[]): RecipeParts {
+export function recipeFromPages(pages: string[], opts: { joinWrapped?: boolean } = {}): RecipeParts {
+  const joinWrapped = opts.joinWrapped ?? true;
   // Ours reads back as ours. Only a photograph gets the heuristics.
   const joined = pages.join('\n');
   if (joined.split('\n').some((l) => OURS.test(l.trim()))) return fromMarkers(joined);
@@ -987,7 +988,9 @@ export function recipeFromPages(pages: string[]): RecipeParts {
       const prev = ingredients[ingredients.length - 1];
       const unclosed = (s: string) => (s.match(/\(/g) ?? []).length > (s.match(/\)/g) ?? []).length;
       const endsComplete = /(salt|pepper|taste|oil|milk|flour|sugar|butter|cream|water|eggs?|cheese|juice|rice|extract|chips?|onion|garlic|soda|vinegar|cinnamon|yogurt|honey|shortening)\)?$/i;
-      const continues = prev !== undefined && !QTY.test(txt) &&
+      // Text that came as real lines (a paste, a web page) never wrapped, so
+      // nothing joins there: 'salt and pepper to taste' is its own row.
+      const continues = joinWrapped && prev !== undefined && !QTY.test(txt) &&
         (unclosed(prev) || /^[(]/.test(txt) ||
           (/^[a-z]/.test(txt) && (/[,&;]$/.test(prev) || !endsComplete.test(prev))));
       if (continues) ingredients[ingredients.length - 1] = parseIngredient(`${prev} ${txt}`);
@@ -1005,6 +1008,32 @@ export function recipeFromPages(pages: string[]): RecipeParts {
   // and is not in `extra`. A caller that doesn't use the title must put the
   // line back, or it is simply gone. RecipeEditor does exactly that.
   return { title: flat.title, ingredients, steps, extra };
+}
+
+/**
+ * A recipe someone PASTED: copied from a page, a message, a document. Real
+ * lines, so nothing is re-joined as an OCR wrap would be, and the first line
+ * is the name when it reads as one — up to 120 characters, where a photo's
+ * title test stops at 60 because a long OCR line is usually not a title.
+ * "Serves 4" and its kin are dropped: the yield is not a recipe line.
+ */
+export function recipeFromText(text: string): RecipeParts {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim());
+  const first = lines.findIndex((l) => l !== '');
+  let title: string | null = null;
+  if (first >= 0) {
+    const l = lines[first]!;
+    if (l.length <= 120 && !QTY.test(l) && !HEADING.test(l) && !STEP.test(l) && !/[.:;]$/.test(l) && /[a-zA-Z]/.test(l) && !/https?:|www\./i.test(l)) {
+      title = l;
+      lines.splice(first, 1);
+    }
+  }
+  const body = lines.filter((l) => !/^(serves|servings|yield|makes)\b[\s:]*\d[^.]*$/i.test(l));
+  const parts = recipeFromPages([body.join('\n')], { joinWrapped: false });
+  // recipeFromPages consumes a title of its own; when the first line already
+  // was the name, that second line is kept as a note rather than lost.
+  if (title && parts.title) return { ...parts, title, extra: [parts.title, ...parts.extra] };
+  return { ...parts, title: title ?? parts.title };
 }
 
 /**
@@ -1506,12 +1535,10 @@ export function scaleRecipeBody(body: string, factor: number): string {
  */
 export function recipeFromHtml(html: string): RecipeParts | null {
   for (const raw of jsonLdBlocks(html)) {
-    let data: unknown;
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      continue; // one malformed block must not lose the page
-    }
+    // One malformed block must not lose the page, and a block the strict
+    // parser refuses is often one the page plainly meant (lenientJson).
+    const data = lenientJson(raw);
+    if (data === undefined) continue;
     const node = findRecipeNode(data);
     if (!node) continue;
     const ingredients = asStrings(node.recipeIngredient ?? node.ingredients).map(parseIngredient).filter(Boolean);
@@ -1520,35 +1547,317 @@ export function recipeFromHtml(html: string): RecipeParts | null {
     const title = typeof node.name === 'string' ? decodeEntities(node.name).trim() : null;
     return { title: title || null, ingredients, steps, extra: [] };
   }
-  return null;
+  // No JSON-LD recipe. The survey (MealMind/docs/RECIPE-URLS.md) found two
+  // more shapes on pages that arrive fine: schema.org MICRODATA on the
+  // element itself (Jetpack's recipe block, store sites), and plain
+  // Ingredients/Directions headings over lists (Webflow, hand-built sites).
+  // Then the recipe-card plugins' own markup, for a page whose JSON-LD was
+  // stripped or broken (WP Recipe Maker, Tasty Recipes, Mediavine Create —
+  // between them most food blogs).
+  return recipeFromMicrodata(html) ?? recipeFromPluginCard(html) ?? recipeFromHeadedLists(html);
 }
 
-/** Every <script type="application/ld+json"> body on the page. */
+/**
+ * Every <script type="application/ld+json"> body on the page.
+ *
+ * The attribute may be UNQUOTED: minified WordPress pages (Yoast's
+ * yoast-schema-graph on loveandlemons.com, 2026-11-29) write
+ * type=application/ld+json, which is valid HTML and was invisible here.
+ */
 function jsonLdBlocks(html: string): string[] {
   const out: string[] = [];
-  const re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  const re = /<script\b[^>]*?\btype\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) out.push(m[1]!.trim());
   return out;
 }
 
+/**
+ * JSON.parse, then the repairs a page plainly meant: an HTML comment or CDATA
+ * wrapper, raw newlines and tabs inside strings (inspiredtaste.net's recipe
+ * block, 2026-11-29), and trailing commas. undefined when even that fails.
+ */
+export function lenientJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    /* repaired below */
+  }
+  let src = raw.trim()
+    .replace(/^(?:<!--|\/\/\s*<!\[CDATA\[|<!\[CDATA\[)\s*/, '')
+    .replace(/\s*(?:-->|\/\/\s*\]\]>|\]\]>)$/, '');
+  let out = '';
+  let inStr = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (inStr) {
+      if (c === '\\') { out += c + (src[i + 1] ?? ''); i++; continue; }
+      if (c === '"') { inStr = false; out += c; continue; }
+      const code = c.charCodeAt(0);
+      if (code < 0x20) { out += c === '\n' ? '\\n' : c === '\t' ? '\\t' : c === '\r' ? '\\r' : ' '; continue; }
+      out += c;
+      continue;
+    }
+    if (c === '"') { inStr = true; out += c; continue; }
+    if (c === ',') {
+      let j = i + 1;
+      while (j < src.length && /\s/.test(src[j]!)) j++;
+      if (src[j] === '}' || src[j] === ']') continue; // a trailing comma
+    }
+    out += c;
+  }
+  src = out;
+  try {
+    return JSON.parse(src);
+  } catch {
+    return undefined;
+  }
+}
+
 type LdNode = Record<string, unknown> & { recipeIngredient?: unknown; ingredients?: unknown; recipeInstructions?: unknown; name?: unknown };
 
-/** The Recipe node, wherever it hides: bare, in @graph, or in an array. */
-function findRecipeNode(data: unknown): LdNode | null {
+/** 'Recipe', 'https://schema.org/Recipe', 'schema:Recipe', or an array holding one. */
+function isRecipeType(t: unknown): boolean {
+  const one = (x: unknown) => typeof x === 'string' && /^(?:https?:\/\/schema\.org\/|schema:)?recipe$/i.test(x.trim());
+  return Array.isArray(t) ? t.some(one) : one(t);
+}
+
+/** The Recipe node, wherever it hides: bare, in @graph, in an array, or as a page's mainEntity. */
+function findRecipeNode(data: unknown, depth = 0): LdNode | null {
+  if (depth > 8) return null;
   if (Array.isArray(data)) {
     for (const d of data) {
-      const found = findRecipeNode(d);
+      const found = findRecipeNode(d, depth + 1);
       if (found) return found;
     }
     return null;
   }
   if (!data || typeof data !== 'object') return null;
   const o = data as LdNode;
-  const type = o['@type'];
-  const isRecipe = type === 'Recipe' || (Array.isArray(type) && type.includes('Recipe'));
-  if (isRecipe) return o;
-  return findRecipeNode(o['@graph']);
+  if (isRecipeType(o['@type'])) return o;
+  return findRecipeNode(o['@graph'], depth + 1) ?? findRecipeNode(o.mainEntity, depth + 1);
+}
+
+/* ── Pages without JSON-LD ────────────────────────────────────────────────
+ * Rough HTML reading, enough for the two shapes the survey met. Regexes, not
+ * a DOM: mind-core runs in Hermes, Node and the browser alike, and none of
+ * these pages needs more than "the element that starts here, to its close".
+ */
+
+/** The inner HTML of the element whose opening tag starts at `at`, matched to its own close by counting that tag name. */
+function elementAt(html: string, at: number): string {
+  const open = /^<([a-zA-Z][\w-]*)[^>]*>/.exec(html.slice(at));
+  if (!open) return '';
+  const name = open[1]!.toLowerCase();
+  if (/^(meta|link|img|br|hr|input)$/.test(name) || open[0].endsWith('/>')) return '';
+  const start = at + open[0].length;
+  const re = new RegExp(`<(/?)${name}\\b[^>]*>`, 'gi');
+  re.lastIndex = start;
+  let depth = 1;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return html.slice(start, m.index);
+  }
+  return html.slice(start, start + 20000);
+}
+
+/** Markup to lines of text: block boundaries become newlines, everything else a space. */
+function htmlLines(fragment: string, markHeadings = false): string[] {
+  return fragment
+    .replace(/<(script|style|noscript|svg|template|button|form|select)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<h[1-6]\b[^>]*>/gi, markHeadings ? '\n\u0001' : '\n')
+    .replace(/<\/?(?:p|div|li|ul|ol|h[1-6]|br|tr|td|section|article|header|footer|aside|nav|table|dt|dd|figure|figcaption|blockquote)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .split('\n')
+    .map((l) => decodeEntities(l).trim())
+    .filter((l) => l !== '');
+}
+
+const tagText = (fragment: string) => decodeEntities(fragment.replace(/<[^>]+>/g, ' ')).trim();
+
+/**
+ * The text an itemprop carries: its content attribute (meta) or its element's
+ * text. RDFa's property="recipeIngredient" (or "schema:recipeIngredient")
+ * names the same schema.org property and is read the same way.
+ */
+function itempropTexts(html: string, props: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(`<[a-zA-Z][^>]*\\b(?:itemprop|property)=["']?(?:schema:|https?://schema\\.org/)?(?:${props})["']?[^>]*>`, 'gi');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const content = /\bcontent=(?:"([^"]*)"|'([^']*)')/i.exec(m[0]);
+    const t = content ? decodeEntities(content[1] ?? content[2] ?? '').trim() : tagText(elementAt(html, m.index));
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * schema.org/Recipe as MICRODATA: itemprop="recipeIngredient" on each row,
+ * itemprop="recipeInstructions" on the method (one block, or one per step),
+ * itemprop="name" for the title. Jetpack's recipe block marks its method
+ * with the h-recipe class e-instructions instead, read the same way.
+ */
+function recipeFromMicrodata(html: string): RecipeParts | null {
+  const micro = html.search(/\bitemtype=["']?https?:\/\/schema\.org\/Recipe\b/i);
+  // RDFa: typeof="Recipe" under vocab="https://schema.org/", or typeof="schema:Recipe".
+  const rdfa = html.search(/\btypeof=["']?(?:schema:|https?:\/\/schema\.org\/)?Recipe\b/i);
+  const scope = micro >= 0 ? micro : rdfa;
+  const hscope = html.search(/class=["'][^"']*\bh-recipe\b/);
+  const from = scope >= 0 ? scope : hscope;
+  if (from < 0) return null;
+  const tagStart = Math.max(0, html.lastIndexOf('<', from));
+  // The recipe's OWN element, so a second recipe or a related-recipe card
+  // further down the page does not merge into this one. A scope whose element
+  // does not close (broken markup) falls back to the rest of the page.
+  const own = /^<[^>]*>/.exec(html.slice(tagStart))?.[0] ?? '';
+  const bounded = own + elementAt(html, tagStart);
+  const read = (page: string) => {
+    let rows = itempropTexts(page, 'recipeIngredient|ingredients');
+    if (rows.length === 0) rows = classTexts(page, 'p-ingredient');
+    return rows.map(parseIngredient).filter(Boolean);
+  };
+  let page = bounded;
+  let ingredients = read(page);
+  if (ingredients.length < 2) {
+    page = html.slice(tagStart);
+    ingredients = read(page);
+  }
+  if (ingredients.length < 2) return null;
+  const steps: string[] = [];
+  const stepBlocks: string[] = [];
+  const re = /<[a-zA-Z][^>]*(?:\b(?:itemprop|property)=["']?(?:schema:)?recipeInstructions["']?|class=["'][^"']*\be-instructions\b[^"']*["'])[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(page)) !== null) {
+    const content = /\bcontent=(?:"([^"]*)"|'([^']*)')/i.exec(m[0]);
+    stepBlocks.push(content ? content[1] ?? content[2] ?? '' : elementAt(page, m.index));
+  }
+  for (const block of stepBlocks) {
+    const items = [...block.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((x) => tagText(x[1]!)).filter(Boolean);
+    steps.push(...(items.length ? items : htmlLines(block)));
+  }
+  // The recipe's name, not its author's (author > Person > name) or a
+  // nutrition or review block's: names inside a nested scope are not it.
+  const name = itempropTexts(own + withoutNestedScopes(page.slice(own.length)), 'name')[0] ?? null;
+  return { title: name, ingredients, steps: steps.filter((s) => s.length > 1), extra: [] };
+}
+
+/** Markup with every nested microdata or RDFa scope (itemscope, typeof=) cut out, whole. */
+function withoutNestedScopes(html: string): string {
+  let out = '';
+  let at = 0;
+  const re = /<[a-zA-Z][\w-]*\b[^>]*\b(?:itemscope|typeof=)[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    if (m.index < at) continue;
+    out += html.slice(at, m.index);
+    const inner = elementAt(html, m.index);
+    at = m.index + m[0].length + inner.length;
+    // Past the closing tag too, when there is one right there.
+    const close = /^<\/[a-zA-Z][\w-]*\s*>/.exec(html.slice(at));
+    if (close) at += close[0].length;
+    re.lastIndex = at;
+  }
+  return out + html.slice(at);
+}
+
+function classTexts(html: string, cls: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(`<[a-zA-Z][^>]*class=["'][^"']*\\b${cls}\\b[^"']*["'][^>]*>`, 'gi');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const t = tagText(elementAt(html, m.index));
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+/** Elements whose class list holds exactly the token `cls` (not `cls-amount`): each one's inner HTML. */
+function classBlocks(html: string, cls: string): string[] {
+  const out: string[] = [];
+  const re = new RegExp(`<[a-zA-Z][^>]*\\bclass=["']?(?:[^"'>]*\\s)?${cls}(?=[\\s"'>])[^>]*>`, 'gi');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) out.push(elementAt(html, m.index));
+  return out;
+}
+
+/** The list items inside `blocks`, as text; a block with no <li> counts as its lines. */
+function itemsIn(blocks: string[]): string[] {
+  return blocks.flatMap((b) => {
+    const li = [...b.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((x) => tagText(x[1]!)).filter(Boolean);
+    return li.length ? li : htmlLines(b);
+  });
+}
+
+/**
+ * The three recipe-card plugins most food blogs use, read from their markup:
+ * each puts its ingredients and its method in containers with a fixed class.
+ * They emit JSON-LD too, which wins when it is there; this is for the page
+ * whose block a theme or an optimiser dropped or broke.
+ */
+const PLUGIN_CARDS: { title: string; ingredients: string; steps: string }[] = [
+  { title: 'wprm-recipe-name', ingredients: 'wprm-recipe-ingredients', steps: 'wprm-recipe-instructions' },
+  { title: 'tasty-recipes-title', ingredients: 'tasty-recipes-ingredients', steps: 'tasty-recipes-instructions' },
+  { title: 'mv-create-title', ingredients: 'mv-create-ingredients', steps: 'mv-create-instructions' },
+];
+
+function recipeFromPluginCard(html: string): RecipeParts | null {
+  for (const card of PLUGIN_CARDS) {
+    const ingredients = itemsIn(classBlocks(html, card.ingredients)).filter((l) => !ING_HEAD.test(l)).map(parseIngredient).filter(Boolean);
+    if (ingredients.length < 2) continue;
+    const steps = itemsIn(classBlocks(html, card.steps)).filter((l) => !DIR_HEAD.test(l) && l.length > 1);
+    if (steps.length === 0) continue;
+    const title = classBlocks(html, card.title).map(tagText).find(Boolean) ?? pageTitle(html);
+    return { title, ingredients, steps, extra: [] };
+  }
+  return null;
+}
+
+const ING_HEAD = /^ingredients?\s*:?$/i;
+const DIR_HEAD = /^(directions?|instructions?|method|steps|preparation|how to make it)\s*:?$/i;
+/** Page furniture that follows a method with no heading of its own to stop at. */
+const FURNITURE = /^(subscribe\b|sign up\b|join (our|the|my)\b|get (the|our|my) (free )?(newsletter|recipes)|(our |the )?newsletter\b|follow (us|me)\b|share (this|on)\b|pin (it|this)\b|privacy policy|terms (of|and)\b|cookie (policy|settings)|copyright\b|©|all rights reserved|about (us|me)$|contact( us)?$|back to top$)/i;
+/** The most method lines a headed page gives when nothing ends the method sooner. */
+const HEADED_MAX_STEPS = 40;
+const STOP_HEAD = /^(notes?|nutrition(?: facts| information)?|comments?|reviews?|related( recipes)?|you may also like|more recipes|share this|leave a (comment|reply))\s*:?$/i;
+
+/**
+ * The last resort: a page with an "Ingredients" heading and, after it, a
+ * "Directions"/"Method" heading — joshuaweissman.com's Webflow pages are
+ * exactly this, 2026-11-29. The text between them goes through the same
+ * reader the photo import and Paste text use, and counts only when it reads
+ * as a recipe: two ingredients and a step at least. A page that merely
+ * MENTIONS ingredients in prose has no such headings and is left alone.
+ */
+function recipeFromHeadedLists(html: string): RecipeParts | null {
+  const body = html.replace(/^[\s\S]*?<body\b[^>]*>/i, '');
+  // Real headings (<h1>–<h6>) are marked so the method can end at the next
+  // one ("Comments & Ratings"), not run on into the page's furniture.
+  const marked = htmlLines(body, true);
+  const isHead = (l: string) => l.startsWith('\u0001');
+  const lines = marked.map((l) => l.replace(/^\u0001\s*/, ''));
+  const ing = lines.findIndex((l) => ING_HEAD.test(l));
+  if (ing < 0) return null;
+  const dir = lines.findIndex((l, i) => i > ing && DIR_HEAD.test(l));
+  if (dir < 0) return null;
+  // The method ends at the next real heading or stop word, else at the
+  // page's furniture (a newsletter box, share links, the footer), else after
+  // HEADED_MAX_STEPS lines: never the rest of the page.
+  let end = lines.findIndex((l, i) => i > dir && (STOP_HEAD.test(l) || FURNITURE.test(l) || (isHead(marked[i]!) && !/:$/.test(l))));
+  if (end < 0 || end > dir + 1 + HEADED_MAX_STEPS) end = Math.min(lines.length, dir + 1 + HEADED_MAX_STEPS);
+  const slice = ['Ingredients', ...lines.slice(ing + 1, dir), 'Directions', ...lines.slice(dir + 1, end)];
+  const parts = recipeFromPages([slice.join('\n')], { joinWrapped: false });
+  if (parts.ingredients.length < 2 || parts.steps.length < 1) return null;
+  return { title: pageTitle(html), ingredients: parts.ingredients, steps: parts.steps, extra: [] };
+}
+
+/** The page's own name for itself: og:title, else <title>, less a trailing " | Site" or " - Site". */
+function pageTitle(html: string): string | null {
+  const og = /<meta[^>]+property=["']og:title["'][^>]*content=(?:"([^"]*)"|'([^']*)')/i.exec(html) ??
+    /<meta[^>]+content=(?:"([^"]*)"|'([^']*)')[^>]*property=["']og:title["']/i.exec(html);
+  const t = og ? decodeEntities(og[1] ?? og[2] ?? '') : tagText(/<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '');
+  return t.replace(/\s+[|–—-]\s+[^|–—-]*$/, '').replace(/\s+\|.*$/, '').trim() || null;
 }
 
 function asStrings(v: unknown): string[] {

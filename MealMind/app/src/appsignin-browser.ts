@@ -7,6 +7,7 @@
  *    (desktop/src-tauri/src/signin.rs) for the return, `http://127.0.0.1:<port>/signin` (RFC 8252 section 7.3).
  *  - The web build uses neither: it signs in with the suite cookie (api.ts).
  */
+import { useEffect, useRef } from 'react';
 import { Linking, Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { getRandomBytes } from 'expo-crypto';
@@ -76,6 +77,40 @@ export function returnBrowser(): ReturnBrowser | null {
   if (invoke) return desktopBrowser(invoke);
   if ((Platform.OS === 'ios' || Platform.OS === 'android') && APP_SCHEME) return nativeBrowser(APP_SCHEME);
   return null;
+}
+
+/**
+ * MindSuite's one sign-in (Desktop/suite-signin.cjs): when the suite signed every app in with one trip, the session it made
+ * for this app, handed over once; null everywhere else (and from a MindSuite that predates it).
+ */
+export async function desktopSuiteSession(): Promise<{ token: string; username: string } | null> {
+  const invoke = tauriInvoke();
+  if (!invoke) return null;
+  try {
+    const v = (await invoke('signin_suite_take')) as { token?: unknown; username?: unknown } | null;
+    return v && typeof v.token === 'string' && /^[a-f0-9]{64}$/.test(v.token) && typeof v.username === 'string' && v.username
+      ? { token: v.token, username: v.username }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** While signed in inside MindSuite: `onSignOut` runs when the person chooses Sign Out of MindSuite (every app signs out). */
+export function useDesktopSuiteSignOut(signedIn: boolean, onSignOut: () => void): void {
+  const latest = useRef(onSignOut);
+  latest.current = onSignOut;
+  useEffect(() => {
+    const invoke = tauriInvoke();
+    if (!invoke || !signedIn) return;
+    let live = true;
+    void (async () => {
+      let v: unknown;
+      try { v = await invoke('signin_signout_wait'); } catch { return; } // a MindSuite that predates it
+      if (live && v === 'signout') latest.current();
+    })();
+    return () => { live = false; };
+  }, [signedIn]);
 }
 
 /** The platform's secure random bytes. */

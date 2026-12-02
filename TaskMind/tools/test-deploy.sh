@@ -18,6 +18,17 @@
 #   PHP_BINARY / PHP_CGI                       the php and php-cgi the entrypoint tests use (default: the ones on PATH)
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# Native Windows (Git Bash) cannot model the Unix host's chmod bits and symlinks, so every case here would fail for
+# reasons that say nothing about deploy.sh. Say the harness was skipped, loudly; custom or mutation runs refuse.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    if [ "$#" != 0 ] || [ -n "${DEPLOY_SRC:-}${DTP_SRC:-}${PLATFORMS_SRC:-}${PUBLISH_UPDATE_SRC:-}${PACKAGE_SRC:-}${INDEX_SRC:-}${API_SRC:-}" ]; then
+      echo 'test-deploy: custom and mutation runs need a POSIX host (macOS or Linux); nothing was run.' >&2
+      exit 1
+    fi
+    echo 'SKIP test-deploy: the deployment harness needs a POSIX host (chmod bits, symlinks); not run on Windows.' >&2
+    exit 0 ;;
+esac
 DEPLOY_SRC=${DEPLOY_SRC:-$ROOT/tools/deploy.sh}
 DTP_SRC=${DTP_SRC:-$ROOT/tools/dtp.sh}
 PLATFORMS_SRC=${PLATFORMS_SRC:-$ROOT/tools/build-platforms.sh}

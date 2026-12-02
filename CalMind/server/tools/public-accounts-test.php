@@ -8,13 +8,15 @@ $root = dirname(__DIR__);
 date_default_timezone_set('America/Chicago');
 require_once $root . '/lib/records.php';
 require_once __DIR__ . '/shared-fixture.php';
+require_once __DIR__ . '/fs-tools.php';
 if (!defined('SYNC_SPACES')) { define('SYNC_SPACES', ['chef']); }
 
 $servers = [];
 $scratchDirs = [];
 register_shutdown_function(function () use (&$servers, &$scratchDirs) {
     foreach ($servers as $p) { if (is_resource($p)) { proc_terminate($p); proc_close($p); } }
-    foreach ($scratchDirs as $d) { exec('rm -rf ' . escapeshellarg($d)); }
+    rs_pdo_close(); gc_collect_cycles();   // Windows will not delete an SQLite file that is still open
+    tools_rmtree(...$scratchDirs);
 });
 
 /** A php -S on a fresh data dir with $env; returns [port, data dir]. */
@@ -32,7 +34,7 @@ function boot(array $env): array
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
     $servers[] = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', $root . '/public'],
-        [1 => ['file', '/dev/null', 'w'], 2 => ['file', $dir . '/server.log', 'w']], $pipes, null,
+        [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $dir . '/server.log', 'w']], $pipes, null,
         array_merge(getenv(), ['CALMIND_DATA_DIR' => $dir], $env));
     for ($i = 0; $i < 100; $i++) { $c = @fsockopen('127.0.0.1', $port, $x, $y, 0.2); if ($c) { fclose($c); break; } usleep(100000); }
     $FX[$port] = $fx;
@@ -189,6 +191,18 @@ t('recipe import: an account is held to an hour of PA_FETCH_HOUR fetches', funct
     for ($i = 0; $i < 61; $i++) { $codes[] = call($port, ['action' => 'recipe_fetch', 'url' => 'http://127.0.0.1/'], $t)['status']; }
     eq([400, 429], [$codes[0], $codes[60]], 'the first is judged, the sixty-first is not');
     eq(60, count(array_filter($codes, fn($c) => $c === 400)), 'sixty judged');
+    // The Internet Archive fallback is an import too, counted in the same hour.
+    eq(429, call($port, ['action' => 'recipe_archive', 'url' => 'https://example.com/'], $t)['status'], 'the archive fallback shares the cap');
+});
+
+t('recipe import: one link is one import, whether or not its archive step follows', function () use ($port) {
+    $t = call($port, ['action' => 'signup', 'public' => true, 'username' => 'val', 'email' => 'val@example.com', 'password' => 'valpassword'])['body']['token'];
+    // Private links: judged after the limiter, with no network. Fifty-nine imports of one link, then the sixtieth.
+    for ($i = 0; $i < 59; $i++) { call($port, ['action' => 'recipe_fetch', 'url' => 'http://127.0.0.1/a'], $t); } // PA_FETCH_HOUR is 60
+    eq(400, call($port, ['action' => 'recipe_fetch', 'url' => 'http://127.0.0.1/last'], $t)['status'], 'the hour\'s last import is judged');
+    eq(400, call($port, ['action' => 'recipe_archive', 'url' => 'http://127.0.0.1/last'], $t)['status'], 'its archive step is the same import, not another');
+    eq(429, call($port, ['action' => 'recipe_archive', 'url' => 'http://127.0.0.1/last'], $t)['status'], 'a receipt is spent once');
+    eq(429, call($port, ['action' => 'recipe_archive', 'url' => 'http://127.0.0.1/other'], $t)['status'], 'another link\'s archive step is an import');
 });
 
 t('an interrupted deletion blocks sign-in and can be retried with the original token', function () use ($port, $cfg, &$tok, &$owner) {
