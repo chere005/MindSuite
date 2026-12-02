@@ -19,7 +19,7 @@ function mark(): SVGSVGElement {
   const tile = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
   tile.setAttribute('width', '96'); tile.setAttribute('height', '96'); tile.setAttribute('rx', '20'); tile.setAttribute('fill', '#111111');
   const stroke = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  stroke.setAttribute('d', 'M 14 26 H 46 M 30 26 V 70 M 56 70 V 44 L 68 57 L 80 44 V 70');
+  stroke.setAttribute('d', 'M 14 26 H 46 M 30 26 V 70 M 58 70 L 58 40 L 68 54 L 78 40 L 78 70');
   for (const [name, value] of Object.entries({ fill: 'none', stroke: '#d58dee', 'stroke-width': '9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) stroke.setAttribute(name, value);
   svg.append(tile, stroke);
   return svg;

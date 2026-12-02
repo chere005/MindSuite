@@ -6,6 +6,6 @@
     cut for the web, the favicon and the desktop icon.
   -->
   <rect width="96" height="96" fill="#111111"/>
-  <path d="M 14 26 H 46 M 30 26 V 70 M 56 70 V 44 L 68 57 L 80 44 V 70"
+  <path d="M 14 26 H 46 M 30 26 V 70 M 58 70 L 58 40 L 68 54 L 78 40 L 78 70"
         fill="none" stroke="#d58dee" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

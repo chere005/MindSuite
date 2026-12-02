@@ -3,8 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SAFE_ZONE, opaqueRgbPng } from '../../tools/check-icons.mjs';
 
 // assets/logo.svg owns the mark; the square mobile cut and every export follow it.
+// Desktop icons (Windows .ico, macOS .icns, the Linux/window PNGs) come from the rounded cut, so their corners are
+// transparent; only iOS and Android get the full-bleed square, because those systems mask icons themselves.
+// iOS icons are re-encoded without an alpha channel (App Store Connect refuses one), and Android's adaptive foreground
+// is its own cut: the bare mark inside the 66/108 safe zone on a transparent canvas, over the #111111 background layer.
+// node tools/check-icons.mjs at the suite root checks all of this.
 const root = fileURLToPath(new URL('..', import.meta.url));
 const at = (name) => path.join(root, name);
 const rounded = await readFile(at('assets/logo.svg'), 'utf8');
@@ -40,12 +46,25 @@ let shell = await readFile(at('app/shell/Shell.ts'), 'utf8');
 shell = replaceOne(shell, /stroke\.setAttribute\('d', '[^']*'\);/g, `stroke.setAttribute('d', '${drawing}');`);
 shell = replaceOne(shell, /stroke: '#[a-f\d]{6}'/gi, `stroke: '${colour}'`);
 
+// The mark spans x 9.5..82.5 and y 21.5..74.5 (stroke 9, round caps); its farthest points (the T's left end and the
+// M's foot, caps included) sit 32+22 off its centre (46, 48) plus the 4.5 cap radius. Scale that into the safe circle,
+// with a pixel of margin at 432 px, and centre it on the 108 unit canvas.
+const reach = Math.hypot(32, 22) + 4.5;
+const scale = ((108 * SAFE_ZONE) / 2 - 0.5) / reach;
+const foreground = `<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <path transform="translate(54 54) scale(${scale.toFixed(4)}) translate(-46 -48)" d="${drawing}"
+        fill="none" stroke="${colour}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+`;
+
 const work = await mkdtemp(path.join(tmpdir(), 'TaskMind-icons-'));
 try {
   // Tauri renders SVG directly; only mobile icons use the full-bleed cut.
   await writeFile(path.join(work, 'mobile.svg'), square);
-  const cli = at('native/node_modules/.bin/tauri');
-  for (const [input, output] of [[at('assets/logo.svg'), 'desktop'], [path.join(work, 'mobile.svg'), 'mobile']]) {
+  await writeFile(path.join(work, 'foreground.svg'), foreground);
+  // The CLI's JS entry, not .bin/tauri: on Windows that is a shell shim node cannot run.
+  const cli = at('native/node_modules/@tauri-apps/cli/tauri.js');
+  for (const [input, output] of [[at('assets/logo.svg'), 'desktop'], [path.join(work, 'mobile.svg'), 'mobile'], [path.join(work, 'foreground.svg'), 'foreground']]) {
     const result = spawnSync(process.execPath, [cli, 'icon', input, '--output', path.join(work, output), '--ios-color', '#111111'], { cwd: root, stdio: 'inherit' });
     if (result.error || result.status !== 0) throw result.error ?? new Error('Tauri icon generation failed.');
   }
@@ -56,15 +75,19 @@ try {
   if (!files.length) throw new Error('No tracked native icons found.');
   const exports = files.map((file) => {
     const relative = file.slice('native/src-tauri/icons/'.length);
-    return { source: path.join(work, /^(ios|android)\//.test(relative) ? 'mobile' : 'desktop', relative), target: at(file) };
+    const cut = /^android\/.*\/ic_launcher_foreground\.png$/.test(relative) ? 'foreground' : /^(ios|android)\//.test(relative) ? 'mobile' : 'desktop';
+    return { source: path.join(work, cut, relative), target: at(file) };
   });
   // Check the complete generated set before replacing any shipped asset.
   for (const item of exports) {
     const bytes = await readFile(item.source);
     if (path.extname(item.source) === '.icns') await writeFile(item.source, normalizedIcns(bytes));
+    if (/[\\/]ios[\\/][^\\/]+\.png$/.test(item.source)) await writeFile(item.source, opaqueRgbPng(bytes, '#111111'));
   }
   await writeFile(at('assets/logo-square.svg'), square);
   await writeFile(at('server/public/TaskMind/icon.svg'), rounded);
+  // MindSuite Desktop's app picker shows the same rounded cut.
+  await writeFile(path.join(root, '..', 'Desktop/assets/apps/taskmind.svg'), rounded);
   await writeFile(at('app/shell/Shell.ts'), shell);
   for (const item of exports) await copyFile(item.source, item.target);
   console.log(`Updated TaskMind's web mark and ${exports.length} native icon assets.`);
