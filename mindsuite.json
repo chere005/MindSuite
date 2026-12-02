@@ -1,5 +1,5 @@
 {
-  "version": "1.67.0",
+  "version": "1.68.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
@@ -23,7 +23,7 @@
     },
     "NoteMind": {
       "repo": "NoteMind",
-      "tag": "v1.8.0"
+      "tag": "v1.9.0"
     },
     "ScrollMind": {
       "repo": "ScrollMind",
