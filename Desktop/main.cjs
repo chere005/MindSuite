@@ -13,7 +13,7 @@ const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
 const { installAppSignin } = require('./appsignin.cjs');
-const { createNativeSignin, nativeCookie, purgeLegacyCookies, redeemNativeCode, signOutNative } = require('./native-signin.cjs');
+const { NATIVE_APP_PATHS, createNativeSignin, nativeCookie, purgeLegacyCookies, redeemNativeCode, signOutNative } = require('./native-signin.cjs');
 const { createSuiteSignin, redeemAtApi, revokeAtApi } = require('./suite-signin.cjs');
 const { STORES: ICLOUD_STORES, shareICloudToken } = require('./icloud-share.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
@@ -54,8 +54,10 @@ function start() {
   let saveTimer, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSignins = new Map();
   let suiteSignin = null;
-  // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs).
+  // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs). Their
+  // panes open the path that credential is for (NATIVE_APP_PATHS), not the suite table's web path.
   const NATIVE_APPS = { planmind: { app: 'planmind', name: 'PlanMind' }, taskmind: { app: 'taskmind', name: 'TaskMind' } };
+  const paneFor = key => NATIVE_APP_PATHS[key] ?? appFor(key).path;
   // Every sign-in page opens in the system browser; tests open nothing.
   const openBrowser = url => (testing ? Promise.resolve() : shell.openExternal(url));
   const bringBack = key => {
@@ -201,7 +203,7 @@ function start() {
     const contents = view.webContents;
     let native = null;
     if (NATIVE_APPS[key]) {
-      const path = appFor(key).path;
+      const path = paneFor(key);
       native = createNativeSignin({
         ...NATIVE_APPS[key], start: origin + path, nativePath: path, cookies: (local ?? session.defaultSession).cookies,
         contents: () => (views.get(key) === view ? contents : null), openExternal: openBrowser, focus: () => bringBack(key),
@@ -216,7 +218,7 @@ function start() {
       // A signed-out PlanMind or TaskMind pane: the gate's 303 is refused and the pane shown the status page instead,
       // which aborts this first load; native.open() keeps the pane for that.
       if (native) await native.open(url => contents.loadURL(url));
-      else await contents.loadURL(origin + appFor(key).path);
+      else await contents.loadURL(origin + paneFor(key));
     } catch (error) {
       if (!contents.isDestroyed()) contents.close();
       window.contentView.removeChildView(view);
@@ -440,7 +442,7 @@ function start() {
     // One sign-in for every account app (suite-signin.cjs): a pane's Sign in, or Sign In to MindSuite…, is one browser trip
     // and one Continue for CalMind, MealMind, PlanMind and TaskMind; each still gets only its own credential.
     const nativeStore = () => session.defaultSession.cookies;
-    const nativePath = key => appFor(key).path;
+    const nativePath = key => paneFor(key);
     const memoryFile = join(app.getPath('userData'), 'suite-signin.json');
     suiteSignin = createSuiteSignin({
       origin, openExternal: openBrowser, focus: () => bringBack(state.active),
@@ -468,7 +470,7 @@ function start() {
       state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,
       picker: config => update({ ...state, picker: picker.normalize(apps.map(app => app.key), config) }),
       editing: editing => { editingPicker = editing === true; publish(); },
-      external: () => { if (!testing) external(origin + appFor(state.active).path); },
+      external: () => { if (!testing) external(origin + paneFor(state.active)); },
     };
     for (const [verb, action] of Object.entries(actions)) {
       ipcMain.handle('suite:' + verb, (event, ...args) => {
