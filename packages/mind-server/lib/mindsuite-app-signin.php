@@ -30,7 +30,7 @@ const MSA_APP_SIGNIN_CLIENTS = [
 
 /** Native webviews receive only an app credential. Paths are case-sensitive, fixed by the server, never a request. */
 const MSA_NATIVE_WEB_PATHS = [
-    'calmind' => '/calmind/api/', 'mealmind' => '/calmind/api/', 'planmind' => '/PlanMind/', 'taskmind' => '/taskmind/',
+    'calmind' => '/calmind/api/', 'mealmind' => '/calmind/api/', 'planmind' => '/PlanMind/', 'taskmind' => '/TaskMind/',
 ];
 
 function msa_native_web_policy(array $cfg, string $app): ?array
