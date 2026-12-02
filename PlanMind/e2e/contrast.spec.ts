@@ -8,7 +8,7 @@ import { OWNER } from './people';
 // Small text must clear AA (MIN_CONTRAST, 4.5) in every theme, at rest and on a selected row. Small means under 14px bold or
 // 18px: muted ink and accent ink on the soft accent fall short in some palettes, so the shell uses dim and the plain ink there.
 const SHELL = [
-  '#mode-heading', '#full-date', '#dates-heading', '#today', '#sync-status', '.account-name',
+  '#mode-heading', '#full-date', '#dates-heading', '#today', '#sync-status', '[data-testid=account-button-bar-name]',
   '.view-switch button[aria-pressed=false]', '.view-switch button[aria-pressed=true]',
   '.date-row:not(.selected) .date-number', '.date-row:not(.selected) .date-label',
   '.date-row.selected .date-number', '.date-row.selected .date-label',

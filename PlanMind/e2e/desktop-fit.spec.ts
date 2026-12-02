@@ -156,7 +156,7 @@ test.describe('the Day view on a desktop fits the window', () => {
       expect(await boxes()).toEqual(before);
       expect(await scrolls(page, '.day-panel'), `${width}x${height} with the banner`).toEqual({ page: 0, sideways: 0, found: [] });
       // The banner is under the top bar, inside the page's width, in front of the header's title, and ends where the panel begins: nothing of the panel is covered.
-      const [box, panel, topbar, actions] = [(await banner.boundingBox())!, (await page.locator('#period-panel').boundingBox())!, (await page.locator('.topbar').boundingBox())!, (await page.locator('.header-actions').boundingBox())!];
+      const [box, panel, topbar, actions] = [(await banner.boundingBox())!, (await page.locator('#period-panel').boundingBox())!, (await page.locator('[data-testid=suite-topbar]').boundingBox())!, (await page.locator('.header-actions').boundingBox())!];
       expect(box.y).toBeGreaterThanOrEqual(topbar.y + topbar.height);
       expect(box.y + box.height, 'the banner ends where the panel begins').toBeLessThanOrEqual(panel.y + 0.5);
       expect(box.x).toBeGreaterThanOrEqual(panel.x);
@@ -316,7 +316,7 @@ test.describe('the Day view on a desktop fits the window', () => {
     await setup(baseURL!, 'midnight', OWNER);
     await login(page);
     await open(page, 'day', DAY);
-    expect((await page.locator('.topbar').boundingBox())!.height).toBe(64);
+    expect((await page.locator('[data-testid=suite-topbar]').boundingBox())!.height).toBe(64);
     const header = (await page.locator('.page-header').boundingBox())!;
     expect(header.height).toBeLessThanOrEqual(40);
     const [title, date] = [(await page.locator('#day-title').boundingBox())!, (await page.locator('#full-date').boundingBox())!];

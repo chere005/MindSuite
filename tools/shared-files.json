@@ -4,7 +4,7 @@
     {
       "id": "app-components-suite-topbar-tsx",
       "origin": "CalMind/apps/app/src/components/SuiteTopBar.tsx",
-      "copies": ["MealMind/app/src/components/SuiteTopBar.tsx", "AcctMind/apps/app/src/components/SuiteTopBar.tsx"]
+      "copies": ["MealMind/app/src/components/SuiteTopBar.tsx", "AcctMind/apps/app/src/components/SuiteTopBar.tsx", "PlanMind/apps/app/src/components/SuiteTopBar.tsx"]
     },
     {
       "id": "app-components-wide-frame-tsx",
