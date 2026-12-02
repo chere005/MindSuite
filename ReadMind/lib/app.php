@@ -134,7 +134,7 @@ function bm_site_lib(): ?string
 /**
  * The shared sign-in's answer for this request, the only sign-in there is, asked once, before any session is read.
  * It returns ['user', 'csrf', 'signout' => ['action', 'next', 'account']] for a request that holds a valid shared cookie
- * session (never a bearer, scoped or not; never a PHP session). `signout` is where the page's Log out form posts and
+ * session (never a bearer, scoped or not; never a PHP session). `signout` is where the page's Sign out form posts and
  * where the account page then sends the browser (the sign-in that returns here). Without a session the gate ends the
  * request itself; an instance that is off or ReadMind held is the gate's 503. Anything else that keeps it from answering
  * (no site library on this machine, the gate file or the configuration missing or broken, a library older than the door,
@@ -179,7 +179,7 @@ function bm_gate(): array
         'action' => $account, 'next' => mss_account_url($site, $_SERVER, bm_page_path()), 'account' => $account]];
 }
 
-/** Where Log out posts (see bm_gate()). */
+/** Where Sign out posts (see bm_gate()). */
 function bm_signout(): array
 {
     return bm_gate()['signout'];

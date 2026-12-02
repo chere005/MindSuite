@@ -284,10 +284,10 @@ t('the shelf file is the exact spelling of the account, whatever else the direct
 //   2. Shared, no session: 303 to /account/?next= for a page, 401 JSON for a background call, nothing of ours behind it: no form,
 //      no PHP session, no CalMind call, no data written. A password posted to the page is never looked at.
 //   3. Shared, a session: the page, posts that carry the session's token (form field, or the X-CSRF-Token header for a background
-//      post), the shelf under the account's name, Log out as a post to the account page.
+//      post), the shelf under the account's name, Sign out as a post to the account page.
 //   4. Shared, no second door: a legacy PHP session, a bearer (scoped or not), a scoped token as a cookie, a GET ?logout.
 //   5. Shared but unable to work (store, key, library, configuration, the door's answer): 503 and nothing else, never legacy.
-//   6. The sandbox instances: where the redirect and the Log out form point under a test subdomain and a /test/ path.
+//   6. The sandbox instances: where the redirect and the Sign out form point under a test subdomain and a /test/ path.
 
 // The door this app calls. Its return type is `array` since the retire track (the door never answers null: off and
 // unusable both end the request); an older library declared `?array` and answered null for "off". Both are matched
@@ -634,7 +634,7 @@ try {
         ok(!isset($r['cookies']['BMSESS']) && !preg_grep('/^BMSESS|^PHPSESSID/', array_keys($r['cookies'])), 'no PHP session cookie of ours');
         ok(str_contains(implode(',', $r['headers']['cache-control'] ?? []), 'no-store') && !str_contains($r['body'], 'Sign in with your CalMind'), 'kept out of caches, no form');
         ok(!str_contains($r['body'], '?logout') && preg_match('#<form method="post" action="/account/">\s*<input type="hidden" name="action" value="logout">\s*<input type="hidden" name="next" value="/account/\?next=%2FReadMind%2F">\s*<input type="hidden" name="csrf" value="[a-f0-9]{32,}">#', $r['body']) === 1,
-           'Log out is a post to the account page, returning to the sign-in that comes back here');
+           'Sign out is a post to the account page, returning to the sign-in that comes back here');
         ok(str_contains($r['body'], 'your MindSuite account') && !str_contains($r['body'], 'Password changes live in CalMind'), 'and the settings window says whose account it is');
         $xhrs = substr_count($r['body'], "'X-Requested-With': 'XMLHttpRequest'");
         ok($xhrs >= 4 && substr_count($r['body'], "'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': ") === $xhrs, "every background post the page makes ($xhrs) sends the token header");
@@ -698,7 +698,7 @@ try {
         ok(!str_contains(sh($main, 'GET', '/', ["Cookie: {$web('sam')}"])['body'], 'Old Dune'), 'and sam sees neither');
         foreach (glob("$dataMain/*.json") ?: [] as $f) { unlink($f); }
     });
-    t('shared: Log out is a post, so a GET ?logout ends nothing', function () use ($main, $web) {
+    t('shared: Sign out is a post, so a GET ?logout ends nothing', function () use ($main, $web) {
         $r = sh($main, 'GET', '/?logout', ["Cookie: {$web('alex')}"]);
         ok($r['status'] === 200 && str_contains($r['body'], '<span class="ms-app-account-label">alex</span>'), 'still signed in after ?logout');
     });
@@ -788,7 +788,7 @@ try {
 
     // ---- 6. the sandbox instances. The test mirror finds its lib the host's way, so the instance is driven through the gate alone: a router
     //         script that runs require_login() and says who is signed in, asked with real Host headers and paths.
-    t('the sandbox instances: where the redirect and the Log out form point', function () use ($ROOT, $lib, $tok, $sb) {
+    t('the sandbox instances: where the redirect and the Sign out form point', function () use ($ROOT, $lib, $tok, $sb) {
         file_put_contents("$sb/router.php", '<?php require ' . var_export("$ROOT/lib/app.php", true) . "; require_login('ReadMind'); header('Content-Type: application/json'); echo json_encode(['user' => current_user(), 'signout' => bm_signout()]);");
         $srv = sl_start('probe', $lib, "$sb/data", "$sb/router.php");
         $ask = fn(string $host, string $uri, array $cookies = []) => sh($srv, 'GET', $uri, ["Host: $host", ...($cookies ? ['Cookie: ' . implode('; ', $cookies)] : [])]);

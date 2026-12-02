@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import { logout, sharedAccount } from './api';
 import { signInFacts } from './appsignin';
 import { openAccountPage } from './appsignin-browser';
-import { meetreqBadgeCount } from '@calmind/core';
+import { meetreqBadgeCount, SIGN_OUT } from '@calmind/core';
 import { AccountMenu, TopBarFrame, TopBarIconButton, type AccountMenuItem } from './components/SuiteTopBar';
 import { useStore } from './store';
 import { themed, T } from './theme';
@@ -65,7 +65,7 @@ export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, show
       void Clipboard.setStringAsync(copyMarkdown()).then(() => toast('Copied as Markdown')).catch(() => toast('Could not copy'));
     } }] : []),
     ...(onToggleCompleted ? [{ key: 'completed', label: 'Show completed', testID: 'menu-completed', checked: !!showCompleted, onPress: onToggleCompleted }] : []),
-    { key: 'signout', label: 'Sign out', onPress: async () => { if (session) void logout(session); await signOut(); } },
+    { key: 'signout', label: SIGN_OUT, onPress: async () => { if (session) void logout(session); await signOut(); } },
   ];
   // Local mode (account-optional builds, no account): no account page, no
   // meeting requests (the server writes those), no sign-out; Sign in instead.

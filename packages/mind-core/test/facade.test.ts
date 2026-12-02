@@ -89,7 +89,7 @@ const APPS: { app: string; stubs: string[]; owns: string[] }[] = [
     stubs: [
       'b64u', 'backup', 'chefdate', 'dailylog', 'day', 'folds', 'habit', 'ical', 'layout', 'localmerge',
       'manage', 'markdown', 'notedocument', 'notesplit', 'order', 'parse', 'pkce', 'recipe', 'repeats', 'richtext',
-      'rrule', 'rules', 'search', 'sort', 'sync', 'types', 'undo', 'update', 'watch',
+      'rrule', 'signin', 'rules', 'search', 'sort', 'sync', 'types', 'undo', 'update', 'watch',
     ],
     owns: ['normalize'],
   },
@@ -97,13 +97,13 @@ const APPS: { app: string; stubs: string[]; owns: string[] }[] = [
     app: 'MealMind',
     stubs: [
       'b64u', 'backup', 'dailylog', 'day', 'folds', 'localmerge', 'manage', 'notesplit', 'ocr', 'order', 'parse',
-      'pkce', 'recipe', 'repeats', 'richtext', 'rules', 'search', 'sort', 'sync', 'types', 'undo', 'update',
+      'pkce', 'recipe', 'repeats', 'richtext', 'rules', 'search', 'signin', 'sort', 'sync', 'types', 'undo', 'update',
     ],
     owns: ['normalize'],
   },
   { app: 'AcctMind', stubs: ['folds'], owns: ['day', 'sync', 'types'] },
-  { app: 'PlanMind', stubs: ['parse'], owns: [] },
-  { app: 'TaskMind', stubs: ['parse'], owns: [] },
+  { app: 'PlanMind', stubs: ['parse', 'signin'], owns: [] },
+  { app: 'TaskMind', stubs: ['parse', 'signin'], owns: [] },
 ];
 const stubText = (name: string) => `export * from '@mind/core/${name}';\n`;
 const appSrc = (app: string) => join(SUITE, app, 'packages/core/src');

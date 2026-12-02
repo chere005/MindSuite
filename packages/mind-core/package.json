@@ -33,6 +33,7 @@
     "./watch": "./src/watch.ts",
     "./normalize": "./src/normalize.ts",
     "./pkce": "./src/pkce.ts",
+    "./signin": "./src/signin.ts",
     "./types": "./src/types.ts",
     "./ocr": "./src/ocr.ts"
   },

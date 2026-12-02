@@ -217,7 +217,7 @@ describe('probeSharedSignIn: what does this browser have?', () => {
     expect(tauri.calls).toHaveLength(0);
   });
 
-  test('waits for a Log out still in flight, so the old cookie cannot sign the person straight back in', async () => {
+  test('waits for a Sign out still in flight, so the old cookie cannot sign the person straight back in', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     const order: string[] = [];

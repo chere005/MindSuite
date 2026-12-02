@@ -120,7 +120,7 @@ export const changePassword = (s: Session, oldPass: string, newPass: string) =>
   apiPost<{ token: string }>(s.serverUrl, { action: 'change_password', old: oldPass, new: newPass }, s.token);
 export const deleteAccount = (s: Session) =>
   apiPost(s.serverUrl, { action: 'delete_account' }, s.token);
-/** The last logout still in flight: a sign-in check made right after Log out waits for it (settleLogout). */
+/** The last logout still in flight: a sign-in check made right after Sign out waits for it (settleLogout). */
 let lastLogout: Promise<unknown> | null = null;
 export const logout = (s: Session) => {
   const p = apiPost(s.serverUrl, { action: 'logout' }, s.token).catch(() => null);
@@ -299,7 +299,7 @@ const PROBE_TIMEOUT_MS = 8_000;
 let learned: { api: string; user: string; csrf: string } | null = null;
 let learning: { key: string; promise: Promise<string> } | null = null;
 
-/** Wait (briefly) for a Log out that is still in flight, so a check made right after it cannot find the old cookie. */
+/** Wait (briefly) for a Sign out that is still in flight, so a check made right after it cannot find the old cookie. */
 async function settleLogout(): Promise<void> {
   const p = lastLogout;
   if (!p) return;

@@ -1,6 +1,6 @@
 /**
  * The settings window: change password (revokes every other device, keeps this
- * one signed in on the fresh token), then Log out / Done — the suite's layout,
+ * one signed in on the fresh token), then Sign out / Done — the suite's layout,
  * one modal. Under the suite's shared sign-in the password and the account are
  * the suite's: one "Manage your account" action opens its account page instead
  * of the password form and Delete account.
@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { exportFilename, exportStore, exportText, prefsOf, prefsPut, splitNote, type AnyRec, type ExportAttachment, type Rec } from '@calmind/core';
+import { exportFilename, exportStore, exportText, prefsOf, prefsPut, splitNote, type AnyRec, type ExportAttachment, type Rec, SIGN_OUT } from '@calmind/core';
 import { changePassword, deleteAccount, logout, sharedAccount } from '../api';
 import { signInFacts } from '../appsignin';
 import { inDesktopShell, openAccountPage, returnBrowser } from '../appsignin-browser';
@@ -347,7 +347,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
           {!localMode && (
           <View style={s.row}>
             <Pill
-              label="Sign out"
+              label={SIGN_OUT}
               onPress={async () => {
                 if (session) void logout(session);
                 await signOut();

@@ -84,7 +84,7 @@ const localKey = () => localSnapshotKey('mealmind', instanceTag());
  *
  * OFFLINE it does not. There is no server to reject anything, so the launch
  * path restores the session and shows that account's cached snapshot on a
- * device where Log out was pressed. Narrow — it needs a storage failure AND
+ * device where Sign out was pressed. Narrow — it needs a storage failure AND
  * no network — but the whole point of the rule about silent write failures
  * is that this is the shape they take.
  *
@@ -117,6 +117,8 @@ type Store = {
   dismissSharedTrouble: () => void;
   signIn: (s: Session) => Promise<void>;
   signOut: () => Promise<void>;
+  /** The server stopped honouring the session (a 401), as opposed to Sign out: the sign-in card says so (SESSION_ENDED). */
+  sessionEnded: boolean;
   clearDeletedAccount: () => Promise<void>;
   setSession: (s: Session) => Promise<void>; // token refresh (password change)
   mutate: (fn: (engine: SyncEngine) => void) => void;
@@ -177,6 +179,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const localRef = useRef(false);
   const [localMode, setLocalMode] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
   /** The local key holds bytes this device could neither read nor move aside: never written over. */
   const holdLocalRef = useRef(false);
   /** Ids adopted from the local store at sign-in, folded once more after the first sync.
@@ -295,7 +298,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * Everything that has to let go when there is no longer a session — whether
-   * you pressed Log out or the server stopped recognising your token. Both
+   * you pressed Sign out or the server stopped recognising your token. Both
    * roads end on the login page, and it was only ever one of them that tidied
    * up: a 401 dropped the session and left the records, the partner and the
    * theme behind, so the login card rendered in the departed user's colours
@@ -435,6 +438,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // disk copy is a cache.
         await forgetSession();
         clearSession();
+        setSessionEnded(true);
         void afterAccount();
         return;
       }
@@ -583,6 +587,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(
     async (s: Session) => {
       const owner = snapshotOwner(s);
+      setSessionEnded(false);
       // From local mode, the local store is frozen FIRST: nothing writes its
       // key from here on, and a write still in flight lands before the merge
       // below can remove the key (landing after, it would bring it back).
@@ -673,8 +678,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
 
   const signOut = useCallback(async () => {
+    setSessionEnded(false);
     // Same rule as the 401 path, and this one matters more because it is the
-    // deliberate act: pressing Log out with storage refusing used to throw
+    // deliberate act: pressing Sign out with storage refusing used to throw
     // before clearSession, so nothing happened and you stayed signed in with
     // no error at all. The disk copy is a cache; clearing memory is the
     // sign-out. Do that regardless.
@@ -808,8 +814,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // One identity per actual change: a fresh object on every provider render
   // re-rendered every screen that reads the store for state it did not use.
   const value = useMemo<Store>(
-    () => ({ ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, localMode, signInOpen, openSignIn, closeSignIn }),
-    [ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, signIn, signOut, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, localMode, signInOpen, openSignIn, closeSignIn],
+    () => ({ ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, localMode, signInOpen, openSignIn, closeSignIn }),
+    [ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, localMode, signInOpen, openSignIn, closeSignIn],
   );
   return (
     <Ctx.Provider value={value}>

@@ -1,6 +1,6 @@
 # ReadMind
 
-A bookshelf with notes, for CalMind accounts.
+A bookshelf with notes, for MindSuite accounts.
 
 ## Disclaimer
 

@@ -8,6 +8,7 @@ export * from './day';
 export * from './richtext';
 export * from './b64u';
 export * from './pkce';
+export * from './signin';
 export * from './ical';
 export * from './rrule';
 export * from './markdown';

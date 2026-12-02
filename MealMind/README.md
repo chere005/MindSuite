@@ -10,7 +10,7 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 
 ## Quick start / Install
 
-- Web: [seancheren.com/MealMind](https://seancheren.com/MealMind). Installs as a PWA. Sign in with a CalMind account.
+- Web: [seancheren.com/MealMind](https://seancheren.com/MealMind). Installs as a PWA. Sign in with a MindSuite account.
 - macOS, Windows and Linux: part of MindSuite Desktop (`../Desktop/`), the suite's one desktop app. The standalone MealMind desktop app was retired on 2026-11-29; its last release pointed to MindSuite Desktop.
 - iOS and Android: build from source, see Building.
 
@@ -49,7 +49,7 @@ Ingredients combined and grouped by aisle.
 ## Notes
 
 - Three tabs: Recipes · Pantry · Shopping.
-- Uses CalMind accounts. No server of its own; records live on CalMind's.
+- Uses the MindSuite account. No server of its own; records live on CalMind's.
 
 ## Building
 
