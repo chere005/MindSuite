@@ -8,7 +8,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { createHash, randomBytes } = require('node:crypto');
-const { createSuiteSignin, parseReturn, redeemAtApi, tripUrl, SUITE_APPS } = require('../suite-signin.cjs');
+const { createSuiteSignin, parseReturn, redeemAtApi, revokeAtApi, tripUrl, SUITE_APPS } = require('../suite-signin.cjs');
 const { CHANNEL, installAppSignin } = require('../appsignin.cjs');
 
 const ORIGIN = 'https://seancheren.com';
@@ -62,7 +62,7 @@ function fakeSite({ answer = 'continue', hold = [] } = {}) {
 }
 
 function setup({ site = fakeSite(), signedIn = {}, limitMs = 5000, saved = null } = {}) {
-  const calls = { native: [], page: [], signedIn: [], signedOut: [], nativeOut: [] };
+  const calls = { native: [], page: [], signedIn: [], signedOut: [], nativeOut: [], revoked: [] };
   let memory = saved;
   const suite = createSuiteSignin({
     origin: ORIGIN, openExternal: site.openExternal, limitMs,
@@ -78,6 +78,7 @@ function setup({ site = fakeSite(), signedIn = {}, limitMs = 5000, saved = null 
       return site.redeem(app, code, verifier, redirect) ? { token: randomBytes(32).toString('hex'), username: 'alex' } : null;
     },
     signOutNative: async app => { calls.nativeOut.push(app); signedIn[app] = false; return true; },
+    revokePage: async (app, token) => { assert.match(token, /^[0-9a-f]{64}$/); calls.revoked.push(app); },
     onSignedIn: (app, how) => calls.signedIn.push([app, how.atGate]),
     onSignedOut: app => calls.signedOut.push(app),
     memory: { load: () => memory, save: value => { memory = value; } },
@@ -200,16 +201,18 @@ test('Sign Out of MindSuite: the open pages sign out now, the others when they n
   assert.deepEqual(calls.nativeOut.sort(), ['planmind', 'taskmind']);
   assert.deepEqual(calls.signedOut.sort(), ['calmind', 'mealmind', 'planmind', 'taskmind']);
   assert.equal(suite.take('mealmind'), null, 'the session MindSuite held for MealMind is gone');
+  assert.deepEqual(calls.revoked, ['mealmind'], 'and ended at the API, not only forgotten');
+  assert.equal(suite.take('calmind'), null, 'CalMind signed out: its card is up');
   assert.deepEqual(memory().signOut, [], 'a card that asked owes nothing');
   // A MealMind that was signed in but not open owes a sign-out, kept across a restart.
   const later = setup();
   await later.suite.request(null);
   assert.ok(later.suite.take('mealmind'));
   await later.suite.signOutAll();
-  assert.deepEqual(later.memory().signOut, ['mealmind']);
+  assert.deepEqual(later.memory().signOut, ['calmind', 'mealmind'], 'CalMind too: nothing says its card is up');
   const restarted = setup({ saved: later.memory() });
   assert.equal(await restarted.suite.signoutWait('mealmind'), 'signout', 'it signs out when it next opens');
-  assert.deepEqual(restarted.memory().signOut, []);
+  assert.deepEqual(restarted.memory().signOut, ['calmind'], 'CalMind still owes it until it opens');
 });
 
 test('the return is judged strictly', () => {
@@ -263,4 +266,96 @@ test('the views reach the one sign-in only through their own key (appsignin.cjs 
   const waiting = call('calmind', 'signin_signout_wait');
   await suite.signOutAll();
   assert.deepEqual(await waiting, { ok: true, value: 'signout' });
+});
+
+test('a CalMind that is signed in is left out of the trip, so its own Log out stays out (and Sign In to MindSuite… replaces nothing)', async () => {
+  const signedIn = { planmind: true };
+  const { suite, site, calls } = setup({ signedIn });
+  void suite.signoutWait('calmind'); // CalMind's pane is open and signed in (a session from before this update)
+  assert.equal(await suite.request(null), 'done', 'Sign In to MindSuite…');
+  assert.deepEqual(site.trips[0].apps, ['mealmind', 'taskmind'], 'neither the signed-in CalMind nor the signed-in PlanMind');
+  assert.deepEqual(calls.native, ['taskmind'], 'PlanMind\'s cookie is not replaced');
+  assert.equal(suite.take('calmind'), null, 'CalMind\'s own Log out lands on its card with nothing held');
+});
+
+test('a session held for a pane that turns out to be signed in is revoked, never handed to it later', async () => {
+  const { suite, calls } = setup();
+  assert.equal(await suite.request(null), 'done');
+  void suite.signoutWait('calmind'); // CalMind opens: it was signed in all along
+  await new Promise(setImmediate);
+  assert.deepEqual(calls.revoked, ['calmind'], 'the extra session ends at the API');
+  assert.equal(suite.take('calmind'), null, 'its later Log out does not sign it back in');
+  assert.ok(suite.take('mealmind'), 'MealMind, opened at its card, still takes its session');
+});
+
+test('Sign Out of MindSuite reaches a CalMind whose pane is not open, whatever this MindSuite remembered', async () => {
+  // Signed in before this update: no hints at all, and the pane not opened this run.
+  const fresh = setup();
+  await fresh.suite.signOutAll();
+  const next = setup({ saved: fresh.memory() });
+  assert.equal(await next.suite.signoutWait('calmind'), 'signout', 'it signs out when it next opens');
+  // Opened signed in once, then its pane went away: a later run's Sign Out still reaches it.
+  const first = setup();
+  void first.suite.signoutWait('mealmind');
+  first.suite.dispose();
+  const second = setup({ saved: first.memory() });
+  await second.suite.signOutAll();
+  const third = setup({ saved: second.memory() });
+  assert.equal(await third.suite.signoutWait('mealmind'), 'signout');
+  // A card that is up owes nothing: a later password sign-in stays in.
+  const gate = setup();
+  assert.equal(gate.suite.take('calmind'), null);
+  await gate.suite.signOutAll();
+  assert.equal(gate.memory().signOut.includes('calmind'), false);
+});
+
+test('the app that asks is never left out: a stale PlanMind cookie still gets a real sign-in', async () => {
+  const signedIn = { planmind: true, taskmind: true, calmind: true };
+  const { suite, site, calls } = setup({ signedIn });
+  assert.equal(await suite.request('planmind'), 'done');
+  assert.ok(site.trips[0].apps.includes('planmind'), 'the trip names PlanMind');
+  assert.ok(calls.native.includes('planmind'), 'and its code is redeemed');
+  // A trip a page launched without PlanMind (its cookie looked live then): PlanMind's Sign in runs its own trip after it.
+  const late = setup({ signedIn: { planmind: true } });
+  const cal = await pageSignIn(late.suite, 'calmind');
+  const plan = late.suite.request('planmind');
+  assert.match(await cal.answer, /^code=/);
+  assert.equal(await plan, 'done');
+  assert.equal(late.site.trips.length, 2);
+  assert.equal(late.site.trips[0].apps.includes('planmind'), false);
+  assert.ok(late.site.trips[1].apps.includes('planmind'));
+  assert.ok(late.calls.native.includes('planmind'));
+});
+
+test('a second Sign in from PlanMind ends its trip and opens the browser again', async () => {
+  let n = 0;
+  const site = fakeSite();
+  const lazy = { ...site, openExternal: async url => { n += 1; if (n > 1) await site.openExternal(url); } };
+  const { suite } = setup({ site: lazy });
+  const first = suite.request('planmind');
+  await new Promise(r => setTimeout(r, 20));
+  const second = suite.request('planmind');
+  assert.equal(await first, 'cancelled', 'the first wait ends');
+  assert.equal(await second, 'done');
+  assert.equal(n, 2, 'a second browser trip');
+  // So does a second Sign In to MindSuite…
+  let m = 0;
+  const lazy2 = { ...fakeSite(), openExternal: async url => { m += 1; if (m > 1) await site.openExternal(url); } };
+  const again = setup({ site: lazy2 });
+  const a = again.suite.request(null);
+  await new Promise(r => setTimeout(r, 20));
+  const b = again.suite.request(null);
+  assert.equal(await a, 'cancelled');
+  assert.equal(await b, 'done');
+  assert.equal(m, 2);
+});
+
+test('a held session MindSuite will not hand over ends with the API\'s logout for that token', async () => {
+  const sent = [];
+  const post = async (url, body, opts) => { sent.push([url, JSON.parse(body), opts.headers]); return { status: 200, body: '{"ok":true}' }; };
+  assert.equal(await revokeAtApi(ORIGIN, 'mealmind', 'c'.repeat(64), { post }), true);
+  assert.deepEqual(sent[0], [`${ORIGIN}/calmind/api/index.php`, { action: 'logout', space: 'chef' }, { Authorization: `Bearer ${'c'.repeat(64)}` }]);
+  assert.equal(await revokeAtApi(ORIGIN, 'planmind', 'c'.repeat(64), { post }), false);
+  assert.equal(await revokeAtApi(ORIGIN, 'calmind', 'x', { post }), false);
+  assert.equal(sent.length, 1);
 });

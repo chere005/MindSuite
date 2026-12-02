@@ -160,11 +160,11 @@ function checkReply(body, app, startPath) {
 }
 
 /** POST the JSON body; { status, body }. No Origin header, no cookies, no redirects followed, 30 s at most. */
-function redeemOverHttps(endpoint, body, { timeoutMs = 30_000, ca } = {}) {
+function redeemOverHttps(endpoint, body, { timeoutMs = 30_000, ca, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const req = https.request(endpoint, {
       method: 'POST', timeout: timeoutMs, ...(ca && { ca }),
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Accept: 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Accept: 'application/json' },
     }, res => {
       const chunks = [];
       let size = 0;

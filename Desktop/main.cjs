@@ -14,7 +14,7 @@ const { flag, runLease } = require('./scroll-lease.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
 const { installAppSignin } = require('./appsignin.cjs');
 const { createNativeSignin, nativeCookie, purgeLegacyCookies, redeemNativeCode, signOutNative } = require('./native-signin.cjs');
-const { createSuiteSignin, redeemAtApi } = require('./suite-signin.cjs');
+const { createSuiteSignin, redeemAtApi, revokeAtApi } = require('./suite-signin.cjs');
 const { STORES: ICLOUD_STORES, shareICloudToken } = require('./icloud-share.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
 const picker = require('./picker.js');
@@ -448,6 +448,7 @@ function start() {
       redeemNative: (key, code, verifier, redirect) => redeemNativeCode({ origin, app: key, startPath: nativePath(key), cookies: nativeStore(), code, verifier, redirect }),
       redeemPage: (key, code, verifier, redirect) => redeemAtApi(origin, key, code, verifier, redirect),
       signOutNative: key => signOutNative({ origin, app: key, path: nativePath(key), cookies: nativeStore() }),
+      revokePage: (key, token) => revokeAtApi(origin, key, token),
       onSignedIn: (key, { atGate }) => {
         if (NATIVE_APPS[key]) nativeSignins.get(key)?.show(true);
         else if (atGate) views.get(key)?.webContents.reload();

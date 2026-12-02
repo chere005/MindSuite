@@ -13,7 +13,10 @@
 //     (its Sign in: signin_listen, open_in_browser, signin_wait) its own challenge goes in the request and its signin_wait
 //     gets its code back as `code=..&state=..`, so the page redeems it itself as before. For a CalMind or MealMind that did
 //     not ask, MindSuite holds the verifier, redeems the code at once (a code lives 120 s) and keeps the session for that
-//     pane alone until its sign-in card takes it (signin_suite_take).
+//     pane alone until its sign-in card takes it (signin_suite_take). A pane known to be signed in (it waits on
+//     signin_signout_wait) is never in a trip, and a held session whose pane turns out to be signed in is revoked at once.
+// The app that asks is always in its trip (a cookie that looks live may be dead at the site), and its second Sign in
+// starts the browser trip again.
 // Nothing here logs a code, a verifier, a state or a token, and no pane can read another pane's answer (appsignin.cjs only
 // answers a view's own main frame for its own key). "Sign Out of MindSuite" ends every app's credential (signOutAll).
 
@@ -114,13 +117,25 @@ async function redeemAtApi(origin, app, code, verifier, redirect, { post = redee
   return { token: v.token, username: v.username };
 }
 
+/** End a CalMind or MealMind session MindSuite redeemed but no pane will use (the API's logout for that bearer token). */
+async function revokeAtApi(origin, app, token, { post = redeemOverHttps } = {}) {
+  const api = PAGE_API[app];
+  if (!api || !hex64(token)) return false;
+  const body = JSON.stringify({ action: 'logout', ...(api.space && { space: api.space }) });
+  try {
+    const reply = await post(origin + api.path, body, { headers: { Authorization: `Bearer ${token}` } });
+    return Boolean(reply && reply.status === 200);
+  } catch { return false; }
+}
+
 /**
  * The broker. `origin` is the suite's site (https://seancheren.com); `openExternal(url)` the system browser; `focus()` brings
  * MindSuite back after the browser half.
- *   signedIn(app)                   true leaves the app out of a trip that is not an explicit "Sign In to MindSuite"
+ *   signedIn(app)                   true leaves PlanMind or TaskMind out of a trip it did not ask for
  *   redeemNative(app, code, verifier, redirect)   'done' | 'failed' (PlanMind, TaskMind)
  *   redeemPage(app, code, verifier, redirect)     { token, username } or null (CalMind, MealMind, MindSuite-held)
  *   signOutNative(app)              ends that app's native credential
+ *   revokePage(app, token)          ends a CalMind or MealMind session MindSuite redeemed and will not hand over
  *   onSignedIn(app, { atGate })     a session for `app` came from a trip it did not start (show or reload its pane)
  *   onSignedOut(app)                Sign Out of MindSuite reached `app` (show its signed-out page)
  *   memory { load(), save(state) }  the persisted hints: which page apps were signed in here and which owe a sign-out
@@ -128,7 +143,7 @@ async function redeemAtApi(origin, app, code, verifier, redirect, { post = redee
 function createSuiteSignin({
   origin, openExternal, focus = () => {}, listenFor = loopback.listenFor, limitMs = loopback.LIMIT_MS, apps = SUITE_APPS,
   signedIn = async () => false, redeemNative = async () => 'failed', redeemPage = async () => null, signOutNative = async () => true,
-  onSignedIn = () => {}, onSignedOut = () => {}, memory = { load: () => null, save: () => {} },
+  revokePage = async () => true, onSignedIn = () => {}, onSignedOut = () => {}, memory = { load: () => null, save: () => {} },
 }) {
   let trip = null, starting = null;
   const held = new Map();      // page app -> { token, username }: redeemed here, waiting for its pane
@@ -151,7 +166,7 @@ function createSuiteSignin({
 
   /** A new trip with its listener (one at a time). Its states may be added to until it is launched. */
   async function newTrip() {
-    const t = { entries: null, states: new Map(), page: null, followers: new Set(), launched: false, ended: false, pkce: new Map() };
+    const t = { entries: null, states: new Map(), page: null, followers: new Set(), askers: new Set(), launched: false, ready: null, ended: false, pkce: new Map() };
     t.done = new Promise(resolve => { t.finish = resolve; });
     t.pending = await listenFor(query => {
       if (!t.entries) return false;
@@ -167,9 +182,23 @@ function createSuiteSignin({
     return starting;
   }
 
-  /** Decide the trip's apps and send the browser: `base` is the instance (origin or origin/test), `force` names every app. */
-  async function launch(t, base, { force = false, raw = null } = {}) {
+  /** A page app this MindSuite knows is signed in: it waits for sign-out and its card has not asked since. */
+  const pageSignedIn = app => hints.signedIn.includes(app) && !atGate.has(app);
+
+  /** End a session MindSuite redeemed for a pane that will not use it. */
+  function revoke(app, session) {
+    Promise.resolve().then(() => revokePage(app, session.token)).catch(() => { /* it expires on its own */ });
+  }
+
+  /** Decide the trip's apps and send the browser: `base` is the instance (origin or origin/test). The app that asked
+   *  (`ask`) is always in it; every other app that is signed in is left out, so no live credential is replaced. */
+  function launch(t, base, opts) {
     t.launched = true;
+    t.ready = launchNow(t, base, opts);
+    return t.ready;
+  }
+
+  async function launchNow(t, base, { ask = null, raw = null } = {}) {
     const entries = [];
     for (const app of apps) {
       if (t.page && t.page.key === app && t.page.challenge) {
@@ -177,8 +206,8 @@ function createSuiteSignin({
         continue;
       }
       let skip = false;
-      if (!force) {
-        try { skip = PAGE_APPS.includes(app) ? held.has(app) || (hints.signedIn.includes(app) && !atGate.has(app)) : await signedIn(app); }
+      if (app !== ask) {
+        try { skip = PAGE_APPS.includes(app) ? held.has(app) || pageSignedIn(app) : await signedIn(app); }
         catch { skip = false; }
       }
       if (skip) continue;
@@ -217,6 +246,10 @@ function createSuiteSignin({
         let session = null;
         try { session = await redeemPage(app, code, verifier, t.redirect); } catch { session = null; }
         if (!session || !hex64(session.token) || typeof session.username !== 'string' || !session.username) { results[app] = 'failed'; return; }
+        // The pane signed in on its own while the browser was out: it keeps its session, this one ends.
+        if (pageSignedIn(app)) { revoke(app, session); results[app] = 'done'; return; }
+        const old = held.get(app);
+        if (old) revoke(app, old);
         held.set(app, { token: session.token, username: session.username });
         hint('signOut', app, false);
         results[app] = 'done';
@@ -287,6 +320,7 @@ function createSuiteSignin({
         // Another way to the same return ("Forgot password?": the account page first): that page goes as it is, for this app.
         t.page.challenge = 'raw';
         t.launched = true;
+        t.ready = Promise.resolve();
         t.entries = [[key, { state: t.page.state, challenge: 'raw' }]];
         try { await openExternal(url); } catch { t.pending.cancel(); end(t, { error: true }); throw new Error('could not open the browser'); }
         void run(t);
@@ -327,16 +361,30 @@ function createSuiteSignin({
 
   return {
     page,
-    /** Start (or join) the one trip for `app` ('planmind', 'taskmind', or null for every app: "Sign In to MindSuite…"). */
+    /** Start (or join) the one trip for `app` ('planmind', 'taskmind', or null for every app that is signed out: "Sign In
+     *  to MindSuite…"). A second ask from the same one (it closed the browser tab) ends that trip and opens a new one; a
+     *  trip already out without `app` is waited out, then `app` gets its own. */
     async request(app = null) {
-      const t = await ensureTrip();
-      if (!t.launched) {
-        // A page that listened but never opened its page joins as a follower.
-        if (t.page && !t.page.challenge) { t.followers.add(t.page.key); t.page = null; }
-        await launch(t, origin, { force: app === null });
+      const who = app ?? '*';
+      for (;;) {
+        const t = await ensureTrip();
+        if (t.launched) {
+          try { await t.ready; } catch { /* it ended */ }
+          if (t.ended) return answer(await t.done);
+          if (t.askers.has(who)) { t.pending.cancel(); end(t, { cancelled: true }); continue; }
+          if (app !== null && !t.entries.some(([key]) => key === app)) { await t.done; continue; }
+          t.askers.add(who);
+        } else {
+          t.askers.add(who);
+          // A page that listened but never opened its page joins as a follower.
+          if (t.page && !t.page.challenge) { t.followers.add(t.page.key); t.page = null; }
+          await launch(t, origin, { ask: app });
+        }
+        return answer(await t.done);
       }
-      const outcome = await t.done;
-      return app === null ? (outcome.results ? 'done' : outcomeFor(outcome, '')) : outcomeFor(outcome, app);
+      function answer(outcome) {
+        return app === null ? (outcome.results ? 'done' : outcomeFor(outcome, '')) : outcomeFor(outcome, app);
+      }
     },
     /** A CalMind or MealMind sign-in card asks: the session MindSuite holds for it (once), or null. */
     take(key) {
@@ -353,7 +401,13 @@ function createSuiteSignin({
     signoutWait(key) {
       if (!PAGE_APPS.includes(key)) return Promise.resolve(null);
       if (hints.signOut.includes(key)) { hint('signOut', key, false); hint('signedIn', key, false); return Promise.resolve('signout'); }
+      // Only a signed-in page waits here: remember it (a session from before the one sign-in included), and end any
+      // session MindSuite held for it, so its own Log out stays out.
       atGate.delete(key);
+      hint('signedIn', key, true);
+      const extra = held.get(key);
+      held.delete(key);
+      if (extra) revoke(key, extra);
       return new Promise(resolve => {
         if (!signoutWaits.has(key)) signoutWaits.set(key, new Set());
         signoutWaits.get(key).add(resolve);
@@ -362,14 +416,17 @@ function createSuiteSignin({
     /** "Sign Out of MindSuite": every app's credential ends; a page that is not open signs out when it next opens. */
     async signOutAll() {
       if (trip && !trip.ended) { trip.pending.cancel(); end(trip, { cancelled: true }); }
+      const ending = [...held].map(([key, s]) => Promise.resolve().then(() => revokePage(key, s.token)).catch(() => {}));
       held.clear();
       for (const key of PAGE_APPS) {
         if (!apps.includes(key)) continue;
         const waits = signoutWaits.get(key);
         signoutWaits.delete(key);
-        // A page that is open and signed in waits here and signs out now; one that is signed in here but not open owes it.
-        if (waits?.size) { hint('signOut', key, false); for (const resolve of waits) resolve('signout'); }
-        else hint('signOut', key, hints.signedIn.includes(key));
+        // A page that waits here signs out now. Every page whose card is not up owes it too, whatever was remembered (a
+        // session from before the one sign-in, a pane that is not open or went away): an owed sign-out reaching a page
+        // that is signed out does nothing, and its card clears it (take).
+        for (const resolve of waits ?? []) resolve('signout');
+        hint('signOut', key, !atGate.has(key));
         hint('signedIn', key, false);
         try { onSignedOut(key); } catch { /* it signs out when it next asks */ }
       }
@@ -378,15 +435,17 @@ function createSuiteSignin({
         try { await signOutNative(app); } catch { /* its page shows signed out after the cookie is gone */ }
         try { onSignedOut(app); } catch { /* nothing to show */ }
       }));
+      await Promise.all(ending);
     },
     dispose() {
       if (trip && !trip.ended) { trip.pending.cancel(); end(trip, { cancelled: true }); }
       for (const waits of signoutWaits.values()) for (const resolve of waits) resolve(null);
       signoutWaits.clear();
+      for (const [key, s] of held) revoke(key, s);
       held.clear();
     },
     get busy() { return Boolean(trip && !trip.ended); },
   };
 }
 
-module.exports = { PAGE_APPS, SUITE_APPS, createSuiteSignin, parseReturn, redeemAtApi, tripUrl };
+module.exports = { PAGE_APPS, SUITE_APPS, createSuiteSignin, parseReturn, redeemAtApi, revokeAtApi, tripUrl };
