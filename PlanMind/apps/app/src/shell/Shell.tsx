@@ -63,7 +63,7 @@ export function Shell() {
       <Box id="content" className="content" style={[s.content, !phone && !collapsed && { marginLeft: width <= 1000 ? 235 : 260 }]}
         {...(isWeb && drawer ? { inert: '' } as object : {})} aria-hidden={drawer || undefined}>
         <TopBar phone={phone} openDrawer={() => setDrawer(true)} drawerOpen={drawer} topInset={insets.top} />
-        <Box className="page" role="region" aria-labelledby="day-title" style={[s.page, phone ? s.pagePhone : [s.pageDesk, collapsed && { maxWidth: 1170 }, width <= 1000 && { paddingHorizontal: 30 }]]}>
+        <Box className="page" role="region" aria-labelledby="day-title" style={[s.page, phone ? s.pagePhone : [s.pageDesk, collapsed && { maxWidth: 1170 }, width <= 1000 && { paddingHorizontal: 30 }, pageFor(ctx, width)]]}>
           <Box className="page-header" style={phone ? s.srOnly : s.header}>
             <Box className="titles" style={s.titles}>
               <Txt id="day-title" heading={1} style={s.h1} numberOfLines={1}>{title}</Txt>
@@ -90,6 +90,17 @@ export function Shell() {
       </Box>
     </Box>
   );
+}
+
+/**
+ * The page's width for the open period (the DOM app's weekmonth.css): the Week fills the workspace below the date header (no cap, a gutter of 2.5%
+ * of the window between 16 and 36px); the Month's calendar is wider than the Day's two columns (1300px at most).
+ */
+function pageFor(ctx: PanelContext, width: number) {
+  if (ctx.choresPage) { return null; }
+  if (ctx.view === 'week') { const pad = Math.min(36, Math.max(16, width * 0.025)); return { maxWidth: 'none' as never, paddingHorizontal: pad }; }
+  if (ctx.view === 'month') { return { maxWidth: 1300 }; }
+  return null;
 }
 
 /** A toast over the page: it takes no height, so the panel keeps its size and a refused save never moves anything. */

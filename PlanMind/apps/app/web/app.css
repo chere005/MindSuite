@@ -36,3 +36,10 @@ input.ch-circle:checked::after{content:"\2713";position:absolute;inset:0;text-al
 button.day-ev::before { content: ""; position: absolute; z-index: 1; inset: -2px; pointer-events: auto; }
 button.day-ev[data-clip~=top]::before { top: -1px; }
 button.day-ev[data-clip~=bottom]::before { bottom: -1px; }
+/* The Week's and Month's to-do circle, the same page checkbox as the Day's (PeriodTodos.tsx sets its colors from the owner's tone). */
+input.wm-check{-webkit-appearance:none;appearance:none;position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;min-height:0;margin:0 2px;padding:0;border-width:1.5px;border-style:solid;border-radius:50%;cursor:pointer}
+input.wm-check::before{content:"";position:absolute;inset:-9px -13px}
+input.wm-check:checked::after{content:"\2713";position:absolute;inset:0;text-align:center;font:12px/15px system-ui,sans-serif;color:var(--circle-fg)}
+.wm-todos :is(button,input,select):focus-visible{outline-offset:0}
+.wm-day-num:focus-visible{outline-offset:0}
+.wm-day.today .wm-day-num:focus-visible{outline-offset:2px}
