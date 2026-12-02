@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createReleaseWatch } from './release';
+import { createReleaseWatch } from '../src/release';
 
 const A = '20261102090000-1', B = '20261102093000-2';
 

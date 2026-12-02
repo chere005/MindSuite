@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createApi, REQUEST_TIMEOUT_MS } from './api';
+import { createApi, REQUEST_TIMEOUT_MS } from '../src/api';
 
 // No DOM: fetch is a stub that answers like api.php, with or without its release stamp.
 const reply = (stamp: string | null, init: { status?: number; body?: unknown } = {}) =>

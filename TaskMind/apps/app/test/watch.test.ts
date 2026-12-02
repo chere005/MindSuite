@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createReleaseWatch } from './release';
-import { createWatch } from './watch';
+import { createReleaseWatch } from '../src/release';
+import { createWatch } from '../src/watch';
 
 const session = { status: 200, body: { ok: true, me: 'alex', role: 'owner', name: '', csrf: 'x', theme: 'midnight' } };
 const setup = (answer: () => Promise<unknown>, hidden = false) => {

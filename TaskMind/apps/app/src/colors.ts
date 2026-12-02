@@ -14,12 +14,19 @@ export function themeVars(name: ThemeName): Record<string, string> {
   return vars;
 }
 
-/** Applies a theme to the page: the variables every style sheet reads (so a view never writes a color itself), and the native color scheme. */
+/**
+ * Applies a theme: the live palette every StyleSheet reads (theme.ts T, so a view never writes a color itself) and, on the web, the
+ * same palette as CSS variables on the page (the page background and the few web-only rules in web/app.css read them) and the
+ * native color scheme.
+ */
 export function setTheme(value: string): ThemeName {
   const name = themeName(value);
   applyTheme(name);
-  const style = document.documentElement.style;
-  for (const [property, color] of Object.entries(themeVars(name))) style.setProperty(property, color);
-  style.colorScheme = THEMES_LIGHT.includes(name) ? 'light' : 'dark';
+  if (typeof document !== 'undefined') {
+    const style = document.documentElement.style;
+    for (const [property, color] of Object.entries(themeVars(name))) style.setProperty(property, color);
+    style.colorScheme = THEMES_LIGHT.includes(name) ? 'light' : 'dark';
+    document.documentElement.dataset.theme = name;
+  }
   return name;
 }

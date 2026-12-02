@@ -36,7 +36,7 @@ export const MONOGRAMS = [
   'PlanMind/assets/logo.svg', 'PlanMind/assets/logo-square.svg', 'PlanMind/server/public/PlanMind/icon.svg', 'Desktop/assets/apps/planmind.svg',
   'ReadMind/assets/logo.svg', 'ReadMind/assets/logo-square.svg',
   'TaskMind/assets/logo.svg', 'TaskMind/assets/logo-square.svg', 'TaskMind/server/public/TaskMind/icon.svg', 'Desktop/assets/apps/taskmind.svg',
-  'TaskMind/app/shell/Shell.ts',
+  'TaskMind/apps/app/src/shell/Mark.tsx',
 ];
 
 /** Decode an 8-bit PNG to { width, height, type, trns, alpha(x, y), rgba(x, y) }. */

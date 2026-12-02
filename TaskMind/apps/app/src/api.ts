@@ -1,8 +1,9 @@
 import {
   ERROR_STATUS, RELEASE_HEADER, type ApiError, type Reply, type WorkspaceMutation,
   type WorkspaceRead, type WorkspaceState, type WorkspaceWrite,
-} from '../packages/core/src/taskmind';
+} from '@taskmind/core';
 import { STAMP } from './release';
+import { appUrl, isWeb } from './config';
 
 /** How long a request may take before it is called failed. A deploy makes the host answer slowly (tens of seconds). */
 export const REQUEST_TIMEOUT_MS = 45000;
@@ -10,6 +11,11 @@ export const REQUEST_TIMEOUT_MS = 45000;
 type Deps = {
   /** Every response that was read says which release answered (X-TaskMind-Release), or null when it carried no stamp. */
   release?: (stamp: string | null) => void;
+  /**
+   * A native build's app credential (the `native_taskmind` cookie the shared sign-in gave it, session.ts), sent as that cookie by the
+   * native HTTP client. The web build sends nothing here: the browser carries the site's own session cookie.
+   */
+  cookie?: () => string | null;
 };
 type Result<T> = { ok: true; body: T } | { ok: false; status: number; body: ApiError | null } | null;
 
@@ -52,13 +58,23 @@ function workspaceResult<T>(reply: Reply, valid: (body: unknown) => body is T): 
   return { ok: false, status, body: error ? body as ApiError : null };
 }
 
+/** AbortSignal.timeout where the platform has it (Hermes may not): the same signal by hand otherwise. */
+function timeout(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal;
+}
+
 /** The one place that talks to the API. Nothing private is cached, and writes are sent once. */
-export function createApi({ release }: Deps = {}) {
+export function createApi({ release, cookie }: Deps = {}) {
+  const base = appUrl();
   async function request(query = '', init: RequestInit = { method: 'GET' }): Promise<Reply> {
     let response: Response;
     try {
-      response = await fetch('./api.php' + query, {
-        ...init, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      const credential = isWeb ? null : cookie?.() ?? null;
+      const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
+      if (credential) headers.Cookie = credential;
+      response = await fetch(base + 'api.php' + query, {
+        ...init, headers, credentials: isWeb ? 'same-origin' : 'omit', cache: 'no-store', signal: timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
       return null;

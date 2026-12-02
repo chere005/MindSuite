@@ -42,9 +42,10 @@ function normalizedIcns(bytes) {
 let square = await readFile(at('assets/logo-square.svg'), 'utf8');
 square = replaceOne(square, /\bd="[^"]+"/g, `d="${drawing}"`);
 square = replaceOne(square, /\bstroke="#[a-f\d]{6}"/gi, `stroke="${colour}"`);
-let shell = await readFile(at('app/shell/Shell.ts'), 'utf8');
-shell = replaceOne(shell, /stroke\.setAttribute\('d', '[^']*'\);/g, `stroke.setAttribute('d', '${drawing}');`);
-shell = replaceOne(shell, /stroke: '#[a-f\d]{6}'/gi, `stroke: '${colour}'`);
+const MARK = 'apps/app/src/shell/Mark.tsx';
+let mark = await readFile(at(MARK), 'utf8');
+mark = replaceOne(mark, /\bd="[^"]+"/g, `d="${drawing}"`);
+mark = replaceOne(mark, /\bstroke="#[a-f\d]{6}"/gi, `stroke="${colour}"`);
 
 // The mark spans x 9.5..82.5 and y 21.5..74.5 (stroke 9, round caps); its farthest points (the T's left end and the
 // M's foot, caps included) sit 32+22 off its centre (46, 48) plus the 4.5 cap radius. Scale that into the safe circle,
@@ -88,8 +89,12 @@ try {
   await writeFile(at('server/public/TaskMind/icon.svg'), rounded);
   // MindSuite Desktop's app picker shows the same rounded cut.
   await writeFile(path.join(root, '..', 'Desktop/assets/apps/taskmind.svg'), rounded);
-  await writeFile(at('app/shell/Shell.ts'), shell);
+  await writeFile(at(MARK), mark);
   for (const item of exports) await copyFile(item.source, item.target);
+  // The Expo app's icons are the same cuts: the 1024 px iOS icon, the adaptive foreground and the 64 px favicon.
+  for (const [from, to] of [['ios/AppIcon-512@2x.png', 'icon.png'], ['android/mipmap-xxxhdpi/ic_launcher_foreground.png', 'android-icon-foreground.png'], ['64x64.png', 'favicon.png']]) {
+    await copyFile(at(`native/src-tauri/icons/${from}`), at(`apps/app/assets/${to}`));
+  }
   console.log(`Updated TaskMind's web mark and ${exports.length} native icon assets.`);
 } finally {
   await rm(work, { recursive: true, force: true });

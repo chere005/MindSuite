@@ -48,7 +48,7 @@ $signOut = $native !== null
 <p class="error" role="alert"><?= tm_escape($error) ?></p>
 <button class="primary" type="submit">Sign out</button></form></main>
 <?php else: ?>
-<div id="app"<?php if ($native !== null): ?> data-signout-action="<?= tm_escape($signOut['action']) ?>" data-signout-op="native_signout" data-account-href="<?= tm_escape($signOut['account']) ?>"<?php else: ?> data-signout-action="<?= tm_escape($signOut['action']) ?>" data-signout-next="<?= tm_escape($signOut['next']) ?>"<?php endif; ?>><p class="loading" role="status">Opening TaskMind…</p></div>
-<script type="module" src="./assets/app.js"></script>
+<div id="app"<?php if ($native !== null): ?> data-signout-action="<?= tm_escape($signOut['action']) ?>" data-signout-op="native_signout" data-account-href="<?= tm_escape($signOut['account']) ?>"<?php else: ?> data-signout-action="<?= tm_escape($signOut['action']) ?>" data-signout-next="<?= tm_escape($signOut['next']) ?>"<?php endif; ?>><div id="root"><p class="loading" role="status">Opening TaskMind…</p></div></div>
+<script src="./assets/app.js" defer></script>
 <?php endif; ?>
 </body></html>

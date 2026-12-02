@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // A release is one version in four places; dtp tags package.json's, so the native shell must say the same.
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
 const json = (path: string) => JSON.parse(read(path)) as { version: string };
 
 describe('the version', () => {
