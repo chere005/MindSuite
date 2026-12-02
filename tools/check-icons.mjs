@@ -10,16 +10,24 @@
 // 2. The short M of the monograms is one shape: `M 58 70 L 58 40 L 68 54 L 78 40 L 78 70`. Every copy of the AcctMind,
 //    PlanMind, ReadMind and TaskMind marks draws exactly it. (MealMind draws it shifted right and CalMind its own joined
 //    CM; neither is checked.)
+// 3. iOS icons (each Tauri shell's icons/ios/*.png) carry no alpha channel at all: App Store Connect refuses a marketing
+//    icon with one (ITMS-90717) even when every pixel is opaque. They must be PNG colour type 0 or 2 without tRNS.
+// 4. An Android adaptive foreground (ADAPTIVE_FOREGROUNDS) is transparent outside the 66/108 safe-zone circle, because
+//    the launcher masks it (a circle on many devices) and the background layer supplies the tile colour.
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inflateSync } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 export const SUITE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const STANDARD_M = 'M 58 70 L 58 40 L 68 54 L 78 40 L 78 70';
 /** A corner pixel at or under this alpha counts as transparent (antialiasing may leave a trace). */
 export const CORNER_ALPHA_MAX = 16;
+/** Android's adaptive-icon safe zone: a circle 66 dp across on the 108 dp foreground. */
+export const SAFE_ZONE = 66 / 108;
+/** The shells whose Android foreground is drawn inside the safe zone (make-icons.mjs renders it). */
+export const ADAPTIVE_FOREGROUNDS = ['TaskMind/native/src-tauri/icons/android'];
 const DESKTOP_PNGS = ['icon.png', '32x32.png', '64x64.png', '128x128.png', '128x128@2x.png'];
 
 /** Every mark that must end in the standard M: the app's own cuts, its web copy, Desktop's picker copy, an in-app copy. */
@@ -31,7 +39,7 @@ export const MONOGRAMS = [
   'TaskMind/app/shell/Shell.ts',
 ];
 
-/** Decode an 8-bit PNG to { width, height, alpha(x, y) }. */
+/** Decode an 8-bit PNG to { width, height, type, trns, alpha(x, y), rgba(x, y) }. */
 export function decodePng(bytes) {
   if (bytes.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
   let width = 0, height = 0, depth = 0, type = 0, palette = null, trns = null;
@@ -71,7 +79,40 @@ export function decodePng(bytes) {
     if (type === 3) return trns && row[x] < trns.length ? trns[row[x]] : 255;
     return 255; // grey or RGB without alpha: opaque (a tRNS colour key is not used by these icons)
   };
-  return { width, height, alpha };
+  const rgba = (x, y) => {
+    const row = rows[y];
+    if (type === 6) return [...row.subarray(x * 4, x * 4 + 4)];
+    if (type === 2) return [row[x * 3], row[x * 3 + 1], row[x * 3 + 2], 255];
+    if (type === 3) return [palette[row[x] * 3], palette[row[x] * 3 + 1], palette[row[x] * 3 + 2], alpha(x, y)];
+    const grey = row[x * channels];
+    return [grey, grey, grey, alpha(x, y)];
+  };
+  return { width, height, type, trns: Boolean(trns), alpha, rgba };
+}
+
+/** Re-encode a PNG as 8-bit RGB (colour type 2, no alpha channel), compositing any translucency onto `background`. */
+export function opaqueRgbPng(bytes, background = '#111111') {
+  const image = decodePng(bytes);
+  const under = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16));
+  const raw = Buffer.alloc(image.height * (1 + image.width * 3));
+  for (let y = 0, p = 0; y < image.height; y++) {
+    raw[p++] = 0;
+    for (let x = 0; x < image.width; x++) {
+      const [r, g, b, a] = image.rgba(x, y);
+      for (const [c, u] of [[r, under[0]], [g, under[1]], [b, under[2]]]) raw[p++] = Math.round((c * a + u * (255 - a)) / 255);
+    }
+  }
+  const chunk = (kind, body) => {
+    const out = Buffer.alloc(12 + body.length);
+    out.writeUInt32BE(body.length, 0);
+    out.write(kind, 4, 'ascii');
+    body.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + body.length)), 8 + body.length);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(image.width, 0); ihdr.writeUInt32BE(image.height, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([bytes.subarray(0, 8), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** The frames of an .ico as { width, height, alpha(x, y) }; a BMP frame's alpha is read when it has 32 bits. */
@@ -129,6 +170,42 @@ export function iconProblems(root = SUITE_ROOT, files = desktopIcons(root)) {
   return problems;
 }
 
+/** Each Tauri shell's iOS icons. */
+export function iosIcons(root = SUITE_ROOT) {
+  return (tracked(root) ?? []).filter((f) => /(^|\/)src-tauri\/icons\/ios\/[^/]+\.png$/.test(f));
+}
+
+/** The Android adaptive foregrounds under ADAPTIVE_FOREGROUNDS (every density). */
+export function adaptiveForegrounds(root = SUITE_ROOT, dirs = ADAPTIVE_FOREGROUNDS) {
+  return (tracked(root) ?? []).filter((f) => dirs.some((d) => f.startsWith(`${d}/`)) && /\/mipmap-[^/]+\/ic_launcher_foreground\.png$/.test(f));
+}
+
+export function mobileProblems(root = SUITE_ROOT, ios = iosIcons(root), foregrounds = adaptiveForegrounds(root)) {
+  const problems = [];
+  for (const file of ios) {
+    let image;
+    try { image = decodePng(readFileSync(join(root, file))); } catch (error) { problems.push(`${file}: ${error.message}`); continue; }
+    if (![0, 2].includes(image.type) || image.trns) {
+      problems.push(`${file}: has an alpha channel (PNG colour type ${image.type}${image.trns ? ' with tRNS' : ''}); iOS icons must be opaque RGB`);
+    }
+  }
+  for (const file of foregrounds) {
+    let image;
+    try { image = decodePng(readFileSync(join(root, file))); } catch (error) { problems.push(`${file}: ${error.message}`); continue; }
+    const centre = image.width / 2, radius = (image.width * SAFE_ZONE) / 2;
+    let worst = 0;
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < image.width; x++) {
+        if (image.alpha(x, y) > CORNER_ALPHA_MAX) worst = Math.max(worst, Math.hypot(x + 0.5 - centre, y + 0.5 - centre));
+      }
+    }
+    if (worst > radius + 1) {
+      problems.push(`${file}: the ${image.width}px foreground draws ${worst.toFixed(1)}px from the centre; Android's safe zone ends at ${radius.toFixed(1)}px`);
+    }
+  }
+  return problems;
+}
+
 export function monogramProblems(root = SUITE_ROOT, files = MONOGRAMS) {
   const problems = [];
   for (const file of files) {
@@ -143,8 +220,9 @@ export function monogramProblems(root = SUITE_ROOT, files = MONOGRAMS) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const problems = [...iconProblems(), ...monogramProblems()];
+  const problems = [...iconProblems(), ...monogramProblems(), ...mobileProblems()];
   for (const problem of problems) console.error(`check-icons: ${problem}`);
   if (problems.length) process.exit(1);
-  console.log(`check-icons: ${desktopIcons().length} desktop icons have transparent corners; ${MONOGRAMS.length} monograms draw the short M`);
+  console.log(`check-icons: ${desktopIcons().length} desktop icons have transparent corners; ${MONOGRAMS.length} monograms draw the short M; `
+    + `${iosIcons().length} iOS icons are opaque RGB; ${adaptiveForegrounds().length} Android foregrounds stay in the safe zone`);
 }

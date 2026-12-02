@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { SUITE_ROOT, MONOGRAMS, STANDARD_M, decodeIco, desktopIcons, iconProblems, monogramProblems } from './check-icons.mjs';
+import { SUITE_ROOT, MONOGRAMS, STANDARD_M, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
 
 function scratch(t) {
   const root = mkdtempSync(join(tmpdir(), 'check-icons-'));
@@ -14,13 +14,15 @@ function scratch(t) {
 
 /** An RGBA PNG of `size` px: opaque, or with the four corner pixels transparent. */
 function png(size, rounded) {
+  return rgbaPng(size, (x, y) => ((x === 0 || x === size - 1) && (y === 0 || y === size - 1) && rounded ? 0x11111100 : 0x111111ff));
+}
+
+/** An RGBA PNG of `size` px whose pixel (x, y) is `pixel(x, y)` as 0xRRGGBBAA. */
+function rgbaPng(size, pixel) {
   const rows = [];
   for (let y = 0; y < size; y++) {
     const row = Buffer.alloc(1 + size * 4);
-    for (let x = 0; x < size; x++) {
-      const corner = (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
-      row.writeUInt32BE(corner && rounded ? 0x11111100 : 0x111111ff, 1 + x * 4);
-    }
+    for (let x = 0; x < size; x++) row.writeUInt32BE(pixel(x, y), 1 + x * 4);
     rows.push(row);
   }
   const chunk = (kind, body) => {
@@ -58,6 +60,41 @@ test('the shipped desktop icons and monograms pass', () => {
   assert.ok(desktopIcons().some((f) => f.endsWith('PlanMind/native/src-tauri/icons/icon.ico')));
   assert.deepEqual(iconProblems(), []);
   assert.deepEqual(monogramProblems(), []);
+  assert.ok(iosIcons().some((f) => f === 'TaskMind/native/src-tauri/icons/ios/AppIcon-512@2x.png'));
+  assert.equal(adaptiveForegrounds().length, 5);
+  assert.deepEqual(mobileProblems(), []);
+});
+
+test('an iOS icon with an alpha channel fails even when every pixel is opaque, and opaqueRgbPng fixes it', (t) => {
+  const root = scratch(t);
+  const file = 'App/native/src-tauri/icons/ios/AppIcon-512@2x.png';
+  mkdirSync(join(root, dirname(file)), { recursive: true });
+  const rgba = rgbaPng(8, (x, y) => (x === 3 && y === 4 ? 0xd58deeff : 0x111111ff));
+  writeFileSync(join(root, file), rgba);
+  assert.match(mobileProblems(root, [file], []).join('\n'), /AppIcon-512@2x\.png: has an alpha channel \(PNG colour type 6\)/);
+  const flat = opaqueRgbPng(rgba);
+  writeFileSync(join(root, file), flat);
+  assert.deepEqual(mobileProblems(root, [file], []), []);
+  const image = decodePng(flat);
+  assert.equal(image.type, 2);
+  assert.deepEqual(image.rgba(3, 4), [0xd5, 0x8d, 0xee, 255]);
+  assert.deepEqual(image.rgba(0, 0), [0x11, 0x11, 0x11, 255]);
+  // Translucency is composited onto the background rather than dropped.
+  assert.deepEqual(decodePng(opaqueRgbPng(rgbaPng(2, () => 0xffffff00), '#111111')).rgba(1, 1), [0x11, 0x11, 0x11, 255]);
+});
+
+test('an Android foreground passes inside the safe zone and fails past it', (t) => {
+  const root = scratch(t);
+  const file = 'App/native/src-tauri/icons/android/mipmap-mdpi/ic_launcher_foreground.png';
+  mkdirSync(join(root, dirname(file)), { recursive: true });
+  // 108 px: the safe circle has a 33 px radius about (54, 54).
+  writeFileSync(join(root, file), rgbaPng(108, (x, y) => (Math.hypot(x + 0.5 - 54, y + 0.5 - 54) < 32 ? 0xd58deeff : 0)));
+  assert.deepEqual(mobileProblems(root, [], [file]), []);
+  writeFileSync(join(root, file), rgbaPng(108, (x, y) => (x === 10 && y === 54 ? 0xd58deeff : 0)));
+  assert.match(mobileProblems(root, [], [file]).join('\n'), /the 108px foreground draws 43\.5px from the centre; Android's safe zone ends at 33\.0px/);
+  // The full-bleed tile (what Tauri made from the square cut) fails.
+  writeFileSync(join(root, file), rgbaPng(108, () => 0x111111ff));
+  assert.equal(mobileProblems(root, [], [file]).length, 1);
 });
 
 test('an ICO with transparent corners at every size passes', (t) => {
