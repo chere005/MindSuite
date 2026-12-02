@@ -23,6 +23,10 @@
 //   - a check or a download that stalls: each network request has a hard timeout (`check_timeout`, `download_timeout`),
 //     so the one-check-at-a-time marker is always released and the daily check keeps running.
 //
+// ASKED FOR, NEVER PUSHED (the MindSuite flow and words, as in Desktop/updater.cjs): "<App> X is available"
+// [Download, Later], then, once downloaded and checked, "<App> X is ready" [Restart to Update, Later]. Later on the second
+// prompt drops the download (the plugin cannot hold an update for a later restart); the next check offers it again.
+//
 // QUIET. Network, feed, signature and install errors never interrupt a background check: they go to stderr only. A
 // MANUAL check (the menu item) says what happened, in plain words.
 //
@@ -112,7 +116,7 @@ pub enum Outcome {
     /// Another check is running.
     Busy,
     UpToDate,
-    /// An update exists and the person said Later.
+    /// An update exists and the person said Later (to the download, or to the restart once it was downloaded).
     Declined(String),
     /// Installed (the version); the app was asked to restart.
     Installed(String),
@@ -122,8 +126,10 @@ pub enum Outcome {
 
 /// What the person sees. The production one draws native dialogs; tests record.
 pub trait Ui: Send + Sync {
-    /// "Version X is available. Install and restart?" `notes` is plain text.
+    /// "<App> X is available" [Download, Later]: true for Download. `notes` is plain text.
     fn confirm(&self, version: &str, notes: &str) -> bool;
+    /// "<App> X is ready" [Restart to Update, Later]: the update is downloaded and checked; true to install and restart.
+    fn ready(&self, version: &str) -> bool;
     fn inform(&self, title: &str, message: &str);
     /// The update is installed: restart into it.
     fn restart(&self);
@@ -142,20 +148,34 @@ impl<R: Runtime> DialogUi<R> {
 impl<R: Runtime> Ui for DialogUi<R> {
     fn confirm(&self, version: &str, notes: &str) -> bool {
         let name = self.app.package_info().name.clone();
-        let mut text = format!("{name} {version} is available.");
+        let current = self.app.package_info().version.to_string();
+        let mut text = format!("You have {current}. Download the update now? It installs when you restart.");
         if !notes.is_empty() {
             text.push_str("\n\n");
             text.push_str(notes);
         }
-        // The shells cannot ask the page to flush before the installer takes over (Windows exits at once; the remote-page
-        // shells have no IPC), so say it plainly instead.
-        text.push_str(&format!("\n\n{name} closes to install the update. Finish what you are typing first."));
         self.app
             .dialog()
             .message(text)
-            .title("Update available")
+            .title(format!("{name} {version} is available"))
             .kind(MessageDialogKind::Info)
-            .buttons(MessageDialogButtons::OkCancelCustom("Install and Restart".into(), "Later".into()))
+            .buttons(MessageDialogButtons::OkCancelCustom("Download".into(), "Later".into()))
+            .blocking_show()
+    }
+    fn ready(&self, version: &str) -> bool {
+        let name = self.app.package_info().name.clone();
+        // The shells cannot ask the page to flush before the installer takes over (Windows exits at once; the remote-page
+        // shells have no IPC), so say it plainly instead.
+        let text = format!(
+            "Restart to finish updating. {name} closes to install the update, so finish what you are typing first. \
+             Choose Later to keep working; the update is offered again at the next check."
+        );
+        self.app
+            .dialog()
+            .message(text)
+            .title(format!("{name} {version} is ready"))
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::OkCancelCustom("Restart to Update".into(), "Later".into()))
             .blocking_show()
     }
     fn inform(&self, title: &str, message: &str) {
@@ -424,7 +444,7 @@ async fn run<R: Runtime>(
         Ok(None) => {
             if manual {
                 let name = app.package_info().name.clone();
-                ui.inform("You\u{2019}re up to date", &format!("{name} {} is the newest version.", app.package_info().version));
+                ui.inform(&format!("{name} is up to date"), &format!("You have the latest version, {}.", app.package_info().version));
             }
             return Outcome::UpToDate;
         }
@@ -433,7 +453,8 @@ async fn run<R: Runtime>(
     // The plugin compared already; a second, independent comparison costs nothing.
     if !is_newer(&update.current_version, &update.version) {
         if manual {
-            ui.inform("You\u{2019}re up to date", "You have the newest version.");
+            let name = app.package_info().name.clone();
+            ui.inform(&format!("{name} is up to date"), &format!("You have the latest version, {}.", app.package_info().version));
         }
         return Outcome::UpToDate;
     }
@@ -475,6 +496,11 @@ async fn run<R: Runtime>(
         if let Err(why) = macos::verify_staged_bundle(&bytes, &app.config().identifier, &version, &update.current_version, running.as_deref()) {
             return fail(app, manual, ui, "Update failed", "The update does not match this app, so it was not installed.", format!("bundle check failed: {why}"));
         }
+    }
+
+    // Downloaded and checked: ask before the restart. Later drops the download; the next check offers it again.
+    if !ui.ready(&version) {
+        return Outcome::Declined(version);
     }
 
     // The plugin verifies the bytes again before it swaps the app (Windows: it then exits the app to run the installer).
@@ -682,14 +708,21 @@ mod tests {
     #[derive(Default)]
     struct Recorder {
         confirm: bool,
+        /// Later on the "is ready" prompt (the default answer is Restart to Update).
+        later_when_ready: bool,
         shown: Mutex<Vec<(String, String)>>,
         asked: Mutex<Vec<String>>,
+        readied: Mutex<Vec<String>>,
         restarted: AtomicBool,
     }
     impl Ui for Recorder {
         fn confirm(&self, version: &str, notes: &str) -> bool {
             self.asked.lock().unwrap().push(format!("{version}|{notes}"));
             self.confirm
+        }
+        fn ready(&self, version: &str) -> bool {
+            self.readied.lock().unwrap().push(version.into());
+            !self.later_when_ready
         }
         fn inform(&self, title: &str, message: &str) {
             self.shown.lock().unwrap().push((title.into(), message.into()));
@@ -948,6 +981,7 @@ mod tests {
         struct Panics;
         impl Ui for Panics {
             fn confirm(&self, _: &str, _: &str) -> bool { panic!("ui blew up") }
+            fn ready(&self, _: &str) -> bool { panic!("ui blew up") }
             fn inform(&self, _: &str, _: &str) {}
             fn restart(&self) {}
         }
@@ -1047,9 +1081,31 @@ mod tests {
         let u = ui(true);
         let out = run_check(&app, Trigger::Manual, &opts(), &u, Some(&bundle.join("fixture")));
         assert_eq!(out, Outcome::Installed("2.0.0".into()));
+        assert_eq!(u.readied.lock().unwrap().as_slice(), ["2.0.0"], "asked once more, after the download");
         assert!(u.restarted.load(Ordering::SeqCst));
         let plist = std::fs::read_to_string(root.join("Fixture.app/Contents/Info.plist")).unwrap();
         assert!(plist.contains("2.0.0"), "the app was replaced");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn later_on_the_ready_prompt_installs_nothing() {
+        let feed = feed_for("2.0.0", SIG_2_0_0, b64_decode(ARCHIVE_B64));
+        let app = mock_app(Some(updater_config(&feed.url("/latest.json"))));
+        install_plugins(app.handle()).unwrap();
+        let root = std::env::temp_dir().join(format!("mindsuite-updater-later-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bundle = root.join("Fixture.app/Contents/MacOS");
+        std::fs::create_dir_all(&bundle).unwrap();
+        std::fs::write(bundle.join("fixture"), "old").unwrap();
+        std::fs::write(root.join("Fixture.app/Contents/Info.plist"), "old").unwrap();
+        let u = Recorder { confirm: true, later_when_ready: true, ..Default::default() };
+        let out = run_check(&app, Trigger::Manual, &opts(), &u, Some(&bundle.join("fixture")));
+        assert_eq!(out, Outcome::Declined("2.0.0".into()));
+        assert_eq!(u.readied.lock().unwrap().as_slice(), ["2.0.0"]);
+        assert!(!u.restarted.load(Ordering::SeqCst));
+        assert_eq!(std::fs::read_to_string(root.join("Fixture.app/Contents/Info.plist")).unwrap(), "old", "the app was left alone");
         let _ = std::fs::remove_dir_all(&root);
     }
 
