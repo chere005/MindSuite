@@ -111,6 +111,12 @@ async function desktopFiles(desktop) {
   return files;
 }
 
+/** The FILES of an asar archive, as paths with /: its listing names folders too, and a folder cannot be extracted. */
+function archiveFiles(asar, archive) {
+  return asar.listPackage(archive).map(item => item.slice(1).split(sep).join('/'))
+    .filter(file => !('files' in asar.statFile(archive, file)));
+}
+
 /** Write the CalMind files named by `files` (paths with /) into build/calmind; read(file) gives the bytes. */
 async function copyCalMind(files, read, build) {
   const target = join(build, 'calmind');
@@ -200,8 +206,7 @@ async function stageInstalled(build, { env, release, calmindDev }) {
     calFacts = await inspectInstalled(calApp, 'calmind', release);
     const calArchive = join(calApp, 'Contents/Resources/app.asar');
     checkCalMindPackage(JSON.parse(asar.extractFile(calArchive, 'package.json')));
-    const calDir = await copyCalMind(asar.listPackage(calArchive).map(item => item.slice(1).split(sep).join('/')),
-      async file => asar.extractFile(calArchive, file), build);
+    const calDir = await copyCalMind(archiveFiles(asar, calArchive), async file => asar.extractFile(calArchive, file), build);
     calFacts = { source: 'installed', ...calFacts, sha256: await digestTree(calDir) };
   }
   const scrollmind = resolve(env.MINDSUITE_SCROLLMIND_APP || '/Applications/ScrollMind.app');
@@ -317,7 +322,8 @@ async function stageWith({ platform, env, argv, run, target }) {
   }
 }
 
-module.exports = { stage, digestTree, isScrollMindRuntimeFile, isCalMindRuntimeFile, inspectCheckout, checkExport, WEB_EXPORTS };
+module.exports = {
+  archiveFiles, stage, digestTree, isScrollMindRuntimeFile, isCalMindRuntimeFile, inspectCheckout, checkExport, WEB_EXPORTS };
 
 if (require.main === module) {
   stage().catch(error => {

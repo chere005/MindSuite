@@ -155,3 +155,24 @@ test('MindSuite takes only the CalMind app\'s shell and export, and never a CalM
     await assert.rejects(stage({ platform: 'linux', env, argv: [], run: pinned(f), target: f.target, pins }), /lacks web\/index\.html/);
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
+
+test('an installed app archive is read as files only: its listing names folders too, and a folder cannot be extracted', async () => {
+  const asar = await import('@electron/asar');
+  const { archiveFiles } = require('../stage-local.cjs');
+  const dir = fs.mkdtempSync(join(tmpdir(), 'stage-asar-'));
+  try {
+    const src = join(dir, 'src');
+    fs.mkdirSync(join(src, 'web', '_expo', 'static'), { recursive: true });
+    fs.mkdirSync(join(src, 'shell'));
+    fs.writeFileSync(join(src, 'package.json'), '{}');
+    fs.writeFileSync(join(src, 'shell', 'calmind.cjs'), '');
+    fs.writeFileSync(join(src, 'web', '_expo', 'static', 'app.js'), '');
+    const archive = join(dir, 'app.asar');
+    await asar.createPackage(src, archive);
+    const files = archiveFiles(asar, archive).sort();
+    assert.deepEqual(files, ['package.json', 'shell/calmind.cjs', 'web/_expo/static/app.js']);
+    for (const file of files) asar.extractFile(archive, file);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
