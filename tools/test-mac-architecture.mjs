@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-// CalMind, MealMind and AcctMind build no desktop app (folded into MindSuite Desktop): their lanes refuse --mac outright.
-const RETIRED = ['CalMind', 'MealMind', 'AcctMind'];
+// MealMind and AcctMind build no desktop app (MindSuite Desktop shows them): their lanes refuse --mac outright. CalMind
+// ships its own desktop app (CalMind/apps/desktop), Apple Silicon only on the Mac.
+const RETIRED = ['MealMind', 'AcctMind'];
 
 test('Mac release lanes reject an Intel host before building; iOS plans remain available', { skip: process.platform === 'win32' }, () => {
   const tmp = mkdtempSync(join(tmpdir(), 'mindsuite-mac-target-'));
@@ -39,6 +40,17 @@ test('Mac release lanes reject an Intel host before building; iOS plans remain a
         }
         const ios = spawnSync('sh', [script, '--ios', '--dry-run'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
         assert.equal(ios.status, 0, `${app} blocked an iOS-only plan: ${ios.stderr}`);
+        continue;
+      }
+      if (app === 'CalMind') {
+        const intel = spawnSync('sh', args, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_UNAME_ARCH: 'x86_64' } });
+        assert.notEqual(intel.status, 0, 'CalMind accepted an Intel Mac desktop build');
+        assert.match(intel.stderr, /Apple Silicon/, `CalMind did not explain the refusal: ${intel.stderr}`);
+        assert.doesNotMatch(intel.stderr, /unexpected build/, 'CalMind started a build');
+        for (const plan of [['--ios', '--dry-run'], ['--mac', '--windows', '--dry-run']]) {
+          const r = spawnSync('sh', [script, ...plan], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+          assert.equal(r.status, 0, `CalMind blocked a plan ${plan}: ${r.stderr}`);
+        }
         continue;
       }
       const result = spawnSync('sh', args, { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_UNAME_ARCH: 'x86_64', CARGO_BUILD_TARGET: '' } });

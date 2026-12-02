@@ -2,13 +2,21 @@
 # The platforms this repo ships that server/deploy.sh does not: one iOS build
 # installed on every phone CalMind belongs on — carrying the watch companion
 # onto a paired Apple Watch when one is reachable — and an Android build on an
-# emulator. CalMind's desktop app is MindSuite Desktop (../Desktop, its own
-# release lane); the Tauri desktop shell and its Release workflow are retired.
+# emulator; and the standalone CalMind desktop app (apps/desktop): the Mac half
+# built, signed, notarized, published and installed here, the Windows and Linux
+# half by the dispatched calmind-desktop-release.yml. MindSuite Desktop only
+# shows the installed, pinned copy of that app (../Desktop/runtime-pins.json).
 #
-#   sh tools/build-platforms.sh              both
+#   sh tools/build-platforms.sh              iOS and Android
 #   sh tools/build-platforms.sh --ios        just the phones (watch rides along)
 #   sh tools/build-platforms.sh --android    just the emulator
+#   sh tools/build-platforms.sh --mac        the CalMind desktop app for macOS, installed in /Applications
+#   sh tools/build-platforms.sh --windows    dispatch the Windows + Linux desktop build (one workflow builds both)
+#   sh tools/build-platforms.sh --linux      the same dispatch
 #   sh tools/build-platforms.sh --dry-run    print the plan
+#
+# The desktop flags need the version's CalMind/<x.y.z> tag on origin: the release
+# page and the update feed hang off it, so they run after the lane's push.
 #
 # Flags compose, and naming none means both — the same positive selection
 # the suite's script uses, because zeroing the OTHERS per flag does not compose
@@ -31,11 +39,11 @@ ROOT="$(pwd)"
 APPDIR="apps/app"
 
 # ------------------------------------------------------------------- argv
-DRY=0; PICKED=0; WANT_IOS=0; WANT_ANDROID=0
+DRY=0; PICKED=0; WANT_IOS=0; WANT_ANDROID=0; WANT_MAC=0; WANT_CI_DESKTOP=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --mac|--windows|--linux)
-      echo "$1 is gone: CalMind's desktop app is MindSuite Desktop now (../Desktop, its own release lane)" >&2; exit 1 ;;
+    --mac)        WANT_MAC=1;     PICKED=1 ;;
+    --windows|--linux) WANT_CI_DESKTOP=1; PICKED=1 ;;
     --ios)        WANT_IOS=1;     PICKED=1 ;;
     --android)    WANT_ANDROID=1; PICKED=1 ;;
     --dry-run)    DRY=1 ;;
@@ -56,6 +64,8 @@ BUILD_SCRATCH="$ROOT/$APPDIR/ios"
 if [ "$DRY" = 1 ]; then
   [ "$WANT_IOS" = 1 ]     && echo "would: prebuild $APPDIR (ios) unless its generated ios/ is buildable (Pods, codegen, inputs unchanged), sync app.json's version into it, xcodebuild Release against one reachable phone, devicectl install that one bundle to every phone this app belongs on (watch companion too, when one is reachable)"
   [ "$WANT_ANDROID" = 1 ] && echo "would: prebuild $APPDIR (android), gradlew assembleRelease, adb install"
+  [ "$WANT_MAC" = 1 ]     && echo "would: export the web app, npm ci + unit tests in apps/desktop, release:mac (stage, build, sign, notarize, dmg), publish:mac (CalMind/<version> page + CalMindDesktop-updates feed), install:mac (/Applications/CalMind.app)"
+  [ "$WANT_CI_DESKTOP" = 1 ] && echo "would: gh workflow run calmind-desktop-release.yml -f tag=CalMind/<version> (Windows NSIS + Linux AppImage/deb)"
   echo "each block under the suite's heavy-build lock (tools/heavy-lock.sh)"
   exit 0
 fi
@@ -574,4 +584,38 @@ if [ "$WANT_ANDROID" = 1 ]; then
   [ "$RUNNING" = 1 ] || { echo "installed and launched but never showed up running" >&2; exit 1; }
   echo "    installed and running: $PKG on $SERIAL"
   heavy_unlock
+fi
+
+# ------------------------------------------------- the CalMind desktop app
+# The canonical desktop CalMind (apps/desktop, its own Electron app, bundle id
+# com.seancheren.calmind.desktop, feed CalMindDesktop-updates). Its version is
+# app.json's; the lane bumps both together. Nothing here reads ../Desktop.
+desktop_version() {
+  _app=$(node -p "require('./apps/app/app.json').expo.version")
+  _desk=$(node -p "require('./apps/desktop/package.json').version")
+  [ "$_app" = "$_desk" ] || { echo "apps/desktop/package.json is $_desk but app.json is $_app; the lane keeps them equal" >&2; return 1; }
+  git ls-remote --exit-code --tags origin "refs/tags/CalMind/$_app" >/dev/null 2>&1 \
+    || { echo "CalMind/$_app is not on origin: the desktop release hangs off the pushed tag" >&2; return 1; }
+  printf '%s\n' "$_app"
+}
+
+if [ "$WANT_MAC" = 1 ]; then
+  echo "==> CalMind desktop for macOS"
+  [ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || { echo "the CalMind desktop app for macOS is Apple Silicon only: build it on an Apple Silicon Mac" >&2; exit 1; }
+  DESKTOP_VERSION=$(desktop_version) || exit 1
+  heavy_lock "CalMind web export (desktop)" || exit 1
+  npm run -s export:web || { echo "the web export failed" >&2; exit 1; }
+  heavy_unlock
+  # release:mac takes the heavy-build lock for its own build; publish and install are not heavy.
+  ( cd apps/desktop && npm ci --no-audit --no-fund && node --test test/*.test.cjs && npm run -s release:mac && npm run -s publish:mac && npm run -s install:mac ) \
+    || { echo "the CalMind desktop $DESKTOP_VERSION Mac release did not finish" >&2; exit 1; }
+  echo "    CalMind desktop $DESKTOP_VERSION published and installed in /Applications"
+fi
+
+if [ "$WANT_CI_DESKTOP" = 1 ]; then
+  echo "==> CalMind desktop for Windows and Linux (CI)"
+  DESKTOP_VERSION=$(desktop_version) || exit 1
+  gh workflow run calmind-desktop-release.yml --repo "${CALMIND_GITHUB_REPO:-chere005/MindSuite}" --ref "CalMind/$DESKTOP_VERSION" -f "tag=CalMind/$DESKTOP_VERSION" \
+    || { echo "could not dispatch calmind-desktop-release.yml" >&2; exit 1; }
+  echo "    dispatched calmind-desktop-release.yml for CalMind/$DESKTOP_VERSION"
 fi
