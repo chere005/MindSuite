@@ -33,12 +33,22 @@ const MSA_NATIVE_WEB_PATHS = [
     'calmind' => '/calmind/api/', 'mealmind' => '/calmind/api/', 'planmind' => '/PlanMind/', 'taskmind' => '/TaskMind/',
 ];
 
+/**
+ * Paths an app credential is still ACCEPTED on, never issued for. The farewell TaskMind 1.3.0 shells (macOS, Windows, iOS,
+ * Android) open the interim /taskmind/ page and hold a credential cookie fixed to that path; they cannot follow the move to
+ * /TaskMind/, so the credential they already hold keeps opening /taskmind/ until it is signed out or revoked. A fresh
+ * sign-in in such a shell is refused by the shell itself (the reply names /TaskMind/), which the release plan records.
+ */
+const MSA_NATIVE_WEB_LEGACY_PATHS = ['taskmind' => ['/taskmind/']];
+
 function msa_native_web_policy(array $cfg, string $app): ?array
 {
     $path = MSA_NATIVE_WEB_PATHS[$app] ?? null;
     if ($path === null) { return null; }
+    $prefix = rtrim($cfg['cookie_path'], '/');
     return ['app' => $app, 'scope' => 'native_' . $app, 'cookie' => $cfg['cookie'] . '_APP_' . $app,
-        'path' => rtrim($cfg['cookie_path'], '/') . $path];
+        'path' => $prefix . $path,
+        'accept' => array_map(static fn(string $p): string => $prefix . $p, [$path, ...(MSA_NATIVE_WEB_LEGACY_PATHS[$app] ?? [])])];
 }
 
 /** Read the app bound to this code. Redemption below still checks and consumes under the exclusive store lock. */
@@ -58,7 +68,8 @@ function msa_native_web_session(array $cfg, string $app, array $server, array $c
     $policy = msa_native_web_policy($cfg, $app);
     if ($policy === null || isset($server['HTTP_AUTHORIZATION']) || isset($server['REDIRECT_HTTP_AUTHORIZATION'])) { return null; }
     $path = parse_url((string) ($server['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-    if (!is_string($path) || !str_starts_with($path, $policy['path']) || str_contains($path, '%') || str_contains($path, '\\')
+    $inside = is_string($path) && array_filter($policy['accept'], static fn(string $p): bool => str_starts_with($path, $p)) !== [];
+    if (!$inside || str_contains($path, '%') || str_contains($path, '\\')
         || preg_match('#(?:^|/)\.{1,2}(?:/|$)#', $path)) { return null; }
     $token = $cookies[$policy['cookie']] ?? null;
     if (!is_string($token) || preg_match('/\A[a-f0-9]{64}\z/', $token) !== 1) { return null; }

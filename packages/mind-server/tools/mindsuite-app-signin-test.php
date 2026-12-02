@@ -254,12 +254,14 @@ try {
     // 17. The native webview policy is fixed per app, never taken from a request.
     $cfg['cookie_path'] = '/';
     $p = msa_native_web_policy($cfg, 'planmind');
-    check($p === ['app' => 'planmind', 'scope' => 'native_planmind', 'cookie' => $cfg['cookie'] . '_APP_planmind', 'path' => '/PlanMind/'] &&
+    check($p === ['app' => 'planmind', 'scope' => 'native_planmind', 'cookie' => $cfg['cookie'] . '_APP_planmind', 'path' => '/PlanMind/', 'accept' => ['/PlanMind/']] &&
+        msa_native_web_policy($cfg, 'taskmind')['accept'] === ['/TaskMind/', '/taskmind/'] &&
         msa_native_web_policy($cfg, 'taskmind')['path'] === '/TaskMind/' && msa_native_web_policy($cfg, 'calmind')['path'] === '/calmind/api/' &&
         msa_native_web_policy($cfg, 'mealmind')['path'] === '/calmind/api/' && msa_native_web_policy($cfg, 'PlanMind') === null &&
         msa_native_web_policy($cfg, 'nosuchapp') === null, 'the native web policy table is exact');
     $test = ['cookie_path' => '/test/'] + $cfg;
-    check(msa_native_web_policy($test, 'planmind')['path'] === '/test/PlanMind/', 'the policy path keeps the instance prefix');
+    check(msa_native_web_policy($test, 'planmind')['path'] === '/test/PlanMind/' &&
+        msa_native_web_policy($test, 'taskmind')['accept'] === ['/test/TaskMind/', '/test/taskmind/'], 'the policy paths keep the instance prefix');
 
     // 18. The code's app is read back only for a live code, and only for an app with a webview policy.
     $alex = $browser('alex');
@@ -308,6 +310,23 @@ try {
         msa_native_web_session($test, 'planmind', $srv('/test/PlanMind/'), [$cookieName => $s['token']]) !== null, 'the path check keeps the instance prefix');
     msa_revoke($cfg, ['id' => hash('sha256', $s['token'])] + $ctx);
     check(msa_native_web_session($cfg, 'planmind', $srv('/PlanMind/'), [$cookieName => $s['token']]) === null, 'a revoked app session is refused');
+
+    // 20b. The farewell TaskMind 1.3.0 shells hold a native_taskmind cookie fixed to the interim /taskmind/: it keeps opening
+    // that page (and /TaskMind/), never PlanMind, a look-alike or a traversal, while a new credential is issued for /TaskMind/ only.
+    $tmCode = $issue($alex, 'taskmind', 'com.seancheren.taskmind:/signin')['code'];
+    $tm = msa_app_signin_redeem($cfg, 'taskmind', $tmCode, $verifier, 'com.seancheren.taskmind:/signin', 'TaskMind 1.3.0', 'native_taskmind', time());
+    $tmCookie = [$cfg['cookie'] . '_APP_taskmind' => $tm['token']];
+    $tmOpen = [];
+    foreach (['/TaskMind/', '/TaskMind/api.php', '/taskmind/', '/taskmind/api.php?x=1', '/PlanMind/', '/taskmindx/', '/TASKMIND/', '/',
+        '/taskmind/../PlanMind/', '/taskmind/%2e%2e/account/'] as $uri) {
+        $tmOpen[$uri] = msa_native_web_session($cfg, 'taskmind', $srv($uri), $tmCookie)['user'] ?? null;
+    }
+    check($tmOpen === ['/TaskMind/' => 'alex', '/TaskMind/api.php' => 'alex', '/taskmind/' => 'alex', '/taskmind/api.php?x=1' => 'alex',
+        '/PlanMind/' => null, '/taskmindx/' => null, '/TASKMIND/' => null, '/' => null, '/taskmind/../PlanMind/' => null, '/taskmind/%2e%2e/account/' => null],
+        'a native_taskmind cookie opens /TaskMind/ and the legacy /taskmind/ only: ' . json_encode($tmOpen));
+    check(msa_native_web_session($cfg, 'planmind', $srv('/taskmind/'), [$cookieName => $tm['token']]) === null &&
+        msa_native_web_session($test, 'taskmind', $srv('/taskmind/'), $tmCookie) === null &&
+        msa_native_web_policy($cfg, 'taskmind')['path'] === '/TaskMind/', 'the legacy path is TaskMind\'s own, keeps the instance prefix and is never issued');
 
     // 20. A MindSuite desktop request: several apps, one loopback return, one confirm, one code per app.
     $db = msa_store_read($cfg);

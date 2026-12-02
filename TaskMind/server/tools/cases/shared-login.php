@@ -390,9 +390,9 @@ try {
         . ' $s = msa_native_web_session($cfg, "planmind", ["REQUEST_URI" => "/PlanMind/", "REMOTE_ADDR" => "203.0.113.1"], ["MSSESS_APP_planmind" => $token]); $out["planmind"] = $s === null ? null : $s["user"];'
         . ' echo json_encode($out);');
     $paths = json_decode((string)shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, ...sl_php_flags(), $sb . '/native-paths.php', $lib, $accounts, $nativeToken])) . ' 2>&1'), true);
-    check($paths === ['/TaskMind/' => 'alex', '/TaskMind/api.php' => 'alex', '/taskmind/' => null, '/taskmind/api.php' => null, '/PlanMind/' => null,
+    check($paths === ['/TaskMind/' => 'alex', '/TaskMind/api.php' => 'alex', '/taskmind/' => 'alex', '/taskmind/api.php' => 'alex', '/PlanMind/' => null,
         '/TaskMindx/' => null, '/' => null, '/TaskMind/../PlanMind/' => null, 'planmind' => null],
-        'the native_taskmind credential is for /TaskMind/ only: not the interim /taskmind/, not PlanMind, not as PlanMind\'s credential: ' . json_encode($paths));
+        'the native_taskmind credential is for /TaskMind/ and, for the farewell 1.3.0 shells, the interim /taskmind/; not PlanMind, not as PlanMind\'s credential: ' . json_encode($paths));
     // Its own Sign out: native_signout with its token ends that credential and only it.
     $out = sl_http($scratch, 'POST', '/TaskMind/', ['Content-Type: application/x-www-form-urlencoded', ...$nativeCookie, 'Origin: ' . $origin], http_build_query(['action' => 'native_signout', 'csrf' => $nativeCsrf]));
     check($out['status'] === 303 && $out['location'] === '/account/?native_signed_out=taskmind', 'the app\'s Sign out (native_signout) ends its credential and shows the signed-out page: ' . $out['status'] . ' ' . ($out['location'] ?? ''));
