@@ -167,7 +167,11 @@ function fakeCookies(initial = []) {
   const jar = initial.map(c => ({ ...c }));
   return {
     jar, fail: false,
-    async get({ domain }) { if (this.fail) throw new Error('cookies'); return jar.filter(c => c.domain.replace(/^\./, '').endsWith(domain)); },
+    async get({ domain, url }) {
+      if (this.fail) throw new Error('cookies');
+      if (url) { const u = new URL(url); return jar.filter(c => c.domain.replace(/^\./, '') === u.hostname && u.pathname.startsWith(c.path || '/')); }
+      return jar.filter(c => c.domain.replace(/^\./, '').endsWith(domain));
+    },
     async remove(url, name) {
       if (this.fail) throw new Error('cookies');
       const u = new URL(url);
@@ -395,4 +399,44 @@ test('the redemption POST: JSON, no Origin, no cookies, no redirect followed, a 
   await assert.rejects(ns.redeemOverHttps(`${base}/big`, body, { ca: cert }), /network/);
   // An untrusted certificate is refused.
   await assert.rejects(ns.redeemOverHttps(`${base}/account/app/session.php`, body), /network/);
+});
+
+test('in MindSuite the pane\'s Sign in is the one sign-in: the broker runs it, the pane shows the outcome', async () => {
+  const asked = [];
+  const pane = fakePane();
+  const signin = ns.createNativeSignin({
+    app: 'taskmind', name: 'TaskMind', start: 'https://seancheren.com/taskmind/', nativePath: '/taskmind/',
+    contents: () => pane, cookies: fakeCookies(), openExternal: async () => { throw new Error('the pane opens no browser itself'); },
+    defer: fn => fn(), broker: { request: async app => { asked.push(app); return asked.length === 1 ? 'done' : 'cancelled'; } },
+  });
+  assert.equal(await signin.signIn(), 'done');
+  assert.equal(await signin.signIn(), 'cancelled');
+  assert.deepEqual(asked, ['taskmind', 'taskmind']);
+  assert.deepEqual(pane.loads, [
+    'https://seancheren.com/account/app/native.php?app=taskmind&status=waiting', 'https://seancheren.com/taskmind/',
+    'https://seancheren.com/account/app/native.php?app=taskmind&status=waiting', 'https://seancheren.com/account/app/native.php?app=taskmind',
+  ]);
+  signin.show(true);
+  signin.show(false);
+  assert.deepEqual(pane.loads.slice(-2), ['https://seancheren.com/taskmind/', 'https://seancheren.com/account/app/native.php?app=taskmind']);
+});
+
+test('a code from the one sign-in is redeemed as the pane\'s own; Sign Out of MindSuite ends the credential at the site and drops the cookie', async () => {
+  const cookies = fakeCookies();
+  const posts = [];
+  const redeem = async (endpoint, body) => {
+    posts.push([endpoint, JSON.parse(body)]);
+    return posts.length === 1 ? { status: 200, body: reply('planmind', 'MSSESS_APP_planmind', '/PlanMind/', TOKEN) } : { status: 200, body: '{"ok":true}' };
+  };
+  const args = { origin: 'https://seancheren.com', app: 'planmind', startPath: '/PlanMind/', cookies, redeem };
+  assert.equal(await ns.redeemNativeCode({ ...args, code: CODE, verifier: 'v'.repeat(43), redirect: 'http://127.0.0.1:5000/signin' }), 'done');
+  assert.deepEqual(posts[0][1], { code: CODE, verifier: 'v'.repeat(43), redirect_uri: 'http://127.0.0.1:5000/signin' });
+  assert.equal((await ns.nativeCookie(cookies, 'https://seancheren.com', 'planmind', '/PlanMind/')).value, TOKEN);
+  assert.equal(await ns.redeemNativeCode({ ...args, code: 'nope', verifier: 'v', redirect: 'r' }), 'failed', 'a malformed code is never sent');
+  assert.equal(posts.length, 1);
+  assert.equal(await ns.signOutNative({ origin: 'https://seancheren.com', app: 'planmind', path: '/PlanMind/', cookies, redeem }), true);
+  assert.deepEqual(posts[1], ['https://seancheren.com/account/app/session.php', { signout: TOKEN, app: 'planmind' }]);
+  assert.equal(await ns.nativeCookie(cookies, 'https://seancheren.com', 'planmind', '/PlanMind/'), null, 'the cookie is gone');
+  assert.equal(await ns.signOutNative({ origin: 'https://seancheren.com', app: 'planmind', path: '/PlanMind/', cookies, redeem }), true, 'nothing to end');
+  assert.equal(posts.length, 2);
 });

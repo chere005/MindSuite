@@ -13,7 +13,9 @@ const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
 const { installAppSignin } = require('./appsignin.cjs');
-const { createNativeSignin, purgeLegacyCookies } = require('./native-signin.cjs');
+const { createNativeSignin, nativeCookie, purgeLegacyCookies, redeemNativeCode, signOutNative } = require('./native-signin.cjs');
+const { createSuiteSignin, redeemAtApi, revokeAtApi } = require('./suite-signin.cjs');
+const { STORES: ICLOUD_STORES, shareICloudToken } = require('./icloud-share.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
 const picker = require('./picker.js');
 const updater = require('./updater.cjs');
@@ -51,6 +53,7 @@ function start() {
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSignins = new Map();
+  let suiteSignin = null;
   // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs).
   const NATIVE_APPS = { planmind: { app: 'planmind', name: 'PlanMind' }, taskmind: { app: 'taskmind', name: 'TaskMind' } };
   // Every sign-in page opens in the system browser; tests open nothing.
@@ -202,6 +205,7 @@ function start() {
       native = createNativeSignin({
         ...NATIVE_APPS[key], start: origin + path, nativePath: path, cookies: (local ?? session.defaultSession).cookies,
         contents: () => (views.get(key) === view ? contents : null), openExternal: openBrowser, focus: () => bringBack(key),
+        broker: suiteSignin,
       });
       nativeSignins.get(key)?.dispose();
       nativeSignins.set(key, native);
@@ -415,6 +419,10 @@ function start() {
       installLocalApp(local, key, join(runtime, key), { offline: testing });
       localSessions.set(key, local);
     }
+    // One Apple ID for NoteMind and ScrollMind: a sign-in (or sign-out) of iCloud in one reaches the other (icloud-share.cjs).
+    const icloud = shareICloudToken(ICLOUD_STORES.map(({ partition, path }) => ({ cookies: session.fromPartition(partition).cookies, path })),
+      { log: line => console.error(`MindSuite: ${line}`) });
+    app.on('will-quit', () => icloud.dispose());
     installAcctMind(ipcMain, {
       view: () => views.get('acctmind')?.webContents ?? null,
       home: testing ? fixture : homedir(), userData: app.getPath('userData'),
@@ -429,10 +437,32 @@ function start() {
     // full-account cookie an older MindSuite let their panes hold is removed, so they ask for one sign-in. A failure only
     // leaves the cookie unused: those apps no longer read it in MindSuite.
     for (const key of ['calmind', 'mealmind']) await purgeLegacyCookies(localSessions.get(key).cookies, new URL(origin).hostname).catch(() => {});
-    const appSignin = installAppSignin(ipcMain, {
-      origin, view: key => views.get(key)?.webContents ?? null, openExternal: openBrowser, focus: bringBack,
+    // One sign-in for every account app (suite-signin.cjs): a pane's Sign in, or Sign In to MindSuite…, is one browser trip
+    // and one Continue for CalMind, MealMind, PlanMind and TaskMind; each still gets only its own credential.
+    const nativeStore = () => session.defaultSession.cookies;
+    const nativePath = key => appFor(key).path;
+    const memoryFile = join(app.getPath('userData'), 'suite-signin.json');
+    suiteSignin = createSuiteSignin({
+      origin, openExternal: openBrowser, focus: () => bringBack(state.active),
+      signedIn: async key => Boolean(await nativeCookie(nativeStore(), origin, key, nativePath(key))),
+      redeemNative: (key, code, verifier, redirect) => redeemNativeCode({ origin, app: key, startPath: nativePath(key), cookies: nativeStore(), code, verifier, redirect }),
+      redeemPage: (key, code, verifier, redirect) => redeemAtApi(origin, key, code, verifier, redirect),
+      signOutNative: key => signOutNative({ origin, app: key, path: nativePath(key), cookies: nativeStore() }),
+      revokePage: (key, token) => revokeAtApi(origin, key, token),
+      onSignedIn: (key, { atGate }) => {
+        if (NATIVE_APPS[key]) nativeSignins.get(key)?.show(true);
+        else if (atGate) views.get(key)?.webContents.reload();
+      },
+      onSignedOut: key => { if (NATIVE_APPS[key]) nativeSignins.get(key)?.show(false); },
+      memory: {
+        load: () => JSON.parse(readFileSync(memoryFile, 'utf8')),
+        save: value => { writeFileSync(memoryFile + '.tmp', JSON.stringify(value), { mode: 0o600 }); renameSync(memoryFile + '.tmp', memoryFile); },
+      },
     });
-    app.on('will-quit', () => { appSignin.dispose(); for (const native of nativeSignins.values()) native.dispose(); });
+    const appSignin = installAppSignin(ipcMain, {
+      origin, view: key => views.get(key)?.webContents ?? null, openExternal: openBrowser, focus: bringBack, suite: suiteSignin,
+    });
+    app.on('will-quit', () => { appSignin.dispose(); suiteSignin.dispose(); for (const native of nativeSignins.values()) native.dispose(); });
 
     const actions = {
       state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,
@@ -453,7 +483,11 @@ function start() {
       if ((state.active === 'scrollmind' && scroll) || (state.active === 'notemind' && note)) return;
       views.get(state.active)?.webContents.reload();
     } };
-    suiteMenu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: app.name, splitMenuItem, updateMenuItem, reloadItem }));
+    const accountItems = [
+      { label: 'Sign In to MindSuite…', click: () => { void suiteSignin.request(null).catch(() => {}); } },
+      { label: 'Sign Out of MindSuite', click: () => { void suiteSignin.signOutAll().catch(() => {}); } },
+    ];
+    suiteMenu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: app.name, splitMenuItem, updateMenuItem, reloadItem, accountItems }));
     Menu.setApplicationMenu(suiteMenu);
     startUpdates();
     showWindow();

@@ -160,11 +160,11 @@ function checkReply(body, app, startPath) {
 }
 
 /** POST the JSON body; { status, body }. No Origin header, no cookies, no redirects followed, 30 s at most. */
-function redeemOverHttps(endpoint, body, { timeoutMs = 30_000, ca } = {}) {
+function redeemOverHttps(endpoint, body, { timeoutMs = 30_000, ca, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const req = https.request(endpoint, {
       method: 'POST', timeout: timeoutMs, ...(ca && { ca }),
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Accept: 'application/json' },
+      headers: { ...headers, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Accept: 'application/json' },
     }, res => {
       const chunks = [];
       let size = 0;
@@ -196,6 +196,57 @@ async function purgeLegacyCookies(cookies, host) {
 }
 
 /**
+ * Redeem one code for this app's credential at `/account/app/session.php` and keep it in `cookies` (an Electron Cookies),
+ * then drop any full-account cookie. 'done' or 'failed'. The pane's own sign-in and MindSuite's one sign-in
+ * (suite-signin.cjs) both end here, so the credential is the same whichever trip produced the code.
+ */
+async function redeemNativeCode({ origin, app, startPath, cookies, code, verifier, redirect, redeem = redeemOverHttps }) {
+  if (!hex64(code)) return 'failed';
+  let reply;
+  try { reply = await redeem(`${origin}/account/app/session.php`, redemptionBody(code, verifier, redirect)); } catch { return 'failed'; }
+  if (!reply || reply.status !== 200) return 'failed';
+  let cred;
+  try { cred = checkReply(reply.body, app, startPath); } catch { return 'failed'; }
+  try {
+    await cookies.set({
+      url: origin + cred.path, name: cred.cookie, value: cred.token, path: cred.path, secure: origin.startsWith('https:'),
+      httpOnly: true, sameSite: 'lax', expirationDate: Math.floor(Date.now() / 1000) + 400 * 24 * 3600,
+    });
+    // Fails closed: an old full-account cookie that could not be deleted keeps the app shut.
+    await purgeLegacyCookies(cookies, new URL(origin).hostname);
+  } catch { return 'failed'; }
+  return 'done';
+}
+
+/** This app's credential cookie in `cookies` at its path, or null. */
+async function nativeCookie(cookies, origin, app, path) {
+  const all = await cookies.get({ url: origin + path });
+  return all.find(c => typeof c.name === 'string' && c.name.endsWith(`_APP_${app}`) && /^[A-Za-z0-9_]+$/.test(c.name.slice(0, -`_APP_${app}`.length) || '-')
+    && hex64(c.value)) ?? null;
+}
+
+/**
+ * Sign this app out: the site revokes the credential (session.php {"signout": token}, which ends only a native session of
+ * this app), then the cookie is removed whatever the site said, so the pane is signed out here either way. true when the
+ * site confirmed the revocation.
+ */
+async function signOutNative({ origin, app, path, cookies, redeem = redeemOverHttps }) {
+  let cookie = null;
+  try { cookie = await nativeCookie(cookies, origin, app, path); } catch { cookie = null; }
+  if (!cookie) return true;
+  let revoked = false;
+  try {
+    const reply = await redeem(`${origin}/account/app/session.php`, JSON.stringify({ signout: cookie.value, app }));
+    revoked = reply?.status === 200;
+  } catch { revoked = false; }
+  try {
+    await cookies.remove(origin + path, cookie.name);
+    if (typeof cookies.flushStore === 'function') await cookies.flushStore();
+  } catch { /* the pane reloads to its page either way */ }
+  return revoked;
+}
+
+/**
  * One pane's sign-in. `start` is the address the pane opens; `nativePath` the path the site fixes its cookie to
  * (MSA_NATIVE_WEB_PATHS). The pane is `contents()` (an Electron WebContents or null), its store `cookies`.
  *   firstUrl()            purge the old full-account cookie, then the app; the status page when the purge failed
@@ -206,7 +257,7 @@ async function purgeLegacyCookies(cookies, host) {
  */
 function createNativeSignin({
   app, name, start, nativePath, contents, cookies, openExternal, focus = () => {},
-  redeem = redeemOverHttps, listen = loopback.listen, limitMs = loopback.LIMIT_MS, defer = setImmediate,
+  redeem = redeemOverHttps, listen = loopback.listen, limitMs = loopback.LIMIT_MS, defer = setImmediate, broker = null,
 }) {
   const startUrl = new URL(start);
   const origin = startUrl.origin;
@@ -245,6 +296,9 @@ function createNativeSignin({
   async function attempt() {
     // A pane that opens another path can never use the cookie: say so without spending a code.
     if (startUrl.pathname !== nativePath) return 'failed';
+    // In MindSuite the one sign-in (suite-signin.cjs) runs the browser half for every app at once and redeems this app's
+    // code through redeemNativeCode, as below.
+    if (broker) return broker.request(app);
     const pkce = newPkce();
     let pending;
     try { pending = await listen(pkce.state, { appName: name, limitMs }); } catch { return 'failed'; }
@@ -270,20 +324,7 @@ function createNativeSignin({
     query = null;
     if (back.kind === 'denied') return 'cancelled';
     if (back.kind !== 'code') return 'failed';
-    let reply;
-    try { reply = await redeem(`${origin}/account/app/session.php`, redemptionBody(back.code, pkce.verifier, redirect)); } catch { return 'failed'; }
-    if (!reply || reply.status !== 200) return 'failed';
-    let cred;
-    try { cred = checkReply(reply.body, app, startUrl.pathname); } catch { return 'failed'; }
-    try {
-      await cookies.set({
-        url: origin + cred.path, name: cred.cookie, value: cred.token, path: cred.path, secure: startUrl.protocol === 'https:',
-        httpOnly: true, sameSite: 'lax', expirationDate: Math.floor(Date.now() / 1000) + 400 * 24 * 3600,
-      });
-      // Fails closed: an old full-account cookie that could not be deleted keeps the app shut.
-      await purge();
-    } catch { return 'failed'; }
-    return 'done';
+    return redeemNativeCode({ origin, app, startPath: startUrl.pathname, cookies, code: back.code, verifier: pkce.verifier, redirect, redeem });
   }
 
   async function signIn() {
@@ -307,10 +348,14 @@ function createNativeSignin({
     return false;
   }
 
-  return { firstUrl, open, judge, signIn, dispose: () => flight?.cancel(), get origin() { return origin; } };
+  return {
+    firstUrl, open, judge, signIn, dispose: () => flight?.cancel(), get origin() { return origin; },
+    /** MindSuite signed this app in (or out) elsewhere: show the app, or the status page. */
+    show: signedIn => navigate(signedIn ? startUrl.href : status()),
+  };
 }
 
 module.exports = {
   LEGACY_COOKIES, Nav, authorizeUrl, checkReply, classify, createNativeSignin, loopbackRedirect, newPkce, originOf,
-  parseCallback, purgeLegacyCookies, redeemOverHttps, redemptionBody, s256, statusPage,
+  nativeCookie, parseCallback, purgeLegacyCookies, redeemNativeCode, redeemOverHttps, redemptionBody, s256, signOutNative, statusPage,
 };

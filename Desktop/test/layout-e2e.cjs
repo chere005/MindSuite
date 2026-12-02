@@ -157,6 +157,10 @@ async function main() {
     assert.ok(Number.isInteger(answer.port) && answer.port >= 1024, JSON.stringify(answer));
     assert.deepEqual({ ...answer, port: 0 }, { port: 0, wait: 'no sign-in is waiting', open: 'not an account page', state: 'invalid state', other: 'unavailable' });
   }
+  // MindSuite's one sign-in: a signed-out card asks for the session the suite holds for it (none yet), through its own key only.
+  for (const key of ['calmind', 'mealmind']) {
+    assert.equal(await inPane(key, "window.__TAURI__.core.invoke('signin_suite_take').then(v => JSON.stringify(v), e => e.message)"), 'null', key);
+  }
   assert.equal(await inPane('mealmind', 'typeof window.mindsuiteDesktop?.readPage'), 'function');
   // AcctMind's own bridge answers its iCloud commands only.
   assert.equal(await inPane('acctmind', "window.__TAURI__.core.invoke('signin_listen', { state: 'a'.repeat(43) }).then(() => 'resolved', e => e.message)"),

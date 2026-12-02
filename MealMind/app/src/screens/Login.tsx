@@ -27,7 +27,7 @@ import { login, signup, recover, reset, cookieApi, cookieToken, claimAccountRedi
 import { useStore } from '../store';
 import { Field, Pill, ErrorLine } from '../ui';
 import { gateFor, recoverPage, signInFacts, signInPublicAccount, signInThroughAccount, type AccountView, type SignInFacts } from '../appsignin';
-import { inDesktopShell, randomBytes, returnBrowser } from '../appsignin-browser';
+import { desktopSuiteSession, inDesktopShell, randomBytes, returnBrowser } from '../appsignin-browser';
 import { passkeyAvailable, signInWithPasskey } from '../passkey';
 import { themed, T } from '../theme';
 import { Logo } from '../Logo';
@@ -120,6 +120,14 @@ export function Login() {
       const next = appGate(await signInFacts(serverUrl));
       if (!isLive()) return;
       if (browser || next.at === 'public') {
+        // MindSuite signed every app in with one trip: take this app's session instead of showing Sign in.
+        if (next.at === 'app' && inDesktopShell()) {
+          const s = await desktopSuiteSession();
+          if (s && isLive()) {
+            await signIn({ token: s.token, username: s.username, serverUrl, suite: true });
+            return;
+          }
+        }
         setGate(next);
         return;
       }

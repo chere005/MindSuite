@@ -273,7 +273,14 @@ async function openNoteMind(parent, root, profile, { attach, detach, activate, c
       globals,
       electron: {
         ...electron, app: scopedApp, BrowserWindow: NoteWindow, dialog: scopedDialog, ipcMain: ipc,
-        session: { defaultSession: notesSession },
+        // NoteMind's own sessions only: its iCloud bridge keeps the Apple ID token in persist:notemind-icloud-web.
+        session: {
+          defaultSession: notesSession,
+          fromPartition: (partition, options) => {
+            if (typeof partition !== 'string' || !partition.startsWith('persist:notemind-')) throw new Error('NoteMind uses its own sessions only.');
+            return session.fromPartition(partition, options);
+          },
+        },
         Menu: {
           // NoteMind's own update items belong to the standalone app; here MindSuite updates as a whole.
           buildFromTemplate: template => Menu.buildFromTemplate(template.map(item => {

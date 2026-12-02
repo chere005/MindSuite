@@ -7,6 +7,10 @@
 //   open_in_browser({ url })             one of the suite's account pages, in the system browser
 //   signin_wait() -> query | null        the return's query string, null when cancelled, 'timeout' after ten minutes
 //   signin_cancel()                      end the wait
+// In MindSuite they are answered by the one sign-in (suite-signin.cjs, `suite`): a page's Sign in becomes the one trip for
+// every app, its own code still comes back to its own signin_wait, and two commands are added:
+//   signin_suite_take() -> { token, username } | null   the session MindSuite's one sign-in made for this app, once
+//   signin_signout_wait() -> 'signout' | null           answers when "Sign Out of MindSuite" signs every app out
 // The views' sandboxed preloads expose them as window.__TAURI__.core.invoke. Only the main frame of those two views may
 // call; every answer is { ok, value } or { ok: false, error } with a short fixed word, and no code or state is logged.
 
@@ -19,7 +23,7 @@ const NAMES = { calmind: 'CalMind', mealmind: 'MealMind' };
  * `view(key)` is the WebContents of that app's view or null; `openExternal(url)` opens the system browser; `focus(key)`
  * brings the view back after the browser half. Returns { handle(key, cmd, args), dispose() } for tests and shutdown.
  */
-function installAppSignin(ipcMain, { origin, view, openExternal, focus = () => {}, listen = loopback.listen, limitMs = loopback.LIMIT_MS }) {
+function installAppSignin(ipcMain, { origin, view, openExternal, focus = () => {}, listen = loopback.listen, limitMs = loopback.LIMIT_MS, suite = null }) {
   const flights = new Map(); // key -> { pending, taken }
 
   function cancel(key) {
@@ -28,7 +32,25 @@ function installAppSignin(ipcMain, { origin, view, openExternal, focus = () => {
     flight?.pending.cancel();
   }
 
-  const commands = {
+  const suiteCommands = suite && {
+    signin_listen: (key, args) => suite.page.listen(key, args?.state),
+    async open_in_browser(key, args) {
+      if (!loopback.checkUrl(args?.url, origin)) throw new Error('not an account page');
+      if (await suite.page.open(key, args.url)) return null;
+      try { await openExternal(args.url); } catch { throw new Error('could not open the browser'); }
+      return null;
+    },
+    async signin_wait(key) {
+      const query = await suite.page.wait(key);
+      if (query !== null) { try { focus(key); } catch { /* the page still gets its answer */ } }
+      return query;
+    },
+    signin_cancel: async key => { await suite.page.cancel(key); return null; },
+    signin_suite_take: async key => suite.take(key),
+    signin_signout_wait: key => suite.signoutWait(key),
+  };
+
+  const commands = suiteCommands || {
     async signin_listen(key, args) {
       cancel(key);
       const pending = await listen(args?.state, { appName: NAMES[key], limitMs });
