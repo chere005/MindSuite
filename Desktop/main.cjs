@@ -13,7 +13,10 @@ const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
 const { installAppSignin } = require('./appsignin.cjs');
-const { NATIVE_APP_PATHS, createNativeSignin, nativeCookie, purgeLegacyCookies, redeemNativeCode, signOutNative } = require('./native-signin.cjs');
+const {
+  NATIVE_APP_PARTITIONS, NATIVE_APP_PATHS, createNativeSignin, moveNativeCredential, nativeCookie, purgeLegacyCookies, redeemNativeCode,
+  signOutNative,
+} = require('./native-signin.cjs');
 const { createSuiteSignin, redeemAtApi, revokeAtApi } = require('./suite-signin.cjs');
 const { STORES: ICLOUD_STORES, shareICloudToken } = require('./icloud-share.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
@@ -52,10 +55,11 @@ function start() {
   let window, scroll, note, suiteMenu, closing = false, cleanClose = false, quitting = false;
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, editingPicker = false;
-  const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSignins = new Map();
+  const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSessions = new Map(), nativeSignins = new Map();
   let suiteSignin = null;
-  // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs). Their
-  // panes open the path that credential is for (NATIVE_APP_PATHS), not the suite table's web path.
+  // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs), each in a
+  // session of its own (NATIVE_APP_PARTITIONS). Their panes open the path that credential is for (NATIVE_APP_PATHS), not the
+  // suite table's web path.
   const NATIVE_APPS = { planmind: { app: 'planmind', name: 'PlanMind' }, taskmind: { app: 'taskmind', name: 'TaskMind' } };
   const paneFor = key => NATIVE_APP_PATHS[key] ?? appFor(key).path;
   // Every sign-in page opens in the system browser; tests open nothing.
@@ -190,12 +194,12 @@ function start() {
       });
       return;
     }
-    const local = localSessions.get(key);
+    const local = localSessions.get(key) ?? null, own = local ?? nativeSessions.get(key) ?? session.defaultSession;
     if (local && !existsSync(join(runtime, key, 'index.html'))) {
       throw new Error(`The bundled ${appFor(key).label} export is missing.`);
     }
     const view = new WebContentsView({ webPreferences: {
-      ...preferences, session: local ?? session.defaultSession,
+      ...preferences, session: own,
       ...(key === 'acctmind' && { preload: join(__dirname, 'acctmind-preload.cjs') }),
       ...(key === 'calmind' && { preload: join(__dirname, 'calmind-preload.cjs') }),
       ...(key === 'mealmind' && { preload: join(__dirname, 'mealmind-preload.cjs') }),
@@ -205,7 +209,7 @@ function start() {
     if (NATIVE_APPS[key]) {
       const path = paneFor(key);
       native = createNativeSignin({
-        ...NATIVE_APPS[key], start: origin + path, nativePath: path, cookies: (local ?? session.defaultSession).cookies,
+        ...NATIVE_APPS[key], start: origin + path, nativePath: path, cookies: own.cookies,
         contents: () => (views.get(key) === view ? contents : null), openExternal: openBrowser, focus: () => bringBack(key),
         broker: suiteSignin,
       });
@@ -349,6 +353,20 @@ function start() {
     try { writeFileSync(marker, JSON.stringify({ migrated: ['mealmind'] }), { mode: 0o600 }); } catch { /* tried again next start */ }
   }
 
+  // MindSuite 0.13 kept the PlanMind and TaskMind panes' credentials in the default session (TaskMind's at the interim
+  // /taskmind/); each pane now has a session of its own. The credentials move once, to the path each is for now, so a pane
+  // signed in before the update stays signed in. A failure is tried again next start; failing for good means one sign-in.
+  async function migrateNativeSessions() {
+    const marker = join(app.getPath('userData'), 'native-sessions.json');
+    if (testing || existsSync(marker)) return;
+    let done = true;
+    for (const [key, own] of nativeSessions) {
+      try { await moveNativeCredential({ from: session.defaultSession.cookies, to: own.cookies, origin, app: key }); } catch { done = false; }
+    }
+    if (!done) return;
+    try { writeFileSync(marker, JSON.stringify({ migrated: [...nativeSessions.keys()] }), { mode: 0o600 }); } catch { /* tried again next start */ }
+  }
+
   function showWindow() {
     if (window) { if (window.isMinimized()) window.restore(); window.focus(); return; }
     cleanClose = false;
@@ -421,6 +439,13 @@ function start() {
       installLocalApp(local, key, join(runtime, key), { offline: testing });
       localSessions.set(key, local);
     }
+    // PlanMind and TaskMind load the live site, each in its own session; tests reach no network from them either.
+    for (const [key, partition] of Object.entries(NATIVE_APP_PARTITIONS)) {
+      const own = session.fromPartition(partition);
+      configurePermissions(own);
+      if (testing) own.webRequest.onBeforeRequest((details, callback) => callback({ cancel: /^https?:/.test(details.url) }));
+      nativeSessions.set(key, own);
+    }
     // One Apple ID for NoteMind and ScrollMind: a sign-in (or sign-out) of iCloud in one reaches the other (icloud-share.cjs).
     const icloud = shareICloudToken(ICLOUD_STORES.map(({ partition, path }) => ({ cookies: session.fromPartition(partition).cookies, path })),
       { log: line => console.error(`MindSuite: ${line}`) });
@@ -435,21 +460,22 @@ function start() {
       reader: createPageReader({ BrowserWindow, session, powerSaveBlocker }),
     });
     await migrateSignIn();
+    await migrateNativeSessions();
     // CalMind and MealMind sign in through the system browser with a scoped bearer token (appsignin.cjs); the suite's
     // full-account cookie an older MindSuite let their panes hold is removed, so they ask for one sign-in. A failure only
     // leaves the cookie unused: those apps no longer read it in MindSuite.
     for (const key of ['calmind', 'mealmind']) await purgeLegacyCookies(localSessions.get(key).cookies, new URL(origin).hostname).catch(() => {});
     // One sign-in for every account app (suite-signin.cjs): a pane's Sign in, or Sign In to MindSuite…, is one browser trip
     // and one Continue for CalMind, MealMind, PlanMind and TaskMind; each still gets only its own credential.
-    const nativeStore = () => session.defaultSession.cookies;
+    const nativeStore = key => nativeSessions.get(key).cookies;
     const nativePath = key => paneFor(key);
     const memoryFile = join(app.getPath('userData'), 'suite-signin.json');
     suiteSignin = createSuiteSignin({
       origin, openExternal: openBrowser, focus: () => bringBack(state.active),
-      signedIn: async key => Boolean(await nativeCookie(nativeStore(), origin, key, nativePath(key))),
-      redeemNative: (key, code, verifier, redirect) => redeemNativeCode({ origin, app: key, startPath: nativePath(key), cookies: nativeStore(), code, verifier, redirect }),
+      signedIn: async key => Boolean(await nativeCookie(nativeStore(key), origin, key, nativePath(key))),
+      redeemNative: (key, code, verifier, redirect) => redeemNativeCode({ origin, app: key, startPath: nativePath(key), cookies: nativeStore(key), code, verifier, redirect }),
       redeemPage: (key, code, verifier, redirect) => redeemAtApi(origin, key, code, verifier, redirect),
-      signOutNative: key => signOutNative({ origin, app: key, path: nativePath(key), cookies: nativeStore() }),
+      signOutNative: key => signOutNative({ origin, app: key, path: nativePath(key), cookies: nativeStore(key) }),
       revokePage: (key, token) => revokeAtApi(origin, key, token),
       onSignedIn: (key, { atGate }) => {
         if (NATIVE_APPS[key]) nativeSignins.get(key)?.show(true);

@@ -30,6 +30,12 @@ const Nav = Object.freeze({
  *  the Expo app at /TaskMind/; the suite table's /taskmind/ stays the interim web page the site's MindSuite tab frames. */
 const NATIVE_APP_PATHS = Object.freeze({ planmind: '/PlanMind/', taskmind: '/TaskMind/' });
 
+/** Each native pane's own persistent session, as CalMind's and MealMind's panes have theirs (local-apps.cjs). */
+const NATIVE_APP_PARTITIONS = Object.freeze({ planmind: 'persist:planmind', taskmind: 'persist:taskmind' });
+
+/** Where MindSuite 0.13 and older kept each app's credential: in the default session, TaskMind's at the interim /taskmind/. */
+const LEGACY_NATIVE_PATHS = Object.freeze({ planmind: ['/PlanMind/'], taskmind: ['/TaskMind/', '/taskmind/'] });
+
 /** The full-account cookies an old in-pane sign-in may have left, on any instance (all at path "/"). */
 const LEGACY_COOKIES = Object.freeze(['MSSESS', 'MSSESS_TEST', 'MSSESS_DEV']);
 
@@ -225,9 +231,48 @@ async function redeemNativeCode({ origin, app, startPath, cookies, code, verifie
 
 /** This app's credential cookie in `cookies` at its path, or null. */
 async function nativeCookie(cookies, origin, app, path) {
+  return (await nativeCookies(cookies, origin, app, path))[0] ?? null;
+}
+
+/** Every credential cookie of this app in `cookies` that a request to `path` would carry (one per site instance). */
+async function nativeCookies(cookies, origin, app, path) {
   const all = await cookies.get({ url: origin + path });
-  return all.find(c => typeof c.name === 'string' && c.name.endsWith(`_APP_${app}`) && /^[A-Za-z0-9_]+$/.test(c.name.slice(0, -`_APP_${app}`.length) || '-')
-    && hex64(c.value)) ?? null;
+  return all.filter(c => typeof c.name === 'string' && c.name.endsWith(`_APP_${app}`) && /^[A-Za-z0-9_]+$/.test(c.name.slice(0, -`_APP_${app}`.length) || '-')
+    && hex64(c.value));
+}
+
+/**
+ * Move one app's credential out of the default session (`from`, where MindSuite 0.13 and older kept it) into the pane's own
+ * session (`to`), at the path it is for now (NATIVE_APP_PATHS): the token is the same native_<app> credential, and the site
+ * checks only the path it is sent to, so a pane signed in before the move stays signed in (TaskMind's from the day the site
+ * issues it for /TaskMind/). The copy is written first and the old one removed after, so a failure leaves a credential
+ * somewhere and the move is tried again. 'moved', 'present' (the pane's session already holds one; the old copy is dropped)
+ * or 'none'. Logs nothing, returns no token.
+ */
+async function moveNativeCredential({ from, to, origin, app }) {
+  const path = NATIVE_APP_PATHS[app], legacy = LEGACY_NATIVE_PATHS[app];
+  if (!path || !legacy) throw new Error(`no native app ${app}`);
+  const old = [];
+  for (const at of legacy) old.push(...(await nativeCookies(from, origin, app, at)).filter(c => c.path === at));
+  let outcome = 'none';
+  if (await nativeCookie(to, origin, app, path)) outcome = 'present';
+  else if (old.length) {
+    // One per cookie name (a site instance), the first path in LEGACY_NATIVE_PATHS winning.
+    const names = new Set();
+    for (const { name, value, expirationDate } of old) {
+      if (names.has(name)) continue;
+      names.add(name);
+      await to.set({
+        url: origin + path, name, value, path, secure: origin.startsWith('https:'), httpOnly: true, sameSite: 'lax',
+        expirationDate: expirationDate ?? Math.floor(Date.now() / 1000) + 400 * 24 * 3600,
+      });
+    }
+    if (typeof to.flushStore === 'function') await to.flushStore();
+    outcome = 'moved';
+  }
+  for (const cookie of old) await from.remove(origin + cookie.path, cookie.name);
+  if (old.length && typeof from.flushStore === 'function') await from.flushStore();
+  return outcome;
 }
 
 /**
@@ -361,6 +406,6 @@ function createNativeSignin({
 }
 
 module.exports = {
-  LEGACY_COOKIES, NATIVE_APP_PATHS, Nav, authorizeUrl, checkReply, classify, createNativeSignin, loopbackRedirect, newPkce, originOf,
-  nativeCookie, parseCallback, purgeLegacyCookies, redeemNativeCode, redeemOverHttps, redemptionBody, s256, signOutNative, statusPage,
+  LEGACY_COOKIES, LEGACY_NATIVE_PATHS, NATIVE_APP_PARTITIONS, NATIVE_APP_PATHS, Nav, authorizeUrl, checkReply, classify, createNativeSignin, loopbackRedirect, newPkce, originOf,
+  moveNativeCredential, nativeCookie, parseCallback, purgeLegacyCookies, redeemNativeCode, redeemOverHttps, redemptionBody, s256, signOutNative, statusPage,
 };

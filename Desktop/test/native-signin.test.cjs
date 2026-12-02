@@ -175,7 +175,7 @@ function fakeCookies(initial = []) {
     async remove(url, name) {
       if (this.fail) throw new Error('cookies');
       const u = new URL(url);
-      const i = jar.findIndex(c => c.name === name && c.domain.replace(/^\./, '') === u.hostname);
+      const i = jar.findIndex(c => c.name === name && c.domain.replace(/^\./, '') === u.hostname && u.pathname.startsWith(c.path || '/'));
       if (i >= 0) jar.splice(i, 1);
     },
     async set(c) { if (this.fail) throw new Error('cookies'); jar.push({ ...c, domain: new URL(c.url).hostname, hostOnly: !('domain' in c) }); },
@@ -439,6 +439,50 @@ test('a code from the one sign-in is redeemed as the pane\'s own; Sign Out of Mi
   assert.equal(await ns.nativeCookie(cookies, 'https://seancheren.com', 'planmind', '/PlanMind/'), null, 'the cookie is gone');
   assert.equal(await ns.signOutNative({ origin: 'https://seancheren.com', app: 'planmind', path: '/PlanMind/', cookies, redeem }), true, 'nothing to end');
   assert.equal(posts.length, 2);
+});
+
+test('each native pane has its own persistent session', () => {
+  assert.deepEqual(ns.NATIVE_APP_PARTITIONS, { planmind: 'persist:planmind', taskmind: 'persist:taskmind' });
+  assert.deepEqual(Object.keys(ns.NATIVE_APP_PARTITIONS), Object.keys(ns.NATIVE_APP_PATHS));
+  const { localApps } = require('../local-apps.cjs');
+  for (const { partition } of Object.values(localApps)) assert.ok(!Object.values(ns.NATIVE_APP_PARTITIONS).includes(partition), partition);
+});
+
+test('a signed-in pane stays signed in: its credential moves from the default session into its own, at the path it is for now', async () => {
+  const origin = 'https://seancheren.com';
+  const OTHER = 'ef'.repeat(32);
+  const from = fakeCookies([
+    // MindSuite 0.13: TaskMind's pane opened the interim /taskmind/; PlanMind's /PlanMind/.
+    { name: 'MSSESS_APP_taskmind', value: TOKEN, domain: 'seancheren.com', path: '/taskmind/', hostOnly: true, expirationDate: 2000000000 },
+    { name: 'MSSESS_APP_planmind', value: OTHER, domain: 'seancheren.com', path: '/PlanMind/', hostOnly: true },
+    { name: 'MSSESS', value: 'account', domain: 'seancheren.com', path: '/', hostOnly: true },
+    { name: 'MSSESS_APP_taskmind', value: 'not-a-token', domain: 'seancheren.com', path: '/taskmind/', hostOnly: true },
+  ]);
+  const task = fakeCookies(), plan = fakeCookies();
+  assert.equal(await ns.moveNativeCredential({ from, to: task, origin, app: 'taskmind' }), 'moved');
+  assert.equal((await ns.nativeCookie(task, origin, 'taskmind', '/TaskMind/')).value, TOKEN, 'at /TaskMind/ now');
+  assert.deepEqual(task.jar.map(c => [c.name, c.path, c.httpOnly, c.secure, c.sameSite, c.expirationDate, c.hostOnly]),
+    [['MSSESS_APP_taskmind', '/TaskMind/', true, true, 'lax', 2000000000, true]]);
+  assert.equal(await ns.moveNativeCredential({ from, to: plan, origin, app: 'planmind' }), 'moved');
+  assert.equal((await ns.nativeCookie(plan, origin, 'planmind', '/PlanMind/')).value, OTHER);
+  assert.ok(plan.jar[0].expirationDate > Date.now() / 1000, 'a session cookie gets the credential\'s own lifetime');
+  assert.deepEqual(from.jar.map(c => [c.name, c.value]), [['MSSESS', 'account'], ['MSSESS_APP_taskmind', 'not-a-token']],
+    'the moved credentials leave the default session; nothing else is touched');
+  // Again (the marker was not written): nothing left to move, the pane's own credential stays.
+  assert.equal(await ns.moveNativeCredential({ from, to: task, origin, app: 'taskmind' }), 'present');
+  assert.equal(await ns.moveNativeCredential({ from: fakeCookies(), to: fakeCookies(), origin, app: 'planmind' }), 'none');
+  // A pane that signed in on its own already keeps its credential; a stale copy in the default session is dropped.
+  const stale = fakeCookies([{ name: 'MSSESS_APP_planmind', value: OTHER, domain: 'seancheren.com', path: '/PlanMind/', hostOnly: true }]);
+  const own = fakeCookies([{ name: 'MSSESS_APP_planmind', value: TOKEN, domain: 'seancheren.com', path: '/PlanMind/', hostOnly: true }]);
+  assert.equal(await ns.moveNativeCredential({ from: stale, to: own, origin, app: 'planmind' }), 'present');
+  assert.deepEqual(own.jar.map(c => c.value), [TOKEN]);
+  assert.deepEqual(stale.jar, []);
+  // A failed write keeps the old copy, so the next start tries again.
+  const keep = fakeCookies([{ name: 'MSSESS_APP_planmind', value: OTHER, domain: 'seancheren.com', path: '/PlanMind/', hostOnly: true }]);
+  const broken = fakeCookies(); broken.set = async () => { throw new Error('cookies'); };
+  await assert.rejects(ns.moveNativeCredential({ from: keep, to: broken, origin, app: 'planmind' }));
+  assert.equal(keep.jar.length, 1);
+  await assert.rejects(ns.moveNativeCredential({ from: keep, to: fakeCookies(), origin, app: 'calmind' }), /no native app/);
 });
 
 test('each native pane opens exactly the path the site issues its native_<app> credential for (MSA_NATIVE_WEB_PATHS)', () => {
