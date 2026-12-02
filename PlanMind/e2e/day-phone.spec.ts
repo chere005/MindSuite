@@ -881,7 +881,7 @@ test.describe('Day panel, phone: an entry being edited, tall or short', () => {
       // The block holds the time label, the title field and the two handles, and nothing else; the title is level with the time.
       const parts = () => page.evaluate(() => {
         const block = document.querySelector('.day-ev.day-editing')!, input = block.querySelector('.ip-input')!.getBoundingClientRect(), time = block.querySelector('.day-ev-time')!.getBoundingClientRect();
-        return { kids: [...block.children].map(el => el.className.split(' ')[0]).sort(), sameLine: Math.abs((input.top + input.bottom) / 2 - (time.top + time.bottom) / 2) <= 3 };
+        return { kids: [...block.children].map(el => el.className.split(' ').filter(name => !/^(css|r)-/.test(name))[0]).sort(), sameLine: Math.abs((input.top + input.bottom) / 2 - (time.top + time.bottom) / 2) <= 3 };
       });
       expect(await parts()).toEqual({ kids: ['day-ev-time', 'day-handle', 'day-handle', 'ip-input'], sameLine: true });
       // The length is not typed: Alt+Shift+Up twice takes half an hour off the end, as dragging the bottom handle would.

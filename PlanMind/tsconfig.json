@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"], "strict": true, "noEmit": true,
-    "skipLibCheck": true, "types": ["node", "vite/client"]
+    "skipLibCheck": true, "jsx": "react-jsx", "types": ["node"]
   },
-  "include": ["app", "packages", "e2e", "*.ts"]
+  "include": ["packages", "e2e", "apps/app/test", "*.ts"]
 }

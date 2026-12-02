@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { MIN_CONTRAST } from '../packages/core/src/planner';
 import { API, accountMenu, accountSession, accountSignInForm, apiLogin, browserStorage, isPhone, login, outsiderName, plantAccount, showTheme, signIn, textContrast } from './helpers';
 import { OWNER, PARTNER, PARTNER_NAME } from './people';
@@ -38,10 +38,10 @@ test.describe('the account menu', () => {
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute('aria-haspopup', 'menu');
     await expect(button).toHaveAttribute('aria-expanded', 'false');
-    await expect(button.locator('.account-name')).toHaveText(PARTNER_NAME);
+    await expect(button.locator('[data-testid=account-button-bar-name]')).toHaveText(PARTNER_NAME);
     // The suite's pill, as CalMind draws it: no list dot, and the chevron is the shared stylesheet's drawn corner.
     await expect(button.locator('.owner-dot')).toHaveCount(0);
-    const chevron = button.locator('.account-chevron');
+    const chevron = button.locator('[data-testid=account-button-bar-chevron]');
     await expect(chevron).toBeVisible();
     // Two strokes (right and bottom, 1.5px: a browser may draw that as one device pixel), turned into a chevron.
     expect(await chevron.evaluate(el => { const s = getComputedStyle(el); return [el.getBoundingClientRect().width > 0, parseFloat(s.borderRightWidth) > 0, parseFloat(s.borderBottomWidth) > 0, s.borderTopWidth, s.transform !== 'none']; })).toEqual([true, true, true, '0px', true]);
@@ -69,14 +69,22 @@ test.describe('the account menu', () => {
     expect(box.x + box.width, 'right edges align').toBeCloseTo(button.x + button.width);
     expect(box.width).toBe(216);
     expect(button.height).toBe(44);
-    const face = page.locator('#account-button-bar .ms-app-account-face');
+    const face = page.locator('#account-button-bar [data-testid=account-button-bar-face]');
     expect((await face.boundingBox())!.height).toBe(32);
     expect(await face.evaluate(el => getComputedStyle(el).borderTopWidth)).toBe('2px');
     for (const row of await page.getByRole('menuitem').all()) { expect((await row.boundingBox())!.height).toBe(44); }
+    // Every row's words start at the same 12px inset, whether the row is a link, a button or the sign-out form's button.
+    const insets = await page.getByRole('menuitem').evaluateAll(rows => rows.map(row => {
+      const range = document.createRange(); range.selectNodeContents(row);
+      return Math.round(range.getBoundingClientRect().left - row.getBoundingClientRect().left);
+    }));
+    expect(insets.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(insets), `text insets ${insets}`).toEqual(new Set([12]));
     await page.screenshot({ path: info.outputPath('planmind-common-account-menu.png') });
     await page.setViewportSize({ width: view.width, height: 140 });
+    // The canon menu re-anchors on the next draw after the window changes.
+    await expect.poll(async () => { const m = (await page.getByRole('menu').boundingBox())!; return m.y + m.height; }, { message: 'the short viewport keeps the menu inside its bottom edge' }).toBeLessThanOrEqual(140);
     const shortMenu = (await page.getByRole('menu').boundingBox())!;
-    expect(shortMenu.y + shortMenu.height, 'the short viewport keeps the menu inside its bottom edge').toBeLessThanOrEqual(140);
     const last = page.getByRole('menuitem', { name: 'Sign out', exact: true });
     await last.focus();
     await expect(last).toBeFocused();
@@ -90,14 +98,16 @@ test.describe('the account menu', () => {
     await accountMenu(page);
     const menu = page.getByRole('menu');
     await expect(menu.getByRole('menuitem')).toHaveText(['Account', 'Settings', 'Sign out']);
-    await expect(menu.getByRole('menuitem', { name: 'Account', exact: true })).toHaveAttribute('href', '/account/?next=%2FPlanMind%2F');
     await expect(menu.locator('form.logout')).toHaveAttribute('action', '/account/');
     expect((await menu.boundingBox())!.width).toBe(216);
     for (const row of await menu.getByRole('menuitem').all()) { expect((await row.boundingBox())!.height).toBe(44); }
     await page.screenshot({ path: info.outputPath('planmind-shared-account-menu.png') });
+    // The suite canon's rows are buttons, not links (SuiteTopBar.tsx): Account's return is checked by where it goes.
+    await menu.getByRole('menuitem', { name: 'Account', exact: true }).click();
+    await expect(page).toHaveURL(/\/account\/\?next=%2FPlanMind%2F$/);
   });
 
-  test('keyboard: Down and Up open it, the arrows, Home and End move, Escape closes and gives the focus back, Tab closes', async ({ page }, info) => {
+  test('keyboard: Down and Up open it, the arrows, Home and End move, Escape closes and gives the focus back, Tab stays inside', async ({ page }, info) => {
     test.skip(isPhone(info.project.name), 'a keyboard: the desktop project');
     await login(page);
     const button = page.locator('#account-button-bar'), menu = page.getByRole('menu'), items = menu.getByRole('menuitem');
@@ -132,30 +142,65 @@ test.describe('the account menu', () => {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Space');
     await expect(menu).toBeVisible();
-    // Tab leaves the menu and closes it, the focus on the next control after the account.
+    // The suite's canon menu (SuiteTopBar.tsx) keeps the keyboard inside it (Tab wraps) until Escape closes it.
+    await expect(items.nth(0)).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(items.nth(2)).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(items.nth(0)).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
+    await expect(button).toBeFocused();
     await expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(await page.evaluate(() => document.activeElement?.closest('.account-menu') !== null && document.activeElement?.classList.contains('account-button') !== true)).toBe(false);
   });
 
   test('a press outside closes it, and the account button toggles it', async ({ page }, info) => {
     await login(page);
     const button = await accountMenu(page), menu = page.getByRole('menu');
-    await button.click();
+    // The canon menu lies over the page with its own backdrop (SuiteTopBar.tsx): a press lands on whatever place it is pressed at,
+    // by mouse on a desktop and by a finger on a phone.
+    const press = async (selector: string) => {
+      const box = (await page.locator(selector).boundingBox())!;
+      const [x, y] = [box.x + Math.min(20, box.width / 2), box.y + box.height / 2];
+      if (isPhone(info.project.name)) { await page.touchscreen.tap(x, y); } else { await page.mouse.click(x, y); }
+    };
+    await press('#account-button-bar');
     await expect(menu).toBeHidden();
     await button.click();
     await expect(menu).toBeVisible();
-    // Outside: the page itself, by mouse on a desktop and by a finger on a phone (there the bar's title: the account is no longer in the drawer, so the drawer is closed).
-    if (isPhone(info.project.name)) { await page.locator('.topbar h1').tap(); } else { await page.locator('.page-header h1').click(); }
+    // Outside: the page itself (on a phone the bar's title: the account is no longer in the drawer, so the drawer is closed).
+    await press(isPhone(info.project.name) ? '.topbar h1' : '.page-header h1');
     await expect(menu).toBeHidden();
     await expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('inside MindSuite Desktop (data-ms-account-managed) the pill is the app\'s Settings, with no Account or Sign out', async ({ page }) => {
+    await login(page, PARTNER);
+    const button = page.locator('#account-button-bar');
+    await expect(button).toContainText(PARTNER_NAME);
+    await page.evaluate(() => document.documentElement.setAttribute('data-ms-account-managed', 'true'));
+    await expect(button).toHaveText('Settings');
+    await expect(button).toHaveAccessibleName('App settings');
+    await button.click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Settings']);
+    await expect(menu.locator('form')).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+    await expect(settings(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(settings(page)).toHaveCount(0);
+    // The marker is presentation only and live: taken away, the account and its rows come back.
+    await page.evaluate(() => document.documentElement.removeAttribute('data-ms-account-managed'));
+    await expect(button).toContainText(PARTNER_NAME);
+    await button.click();
+    await expect(menu.getByRole('menuitem')).toHaveText(['Account', 'Settings', 'Sign out']);
   });
 
   test('Sign out is a real form that posts the CSRF token; choosing it ends the session', async ({ page }) => {
     await login(page);
     await accountMenu(page);
-    const form = page.locator('.account-pop form.logout:visible');
+    // The page's real form rides hidden in the canon menu; the Sign out row submits it.
+    const form = page.getByRole('menu').locator('form.logout');
     await expect(form).toHaveAttribute('method', 'post');
     expect(await form.locator('input[name=csrf]').inputValue()).toMatch(/^[a-f0-9]{64}$/);
     expect(await form.locator('input[name=action]').inputValue()).toBe('logout');
@@ -305,7 +350,9 @@ test.describe('Settings', () => {
 test('the text of the account menu and of Settings clears AA in all four themes', async ({ page }) => {
   await login(page);
   await accountMenu(page);
-  const menuText = '.account-button, .account-pop button';
+  const menuText = '[data-testid=account-button-bar-name], [data-testid=suite-account-menu] [role=menuitem] [dir=auto]';
+  // The canon menu fades in (a Modal): measure once it is fully drawn.
+  await expect.poll(() => page.locator('[data-testid=suite-account-menu]').evaluate(el => { let o = 1; for (let n: Element | null = el; n; n = n.parentElement) { o *= Number(getComputedStyle(n).opacity); } return o; })).toBe(1);
   for (const name of THEME_NAMES) {
     await showTheme(page, name);
     for (const { text, ratio } of await textContrast(page, menuText)) { expect(ratio, `${name} menu "${text}"`).toBeGreaterThanOrEqual(MIN_CONTRAST); }

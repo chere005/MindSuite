@@ -14,14 +14,16 @@ export const TOP_BAR_HEIGHT = 64;
 export const TOP_BAR_TARGET = 44;
 export const TOP_BAR_FACE = 32;
 
-export function TopBarFrame({ title, titleTestID, titleAfter, left, controls, picker, account, colors }: {
-  title: string; titleTestID?: string; /** Rendered right after the title, baseline-aligned with it. */ titleAfter?: React.ReactNode; left?: React.ReactNode; controls?: React.ReactNode;
+export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, controls, picker, account, colors }: {
+  title: string; titleTestID?: string; /** Rendered right after the title, baseline-aligned with it. */ titleAfter?: React.ReactNode;
+  /** An app's own title element (a heading carrying the app's hooks) drawn in the title's place, with the title's flex. */ titleNode?: React.ReactNode;
+  left?: React.ReactNode; controls?: React.ReactNode;
   picker?: React.ReactNode; account?: React.ReactNode; colors: TopBarColors;
 }) {
   return <>
     <View testID="suite-topbar" style={[s.bar, { backgroundColor: colors.background }]}>
       {left}
-      {titleAfter
+      {titleNode ? <View style={s.titleBox}>{titleNode}</View> : titleAfter
         ? <View style={s.titleRow}>
             <Text testID={titleTestID} style={[s.title, s.titleSolo, { color: colors.text }]} numberOfLines={1}>{title}</Text>
             {titleAfter}
@@ -47,13 +49,36 @@ export function TopBarIconButton({ colors, label, onPress, testID, children, act
   </Pressable>;
 }
 
+/**
+ * Whether a containing suite (MindSuite Desktop) owns identity: it marks the page's root `data-ms-account-managed="true"`. The app then
+ * drops its Account and Sign out rows, keeps Settings, and the pill reads ACCOUNT_MANAGED_FACE (named ACCOUNT_MANAGED_LABEL).
+ * Presentation only: the marker never grants identity or permissions. Always false outside the web.
+ */
+export const ACCOUNT_MANAGED_FACE = 'Settings';
+export const ACCOUNT_MANAGED_LABEL = 'App settings';
+export function useAccountManaged(): boolean {
+  const read = () => Platform.OS === 'web' && typeof document !== 'undefined'
+    && document.documentElement.getAttribute('data-ms-account-managed') === 'true';
+  const [managed, setManaged] = useState(read);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const watch = new MutationObserver(() => setManaged(read()));
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ms-account-managed'] });
+    setManaged(read());
+    return () => watch.disconnect();
+  }, []);
+  return managed;
+}
+
 type Anchor = { x: number; y: number; w: number; h: number };
 type Measurable = { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void; focus?: () => void };
 
 export function AccountMenu({ colors, username, label, statusColor, statusLabel, badge, trigger, items,
-  testID = 'topbar-sync', backdropTestID, open: controlledOpen, onOpenChange, content }: {
+  testID = 'topbar-sync', nativeID, backdropTestID, open: controlledOpen, onOpenChange, content }: {
   colors: TopBarColors; username?: string; label?: string; statusColor?: string; statusLabel?: string;
-  badge?: React.ReactNode; trigger?: React.ReactNode; items: AccountMenuItem[]; testID?: string; backdropTestID?: string;
+  badge?: React.ReactNode; trigger?: React.ReactNode; items: AccountMenuItem[];
+  /** The trigger's hooks: testID (data-testid on the web; its face, name and chevron get `<testID>-face|-name|-chevron`), nativeID (the web id). */
+  testID?: string; nativeID?: string; backdropTestID?: string;
   open?: boolean; onOpenChange?: (open: boolean) => void;
   content?: React.ReactNode | ((close: () => void) => React.ReactNode);
 }) {
@@ -134,12 +159,12 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
   const left = Math.max(edgeLeft, Math.min((anchor ? anchor.x + anchor.w : edgeRight) - width, edgeRight - width));
   const top = Math.max(insets.top + 8, Math.min(anchor ? anchor.y + anchor.h + 6 : insets.top + 60, window.height - insets.bottom - 8 - height));
   return <>
-    <Pressable ref={triggerRef} testID={testID} accessibilityRole="button" {...webTriggerProps}
+    <Pressable ref={triggerRef} testID={testID} nativeID={nativeID} accessibilityRole="button" {...webTriggerProps}
       accessibilityLabel={label ?? `${username ?? 'Settings'} — account menu.${statusLabel ? ` ${statusLabel}` : ''}`}
       accessibilityState={{ expanded: open }} onPress={() => openMenu()} style={({ pressed }) => [s.accountTarget, pressed && s.pressed]}>
-      <View style={[trigger ? s.ring : s.accountFace, { backgroundColor: colors.surface, borderColor: statusColor ?? colors.line }]}>
-        {trigger ?? <><Text numberOfLines={1} style={[s.username, { color: colors.text, maxWidth: usernameWidth }]}>{username}</Text>
-          <View style={[s.chevron, { borderColor: colors.dim }]} /></>}
+      <View testID={`${testID}-face`} style={[trigger ? s.ring : s.accountFace, { backgroundColor: colors.surface, borderColor: statusColor ?? colors.line }]}>
+        {trigger ?? <><Text testID={`${testID}-name`} numberOfLines={1} style={[s.username, { color: colors.text, maxWidth: usernameWidth }]}>{username}</Text>
+          <View testID={`${testID}-chevron`} style={[s.chevron, { borderColor: colors.dim }]} /></>}
         {badge}
       </View>
     </Pressable>
@@ -173,6 +198,7 @@ const s = StyleSheet.create({
   title: { flex: 1, minWidth: 0, fontSize: 24, fontWeight: '800' },
   titleRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   titleSolo: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  titleBox: { flex: 1, minWidth: 0, justifyContent: 'center' },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   target: { width: TOP_BAR_TARGET, height: TOP_BAR_TARGET, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   ring: { width: TOP_BAR_FACE, height: TOP_BAR_FACE, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

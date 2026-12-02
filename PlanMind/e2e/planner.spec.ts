@@ -1,7 +1,7 @@
 import { test, expect, type Route } from '@playwright/test';
 import { CAPS, COLOR_HUES, COLOR_KEYS, periodStart, tint } from '../packages/core/src/planner';
-import { monthShort, weekRange } from '../app/dates';
-import { THEMES, type ThemeName } from '../app/theme';
+import { monthShort, weekRange } from '../packages/core/src/dates';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { API, accountSession, addTodo, apiLogin, outsiderName, plantAccount, browserStorage, farDate, isPhone, leaveField, login, removeTodos, showTodos, todo, today, unique, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
@@ -251,9 +251,9 @@ test.describe('shell', () => {
     for (const [user, name] of [[OWNER, OWNER_NAME], [PARTNER, PARTNER_NAME]] as const) {
       await login(page, user);
       const button = page.locator('#account-button-bar');
-      await expect(button.locator('.account-name')).toHaveText(name);
+      await expect(button.locator('[data-testid=account-button-bar-name]')).toHaveText(name);
       await expect(button.locator('.owner-dot')).toHaveCount(0);
-      const [face, text, chevron] = [(await button.locator('.ms-app-account-face').boundingBox())!, (await button.locator('.account-name').boundingBox())!, (await button.locator('.account-chevron').boundingBox())!];
+      const [face, text, chevron] = [(await button.locator('[data-testid=account-button-bar-face]').boundingBox())!, (await button.locator('[data-testid=account-button-bar-name]').boundingBox())!, (await button.locator('[data-testid=account-button-bar-chevron]').boundingBox())!];
       // CalMind's geometry: 10px in from the 2px ring, the name, then the chevron after it.
       expect(Math.round(text.x - face.x)).toBe(12);
       expect(chevron.x).toBeGreaterThan(text.x + text.width);
@@ -266,7 +266,7 @@ test.describe('shell', () => {
     await login(page);
     for (const width of [761, 800, 900, 901, 1000, 1360]) {
       await page.setViewportSize({ width, height: 700 });
-      const lines = await page.evaluate(() => ['#mode-heading', '#sync-status', '.account-name', '#account-button-bar', '#sidebar-toggle', '#picker-slot button'].map(selector => {
+      const lines = await page.evaluate(() => ['#mode-heading', '#sync-status', '[data-testid=account-button-bar-name]', '#account-button-bar', '#sidebar-toggle', '#picker-slot button'].map(selector => {
         const el = document.querySelector<HTMLElement>(selector);
         const shown = !!el && el.getClientRects().length > 0;
         return { selector, shown, rows: shown ? new Set([...el!.getClientRects()].map(rect => Math.round(rect.top))).size : 0, height: shown ? el!.getBoundingClientRect().height : 0 };
@@ -281,7 +281,8 @@ test.describe('shell', () => {
       expect(await page.locator('.topbar h1').innerText(), `${width}px desktop title`).toBe('Daily planner');
       await expect(page.locator('#mode-heading')).toBeVisible();
       await expect(page.locator('.topbar h1 .mobile-only')).toBeHidden();
-      const [bar, brand, picker, account] = await Promise.all(['.topbar', '.sidebar-brand', '.picker-button', '#account-button-bar'].map(s => page.locator(s).boundingBox()));
+      // The bar is the suite frame's (SuiteTopBar.tsx, 64px) inside the page's .topbar banner.
+      const [bar, brand, picker, account] = await Promise.all(['[data-testid=suite-topbar]', '.sidebar-brand', '.picker-button', '#account-button-bar'].map(s => page.locator(s).boundingBox()));
       expect(bar!.height, `${width}px top bar`).toBe(64);
       expect(brand!.height, `${width}px brand row`).toBe(bar!.height);
       expect((await page.locator('.page').boundingBox())!.y, `${width}px content gap`).toBe(bar!.y + bar!.height + 10);
@@ -301,7 +302,7 @@ test.describe('shell', () => {
     await expect(page.locator('#account-button-drawer')).toHaveCount(0);
     for (const width of [320, 375, 600, 760]) {
       await page.setViewportSize({ width, height: 812 });
-      const [bar, date, account, picker] = await Promise.all(['.topbar', '.phone-toolbar', '#account-button-bar', '.picker-button'].map(s => page.locator(s).boundingBox()));
+      const [bar, date, account, picker] = await Promise.all(['[data-testid=suite-topbar]', '.phone-toolbar', '#account-button-bar', '.picker-button'].map(s => page.locator(s).boundingBox()));
       expect(bar!.height, `${width}px common bar`).toBe(64);
       expect(date!.y, `${width}px dates below primary bar`).toBeGreaterThanOrEqual(bar!.y + bar!.height);
       expect(account!.height).toBe(44);

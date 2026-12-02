@@ -43,7 +43,7 @@ $signOut = $native !== null
 <p class="error" role="alert"><?= pm_escape($error) ?></p>
 <button class="primary" type="submit">Sign out</button></form></main>
 <?php else: ?>
-<div id="app"<?php if ($native !== null): ?> data-signout-action="<?= pm_escape($signOut['action']) ?>" data-signout-op="native_signout" data-account-href="<?= pm_escape($signOut['account']) ?>"<?php else: ?> data-signout-action="<?= pm_escape($signOut['action']) ?>" data-signout-next="<?= pm_escape($signOut['next']) ?>"<?php endif; ?>><p class="loading" role="status">Opening your day…</p></div>
-<script type="module" src="./assets/app.js"></script>
+<div id="app"<?php if ($native !== null): ?> data-signout-action="<?= pm_escape($signOut['action']) ?>" data-signout-op="native_signout" data-account-href="<?= pm_escape($signOut['account']) ?>"<?php else: ?> data-signout-action="<?= pm_escape($signOut['action']) ?>" data-signout-next="<?= pm_escape($signOut['next']) ?>"<?php endif; ?>><div id="root"><p class="loading" role="status">Opening your day…</p></div></div>
+<script src="./assets/app.js" defer></script>
 <?php endif; ?>
 </body></html>

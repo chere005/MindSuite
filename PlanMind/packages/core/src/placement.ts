@@ -1,5 +1,5 @@
 import { itemColor } from './colors';
-import { CAPS, type CoreFunctions, type EventCell, type Lane, type NoteField, type Owners, type PriorityCell, type Scope, type Task, type TodoRow } from './model';
+import { type CoreFunctions, type EventCell, type Lane, type NoteField, type Owners, type PriorityCell, type Scope, type Task, type TodoRow } from './model';
 
 /** Lane indexes, ascending, of the lanes that show any of the owners. */
 export const ownerLanes = (owners: Owners, lanes: readonly Lane[]): number[] =>

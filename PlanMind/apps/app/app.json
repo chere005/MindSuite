@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "PlanMind",
+    "slug": "planmind",
+    "scheme": "com.seancheren.planmind",
+    "version": "1.7.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#111111",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.seancheren.planmind",
+      "config": { "usesNonExemptEncryption": false },
+      "buildNumber": "1"
+    },
+    "android": {
+      "package": "com.seancheren.planmind",
+      "versionCode": 1007000,
+      "adaptiveIcon": {
+        "backgroundColor": "#111111",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "experiments": {
+      "baseUrl": "/PlanMind"
+    },
+    "plugins": ["expo-secure-store", "expo-web-browser"]
+  }
+}

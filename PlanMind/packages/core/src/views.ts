@@ -1,7 +1,7 @@
 import { todoCounter } from './limits';
 import { CAPS, type CoreFunctions, type TodoRow, type ViewInput } from './model';
 import { shiftDate } from './parse';
-import { accomplishedTodos, carriedTodos, eventCells, inLanes, noteLanes, priorityCells, rowDone, visibleTodos } from './placement';
+import { accomplishedTodos, carriedTodos, eventCells, noteLanes, priorityCells, rowDone, visibleTodos } from './placement';
 import { resolveLanes } from './selection';
 
 const lanesOf = ({ data, selection, me }: ViewInput) => resolveLanes(selection, data.lists, me);

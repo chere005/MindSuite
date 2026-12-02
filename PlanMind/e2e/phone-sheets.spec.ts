@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { dayLabel, periodStart, shiftPeriod } from '../packages/core/src/planner';
 import { MIN_CONTRAST } from '../packages/core/src/planner';
-import { weekRange } from '../app/dates';
-import { THEMES, type ThemeName } from '../app/theme';
+import { weekRange } from '../packages/core/src/dates';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { apiLogin, browserStorage, hitSizes, login, restFinger, showHalf, showTheme, textContrast, today } from './helpers';
 import { OWNER, OWNER_NAME } from './people';
 

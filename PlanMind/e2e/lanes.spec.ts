@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { COLOR_HUES, contrastRatio, tint, type ColorKey } from '../packages/core/src/planner';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { addTodo, apiLogin, farDate, login, MIN_NON_TEXT_CONTRAST, resetPrefs, unique, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 

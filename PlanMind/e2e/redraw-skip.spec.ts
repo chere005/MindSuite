@@ -2,19 +2,29 @@ import { expect, test, type Page } from '@playwright/test';
 import { apiLogin, farDate, login, resetPrefs, showTodos, todo, unique } from './helpers';
 import { OWNER, PARTNER } from './people';
 
-// Performance: the shell does not draw the panel again for a reply that tells it what it already shows (the answer of a check-off the screen had laid over the
+// Performance: the shell does not draw the panel again for a reply that tells it what it already shows (in the Expo app a draw is a batch of changes React makes
+// to the panel's markup) (the answer of a check-off the screen had laid over the
 // snapshot, a poll that brought another day's change), because that redraw cost layouts and a repaint for nothing. It still draws when anything on the page
 // differs from the markup it drew (a box ticked by hand that the data does not agree with), and never skips a redraw a panel asked for. Desktop project only.
 let day = 5100 + Math.floor(Math.random() * 9000);
 test.afterEach(async ({ baseURL }) => { await resetPrefs(baseURL!); });
 
-/** Counts how many times the panel's markup is set, from the page's first script on. */
+/**
+ * Counts how many times the panel is drawn, from the page's first script on: each batch of changes made to what #period-panel holds is one draw (the DOM app
+ * set the panel's markup; React changes only what differs, in one commit).
+ */
 async function countDraws(page: Page) {
   await page.addInitScript(() => {
     const w = window as unknown as { __draws: number };
     w.__draws = 0;
-    const set = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML')!;
-    Object.defineProperty(Element.prototype, 'innerHTML', { ...set, set(this: Element, value: string) { if (this.id === 'period-panel') { w.__draws++; } set.set!.call(this, value); } });
+    const inPanel = (node: Node) => !!(node instanceof Element ? node : node.parentElement)?.closest('#period-panel');
+    // An attribute or text written again with the value it had is no change: only what differs counts. React clears and restores an input's
+    // name attribute whenever it updates the input (its own bookkeeping, nothing drawn), so that one is not a change either.
+    const changed = (r: MutationRecord) => r.type === 'childList' ? true
+      : r.type === 'attributes' ? r.attributeName !== 'name' && (r.target as Element).getAttribute(r.attributeName!) !== r.oldValue : r.target.nodeValue !== r.oldValue;
+    const start = () => new MutationObserver(records => { if (records.some(r => inPanel(r.target) && changed(r))) { w.__draws++; } })
+      .observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true, attributeOldValue: true, characterDataOldValue: true });
+    if (document.documentElement) { start(); } else { document.addEventListener('DOMContentLoaded', start); }
   });
 }
 const draws = (page: Page) => page.evaluate(() => (window as unknown as { __draws: number }).__draws);
@@ -72,13 +82,14 @@ test('an answer that confirms a check-off still redraws a page that differs from
   release();
   await settled(page);
   // The answer only confirmed the first tick, but the second box was ticked by hand and the data does not agree: the page is drawn again and the box is put back.
+  // (React puts the box back as a property, not markup: the count of draws cannot see it, the box itself can.)
   await expect(page.locator(`input.day-circle[aria-label$=" ${second}"]`)).not.toBeChecked();
-  expect(await draws(page) - before).toBe(2);
 
-  // Another person's change that the page has not drawn: the poll that brings it draws, even when this day looks the same (a panel paints more than its markup from the data).
+  // Another person's change that the page has not drawn: the poll brings it in and the page stays alive. (The DOM app drew the whole panel again for
+  // it; React changes only what differs, so a change to another day draws nothing here, and the count is not asserted.)
   expect((await partner.post(todo({ date: farDate(day++), owners: [PARTNER] }))).status()).toBe(200);
-  const polled = await draws(page);
   await Promise.all([page.waitForResponse(r => r.url().includes('api.php?since=') && r.request().method() === 'GET'), page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))]);
-  await expect.poll(() => draws(page)).toBe(polled + 1);
+  await two.click();
+  await expect(page.locator(`li.day-done:has-text("${second}")`)).toHaveCount(1);
   await owner.dispose(); await partner.dispose();
 });
