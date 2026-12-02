@@ -1,17 +1,17 @@
-import { useEffect, useReducer, useRef } from 'react';
+import { useReducer, useRef } from 'react';
 import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { monthChoreCells, monthView } from '@planmind/core';
 import { useHeld } from '../inplace/quiet';
 import { useCtx } from '../store';
 import { T, themed } from '../theme';
-import { ui, useUi } from '../ui-state';
+import { useUi } from '../ui-state';
 import { Box } from '../ui';
 import { PeriodTabBar } from './chores/ChoresTabBar';
 import { MonthChoresList } from './chores/MonthChores';
 import { DayCell, Dows, PhoneDays } from './month/MonthGrid';
 import { WEEKS, notesFrom } from './month/notesFrom';
 import { NoteBlocks, dropOrphanDrafts, type NoteSpec } from './NoteSection';
-import { PeriodTodos, unsent } from './week/PeriodTodos';
+import { PeriodTodos } from './week/PeriodTodos';
 import { usePhoneTab } from './week/PhoneTabs';
 import { PanelSection, PhoneBody } from './WeekPanel';
 
@@ -36,7 +36,6 @@ export function MonthPanel() {
   const view = useHeld(ctx, monthView(ctx.input, ctx.date), forced.current);
   forced.current = false;
   dropOrphanDrafts(ctx);
-  useEffect(() => ui.unsent(unsent), []);
   const phone = ctx.phone;
   const [tab, select] = usePhoneTab(ctx, 'month');
   const cells = monthChoreCells(ctx.choreInput, ctx.date);

@@ -15,7 +15,7 @@ import { makeKit } from './day/kit';
 import * as priorities from './day/PrioritiesSection';
 import { ScheduleSection } from './day/ScheduleSection';
 import * as todo from './day/TodoSection';
-import { orphanDrafts, unsavedDrafts } from './week/noteDraft';
+import { orphanDrafts } from './week/noteDraft';
 
 /**
  * The Day panel (the DOM app's panels/DayPanel.ts): a composition of the schedule, priorities, to-do and notes sections. On a desktop they
@@ -45,14 +45,14 @@ export function DayPanel() {
   const visible = new Set([...(choresShown ? [] : todo.keys(view)), ...priorities.keys(view), ...view.schedule.map(c => `event:${c.item.id}`)]);
   edits.prune(key => visible.has(key));
 
-  // Words that were not saved and may not be on the page (the add field, an item put away with its save refused, a note's draft) hold back a
-  // reload for a new release and make leaving the page ask. Drafts of lists that no longer exist cannot be saved or seen: they are dropped.
+  // Words that were not saved (the add field, an item put away with its save refused, a note's draft) hold back a reload for a new release
+  // and make leaving the page ask, from any view (the shell's check, panels/unsent.ts). Drafts of lists that no longer exist cannot be saved
+  // or seen: they are dropped.
   useEffect(() => {
     const ids = () => new Set(ctx.lists.map(l => l.id));
     for (const key of orphanDrafts(ctx.drafts.keys(), ids())) { ctx.drafts.delete(key); }
     return undefined;
   });
-  useEffect(() => ui.unsent(() => edits.unsent || todo.unsentAdd() || unsavedDrafts(ctx.drafts, ctx.session.notes, new Set(ctx.lists.map(l => l.id))).length > 0), [ctx]);
 
   // After Enter or Escape on a row the keyboard goes back to that item's button (the render that follows a save has made it again). A to-do whose
   // day was changed is not in this list any more: the keyboard goes to the add field instead, or the first to-do when the list is full.

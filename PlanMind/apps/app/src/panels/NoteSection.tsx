@@ -5,10 +5,9 @@ import { tone } from '../colors';
 import { badColor, usePaint } from '../inplace/Inline';
 import { useCtx, type PanelContext } from '../store';
 import { T, themed } from '../theme';
-import { ui } from '../ui-state';
 import { Box, Btn, FONT, Txt, isWeb } from '../ui';
 import { cls } from '../web';
-import { editDraft, noteState, orphanDrafts, rebaseDraft, settleDraft, unsavedDrafts } from './week/noteDraft';
+import { editDraft, noteState, orphanDrafts, rebaseDraft, settleDraft } from './week/noteDraft';
 
 /**
  * The per-lane text blocks of the Week and Month panels (spec 7.6; the DOM app's panels/NoteSection.ts): one block for each lane, in lane
@@ -44,15 +43,9 @@ export function dropOrphanDrafts(ctx: PanelContext): void {
   for (const key of orphanDrafts(ctx.drafts.keys(), new Set(ctx.lists.map(list => list.id)))) { ctx.drafts.delete(key); }
 }
 
-/** Registers the "a note holds unsent words" check with the shell (leaving the page asks, a new release waits). */
-export function useNoteUnsent(ctx: PanelContext) {
-  useEffect(() => ui.unsent(() => unsavedDrafts(ctx.drafts, ctx.session.notes, new Set(ctx.lists.map(l => l.id))).length > 0), [ctx]);
-}
-
 /** One block per lane of `lanes` (the view model's NoteLane list). */
 export function NoteBlocks({ spec, lanes, look, style }: { spec: NoteSpec; lanes: NoteLane[]; look: NoteLook; style?: object }) {
   const ctx = useCtx();
-  useNoteUnsent(ctx);
   useEffect(() => { dropOrphanDrafts(ctx); });
   const strip = useRef<any>(null);
   const blocks = lanes.map(nl => <NoteBlock key={nl.key} ctx={ctx} spec={spec} nl={nl} look={look} strip={strip} />);

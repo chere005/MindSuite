@@ -1,15 +1,15 @@
 import type React from 'react';
-import { useEffect, useReducer, useRef } from 'react';
+import { useReducer, useRef } from 'react';
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, type ViewStyle } from 'react-native';
 import { weekView } from '@planmind/core';
 import { useHeld } from '../inplace/quiet';
 import { useCtx } from '../store';
 import { T, themed } from '../theme';
-import { ui, useUi } from '../ui-state';
+import { useUi } from '../ui-state';
 import { Box, Txt, isWeb } from '../ui';
 import { PeriodTabBar } from './chores/ChoresTabBar';
 import { NoteBlocks, dropOrphanDrafts, type NoteSpec } from './NoteSection';
-import { PeriodTodos, unsent } from './week/PeriodTodos';
+import { PeriodTodos } from './week/PeriodTodos';
 import { usePhoneTab } from './week/PhoneTabs';
 
 /**
@@ -27,7 +27,6 @@ export function WeekPanel() {
   const view = useHeld(ctx, weekView(ctx.input, ctx.date), forced.current);
   forced.current = false;
   dropOrphanDrafts(ctx);
-  useEffect(() => ui.unsent(unsent), []);
   const phone = ctx.phone;
   const [tab, select] = usePhoneTab(ctx, 'week');
   const spec: NoteSpec = { scope: 'week', period: ctx.date, field: 'priorities', label: 'priorities', placeholder: 'What matters this week…' };

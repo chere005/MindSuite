@@ -17,6 +17,7 @@ import { DayPanel } from '../panels/DayPanel';
 import { WeekPanel } from '../panels/WeekPanel';
 import { MonthPanel } from '../panels/MonthPanel';
 import { ChoresView } from '../panels/chores/ChoresView';
+import { heldWords } from '../panels/unsent';
 
 /** The small line and the heading above the panel: the desktop page header, and screen-reader text on a phone. */
 export function headings(view: PlanView, date: string, today: string): { eyebrow: string; title: string } {
@@ -142,6 +143,8 @@ function Banner({ phone }: { phone: boolean }) {
  */
 function useReleaseReload(ctx: PanelContext) {
   const ref = useRef(ctx); ref.current = ctx;
+  // Words held by a view that is not on screen count too (panels/unsent.ts): registered once, never with a panel that may unmount.
+  useEffect(() => ui.unsent(() => heldWords(ref.current)), []);
   useEffect(() => {
     if (!isWeb) { return; }
     const check = () => {

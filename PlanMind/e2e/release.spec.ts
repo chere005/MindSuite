@@ -194,6 +194,43 @@ test.describe('a new release reaches an open page', () => {
     await reloaded(page);
   });
 
+  test('words held by a view that is not on screen still hold it back and make leaving ask: a Week add box seen from the Day, a Day add field from the Week', async ({ page }) => {
+    const served = await host(page), when = periodStart(farDate(1705), 'week');
+    const warns = () => page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; });
+    await login(page);
+    await page.getByRole('button', { name: 'Week', exact: true }).click();
+    await page.locator('#jump-date').fill(when);
+    await expect(page.locator('#sidebar .date-row.selected')).toHaveAttribute('data-date', when);
+    await mark(page);
+    served.stamp = B;
+    const weekAdd = page.getByLabel('New to-do', { exact: true });
+    await weekAdd.fill('Half a thought');
+    // The Week's panel goes away with its add box; its words do not.
+    await page.getByRole('button', { name: 'Day', exact: true }).click();
+    await expect(weekAdd).toHaveCount(0);
+    await leaveField(page);
+    await poll(page);
+    await still(page, 'the Week, not on screen, holds unsent words');
+    expect(await warns()).toBe(true);
+    // The Day's add field the same way, seen from the Week (words typed there before the Week's are taken out, so nothing is quiet in between).
+    const dayAdd = page.getByLabel('New task', { exact: true });
+    await dayAdd.fill('Another half');
+    await page.getByRole('button', { name: 'Week', exact: true }).click();
+    await expect(dayAdd).toHaveCount(0);
+    await expect(weekAdd).toHaveValue('Half a thought');
+    await weekAdd.fill('');
+    await leaveField(page);
+    await poll(page);
+    await still(page, 'the Day, not on screen, holds unsent words');
+    expect(await warns()).toBe(true);
+    // Taken out, nothing is held anywhere: the page loads.
+    await page.getByRole('button', { name: 'Day', exact: true }).click();
+    await expect(dayAdd).toHaveValue('Another half');
+    await dayAdd.fill('');
+    await leaveField(page);
+    await reloaded(page);
+  });
+
   test('it waits while the list manager is open, with a name typed in it and the focus elsewhere, and loads when it is closed', async ({ page }) => {
     const served = await host(page);
     await login(page);
