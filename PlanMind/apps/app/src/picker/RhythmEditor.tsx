@@ -207,7 +207,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
   const ownerButton = (rule: ChoreRule) => (
     <Btn className="rhythm-owner" data={{ act: 'owner', id: rule.id, writes: true, focus: `owner:${rule.id}` }}
       label={`${rule.title}, for ${ownerName(rule.owners)}. Tap to make it for ${ownerName(nextOwners(rule.owners))}`}
-      onPressIn={() => { st.pressing = true; }} onPress={() => { st.pressing = false; void change(rule.id, { owners: nextOwners(rule.owners) }); }} style={s.owner}>
+      onPressIn={() => { st.pressing = true; }} onPress={() => { st.pressing = false; void change(rule.id, { owners: nextOwners(rule.owners) }); }} style={s.ownerButton}>
       <Box className="swatch" data={{ c: ownerColor(rule) }} aria-hidden style={[s.swatch, { backgroundColor: tone(ownerColor(rule)).line }]} />
     </Btn>
   );
@@ -245,7 +245,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
       <Box key={rule.id} role="listitem" className="manager-list open rhythm-rule" data={{ editing: true, id: rule.id }} style={s.rule}>
         <View style={s.row}>
           {ownerButton(rule)}
-          <TextInput {...(isWeb ? { dataSet: { field: 'edit', focus: 'edit-name' } } as object : {})} {...KEEP} aria-label={`Edit chore: ${rule.title}`} value={editing.name}
+          <TextInput {...(isWeb ? { dataSet: { field: 'edit', focus: 'edit-name' } } as object : {})} {...KEEP_ON_SUBMIT} aria-label={`Edit chore: ${rule.title}`} value={editing.name}
             autoFocus={!isWeb} autoComplete="off" autoCorrect={false} spellCheck={false} enterKeyHint="done"
             onChangeText={text => { if (st.editing) { st.editing.name = text; st.editing.error = ''; } bump(); }}
             onSubmitEditing={() => void saveEdit('enter')}
@@ -284,7 +284,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
             <Box key={`l-${group.key}`} className="manager-lists" role="list">{group.rules.map(ruleRow)}</Box>,
             full ? null : (
               <Box key={`a-${group.key}`} className="rhythm-add" data={{ form: 'add', group: group.key }} style={[s.add, phone && s.addPhone]}>
-                <TextInput {...(isWeb ? { id: `rhythm-new-${group.key}`, dataSet: { field: 'add', group: group.key, focus: `new:${group.key}` } } as object : {})} {...KEEP}
+                <TextInput {...(isWeb ? { id: `rhythm-new-${group.key}`, dataSet: { field: 'add', group: group.key, focus: `new:${group.key}` } } as object : {})} {...KEEP_ON_SUBMIT}
                   aria-label={`New chore in ${GROUP_LABEL[group.key]}`} value={add.title} placeholder="Add a chore…" placeholderTextColor={T.dim}
                   autoComplete="off" autoCorrect={false} spellCheck={false} enterKeyHint="done"
                   onChangeText={text => { addOf(group.key).title = text; bump(); }} onSubmitEditing={() => void addRule(group.key)}
@@ -313,7 +313,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
   );
 }
 /** Enter submits and keeps the field (react-native-web blurs a one-line field on submit by default). */
-const KEEP = { blurOnSubmit: false, submitBehavior: 'submit' } as object;
+const KEEP_ON_SUBMIT = { blurOnSubmit: false, submitBehavior: 'submit' } as object;
 /** The words' colour on a web button (the inner text has it too). */
 const webText = (color: string) => (isWeb ? ({ color } as ViewStyle) : null);
 
@@ -331,7 +331,7 @@ const s = themed(() => StyleSheet.create({
   h3: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', color: T.dim, marginTop: 18, marginBottom: 10 },
   rule: { borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   row: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48 },
-  owner: { flexShrink: 0, width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  ownerButton: { flexShrink: 0, width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   swatch: { width: 18, height: 18, borderRadius: 9, boxShadow: `0 0 0 1px ${T.line}` } as ViewStyle,
   edit: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 48, paddingHorizontal: 4 },
   name: { flex: 1, minWidth: 0, fontSize: 14, color: T.text },
