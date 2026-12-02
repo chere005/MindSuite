@@ -1,23 +1,25 @@
 #!/usr/bin/env node
-// The suite's desktop icons and monograms, checked from the files that ship.
+// The suite's app icons and monograms, checked from the files that ship.
 //
 //   node tools/check-icons.mjs            exit 1 and name every problem
 //
-// 1. Desktop icons are the ROUNDED cut (assets/logo.svg, rx 20): MindSuite Desktop's icon.png (electron-builder makes the
-//    Windows .ico from it), the suite's only desktop app, must have transparent corners (an .ico is checked at every frame). A full-bleed square cut there shows as a square tile on the Windows desktop. iOS and Android
-//    icons stay full-bleed on purpose (the system masks them), so they are not checked here.
-// 2. The short M of the monograms is one shape: `M 58 70 L 58 40 L 68 54 L 78 40 L 78 70`. Every copy of the AcctMind,
-//    PlanMind, ReadMind and TaskMind marks draws exactly it. (MealMind draws it shifted right and CalMind its own joined
-//    CM; neither is checked.)
-// 3. iOS icons (IOS_ICONS) carry no alpha channel at all: App Store Connect refuses a marketing
+// 1. Desktop icons and favicons are the ROUNDED cut (assets/logo.svg, rx 20): MindSuite Desktop's icon.png (electron-builder
+//    makes the Windows .ico from it) and every rounded raster of tools/make-app-icons.mjs have transparent corners (an
+//    .ico is checked at every frame). A full-bleed square cut there shows as a square tile on the Windows desktop.
+// 2. The short M of the monograms is one shape: `M 58 70 L 58 40 L 68 54 L 78 40 L 78 70`. Every copy of every app's
+//    mark ends in exactly it; CalMind's one-stroke CM joins its C into the M at 58,70 instead of moving there. Every copy
+//    of an app's mark draws the same path as that app's assets/logo.svg.
+// 3. iOS icons (IOS_ICONS: every square cut) carry no alpha channel at all: App Store Connect refuses a marketing
 //    icon with one (ITMS-90717) even when every pixel is opaque. They must be PNG colour type 0 or 2 without tRNS.
-// 4. An Android adaptive foreground (ADAPTIVE_FOREGROUNDS) is transparent outside the 66/108 safe-zone circle, because
-//    the launcher masks it (a circle on many devices) and the background layer supplies the tile colour.
+// 4. An Android adaptive foreground or monochrome layer (ADAPTIVE_FOREGROUNDS) is transparent outside the 66/108
+//    safe-zone circle, because the launcher masks it (a circle on many devices) and the background supplies the tile.
+// 5. Every raster of make-app-icons.mjs is what it draws from the app's assets/logo.svg today (no stale icon).
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
+import { ICON_TARGETS, drawMark, parseMark } from './make-app-icons.mjs';
 
 export const SUITE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const STANDARD_M = 'M 58 70 L 58 40 L 68 54 L 78 40 L 78 70';
@@ -25,22 +27,29 @@ export const STANDARD_M = 'M 58 70 L 58 40 L 68 54 L 78 40 L 78 70';
 export const CORNER_ALPHA_MAX = 16;
 /** Android's adaptive-icon safe zone: a circle 66 dp across on the 108 dp foreground. */
 export const SAFE_ZONE = 66 / 108;
-/** The Expo apps' Android foregrounds drawn inside the safe zone (TaskMind's, made by its retired make-icons.mjs; PlanMind's
- *  and CalMind's are full-bleed and not held to this yet). */
-export const ADAPTIVE_FOREGROUNDS = ['TaskMind/apps/app/assets/android-icon-foreground.png'];
-/** The Expo apps' iOS icons drawn as opaque RGB (TaskMind's; the same caveat). */
-export const IOS_ICONS = ['TaskMind/apps/app/assets/icon.png'];
-/** The desktop raster icons: MindSuite Desktop's (every app's desktop app since the Tauri shells were retired). */
-export const DESKTOP_ICONS = ['Desktop/assets/icon.png'];
+/** The Android adaptive foregrounds and monochrome layers. */
+export const ADAPTIVE_FOREGROUNDS = ICON_TARGETS.filter(([, , cut]) => cut === 'foreground' || cut === 'monochrome').map(([, file]) => file);
+/** The iOS, watchOS and Apple touch icons: the square cut, opaque RGB. */
+export const IOS_ICONS = ICON_TARGETS.filter(([, , cut]) => cut === 'square').map(([, file]) => file);
+/** The rounded rasters: MindSuite Desktop's icon (every app's desktop app since the Tauri shells were retired), the favicons and web pictures. */
+export const DESKTOP_ICONS = ['Desktop/assets/icon.png', ...ICON_TARGETS.filter(([, , cut]) => cut === 'rounded').map(([, file]) => file)];
 
-/** Every mark that must end in the standard M: the app's own cuts, its web copy, Desktop's picker copy, an in-app copy. */
-export const MONOGRAMS = [
-  'AcctMind/assets/logo.svg', 'AcctMind/assets/logo-square.svg', 'Desktop/assets/apps/acctmind.svg',
-  'PlanMind/assets/logo.svg', 'PlanMind/assets/logo-square.svg', 'PlanMind/server/public/PlanMind/icon.svg', 'Desktop/assets/apps/planmind.svg',
-  'ReadMind/assets/logo.svg', 'ReadMind/assets/logo-square.svg',
-  'TaskMind/assets/logo.svg', 'TaskMind/assets/logo-square.svg', 'TaskMind/server/public/TaskMind/icon.svg', 'Desktop/assets/apps/taskmind.svg',
-  'TaskMind/apps/app/src/shell/Mark.tsx',
-];
+/** Every copy of each app's mark, its own assets/logo.svg first: the square cut, the web copy, Desktop's picker copy, in-app copies. */
+export const MARKS = {
+  AcctMind: ['AcctMind/assets/logo.svg', 'AcctMind/assets/logo-square.svg', 'Desktop/assets/apps/acctmind.svg'],
+  CalMind: ['CalMind/assets/logo.svg', 'Desktop/assets/apps/calmind.svg', 'CalMind/apps/app/src/Logo.tsx', 'MealMind/app/src/Logo.tsx'],
+  MealMind: ['MealMind/assets/logo.svg', 'Desktop/assets/apps/mealmind.svg', 'MealMind/app/app.json'],
+  PlanMind: ['PlanMind/assets/logo.svg', 'PlanMind/assets/logo-square.svg', 'PlanMind/server/public/PlanMind/icon.svg', 'Desktop/assets/apps/planmind.svg'],
+  ReadMind: ['ReadMind/assets/logo.svg', 'ReadMind/assets/logo-square.svg'],
+  TaskMind: ['TaskMind/assets/logo.svg', 'TaskMind/assets/logo-square.svg', 'TaskMind/server/public/TaskMind/icon.svg', 'Desktop/assets/apps/taskmind.svg', 'TaskMind/apps/app/src/shell/Mark.tsx'],
+  // NoteMind and ScrollMind keep their own assets/logo.svg in their repos; the picker copies are held to the short M.
+  NoteMind: ['Desktop/assets/apps/notemind.svg'],
+  ScrollMind: ['Desktop/assets/apps/scrollmind.svg'],
+};
+/** Every mark that must end in the standard M. */
+export const MONOGRAMS = Object.values(MARKS).flat();
+/** The marks whose M is joined from a curve rather than started with its own M (CalMind's one-stroke CM). */
+export const JOINED = new Set(MARKS.CalMind);
 
 /** Decode an 8-bit PNG to { width, height, type, trns, alpha(x, y), rgba(x, y) }. */
 export function decodePng(bytes) {
@@ -206,23 +215,55 @@ export function mobileProblems(root = SUITE_ROOT, ios = iosIcons(root), foregrou
   return problems;
 }
 
-export function monogramProblems(root = SUITE_ROOT, files = MONOGRAMS) {
+const drawingsOf = (text) => [...text.matchAll(/(?:\bd="|setAttribute\('d', '|\?\? "|"markPath": ")([^"']+)/g)].map((m) => m[1].trim());
+
+export function monogramProblems(root = SUITE_ROOT, marks = MARKS) {
   const problems = [];
-  for (const file of files) {
-    const path = join(root, file);
-    if (!existsSync(path)) { problems.push(`${file}: missing`); continue; }
-    const text = readFileSync(path, 'utf8');
-    const drawings = [...text.matchAll(/(?:\bd="|setAttribute\('d', ')([^"']+)/g)].map((m) => m[1].trim());
-    if (drawings.length !== 1) { problems.push(`${file}: expected one mark path, found ${drawings.length}`); continue; }
-    if (!drawings[0].endsWith(` ${STANDARD_M}`)) problems.push(`${file}: the M is not the suite's short M (${STANDARD_M}): ${drawings[0]}`);
+  const tail = STANDARD_M.replace(/^M /, '');
+  for (const files of Object.values(marks)) {
+    let canonical = null;
+    files.forEach((file, index) => {
+      const path = join(root, file);
+      if (!existsSync(path)) { problems.push(`${file}: missing`); return; }
+      const drawings = drawingsOf(readFileSync(path, 'utf8'));
+      if (drawings.length !== 1) { problems.push(`${file}: expected one mark path, found ${drawings.length}`); return; }
+      const d = drawings[0];
+      if (index === 0) canonical = d;
+      const joined = JOINED.has(file) && new RegExp(` A [\\d. ]+ ${tail}$`).test(d);
+      if (!d.endsWith(` ${STANDARD_M}`) && !joined) problems.push(`${file}: the M is not the suite's short M (${STANDARD_M}): ${d}`);
+      else if (canonical !== null && d !== canonical) problems.push(`${file}: draws ${d}, not ${files[0]}'s ${canonical}`);
+    });
+  }
+  return problems;
+}
+
+/** Rasters that are not what tools/make-app-icons.mjs draws from their app's assets/logo.svg today (each channel within `slack`). */
+export function staleRasters(root = SUITE_ROOT, targets = ICON_TARGETS, slack = 2) {
+  const problems = [];
+  for (const [app, file, cut, size] of targets) {
+    let image;
+    try { image = decodePng(readFileSync(join(root, file))); } catch (error) { problems.push(`${file}: ${error.message}`); continue; }
+    if (image.width !== size || image.height !== size) { problems.push(`${file}: ${image.width}x${image.height}, not ${size}px; run node tools/make-app-icons.mjs`); continue; }
+    const want = drawMark(parseMark(readFileSync(join(root, app, 'assets/logo.svg'), 'utf8')), cut, size);
+    let worst = 0;
+    for (let y = 0; y < size && worst <= slack; y++) {
+      for (let x = 0; x < size; x++) {
+        const p = (y * size + x) * 4, a = want[p + 3], got = image.rgba(x, y);
+        const expect = [0, 1, 2].map((c) => Math.round(Math.min(1, a ? want[p + c] / a : 0) * 255));
+        const alpha = Math.round(Math.min(1, a) * 255);
+        worst = Math.max(worst, Math.abs(got[3] - alpha), ...(alpha ? expect.map((v, c) => Math.abs(v - got[c]) * (alpha / 255)) : []));
+        if (worst > slack) break;
+      }
+    }
+    if (worst > slack) problems.push(`${file}: not what make-app-icons.mjs draws from ${app}/assets/logo.svg; run node tools/make-app-icons.mjs ${app}`);
   }
   return problems;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const problems = [...iconProblems(), ...monogramProblems(), ...mobileProblems()];
+  const problems = [...iconProblems(), ...monogramProblems(), ...mobileProblems(), ...staleRasters()];
   for (const problem of problems) console.error(`check-icons: ${problem}`);
   if (problems.length) process.exit(1);
-  console.log(`check-icons: ${desktopIcons().length} desktop icons have transparent corners; ${MONOGRAMS.length} monograms draw the short M; `
-    + `${iosIcons().length} iOS icons are opaque RGB; ${adaptiveForegrounds().length} Android foregrounds stay in the safe zone`);
+  console.log(`check-icons: ${desktopIcons().length} rounded icons have transparent corners; ${MONOGRAMS.length} monograms draw the short M; `
+    + `${iosIcons().length} iOS icons are opaque RGB; ${adaptiveForegrounds().length} Android foregrounds stay in the safe zone; ${ICON_TARGETS.length} rasters match their marks`);
 }

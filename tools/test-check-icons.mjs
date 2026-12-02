@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { SUITE_ROOT, MONOGRAMS, STANDARD_M, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
+import { ICON_TARGETS, renderIcon } from './make-app-icons.mjs';
+import { SUITE_ROOT, MONOGRAMS, MARKS, STANDARD_M, DESKTOP_ICONS, IOS_ICONS, ADAPTIVE_FOREGROUNDS, staleRasters, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
 
 function scratch(t) {
   const root = mkdtempSync(join(tmpdir(), 'check-icons-'));
@@ -56,12 +57,21 @@ function writeIco(root, squareAt) {
 }
 
 test('the shipped desktop icons and monograms pass', () => {
-  assert.deepEqual(desktopIcons(), ['Desktop/assets/icon.png']);
+  assert.deepEqual(desktopIcons(), DESKTOP_ICONS);
   assert.deepEqual(iconProblems(), []);
   assert.deepEqual(monogramProblems(), []);
-  assert.deepEqual(iosIcons(), ['TaskMind/apps/app/assets/icon.png']);
-  assert.deepEqual(adaptiveForegrounds(), ['TaskMind/apps/app/assets/android-icon-foreground.png']);
+  assert.deepEqual(iosIcons(), IOS_ICONS);
+  assert.deepEqual(adaptiveForegrounds(), ADAPTIVE_FOREGROUNDS);
   assert.deepEqual(mobileProblems(), []);
+  assert.deepEqual(staleRasters(), []);
+});
+
+test('every app with an Expo or web build has each cut, and every app has its marks checked', () => {
+  for (const app of ['AcctMind', 'CalMind', 'MealMind', 'PlanMind', 'TaskMind']) {
+    for (const cut of ['square', 'foreground', 'rounded']) assert.ok(ICON_TARGETS.some(([a, , c]) => a === app && c === cut), `${app} ${cut}`);
+  }
+  for (const app of ['AcctMind', 'CalMind', 'MealMind', 'PlanMind', 'ReadMind', 'TaskMind', 'NoteMind', 'ScrollMind']) assert.ok(MARKS[app]?.length, app);
+  assert.ok(MONOGRAMS.includes('CalMind/assets/logo.svg') && MONOGRAMS.includes('MealMind/app/app.json'));
 });
 
 test('an iOS icon with an alpha channel fails even when every pixel is opaque, and opaqueRgbPng fixes it', (t) => {
@@ -133,4 +143,56 @@ test("TaskMind's former M fails, in any copy", (t) => {
     assert.match(monogramProblems(root).join('\n'), new RegExp(`${file.replace(/[.]/g, '\\.')}: the M is not the suite's short M`));
     copyFileSync(join(SUITE_ROOT, file), path);
   }
+});
+
+function copyMarks(t) {
+  const root = scratch(t);
+  for (const file of MONOGRAMS) {
+    mkdirSync(join(root, dirname(file)), { recursive: true });
+    copyFileSync(join(SUITE_ROOT, file), join(root, file));
+  }
+  return root;
+}
+
+test("CalMind's joined CM passes only with the short M, and only in CalMind's marks", (t) => {
+  const root = copyMarks(t);
+  assert.deepEqual(monogramProblems(root), []);
+  const logo = join(root, 'CalMind/assets/logo.svg');
+  writeFileSync(logo, readFileSync(logo, 'utf8').replace('L 58 40 L 68 54 L 78 40 L 78 70', 'L 58 44 L 69 57 L 80 44 L 80 70'));
+  assert.match(monogramProblems(root).join('\n'), /CalMind\/assets\/logo\.svg: the M is not the suite's short M/);
+  // A joined M elsewhere (ScrollMind's picker copy) fails.
+  const picker = join(root, 'Desktop/assets/apps/scrollmind.svg');
+  writeFileSync(picker, readFileSync(picker, 'utf8').replace(/ M 58 70 L 58 40/, ' A 5 5 0 0 1 58 70 L 58 40'));
+  assert.match(monogramProblems(root).join('\n'), /scrollmind\.svg: the M is not the suite's short M/);
+});
+
+test("a copy that draws a different mark from its app's logo.svg fails", (t) => {
+  const root = copyMarks(t);
+  const json = join(root, 'MealMind/app/app.json');
+  writeFileSync(json, readFileSync(json, 'utf8').replace('M 18 70 V 26 L 31 48 L 44 26', 'M 15 70 V 26 L 31 48 L 47 26'));
+  assert.match(monogramProblems(root).join('\n'), /MealMind\/app\/app\.json: draws M 15 70 .*, not MealMind\/assets\/logo\.svg's/);
+});
+
+test('make-app-icons cuts: square is opaque RGB, foreground stays in the safe zone, rounded has clear corners', (t) => {
+  const svg = readFileSync(join(SUITE_ROOT, 'TaskMind/assets/logo.svg'), 'utf8'); // T corners reach furthest from the centre
+  const root = scratch(t);
+  for (const [cut, size] of [['square', 64], ['foreground', 216], ['monochrome', 216], ['rounded', 48], ['rounded', 16]]) writeFileSync(join(root, `${cut}-${size}.png`), renderIcon(svg, cut, size));
+  assert.deepEqual(mobileProblems(root, ['square-64.png'], ['foreground-216.png', 'monochrome-216.png']), []);
+  assert.deepEqual(iconProblems(root, ['rounded-48.png', 'rounded-16.png']), []);
+  assert.equal(decodePng(readFileSync(join(root, 'square-64.png'))).type, 2);
+  assert.deepEqual(decodePng(readFileSync(join(root, 'monochrome-216.png'))).rgba(150, 108).slice(0, 3), [255, 255, 255]); // the M's right stem
+});
+
+test('a raster left behind by a changed mark is stale', (t) => {
+  const root = scratch(t);
+  const target = ICON_TARGETS.find(([app, , cut]) => app === 'ReadMind' && cut === 'square');
+  const [app, file] = target;
+  mkdirSync(join(root, app, 'assets'), { recursive: true });
+  mkdirSync(join(root, dirname(file)), { recursive: true });
+  copyFileSync(join(SUITE_ROOT, app, 'assets/logo.svg'), join(root, app, 'assets/logo.svg'));
+  copyFileSync(join(SUITE_ROOT, file), join(root, file));
+  assert.deepEqual(staleRasters(root, [target]), []);
+  const logo = join(root, app, 'assets/logo.svg');
+  writeFileSync(logo, readFileSync(logo, 'utf8').replace('#f0b429', '#f0b42a').replace('M 30 54 L 44 70', 'M 30 54 L 46 70'));
+  assert.match(staleRasters(root, [target]).join('\n'), /icon-180\.png: not what make-app-icons\.mjs draws/);
 });

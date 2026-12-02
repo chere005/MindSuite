@@ -13,7 +13,7 @@ export function Logo({ size = 72 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 96 96">
       <Path
-        d={APP_MARK_PATH ?? "M 58 26 A 27 27 0 1 0 58 70 L 58 44 L 69 57 L 80 44 L 80 70"}
+        d={APP_MARK_PATH ?? "M 52 24 A 25 25 0 1 0 58 70 L 58 40 L 68 54 L 78 40 L 78 70"}
         fill="none"
         stroke={APP_ICON_COLOR ?? T.accent}
         strokeWidth={9}
