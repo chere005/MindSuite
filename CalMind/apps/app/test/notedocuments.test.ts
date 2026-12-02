@@ -35,7 +35,7 @@ vi.mock('expo-file-system', () => {
     get name() { return this.uri.split('/').pop()!; }
     async bytes() { return disk.get(this.uri)!.slice(); }
     write(bytes: Uint8Array) { disk.set(this.uri, bytes.slice()); }
-    move(to: File) { disk.set(to.uri, disk.get(this.uri)!); disk.delete(this.uri); this.uri = to.uri; }
+    async move(to: File) { disk.set(to.uri, disk.get(this.uri)!); disk.delete(this.uri); this.uri = to.uri; } // AsyncFunction natively
     delete() { disk.delete(this.uri); }
   }
   return { Directory, File, Paths: { document: 'mem://doc', cache: 'mem://cache' } };

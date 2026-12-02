@@ -111,11 +111,26 @@ export async function writeNotePart(scope: string, hash: string, bytes: Uint8Arr
     // An existing file is kept only when it is whole; a damaged one is replaced.
     if (file.exists && await readNotePart(scope, hash)) return;
     const temporary = new File(directory, `${hash}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    const temporaryUri = temporary.uri;
+    let moveFailure: unknown = null;
     try {
       temporary.write(bytes);
-      if (!file.exists) temporary.move(file);
+      // move() is an ASYNC native function (expo-file-system AsyncFunction("move"), iOS and Android): it runs on
+      // another queue. Not awaited, the cleanup below raced it: deleting the temp before the move (the part never
+      // landed, yet was marked known) or after it (`path does not exist` thrown, so every save of the account snapshot
+      // failed and the device said it cannot save its copy).
+      if (!file.exists) {
+        try { await temporary.move(file); } catch (e) { moveFailure = e; }
+      }
     } finally {
-      if (temporary.exists && temporary.uri !== file.uri) temporary.delete();
+      // Only the temp's own path is cleaned up, and a cleanup failure never fails the write: the part is judged below.
+      const left = new File(temporaryUri);
+      try { if (left.exists) left.delete(); } catch { /* a stray temp name is never a part (isNotePartHash) */ }
+    }
+    // Landed (here, or by another writer of the same part that won the move: written whole the same way). Anything
+    // else is a failure, never a part marked known that is not on disk.
+    if (!new File(directory, hash).exists) {
+      throw moveFailure instanceof Error ? moveFailure : new Error('A note document part could not be written.');
     }
     wrote(scope, hash);
     return;
