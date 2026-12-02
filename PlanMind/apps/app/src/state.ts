@@ -95,6 +95,8 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
   let calmindHidden = initial.calmind === 'hidden';
   let calmindEvents: CalmindEvent[] = [], calmindAllDay: CalmindAllDay[] = [], calmindRange: { from: string; to: string } | null = null;
   let calmindFetching = false, calmindTicks = 0, calmindTry = 0;
+  // A sync asked for while a read is out (a jump to other days, CalMind shown again): run once that read settles, never dropped.
+  let calmindQueued: { again: boolean } | null = null;
   // This person's own color for Both: the one the server last confirmed, and a pick on screen while it saves (null: the household default).
   let bothColor: ColorKey | null = initial.bothColor ?? null, bothTry = 0, bothSaving = false;
   let bothConfirmed: ColorKey | null = bothColor, bothQueue: Promise<void> | null = null;
@@ -137,10 +139,12 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
 
   /**
    * Reads CalMind's events when the open Day is outside the days held (or `again`, the poll's minute): the open day, a few days before and
-   * four weeks after. Only for the Day view, only while they are shown, one read at a time; a failure keeps what is held.
+   * four weeks after. Only for the Day view, only while they are shown, one read at a time; a failure keeps what is held. A sync asked
+   * for while a read is out runs when that read settles, against the days it brought, so a jump made meanwhile is read then.
    */
   async function syncCalmind(again = false): Promise<void> {
-    if (!io.calmind || calmindHidden || view !== 'day' || calmindFetching || !alive || io.hidden()) { return; }
+    if (calmindFetching) { calmindQueued = { again: again || !!calmindQueued?.again }; return; }
+    if (!io.calmind || calmindHidden || view !== 'day' || !alive || io.hidden()) { return; }
     const held = calmindRange && date >= calmindRange.from && date <= calmindRange.to;
     if (held && !again) { return; }
     const from = held ? calmindRange!.from : shiftDate(date, -CALMIND_BEFORE, 'day'), to = held ? calmindRange!.to : shiftDate(date, CALMIND_AFTER, 'day');
@@ -154,7 +158,12 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
       calmindEvents = reply.events; calmindAllDay = allDay; calmindRange = { from, to };
       if (changed && !calmindHidden) { epoch++; emit('data'); }
     } catch { /* kept as it was; the next poll asks again */ }
-    finally { calmindFetching = false; }
+    finally {
+      calmindFetching = false;
+      const queued = calmindQueued;
+      calmindQueued = null;
+      if (queued) { void syncCalmind(queued.again); }
+    }
   }
 
   /** A poll. Skipped while hidden, while a write is in flight or while another poll runs. */

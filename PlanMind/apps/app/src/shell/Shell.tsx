@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dayLabel, monthChoreGrid, periodStart, shiftPeriod, weekLetter, type View as PlanView } from '@planmind/core';
+import { dayLabel, monthChoreGrid, periodStart, shiftPeriod, weekLetter, SESSION_ENDED, SIGN_IN, SIGN_IN_AGAIN, type View as PlanView } from '@planmind/core';
 import { weekRange } from '../dates';
 import { encodePlace } from '../place';
 import { setPhoneWidth, useCtx, type PanelContext } from '../store';
@@ -147,9 +147,9 @@ function useLeaveWarning(ctx: PanelContext) {
 export function Closed({ kind, onRetry }: { kind: 'closed' | 'unavailable'; onRetry: () => void }) {
   return (
     <Box className="login" role="main" style={s.login}>
-      <Txt heading={1} style={s.loginH1}>{kind === 'closed' ? 'Sign in again' : 'Unable to open your day'}</Txt>
-      <Txt className="dim" style={s.dim}>{kind === 'closed' ? 'Your private list has been closed.' : 'Your saved list is preserved. Reconnect and try again.'}</Txt>
-      <Btn className="primary" role="link" style={s.primary} onPress={onRetry}><Txt style={s.primaryText}>{kind === 'closed' ? 'Sign in' : 'Try again'}</Txt></Btn>
+      <Txt heading={1} style={s.loginH1}>{kind === 'closed' ? SIGN_IN_AGAIN : 'Unable to open your day'}</Txt>
+      <Txt className="dim" style={s.dim}>{kind === 'closed' ? SESSION_ENDED : 'Your saved list is preserved. Reconnect and try again.'}</Txt>
+      <Btn className="primary" role="link" style={s.primary} onPress={onRetry}><Txt style={s.primaryText}>{kind === 'closed' ? SIGN_IN : 'Try again'}</Txt></Btn>
     </Box>
   );
 }

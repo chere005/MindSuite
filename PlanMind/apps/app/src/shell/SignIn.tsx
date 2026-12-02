@@ -3,11 +3,12 @@ import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { T, themed } from '../theme';
 import { Btn, FONT, Txt } from '../ui';
 import { signInNative } from '../session';
+import { ACCOUNT_NAME, SIGN_IN } from '@planmind/core';
 
 const LOGO = require('../../assets/icon.png');
 
 /**
- * The installed app's sign-in: one "Sign in with MindSuite" that opens the suite's own page in the system browser (no username or
+ * The installed app's sign-in: one Sign in (the suite's shared words, @mind/core/signin) that opens the suite's own page in the system browser (no username or
  * password field here: a wrapper never takes a password). The web build never shows this; its page sits behind the site's gate.
  */
 export function SignIn({ message, done }: { message?: string; done: () => void }) {
@@ -23,10 +24,10 @@ export function SignIn({ message, done }: { message?: string; done: () => void }
     <View style={s.page}>
       <Image source={LOGO} style={s.logo} />
       <Txt heading={1} style={s.h1}>PlanMind</Txt>
-      <Txt style={s.dim}>Your shared planner. Sign in with your MindSuite account.</Txt>
+      <Txt style={s.dim}>Your shared planner. Sign in with your {ACCOUNT_NAME}. It opens in your browser, where your saved passwords and passkeys work.</Txt>
       {error ? <Txt role="alert" style={s.error}>{error}</Txt> : null}
       <Btn id="signin" style={s.primary} onPress={() => void go()} disabled={busy}>
-        {busy ? <ActivityIndicator color={T.accentInk} /> : <Txt style={s.primaryText}>Sign in with MindSuite</Txt>}
+        {busy ? <ActivityIndicator color={T.accentInk} /> : <Txt style={s.primaryText}>{SIGN_IN}</Txt>}
       </Btn>
     </View>
   );

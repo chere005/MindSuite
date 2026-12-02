@@ -851,6 +851,38 @@ describe("CalMind's all-day events (#171)", () => {
     expect(made.calmindAllDay).toEqual([]);
     stop(); made.close();
   });
+  it('a jump while the first read is in flight is read once that read settles, not lost', async () => {
+    let release!: () => void;
+    const ranges: [string, string][] = [];
+    const calmind = vi.fn((from: string, to: string) => {
+      ranges.push([from, to]);
+      return ranges.length === 1 ? new Promise<never>(done => { release = () => done({ events: [], allDay: [] } as never); }) : Promise.resolve({ events: [], allDay: [item] } as never);
+    });
+    const made = createState(session(5), { ...io, calmind });
+    const stop = made.start();
+    expect(ranges).toHaveLength(1);
+    // A date months away, picked while the first read is still out.
+    made.go('2027-03-15');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ranges).toHaveLength(1);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ranges).toHaveLength(2);
+    expect(ranges[1][0] <= '2027-03-15' && ranges[1][1] >= '2027-03-15').toBe(true);
+    expect(made.calmindAllDay).toEqual([item]);
+    stop(); made.close();
+  });
+  it('a jump inside the days the in-flight read covers asks for nothing more', async () => {
+    let release!: () => void;
+    const calmind = vi.fn(() => new Promise<never>(done => { release = () => done({ events: [], allDay: [] } as never); }));
+    const made = createState(session(5), { ...io, calmind });
+    const stop = made.start();
+    made.go(made.today);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calmind).toHaveBeenCalledTimes(1);
+    stop(); made.close();
+  });
   it('a change in the all-day list alone redraws the page', async () => {
     const reply = { events: [], allDay: [] as unknown[] };
     const { made } = withCalmind(reply);

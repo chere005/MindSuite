@@ -11,6 +11,7 @@ import { ListPicker } from '../picker/ListPicker';
 import { DateSheet } from '../components/DateSheet';
 import { Settings } from './Settings';
 import { signOut, accountHref, webSignOutForm } from '../session';
+import { SIGN_OUT } from '@planmind/core';
 
 const MODES: Record<PlanView, string> = { day: 'Daily planner', week: 'Weekly planner', month: 'Monthly planner' };
 const BACK_LABEL: Record<PlanView, string> = { day: 'Day', week: 'Week', month: 'Month' };
@@ -75,12 +76,31 @@ function Face({ children }: { children: React.ReactNode }) {
  * The account: the name and a chevron in the suite's pill, opening a small menu with Account (in an installed app), Settings and Sign out.
  * Sign out is the suite's: on web a real CSRF form to the account page (index.php names it on #app); in an app, that app session's revocation.
  */
+/**
+ * Whether a containing suite (MindSuite Desktop) owns identity: it marks the page's root `data-ms-account-managed="true"`. The app then keeps
+ * its own settings and drops its Account and Sign out rows; the button reads "Settings" (named "App settings"), as the suite top bar canon does.
+ * Presentation only: the marker never grants identity or permissions.
+ */
+function useAccountManaged(): boolean {
+  const read = () => isWeb && document.documentElement.getAttribute('data-ms-account-managed') === 'true';
+  const [managed, setManaged] = useState(read);
+  useEffect(() => {
+    if (!isWeb) { return; }
+    const watch = new MutationObserver(() => setManaged(read()));
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ms-account-managed'] });
+    setManaged(read());
+    return () => watch.disconnect();
+  }, []);
+  return managed;
+}
+
 function AccountMenu({ ctx }: { ctx: PanelContext }) {
+  const managed = useAccountManaged();
   const [open, setOpen] = useState<false | 'first' | 'last' | 'none'>(false);
   const [settings, setSettings] = useState(false);
   const button = useRef<View>(null);
   const me = ctx.lists.find(l => l.id === ctx.me)?.name ?? ctx.me;
-  const account = accountHref();
+  const account = managed ? null : accountHref();
   const out = isWeb ? webSignOutForm() : null;
   const focusButton = () => setTimeout(() => (button.current as unknown as HTMLElement | null)?.focus?.(), 0);
   // The closed button: Down opens on the first item, Up on the last (react-native-web's Pressable keeps its own keydown).
@@ -95,7 +115,7 @@ function AccountMenu({ ctx }: { ctx: PanelContext }) {
   }, [open]);
   useEffect(() => {
     if (!isWeb || !open) { return; }
-    const items = () => [...document.querySelectorAll<HTMLElement>('#account-pop-bar [role=menuitem]')];
+    const items = () => Array.from(document.querySelectorAll<HTMLElement>('#account-pop-bar [role=menuitem]'));
     const away = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest?.('.account-menu')) { setOpen(false); } };
     const key = (e: KeyboardEvent) => {
       const list = items(), at = list.indexOf(document.activeElement as HTMLElement);
@@ -118,7 +138,7 @@ function AccountMenu({ ctx }: { ctx: PanelContext }) {
   return (
     <Box className="account" style={s.account}>
       <Box className="account-menu ms-app-user" data={{ where: 'bar' }} style={{ position: 'relative' }}>
-        <Btn ref={button} id="account-button-bar" className="account-button ms-app-account" aria={{ haspopup: 'menu', expanded: String(!!open), controls: 'account-pop-bar' }} style={s.target}
+        <Btn ref={button} id="account-button-bar" className="account-button ms-app-account" aria={{ haspopup: 'menu', expanded: String(!!open), controls: 'account-pop-bar' }} label={managed ? 'App settings' : undefined} style={s.target}
           onPress={() => setOpen(open ? false : 'first')}
           {...(isWeb ? { onKeyDown: (e: any) => {
             const k = e.nativeEvent.key;
@@ -127,7 +147,9 @@ function AccountMenu({ ctx }: { ctx: PanelContext }) {
           } } as object : {})}>
           <Box className="ms-app-account-face" style={s.accountFace}>
             <Box className="account-who" style={s.who}>
-              <Txt className="account-name ms-app-account-label" style={s.accountLabel} numberOfLines={1}>{me}</Txt>
+              {managed
+                ? <Txt style={s.accountLabel}>Settings</Txt>
+                : <Txt className="account-name ms-app-account-label" style={s.accountLabel} numberOfLines={1}>{me}</Txt>}
             </Box>
             <Box className="account-chevron ms-app-caret" aria-hidden style={s.caret} />
           </Box>
@@ -137,14 +159,14 @@ function AccountMenu({ ctx }: { ctx: PanelContext }) {
             ? <Dom tag="a" className="ms-app-menu-row" href={account} role="menuitem" tabIndex={-1} style={row}>Account</Dom>
             : <Btn role="menuitem" style={s.menuRow} onPress={() => { setOpen(false); void openAccount(account); }}><Txt style={s.menuText}>Account</Txt></Btn>) : null}
           <Btn role="menuitem" className="ms-app-menu-row" data={{ act: 'settings' }} tabIndex={-1} style={s.menuRow} onPress={() => { setOpen(false); setSettings(true); }}><Txt style={s.menuText}>Settings</Txt></Btn>
-          {isWeb
+          {managed ? null : isWeb
             ? <Dom tag="form" method="post" action={out?.action} className="logout" role="none" style={{ margin: 0, padding: 0 }}>
                 <Dom tag="input" name="action" type="hidden" value={out?.op ?? 'logout'} readOnly />
                 {out?.next ? <Dom tag="input" name="next" type="hidden" value={out.next} readOnly /> : null}
                 <Dom tag="input" name="csrf" type="hidden" value={ctx.session.csrf} readOnly />
-                <Dom tag="button" className="ms-app-menu-row" type="submit" role="menuitem" tabIndex={-1} style={row}>Sign out</Dom>
+                <Dom tag="button" className="ms-app-menu-row" type="submit" role="menuitem" tabIndex={-1} style={row} data-ms-account-action="signout">{SIGN_OUT}</Dom>
               </Dom>
-            : <Btn role="menuitem" style={s.menuRow} onPress={() => { setOpen(false); signOut(ctx.session.csrf); }}><Txt style={s.menuText}>Sign out</Txt></Btn>}
+            : <Btn role="menuitem" style={s.menuRow} onPress={() => { setOpen(false); signOut(ctx.session.csrf); }}><Txt style={s.menuText}>{SIGN_OUT}</Txt></Btn>}
         </Box>}
       </Box>
       {settings && <Settings close={() => { setSettings(false); focusButton(); }} />}

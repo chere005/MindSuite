@@ -21,7 +21,7 @@ export function Dialog({ labelledBy, label, className, onClose, children, style,
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.current(); return; }
       if (e.key === 'Tab' && el) {
-        const all = [...el.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role=button]:not([tabindex="-1"])')].filter(x => x.getClientRects().length && !x.hasAttribute('disabled'));
+        const all = Array.from(el.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role=button]:not([tabindex="-1"])')).filter(x => x.getClientRects().length && !x.hasAttribute('disabled'));
         if (!all.length) { return; }
         const first = all[0]!, last = all.at(-1)!;
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
