@@ -1,15 +1,9 @@
 'use strict';
 
 const appPicker = require('./picker.js');
-const apps = [
-  ['calmind', 'CalMind', '/calmind/', '#34d399'],
-  ['mealmind', 'MealMind', '/MealMind/', '#ff8a47'],
-  ['planmind', 'PlanMind', '/PlanMind/', '#fb82a1'],
-  ['taskmind', 'TaskMind', '/taskmind/', '#d58dee'],
-  ['acctmind', 'AcctMind', '/AcctMind/', '#58c74e'],
-  ['notemind', 'NoteMind', '/NoteMind/', '#2bc4ea'],
-  ['scrollmind', 'ScrollMind', '/ScrollMind/', '#6792fe'],
-].map(([key, label, path, color]) => ({ key, label, path, color }));
+// The suite's app table (key, label, path, logo colour), in bar order. apps.json is a byte copy of
+// packages/mind-server/assets/mindsuite-apps.json, which the site's lib/mindsuite.php also reads (tools/shared-files.json).
+const apps = require('./apps.json').apps.map(({ key, label, path, color }) => ({ key, label, path, color }));
 
 function known(key) { return apps.some(app => app.key === key); }
 function ratioFor(value) { return Number.isFinite(value) ? Math.min(.75, Math.max(.25, value)) : .5; }

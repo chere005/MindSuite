@@ -46,6 +46,15 @@ test('hidden apps take no room in the bars: never two spacers in a row, nor one 
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../shell.js'), 'utf8'), /picker\.shownSpacers\(config\)/);
 });
 
+test('the app table is apps.json, the suite table the site reads too, and is packaged', () => {
+  const { apps } = require('../workspace.cjs');
+  const table = require('../apps.json');
+  assert.equal(table.version, 1);
+  assert.deepEqual(apps, table.apps);
+  assert.deepEqual(apps.map(app => app.key), ['calmind', 'mealmind', 'planmind', 'taskmind', 'acctmind', 'notemind', 'scrollmind']);
+  assert.ok(require('../package.json').build.files.includes('apps.json'), 'electron-builder ships apps.json beside workspace.cjs');
+});
+
 test('wide panes share the width and narrow panes stack below the toolbar', () => {
   assert.deepEqual(paneBounds(1201, 900, true), [
     { x: 0, y: 46, width: 596, height: 854 }, { x: 604, y: 46, width: 597, height: 854 },

@@ -3,11 +3,37 @@
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   var mounted = new WeakMap();
+  /** Presentation only: the shell's explicit marker never grants identity or permissions. */
+  function bindAccountChrome(button, menu) {
+    var originalLabel = button.getAttribute('aria-label');
+    function update() {
+      var managed = document.documentElement.getAttribute('data-ms-account-managed') === 'true';
+      if (managed) button.setAttribute('aria-label', 'App settings');
+      else if (originalLabel !== null) button.setAttribute('aria-label', originalLabel);
+      else button.removeAttribute('aria-label');
+    }
+    var observer = new MutationObserver(update);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ms-account-managed'] });
+    update();
+    var links = Array.from(menu.querySelectorAll('a[data-ms-account-action="account"]'));
+    function retainPlace(event) {
+      var link = event.currentTarget, url = new URL(link.href, location.href);
+      if (url.origin !== location.origin || !/^\/(?:test\/|dev\/)?account\/$/.test(url.pathname)) return;
+      url.searchParams.set('next', location.pathname + location.search + location.hash);
+      link.href = url.href;
+    }
+    links.forEach(function (link) {
+      link.target = '_blank'; link.rel = 'noopener noreferrer'; link.title = 'Opens in a new tab';
+      link.addEventListener('click', retainPlace);
+    });
+    return function () { observer.disconnect(); links.forEach(function (link) { link.removeEventListener('click', retainPlace); }); };
+  }
   function mount(root) {
     var button = root.querySelector('#userBtn'), menu = root.querySelector('#userMenu');
     if (!button || !menu || !button.closest('.ms-app-bar') || !menu.classList.contains('ms-app-menu')) return function () {};
     if (mounted.has(button)) return mounted.get(button);
     var user = button.parentElement;
+    var unbindChrome = bindAccountChrome(button, menu);
     var abort = new AbortController(), on = { signal: abort.signal };
     function rows() {
       return Array.from(menu.querySelectorAll('.ms-app-menu-row')).filter(function (item) {
@@ -50,11 +76,11 @@
     document.addEventListener('pointerdown', function (event) { if (!menu.hidden && !user.contains(event.target)) setOpen(false); }, { capture: true, signal: abort.signal });
     document.addEventListener('keydown', function (event) { if (event.key === 'Escape' && !menu.hidden) { event.preventDefault(); setOpen(false, 'button'); } }, on);
     user.addEventListener('focusout', function (event) { if (!menu.hidden && event.relatedTarget && !user.contains(event.relatedTarget)) setOpen(false); }, on);
-    var cleanup = function () { abort.abort(); mounted.delete(button); };
+    var cleanup = function () { abort.abort(); unbindChrome(); mounted.delete(button); };
     mounted.set(button, cleanup);
     return cleanup;
   }
-  window.MindSuiteTopBar = { mountAccountMenu: mount };
+  window.MindSuiteTopBar = { mountAccountMenu: mount, bindAccountChrome: bindAccountChrome };
   function start() { mount(document); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
