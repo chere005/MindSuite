@@ -102,9 +102,9 @@ module.exports = {
     // nothing anywhere disagreed.
     version: '1.4.0',
     orientation: 'portrait',
-    // Both generated from assets/logo-square.svg by tools/make-icons.sh.
-    // Never edit a PNG here by hand — re-run the script, so one change to
-    // the mark reaches all six surfaces at once.
+    // Every icon PNG is drawn from assets/logo.svg by the suite's
+    // tools/make-app-icons.mjs (tools/make-icons.sh runs it). Never edit a
+    // PNG here by hand; tools/check-icons.mjs fails a stale one.
     icon: './assets/icon.png',
     userInterfaceStyle: 'dark',
     backgroundColor: '#111111',
@@ -191,8 +191,8 @@ module.exports = {
       package: 'com.seancheren.acctmind',
       predictiveBackGestureEnabled: false,
       adaptiveIcon: {
-        // Android masks its own way and crops harder than iOS, so the
-        // foreground is the same full-bleed cut on the tile's own colour.
+        // The mark alone on transparency, inside Android's 66/108 safe
+        // circle; the launcher draws the tile from backgroundColor.
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#111111',
       },
