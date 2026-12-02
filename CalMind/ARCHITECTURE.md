@@ -17,7 +17,7 @@ counts. `docs/api.md` is the sync API reference. Where this file and
 
 ## What this is
 
-One codebase for web, iOS, Android and the desktop (inside MindSuite Desktop) — plus a SwiftUI
+One codebase for web, iOS, Android and the desktop (`apps/desktop`, also shown by MindSuite Desktop) — plus a SwiftUI
 watch app, a watch-face complication and an iPhone home-screen widget — for the
 CalMind suite: Reminders, Calendar, Notes, Habits and Add, at full feature
 parity with the plain-PHP suite at
@@ -210,10 +210,15 @@ same `calmind`-scoped bearer the form gives. The server says whether it takes th
 a server that does not. `docs/api.md` "App sign-in" has the contract, the site's `docs/MINDSUITE-LOGIN.md` the threat model.
 MealMind carries the same files and names `space: 'chef'` on every call.
 
-**The desktop app** is MindSuite Desktop (`../Desktop/`, its own release lane): one Electron app for every suite app,
-macOS (Apple silicon), Windows and Linux. CalMind's own Tauri shell (`desktop/`), its Windows/macOS/Linux Release
-workflow, the Arch packaging and the `CalMind-updates` feed were retired on 2026-11-29; the last Tauri release told its
-users on launch to move to MindSuite Desktop (`../docs/PUBLISH.md`, "The retired Tauri desktop apps").
+**The desktop app** is CalMind's own, `apps/desktop`: one Electron window around the bundled web export, served at
+`https://seancheren.com/calmind/` by a protocol handler under the page policy the Tauri shell enforced, syncing through
+the site's API and signing in through the system browser (`shell/appsignin.cjs`, the `window.__TAURI__.core.invoke`
+commands `appsignin-browser.ts` calls). macOS (Apple silicon), Windows and Linux; bundle id
+`com.seancheren.calmind.desktop` (the Tauri app's, so it installs over one), feed release `CalMindDesktop-updates`.
+`apps/desktop/shell/` is the host contract (`calmind.cjs`: the page, the preload, the sign-in commands): MindSuite Desktop
+(`../Desktop/`) copies `shell/` and `web/` out of the installed, pinned CalMind app (`../Desktop/runtime-pins.json`) and
+adds only a pane and a session, so it is a viewer of this app, never a second implementation. The Tauri shell
+(`desktop/`), its workflow, the Arch packaging and the `CalMind-updates` feed stay retired (2026-11-29).
 
 `AGENTS.md`'s "Platforms" section is where the release lane's own order is
 written — which platform builds before the tag, which after the push, and
@@ -305,9 +310,10 @@ breaking a copy and requiring the copy to fail.
 **A tag is a release** of the web: `npm run dtp` / `npm run tdtp` bump the
 version in `apps/app/app.json`, deploy prod and test, tag `CalMind/<version>`,
 push, record MindSuite's next minor (`../tools/mindsuite-release.mjs`) and then
-run the device builds asked for. No GitHub workflow runs for a CalMind tag: the
-desktop Release workflow went with the Tauri shell, and desktop releases are
-MindSuite Desktop's (`../Desktop/`). A failed deploy leaves the version untagged
+run the device and desktop builds asked for. No workflow runs on a CalMind tag by
+itself: the lane's `--windows`/`--linux` (and every tdtp) dispatch
+`calmind-desktop-release.yml` for the pushed tag, and `--mac` builds, publishes and
+installs the Mac app locally. A failed deploy leaves the version untagged
 and a re-run reuses it; a device build that fails after the push is reported and
 ends the lane non-zero without un-shipping anything.
 

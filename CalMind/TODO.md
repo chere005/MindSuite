@@ -164,8 +164,8 @@ read the note-focus flake's twelve-occurrence history first
   same command rather than in a second run — the gates are what cost the
   time, and they run once for both. `deploy-test.sh` still exists and is
   still test-only; nothing routine uses it now. A failed deploy in either lane gets fixed BEFORE tagging and
-  pushing, never tagged around. The desktop app is MindSuite Desktop
-  (../Desktop, its own lane); the Tauri desktop Release workflow is retired.
+  pushing, never tagged around. The desktop app is apps/desktop
+  (the lane's --mac/--windows/--linux, every platform on tdtp); the Tauri shell stays retired.
 - Keep every suite in the counts above green, including the native four.
   `npm run test:dev` between runs; the deploy runs the browser gates
   itself. Never two Playwright runs on one port (the deploy's shards each

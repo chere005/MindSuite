@@ -13,7 +13,7 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 ## Quick start / Install
 
 - Web: <https://seancheren.com/calmind/>.
-- macOS, Windows and Linux: MindSuite Desktop (one desktop app for every suite app; installers on the [MindSuite releases](https://github.com/chere005/MindSuite/releases) page under `MindSuiteDesktop/<version>`). The standalone CalMind desktop app is retired; its last release points to MindSuite Desktop.
+- macOS (Apple silicon), Windows and Linux: the CalMind desktop app (`apps/desktop`), on the [MindSuite releases](https://github.com/chere005/MindSuite/releases) page under `CalMind/<version>` (desktop): a dmg, a Windows installer, an AppImage and a deb. It updates itself. MindSuite Desktop shows the same app in a pane, from the installed CalMind it pins.
 - iOS, Android and Apple Watch: build from source, see Building.
 
 ## Platforms
@@ -21,7 +21,7 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 - Web
 - iOS and Android
 - Apple Watch (app and complication) and an iPhone home-screen widget
-- macOS, Windows and Linux (inside MindSuite Desktop)
+- macOS, Windows and Linux: the CalMind desktop app (and, as a viewer of it, MindSuite Desktop)
 
 ## Usage
 

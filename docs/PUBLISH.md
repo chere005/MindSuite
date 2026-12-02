@@ -114,8 +114,8 @@ gh repo view OWNER/MindSuite --json visibility,defaultBranchRef -q .visibility #
 ```
 
 Actions secrets and variables do not move. No workflow reads an Apple secret any more (the Tauri Release workflows that did were
-retired with the Tauri shells; MindSuite Desktop signs and notarizes its Mac half locally, and `desktop-release.yml` needs only the
-automatic `GITHUB_TOKEN`). The names, kept for history only; a value would come from the owner's Apple developer account or keychain,
+retired with the Tauri shells; MindSuite Desktop and the CalMind desktop app sign and notarize their Mac halves locally, and `desktop-release.yml` and
+`calmind-desktop-release.yml` need only the automatic `GITHUB_TOKEN`). The names, kept for history only; a value would come from the owner's Apple developer account or keychain,
 entered at the prompt, never on a command line, in a file or in a chat:
 
 ```
@@ -201,7 +201,8 @@ Before the first lane run after publication, read "Lanes and the public remote" 
 The one release workflow triggers only on `push` of a tag `MindSuiteDesktop/<x.y.z>` (`desktop-release.yml`: the Windows and
 Linux half of a Desktop release) and on `workflow_dispatch`. App tags (`CalMind/`, `MealMind/`, `AcctMind/`, `PlanMind/`,
 `TaskMind/<x.y.z>`) start no workflow: their Tauri desktop builds were folded into MindSuite Desktop (see "The retired Tauri desktop
-apps"). `planmind-posix.yml` is a dispatch-only placeholder for PlanMind's Windows POSIX gate. So:
+apps"), and CalMind's own desktop app is built by the dispatch-only `calmind-desktop-release.yml`, which CalMind's lane dispatches
+for a tag that ships it (see "The CalMind desktop app"). `planmind-posix.yml` is a dispatch-only placeholder for PlanMind's Windows POSIX gate. So:
 
 - The first push (`refs/heads/main`) starts no run at all.
 - A `MindSuiteDesktop/<x.y.z>` tag push starts `desktop-release.yml`. The run the person triggers has one job, `handoff`, which
@@ -315,11 +316,31 @@ Desktop's own feed is below ("The update feed").
 
 ## MindSuite Desktop (the Electron shell)
 
-`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind, MealMind and AcctMind from their bundled web exports, NoteMind and ScrollMind from their pinned builds, PlanMind and TaskMind as the live site (each in a session of its own). It is the suite's only desktop app (the Tauri desktop apps were folded into it; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon), Windows
+`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind from the installed, pinned CalMind desktop app (a viewer of it: see "The CalMind desktop app"), MealMind and AcctMind from their bundled web exports, NoteMind and ScrollMind from their pinned builds, PlanMind and TaskMind as the live site (each in a session of its own). Besides it, only CalMind has a desktop app of its own (the other Tauri desktop apps were folded into it; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon), Windows
 (x64) and Linux (x64): the owner's decision of 2026-11-29. A release `MindSuiteDesktop/<x.y.z>` has two halves on one release page
 and one feed release: the Mac half is signed, notarized, packaged and published by the local lane (`Desktop/tools/release-mac.cjs`,
 `publish-desktop.cjs`); the Windows and Linux half is built, smoked and published by `.github/workflows/desktop-release.yml`, which
 the tag push starts (below, "Windows and Linux").
+
+### The CalMind desktop app
+
+CalMind kept a desktop app of its own (the owner, 2026-12-01: CalMind is more standalone than the other apps; MindSuite's CalMind
+is a viewer of the canonical app). `CalMind/apps/desktop` is an Electron app around CalMind's web export, built, tested and
+released from `CalMind/` alone (it requires nothing of `Desktop/`; `CalMind/apps/desktop/test/desktop.test.cjs` and
+`Desktop/test/calmind-host.test.cjs` guard both directions). Bundle id `com.seancheren.calmind.desktop`, the retired Tauri app's,
+so it installs over one; version = `CalMind/apps/app/app.json`'s; release page = the `CalMind/<x.y.z>` tag's, titled
+"CalMind x.y.z (desktop)"; update feed = the fixed release `CalMindDesktop-updates` (never the Tauri `CalMind-updates`, whose
+copies must not be offered an Electron update).
+
+- Mac (Apple silicon): CalMind's lane, `tools/build-platforms.sh --mac` after the push: `npm run export:web`, then in
+  `apps/desktop` `npm ci`, the unit tests, `release:mac` (stage, build under the heavy-build lock, Developer ID + hardened
+  runtime with `allow-jit` only, notarize, staple, zip + `latest-mac.yml`, notarized dmg, `SHA256SUMS`, `release.json`),
+  `publish:mac` and `install:mac` (`/Applications/CalMind.app`).
+- Windows (NSIS) and Linux (AppImage + deb), x64: `.github/workflows/calmind-desktop-release.yml`, dispatched by the lane's
+  `--windows`/`--linux` (and every tdtp) for the pushed tag. Quiet CI; a sparse checkout of `CalMind/` and `packages/` only.
+- MindSuite Desktop pins it in `Desktop/runtime-pins.json` (`calmind`: bundle id, version, tag, commit). The Mac stage copies the
+  installed app's `shell/`, `web/` and `package.json`; CI checks out the pinned commit into a worktree, exports and stages it.
+  A Desktop release refuses a pin with no commit, so the CalMind release comes first, then the pin moves, then Desktop ships.
 
 ### The retired Tauri desktop apps
 
@@ -357,9 +378,10 @@ launched from a scratch copy: the smoke test passes, `koffi.node` is mapped and 
 
 Desktop does not contain NoteMind or ScrollMind source: `stage-local.cjs` copies their running parts out of the INSTALLED apps
 (`/Applications/NoteMind.app`, `/Applications/ScrollMind.app`, or `MINDSUITE_NOTEMIND_APP` / `MINDSUITE_SCROLLMIND_APP`), and the
-web exports of CalMind, MealMind and AcctMind from `CalMind/apps/app/dist`, `MealMind/app/dist` and `AcctMind/apps/app/dist`
-(`npm --prefix <App> run export:web`; `MINDSUITE_CALMIND_DIST`, `MINDSUITE_MEALMIND_DIST`, `MINDSUITE_ACCTMIND_DIST`), each refused
-unless its `index.html` loads its bundle from the app's own base path. So Desktop cannot
+web exports of MealMind and AcctMind from `MealMind/app/dist` and `AcctMind/apps/app/dist` (`npm --prefix <App> run export:web`;
+`MINDSUITE_MEALMIND_DIST`, `MINDSUITE_ACCTMIND_DIST`), each refused unless its `index.html` loads its bundle from the app's own base
+path. CalMind comes from the installed CalMind desktop app (`/Applications/CalMind.app` or `MINDSUITE_CALMIND_APP`): its
+`Resources/app.asar`'s `package.json`, `shell/` and `web/`, at the pinned version, signed by the same team. So Desktop cannot
 be built on a GitHub runner: there is no installed copy there. This lane is therefore LOCAL-ONLY, on a Mac that has the pinned
 builds installed, and it is kept honest like this:
 

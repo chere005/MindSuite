@@ -382,7 +382,7 @@ Two details that were bugs in the comparison before they were features of it:
 
 ### The desktop check passed over an eight-hour-old stage, 2026-08-11
 
-(History: the Tauri shell and this check were retired with it; the desktop is MindSuite Desktop, `../Desktop/`.)
+(History: the Tauri shell and this check were retired with it; the desktop is `apps/desktop` now.)
 `npm run test:desktop` ran `desktop/check-assets.sh`, which verifies that
 everything index.html asks for is present in the staged bundle. It reported
 green over a stage carrying `index-564c1cba…` while the export had moved on to
@@ -1519,8 +1519,11 @@ temptation to report them was real:
   all (kill it hard — a plain pkill doesn't — and restart with `-gpu
   swiftshader_indirect`), and `expo run:android --device` wants the AVD
   NAME, not the adb serial.
-- **Desktop**: MindSuite Desktop (`../Desktop/`) carries CalMind and has its own tests and smoke; the bundle it shows
-  is the same web export the e2e suite drives.
+- **Desktop**: `apps/desktop` has its unit tests (`node --test test/*.test.cjs`: identity, page handler, window
+  lockdown, sign-in loopback, release tools, and the guard that it needs nothing of `../Desktop`) and a hidden smoke
+  (`node test/smoke.cjs [<packaged executable>]`: offline open, CSP, API through a loopback stand-in, no other network,
+  navigation lockdown, the full sign-in round trip), run by CI on the packaged Windows and Linux builds. MindSuite
+  Desktop's smoke checks its CalMind pane serves the staged copy of this app. The bundle is the web export the e2e suite drives.
 
 The stalled-sync browser check advances the browser clock through three poll intervals and a request deadline, measures concurrent fetches and verifies retry and status. Removing the in-flight guard makes it fail; healthy sequential retries are allowed. The `requestdeadline` unit in each app also covers headers arriving before a JSON body stalls: the request deadline remains active until the body settles.
 
