@@ -33,6 +33,14 @@ if (process.argv.includes(flag) && process.env.MINDSUITE_SCROLL_PROFILE) {
   start();
 }
 
+/** A test's loopback address (http on 127.0.0.1, localhost or [::1]), else null. */
+function loopbackOrigin(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ? url.origin : null;
+  } catch { return null; }
+}
+
 function start() {
   const isMac = process.platform === 'darwin';
   const fixture = process.env.MINDSUITE_SMOKE_ROOT;
@@ -447,7 +455,15 @@ function start() {
     // CalMind: the session its pane always had, served by the CalMind app's own handler.
     const calmindSession = session.fromPartition(CALMIND_PARTITION);
     configurePermissions(calmindSession);
-    if (calmind.ok) calmind.shell.installPage(calmindSession, calmind.web, { offline: testing });
+    // A test may give the CalMind pane a loopback stand-in for the site's API (MINDSUITE_SMOKE_CALMIND_API), as the CalMind
+    // app's own smoke does; anything else stays offline while testing.
+    const calmindApi = testing ? loopbackOrigin(process.env.MINDSUITE_SMOKE_CALMIND_API) : null;
+    const forward = calmindApi ? async request => {
+      const url = new URL(request.url);
+      const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer();
+      return fetch(calmindApi + url.pathname + url.search, { method: request.method, headers: request.headers, body, redirect: 'manual' });
+    } : null;
+    if (calmind.ok) calmind.shell.installPage(calmindSession, calmind.web, { offline: testing, forward });
     localSessions.set('calmind', calmindSession);
     // PlanMind and TaskMind load the live site, each in its own session; tests reach no network from them either.
     for (const [key, partition] of Object.entries(NATIVE_APP_PARTITIONS)) {
