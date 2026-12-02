@@ -152,6 +152,27 @@ test.describe('the shell', () => {
     await expect(button).toBeFocused();
   });
 
+  test('inside MindSuite Desktop (data-ms-account-managed) the pill is the app\'s Settings, with no Account or Sign out', async ({ page }) => {
+    await login(page, 'alex');
+    const button = page.getByTestId('userBtn');
+    await expect(button).toContainText('Alex');
+    await page.evaluate(() => document.documentElement.setAttribute('data-ms-account-managed', 'true'));
+    await expect(button).toHaveText('Settings');
+    await expect(button).toHaveAccessibleName('App settings');
+    await button.click();
+    const menu = page.getByTestId('suite-account-menu');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Settings']);
+    await expect(menu.locator('form')).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    // The marker is presentation only and live: taken away, the account and its rows come back.
+    await page.evaluate(() => document.documentElement.removeAttribute('data-ms-account-managed'));
+    await expect(button).toContainText('Alex');
+    await button.click();
+    await expect(menu.getByRole('menuitem')).toHaveText(['Account', 'Settings', 'Sign out']);
+  });
+
   test('shared Account and Settings links preserve the return to TaskMind', async ({ page }) => {
     const next = '/account/?next=%2FTaskMind%2F';
     await login(page, 'alex');

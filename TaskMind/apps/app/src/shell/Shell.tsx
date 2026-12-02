@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ROLE_LABELS, SIGN_OUT, displayName, type Session } from '@taskmind/core';
-import { AccountMenu, TopBarFrame, type AccountMenuItem, type TopBarColors } from '../components/SuiteTopBar';
+import { ACCOUNT_MANAGED_FACE, ACCOUNT_MANAGED_LABEL, AccountMenu, TopBarFrame, useAccountManaged, type AccountMenuItem, type TopBarColors } from '../components/SuiteTopBar';
 import { T, themed } from '../theme';
 import { Dom, FONT, Txt, isWeb } from '../ui';
 import { accountHref, signOut } from '../session';
@@ -35,7 +35,9 @@ export function Shell({ session }: { session: Session }) {
   const insets = useSafeAreaInsets();
   const [settings, setSettings] = useState(false);
   const name = displayName(session.name, session.me);
-  const account = accountHref();
+  // Inside MindSuite Desktop the suite owns who is signed in: the pill reads Settings and offers only the app's own settings.
+  const managed = useAccountManaged();
+  const account = managed ? null : accountHref();
   // The suite bar draws its title as words; on the web the title is the page's first heading, as it always was.
   useEffect(() => {
     if (!isWeb) return;
@@ -46,10 +48,10 @@ export function Shell({ session }: { session: Session }) {
   const items: AccountMenuItem[] = [
     ...(account ? [{ key: 'account', label: 'Account', testID: 'menu-account', onPress: () => openAccount(account) }] : []),
     { key: 'settings', label: 'Settings', testID: 'menu-settings', onPress: () => setSettings(true) },
-    { key: 'signout', label: SIGN_OUT, testID: 'menu-signout', onPress: () => signOut(session.csrf) },
+    ...(managed ? [] : [{ key: 'signout', label: SIGN_OUT, testID: 'menu-signout', onPress: () => signOut(session.csrf) }]),
   ];
   // On the web Sign out is the page's real CSRF form (index.php names where it posts): it rides in the menu, and the row submits it.
-  const plan = isWeb ? signOutPlan(session.csrf, document.getElementById('app')?.dataset) : null;
+  const plan = isWeb && !managed ? signOutPlan(session.csrf, document.getElementById('app')?.dataset) : null;
   const form = plan ? <Dom tag="form" id="tm-signout" className="sign-out" method="post" action={plan.action} hidden style={{ display: 'none' }}>
     {plan.fields.map(([field, value]) => <Dom key={field} tag="input" type="hidden" name={field} value={value} readOnly />)}
   </Dom> : null;
@@ -57,7 +59,8 @@ export function Shell({ session }: { session: Session }) {
     <View style={s.root}>
       <View style={{ paddingTop: insets.top, backgroundColor: T.bg }}>
         <TopBarFrame title="TaskMind" titleTestID={TITLE_ID} colors={colors()}
-          account={<AccountMenu colors={colors()} username={name} label={name} statusColor={T.accent} testID={BAR_ID} items={items} content={form} />} />
+          account={<AccountMenu colors={colors()} username={managed ? ACCOUNT_MANAGED_FACE : name}
+            label={managed ? ACCOUNT_MANAGED_LABEL : name} statusColor={T.accent} testID={BAR_ID} items={items} content={form} />} />
       </View>
       <ScrollView contentContainerStyle={s.stage}>
         <View style={s.card}>

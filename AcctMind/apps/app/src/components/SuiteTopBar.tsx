@@ -47,6 +47,27 @@ export function TopBarIconButton({ colors, label, onPress, testID, children, act
   </Pressable>;
 }
 
+/**
+ * Whether a containing suite (MindSuite Desktop) owns identity: it marks the page's root `data-ms-account-managed="true"`. The app then
+ * drops its Account and Sign out rows, keeps Settings, and the pill reads ACCOUNT_MANAGED_FACE (named ACCOUNT_MANAGED_LABEL).
+ * Presentation only: the marker never grants identity or permissions. Always false outside the web.
+ */
+export const ACCOUNT_MANAGED_FACE = 'Settings';
+export const ACCOUNT_MANAGED_LABEL = 'App settings';
+export function useAccountManaged(): boolean {
+  const read = () => Platform.OS === 'web' && typeof document !== 'undefined'
+    && document.documentElement.getAttribute('data-ms-account-managed') === 'true';
+  const [managed, setManaged] = useState(read);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const watch = new MutationObserver(() => setManaged(read()));
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ms-account-managed'] });
+    setManaged(read());
+    return () => watch.disconnect();
+  }, []);
+  return managed;
+}
+
 type Anchor = { x: number; y: number; w: number; h: number };
 type Measurable = { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void; focus?: () => void };
 
