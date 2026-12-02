@@ -34,6 +34,10 @@ node tools/check-shared.mjs
 node tools/suite/check-sibling-copies.mjs
 node tools/check-app-ids.mjs
 node tools/check-icons.mjs
+# the sibling checkouts keep the same full set in a plain layout (skipped when a checkout is absent)
+for SIBLING in NoteMind ScrollMind DisplayMind; do
+  [ -f "$ROOT/../$SIBLING/assets/logo.svg" ] && node tools/check-icons.mjs --root "$ROOT/../$SIBLING"
+done
 # one node --test runs the files in parallel processes (each works in its own temp dir)
 node --test tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs
 node tools/mindsuite-release.mjs check --repo "$ROOT"

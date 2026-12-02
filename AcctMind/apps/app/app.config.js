@@ -192,8 +192,10 @@ module.exports = {
       predictiveBackGestureEnabled: false,
       adaptiveIcon: {
         // The mark alone on transparency, inside Android's 66/108 safe
-        // circle; the launcher draws the tile from backgroundColor.
-        foregroundImage: './assets/adaptive-icon.png',
+        // circle, over the generator's tile; the white mark is the themed layer.
+        foregroundImage: './assets/android-icon-foreground.png',
+        backgroundImage: './assets/android-icon-background.png',
+        monochromeImage: './assets/android-icon-monochrome.png',
         backgroundColor: '#111111',
       },
     },

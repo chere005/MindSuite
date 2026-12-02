@@ -2,6 +2,7 @@
 // The suite's app icons and monograms, checked from the files that ship.
 //
 //   node tools/check-icons.mjs            exit 1 and name every problem
+//   node tools/check-icons.mjs --root <repo>   checks 1, 3, 4, 5, 6 for a plain-layout repo (<repo>/assets/logo.svg + assets/icons)
 //
 // 1. Desktop icons and favicons are the ROUNDED cut (assets/logo.svg, rx 20): MindSuite Desktop's icon.png (electron-builder
 //    makes the Windows .ico from it) and every rounded raster of tools/make-app-icons.mjs have transparent corners (an
@@ -14,11 +15,13 @@
 // 4. An Android adaptive foreground or monochrome layer (ADAPTIVE_FOREGROUNDS) is transparent outside the 66/108
 //    safe-zone circle, because the launcher masks it (a circle on many devices) and the background supplies the tile.
 // 5. Every raster of make-app-icons.mjs is what it draws from the app's assets/logo.svg today (no stale icon).
+// 7. Every Expo app's config (app.json / app.config.js) names the generator's files for icon, android.adaptiveIcon.
+//    {foreground,background,monochrome}Image and web.favicon.
 // 6. Every app with an assets/logo.svg is in make-app-icons.mjs APPS and has every scenario of the full set (iOS,
 //    Android foreground/background/monochrome, desktop, favicons 16/32, Apple touch, web 192/512), shipped or not.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { APPS, ICON_TARGETS, drawMark, iconSet, parseMark } from './make-app-icons.mjs';
@@ -263,9 +266,9 @@ export function staleRasters(root = SUITE_ROOT, targets = ICON_TARGETS, slack = 
 }
 
 /** Apps with a mark that miss APPS, and every scenario of an app's full set that has no file. */
-export function scenarioProblems(root = SUITE_ROOT, apps = APPS) {
+export function scenarioProblems(root = SUITE_ROOT, apps = APPS, scan = true) {
   const problems = [];
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
+  for (const entry of scan ? readdirSync(root, { withFileTypes: true }) : []) {
     if (entry.isDirectory() && existsSync(join(root, entry.name, 'assets/logo.svg')) && !apps[entry.name]) {
       problems.push(`${entry.name}: has assets/logo.svg but no icon set; add it to APPS in tools/make-app-icons.mjs`);
     }
@@ -278,9 +281,54 @@ export function scenarioProblems(root = SUITE_ROOT, apps = APPS) {
   return problems;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+/** What each Expo config key must point at: the generator's file for that app. */
+const EXPO_KEYS = [
+  ['icon', 'icon.png'], ['foregroundImage', 'android-icon-foreground.png'], ['backgroundImage', 'android-icon-background.png'],
+  ['monochromeImage', 'android-icon-monochrome.png'], ['favicon', 'favicon.png'],
+];
+
+/** Each Expo app's config (app.json or app.config.js) must name the generator's files for icon, adaptive layers and favicon. */
+export function expoConfigProblems(root = SUITE_ROOT, apps = APPS, targets = ICON_TARGETS) {
+  const problems = [];
+  for (const [app, [layout, dir]] of Object.entries(apps)) {
+    if (layout !== 'expo') continue;
+    const base = dirname(dir), config = ['app.json', 'app.config.js'].map((f) => join(base, f)).find((f) => existsSync(join(root, f)));
+    if (!config) { problems.push(`${app}: no app.json or app.config.js in ${base}`); continue; }
+    const text = readFileSync(join(root, config), 'utf8');
+    for (const [key, name] of EXPO_KEYS) {
+      const found = [...text.matchAll(new RegExp(`["']?\\b${key}["']?\\s*:\\s*['"]([^'"]+)['"]`, 'g'))].map((m) => m[1]);
+      if (found.length !== 1) { problems.push(`${config}: expected one ${key}, found ${found.length}`); continue; }
+      const want = `${dir}/${name}`;
+      if (!targets.some(([a, f]) => a === app && f === want)) problems.push(`${config}: ${key} wants ${want}, which make-app-icons.mjs does not draw for ${app}`);
+      else if (join(base, found[0]) !== want) problems.push(`${config}: ${key} is ${found[0]}, not ./${want.slice(base.length + 1)}`);
+    }
+  }
+  return problems;
+}
+
+/** All four checks over a plain-layout repo whose mark is <repo>/assets/logo.svg and set is <repo>/assets/icons. */
+export function repoProblems(repo) {
+  const root = resolve(repo), name = '';
+  if (!existsSync(join(root, 'assets/logo.svg'))) return [`${root}: no assets/logo.svg`];
+  const apps = { [name]: ['plain', 'assets/icons'] };
+  const targets = iconSet('plain').map(([, file, cut, size]) => [name, `assets/icons/${file}`, cut, size]);
+  const present = (cuts) => targets.filter(([, f, cut]) => cuts.includes(cut) && existsSync(join(root, f))).map(([, f]) => f);
+  const scenarios = scenarioProblems(root, apps, false);
+  const problems = [...scenarios, ...iconProblems(root, present(['rounded'])), ...mobileProblems(root, present(['square']), present(['foreground', 'monochrome'])),
+    ...(scenarios.length ? [] : staleRasters(root, targets))];
+  return problems.map((p) => `${root}: ${p}`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv[2] === '--root') {
+  const repo = process.argv[3];
+  if (!repo) { console.error('usage: check-icons.mjs --root <repo>'); process.exit(2); }
+  const problems = repoProblems(repo);
+  for (const problem of problems) console.error(`check-icons: ${problem}`);
+  if (problems.length) process.exit(1);
+  console.log(`check-icons: ${resolve(repo)}: all ${iconSet().length} scenarios present and correct`);
+} else if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const scenarios = scenarioProblems();
-  const problems = [...scenarios, ...iconProblems(), ...monogramProblems(), ...mobileProblems(), ...(scenarios.length ? [] : staleRasters())];
+  const problems = [...scenarios, ...iconProblems(), ...monogramProblems(), ...expoConfigProblems(), ...mobileProblems(), ...(scenarios.length ? [] : staleRasters())];
   for (const problem of problems) console.error(`check-icons: ${problem}`);
   if (problems.length) process.exit(1);
   console.log(`check-icons: ${desktopIcons().length} rounded icons have transparent corners; ${MONOGRAMS.length} monograms draw the short M; `

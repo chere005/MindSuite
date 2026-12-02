@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { APPS, ICON_TARGETS, SCENARIOS, iconSet, parseMark, drawMark, renderIcon } from './make-app-icons.mjs';
-import { SUITE_ROOT, MONOGRAMS, MARKS, STANDARD_M, DESKTOP_ICONS, IOS_ICONS, ADAPTIVE_FOREGROUNDS, staleRasters, scenarioProblems, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
+import { spawnSync } from 'node:child_process';
+import { SUITE_ROOT, expoConfigProblems, repoProblems, MONOGRAMS, MARKS, STANDARD_M, DESKTOP_ICONS, IOS_ICONS, ADAPTIVE_FOREGROUNDS, staleRasters, scenarioProblems, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
 
 function scratch(t) {
   const root = mkdtempSync(join(tmpdir(), 'check-icons-'));
@@ -65,6 +66,7 @@ test('the shipped desktop icons and monograms pass', () => {
   assert.deepEqual(mobileProblems(), []);
   assert.deepEqual(staleRasters(), []);
   assert.deepEqual(scenarioProblems(), []);
+  assert.deepEqual(expoConfigProblems(), []);
 });
 
 test('every app carries every scenario, shipped or not, and every app has its marks checked', () => {
@@ -231,4 +233,42 @@ test('gradients, several paths and an inset rim: the suite logo and a silver gra
   const pixels = drawMark(parseMark(silver), 'rounded', 96);
   const at = (y) => pixels[(y * 96 + 48) * 4] / pixels[(y * 96 + 48) * 4 + 3];
   assert.ok(at(22) > 0.95 && Math.abs(at(48) - 0.5) < 0.03, `${at(22)} ${at(48)}`);
+});
+
+test('every Expo config points icon, adaptive layers and favicon at the generator files', (t) => {
+  const root = scratch(t);
+  for (const [, [layout, dir]] of Object.entries(APPS)) {
+    if (layout !== 'expo') continue;
+    for (const f of ['app.json', 'app.config.js']) {
+      try { mkdirSync(join(root, dirname(dir)), { recursive: true }); copyFileSync(join(SUITE_ROOT, dirname(dir), f), join(root, dirname(dir), f)); } catch {}
+    }
+  }
+  assert.deepEqual(expoConfigProblems(root), []);
+  const json = join(root, 'TaskMind/apps/app/app.json');
+  writeFileSync(json, readFileSync(json, 'utf8').replace('"monochromeImage": "./assets/android-icon-monochrome.png"', '"monochromeImage": "./assets/other.png"'));
+  assert.match(expoConfigProblems(root).join('\n'), /TaskMind\/apps\/app\/app\.json: monochromeImage is \.\/assets\/other\.png, not \.\/assets\/android-icon-monochrome\.png/);
+  writeFileSync(json, readFileSync(json, 'utf8').replace(/\s*"backgroundImage": "[^"]*",/, ''));
+  assert.match(expoConfigProblems(root).join('\n'), /expected one backgroundImage, found 0/);
+});
+
+test('--root checks a plain-layout repo with all four checks', (t) => {
+  const repo = join(scratch(t), 'Sibling');
+  mkdirSync(join(repo, 'assets'), { recursive: true });
+  copyFileSync(join(SUITE_ROOT, 'ReadMind/assets/logo.svg'), join(repo, 'assets/logo.svg'));
+  const make = spawnSync('node', [join(SUITE_ROOT, 'tools/make-app-icons.mjs'), '--svg', join(repo, 'assets/logo.svg'), '--out', join(repo, 'assets/icons')], { encoding: 'utf8' });
+  assert.equal(make.status, 0, make.stderr);
+  assert.deepEqual(repoProblems(repo), []);
+  const run = () => spawnSync('node', [join(SUITE_ROOT, 'tools/check-icons.mjs'), '--root', repo], { encoding: 'utf8' });
+  assert.equal(run().status, 0);
+  // stale: the mark changes after the set was drawn
+  const logo = join(repo, 'assets/logo.svg');
+  writeFileSync(logo, readFileSync(logo, 'utf8').replace('#f0b429', '#f0b42a').replace('M 30 54 L 44 70', 'M 30 54 L 46 70'));
+  assert.match(repoProblems(repo).join('\n'), /icon-192\.png: not what make-app-icons\.mjs draws/);
+  // a square desktop icon, and a missing scenario
+  writeFileSync(join(repo, 'assets/icons/desktop/icon.png'), png(64, false));
+  assert.match(repoProblems(repo).join('\n'), /desktop\/icon\.png: the 64px image has opaque corners/);
+  rmSync(join(repo, 'assets/icons/android/monochrome.png'));
+  const failed = run();
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /no android-monochrome icon/);
 });
