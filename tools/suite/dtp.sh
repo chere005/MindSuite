@@ -7,7 +7,7 @@
 #   sh tools/suite/dtp.sh all --plan         resolve the order and stop
 #   sh tools/suite/dtp.sh all --full         tdtp: the full test run in each lane
 #   sh tools/suite/dtp.sh all --platforms    …and build the platforms too: each lane's
-#                                    iOS and Android builds (and PlanMind/TaskMind's Tauri desktop builds)
+#                                    iOS and Android builds (the desktop is MindSuite Desktop's)
 #
 # WHERE A PLATFORM BUILD ACTUALLY HAPPENS depends on the app, and that rule has
 # one home now: AGENTS.md's Platforms section. Short version — an app carrying
@@ -152,19 +152,15 @@ for T in $PLAN; do
       # NAMED, not implied, when the flag is set: since 2026-11-02 a bare app
       # dtp builds no platforms (the fast lane), so "every platform" has to be
       # said; a bare tdtp still builds all three, and naming them is the same.
-      # Only to a lane that takes the names — PlanMind's takes --web and
-      # --platforms only, and a bare call there still means all of them.
-      # TaskMind's takes them too, in one `--mac|--ios|--android|--windows)` arm
-      # (hence `[|)]`), and its bare call builds only the Mac and iOS apps, so
-      # leaving the names out would have skipped its Android build.
-      # CalMind, MealMind and AcctMind build no desktop app any more (MindSuite
-      # Desktop does) and REFUSE --mac in a `--mac|--windows|--linux)` arm, so a
-      # lane with its own `--ios)` arm gets the two device names alone.
+      # Only to a lane that takes the names. No app builds a desktop app any more
+      # (MindSuite Desktop does): CalMind, MealMind and AcctMind REFUSE --mac in a
+      # `--mac|--windows|--linux)` arm, so a lane with its own `--ios)` arm gets the
+      # two device names alone. PlanMind's and TaskMind's take `--ios|--android)`
+      # in one arm and build both phones on a bare call, so they get no names.
       LANE_ARGS=""
       if [ "$SELF_SHIPS" = 1 ]; then
         if [ "$PLATFORMS" = 0 ]; then LANE_ARGS="--web"
         elif grep -Eq -- '^ *--ios\)' "$R/tools/dtp.sh" 2>/dev/null; then LANE_ARGS="--ios --android"
-        elif grep -Eq -- '--mac[|)]' "$R/tools/dtp.sh" 2>/dev/null; then LANE_ARGS="--mac --ios --android"
         fi
       fi
       # A SELF-SHIPPING LANE ENDS NON-ZERO WHEN A DEVICE BUILD DID NOT FINISH

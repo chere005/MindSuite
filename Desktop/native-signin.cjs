@@ -1,7 +1,7 @@
 'use strict';
 
 // System-browser sign-in for the PlanMind and TaskMind panes: a Node port of the retired Tauri shells' plugin
-// (packages/tauri-plugin-mind-signin: protocol.rs, lib.rs, desktop.rs; seancheren-site docs/MINDSUITE-LOGIN.md, "Scoped
+// (tauri-plugin-mind-signin, in git history: protocol.rs, lib.rs, desktop.rs; seancheren-site docs/MINDSUITE-LOGIN.md, "Scoped
 // sessions for installed webviews").
 //
 // The pane never renders an account page: its navigations go through classify(). The neutral status page

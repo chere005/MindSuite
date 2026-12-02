@@ -1,7 +1,7 @@
 'use strict';
 
 // App sign-in, the desktop's half of the return (RFC 8252 section 7.3): a Node port of the retired Tauri shells' listener
-// (packages/tauri-plugin-mind-signin/src/loopback.rs).
+// (the retired tauri-plugin-mind-signin's loopback.rs, in git history).
 //
 // The page signs in through the suite's /account/app/ in the system browser, which ends in a redirect to
 // http://127.0.0.1:<port>/signin?code=...&state=...; this is the one-shot listener that catches it. It binds 127.0.0.1

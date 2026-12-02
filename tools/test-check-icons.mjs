@@ -49,25 +49,24 @@ function ico(frames) {
 }
 
 const SIZES = [16, 24, 32, 48, 64, 256];
-const ICO = 'App/native/src-tauri/icons/icon.ico';
+const ICO = 'App/icons/icon.ico';
 function writeIco(root, squareAt) {
   mkdirSync(join(root, dirname(ICO)), { recursive: true });
   writeFileSync(join(root, ICO), ico(SIZES.map((s) => [s, png(s, s !== squareAt)])));
 }
 
 test('the shipped desktop icons and monograms pass', () => {
-  assert.ok(desktopIcons().some((f) => f.endsWith('TaskMind/native/src-tauri/icons/icon.ico')));
-  assert.ok(desktopIcons().some((f) => f.endsWith('TaskMind/native/src-tauri/icons/icon.ico')));
+  assert.deepEqual(desktopIcons(), ['Desktop/assets/icon.png']);
   assert.deepEqual(iconProblems(), []);
   assert.deepEqual(monogramProblems(), []);
-  assert.ok(iosIcons().some((f) => f === 'TaskMind/native/src-tauri/icons/ios/AppIcon-512@2x.png'));
-  assert.equal(adaptiveForegrounds().length, 5);
+  assert.deepEqual(iosIcons(), ['TaskMind/apps/app/assets/icon.png']);
+  assert.deepEqual(adaptiveForegrounds(), ['TaskMind/apps/app/assets/android-icon-foreground.png']);
   assert.deepEqual(mobileProblems(), []);
 });
 
 test('an iOS icon with an alpha channel fails even when every pixel is opaque, and opaqueRgbPng fixes it', (t) => {
   const root = scratch(t);
-  const file = 'App/native/src-tauri/icons/ios/AppIcon-512@2x.png';
+  const file = 'App/icons/ios/AppIcon-512@2x.png';
   mkdirSync(join(root, dirname(file)), { recursive: true });
   const rgba = rgbaPng(8, (x, y) => (x === 3 && y === 4 ? 0xd58deeff : 0x111111ff));
   writeFileSync(join(root, file), rgba);
@@ -85,7 +84,7 @@ test('an iOS icon with an alpha channel fails even when every pixel is opaque, a
 
 test('an Android foreground passes inside the safe zone and fails past it', (t) => {
   const root = scratch(t);
-  const file = 'App/native/src-tauri/icons/android/mipmap-mdpi/ic_launcher_foreground.png';
+  const file = 'App/icons/android/mipmap-mdpi/ic_launcher_foreground.png';
   mkdirSync(join(root, dirname(file)), { recursive: true });
   // 108 px: the safe circle has a 33 px radius about (54, 54).
   writeFileSync(join(root, file), rgbaPng(108, (x, y) => (Math.hypot(x + 0.5 - 54, y + 0.5 - 54) < 32 ? 0xd58deeff : 0)));

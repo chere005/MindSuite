@@ -3,14 +3,13 @@
 //
 //   node tools/check-icons.mjs            exit 1 and name every problem
 //
-// 1. Desktop icons are the ROUNDED cut (assets/logo.svg, rx 20): every frame of a Tauri shell's icon.ico (16 to 256 px),
-//    its desktop PNGs, and MindSuite Desktop's icon.png (electron-builder makes the Windows .ico from it) must have
-//    transparent corners. A full-bleed square cut there shows as a square tile on the Windows desktop. iOS and Android
+// 1. Desktop icons are the ROUNDED cut (assets/logo.svg, rx 20): MindSuite Desktop's icon.png (electron-builder makes the
+//    Windows .ico from it), the suite's only desktop app, must have transparent corners (an .ico is checked at every frame). A full-bleed square cut there shows as a square tile on the Windows desktop. iOS and Android
 //    icons stay full-bleed on purpose (the system masks them), so they are not checked here.
 // 2. The short M of the monograms is one shape: `M 58 70 L 58 40 L 68 54 L 78 40 L 78 70`. Every copy of the AcctMind,
 //    PlanMind, ReadMind and TaskMind marks draws exactly it. (MealMind draws it shifted right and CalMind its own joined
 //    CM; neither is checked.)
-// 3. iOS icons (each Tauri shell's icons/ios/*.png) carry no alpha channel at all: App Store Connect refuses a marketing
+// 3. iOS icons (IOS_ICONS) carry no alpha channel at all: App Store Connect refuses a marketing
 //    icon with one (ITMS-90717) even when every pixel is opaque. They must be PNG colour type 0 or 2 without tRNS.
 // 4. An Android adaptive foreground (ADAPTIVE_FOREGROUNDS) is transparent outside the 66/108 safe-zone circle, because
 //    the launcher masks it (a circle on many devices) and the background layer supplies the tile colour.
@@ -26,9 +25,13 @@ export const STANDARD_M = 'M 58 70 L 58 40 L 68 54 L 78 40 L 78 70';
 export const CORNER_ALPHA_MAX = 16;
 /** Android's adaptive-icon safe zone: a circle 66 dp across on the 108 dp foreground. */
 export const SAFE_ZONE = 66 / 108;
-/** The shells whose Android foreground is drawn inside the safe zone (make-icons.mjs renders it). */
-export const ADAPTIVE_FOREGROUNDS = ['TaskMind/native/src-tauri/icons/android'];
-const DESKTOP_PNGS = ['icon.png', '32x32.png', '64x64.png', '128x128.png', '128x128@2x.png'];
+/** The Expo apps' Android foregrounds drawn inside the safe zone (TaskMind's, made by its retired make-icons.mjs; PlanMind's
+ *  and CalMind's are full-bleed and not held to this yet). */
+export const ADAPTIVE_FOREGROUNDS = ['TaskMind/apps/app/assets/android-icon-foreground.png'];
+/** The Expo apps' iOS icons drawn as opaque RGB (TaskMind's; the same caveat). */
+export const IOS_ICONS = ['TaskMind/apps/app/assets/icon.png'];
+/** The desktop raster icons: MindSuite Desktop's (every app's desktop app since the Tauri shells were retired). */
+export const DESKTOP_ICONS = ['Desktop/assets/icon.png'];
 
 /** Every mark that must end in the standard M: the app's own cuts, its web copy, Desktop's picker copy, an in-app copy. */
 export const MONOGRAMS = [
@@ -137,19 +140,14 @@ function tracked(root) {
   return null;
 }
 
-/** The desktop raster icons under `root`: each Tauri shell's icon.ico and desktop PNGs, and Desktop's icon.png. */
+/** The desktop raster icons under `root` that exist. */
 export function desktopIcons(root = SUITE_ROOT) {
-  const files = tracked(root) ?? [];
-  const shells = files.filter((f) => /(^|\/)src-tauri\/icons\/icon\.ico$/.test(f)).map((f) => f.slice(0, -'icon.ico'.length));
-  return [
-    ...shells.flatMap((dir) => ['icon.ico', ...DESKTOP_PNGS].map((name) => dir + name)).filter((f) => existsSync(join(root, f))),
-    ...['Desktop/assets/icon.png'].filter((f) => existsSync(join(root, f))),
-  ];
+  return DESKTOP_ICONS.filter((f) => existsSync(join(root, f)));
 }
 
 export function iconProblems(root = SUITE_ROOT, files = desktopIcons(root)) {
   const problems = [];
-  if (!files.some((f) => f.endsWith('.ico'))) problems.push('no Tauri icon.ico found to check');
+  if (!files.length) problems.push('no desktop icon found to check');
   for (const file of files) {
     let frames;
     try {
@@ -170,14 +168,16 @@ export function iconProblems(root = SUITE_ROOT, files = desktopIcons(root)) {
   return problems;
 }
 
-/** Each Tauri shell's iOS icons. */
-export function iosIcons(root = SUITE_ROOT) {
-  return (tracked(root) ?? []).filter((f) => /(^|\/)src-tauri\/icons\/ios\/[^/]+\.png$/.test(f));
+/** The tracked iOS icons of IOS_ICONS. */
+export function iosIcons(root = SUITE_ROOT, files = IOS_ICONS) {
+  const tracked_ = tracked(root) ?? [];
+  return files.filter((f) => tracked_.includes(f));
 }
 
-/** The Android adaptive foregrounds under ADAPTIVE_FOREGROUNDS (every density). */
-export function adaptiveForegrounds(root = SUITE_ROOT, dirs = ADAPTIVE_FOREGROUNDS) {
-  return (tracked(root) ?? []).filter((f) => dirs.some((d) => f.startsWith(`${d}/`)) && /\/mipmap-[^/]+\/ic_launcher_foreground\.png$/.test(f));
+/** The tracked Android adaptive foregrounds of ADAPTIVE_FOREGROUNDS. */
+export function adaptiveForegrounds(root = SUITE_ROOT, files = ADAPTIVE_FOREGROUNDS) {
+  const tracked_ = tracked(root) ?? [];
+  return files.filter((f) => tracked_.includes(f));
 }
 
 export function mobileProblems(root = SUITE_ROOT, ios = iosIcons(root), foregrounds = adaptiveForegrounds(root)) {

@@ -63,7 +63,7 @@ Per-app seams, so a shared body never forks for a value:
 | MealMind | recipes + shopping list on CalMind's server, kept apart by a sync space |
 | AcctMind | the ledger: a sibling RE-IMPLEMENTATION of the architecture, not a clone |
 | PlanMind | a private planner with a PHP server: one Expo app for web, iOS and Android; MindSuite Desktop hosts it |
-| TaskMind | a private web app on PlanMind's pattern, with macOS, iOS and Android shells |
+| TaskMind | a private team task app on PlanMind's pattern: one Expo app for web, iOS and Android; MindSuite Desktop hosts it |
 
 AcctMind takes the fold rule through `@mind/core/folds` (its
 `packages/core/src/folds.ts` is the one-line stub) and carries the drag rule
@@ -72,11 +72,11 @@ what lets a core whose tsconfig sets `"types": []` carry them. It also shares
 the desktop shell's `build.rs` and the release helpers. Its pick bar is its own
 fork of MealMind's.
 
-PlanMind and TaskMind are web apps first (vite and TypeScript, behaviour in
-`packages/core`, a PHP server in `server/lib`) with thin Tauri shells that open
-the same private HTTPS app, so they share only a few files: the themes, the
-atomic storage helper and its check, the Tauri `build.rs` and the release
-helpers. Neither is a private target in the `.private-targets` sense: their
+PlanMind and TaskMind are private apps on CalMind's Expo architecture (one
+`apps/app` for web, iOS and Android, behaviour in `packages/core`, a PHP server
+in `server/lib`); MindSuite Desktop hosts them on the desktop (their Tauri
+shells are retired). They share the themes, the suite top bar, the atomic
+storage helper and its check, and the lane helpers. Neither is a private target in the `.private-targets` sense: their
 lanes are tracked here, and `tools/suite/plan.sh` orders TaskMind after PlanMind.
 
 ### Private targets
@@ -193,7 +193,7 @@ other build costs only its remaining minutes. tools/suite/AGENTS.md's Platforms
 section has the details, and `tools/suite/check-heavy-lock.sh` the proofs.
 
 What takes it today: every app's `tools/build-platforms.sh` (PlanMind's and
-TaskMind's too, each carrying the lock byte for byte), AcctMind's `desktop/smoke.sh` when it builds, and
+TaskMind's too, each carrying the lock byte for byte), and
 the fallback here. It looks for no build process, only for the lock, so it
 does not see a build that never takes it: a private target's (in the dtp
 ORDER, carrying no copy of the helper), the TestMindSuite forks', an xcodebuild, gradle or cargo typed by hand, or a

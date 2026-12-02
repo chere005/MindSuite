@@ -282,12 +282,6 @@
       "copies": ["MealMind/tools/heavy-lock.sh", "AcctMind/tools/heavy-lock.sh", "PlanMind/tools/heavy-lock.sh", "TaskMind/tools/heavy-lock.sh", "Desktop/tools/heavy-lock.sh"]
     },
     {
-      "id": "tools-mac-sign-install-sh",
-      "origin": "Desktop/tools/mac-sign-install.sh",
-      "copies": ["TaskMind/tools/mac-sign-install.sh"],
-      "note": "Sign, notarize, staple, verify, then install a built .app. Tests: tools/ci/test-mac-sign-install.sh."
-    },
-    {
       "id": "tools-machine-env-sh",
       "origin": "CalMind/tools/machine-env.sh",
       "copies": ["MealMind/tools/machine-env.sh", "AcctMind/tools/machine-env.sh", "PlanMind/tools/machine-env.sh", "TaskMind/tools/machine-env.sh", "Desktop/tools/machine-env.sh"]

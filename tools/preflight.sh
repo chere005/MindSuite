@@ -43,13 +43,6 @@ node tools/mindsuite-release.mjs check --repo "$ROOT"
 (cd packages/mind-core && npm run --silent check)
 bash tools/ci/test-macos-signing.sh
 bash tools/ci/test-mac-sign-install.sh
-node --check tools/publish-update.mjs
-node --check tools/updater-keygen.mjs
-node --check tools/updater-keychain.mjs
-node --check tools/minisign-verify.mjs
-# the shared updater and the feed tools: cargo builds of the harness crate, under the heavy-build lock
-bash tools/ci/test-updater.sh
-bash tools/ci/test-publish-update.sh
 # MindSuite Desktop (Electron shell): updater, guard, feed, publishers (Mac and Windows/Linux), platform choices, staging from
 # the pinned checkouts, entitlement and sign-in tests (one MindSuite sign-in, iCloud sharing) need no install; the release tools are syntax-checked
 node --test Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs Desktop/test/pagereader.test.cjs \
@@ -59,8 +52,6 @@ node --check Desktop/tools/release-ci.cjs
 node --check Desktop/tools/release-mac.cjs
 node --check Desktop/tools/publish-desktop.cjs
 bash -n Desktop/tools/mac-sign-install.sh
-sh -n tools/publish-update-from-release.sh
-bash tools/ci/test-publish-update-from-release.sh
 sh tools/suite/check-plan.sh
 sh tools/suite/check-personal-data.sh --self-test
 sh tools/suite/check-personal-data.sh

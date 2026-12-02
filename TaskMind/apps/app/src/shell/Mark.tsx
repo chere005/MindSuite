@@ -1,8 +1,8 @@
 import Svg, { Path, Rect } from 'react-native-svg';
 
 /**
- * The suite-style monogram: TM in one stroke. The same drawing as server/public/TaskMind/icon.svg: tools/make-icons.mjs rewrites the
- * path and its colour here from assets/logo.svg, and the suite's tools/check-icons.mjs checks the short M.
+ * The suite-style monogram: TM in one stroke. The same drawing as server/public/TaskMind/icon.svg and assets/logo.svg (the retired tools/make-icons.mjs wrote the
+ * path and its colour here; keep them equal by hand), and the suite's tools/check-icons.mjs checks the short M.
  */
 export function Mark({ size = 72 }: { size?: number }) {
   return (
