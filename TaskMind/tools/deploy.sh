@@ -10,7 +10,7 @@
 #   $PUBLIC_BASE/TaskMind -> .taskmind/<UTC stamp>-<pid>   THE ONE serving pointer: a symlink with a RELATIVE target,
 #                              flipped atomically by swap_link; on a first install it is created last
 #   $PUBLIC_BASE/.taskmind/.htaccess          exactly "Require all denied" (written by the script, not the payload)
-#   $PUBLIC_BASE/.taskmind/<stamp>/           one public release: index.php api.php icon.svg build.txt .htaccess assets/ release.txt
+#   $PUBLIC_BASE/.taskmind/<stamp>/           one public release: index.php api.php icon.svg build.txt .htaccess assets/ _expo/ release.txt
 #   /home/protected/taskmind[-test]/releases/<stamp>/lib/   the same release's lib (only PHP reads it)
 #   /home/protected/taskmind[-test]/previous  a file holding the previous release's stamp (rollback bookkeeping)
 #   /home/protected/taskmind[-test]/.deploy.lock/            one deploy at a time (owner file inside)
@@ -124,6 +124,9 @@ audit_paths() (   # stdin: one dist path per line; prints one "path: reason" lin
     if [ -d "$p" ]; then
       case $p in
         dist/public|dist/public/TaskMind|dist/public/TaskMind/assets|dist/protected|dist/protected/lib) ;;
+        # The Expo web export: its lazy chunks under _expo/static/, and the images it bundles under assets/<path>/.
+        dist/public/TaskMind/_expo|dist/public/TaskMind/_expo/static|dist/public/TaskMind/_expo/static/js) ;;
+        dist/public/TaskMind/_expo/static/js/web|dist/public/TaskMind/_expo/static/css|dist/public/TaskMind/assets/*) ;;
         *) echo "$p: directory is not on the TaskMind payload allow-list" ;;
       esac
       continue
@@ -137,7 +140,8 @@ audit_paths() (   # stdin: one dist path per line; prints one "path: reason" lin
       dist/public/TaskMind/index.php|dist/public/TaskMind/api.php|dist/public/TaskMind/build.txt) ;;
       dist/public/TaskMind/icon.svg|dist/public/TaskMind/.htaccess) ;;
       dist/public/TaskMind/assets/*.js|dist/public/TaskMind/assets/*.css|dist/public/TaskMind/assets/*.svg) ;;
-      dist/public/TaskMind/assets/*.png|dist/public/TaskMind/assets/*.woff2) ;;
+      dist/public/TaskMind/assets/*.png|dist/public/TaskMind/assets/*.jpg|dist/public/TaskMind/assets/*.woff2|dist/public/TaskMind/assets/*.ttf) ;;
+      dist/public/TaskMind/_expo/static/js/web/*.js|dist/public/TaskMind/_expo/static/css/*.css) ;;
       dist/protected/lib/*.php) case ${p#dist/protected/lib/} in */*) echo "$p: nested lib path" ;; esac ;;
       dist/protected/lib/store-version.txt) ;;
       *) echo "$p: not on the TaskMind payload allow-list" ;;
@@ -160,6 +164,10 @@ audit_payload() {
             dist/protected/lib/bootstrap.php dist/protected/lib/taskmind.php dist/protected/lib/atomic.php \
             dist/protected/lib/limits.php dist/protected/lib/store-version.txt; do
     [ -f "$_f" ] || { echo "deploy: payload is missing $_f" >&2; return 1; }
+  done
+  # Every chunk the bundle loads by URL must ride with it: a release missing one breaks only the screen that asks for it.
+  for _c in $(grep -o '_expo/static/js/web/[A-Za-z0-9._-]*\.js' dist/public/TaskMind/assets/app.js | sort -u); do
+    [ -f "dist/public/TaskMind/$_c" ] || { echo "deploy: assets/app.js loads $_c, which is not in the payload; run the build again" >&2; return 1; }
   done
   # The rollback checks compare store-version.txt with the version the data was written at, so it must be the store version
   # the shipped lib itself reads and writes (limits.php is generated from model.ts and drift-checked by npm run check:limits).
