@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "apps": [
+    { "key": "calmind", "label": "CalMind", "path": "/calmind/", "color": "#34d399" },
+    { "key": "mealmind", "label": "MealMind", "path": "/MealMind/", "color": "#ff8a47" },
+    { "key": "planmind", "label": "PlanMind", "path": "/PlanMind/", "color": "#fb82a1" },
+    { "key": "taskmind", "label": "TaskMind", "path": "/taskmind/", "color": "#d58dee" },
+    { "key": "acctmind", "label": "AcctMind", "path": "/AcctMind/", "color": "#58c74e" },
+    { "key": "notemind", "label": "NoteMind", "path": "/NoteMind/", "color": "#2bc4ea" },
+    { "key": "scrollmind", "label": "ScrollMind", "path": "/ScrollMind/", "color": "#6792fe" }
+  ]
+}

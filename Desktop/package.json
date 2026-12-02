@@ -44,6 +44,7 @@
 			"shell.js",
 			"picker.js",
 			"picker.css",
+			"apps.json",
 			"assets/icon.png",
 			"assets/apps/*.svg"
 		],
