@@ -1,4 +1,4 @@
 {
-  "notemind": { "bundleId": "com.seancheren.notemind", "version": "1.7.0", "repo": "NoteMind", "tag": "v1.7.0", "commit": "ae949e636320a4308146713949bb98e473f1886d" },
+  "notemind": { "bundleId": "com.seancheren.notemind", "version": "1.13.0", "repo": "NoteMind", "tag": "v1.13.0", "commit": "a4b55e2e3129a5a45cc66e02f238781ab7b8bcf9" },
   "scrollmind": { "bundleId": "com.seancheren.scrollmind", "version": "2.8.0", "repo": "ScrollMind", "tag": "v2.8.0", "commit": "1dd38528c6a8a06814ec53cd2cf5dbd3abe6c06b" }
 }
