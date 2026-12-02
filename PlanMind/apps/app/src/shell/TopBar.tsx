@@ -56,7 +56,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
   </>;
   return (
     <>
-      <Box className={['topbar ms-app-bar', back && 'data-back'].filter(Boolean).join(' ')} role="banner" data={{ back: !!back }} style={[s.bar, { paddingTop: topInset }]}>
+      <Box className={['topbar ms-app-bar', back && 'data-back'].filter(Boolean).join(' ')} role="banner" data={{ back: !!back }} pointerEvents="box-none" style={[s.bar, { paddingTop: topInset }]}>
         <TopBarFrame title={phone ? 'PlanMind' : MODES[ctx.view]} titleNode={heading} left={left} controls={controls} account={<Account ctx={ctx} />} colors={barColors()} />
       </Box>
       {phone && <Box className="phone-toolbar mobile-only" style={s.toolbar}>
@@ -126,6 +126,7 @@ async function openAccount(href: string) {
 const s = themed(() => StyleSheet.create({
   // The frame draws the bar (64px, its rule, the 10px gap); the wrapper is the page's banner over the panels, with the safe area. Its
   // -1 takes the rule back out of the page's flow, as PlanMind's bar drew that line inside its 64px: the panels keep their boxes (74px down).
+  // It is box-none, so that pixel of empty gap over the next row (the phone's date row) never takes a press from it.
   bar: { backgroundColor: T.bg, zIndex: 11, marginBottom: -1 },
   account: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   // A block of its own, so a narrow bar ends the name in the shared ellipsis instead of cutting it mid-letter.
