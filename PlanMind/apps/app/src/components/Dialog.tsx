@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { T, themed } from '../theme';
-import { Box } from '../ui';
+import { Box, focusSoon } from '../ui';
 import { toBody } from './portal';
 
 /**
@@ -30,7 +30,7 @@ export function Dialog({ labelledBy, label, className, onClose, children, style,
       }
     };
     document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('keydown', key, true); if (before && document.contains(before)) { setTimeout(() => before.focus(), 0); } };
+    return () => { document.removeEventListener('keydown', key, true); if (before && document.contains(before)) { focusSoon(() => before as HTMLElement); } };
   }, []);
   const body = (
     <View style={[s.layer, place === 'bottom' && s.bottom]} pointerEvents="box-none">

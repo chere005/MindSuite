@@ -3,7 +3,7 @@ import { useCtx } from '../../store';
 import { themed } from '../../theme';
 import { ui } from '../../ui-state';
 import { Box, isWeb } from '../../ui';
-import { PeriodTabBar } from './ChoresTabBar';
+import { PeriodTabBar, focusChosenTabNext } from './ChoresTabBar';
 import { DayChores } from './DayChores';
 import { MonthChoresList } from './MonthChores';
 import { WeekChores } from './WeekChores';
@@ -30,7 +30,7 @@ export function ChoresView() {
     ui.setTab(view, tab);
     ctx.setChores(false);
     // The keyboard goes to the chosen tab of the planner's bar, drawn next.
-    if (isWeb) { setTimeout(() => document.querySelector<HTMLElement>('#period-panel [role=tab][aria-selected=true]')?.focus(), 0); }
+    focusChosenTabNext();
   };
   const body = view === 'day'
     ? <Box className="ch-day" style={s.day}><DayChores ctx={ctx} phone /></Box>

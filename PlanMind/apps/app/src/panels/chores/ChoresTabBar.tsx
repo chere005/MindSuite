@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { PHONE_TABS, type View as PlanView } from '@planmind/core';
 import { T, themed } from '../../theme';
-import { Box, Btn, Txt, isWeb } from '../../ui';
+import { Box, Btn, Txt, focusSoon, isWeb } from '../../ui';
 
 /**
  * A period's phone tab bar at the bottom of the page, as the planner's panels draw it (the DOM app's day/DayTabs.ts for the Day: four tabs,
@@ -15,6 +15,9 @@ import { Box, Btn, Txt, isWeb } from '../../ui';
  * A tab names a section only when that section is on the page (aria-controls): the planner's Chores tab leads to a page of its own and controls
  * none; the Chores view's bar controls just the Chores page.
  */
+/** After a tab hands the page over (the planner to the Chores view or back), the keyboard goes to the chosen tab of the bar drawn next (focusSoon). */
+export const focusChosenTabNext = () => focusSoon(() => document.querySelector<HTMLElement>('#period-panel [role=tab][aria-selected=true]'));
+
 export const LABEL: Record<string, string> = { schedule: 'Schedule', todo: 'To-do', notes: 'Notes', chores: 'Chores', calendar: 'Calendar', priorities: 'Priorities' };
 
 const stroke = { fill: 'none', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;

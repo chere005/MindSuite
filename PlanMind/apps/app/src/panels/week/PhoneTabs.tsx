@@ -1,7 +1,8 @@
 import { PHONE_TABS } from '@planmind/core';
 import type { PanelContext } from '../../store';
 import { ui } from '../../ui-state';
-import { isWeb } from '../../ui';
+import { focusSoon } from '../../ui';
+import { focusChosenTabNext } from '../chores/ChoresTabBar';
 
 /**
  * The phone tab of the Week and Month panels (the DOM app's week/PhoneTabs.ts; the bar itself is chores/ChoresTabBar.tsx PeriodTabBar). The
@@ -15,11 +16,11 @@ export function usePhoneTab(ctx: PanelContext, view: 'week' | 'month'): [string,
   const select = (next: string, keyboard: boolean) => {
     if (next === 'chores') {
       ctx.setChores(true);
-      if (isWeb) { setTimeout(() => document.querySelector<HTMLElement>('#period-panel [role=tab][aria-selected=true]')?.focus(), 0); }
+      focusChosenTabNext();
       return;
     }
     ui.setTab(view, next);
-    if (keyboard && isWeb) { setTimeout(() => document.getElementById(`wm-tab-${next}`)?.focus(), 0); }
+    if (keyboard) { focusSoon(() => document.getElementById(`wm-tab-${next}`)); }
   };
   return [tab, select];
 }

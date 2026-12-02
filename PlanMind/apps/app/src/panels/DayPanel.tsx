@@ -6,6 +6,7 @@ import { useCtx } from '../store';
 import { T, themed } from '../theme';
 import { ui, useUi } from '../ui-state';
 import { Box, isWeb } from '../ui';
+import { focusChosenTabNext } from './chores/ChoresTabBar';
 import { ChoresSection } from './day/ChoresSection';
 import { DayNotes } from './day/DayNotes';
 import { DayTabs } from './day/DayTabs';
@@ -86,7 +87,7 @@ export function DayPanel() {
     if (next === 'chores') {
       ctx.setChores(true);
       // The keyboard goes to the Chores view's own bar, drawn next, on its chosen tab (as ChoresView's leave does the other way).
-      if (isWeb) { setTimeout(() => document.querySelector<HTMLElement>('#period-panel [role=tab][aria-selected=true]')?.focus(), 0); }
+      focusChosenTabNext();
       return;
     }
     refocusTab.current = true;

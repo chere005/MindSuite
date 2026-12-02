@@ -6,7 +6,7 @@ import { monthShort, weekRange } from '../dates';
 import { useCtx } from '../store';
 import { T, themed } from '../theme';
 import { ui, useUi } from '../ui-state';
-import { Box, Btn, FONT, Txt, isWeb } from '../ui';
+import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { announce } from './Shell';
 
@@ -38,7 +38,7 @@ export function Sidebar({ phone, open, close, collapsed = false }: { phone: bool
     if (!isWeb || !open) { return; }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role=dialog][aria-modal=true]:not(#sidebar)')) { e.preventDefault(); close(); } };
     document.addEventListener('keydown', key);
-    setTimeout(() => (document.getElementById('drawer-close') as HTMLElement | null)?.focus(), 0);
+    focusSoon(() => document.getElementById('drawer-close'));
     return () => { document.removeEventListener('keydown', key); (document.getElementById('menu') as HTMLElement | null)?.focus(); };
   }, [open, close]);
 

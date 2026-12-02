@@ -7,7 +7,7 @@ import type { SendResult } from '../state';
 import { useCtx, type PanelContext } from '../store';
 import { T, themed } from '../theme';
 import { ui } from '../ui-state';
-import { Box, Btn, FONT, Txt, isWeb } from '../ui';
+import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { cls } from '../web';
 import { Swatch } from './ListPicker';
 
@@ -161,7 +161,7 @@ export function ListManager({ close }: { close: () => void }) {
     window.addEventListener('resize', measure);
     const heading = document.getElementById('manager-heading');
     heading?.setAttribute('tabindex', '-1');
-    setTimeout(() => heading?.focus(), 0);
+    focusSoon(() => heading);
     const el = dom()!;
     const h = () => handlers.current;
     // One rule for leaving a row being edited: Enter in its name saves, Escape cancels, the focus moving to the row's swatches or Delete keeps
@@ -216,7 +216,7 @@ export function ListManager({ close }: { close: () => void }) {
         e.preventDefault();
         const next = COLOR_KEYS[(COLOR_KEYS.indexOf(chosen) + step + COLOR_KEYS.length) % COLOR_KEYS.length]!;
         onPick(next);
-        setTimeout(() => dom()?.querySelector<HTMLElement>(`[data-focus="tray:${group}:${next}"]`)?.focus(), 0);
+        focusSoon(() => dom()?.querySelector<HTMLElement>(`[data-focus="tray:${group}:${next}"]`));
       } } as object : {})}>
       {COLOR_KEYS.map(key => (
         <Btn key={key} role="radio" className="tray-swatch" data={{ c: key, focus: `tray:${group}:${key}` }} label={colorName(key)} aria={{ checked: String(key === chosen) }}

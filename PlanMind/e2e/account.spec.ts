@@ -73,6 +73,13 @@ test.describe('the account menu', () => {
     expect((await face.boundingBox())!.height).toBe(32);
     expect(await face.evaluate(el => getComputedStyle(el).borderTopWidth)).toBe('2px');
     for (const row of await page.getByRole('menuitem').all()) { expect((await row.boundingBox())!.height).toBe(44); }
+    // Every row's words start at the same 12px inset, whether the row is a link, a button or the sign-out form's button.
+    const insets = await page.getByRole('menuitem').evaluateAll(rows => rows.map(row => {
+      const range = document.createRange(); range.selectNodeContents(row);
+      return Math.round(range.getBoundingClientRect().left - row.getBoundingClientRect().left);
+    }));
+    expect(insets.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(insets), `text insets ${insets}`).toEqual(new Set([12]));
     await page.screenshot({ path: info.outputPath('planmind-common-account-menu.png') });
     await page.setViewportSize({ width: view.width, height: 140 });
     const shortMenu = (await page.getByRole('menu').boundingBox())!;

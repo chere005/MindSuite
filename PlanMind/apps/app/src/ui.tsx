@@ -73,6 +73,20 @@ export const Box = forwardRef<View, Hooks & React.ComponentProps<typeof View>>(f
   return <View ref={ref} {...(isWeb ? { id, dataSet: data(d ?? {}) } as object : { testID: id })} style={[cls(className), style] as any} {...rest} />;
 });
 
+/**
+ * Web: puts the keyboard on `find()` a moment later (once the next draw has put it on the page), but only while the focus is still where it
+ * was now, or nowhere (the element that had it went away): a field focused, a menu opened or a control reached in that moment keeps it.
+ */
+export function focusSoon(find: () => HTMLElement | null | undefined) {
+  if (!isWeb) { return; }
+  const was = document.activeElement;
+  setTimeout(() => {
+    const now = document.activeElement;
+    if (now && now !== was && now !== document.body && document.contains(now)) { return; }
+    find()?.focus();
+  }, 0);
+}
+
 /** A web-only DOM element (a date input, a form) where React Native has none; nothing on native. */
 export function Dom({ tag, ...props }: { tag: string; [k: string]: unknown }) {
   if (!isWeb) { return null; }

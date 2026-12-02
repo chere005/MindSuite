@@ -5,7 +5,7 @@ import { weekRange } from '../dates';
 import { Icon, type IconName } from '../icons';
 import { useCtx, type PanelContext } from '../store';
 import { T, themed } from '../theme';
-import { Box, Btn, FONT, Txt, isWeb } from '../ui';
+import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { Dialog } from './Dialog';
 
 /**
@@ -120,7 +120,7 @@ export function DateSheet({ close }: { close: () => void }) {
   useLayoutEffect(() => {
     if (!isWeb) { return; }
     const root = body.current as unknown as HTMLElement | null;
-    setTimeout(() => (root?.querySelector<HTMLElement>('[data-date][tabindex="0"]') ?? document.querySelector<HTMLElement>('.date-sheet [data-close]'))?.focus(), 0);
+    focusSoon(() => root?.querySelector<HTMLElement>('[data-date][tabindex="0"]') ?? document.querySelector<HTMLElement>('.date-sheet [data-close]'));
   }, []);
 
   const pick = (date: string) => { close(); ctx.go(date, true); };

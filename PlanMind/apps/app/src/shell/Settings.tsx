@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useCtx } from '../store';
 import { THEMES, T, themed, type ThemeName } from '../theme';
-import { Box, Btn, Txt, isWeb } from '../ui';
+import { Box, Btn, Txt, focusSoon, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { Dialog } from '../components/Dialog';
 
@@ -16,7 +16,7 @@ export function Settings({ close }: { close: () => void }) {
   const [message, setMessage] = useState('');
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { if (isWeb) { setTimeout(() => document.querySelector<HTMLElement>('.themebtn[aria-pressed=true]')?.focus(), 0); } }, []);
+  useEffect(() => { focusSoon(() => document.querySelector<HTMLElement>('.themebtn[aria-pressed=true]')); }, []);
   const me = ctx.lists.find(l => l.id === ctx.me)?.name ?? ctx.me;
   const pick = async (name: ThemeName) => {
     if (name === ctx.state.theme) { return; }

@@ -5,7 +5,7 @@ import { dayLabel, shiftPeriod, type View as PlanView } from '@planmind/core';
 import { weekRange } from '../dates';
 import { useCtx, type PanelContext } from '../store';
 import { T, themed } from '../theme';
-import { Box, Btn, Dom, FONT, Txt, isWeb } from '../ui';
+import { Box, Btn, Dom, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { ListPicker } from '../picker/ListPicker';
 import { DateSheet } from '../components/DateSheet';
@@ -35,7 +35,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
           {back && <Btn id="back-view" className="back-button ms-app-icon" label={`Back to ${back}`} style={s.target} onPress={() => {
             ctx.goBack();
             // The Back that had the focus is gone: the keyboard goes to the date pill on a phone, the sidebar button on a desktop.
-            if (isWeb) { setTimeout(() => document.getElementById(phone ? 'date-pill' : 'sidebar-toggle')?.focus(), 0); }
+            focusSoon(() => document.getElementById(phone ? 'date-pill' : 'sidebar-toggle'));
           }}>
             <Face><Icon name="left" color={T.dim} /></Face><Txt id="back-label" className="sr-only" style={s.srOnly}>{BACK_LABEL[back]}</Txt>
           </Btn>}
@@ -136,10 +136,10 @@ function AccountMenu({ ctx }: { ctx: PanelContext }) {
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', key, true);
     document.addEventListener('focusout', leave, true);
-    if (open !== 'none') { setTimeout(() => { const list = items(); (open === 'last' ? list.at(-1) : list[0])?.focus(); }, 0); }
+    if (open !== 'none') { focusSoon(() => { const list = items(); return open === 'last' ? list.at(-1) : list[0]; }); }
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true); document.removeEventListener('focusout', leave, true); };
   }, [open]);
-  const row = { minHeight: 44, height: 44, boxSizing: 'border-box', display: 'flex', alignItems: 'center', width: '100%', margin: 0, padding: '8px 12px', border: 0, borderRadius: 8, background: 'transparent', color: T.text, fontFamily: FONT, fontSize: 14, fontWeight: 600, textAlign: 'left', textDecoration: 'none', cursor: 'pointer' };
+  const row = { minHeight: 44, height: 44, boxSizing: 'border-box', display: 'flex', alignItems: 'center', width: '100%', margin: 0, paddingTop: 8, paddingBottom: 8, paddingLeft: 12, paddingRight: 12, borderWidth: 0, borderRadius: 8, backgroundColor: 'transparent', color: T.text, fontFamily: FONT, fontSize: 14, fontWeight: 600, textAlign: 'left', textDecoration: 'none', cursor: 'pointer' };
   return (
     <Box className="account" style={s.account}>
       <Box className="account-menu ms-app-user" data={{ where: 'bar' }} style={{ position: 'relative' }}>

@@ -7,7 +7,7 @@ import { tone } from '../colors';
 import { Icon } from '../icons';
 import { useCtx } from '../store';
 import { T, themed } from '../theme';
-import { Box, Btn, FONT, Txt, isWeb } from '../ui';
+import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { ListManager } from './ListManager';
 import { RhythmEditor } from './RhythmEditor';
 
@@ -58,7 +58,7 @@ export function ListPicker() {
   const full = rows.some(row => row.checkDisabled);
   const hint = limitHint && full;
 
-  const focusButton = () => setTimeout(() => el(button)?.focus?.(), 0);
+  const focusButton = () => focusSoon(() => el(button) as HTMLElement | null);
   const setOpen = (next: boolean, focusBack = false) => {
     setOpenState(next);
     if (next) { setLimitHint(false); }
