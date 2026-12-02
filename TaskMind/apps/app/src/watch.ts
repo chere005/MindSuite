@@ -1,5 +1,5 @@
-import type { Reply } from '../packages/core/src/taskmind';
-import { screenFor } from '../packages/core/src/taskmind';
+import type { Reply } from '@taskmind/core';
+import { screenFor } from '@taskmind/core';
 import type { ReleaseWatch } from './release';
 
 /** How often an open, visible page asks the server again. */

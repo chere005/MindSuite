@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { THEMES, type ThemeName } from '../app/theme';
+import { THEMES, type ThemeName } from '../apps/app/src/theme';
 import { ACCOUNT, API, PAGE, apiLogin, browserStorage, login, plantAccount, rewriteSession, signInAtAccount, uniqueUser } from './helpers';
 
 // The gate and the shell. Both projects (desktop and phone) run this file against one disposable server on the suite's shared sign-in
@@ -107,23 +107,25 @@ test.describe('the shell', () => {
 
   test('the account menu keeps its full touch target and signs out through the existing form', async ({ page }) => {
     await login(page, 'alex');
-    const bar = page.locator('.ms-app-bar');
+    // The suite's top bar (SuiteTopBar.tsx, the Expo apps' canon): its hooks are its testIDs.
+    const bar = page.getByTestId('suite-topbar');
     await expect(bar).toBeVisible();
     expect((await bar.boundingBox())!.height).toBe(64);
-    expect((await page.locator('#userBtn').boundingBox())!.height).toBe(44);
-    await page.locator('#userBtn').click();
-    await expect(page.locator('#userMenu')).toBeVisible();
-    await expect(page.locator('#userMenu form input[name=csrf]')).toHaveValue(/.+/);
-    await expect(page.locator('#userMenu form input[name=action]')).toHaveValue('logout');
+    expect((await page.getByTestId('userBtn').boundingBox())!.height).toBe(44);
+    await page.getByTestId('userBtn').click();
+    const menu = page.getByTestId('suite-account-menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('form input[name=csrf]')).toHaveValue(/.+/);
+    await expect(menu.locator('form input[name=action]')).toHaveValue('logout');
     await page.keyboard.press('Escape');
-    await expect(page.locator('#userMenu')).toBeHidden();
-    await expect(page.locator('#userBtn')).toBeFocused();
+    await expect(menu).toBeHidden();
+    await expect(page.getByTestId('userBtn')).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
-  test('the account menu opens by arrow key, navigates rows and closes before Tab leaves', async ({ page }) => {
+  test('the account menu opens by arrow key, navigates rows and keeps Tab inside until Escape', async ({ page }) => {
     await login(page, 'alex');
-    const button = page.locator('#userBtn'), menu = page.getByRole('menu'), items = menu.getByRole('menuitem');
+    const button = page.getByTestId('userBtn'), menu = page.getByRole('menu'), items = menu.getByRole('menuitem');
     await button.focus();
     await page.keyboard.press('ArrowDown');
     await expect(menu).toBeVisible();
@@ -138,7 +140,10 @@ test.describe('the shell', () => {
     await expect(button).toBeFocused();
     await page.keyboard.press('ArrowUp');
     await expect(items.last()).toBeFocused();
+    // The suite's canon menu keeps the keyboard inside it (Tab wraps) until Escape closes it.
     await page.keyboard.press('Tab');
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await button.click();
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
@@ -147,15 +152,36 @@ test.describe('the shell', () => {
     await expect(button).toBeFocused();
   });
 
+  test('inside MindSuite Desktop (data-ms-account-managed) the pill is the app\'s Settings, with no Account or Sign out', async ({ page }) => {
+    await login(page, 'alex');
+    const button = page.getByTestId('userBtn');
+    await expect(button).toContainText('Alex');
+    await page.evaluate(() => document.documentElement.setAttribute('data-ms-account-managed', 'true'));
+    await expect(button).toHaveText('Settings');
+    await expect(button).toHaveAccessibleName('App settings');
+    await button.click();
+    const menu = page.getByTestId('suite-account-menu');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Settings']);
+    await expect(menu.locator('form')).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    // The marker is presentation only and live: taken away, the account and its rows come back.
+    await page.evaluate(() => document.documentElement.removeAttribute('data-ms-account-managed'));
+    await expect(button).toContainText('Alex');
+    await button.click();
+    await expect(menu.getByRole('menuitem')).toHaveText(['Account', 'Settings', 'Sign out']);
+  });
+
   test('shared Account and Settings links preserve the return to TaskMind', async ({ page }) => {
     const next = '/account/?next=%2FTaskMind%2F';
     await login(page, 'alex');
-    await page.locator('#userBtn').click();
-    await expect(page.getByRole('menuitem', { name: 'Account', exact: true })).toHaveAttribute('href', next);
+    // The canon menu's rows are buttons, not links: Account's return is checked by where it goes (below).
+    await page.getByTestId('userBtn').click();
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('link', { name: 'Manage account and sign-in' })).toHaveAttribute('href', next);
     await page.getByRole('button', { name: 'Done', exact: true }).click();
-    await page.locator('#userBtn').click();
+    await page.getByTestId('userBtn').click();
     await page.getByRole('menuitem', { name: 'Account', exact: true }).click();
     await expect(page).toHaveURL(/\/account\/\?next=%2FTaskMind%2F$/);
     // The real account page, signed in: it offers the way back to TaskMind.
@@ -179,8 +205,8 @@ test.describe('the shell', () => {
 
   test('signing out ends the session', async ({ page, request }) => {
     await login(page, 'alex');
-    await page.locator('#userBtn').click();
-    // The shared account menu (suite-topbar.js) gives its rows the menuitem role, as CalMind's menu does.
+    await page.getByTestId('userBtn').click();
+    // The shared account menu (SuiteTopBar.tsx) gives its rows the menuitem role, as CalMind's menu does.
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
     await page.goto(PAGE);

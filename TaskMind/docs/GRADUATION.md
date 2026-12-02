@@ -1,6 +1,6 @@
 # From the interim page to this app
 
-TaskMind began as `seancheren.com/taskmind/`, a plain-PHP page inside seancheren-site (its `docs/TASKMIND.md`, `docs/TASKMIND-TEAM.md`, `docs/TASKMIND-UI.md`, `lib/taskmind*.php`, `lib/taskmind-ui/`). It keeps running there, untouched, until this app replaces it. This repo is the graduation: PlanMind's architecture (a vite + TypeScript web app with its behavior in `packages/core`, a PHP server in `server/lib`, thin Tauri shells that open the same HTTPS app) for a team task app.
+TaskMind began as `seancheren.com/taskmind/`, a plain-PHP page inside seancheren-site (its `docs/TASKMIND.md`, `docs/TASKMIND-TEAM.md`, `docs/TASKMIND-UI.md`, `lib/taskmind*.php`, `lib/taskmind-ui/`). It keeps running there, untouched, until this app replaces it. This repo is the graduation: CalMind's architecture (one Expo / React Native app in `apps/app` for the web, iOS and Android, its behavior in `packages/core`, a PHP server in `server/lib`; MindSuite Desktop on the desktop) for a team task app. It began on PlanMind's earlier one (a Vite web app and thin Tauri shells); the Tauri shells remain until they are retired.
 
 ## What the scaffold (0.1.0) holds
 
@@ -11,7 +11,7 @@ TaskMind began as `seancheren.com/taskmind/`, a plain-PHP page inside seancheren
 | The team and its gate: seed team (the owner owner, the partner admin; `taskmind_owners` in the site config), member cleaning, the fail-closed gate | `server/lib/taskmind.php` (`team_member`) | `tm_seed_*`, `tm_clean_members()`, `taskmind_may()`, `tm_gate_ids()` |
 | The encrypted workspace store, its plaintext version marker and one-time backup on a version bump | `server/lib/store.php` | PlanMind's `Store` (the interim page keeps `taskmind-shared.json` with the site's `store_write()`) |
 | Session reply, sign-in page, login rate limit, test-instance staging accounts | `server/public/TaskMind/`, `server/lib/` | PlanMind's entrypoints and bootstrap |
-| A shell that signs in, shows who and which role, and closes at once when the session or the membership ends | `app/` | new (the interim page's interface is not ported yet) |
+| A shell that signs in, shows who and which role, and closes at once when the session or the membership ends | `apps/app/` | new (the interim page's interface is not ported yet) |
 
 `server/lib/limits.php` is generated from `model.ts`; the interim page's `TM_MATRIX` and caps exist once now, in `model.ts`.
 

@@ -128,7 +128,7 @@ test("TaskMind's former M fails, in any copy", (t) => {
     copyFileSync(join(SUITE_ROOT, file), join(root, file));
   }
   assert.deepEqual(monogramProblems(root), []);
-  for (const file of ['TaskMind/assets/logo-square.svg', 'TaskMind/app/shell/Shell.ts', 'Desktop/assets/apps/taskmind.svg']) {
+  for (const file of ['TaskMind/assets/logo-square.svg', 'TaskMind/apps/app/src/shell/Mark.tsx', 'Desktop/assets/apps/taskmind.svg']) {
     const path = join(root, file);
     writeFileSync(path, readFileSync(path, 'utf8').replace(STANDARD_M, 'M 56 70 V 44 L 68 57 L 80 44 V 70'));
     assert.match(monogramProblems(root).join('\n'), new RegExp(`${file.replace(/[.]/g, '\\.')}: the M is not the suite's short M`));

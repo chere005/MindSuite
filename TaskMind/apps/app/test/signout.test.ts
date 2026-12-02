@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signOutPlan } from './Shell';
+import { signOutPlan } from '../src/signout';
 
 describe('where Sign out posts', () => {
   it('posts to the page itself when #app names no account page', () => {

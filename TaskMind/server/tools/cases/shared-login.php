@@ -12,7 +12,11 @@ declare(strict_types=1);
 //   4b. On, member.add judges the shared store's accounts (never the legacy list), only after the permission check; an unreadable store is a 503.
 //   5. On, the team gate is read on every request: a removal, a demotion and a damaged workspace take effect at once.
 //   6. On, no second door: a legacy PHP session, a bearer, a scoped (CalMind) token as bearer or cookie, a post to the page: all refused.
-//      An installed shell's native_taskmind cookie is fixed to /taskmind/ (the interim page), so it never opens /TaskMind/ either.
+//      The phone app's (and MindSuite Desktop's) native_taskmind credential is for /TaskMind/, this app: it opens the page in its native
+//      context (Sign out posts native_signout) and the API (writes need its CSRF token), never another app's path nor as an account cookie.
+//
+// The sign-in library under test is the site's, overlaid with this repo's canon (packages/mind-server/lib/mindsuite-*.php), so a canon
+// change is tested here before the site's copy is synced, never passed on a stale copy.
 //   7. On, but it cannot work (the store, the key, the library, the gate's answer): 503 or no page at all, never the legacy path.
 
 $source = getenv('TASKMIND_TEST_SITE_LIB') ?: '';
@@ -99,6 +103,10 @@ $copy = function (string $to, string $variant = '') use ($source): void {
         if ($name === '.' || $name === '..' || preg_match('/^config(?:\.[^\/]*)?\.php$/', $name) || !is_file($source . '/' . $name)) { continue; }
         copy($source . '/' . $name, $to . '/' . $name);
     }
+    // The canon sign-in files over the site's copies of them (the site holds byte copies: tools/shared-files.json, --external).
+    foreach (glob(dirname(__DIR__, 4) . '/packages/mind-server/lib/mindsuite-*.php') ?: [] as $canon) {
+        if (is_file($to . '/' . basename($canon))) { copy($canon, $to . '/' . basename($canon)); }
+    }
     $file = $to . '/mindsuite-site-auth.php';
     $text = (string)file_get_contents($file);
     $count = 0;
@@ -150,7 +158,7 @@ foreach (['alex', 'sam', 'max', 'outsider', 'guest'] as $name) {
     $out[$name] = msa_login($cfg, $name, $name . '-password-1', 'Firefox', '203.0.113.1');
 }
 $out['alex-calmind'] = msa_login($cfg, 'alex', 'alex-password-1', 'phone', '203.0.113.1', 'calmind');
-// An installed shell's app credential (what /account/app/session.php mints): scope native_taskmind, cookie MSSESS_APP_taskmind at /taskmind/.
+// The phone app's credential (what /account/app/session.php mints): scope native_taskmind, cookie MSSESS_APP_taskmind at /TaskMind/.
 $out['alex-native'] = msa_login($cfg, 'alex', 'alex-password-1', 'TaskMind native webview', '203.0.113.1', 'native_taskmind');
 echo json_encode($out);
 PHP);
@@ -347,10 +355,49 @@ try {
     check(sl_http($scratch, 'POST', '/TaskMind/api.php', [...SL_JSON, 'Cookie: PHPSESSID=' . $legacyId, 'X-CSRF-Token: ' . $legacyCsrf], json_encode($project))['status'] === 401, 'nor a write with that session\'s own token');
     $both = sl_json(sl_http($scratch, 'GET', '/TaskMind/api.php', ['Cookie: ' . $alex . '; PHPSESSID=' . $legacyId]));
     check(($both['me'] ?? '') === 'alex' && ($both['csrf'] ?? '') === $session['alex']['csrf'], 'a request that carries both is judged on the shared cookie alone (its token, not the PHP session\'s)');
-    $nativeCookie = ['Cookie: MSSESS_APP_taskmind=' . $session['alex-native']['token']];
+    // The app's native_taskmind credential (the phone app, MindSuite Desktop's pane): this app, in its native context.
+    $nativeToken = $session['alex-native']['token'];
+    $nativeCsrf = $session['alex-native']['csrf'];
+    $nativeCookie = ['Cookie: MSSESS_APP_taskmind=' . $nativeToken];
     $p = sl_http($scratch, 'GET', '/TaskMind/', $nativeCookie);
-    check($p['status'] === 303 && $p['location'] === $nextUrl && !str_contains($p['body'], 'data-signout-op'), 'the shell\'s native_taskmind cookie (fixed to /taskmind/) does not open /TaskMind/');
-    check(sl_http($scratch, 'GET', '/TaskMind/api.php', $nativeCookie)['status'] === 401, 'nor its API');
+    check($p['status'] === 200 && str_contains($p['body'], 'app.js') && str_contains($p['body'], 'data-signout-op="native_signout"') && !str_contains($p['body'], 'data-signout-next'),
+        'the app\'s native_taskmind credential opens /TaskMind/ in its native context (Sign out posts native_signout): ' . $p['status']);
+    check(!isset($p['headers']['set-cookie']) && str_contains(implode(',', $p['headers']['cache-control'] ?? []), 'no-store'), 'with no cookie set and nothing cacheable');
+    $nativeApi = sl_http($scratch, 'GET', '/TaskMind/api.php', $nativeCookie);
+    check($nativeApi['status'] === 200 && (sl_json($nativeApi)['me'] ?? '') === 'alex' && (sl_json($nativeApi)['csrf'] ?? '') === $nativeCsrf, 'and its API, as alex, with that credential\'s own CSRF token');
+    $nativeWrite = fn(array $headers) => sl_http($scratch, 'POST', '/TaskMind/api.php', [...SL_JSON, ...$nativeCookie, ...$headers],
+        json_encode(['op' => 'project.add', 'data' => ['name' => 'Written by the app', 'color' => '#AABBCC'], 'requestId' => 'sl-native-' . bin2hex(random_bytes(4)),
+            'base' => sl_json(sl_http($scratch, 'GET', '/TaskMind/api.php?view=workspace', $nativeCookie))['state']['rev']]));
+    $before = $workspaceBytes();
+    check($nativeWrite([])['status'] === 403, 'a native write without its CSRF token is a 403');
+    check($nativeWrite(['X-CSRF-Token: ' . $session['alex']['csrf'], 'Origin: ' . $origin])['status'] === 403, 'and with the web session\'s token');
+    check($workspaceBytes() === $before, 'neither wrote anything');
+    $w = $nativeWrite(['X-CSRF-Token: ' . $nativeCsrf, 'Origin: ' . $origin]);
+    check($w['status'] === 200 && (sl_json($w)['ok'] ?? null) === true, 'with its own token it writes (' . $w['status'] . ': ' . substr($w['body'], 0, 160) . ')');
+    foreach ([
+        'the native token as the account cookie' => ['Cookie: MSSESS=' . $nativeToken],
+        'the native token as a bearer' => ['Authorization: Bearer ' . $nativeToken],
+        'the native cookie with an Authorization header beside it' => [...$nativeCookie, 'Authorization: Bearer ' . $nativeToken],
+        'the token under another app\'s native cookie' => ['Cookie: MSSESS_APP_planmind=' . $nativeToken],
+    ] as $why => $headers) {
+        $a = sl_http($scratch, 'GET', '/TaskMind/api.php', $headers);
+        check($a['status'] === 401 && !str_contains($a['body'], '"me"'), "$why: the API answers 401 ({$a['status']})");
+    }
+    // Never another app's path: the library's own answer for the interim page, PlanMind and a look-alike, from a disposable copy.
+    file_put_contents($sb . '/native-paths.php', '<?php [, $lib, $dir, $token] = $argv; require $lib . "/mindsuite-app-signin.php"; $cfg = msa_config("prod", "disposable-site-auth-fixture", $dir . "/protected"); $out = [];'
+        . ' foreach (["/TaskMind/", "/TaskMind/api.php", "/taskmind/", "/taskmind/api.php", "/PlanMind/", "/TaskMindx/", "/", "/TaskMind/../PlanMind/"] as $path) {'
+        . ' $s = msa_native_web_session($cfg, "taskmind", ["REQUEST_URI" => $path, "REMOTE_ADDR" => "203.0.113.1"], ["MSSESS_APP_taskmind" => $token]); $out[$path] = $s === null ? null : $s["user"]; }'
+        . ' $s = msa_native_web_session($cfg, "planmind", ["REQUEST_URI" => "/PlanMind/", "REMOTE_ADDR" => "203.0.113.1"], ["MSSESS_APP_planmind" => $token]); $out["planmind"] = $s === null ? null : $s["user"];'
+        . ' echo json_encode($out);');
+    $paths = json_decode((string)shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, ...sl_php_flags(), $sb . '/native-paths.php', $lib, $accounts, $nativeToken])) . ' 2>&1'), true);
+    check($paths === ['/TaskMind/' => 'alex', '/TaskMind/api.php' => 'alex', '/taskmind/' => null, '/taskmind/api.php' => null, '/PlanMind/' => null,
+        '/TaskMindx/' => null, '/' => null, '/TaskMind/../PlanMind/' => null, 'planmind' => null],
+        'the native_taskmind credential is for /TaskMind/ only: not the interim /taskmind/, not PlanMind, not as PlanMind\'s credential: ' . json_encode($paths));
+    // Its own Sign out: native_signout with its token ends that credential and only it.
+    $out = sl_http($scratch, 'POST', '/TaskMind/', ['Content-Type: application/x-www-form-urlencoded', ...$nativeCookie, 'Origin: ' . $origin], http_build_query(['action' => 'native_signout', 'csrf' => $nativeCsrf]));
+    check($out['status'] === 303 && $out['location'] === '/account/?native_signed_out=taskmind', 'the app\'s Sign out (native_signout) ends its credential and shows the signed-out page: ' . $out['status'] . ' ' . ($out['location'] ?? ''));
+    check(sl_http($scratch, 'GET', '/TaskMind/api.php', $nativeCookie)['status'] === 401, 'after it the credential opens nothing');
+    check(sl_http($scratch, 'GET', '/TaskMind/api.php', sl_cookie($alex))['status'] === 200, 'and alex\'s web session is untouched');
     $scoped = $session['alex-calmind']['token'];
     $before = $workspaceBytes();
     foreach ([

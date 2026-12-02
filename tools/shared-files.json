@@ -4,7 +4,7 @@
     {
       "id": "app-components-suite-topbar-tsx",
       "origin": "CalMind/apps/app/src/components/SuiteTopBar.tsx",
-      "copies": ["MealMind/app/src/components/SuiteTopBar.tsx", "AcctMind/apps/app/src/components/SuiteTopBar.tsx", "PlanMind/apps/app/src/components/SuiteTopBar.tsx"]
+      "copies": ["MealMind/app/src/components/SuiteTopBar.tsx", "AcctMind/apps/app/src/components/SuiteTopBar.tsx", "PlanMind/apps/app/src/components/SuiteTopBar.tsx", "TaskMind/apps/app/src/components/SuiteTopBar.tsx"]
     },
     {
       "id": "app-components-wide-frame-tsx",
@@ -14,12 +14,12 @@
     {
       "id": "suite-topbar-css",
       "origin": "packages/mind-server/assets/suite-topbar.css",
-      "copies": ["ReadMind/public/suite-topbar.css", "TaskMind/app/styles/suite-topbar.css"]
+      "copies": ["ReadMind/public/suite-topbar.css"]
     },
     {
       "id": "suite-topbar-js",
       "origin": "packages/mind-server/assets/suite-topbar.js",
-      "copies": ["ReadMind/public/suite-topbar.js", "TaskMind/app/shell/suite-topbar.js"]
+      "copies": ["ReadMind/public/suite-topbar.js"]
     },
     {
       "id": "mind-server-lib-atomic-php",
@@ -219,7 +219,7 @@
     {
       "id": "app-src-theme-ts",
       "origin": "CalMind/apps/app/src/theme.ts",
-      "copies": ["MealMind/app/src/theme.ts", "PlanMind/apps/app/src/theme.ts", "TaskMind/app/theme.ts"]
+      "copies": ["MealMind/app/src/theme.ts", "PlanMind/apps/app/src/theme.ts", "TaskMind/apps/app/src/theme.ts"]
     },
     {
       "id": "app-src-ui-tsx",

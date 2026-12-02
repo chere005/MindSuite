@@ -26,6 +26,7 @@ export const APPS = [
   { app: 'CalMind', appJson: 'CalMind/apps/app/app.json' },
   { app: 'MealMind', appJson: 'MealMind/app/app.json' },
   { app: 'PlanMind', appJson: 'PlanMind/apps/app/app.json' },
+  { app: 'TaskMind', appJson: 'TaskMind/apps/app/app.json' },
 ];
 /** The native shells (Tauri only) that sign in through /account/app/native.php: the client key is lib.rs's `const APP`, and the
  *  bundle identifier is that client's scheme. */

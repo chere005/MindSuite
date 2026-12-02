@@ -255,7 +255,7 @@ try {
     $cfg['cookie_path'] = '/';
     $p = msa_native_web_policy($cfg, 'planmind');
     check($p === ['app' => 'planmind', 'scope' => 'native_planmind', 'cookie' => $cfg['cookie'] . '_APP_planmind', 'path' => '/PlanMind/'] &&
-        msa_native_web_policy($cfg, 'taskmind')['path'] === '/taskmind/' && msa_native_web_policy($cfg, 'calmind')['path'] === '/calmind/api/' &&
+        msa_native_web_policy($cfg, 'taskmind')['path'] === '/TaskMind/' && msa_native_web_policy($cfg, 'calmind')['path'] === '/calmind/api/' &&
         msa_native_web_policy($cfg, 'mealmind')['path'] === '/calmind/api/' && msa_native_web_policy($cfg, 'PlanMind') === null &&
         msa_native_web_policy($cfg, 'nosuchapp') === null, 'the native web policy table is exact');
     $test = ['cookie_path' => '/test/'] + $cfg;

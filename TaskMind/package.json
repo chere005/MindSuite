@@ -5,21 +5,24 @@
   "type": "module",
   "scripts": {
     "dev": "node tools/preview.mjs",
-    "build": "vite build && node tools/package.mjs",
-    "typecheck": "tsc --noEmit",
+    "build": "npm run export:web && node tools/package.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/app",
     "test:core": "vitest run && npm run test:atomic",
     "test:server": "node tools/php.mjs server/tools/test.php",
     "test:atomic": "node tools/php.mjs server/tools/atomic-test.php",
     "test:native": "sh tools/test-native.sh",
+    "check:version": "node tools/version.mjs check",
     "test:deploy": "sh tools/test-deploy.sh",
     "test:deploy:mutations": "sh tools/test-deploy.sh --mutations",
     "test:e2e": "playwright test",
-    "test": "npm run typecheck && npm run check:limits && npm run test:core && npm run test:server && npm run test:native && npm run test:deploy",
+    "test": "npm run typecheck && npm run check:limits && npm run test:core && npm run check:version && npm run test:server && npm run test:native && npm run test:deploy",
     "check:core": "node tools/check-core.mjs",
     "check:limits": "node tools/check-limits.mjs",
     "deploy": "sh tools/deploy.sh",
     "dtp": "sh tools/dtp.sh",
-    "tdtp": "sh tools/tdtp.sh"
+    "tdtp": "sh tools/tdtp.sh",
+    "export:web": "npm -w app exec expo export -- -p web --output-dir dist",
+    "web": "npm -w app run web"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
@@ -30,5 +33,9 @@
   },
   "dependencies": {
     "@mind/core": "file:../packages/mind-core"
-  }
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/app"
+  ]
 }

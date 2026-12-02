@@ -25,6 +25,11 @@ const Nav = Object.freeze({
   OpenExternal: 'open-external', // another account page (settings, passkeys): the system browser opens it, never the pane
 });
 
+/** The page each native pane opens, which is exactly the path its `native_<app>` credential is for: the site's
+ *  MSA_NATIVE_WEB_PATHS (packages/mind-server/lib/mindsuite-app-signin.php; a test holds the two equal). TaskMind's pane is
+ *  the Expo app at /TaskMind/; the suite table's /taskmind/ stays the interim web page the site's MindSuite tab frames. */
+const NATIVE_APP_PATHS = Object.freeze({ planmind: '/PlanMind/', taskmind: '/TaskMind/' });
+
 /** The full-account cookies an old in-pane sign-in may have left, on any instance (all at path "/"). */
 const LEGACY_COOKIES = Object.freeze(['MSSESS', 'MSSESS_TEST', 'MSSESS_DEV']);
 
@@ -356,6 +361,6 @@ function createNativeSignin({
 }
 
 module.exports = {
-  LEGACY_COOKIES, Nav, authorizeUrl, checkReply, classify, createNativeSignin, loopbackRedirect, newPkce, originOf,
+  LEGACY_COOKIES, NATIVE_APP_PATHS, Nav, authorizeUrl, checkReply, classify, createNativeSignin, loopbackRedirect, newPkce, originOf,
   nativeCookie, parseCallback, purgeLegacyCookies, redeemNativeCode, redeemOverHttps, redemptionBody, s256, signOutNative, statusPage,
 };
