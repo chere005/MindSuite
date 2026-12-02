@@ -113,7 +113,7 @@ gh repo create OWNER/MindSuite --private                           # no README, 
 gh repo view OWNER/MindSuite --json visibility,defaultBranchRef -q .visibility # PRIVATE
 ```
 
-Actions secrets and variables do not move. The Tauri Release workflows (`planmind-release.yml`, `taskmind-release.yml`, macOS job) read these repository
+Actions secrets and variables do not move. The Tauri Release workflow (`taskmind-release.yml`, macOS job) read these repository
 secrets, and nothing else (no variables, no environments;
 `GITHUB_TOKEN` is automatic). Names only; each value comes from the owner's Apple developer account or keychain and is
 entered at the prompt, never on a command line, in a file or in a chat:
@@ -211,7 +211,7 @@ into MindSuite Desktop on 2026-11-29 (see "The retired Tauri desktop apps"). So:
 - Never `gh run rerun` (the re-run is the person's, so its bot-only jobs skip); re-dispatch with
   `gh workflow run <file> --ref <ref> -f ...`.
 - The secrets of step 5 must exist before the first tag. Dry run without publishing anything:
-  `gh workflow run planmind-release.yml --repo OWNER/MindSuite --ref main -f preflight=true`. Runs on a private repository
+  `gh workflow run taskmind-release.yml --repo OWNER/MindSuite --ref main -f preflight=true`. Runs on a private repository
   spend billed minutes (macOS counts ten times); on a public one they are free, so do the dry run after step 8.
 
 ## Lanes and the public remote
@@ -275,9 +275,9 @@ into the suite root (2026-11-29), `COREMIND_DIR` must name a directory directly 
 
 ## Signing, installers and updates
 
-The shared pieces the Tauri apps PlanMind and TaskMind consume; MindSuite Desktop uses the signing half
-(`mac-sign-install.sh`, `notarize-dmg.sh`, `verify-macos-dmg.sh`). CalMind, MealMind and AcctMind consumed them until their
-desktop builds were folded into MindSuite Desktop on 2026-11-29. macOS is Apple Silicon only.
+The shared pieces the Tauri app TaskMind consumes; MindSuite Desktop uses the signing half
+(`mac-sign-install.sh`, `notarize-dmg.sh`, `verify-macos-dmg.sh`). CalMind, MealMind, AcctMind and PlanMind consumed them until their
+desktop builds were folded into MindSuite Desktop. macOS is Apple Silicon only.
 Windows installers are NOT Authenticode signed (decision); the Windows update is protected by Tauri's own minisign signature
 plus HTTPS. Nothing here is released by being merged: each app's lane adopts it in its own release.
 
@@ -397,13 +397,13 @@ failed `latest.json` upload is retried 3 times and, if it still fails, the tool 
 
 ### In the app
 
-`<App>/.../src/updater.rs` is a byte copy of `PlanMind/native/src-tauri/src/updater.rs` (group
+`<App>/.../src/updater.rs` is a byte copy of `TaskMind/native/src-tauri/src/updater.rs` (group
 `desktop-src-tauri-src-updater-rs`), inert until a shell adds:
 
 - `Cargo.toml` (tauri and the CLI at 2.12 or later first):
   `[target.'cfg(any(target_os = "macos", windows))'.dependencies]` `tauri-plugin-updater = "2.14"`, `tauri-plugin-dialog = "2"`,
   `semver = "1"`; `serde_json = "1"` under plain `[dependencies]` (a shell that also builds for iOS needs it there: the `plugins`
-  block makes `tauri::generate_context!()` name `serde_json`, and the phone build compiles that macro; PlanMind's
+  block makes `tauri::generate_context!()` name `serde_json`, and the phone build compiles that macro; TaskMind's
   `tools/test-native.sh` type-checks the iOS target to catch it); on macOS, `tar = "0.4"` and `flate2 = "1"`; and `[dev-dependencies]` `tauri = { version = "2", features = ["test"] }`.
 - `tauri.conf.json`: `"plugins": { "updater": { "pubkey": "<public key>", "endpoints": ["<feed url>"], "requireSignedVersion": true } }`.
   The module turns itself off, saying why on stderr, if the block is missing, lax (no `requireSignedVersion`, a non-https endpoint,

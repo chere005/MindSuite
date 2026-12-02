@@ -57,7 +57,7 @@ function writeIco(root, squareAt) {
 
 test('the shipped desktop icons and monograms pass', () => {
   assert.ok(desktopIcons().some((f) => f.endsWith('TaskMind/native/src-tauri/icons/icon.ico')));
-  assert.ok(desktopIcons().some((f) => f.endsWith('PlanMind/native/src-tauri/icons/icon.ico')));
+  assert.ok(desktopIcons().some((f) => f.endsWith('TaskMind/native/src-tauri/icons/icon.ico')));
   assert.deepEqual(iconProblems(), []);
   assert.deepEqual(monogramProblems(), []);
   assert.ok(iosIcons().some((f) => f === 'TaskMind/native/src-tauri/icons/ios/AppIcon-512@2x.png'));

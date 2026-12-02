@@ -1,7 +1,7 @@
 'use strict';
 
 // PlanMind and TaskMind panes' system-browser sign-in (native-signin.cjs): the Rust protocol tests of
-// packages/tauri-plugin-mind-signin/src/protocol.rs and the shells' navigation tables (PlanMind/native/src-tauri/src/lib.rs),
+// packages/tauri-plugin-mind-signin/src/protocol.rs and the shells' navigation tables (TaskMind/native/src-tauri/src/lib.rs),
 // case for case, then a whole sign-in with a fake browser (it drives the real loopback listener), a fake session.php and a
 // fake cookie store. Nothing reaches the network beyond 127.0.0.1.
 

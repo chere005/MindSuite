@@ -272,31 +272,9 @@
       "copies": ["MealMind/app/tsconfig.json"]
     },
     {
-      "id": "desktop-src-tauri-build-rs",
-      "origin": "PlanMind/native/src-tauri/build.rs",
-      "copies": ["TaskMind/native/src-tauri/build.rs"]
-    },
-    {
-      "id": "desktop-src-tauri-src-updater-rs",
-      "origin": "PlanMind/native/src-tauri/src/updater.rs",
-      "copies": ["TaskMind/native/src-tauri/src/updater.rs"],
-      "note": "Shared Tauri updater (menu item, check, requireSignedVersion) of the PlanMind and TaskMind shells; tools/ci/test-updater.sh tests the origin; docs/PUBLISH.md, Updates."
-    },
-    {
-      "id": "desktop-src-tauri-src-farewell-rs",
-      "origin": "PlanMind/native/src-tauri/src/farewell.rs",
-      "copies": ["TaskMind/native/src-tauri/src/farewell.rs"],
-      "note": "The standalone Tauri desktop apps' last release: a launch notice pointing to MindSuite Desktop (macOS and Windows)."
-    },
-    {
       "id": "tools-app-identity-mjs",
       "origin": "CalMind/tools/app-identity.mjs",
       "copies": ["MealMind/tools/app-identity.mjs"]
-    },
-    {
-      "id": "tools-gh-bot-sh",
-      "origin": "PlanMind/tools/gh-bot.sh",
-      "copies": ["TaskMind/tools/gh-bot.sh"]
     },
     {
       "id": "tools-heavy-lock-sh",
@@ -306,7 +284,7 @@
     {
       "id": "tools-mac-sign-install-sh",
       "origin": "Desktop/tools/mac-sign-install.sh",
-      "copies": ["PlanMind/tools/mac-sign-install.sh", "TaskMind/tools/mac-sign-install.sh"],
+      "copies": ["TaskMind/tools/mac-sign-install.sh"],
       "note": "Sign, notarize, staple, verify, then install a built .app. Tests: tools/ci/test-mac-sign-install.sh."
     },
     {
