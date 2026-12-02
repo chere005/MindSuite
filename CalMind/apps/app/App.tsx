@@ -21,9 +21,16 @@ import { inlineCarry } from './src/carry';
 import { Request } from './src/screens/Request';
 import { themed, currentTheme, onThemeChange, T, THEMES_LIGHT, PAGE_MAX_WIDTH } from './src/theme';
 import { showsLogin } from './src/accountmode';
+import { useDesktopSuiteSignOut } from './src/appsignin-browser';
+import { logout } from './src/api';
 
 function Root() {
-  const { ready, session, localMode, signInOpen } = useStore();
+  const { ready, session, localMode, signInOpen, signOut } = useStore();
+  // In MindSuite, Sign Out of MindSuite signs every app out: end this app's session as its own Log out does.
+  useDesktopSuiteSignOut(!!session, () => {
+    if (session) void logout(session);
+    void signOut();
+  });
   const { wide } = useWide();
   const detail = useDetail();
   // The commit in which the window crosses 900 px swaps the whole frame and

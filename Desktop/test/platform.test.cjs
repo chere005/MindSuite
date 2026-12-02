@@ -34,6 +34,16 @@ test('every platform gets Check for Updates, Quit and Split View in its own menu
   }
 });
 
+test('Sign In to MindSuite and Sign Out of MindSuite sit in the app menu on the Mac and in File elsewhere', () => {
+  const accountItems = [item('Sign In to MindSuite…'), item('Sign Out of MindSuite')];
+  const mac = labels(platform.menuTemplate('darwin', { ...options, accountItems }));
+  assert.deepEqual(mac[0][1].slice(0, 6), ['about', 'Check for Updates…', 'separator', 'Sign In to MindSuite…', 'Sign Out of MindSuite', 'separator']);
+  for (const name of ['win32', 'linux']) {
+    assert.deepEqual(labels(platform.menuTemplate(name, { ...options, accountItems }))[0], ['File', ['Sign In to MindSuite…', 'Sign Out of MindSuite', 'separator', 'Exit']]);
+  }
+  assert.match(read('main.cjs'), /accountItems/);
+});
+
 test('Windows and Linux maximize and restore from the Window menu; macOS keeps its own Window menu', () => {
   for (const name of ['win32', 'linux']) {
     const window = platform.menuTemplate(name, options).find(entry => entry.label === 'Window').submenu;

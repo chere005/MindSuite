@@ -422,6 +422,26 @@ describe('appsignin-browser', () => {
     (rn.Platform as { OS: string }).OS = 'ios';
   });
 
+  test('desktopSuiteSession: the session MindSuite\'s one sign-in holds for this app, checked; null outside MindSuite or from an older one', async () => {
+    vi.resetModules();
+    const mod = await import('../src/appsignin-browser');
+    delete (globalThis as { __TAURI__?: unknown }).__TAURI__;
+    expect(await mod.desktopSuiteSession()).toBeNull();
+    const token = 'c'.repeat(64);
+    let answer: unknown = { token, username: 'alex' };
+    const invoke = vi.fn(async () => answer);
+    (globalThis as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };
+    expect(await mod.desktopSuiteSession()).toEqual({ token, username: 'alex' });
+    expect(invoke).toHaveBeenCalledWith('signin_suite_take');
+    for (const bad of [null, { token: 'x', username: 'alex' }, { token, username: '' }, { token }, 'x']) {
+      answer = bad;
+      expect(await mod.desktopSuiteSession()).toBeNull();
+    }
+    (globalThis as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke: async () => { throw new Error('unavailable'); } } };
+    expect(await mod.desktopSuiteSession()).toBeNull();
+    delete (globalThis as { __TAURI__?: unknown }).__TAURI__;
+  });
+
   test('openInBrowser uses the shell\'s system browser inside it and Linking elsewhere', async () => {
     vi.resetModules();
     const rn = await import('react-native');

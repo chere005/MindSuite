@@ -66,8 +66,20 @@ function respond(res, status, body) {
  *             after cancel(), or a rejection with Error('timeout') once `limitMs` has gone by since listen
  *   cancel()  end the wait (it answers null) and close the listener
  */
-function listen(state, { appName = 'MindSuite', limitMs = LIMIT_MS, readMs = READ_MS } = {}) {
+function listen(state, options = {}) {
   if (!validState(state)) return Promise.reject(new Error('invalid state'));
+  return listenFor(query => {
+    const got = queryParam(query, 'state');
+    return got !== null && same(got, state);
+  }, options);
+}
+
+/**
+ * The same listener for a return whose state the caller judges: `match(query)` is true for the request that ends the wait
+ * (MindSuite's one sign-in for several apps, suite-signin.cjs, whose states can still be added while it waits). Everything
+ * else is listen()'s.
+ */
+function listenFor(match, { appName = 'MindSuite', limitMs = LIMIT_MS, readMs = READ_MS } = {}) {
   let settled = null, resolveWait, rejectWait;
   const outcome = new Promise((resolve, reject) => { resolveWait = resolve; rejectWait = reject; });
   outcome.catch(() => {});
@@ -102,8 +114,9 @@ function listen(state, { appName = 'MindSuite', limitMs = LIMIT_MS, readMs = REA
       return;
     }
     const query = at < 0 ? '' : target.slice(at + 1);
-    const got = queryParam(query, 'state');
-    if (got === null || !same(got, state)) {
+    let ok = false;
+    try { ok = match(query) === true; } catch { ok = false; }
+    if (!ok) {
       respond(res, 400, page('Not a sign-in', 'This page is not part of a sign-in.'));
       return;
     }
@@ -151,4 +164,4 @@ function checkUrl(url, origin) {
   return query === null || /^[A-Za-z0-9._~%&=+-]*$/.test(query);
 }
 
-module.exports = { LIMIT_MS, checkUrl, listen, page, queryParam, validState };
+module.exports = { LIMIT_MS, checkUrl, listen, listenFor, page, queryParam, same, validState };

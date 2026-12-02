@@ -44,19 +44,21 @@ const RESTORE_ID = 'window-restore';
  * File holds Quit and Help holds Check for Updates and About (the same places NoteMind and ScrollMind use there).
  * Their Window menu is spelled out: the windowMenu role's Zoom is a macOS action and does nothing there.
  */
-function menuTemplate(platform, { appName, splitMenuItem, updateMenuItem, reloadItem }) {
+function menuTemplate(platform, { appName, splitMenuItem, updateMenuItem, reloadItem, accountItems = [] }) {
+  // The MindSuite account (Sign In to MindSuite…, Sign Out of MindSuite): the app menu on the Mac, File elsewhere.
+  const account = accountItems.length ? [...accountItems, { type: 'separator' }] : [];
   const view = { label: 'View', submenu: [splitMenuItem, { type: 'separator' }, reloadItem, { role: 'togglefullscreen' }] };
   if (platform === 'darwin') {
     return [
       { label: appName, submenu: [
-        { role: 'about' }, updateMenuItem, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+        { role: 'about' }, updateMenuItem, { type: 'separator' }, ...account, { role: 'services' }, { type: 'separator' },
         { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
       ] },
       { role: 'editMenu' }, view, { role: 'windowMenu' },
     ];
   }
   return [
-    { label: 'File', submenu: [{ role: 'quit', label: 'Exit' }] },
+    { label: 'File', submenu: [...account, { role: 'quit', label: 'Exit' }] },
     { role: 'editMenu' }, view,
     { label: 'Window', submenu: [
       { role: 'minimize' },

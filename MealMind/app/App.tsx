@@ -16,12 +16,19 @@ import { ChefSessionProvider, pruneIds, useChefSession } from './src/session';
 import { ChefWide } from './src/wide/ChefWide';
 import { themed, currentTheme, onThemeChange, T, THEMES_LIGHT, PAGE_MAX_WIDTH } from './src/theme';
 import { showsLogin } from './src/accountmode';
+import { useDesktopSuiteSignOut } from './src/appsignin-browser';
+import { logout } from './src/api';
 import { formerMealStorageKey } from './src/storage';
 
 const TAB_KEY = 'mealmind.tab';
 
 function Root() {
-  const { ready, session, recs, localMode, signInOpen } = useStore();
+  const { ready, session, recs, localMode, signInOpen, signOut } = useStore();
+  // In MindSuite, Sign Out of MindSuite signs every app out: end this app's session as its own Log out does.
+  useDesktopSuiteSignOut(!!session, () => {
+    if (session) void logout(session);
+    void signOut();
+  });
   const sess = useChefSession();
   const { wide } = useWide();
   // Signing in lands on NOTES. Upstream it is the calendar — "what's on today"

@@ -204,6 +204,9 @@ async function main() {
     assert(Array.isArray(suiteMenu));
     await evaluate(shell, 'window.suite.select("scrollmind", "right")');
     await waitFor(async () => (await evaluate(shell, 'window.suite.state()')).menu?.some(([, labels]) => labels.includes('Check for Updates…') && !labels.includes('Split View')), 'the suite menu with its update item');
+    // One sign-in for every account app, and one sign-out (suite-signin.cjs), in the suite menu.
+    assert.ok((await evaluate(shell, 'window.suite.state()')).menu.some(([, items]) => items.includes('Sign In to MindSuite…') && items.includes('Sign Out of MindSuite')),
+      'the MindSuite account items');
     await evaluate(shell, 'window.suite.select("notemind", "right")');
     await waitFor(() => evaluate(note, 'window.notemind?.start.info().then(info => info.version)'), 'NoteMind again');
     const catalog = await evaluate(note, 'window.notemind.listSheets()');
