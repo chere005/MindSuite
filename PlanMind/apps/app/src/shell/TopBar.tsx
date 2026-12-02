@@ -102,7 +102,8 @@ function AccountMenu({ ctx }: { ctx: PanelContext }) {
   const me = ctx.lists.find(l => l.id === ctx.me)?.name ?? ctx.me;
   const account = managed ? null : accountHref();
   const out = isWeb ? webSignOutForm() : null;
-  const focusButton = () => setTimeout(() => (button.current as unknown as HTMLElement | null)?.focus?.(), 0);
+  // At once, as the DOM app did (a key pressed right after Escape lands on the button), and again after the draw that removes the menu.
+  const focusButton = () => { const b = () => (button.current as unknown as HTMLElement | null)?.focus?.(); b(); setTimeout(b, 0); };
   // The closed button: Down opens on the first item, Up on the last (react-native-web's Pressable keeps its own keydown).
   useEffect(() => {
     if (!isWeb || open) { return; }

@@ -4,7 +4,7 @@ import { useDomBits } from './scheduleDom';
 import { itemColor, spanBox, timeLabel, type AllDayChip, type CalmindCell, type DayView } from '@planmind/core';
 import type { PanelContext } from '../../store';
 import { Box, Txt } from '../../ui';
-import { INSET, type Win } from './scheduleGeom';
+import { INSET, onGrid, type Win } from './scheduleGeom';
 import { calPaint, s } from './scheduleStyles';
 
 /**
@@ -33,7 +33,7 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
   return (
     <Box className="day-cal" role="listitem" data={{ c: color, span: cell.span, cal: event.color, clip: at.clip, n: at.n, y: at.y, h: at.h, x: cell.x, w: cell.w }}
       aria-label={`CalMind${cell.owners.length === 2 ? ', both of you' : ''}: ${event.text}, ${timeLabel(event.start)} to ${timeLabel(end)}`}
-      style={[s.cal, box, phone && { paddingHorizontal: 6 }]}>
+      style={[s.cal, onGrid(box, width, height), phone && { paddingHorizontal: 6 }]}>
       <Box className="day-cal-in" style={[inline(s.calIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe, paddingTop: pad, paddingBottom: pad },
         clip.includes('top') && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, clip.includes('bottom') && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
         oneLine && !chip && { alignItems: 'center', paddingTop: 0, paddingBottom: 0 }, chip && { overflow: 'visible' }]}>

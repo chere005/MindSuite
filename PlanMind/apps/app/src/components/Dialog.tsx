@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { T, themed } from '../theme';
 import { Box } from '../ui';
+import { toBody } from './portal';
 
 /**
  * A modal window (the DOM app's <dialog>.showModal()): role dialog, aria-modal, named by `labelledBy`; a press on the backdrop or Escape
@@ -39,7 +40,7 @@ export function Dialog({ labelledBy, label, className, onClose, children, style,
       </Box>
     </View>
   );
-  if (Platform.OS === 'web') { return <View style={s.fixed}>{body}</View>; }
+  if (Platform.OS === 'web') { return toBody(<View style={s.fixed}>{body}</View>); }
   return <Modal transparent animationType="fade" onRequestClose={() => close.current()} supportedOrientations={['portrait', 'landscape']}>{body}</Modal>;
 }
 

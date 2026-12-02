@@ -17,7 +17,7 @@ import { RESTORED, cancel, commit, idle, takeBack, type DaySession, type Host, t
 import { AllDayStrip, CalCard } from './ScheduleCalmind';
 import { DeleteButton, EditBlock, EntryBlock, HiddenDelete, laneCls, placeOf, type Frame, type GripState } from './ScheduleBlocks';
 import { Tag, nodeOf, useRect, type Rect } from './scheduleDom';
-import { GUT, HOURS, INSET, QUARTERS, WINDOWS, grabShifts, minuteAt, shape, spanLabel, type Half, type Win } from './scheduleGeom';
+import { GUT, HOURS, INSET, QUARTERS, WINDOWS, grabShifts, minuteAt, onGrid, shape, spanLabel, type Half, type Win } from './scheduleGeom';
 import { mix, nowColor, s, webOnly } from './scheduleStyles';
 import { isLight } from '../../colors';
 import { cls } from '../../web';
@@ -770,7 +770,7 @@ export function ScheduleSection() {
             <Box className="day-slots" style={s.layer}>
               {hours.flatMap(({ label, hour }, row) => view.lanes.map((lane, i) => (
                 <Btn key={`${hour}:${i}`} className="day-slot" tabIndex={-1} data={{ lane: i, hour }} label={`Add to ${lane.name} at ${label}`}
-                  style={[s.slot, { left: i * laneW, top: row * hourH, width: laneW, height: hourH }, webOnly({ cursor: 'cell' } as object)]}
+                  style={[s.slot, onGrid({ left: i * laneW, top: row * hourH, width: laneW, height: hourH }, size.width, size.height), webOnly({ cursor: 'cell' } as object)]}
                   onPressIn={!isWeb ? () => { awayTap.current = !!edits.current; } : undefined}
                   onPress={pressSlot(i, hour)}>
                   <View style={s.slotMid} pointerEvents="none" />
@@ -783,7 +783,7 @@ export function ScheduleSection() {
             </Box>}
             <Box ref={evsRef} className="day-evs" style={s.layerBoxNone}>
               {preview && <Txt className={`day-preview ${laneCls(preview.lane, preview.span)}`} aria-hidden data={{ c: preview.color }}
-                style={[s.preview, previewLook(preview.color), placeOf(f, preview.lane, preview.span, preview.q, preview.n)]}>{preview.text}</Txt>}
+                style={[s.preview, previewLook(preview.color), onGrid(placeOf(f, preview.lane, preview.span, preview.q, preview.n), f.width, f.height)]}>{preview.text}</Txt>}
               {view.schedule.filter(cell => cell.item.id !== open?.meta.id).map(base => {
                 let cell = pendingCell(base, open);
                 if (moving?.id === cell.item.id) { cell = eventCells([{ ...cell.item, start: moving.start, owners: moving.owners }], ctx.date, ctx.lanes, ctx.lists, ctx.settings)[0] ?? cell; }

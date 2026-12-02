@@ -9,7 +9,7 @@ import { Btn, Box, Txt, isWeb } from '../../ui';
 import { cls } from '../../web';
 import { Tag, useDomBits } from './scheduleDom';
 import { fieldName, type DaySession } from './entryEdit';
-import { INSET, QUARTERS, shape, spoken, type Win } from './scheduleGeom';
+import { INSET, QUARTERS, onGrid, shape, spoken, type Win } from './scheduleGeom';
 import { editTokens, s, webOnly } from './scheduleStyles';
 
 /**
@@ -47,7 +47,8 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
     <Btn ref={ref} className={`day-ev ${laneCls(cell.lane, cell.span)}`} label={spoken(text, cell.start, cell.end, who)} title={item.text}
       data={{ c: cell.color, id: item.id, key: `event:${item.id}`, who, q: at.q, n: at.n, clip: at.clip, swiped: swiped || null, moving: moving || null }}
       style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: 1 }], one && s.evShort,
-        { left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0), backgroundColor: t.bg, borderColor: t.line, ...webOnly({ color: t.fg } as object) },
+        onGrid({ left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0) }, f.width, f.height),
+        { backgroundColor: t.bg, borderColor: t.line, ...webOnly({ color: t.fg } as object) },
         clip.includes('top') && s.clipTop, clip.includes('bottom') && s.clipBottom, swiped && s.evSwiped, moving && s.evMoving, webOnly({ cursor: 'grab' } as object)]}
       onLayout={e => { const { height, width } = e.nativeEvent.layout; const pad = one || half ? 0 : at.n === 1 ? 2 : compact ? 4 : 8; onLines(item.id, Math.max(1, Math.floor((height - 2 - pad + 0.5) / (half ? 14 : 16))), width); }}
       onPress={() => { if (!g.didDrag()) { onPress(); } }}
@@ -74,7 +75,7 @@ export const DeleteButton = React.forwardRef<View, { cell: EventCell; at: At; f:
   const place = placeOf(f, cell.lane, cell.span, at.q, at.n);
   return (
     <Btn ref={ref} className={`day-ev-del ${laneCls(cell.lane, cell.span)}`} label={label} data={{ writes: true }} onPress={onPress}
-      style={[s.del, f.phone && s.delPhone, { left: place.left + place.width - 54, top: place.top, height: Math.max(44, place.height) }]}>
+      style={[s.del, f.phone && s.delPhone, onGrid({ left: place.left + place.width - 54, top: place.top }, f.width, f.height), { height: Math.max(44, place.height) }]}>
       <Icon name="trash" color="#ffffff" size={20} />
     </Btn>
   );
@@ -121,7 +122,8 @@ export function EditBlock({ cell, at, who, primary, sess, f, finger, grips, drag
     <Box ref={ref} className={`day-ev day-editing ${laneCls(cell.lane, cell.span)}`}
       data={{ editing: true, primary: primary || null, c: cell.color, id: cell.item.id, key: sess.key, who, q: at.q, n: at.n, clip: at.clip, drag: dragEdge, moving: moving || null, error: sess.error ? true : null, saving: sess.saving || null }}
       style={[s.ev, s.editing, f.phone && s.evPhone, compact && s.evCompact, at.n === 1 && s.evN1, (at.n === 1 && short) && { alignItems: 'center', paddingVertical: 0 }, (finger && at.n === 2) && { alignItems: 'center', paddingVertical: 0 },
-        { left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0), backgroundColor: k.fill, borderColor: k.edge },
+        onGrid({ left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0) }, f.width, f.height),
+        { backgroundColor: k.fill, borderColor: k.edge },
         clip.includes('top') && s.clipTop, clip.includes('bottom') && s.clipBottom, moving && { zIndex: 5 },
         webOnly({ boxShadow: lift, clipPath } as object)]}
       {...g.props}

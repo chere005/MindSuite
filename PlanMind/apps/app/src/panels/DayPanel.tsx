@@ -83,7 +83,12 @@ export function DayPanel() {
   if (!(PHONE_TABS.day as readonly string[]).includes(tab) || tab === 'chores') { tab = 'schedule'; }
   // Chores is not a section of this panel: its tab hands the page to the Chores view.
   const pick = (next: DayTab) => {
-    if (next === 'chores') { ctx.setChores(true); return; }
+    if (next === 'chores') {
+      ctx.setChores(true);
+      // The keyboard goes to the Chores view's own bar, drawn next, on its chosen tab (as ChoresView's leave does the other way).
+      if (isWeb) { setTimeout(() => document.querySelector<HTMLElement>('#period-panel [role=tab][aria-selected=true]')?.focus(), 0); }
+      return;
+    }
     refocusTab.current = true;
     ui.setTab('day', next);
   };

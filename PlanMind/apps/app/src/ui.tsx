@@ -27,11 +27,17 @@ const SPACE_ROLES = new Set(['switch', 'checkbox', 'tab', 'radio', 'menuitemchec
 
 /** A <button> on web (role button), a Pressable on native. */
 export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d, id, label, style, children, aria, title, tabIndex, role, ...rest }, ref) {
+  const disabledAria = aria?.disabled;
   // react-native-web drops `title`: it is set on the element itself.
   const withTitle = useCallback((node: View | null) => {
-    if (isWeb && node) { const el = node as unknown as HTMLElement; if (title) { el.setAttribute('title', title); } else { el.removeAttribute('title'); } }
+    if (isWeb && node) {
+      const el = node as unknown as HTMLElement;
+      if (title) { el.setAttribute('title', title); } else { el.removeAttribute('title'); }
+      // react-native-web writes aria-disabled as an empty attribute; a control that says it is unavailable says "true", as the DOM app's did.
+      if (disabledAria !== undefined) { el.setAttribute('aria-disabled', String(disabledAria)); } else if (!rest.disabled) { el.removeAttribute('aria-disabled'); }
+    }
     if (typeof ref === 'function') { ref(node); } else if (ref) { ref.current = node; }
-  }, [ref, title]);
+  }, [ref, title, disabledAria, rest.disabled]);
   // react-native-web presses a control on Space only for role button and menuitem; a switch, checkbox, tab or radio takes Space as a button does.
   const spaced = isWeb && !!role && SPACE_ROLES.has(role) && rest.onPress ? { onKeyDown: (e: any) => {
     (rest as { onKeyDown?: (e: unknown) => void }).onKeyDown?.(e);
@@ -47,7 +53,7 @@ export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d,
       aria-label={label}
       {...ariaProps}
       {...(isWeb ? { id, dataSet: data(d ?? {}), title, tabIndex } as object : { testID: id })}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [cls(className), s.btn, typeof style === 'function' ? style(!!hovered && !rest.disabled) : style, pressed && !isWeb ? s.pressed : null] as any}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [cls(className), s.btn, typeof style === 'function' ? style(!!hovered && !rest.disabled) : style, pressed && !isWeb ? s.pressed : null, isWeb && rest.disabled ? s.disabledWeb : null] as any}
       {...rest}
       {...spaced}
     >{typeof children === 'function' ? ((state: object) => (children as (h: boolean) => React.ReactNode)(!!(state as { hovered?: boolean }).hovered)) as never : children}</Pressable>
@@ -78,5 +84,7 @@ export function Dom({ tag, ...props }: { tag: string; [k: string]: unknown }) {
 const s = themed(() => StyleSheet.create({
   btn: Platform.select({ web: { cursor: 'pointer' } as ViewStyle, default: {} }),
   pressed: { opacity: 0.6 },
+  // A disabled control still takes its own hits, as a disabled <button> does (react-native-web makes it box-none: a press would fall to what lies under).
+  disabledWeb: { pointerEvents: 'auto' } as ViewStyle,
   txt: { color: T.text, fontFamily: FONT },
 }));

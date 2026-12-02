@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { CAPS, spanBox, timeLabel } from '@planmind/core';
 
 /**
@@ -71,3 +72,18 @@ export const linesFor = (room: number, line: number) => Math.max(1, Math.floor((
 
 /** Where the hover ghost or a block sits: fractions of the lanes box (top, height) for quarter-hour rows from `q` (1-based) and `n` rows. */
 export const rowBox = (q: number, n: number) => ({ top: (q - 1) / QUARTERS, height: n / QUARTERS });
+
+/**
+ * A box on the grid (px, measured against the grid's size) as the web draws it: each edge a share of the grid, as the DOM app's CSS grid placed
+ * them, so a window that changes size moves every block, slot and card with the grid at once instead of a frame later (a stale px box would also
+ * stretch the timeline's scroll height until then). Native keeps the px.
+ */
+export function onGrid<B extends { left?: number; top?: number; width?: number; height?: number }>(box: B, width: number, height: number): B {
+  if (Platform.OS !== 'web' || !width || !height) { return box; }
+  const out: Record<string, unknown> = { ...box };
+  for (const [key, size] of [['left', width], ['width', width], ['top', height], ['height', height]] as const) {
+    const v = box[key];
+    if (typeof v === 'number') { out[key] = `${(v / size) * 100}%`; }
+  }
+  return out as B;
+}

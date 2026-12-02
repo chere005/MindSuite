@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dayLabel, monthChoreGrid, periodStart, shiftPeriod, weekLetter, SESSION_ENDED, SIGN_IN, SIGN_IN_AGAIN, type View as PlanView } from '@planmind/core';
@@ -69,7 +69,8 @@ export function Shell() {
               <Txt id="day-title" heading={1} style={s.h1} numberOfLines={1}>{title}</Txt>
               <Txt id="full-date" className="eyebrow" style={s.eyebrow} numberOfLines={1}>{choresPage ? choresEyebrow(ctx, eyebrow) : eyebrow}</Txt>
             </Box>
-            {!phone && <Box className="header-actions" style={s.actions}>
+            {/* On a phone the actions stay in the page, not drawn (the DOM app's display:none): #jump-date still holds the open date. */}
+            <Box className="header-actions" style={[s.actions, phone && s.gone]}>
               <Btn id="prev-day" className="icon-button" label={`Previous ${ctx.view}`} style={s.headBtn} onPress={() => step(-1)}><Icon name="left" color={T.dim} /></Btn>
               <Box className="date-jump" style={s.headBtn} {...(isWeb ? { title: 'Jump to date' } as object : {})}>
                 <Icon name="calendar" color={T.muted} />
@@ -78,7 +79,7 @@ export function Shell() {
                   style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', border: 0, padding: 0 }} />
               </Box>
               <Btn id="next-day" className="icon-button" label={`Next ${ctx.view}`} style={s.headBtn} onPress={() => step(1)}><Icon name="right" color={T.dim} /></Btn>
-            </Box>}
+            </Box>
           </Box>
           <Banner phone={phone} />
           <Box id="period-panel" className={ctx.view === 'month' ? 'period-panel wide-month' : 'period-panel'} data={{ view: ctx.view }} style={s.panel}>
@@ -95,12 +96,29 @@ export function Shell() {
 function Banner({ phone }: { phone: boolean }) {
   const ctx = useCtx(['status', 'data', 'busy', 'closed']);
   const message = ctx.state.error;
+  // On a phone the banner lies over the date toolbar's date and its arrows, under the bar's menu and picker (#146): the AM/PM switch, the lane
+  // names and the panel stay in sight, and nothing moves. Its place is that stretch of the toolbar as drawn now (the DOM app's seatBanner).
+  const slot = useRef<View>(null);
+  const [seat, setSeat] = useState<{ top: number; left: number; right: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!isWeb || !phone || !message) { setSeat(null); return; }
+    const place = () => {
+      const nav = document.querySelector<HTMLElement>('.phone-nav'), here = slot.current as unknown as HTMLElement | null;
+      if (!nav || !here || !nav.getClientRects().length) { setSeat(null); return; }
+      const n = nav.getBoundingClientRect(), p = here.getBoundingClientRect();
+      const next = { top: Math.round(n.top - p.top), left: Math.round(n.left - p.left), right: Math.round(p.right - n.right) };
+      setSeat(was => (was && was.top === next.top && was.left === next.left && was.right === next.right ? was : next));
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [phone, message]);
   return (
-    <View style={s.bannerSlot}>
+    <View ref={slot} style={s.bannerSlot}>
       {/* Always on the page (hidden while there is nothing to say), as the DOM app's #error was: a refusal taken back leaves it empty. */}
-      <Box id="error" className="error-banner" role="alert" style={[s.banner, phone ? s.bannerPhone : s.bannerDesk, !message && { display: 'none' }]}>
-        <Txt id="error-message" style={s.bannerText}>{message}</Txt>
-        <Btn id="refresh" className="text-button" style={s.refresh} onPress={() => { ctx.state.dismissError(); void ctx.state.refresh(); }}><Txt style={s.refreshText}>Refresh</Txt></Btn>
+      <Box id="error" className="error-banner" role="alert" style={[s.banner, phone ? s.bannerPhone : s.bannerDesk, phone && seat, !message && { display: 'none' }]}>
+        <Txt id="error-message" style={[s.bannerText, phone && s.bannerTextPhone]}>{message}</Txt>
+        <Btn id="refresh" className="text-button" style={[s.refresh, phone && s.refreshPhone]} onPress={() => { ctx.state.dismissError(); void ctx.state.refresh(); }}><Txt style={s.refreshText}>Refresh</Txt></Btn>
       </Box>
     </View>
   );
@@ -169,6 +187,7 @@ const s = themed(() => StyleSheet.create({
   h1: { fontSize: 24, lineHeight: 29, letterSpacing: -0.6, fontWeight: '600', color: T.text, fontFamily: FONT },
   eyebrow: { fontSize: 12, fontWeight: '500', color: T.dim, flexShrink: 1 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  gone: { display: 'none' },
   headBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   // The DOM app's shell.css: a window too short for the panel scrolls the panel host, never the page.
   panel: { position: 'relative', flex: 1, minHeight: 0, ...(isWeb ? { overflowY: 'auto', overflowX: 'hidden' } as object : {}) },
@@ -176,10 +195,13 @@ const s = themed(() => StyleSheet.create({
   bannerSlot: { position: 'relative', height: 0, zIndex: 5 },
   banner: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 8, paddingHorizontal: 15, paddingVertical: 8, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 22, shadowOffset: { width: 0, height: 6 } },
   bannerDesk: { top: -48, left: 0, right: 3 * 32 + 6 + 12, minHeight: 40, paddingVertical: 4, paddingHorizontal: 12 },
-  bannerPhone: { top: 6, left: 10, right: 10, minHeight: 44, borderRadius: 12, paddingLeft: 12, paddingRight: 4, gap: 6 },
+  bannerPhone: { top: 6, left: 10, right: 10, minHeight: 44, borderRadius: 12, paddingLeft: 12, paddingRight: 4, paddingVertical: 3, gap: 6 },
   bannerText: { flex: 1, color: '#f29090', fontSize: 13, lineHeight: 18 },
   refresh: { marginLeft: 'auto', minHeight: 32, paddingHorizontal: 5, justifyContent: 'center' },
   refreshText: { color: T.text, fontSize: 12 },
+  // The DOM app's phone banner: 12px words on 1.3 lines, a 38px Refresh, so it stays one toolbar high.
+  bannerTextPhone: { fontSize: 12, lineHeight: 15.6 },
+  refreshPhone: { flexShrink: 0, minHeight: 38, paddingHorizontal: 8 },
   login: { maxWidth: 350, width: '100%', marginHorizontal: 'auto', marginTop: 120, padding: 24, alignItems: 'center' },
   loginH1: { fontSize: 31, letterSpacing: -0.8, fontWeight: '600', marginBottom: 10 },
   dim: { color: T.dim, fontSize: 14, lineHeight: 22, textAlign: 'center' },

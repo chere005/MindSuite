@@ -80,9 +80,13 @@ export function ListPicker() {
     }
   });
   // The phone's Chores page locks the button: an open menu closes, and the focus it had goes back to the button.
+  // Whether the menu held the focus is read while it is still on the page: the draw that locks the button takes the menu away before any effect.
+  const menuHadFocus = useRef(false);
+  if (isWeb && locked && open && !menuHadFocus.current) { menuHadFocus.current = !!el(menu)?.contains(document.activeElement); }
   useEffect(() => {
-    if (!locked || !open) { return; }
-    const had = isWeb && !!el(menu)?.contains(document.activeElement);
+    if (!locked || !open) { menuHadFocus.current = false; return; }
+    const had = menuHadFocus.current;
+    menuHadFocus.current = false;
     setOpen(false, had);
   }, [locked]); // eslint-disable-line react-hooks/exhaustive-deps
 
