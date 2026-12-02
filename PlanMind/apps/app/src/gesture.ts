@@ -62,7 +62,8 @@ type Live = { h: DragHandlers };
 export function useDrag(handlers: DragHandlers): { props: Record<string, unknown>; didDrag(): boolean } {
   const live = useRef<Live>({ h: handlers });
   live.current.h = handlers;
-  const dragged = useRef(0);
+  // No drag yet: a page younger than the click window (performance.now() starts at the load) must not swallow its first click.
+  const dragged = useRef(Number.NEGATIVE_INFINITY);
   const didDrag = () => now() - dragged.current < 350;
   const native = useRef<{ start: Point; kind: PointerKind; on: boolean; timer?: ReturnType<typeof setTimeout>; trail: Array<{ t: number; x: number; y: number }>; last: Point; frame?: number; done: boolean } | null>(null);
 
@@ -83,6 +84,7 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
       if (touch) { document.addEventListener('contextmenu', noMenu, { signal: idle.signal }); }
       const noSelect = (ev: Event) => ev.preventDefault();
       const stopScroll = (ev: TouchEvent) => { if (ev.cancelable) { ev.preventDefault(); } };
+      let unguard: (cancelled: boolean) => void = () => {};
       const finish = (cancelled: boolean, at?: Point) => {
         if (done) { return; }
         done = true;
@@ -91,6 +93,7 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
         idle.abort();
         document.documentElement.classList.remove('dragging');
         try { if (target.hasPointerCapture?.(down.pointerId)) { target.releasePointerCapture(down.pointerId); } } catch { /* gone with the pointer */ }
+        unguard(cancelled);
         if (!on) { return; }
         dragged.current = now();
         if (cancelled) { live.current.h.cancel(); } else { live.current.h.drop(at ?? last); }
@@ -144,7 +147,17 @@ export function useDrag(handlers: DragHandlers): { props: Record<string, unknown
       document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && on) { ev.preventDefault(); ev.stopPropagation(); finish(true); } }, { capture: true, signal: idle.signal });
       window.addEventListener('blur', () => finish(true), { signal: idle.signal });
       // A click that follows a drag is swallowed (it would open the row's editor).
-      document.addEventListener('click', ev => { if (on || didDrag()) { ev.stopPropagation(); ev.preventDefault(); } }, { capture: true, once: true });
+      // The guard lives only as long as that click can come: a press that never lifted takes it off at once, a release right after its own
+      // pointerup (its click, if any, comes in the same turn), a cancel at the next pointerup. Left in place it would eat a later, unrelated click.
+      const swallow = (ev: MouseEvent) => { if (on || didDrag()) { ev.stopPropagation(); ev.preventDefault(); } };
+      document.addEventListener('click', swallow, { capture: true, once: true });
+      unguard = (cancelled: boolean) => {
+        const remove = () => document.removeEventListener('click', swallow, { capture: true });
+        if (!on) { remove(); return; }
+        if (!cancelled) { setTimeout(remove, 0); return; }
+        const up = () => { document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', up, true); setTimeout(remove, 0); };
+        document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
+      };
       if (touch) { timer = setTimeout(lift, HOLD_MS); }
     };
     return { props: { onPointerDown }, didDrag };

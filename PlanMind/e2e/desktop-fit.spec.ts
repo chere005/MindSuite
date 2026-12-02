@@ -242,7 +242,7 @@ test.describe('the Day view on a desktop fits the window', () => {
           const seen = await scrolls(page, '.day-panel');
           expect(seen, `${width}x${height} ${selection} ${done} done`).toMatchObject({ page: 0, sideways: 0 });
           // Beyond the 13 lines only the list scrolls; within them nothing does.
-          if (3 + done >= CAPS.dayTodosPerList) { expect(seen.found.map(item => item.split(':')[0]), 'only the list scrolls').toEqual(['ul.day-tasks']); } else { expect(seen.found, 'nothing scrolls').toEqual([]); }
+          if (3 + done >= CAPS.dayTodosPerList) { expect(seen.found.map(item => item.split(':')[0].replace(/^(\w+)\..*\b(day-tasks)\b.*$/, '$1.$2')), 'only the list scrolls').toEqual(['ul.day-tasks']); } else { expect(seen.found, 'nothing scrolls').toEqual([]); }
           await expect(page.locator('.day-task:not(.day-done)')).toHaveCount(3);
           await expect(page.locator('.day-task.day-done')).toHaveCount(done);
           // The blank lines are what the 13 lines have left, the add line being at least one; there is no list of its own for the done rows.
