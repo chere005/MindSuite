@@ -14,12 +14,14 @@
 // 4. An Android adaptive foreground or monochrome layer (ADAPTIVE_FOREGROUNDS) is transparent outside the 66/108
 //    safe-zone circle, because the launcher masks it (a circle on many devices) and the background supplies the tile.
 // 5. Every raster of make-app-icons.mjs is what it draws from the app's assets/logo.svg today (no stale icon).
-import { readFileSync, existsSync } from 'node:fs';
+// 6. Every app with an assets/logo.svg is in make-app-icons.mjs APPS and has every scenario of the full set (iOS,
+//    Android foreground/background/monochrome, desktop, favicons 16/32, Apple touch, web 192/512), shipped or not.
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
-import { ICON_TARGETS, drawMark, parseMark } from './make-app-icons.mjs';
+import { APPS, ICON_TARGETS, drawMark, iconSet, parseMark } from './make-app-icons.mjs';
 
 export const SUITE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const STANDARD_M = 'M 58 70 L 58 40 L 68 54 L 78 40 L 78 70';
@@ -260,10 +262,27 @@ export function staleRasters(root = SUITE_ROOT, targets = ICON_TARGETS, slack = 
   return problems;
 }
 
+/** Apps with a mark that miss APPS, and every scenario of an app's full set that has no file. */
+export function scenarioProblems(root = SUITE_ROOT, apps = APPS) {
+  const problems = [];
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (entry.isDirectory() && existsSync(join(root, entry.name, 'assets/logo.svg')) && !apps[entry.name]) {
+      problems.push(`${entry.name}: has assets/logo.svg but no icon set; add it to APPS in tools/make-app-icons.mjs`);
+    }
+  }
+  for (const [app, [layout, dir]] of Object.entries(apps)) {
+    for (const [scenario, file] of iconSet(layout)) {
+      if (!existsSync(join(root, dir, file))) problems.push(`${app}: no ${scenario} icon (${dir}/${file}); run node tools/make-app-icons.mjs ${app}`);
+    }
+  }
+  return problems;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const problems = [...iconProblems(), ...monogramProblems(), ...mobileProblems(), ...staleRasters()];
+  const scenarios = scenarioProblems();
+  const problems = [...scenarios, ...iconProblems(), ...monogramProblems(), ...mobileProblems(), ...(scenarios.length ? [] : staleRasters())];
   for (const problem of problems) console.error(`check-icons: ${problem}`);
   if (problems.length) process.exit(1);
   console.log(`check-icons: ${desktopIcons().length} rounded icons have transparent corners; ${MONOGRAMS.length} monograms draw the short M; `
-    + `${iosIcons().length} iOS icons are opaque RGB; ${adaptiveForegrounds().length} Android foregrounds stay in the safe zone; ${ICON_TARGETS.length} rasters match their marks`);
+    + `${Object.keys(APPS).length} apps have all ${iconSet().length} scenarios; ${iosIcons().length} iOS icons are opaque RGB; ${adaptiveForegrounds().length} Android foregrounds stay in the safe zone; ${ICON_TARGETS.length} rasters match their marks`);
 }

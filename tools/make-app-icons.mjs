@@ -1,23 +1,38 @@
 #!/usr/bin/env node
-// Every app icon raster in the suite, drawn from each app's assets/logo.svg by one renderer.
+// Every app icon raster in the suite, drawn from each app's one SVG mark by one renderer. Every app carries the FULL
+// set (AgentSuite rule), even for platforms it does not ship on yet.
 //
 //   node tools/make-app-icons.mjs                    rewrite every raster in ICON_TARGETS
-//   node tools/make-app-icons.mjs CalMind TaskMind   just those apps
+//   node tools/make-app-icons.mjs CalMind Desktop    just those apps
+//   node tools/make-app-icons.mjs --svg <logo.svg> --out <dir>
+//                                                    the full plain set into <dir> (NoteMind, ScrollMind, DisplayMind:
+//                                                    --svg assets/logo.svg --out assets/icons in their own repos)
 //   node tools/make-app-icons.mjs --svg <logo.svg> --desktop <out.png> [--size 1024]
-//                                                    one rounded desktop cut (ScrollMind, NoteMind)
+//                                                    one rounded desktop cut
 //
-// A mark is a #111111 tile and one stroked path (stroke 9, round caps and joins) in a 96 box. The renderer is
-// pure Node and reads exactly that: M/L/H/V/A/C commands, absolute. No image toolchain is installed on the Mac
-// (no rsvg, ImageMagick or Inkscape), and Chrome screenshots antialias differently from one run to the next.
+// THE SET (SCENARIOS), one file per scenario, in one of two layouts:
+//   plain  every non-Expo app (ReadMind, MindSuite Desktop's suite logo, NoteMind, ScrollMind, DisplayMind):
+//          <app>/assets/icons/ ios/icon-1024.png  android/{foreground,background,monochrome}.png  desktop/icon.png
+//                              web/{favicon-16,favicon-32,apple-touch-icon-180,icon-192,icon-512}.png
+//   expo   the Expo apps keep Expo's names in their assets folder (icon.png, android-icon-{foreground,background,
+//          monochrome}.png) and put the scenarios Expo does not use under icons/desktop/ and icons/web/ there.
+// A repo's own desktop build input (MindSuite Desktop's assets/icon.png, NoteMind's src/icon.png + .ico, ScrollMind's
+// build/icon.png, DisplayMind's .icns) is made by that repo's own tool and is not replaced by the set.
+//
+// A mark is an SVG in a 96 box: <rect>s (the tile; fill a colour or a userSpaceOnUse <linearGradient>) and stroked
+// <path>s (stroke a colour or a gradient, width and round caps from the path or its <g>). The suite monograms are a
+// #111111 rx 20 tile and one path of stroke 9; the suite logo (Desktop/assets/logo.svg) is a gradient rim, an inner
+// tile and two paths. Paths take absolute M/L/H/V/A/C. The renderer is pure Node: no image toolchain is installed on
+// the Mac (no rsvg, ImageMagick or Inkscape), and Chrome screenshots antialias differently from one run to the next.
 //
 // The cuts (check-icons.mjs holds each to its rule):
-//   rounded    the tile with rx 20 on transparency: desktop, favicons, web pictures
-//   square     the full-bleed tile, opaque RGB without alpha: iOS and watchOS (the system masks it; App Store
-//              Connect refuses an alpha channel), Apple touch icons
-//   foreground the stroke alone on transparency, the 96 box drawn FOREGROUND_UNITS across the image, so the
-//              widest mark (T and S corners, 45 units from the centre) ends inside Android's 66/108 safe circle
+//   rounded    the whole drawing on transparency: desktop, favicons, web pictures
+//   square     cropped to the first <rect> drawn without its corner radius, opaque RGB without alpha: iOS and watchOS
+//              (the system masks it; App Store Connect refuses an alpha channel), Apple touch icons
+//   foreground the paths alone on transparency, the 96 box drawn FOREGROUND_UNITS across the image about the first
+//              rect's centre, so the widest mark (T and S corners, 45 units out) ends inside Android's 66/108 safe circle
 //   monochrome the foreground in white (Android 13 themed icons)
-//   background the tile colour, opaque
+//   background the colour of the last <rect> (the tile under the strokes), opaque
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,48 +43,102 @@ export const TILE = '#111111';
 /** How many 96-box units span an Android foreground: 96/150 of the image, the same for every app. */
 export const FOREGROUND_UNITS = 150;
 
-/** Every raster made from an app's mark: [app, file, cut, size]. The source is `${app}/assets/logo.svg`. */
-export const ICON_TARGETS = [
+/** Each scenario of the full set: [scenario, plain path, expo path, cut, size]. */
+export const SCENARIOS = [
+  ['ios', 'ios/icon-1024.png', 'icon.png', 'square', 1024],
+  ['android-foreground', 'android/foreground.png', 'android-icon-foreground.png', 'foreground', 1024],
+  ['android-background', 'android/background.png', 'android-icon-background.png', 'background', 1024],
+  ['android-monochrome', 'android/monochrome.png', 'android-icon-monochrome.png', 'monochrome', 1024],
+  ['desktop', 'desktop/icon.png', 'icons/desktop/icon.png', 'rounded', 1024],
+  ['favicon-16', 'web/favicon-16.png', 'icons/web/favicon-16.png', 'rounded', 16],
+  ['favicon-32', 'web/favicon-32.png', 'icons/web/favicon-32.png', 'rounded', 32],
+  ['apple-touch-icon', 'web/apple-touch-icon-180.png', 'icons/web/apple-touch-icon-180.png', 'square', 180],
+  ['web-192', 'web/icon-192.png', 'icons/web/icon-192.png', 'rounded', 192],
+  ['web-512', 'web/icon-512.png', 'icons/web/icon-512.png', 'rounded', 512],
+];
+
+/** The full set's files for a layout: [scenario, relative path, cut, size]. */
+export function iconSet(layout = 'plain') {
+  return SCENARIOS.map(([scenario, plain, expo, cut, size]) => [scenario, layout === 'expo' ? expo : plain, cut, size]);
+}
+
+/** Every app in this repo with a mark: its set's layout and folder. The source is `${app}/assets/logo.svg`. */
+export const APPS = {
+  AcctMind: ['expo', 'AcctMind/apps/app/assets'],
+  CalMind: ['expo', 'CalMind/apps/app/assets'],
+  MealMind: ['expo', 'MealMind/app/assets'],
+  PlanMind: ['expo', 'PlanMind/apps/app/assets'],
+  TaskMind: ['expo', 'TaskMind/apps/app/assets'],
+  ReadMind: ['plain', 'ReadMind/assets/icons'],
+  Desktop: ['plain', 'Desktop/assets/icons'], // the MindSuite suite logo
+};
+
+/** Rasters an app ships beyond its set (other sizes and names its builds read). */
+const EXTRA_TARGETS = [
   ['AcctMind', 'AcctMind/assets/icon.png', 'square', 1024],
   ['AcctMind', 'AcctMind/assets/logo-512.png', 'rounded', 512],
-  ['AcctMind', 'AcctMind/apps/app/assets/icon.png', 'square', 1024],
   ['AcctMind', 'AcctMind/apps/app/assets/adaptive-icon.png', 'foreground', 1024],
   ['AcctMind', 'AcctMind/apps/app/assets/favicon.png', 'rounded', 48],
-  ['CalMind', 'CalMind/apps/app/assets/icon.png', 'square', 1024],
-  ['CalMind', 'CalMind/apps/app/assets/android-icon-foreground.png', 'foreground', 1024],
-  ['CalMind', 'CalMind/apps/app/assets/android-icon-background.png', 'background', 1024],
-  ['CalMind', 'CalMind/apps/app/assets/android-icon-monochrome.png', 'monochrome', 1024],
   ['CalMind', 'CalMind/apps/app/assets/favicon.png', 'rounded', 64],
   ['CalMind', 'CalMind/apps/app/targets/watch/icon.png', 'square', 1024],
   ['CalMind', 'CalMind/apps/app/targets/watch/Assets.xcassets/AppIcon.appiconset/App-Icon-1024x1024@1x.png', 'square', 1024],
-  ['MealMind', 'MealMind/app/assets/icon.png', 'square', 1024],
   ['MealMind', 'MealMind/app/assets/splash-icon.png', 'square', 512],
   ['MealMind', 'MealMind/app/assets/adaptive-icon.png', 'foreground', 1024],
-  ['MealMind', 'MealMind/app/assets/android-icon-foreground.png', 'foreground', 1024],
-  ['MealMind', 'MealMind/app/assets/android-icon-background.png', 'background', 1024],
-  ['MealMind', 'MealMind/app/assets/android-icon-monochrome.png', 'monochrome', 1024],
   ['MealMind', 'MealMind/app/assets/favicon.png', 'rounded', 64],
-  ['PlanMind', 'PlanMind/apps/app/assets/icon.png', 'square', 1024],
-  ['PlanMind', 'PlanMind/apps/app/assets/android-icon-foreground.png', 'foreground', 1024],
   ['PlanMind', 'PlanMind/apps/app/assets/favicon.png', 'rounded', 64],
   ['ReadMind', 'ReadMind/public/icon-180.png', 'square', 180],
   ['ReadMind', 'ReadMind/public/icon-192.png', 'rounded', 192],
   ['ReadMind', 'ReadMind/public/icon-512.png', 'rounded', 512],
-  ['TaskMind', 'TaskMind/apps/app/assets/icon.png', 'square', 1024],
-  ['TaskMind', 'TaskMind/apps/app/assets/android-icon-foreground.png', 'foreground', 1024],
   ['TaskMind', 'TaskMind/apps/app/assets/favicon.png', 'rounded', 64],
 ];
 
-/** The tile and stroke of a mark SVG: { rx, fill, d, stroke, width }. */
+/** Every raster made from an app's mark: [app, file, cut, size], each app's full set first. */
+export const ICON_TARGETS = [
+  ...Object.entries(APPS).flatMap(([app, [layout, dir]]) => iconSet(layout).map(([, file, cut, size]) => [app, `${dir}/${file}`, cut, size])),
+  ...EXTRA_TARGETS,
+];
+
+const hex = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255);
+const attrsOf = (text) => Object.fromEntries([...text.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+
+/**
+ * A mark SVG as { layers, centre }: each layer a rect { kind, x, y, w, h, rx, paint } or a path { kind, d, width, paint },
+ * in drawing order; a paint is { colour: [r, g, b] } or { gradient: { x1, y1, x2, y2, stops: [[offset, [r, g, b]]] } }.
+ */
 export function parseMark(svg) {
-  const rect = svg.match(/<rect\b[^>]*>/)?.[0] ?? '';
-  const path = svg.match(/<path\b[^>]*>/)?.[0];
-  if (!path) throw new Error('no <path> in the mark');
-  const attr = (tag, name) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
-  return {
-    rx: Number(attr(rect, 'rx') ?? 0), fill: attr(rect, 'fill') ?? TILE,
-    d: attr(path, 'd'), stroke: attr(path, 'stroke'), width: Number(attr(path, 'stroke-width') ?? 9),
+  const gradients = {}, layers = [], groups = [{}];
+  let gradient = null;
+  const paintOf = (value) => {
+    if (!value || value === 'none') return null;
+    const ref = value.match(/^url\(#([^)]+)\)$/);
+    if (ref) { if (!gradients[ref[1]]) throw new Error(`no gradient ${ref[1]}`); return { gradient: gradients[ref[1]] }; }
+    if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`colour ${value} is not #rrggbb`);
+    return { colour: hex(value) };
   };
+  for (const [, close, name, body] of svg.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)(\w+)([^>]*)>/g)) {
+    const own = attrsOf(body), selfClosing = body.trim().endsWith('/');
+    if (name === 'g') { if (close) groups.pop(); else if (!selfClosing) groups.push({ ...groups.at(-1), ...own }); continue; }
+    if (name === 'linearGradient') {
+      if (close) { gradient = null; continue; }
+      if (own.gradientUnits !== 'userSpaceOnUse') throw new Error('gradients must use userSpaceOnUse');
+      gradient = gradients[own.id] = { x1: Number(own.x1 ?? 0), y1: Number(own.y1 ?? 0), x2: Number(own.x2 ?? 0), y2: Number(own.y2 ?? 0), stops: [] };
+      continue;
+    }
+    if (close) continue;
+    if (name === 'stop' && gradient) { gradient.stops.push([Number(own.offset), hex(own['stop-color'])]); continue; }
+    const a = { ...groups.at(-1), ...own };
+    if (name === 'rect') {
+      layers.push({ kind: 'rect', x: Number(a.x ?? 0), y: Number(a.y ?? 0), w: Number(a.width), h: Number(a.height), rx: Number(a.rx ?? 0), paint: paintOf(a.fill ?? '#000000') });
+    } else if (name === 'path') {
+      if (a.fill && a.fill !== 'none') throw new Error('filled paths are not supported');
+      if (a['stroke-linecap'] !== 'round' || a['stroke-linejoin'] !== 'round') throw new Error('strokes must have round caps and joins');
+      layers.push({ kind: 'path', d: a.d, width: Number(a['stroke-width'] ?? 1), paint: paintOf(a.stroke) });
+    }
+  }
+  const rects = layers.filter((l) => l.kind === 'rect');
+  if (!rects.length) throw new Error('no <rect> tile in the mark');
+  if (!layers.some((l) => l.kind === 'path')) throw new Error('no <path> in the mark');
+  return { layers, tile: rects[0], under: rects.at(-1) };
 }
 
 /** An SVG path as polylines (arrays of [x, y]); arcs and cubics are flattened finely. */
@@ -120,43 +189,75 @@ export function flatten(d) {
   return lines;
 }
 
-const hex = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255);
+/** A paint's colour at (u, v) in the 96 box; gradients interpolate their stops in sRGB, padded at the ends. */
+function colourAt(paint, u, v) {
+  if (paint.colour) return paint.colour;
+  const { x1, y1, x2, y2, stops } = paint.gradient, dx = x2 - x1, dy = y2 - y1;
+  const t = Math.min(1, Math.max(0, ((u - x1) * dx + (v - y1) * dy) / (dx * dx + dy * dy || 1)));
+  if (t <= stops[0][0]) return stops[0][1];
+  for (let k = 1; k < stops.length; k++) {
+    const [o1, c1] = stops[k];
+    if (t <= o1) {
+      const [o0, c0] = stops[k - 1], f = o1 > o0 ? (t - o0) / (o1 - o0) : 1;
+      return [0, 1, 2].map((c) => c0[c] + (c1[c] - c0[c]) * f);
+    }
+  }
+  return stops.at(-1)[1];
+}
 
 /**
- * Draw a mark at `size` px as premultiplied RGBA floats. `cut` is one of rounded, square, foreground, monochrome,
- * background. Strokes get analytic antialiasing from their distance; small sizes are drawn larger and averaged down.
+ * Draw a mark (parseMark's result) at `size` px as premultiplied RGBA floats. `cut` is one of rounded, square,
+ * foreground, monochrome, background. Edges get analytic antialiasing from their distance; small sizes are drawn
+ * larger and averaged down. Each layer is composited over the ones before it.
  */
 export function drawMark(mark, cut, size) {
   const factor = size >= 256 ? 1 : Math.ceil(256 / size), big = size * factor;
-  const tile = cut === 'rounded' || cut === 'square' || cut === 'background';
-  const strokeOn = cut !== 'background';
-  const units = cut === 'foreground' || cut === 'monochrome' ? FOREGROUND_UNITS : 96;
-  const px = big / units, origin = (units - 96) / 2; // image px = (unit + origin) * px
-  const rx = cut === 'rounded' ? mark.rx || 20 : 0;
-  const tileAlpha = new Float32Array(big * big), ink = new Float32Array(big * big);
-  if (tile) {
-    for (let j = 0; j < big; j++) {
-      for (let i = 0; i < big; i++) {
-        if (!rx) { tileAlpha[j * big + i] = 1; continue; }
-        const u = (i + 0.5) / px - origin, v = (j + 0.5) / px - origin;
-        const qx = Math.abs(u - 48) - (48 - rx), qy = Math.abs(v - 48) - (48 - rx);
-        const dist = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rx;
-        tileAlpha[j * big + i] = Math.min(1, Math.max(0, 0.5 - dist * px));
+  const { tile } = mark;
+  // The viewport in 96-box units: [left, top, width].
+  const view = cut === 'square' ? [tile.x, tile.y, tile.w]
+    : cut === 'foreground' || cut === 'monochrome' ? [tile.x + tile.w / 2 - FOREGROUND_UNITS / 2, tile.y + tile.h / 2 - FOREGROUND_UNITS / 2, FOREGROUND_UNITS]
+      : [0, 0, 96];
+  const px = big / view[2], unitU = (i) => (i + 0.5) / px + view[0], unitV = (j) => (j + 0.5) / px + view[1];
+  const acc = new Float32Array(big * big * 4);
+  const over = (k, cover, [r, g, b]) => {
+    const o = k * 4, keep = 1 - cover;
+    acc[o] = r * cover + acc[o] * keep; acc[o + 1] = g * cover + acc[o + 1] * keep; acc[o + 2] = b * cover + acc[o + 2] * keep; acc[o + 3] = cover + acc[o + 3] * keep;
+  };
+  let layers;
+  if (cut === 'background') layers = [{ kind: 'rect', x: view[0], y: view[1], w: view[2], h: view[2], rx: 0, paint: mark.under.paint }];
+  else if (cut === 'foreground') layers = mark.layers.filter((l) => l.kind === 'path');
+  else if (cut === 'monochrome') layers = mark.layers.filter((l) => l.kind === 'path').map((l) => ({ ...l, paint: { colour: [1, 1, 1] } }));
+  else if (cut === 'square') layers = mark.layers.map((l) => (l === tile ? { ...l, rx: 0 } : l));
+  else layers = mark.layers;
+  for (const layer of layers) {
+    if (!layer.paint) continue;
+    if (layer.kind === 'rect') {
+      const { x, y, w, h } = layer, rx = Math.min(layer.rx, w / 2, h / 2);
+      for (let j = 0; j < big; j++) {
+        const v = unitV(j);
+        for (let i = 0; i < big; i++) {
+          const u = unitU(i);
+          const qx = Math.abs(u - x - w / 2) - (w / 2 - rx), qy = Math.abs(v - y - h / 2) - (h / 2 - rx);
+          const dist = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rx;
+          const cover = Math.min(1, Math.max(0, 0.5 - dist * px));
+          if (cover > 0) over(j * big + i, cover, colourAt(layer.paint, u, v));
+        }
       }
+      continue;
     }
-  }
-  if (strokeOn) {
-    const r = mark.width / 2;
-    for (const line of flatten(mark.d)) {
+    const r = layer.width / 2, ink = new Float32Array(big * big);
+    let i0 = big, i1 = -1, j0 = big, j1 = -1;
+    for (const line of flatten(layer.d)) {
       const segments = line.length === 1 ? [[line[0], line[0]]] : line.slice(1).map((p, k) => [line[k], p]);
       for (const [[ax, ay], [bx, by]] of segments) {
         const pad = r + 1 / px;
-        const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad + origin) * px)), i1 = Math.min(big - 1, Math.ceil((Math.max(ax, bx) + pad + origin) * px));
-        const j0 = Math.max(0, Math.floor((Math.min(ay, by) - pad + origin) * px)), j1 = Math.min(big - 1, Math.ceil((Math.max(ay, by) + pad + origin) * px));
+        const si0 = Math.max(0, Math.floor((Math.min(ax, bx) - pad - view[0]) * px)), si1 = Math.min(big - 1, Math.ceil((Math.max(ax, bx) + pad - view[0]) * px));
+        const sj0 = Math.max(0, Math.floor((Math.min(ay, by) - pad - view[1]) * px)), sj1 = Math.min(big - 1, Math.ceil((Math.max(ay, by) + pad - view[1]) * px));
+        i0 = Math.min(i0, si0); i1 = Math.max(i1, si1); j0 = Math.min(j0, sj0); j1 = Math.max(j1, sj1);
         const ex = bx - ax, ey = by - ay, len2 = ex * ex + ey * ey;
-        for (let j = j0; j <= j1; j++) {
-          for (let i = i0; i <= i1; i++) {
-            const u = (i + 0.5) / px - origin, v = (j + 0.5) / px - origin;
+        for (let j = sj0; j <= sj1; j++) {
+          for (let i = si0; i <= si1; i++) {
+            const u = unitU(i), v = unitV(j);
             const t = len2 ? Math.min(1, Math.max(0, ((u - ax) * ex + (v - ay) * ey) / len2)) : 0;
             const dist = Math.hypot(u - ax - t * ex, v - ay - t * ey);
             const cover = Math.min(1, Math.max(0, (r - dist) * px + 0.5));
@@ -165,13 +266,13 @@ export function drawMark(mark, cut, size) {
         }
       }
     }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (ink[j * big + i] > 0) over(j * big + i, ink[j * big + i], colourAt(layer.paint, unitU(i), unitV(j)));
   }
-  const [tr, tg, tb] = hex(mark.fill || TILE), [sr, sg, sb] = cut === 'monochrome' ? [1, 1, 1] : hex(mark.stroke);
   const out = new Float32Array(size * size * 4), share = 1 / (factor * factor);
   for (let j = 0; j < big; j++) {
     for (let i = 0; i < big; i++) {
-      const k = j * big + i, s = ink[k], t = tileAlpha[k] * (1 - s), o = ((j / factor | 0) * size + (i / factor | 0)) * 4;
-      out[o] += (sr * s + tr * t) * share; out[o + 1] += (sg * s + tg * t) * share; out[o + 2] += (sb * s + tb * t) * share; out[o + 3] += (s + t) * share;
+      const k = (j * big + i) * 4, o = ((j / factor | 0) * size + (i / factor | 0)) * 4;
+      out[o] += acc[k] * share; out[o + 1] += acc[k + 1] * share; out[o + 2] += acc[k + 2] * share; out[o + 3] += acc[k + 3] * share;
     }
   }
   return out;
@@ -212,18 +313,30 @@ function write(file, bytes) {
   writeFileSync(file, bytes);
 }
 
+/** Write the full plain set drawn from `svg` (its text) into `dir`; returns the files written. */
+export function writeSet(svg, dir) {
+  const mark = parseMark(svg);
+  return iconSet('plain').map(([, file, cut, size]) => {
+    write(join(dir, file), encodePng(drawMark(mark, cut, size), size, cut === 'square' || cut === 'background'));
+    return join(dir, file);
+  });
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
-  if (args[0] === '--svg') {
-    const option = (name) => args[args.indexOf(name) + 1];
+  const option = (name) => args[args.indexOf(name) + 1];
+  if (args[0] === '--svg' && args.includes('--out')) {
+    for (const file of writeSet(readFileSync(resolve(option('--svg')), 'utf8'), resolve(option('--out')))) console.log(`  ${file}`);
+  } else if (args[0] === '--svg') {
     const out = resolve(option('--desktop')), size = Number(args.includes('--size') ? option('--size') : 1024);
     write(out, renderIcon(readFileSync(resolve(option('--svg')), 'utf8'), 'rounded', size));
     console.log(`  ${out}  rounded ${size}px`);
   } else {
-    const apps = new Set(args);
+    const apps = new Set(args), marks = {};
     for (const [app, file, cut, size] of ICON_TARGETS) {
       if (apps.size && !apps.has(app)) continue;
-      write(join(SUITE_ROOT, file), renderIcon(readFileSync(join(SUITE_ROOT, app, 'assets/logo.svg'), 'utf8'), cut, size));
+      marks[app] ??= parseMark(readFileSync(join(SUITE_ROOT, app, 'assets/logo.svg'), 'utf8'));
+      write(join(SUITE_ROOT, file), encodePng(drawMark(marks[app], cut, size), size, cut === 'square' || cut === 'background'));
       console.log(`  ${file.padEnd(92)} ${cut} ${size}px`);
     }
   }
