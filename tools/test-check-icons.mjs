@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { ICON_TARGETS, renderIcon } from './make-app-icons.mjs';
-import { SUITE_ROOT, MONOGRAMS, MARKS, STANDARD_M, DESKTOP_ICONS, IOS_ICONS, ADAPTIVE_FOREGROUNDS, staleRasters, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
+import { APPS, ICON_TARGETS, SCENARIOS, iconSet, parseMark, drawMark, renderIcon } from './make-app-icons.mjs';
+import { SUITE_ROOT, MONOGRAMS, MARKS, STANDARD_M, DESKTOP_ICONS, IOS_ICONS, ADAPTIVE_FOREGROUNDS, staleRasters, scenarioProblems, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
 
 function scratch(t) {
   const root = mkdtempSync(join(tmpdir(), 'check-icons-'));
@@ -64,11 +64,14 @@ test('the shipped desktop icons and monograms pass', () => {
   assert.deepEqual(adaptiveForegrounds(), ADAPTIVE_FOREGROUNDS);
   assert.deepEqual(mobileProblems(), []);
   assert.deepEqual(staleRasters(), []);
+  assert.deepEqual(scenarioProblems(), []);
 });
 
-test('every app with an Expo or web build has each cut, and every app has its marks checked', () => {
-  for (const app of ['AcctMind', 'CalMind', 'MealMind', 'PlanMind', 'TaskMind']) {
-    for (const cut of ['square', 'foreground', 'rounded']) assert.ok(ICON_TARGETS.some(([a, , c]) => a === app && c === cut), `${app} ${cut}`);
+test('every app carries every scenario, shipped or not, and every app has its marks checked', () => {
+  assert.deepEqual(Object.keys(APPS).sort(), ['AcctMind', 'CalMind', 'Desktop', 'MealMind', 'PlanMind', 'ReadMind', 'TaskMind']);
+  assert.deepEqual(SCENARIOS.map(([s]) => s), ['ios', 'android-foreground', 'android-background', 'android-monochrome', 'desktop', 'favicon-16', 'favicon-32', 'apple-touch-icon', 'web-192', 'web-512']);
+  for (const [app, [layout, dir]] of Object.entries(APPS)) {
+    for (const [, file, cut, size] of iconSet(layout)) assert.ok(ICON_TARGETS.some(([a, f, c, s]) => a === app && f === `${dir}/${file}` && c === cut && s === size), `${app} ${file}`);
   }
   for (const app of ['AcctMind', 'CalMind', 'MealMind', 'PlanMind', 'ReadMind', 'TaskMind', 'NoteMind', 'ScrollMind']) assert.ok(MARKS[app]?.length, app);
   assert.ok(MONOGRAMS.includes('CalMind/assets/logo.svg') && MONOGRAMS.includes('MealMind/app/app.json'));
@@ -185,7 +188,7 @@ test('make-app-icons cuts: square is opaque RGB, foreground stays in the safe zo
 
 test('a raster left behind by a changed mark is stale', (t) => {
   const root = scratch(t);
-  const target = ICON_TARGETS.find(([app, , cut]) => app === 'ReadMind' && cut === 'square');
+  const target = ICON_TARGETS.find(([app, file]) => app === 'ReadMind' && file.endsWith('public/icon-180.png'));
   const [app, file] = target;
   mkdirSync(join(root, app, 'assets'), { recursive: true });
   mkdirSync(join(root, dirname(file)), { recursive: true });
@@ -195,4 +198,37 @@ test('a raster left behind by a changed mark is stale', (t) => {
   const logo = join(root, app, 'assets/logo.svg');
   writeFileSync(logo, readFileSync(logo, 'utf8').replace('#f0b429', '#f0b42a').replace('M 30 54 L 44 70', 'M 30 54 L 46 70'));
   assert.match(staleRasters(root, [target]).join('\n'), /icon-180\.png: not what make-app-icons\.mjs draws/);
+});
+
+test('a missing scenario fails, and so does an app with a mark but no set', (t) => {
+  const root = scratch(t);
+  const apps = { App: ['plain', 'App/assets/icons'] };
+  mkdirSync(join(root, 'App/assets'), { recursive: true });
+  copyFileSync(join(SUITE_ROOT, 'ReadMind/assets/logo.svg'), join(root, 'App/assets/logo.svg'));
+  for (const [, file] of iconSet('plain')) { mkdirSync(join(root, 'App/assets/icons', dirname(file)), { recursive: true }); writeFileSync(join(root, 'App/assets/icons', file), ''); }
+  assert.deepEqual(scenarioProblems(root, apps), []);
+  rmSync(join(root, 'App/assets/icons/android/monochrome.png'));
+  assert.match(scenarioProblems(root, apps).join('\n'), /App: no android-monochrome icon \(App\/assets\/icons\/android\/monochrome\.png\)/);
+  mkdirSync(join(root, 'Other/assets'), { recursive: true });
+  copyFileSync(join(SUITE_ROOT, 'ReadMind/assets/logo.svg'), join(root, 'Other/assets/logo.svg'));
+  assert.match(scenarioProblems(root, apps).join('\n'), /Other: has assets\/logo\.svg but no icon set/);
+});
+
+test('gradients, several paths and an inset rim: the suite logo and a silver gradient stroke render', (t) => {
+  const suite = parseMark(readFileSync(join(SUITE_ROOT, 'Desktop/assets/logo.svg'), 'utf8'));
+  assert.deepEqual(suite.layers.map((l) => l.kind), ['rect', 'rect', 'path', 'path']);
+  assert.equal(suite.layers[2].width, 5.2); // from the <g>
+  const root = scratch(t);
+  const svg = readFileSync(join(SUITE_ROOT, 'Desktop/assets/logo.svg'), 'utf8');
+  for (const [cut, size] of [['square', 64], ['foreground', 216], ['rounded', 64], ['background', 8]]) writeFileSync(join(root, `${cut}.png`), renderIcon(svg, cut, size));
+  assert.deepEqual(mobileProblems(root, ['square.png', 'background.png'], ['foreground.png']), []);
+  assert.deepEqual(iconProblems(root, ['rounded.png']), []);
+  assert.deepEqual(decodePng(readFileSync(join(root, 'background.png'))).rgba(4, 4), [0x15, 0x16, 0x22, 255]); // the inner tile
+  assert.notDeepEqual(decodePng(readFileSync(join(root, 'square.png'))).rgba(0, 0), [0x15, 0x16, 0x22, 255]); // the rim fills the square's corner
+  // A vertical gradient stroke is lighter at its top stop than at its shaded middle.
+  const silver = '<svg viewBox="0 0 96 96"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="76"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#808080"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs>'
+    + '<rect width="96" height="96" rx="20" fill="#111111"/><path d="M 48 24 L 48 72" fill="none" stroke="url(#g)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const pixels = drawMark(parseMark(silver), 'rounded', 96);
+  const at = (y) => pixels[(y * 96 + 48) * 4] / pixels[(y * 96 + 48) * 4 + 3];
+  assert.ok(at(22) > 0.95 && Math.abs(at(48) - 0.5) < 0.03, `${at(22)} ${at(48)}`);
 });

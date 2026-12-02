@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<!-- MindSuite: the suite logo, the website's lib/mindsuite.php mindsuite_logo_svg() (Desktop/assets/icon.png is its Chrome render). tools/make-app-icons.mjs draws the full icon set from it. -->
+<defs>
+<linearGradient id="ms-logo-rim" gradientUnits="userSpaceOnUse" x1="7" y1="68" x2="89" y2="30">
+<stop offset="0.000000" stop-color="#6792fe"/>
+<stop offset="0.020942" stop-color="#7d92fb"/>
+<stop offset="0.041885" stop-color="#9192f9"/>
+<stop offset="0.062827" stop-color="#a391f6"/>
+<stop offset="0.083770" stop-color="#b490f4"/>
+<stop offset="0.104712" stop-color="#c58ff1"/>
+<stop offset="0.125654" stop-color="#d58dee"/>
+<stop offset="0.146597" stop-color="#db8ce2"/>
+<stop offset="0.167539" stop-color="#e28bd5"/>
+<stop offset="0.188482" stop-color="#e889c8"/>
+<stop offset="0.209424" stop-color="#ee87bc"/>
+<stop offset="0.230366" stop-color="#f585ae"/>
+<stop offset="0.251309" stop-color="#fb82a1"/>
+<stop offset="0.272251" stop-color="#fc8495"/>
+<stop offset="0.293194" stop-color="#fc8588"/>
+<stop offset="0.314136" stop-color="#fd877a"/>
+<stop offset="0.335079" stop-color="#fd886b"/>
+<stop offset="0.356021" stop-color="#fe895b"/>
+<stop offset="0.376963" stop-color="#ff8a47"/>
+<stop offset="0.397906" stop-color="#fd9143"/>
+<stop offset="0.418848" stop-color="#fb993f"/>
+<stop offset="0.439791" stop-color="#f8a03b"/>
+<stop offset="0.460733" stop-color="#f6a736"/>
+<stop offset="0.481675" stop-color="#f3ad30"/>
+<stop offset="0.502618" stop-color="#f0b429"/>
+<stop offset="0.523560" stop-color="#dcb832"/>
+<stop offset="0.544503" stop-color="#c8bc39"/>
+<stop offset="0.565445" stop-color="#b1c03f"/>
+<stop offset="0.586387" stop-color="#99c345"/>
+<stop offset="0.607330" stop-color="#7cc54a"/>
+<stop offset="0.628272" stop-color="#58c74e"/>
+<stop offset="0.649215" stop-color="#53c95d"/>
+<stop offset="0.670157" stop-color="#4ecb6a"/>
+<stop offset="0.691099" stop-color="#49cd77"/>
+<stop offset="0.712042" stop-color="#43cf83"/>
+<stop offset="0.732984" stop-color="#3cd18e"/>
+<stop offset="0.753927" stop-color="#34d399"/>
+<stop offset="0.774869" stop-color="#31d1a8"/>
+<stop offset="0.795812" stop-color="#2ecfb6"/>
+<stop offset="0.816754" stop-color="#2cccc3"/>
+<stop offset="0.837696" stop-color="#2bcad1"/>
+<stop offset="0.858639" stop-color="#2bc7dd"/>
+<stop offset="0.879581" stop-color="#2bc4ea"/>
+<stop offset="0.900524" stop-color="#3cbcee"/>
+<stop offset="0.921466" stop-color="#48b4f1"/>
+<stop offset="0.942408" stop-color="#52acf5"/>
+<stop offset="0.963351" stop-color="#5aa4f8"/>
+<stop offset="0.984293" stop-color="#619bfb"/>
+<stop offset="1.000000" stop-color="#6694fd"/>
+</linearGradient>
+</defs>
+<rect x="7" y="7" width="82" height="82" rx="20" fill="url(#ms-logo-rim)"/>
+<rect x="13.5" y="13.5" width="69" height="69" rx="13.5" fill="#151622"/>
+<g fill="none" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+<path stroke="#bda0ff" d="M 21.1 65 V 44 C 21.1 31 35.1 31 35.1 44 V 65 M 35.1 44 C 35.1 31 49.1 31 49.1 44 V 65"/>
+<path stroke="#2bc4ea" d="M 74.9 45 C 70.9 42 62.9 43 59.9 47 C 56.9 50 59.9 53 64.9 54 L 67.9 55 C 73.9 56 74.9 60 70.9 63 C 67.9 66 60.9 66 56.9 63"/>
+</g>
+</svg>

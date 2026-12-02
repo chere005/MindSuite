@@ -16,3 +16,4 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 - Run `npm run preflight` at the root and the affected app's checks before pushing; initial migration does not deploy any app.
 - Keep deploy configs, local data, device credentials and parked Git work outside tracked paths.
 - Public release notes use `App/docs/releases/<version>.md` or a plain app/version fallback; never copy commit/tag bodies or handoffs.
+- Icons: `node tools/make-app-icons.mjs` draws every app's full icon set (layout in its header) from its `assets/logo.svg` (the suite logo: `Desktop/assets/logo.svg`); `tools/check-icons.mjs` fails a missing scenario, a stale raster or an app with a mark but no set.
