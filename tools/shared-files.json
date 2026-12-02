@@ -14,7 +14,7 @@
     {
       "id": "suite-topbar-css",
       "origin": "packages/mind-server/assets/suite-topbar.css",
-      "copies": ["ReadMind/public/suite-topbar.css", "PlanMind/app/styles/suite-topbar.css", "TaskMind/app/styles/suite-topbar.css"]
+      "copies": ["ReadMind/public/suite-topbar.css", "TaskMind/app/styles/suite-topbar.css"]
     },
     {
       "id": "suite-topbar-js",
@@ -219,7 +219,7 @@
     {
       "id": "app-src-theme-ts",
       "origin": "CalMind/apps/app/src/theme.ts",
-      "copies": ["MealMind/app/src/theme.ts", "PlanMind/app/theme.ts", "TaskMind/app/theme.ts"]
+      "copies": ["MealMind/app/src/theme.ts", "PlanMind/apps/app/src/theme.ts", "TaskMind/app/theme.ts"]
     },
     {
       "id": "app-src-ui-tsx",

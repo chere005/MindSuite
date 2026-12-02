@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node tools/preview.mjs",
     "build": "npm run export:web && node tools/package.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/app",
     "test:core": "vitest run && npm run test:atomic",
     "test:server": "node tools/php.mjs server/tools/test.php",
     "test:atomic": "node tools/php.mjs server/tools/atomic-test.php",

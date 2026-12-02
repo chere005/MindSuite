@@ -313,7 +313,7 @@ export type Snapshot = {
   /** The caller's own preferences. Applied at load only, never from a poll. */
   prefs: Prefs;
 };
-export type Session = Snapshot & { user: Person; csrf: string; timezone: string; /** Which account holds each role, from the server's private config (app/main.ts hands it to setPeople, and the app refuses a session without it). */ people?: People; theme: string; /** Absent from an older server: shown. */ calmind?: 'shown' | 'hidden'; /** This person's own Both color (an account preference); null or absent: the household default `settings.bothColor`. */ bothColor?: ColorKey | null };
+export type Session = Snapshot & { user: Person; csrf: string; timezone: string; /** Which account holds each role, from the server's private config (apps/app/App.tsx hands it to setPeople, and the app refuses a session without it). */ people?: People; theme: string; /** Absent from an older server: shown. */ calmind?: 'shown' | 'hidden'; /** This person's own Both color (an account preference); null or absent: the household default `settings.bothColor`. */ bothColor?: ColorKey | null };
 /** GET ?since=<revision> when nothing changed. Carries no data, so a client keeps what it has. */
 export type SnapshotUnchanged = { unchanged: true; revision: number };
 

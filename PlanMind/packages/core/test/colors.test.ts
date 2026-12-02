@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { THEMES } from '../../../app/theme';
+import { THEMES } from '../../../apps/app/src/theme';
 import {
   COLOR_HUES, COLOR_KEYS, CUSTOM_COLOR_CYCLE, DEFAULT_COLORS, MIN_CONTRAST, contrastRatio, itemColor, nextCustomColor, people, personalSettings, tint,
   type ColorKey, type ListRecord, type Settings,

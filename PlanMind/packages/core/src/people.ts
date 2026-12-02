@@ -2,7 +2,7 @@ import { PERSON_ROLES, type People, type PersonId, type PersonRole } from './mod
 
 /**
  * The household's two accounts, by role. Code speaks in roles (owner, partner, both); which account holds each role comes only
- * from the server's private config, sent with the session (`Session.people`) and set here once when the app loads (app/main.ts).
+ * from the server's private config, sent with the session (`Session.people`) and set here once when the app loads (apps/app/App.tsx).
  * Tests set the people their fixtures are written for. Until it is set, every helper here throws: nothing guesses an account.
  * Stored records keep the account ids (owners, createdBy, note keys); these helpers only say which id is which person.
  */
