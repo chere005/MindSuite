@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { mkdtemp, mkdir, readdir, realpath, rm, stat, writeFile } = require('node:fs/promises');
+const { mkdtemp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join, resolve, sep } = require('node:path');
 
@@ -109,7 +109,7 @@ async function localApps(shell, running) {
   const meal = await running.page('/MealMind/');
   const mealUi = await waitFor(() => evaluate(meal, 'document.querySelector("#root")?.textContent?.trim()'), 'the local MealMind page');
   assert.match(mealUi, /MealMind|Sign in|Recipe|Meal|Pantry/i, mealUi);
-  // MealMind's bridge is the browser sign-in's four commands only (appsignin.cjs): nothing else gets through.
+  // MealMind's bridge is the browser sign-in's four commands only (the CalMind app's shell/appsignin.cjs): nothing else gets through.
   assert.equal(await evaluate(meal, 'typeof window.__TAURI__?.core?.invoke'), 'function', 'MealMind signs in through the browser');
   await assert.rejects(evaluate(meal, 'window.__TAURI__.core.invoke("plugin:fs|read", {})'));
   assert.match(await evaluate(meal, 'fetch(location.href).then(r => r.headers.get("content-security-policy"))'), /form-action 'none'/);
@@ -150,8 +150,15 @@ async function main() {
     const cal = await running.page('/calmind/');
     const ui = await waitFor(() => evaluate(cal, 'document.querySelector("#root")?.textContent?.trim()'), 'the local CalMind title');
     assert.match(ui, /CalMind|Reminders|Calendar/i);
+    // MindSuite only shows the CalMind app: the page it serves is the staged copy of the CalMind app's own export.
+    const calmindRuntime = supplied
+      ? join(process.platform === 'darwin' ? resolve(electron, '../../Resources') : resolve(electron, '..', 'resources'), 'mindsuite-local', 'calmind')
+      : join(directory, 'runtime', 'calmind');
+    const staged = await readFile(join(calmindRuntime, 'web', 'index.html'), 'utf8');
+    assert.equal(await evaluate(cal, 'fetch("/calmind/index.html").then(r => r.text())'), staged, 'the CalMind pane serves the CalMind app\'s staged export');
+    await stat(join(calmindRuntime, 'shell', 'calmind.cjs'));
     assert.equal(await evaluate(cal, 'typeof window.scrollmind'), 'undefined');
-    // CalMind's bridge is the browser sign-in's four commands only (appsignin.cjs): nothing else gets through.
+    // CalMind's bridge is the browser sign-in's four commands only (the CalMind app's shell/appsignin.cjs): nothing else gets through.
     assert.equal(await evaluate(cal, 'typeof window.__TAURI__?.core?.invoke'), 'function', 'CalMind signs in through the browser');
     await assert.rejects(evaluate(cal, 'window.__TAURI__.core.invoke("plugin:fs|read", {})'));
     const policy = 'fetch(location.href).then(r => r.headers.get("content-security-policy"))';

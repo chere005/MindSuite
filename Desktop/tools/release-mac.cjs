@@ -7,7 +7,7 @@
 //
 //   node tools/release-mac.cjs [--scratch] [--no-dmg] [--out DIR] [--repo OWNER/MindSuite]
 //
-// A release (no --scratch) needs a clean tracked tree and hosts only notarized, hardened NoteMind and ScrollMind builds
+// A release (no --scratch) needs a clean tracked tree and hosts only notarized, hardened CalMind, NoteMind and ScrollMind builds
 // (stage-local.cjs --release). --scratch keeps every step but marks the result as not releasable (publish refuses it).
 // --no-dmg (scratch only) skips the dmg and its second Apple submission. The identity, team and notary profile come from
 // .local/machine.env or MIND_SIGN_IDENTITY / MIND_NOTARY_PROFILE (see tools/mac-sign-install.sh).
@@ -60,7 +60,7 @@ const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path
 if (plist('CFBundleShortVersionString') !== version) die('the built app version does not match package.json');
 lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
 const staged = JSON.parse(fs.readFileSync(path.join(unsigned, 'Contents/Resources/mindsuite-local/MANIFEST.json'), 'utf8'));
-if (!scratch && (!staged.release || !staged.notemind.notarized || !staged.scrollmind.notarized)) die('the hosted apps are not release builds');
+if (!scratch && (!staged.release || !staged.calmind?.notarized || !staged.notemind.notarized || !staged.scrollmind.notarized)) die('the hosted apps are not release builds');
 
 // The notary profile is resolved ONCE and handed to both submissions (the app and the dmg), in the order
 // mac-sign-install.sh uses: MIND_NOTARY_PROFILE, NOTARY_PROFILE in .local/machine.env, then DisplayMind.
@@ -130,7 +130,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   const commit = run('git', ['rev-parse', 'HEAD'], { capture: true }).trim();
   fs.writeFileSync(path.join(out, 'release.json'), `${JSON.stringify({
     app: 'MindSuite', version, repo, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team, commit,
-    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], hosted: { notemind: staged.notemind, scrollmind: staged.scrollmind },
+    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], hosted: { calmind: staged.calmind, notemind: staged.notemind, scrollmind: staged.scrollmind },
   }, null, 2)}\n`);
   say(`${scratch ? 'scratch ' : ''}release ready in ${out}: ${files.join(', ')}`);
 })().catch(error => die(error.message));

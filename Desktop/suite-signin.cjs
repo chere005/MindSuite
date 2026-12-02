@@ -17,7 +17,7 @@
 //     signin_signout_wait) is never in a trip, and a held session whose pane turns out to be signed in is revoked at once.
 // The app that asks is always in its trip (a cookie that looks live may be dead at the site), and its second Sign in
 // starts the browser trip again.
-// Nothing here logs a code, a verifier, a state or a token, and no pane can read another pane's answer (appsignin.cjs only
+// Nothing here logs a code, a verifier, a state or a token, and no pane can read another pane's answer (the CalMind app's shell/appsignin.cjs only
 // answers a view's own main frame for its own key). "Sign Out of MindSuite" ends every app's credential (signOutAll).
 
 const loopback = require('./signin-loopback.cjs');
@@ -288,7 +288,7 @@ function createSuiteSignin({
     return u.origin + prefix;
   };
 
-  // The four commands CalMind's and MealMind's desktop flow calls (appsignin.cjs), answered from the one trip.
+  // The four commands CalMind's and MealMind's desktop flow calls (the CalMind app's shell/appsignin.cjs), answered from the one trip.
   const page = {
     async listen(key, state) {
       if (!loopback.validState(state)) throw new Error('invalid state');

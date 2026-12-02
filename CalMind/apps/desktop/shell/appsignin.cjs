@@ -1,29 +1,34 @@
 'use strict';
 
-// App sign-in for the CalMind and MealMind views: the four commands their desktop-shell flow calls
-// (CalMind/apps/app/src/appsignin-browser.ts, MealMind's twin), as the retired Tauri shells had them (CalMind's main.rs):
+// App sign-in for a CalMind page (and, in MindSuite, MealMind's, which signs in to CalMind's API the same way): the four
+// commands the desktop-shell flow calls (CalMind/apps/app/src/appsignin-browser.ts, MealMind's twin), as the retired Tauri
+// shells had them. CalMind owns this contract: the standalone CalMind app (../main.cjs) installs it for its one window, and
+// MindSuite Desktop loads this same file from the CalMind app it hosts (Desktop/stage-local.cjs) for its CalMind and
+// MealMind panes.
 //   signin_listen({ state }) -> port     a one-shot 127.0.0.1 listener for the return (signin-loopback.cjs); an earlier
 //                                        sign-in of the same view is cancelled
 //   open_in_browser({ url })             one of the suite's account pages, in the system browser
 //   signin_wait() -> query | null        the return's query string, null when cancelled, 'timeout' after ten minutes
 //   signin_cancel()                      end the wait
-// In MindSuite they are answered by the one sign-in (suite-signin.cjs, `suite`): a page's Sign in becomes the one trip for
+// In MindSuite (`suite` given) they are answered by its one sign-in (suite-signin.cjs, `suite`): a page's Sign in becomes the one trip for
 // every app, its own code still comes back to its own signin_wait, and two commands are added:
 //   signin_suite_take() -> { token, username } | null   the session MindSuite's one sign-in made for this app, once
 //   signin_signout_wait() -> 'signout' | null           answers when "Sign Out of MindSuite" signs every app out
-// The views' sandboxed preloads expose them as window.__TAURI__.core.invoke. Only the main frame of those two views may
-// call; every answer is { ok, value } or { ok: false, error } with a short fixed word, and no code or state is logged.
+// The views' sandboxed preloads (preload.cjs) expose them as window.__TAURI__.core.invoke. Only the main frame of a view
+// named in `apps` may call; every answer is { ok, value } or { ok: false, error } with a short fixed word, and no code or state is logged.
 
 const loopback = require('./signin-loopback.cjs');
 
 const CHANNEL = 'appsignin:invoke';
-const NAMES = { calmind: 'CalMind', mealmind: 'MealMind' };
 
 /**
+ * `apps` maps each view key that may sign in to the name its browser page shows ({ calmind: 'CalMind' } standalone).
  * `view(key)` is the WebContents of that app's view or null; `openExternal(url)` opens the system browser; `focus(key)`
  * brings the view back after the browser half. Returns { handle(key, cmd, args), dispose() } for tests and shutdown.
  */
-function installAppSignin(ipcMain, { origin, view, openExternal, focus = () => {}, listen = loopback.listen, limitMs = loopback.LIMIT_MS, suite = null }) {
+function installAppSignin(ipcMain, { apps, origin, view, openExternal, focus = () => {}, listen = loopback.listen, limitMs = loopback.LIMIT_MS, suite = null }) {
+  if (!apps || typeof apps !== 'object' || !Object.keys(apps).length) throw new Error('installAppSignin needs the apps that sign in');
+  const names = Object.freeze({ ...apps });
   const flights = new Map(); // key -> { pending, taken }
 
   function cancel(key) {
@@ -53,7 +58,7 @@ function installAppSignin(ipcMain, { origin, view, openExternal, focus = () => {
   const commands = suiteCommands || {
     async signin_listen(key, args) {
       cancel(key);
-      const pending = await listen(args?.state, { appName: NAMES[key], limitMs });
+      const pending = await listen(args?.state, { appName: names[key], limitMs });
       flights.set(key, { pending, taken: false });
       return pending.port;
     },
@@ -81,7 +86,7 @@ function installAppSignin(ipcMain, { origin, view, openExternal, focus = () => {
   };
 
   async function handle(key, cmd, args) {
-    if (!Object.hasOwn(NAMES, key) || !Object.hasOwn(commands, cmd)) return { ok: false, error: 'unavailable' };
+    if (!Object.hasOwn(names, key) || !Object.hasOwn(commands, cmd)) return { ok: false, error: 'unavailable' };
     try {
       return { ok: true, value: await commands[cmd](key, args && typeof args === 'object' ? args : {}) };
     } catch (error) {
@@ -90,7 +95,7 @@ function installAppSignin(ipcMain, { origin, view, openExternal, focus = () => {
   }
 
   ipcMain.handle(CHANNEL, (event, cmd, args) => {
-    const key = Object.keys(NAMES).find(k => {
+    const key = Object.keys(names).find(k => {
       const contents = view(k);
       return contents && event.sender === contents && event.senderFrame === contents.mainFrame;
     });

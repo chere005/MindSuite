@@ -6,7 +6,7 @@
 //  - app sign-in through the system browser (appsignin.cjs), as window.__TAURI__.core.invoke with exactly the four
 //    commands MealMind's desktop-shell flow calls (MealMind/app/src/appsignin-browser.ts). MealMind reads __TAURI__ as
 //    "a desktop shell": it then signs in with a scoped bearer token, never the suite cookie, and hides its in-pane passkey
-//    buttons; plus signin_suite_take and signin_signout_wait for MindSuite's one sign-in (suite-signin.cjs). The same lines are in calmind-preload.cjs (a sandboxed preload can require nothing of its own).
+//    buttons; plus signin_suite_take and signin_signout_wait for MindSuite's one sign-in (suite-signin.cjs). The same lines are in the CalMind app's shell/preload.cjs (a sandboxed preload can require nothing of its own).
 // Only plain values cross.
 
 const { contextBridge, ipcRenderer } = require('electron');

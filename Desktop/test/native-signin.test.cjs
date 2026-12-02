@@ -444,8 +444,8 @@ test('a code from the one sign-in is redeemed as the pane\'s own; Sign Out of Mi
 test('each native pane has its own persistent session', () => {
   assert.deepEqual(ns.NATIVE_APP_PARTITIONS, { planmind: 'persist:planmind', taskmind: 'persist:taskmind' });
   assert.deepEqual(Object.keys(ns.NATIVE_APP_PARTITIONS), Object.keys(ns.NATIVE_APP_PATHS));
-  const { localApps } = require('../local-apps.cjs');
-  for (const { partition } of Object.values(localApps)) assert.ok(!Object.values(ns.NATIVE_APP_PARTITIONS).includes(partition), partition);
+  const { localApps, CALMIND_PARTITION } = require('../local-apps.cjs');
+  for (const partition of [CALMIND_PARTITION, ...Object.values(localApps).map(entry => entry.partition)]) assert.ok(!Object.values(ns.NATIVE_APP_PARTITIONS).includes(partition), partition);
 });
 
 test('a signed-in pane stays signed in: its credential moves from the default session into its own, at the path it is for now', async () => {

@@ -1,0 +1,4 @@
+provider: generic
+url: https://github.com/chere005/MindSuite/releases/download/CalMindDesktop-updates
+channel: latest
+updaterCacheDirName: calmind-desktop-updater

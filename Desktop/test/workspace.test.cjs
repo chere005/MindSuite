@@ -64,17 +64,6 @@ test('wide panes share the width and narrow panes stack below the toolbar', () =
   ]);
 });
 
-test('the local handler serves CalMind assets and leaves account and API routes to the server', () => {
-  const asset = url => assetPath(new URL(url, 'https://seancheren.com'));
-  assert.equal(asset('/calmind/?view=notes'), 'index.html');
-  assert.equal(asset('/calmind/_expo/a.js'), '_expo/a.js');
-  assert.equal(asset('/calmind/api/index.php'), null);
-  assert.equal(asset('/account/'), null);
-  assert.equal(asset('/calmind/a%2f..%2foutside'), '');
-  assert.equal(asset('/calmind/a%5cb.js'), '');
-  assert.equal(asset('https://example.test/calmind/'), null);
-});
-
 test('MealMind and AcctMind are served from their own paths and each local page runs under the Tauri shells\' policy', () => {
   const asset = (url, key) => assetPath(new URL(url, 'https://seancheren.com'), localApps[key].prefix);
   assert.equal(asset('/MealMind/', 'mealmind'), 'index.html');
@@ -93,7 +82,7 @@ test('MealMind and AcctMind are served from their own paths and each local page 
   const meal = contentSecurityPolicy('<script>boot()</script>', localApps.mealmind.csp);
   assert.match(meal, /script-src 'self' 'wasm-unsafe-eval' 'sha256-[A-Za-z0-9+/]+=*'(;|$)/);
   assert(meal.includes("connect-src 'self' blob:;"), meal);
-  assert.equal(localApps.calmind.csp, undefined);
+  assert.equal(localApps.calmind, undefined, 'CalMind is the CalMind app\'s own (calmind-host.cjs), not a table entry here');
   assert.equal(localApps.acctmind.csp, undefined);
 });
 

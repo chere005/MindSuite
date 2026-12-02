@@ -470,6 +470,48 @@
       "origin": "CalMind/packages/core/tsconfig.json",
       "copies": ["MealMind/packages/core/tsconfig.json"],
       "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
+    },
+    {
+      "id": "calmind-desktop-local-app-cjs",
+      "origin": "CalMind/apps/desktop/shell/local-app.cjs",
+      "copies": ["Desktop/local-app.cjs"],
+      "note": "The local web-export handler: the CalMind desktop app's; MindSuite Desktop's copy hosts MealMind and AcctMind."
+    },
+    {
+      "id": "calmind-desktop-signin-loopback-cjs",
+      "origin": "CalMind/apps/desktop/shell/signin-loopback.cjs",
+      "copies": ["Desktop/signin-loopback.cjs"],
+      "note": "The RFC 8252 loopback return; MindSuite Desktop's copy serves PlanMind's, TaskMind's and the one sign-in's trips."
+    },
+    {
+      "id": "desktop-updater-cjs",
+      "origin": "Desktop/updater.cjs",
+      "copies": ["CalMind/apps/desktop/updater.cjs"],
+      "note": "The electron-updater policy (ask, never push), named per app."
+    },
+    {
+      "id": "desktop-update-guard-cjs",
+      "origin": "Desktop/update-guard.cjs",
+      "copies": ["CalMind/apps/desktop/update-guard.cjs"],
+      "note": "The macOS update check before Squirrel.Mac, per app identity."
+    },
+    {
+      "id": "desktop-mac-sign-install-sh",
+      "origin": "Desktop/tools/mac-sign-install.sh",
+      "copies": ["CalMind/apps/desktop/tools/mac-sign-install.sh"],
+      "note": "Sign, notarize, staple, verify, install (tools/ci/test-mac-sign-install.sh proves the origin)."
+    },
+    {
+      "id": "ci-notarize-dmg-sh",
+      "origin": "tools/ci/notarize-dmg.sh",
+      "copies": ["CalMind/apps/desktop/tools/notarize-dmg.sh"],
+      "note": "A copy, so the CalMind desktop release runs nothing outside CalMind/."
+    },
+    {
+      "id": "ci-verify-macos-dmg-sh",
+      "origin": "tools/ci/verify-macos-dmg.sh",
+      "copies": ["CalMind/apps/desktop/tools/verify-macos-dmg.sh"],
+      "note": "A copy, so the CalMind desktop release runs nothing outside CalMind/."
     }
   ],
   "external": [

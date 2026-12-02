@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { APPS, REGISTRY, SPACE_APPS, SUITE_ROOT, appIdProblems } from './check-app-ids.mjs';
+import { APPS, PINS, REGISTRY, SPACE_APPS, SUITE_ROOT, appIdProblems } from './check-app-ids.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-app-ids.mjs');
-const FILES = [REGISTRY, SPACE_APPS, ...APPS.flatMap((a) => [a.appJson])];
+const FILES = [REGISTRY, SPACE_APPS, PINS, ...APPS.flatMap((a) => [a.appJson, ...(a.desktop ? [a.desktop] : [])])];
 
 /** A disposable suite root holding copies of the real files the check reads. */
 function suite(t) {
@@ -94,4 +94,15 @@ test('a constant it cannot read exactly fails closed', (t) => {
   const r = suite(t);
   r.edit(REGISTRY, (txt) => txt.replace(/^const MSA_APP_SIGNIN_CLIENTS = /m, 'const MSA_APP_SIGNIN_CLIENT_LIST = '));
   assert.throws(() => appIdProblems(r.root), /expected one "const MSA_APP_SIGNIN_CLIENTS/);
+});
+
+test('a desktop app off its id, name or version, or a MindSuite pin of another id, is reported', (t) => {
+  const cal = APPS.find((a) => a.app === 'CalMind');
+  const s = suite(t);
+  s.editJson(cal.desktop, (j) => { j.build.appId = 'com.seancheren.calmind'; j.version = '0.0.1'; });
+  s.editJson(PINS, (j) => { j.calmind.bundleId = 'com.seancheren.other'; });
+  const p = appIdProblems(s.root);
+  assert.ok(p.some((x) => /build\.appId 'com\.seancheren\.calmind' is not 'com\.seancheren\.calmind\.desktop'/.test(x)), p.join('\n'));
+  assert.ok(p.some((x) => /version '0\.0\.1' is not/.test(x)), p.join('\n'));
+  assert.ok(p.some((x) => /calmind\.bundleId 'com\.seancheren\.other'/.test(x)), p.join('\n'));
 });

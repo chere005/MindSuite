@@ -80,6 +80,7 @@ const EXTRA_TARGETS = [
   ['AcctMind', 'AcctMind/apps/app/assets/adaptive-icon.png', 'foreground', 1024],
   ['AcctMind', 'AcctMind/apps/app/assets/favicon.png', 'rounded', 48],
   ['CalMind', 'CalMind/apps/app/assets/favicon.png', 'rounded', 64],
+  ['CalMind', 'CalMind/apps/desktop/assets/icon.png', 'rounded', 1024], // the standalone desktop app's build input
   ['CalMind', 'CalMind/apps/app/targets/watch/icon.png', 'square', 1024],
   ['CalMind', 'CalMind/apps/app/targets/watch/Assets.xcassets/AppIcon.appiconset/App-Icon-1024x1024@1x.png', 'square', 1024],
   ['MealMind', 'MealMind/app/assets/splash-icon.png', 'square', 512],

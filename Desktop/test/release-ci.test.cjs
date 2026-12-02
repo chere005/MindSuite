@@ -14,7 +14,7 @@ const pins = require('../runtime-pins.json');
 const REPO = 'o/MindSuite';
 const V = '0.5.0';
 const MAGIC = { exe: 'MZ', AppImage: '\x7fELF', deb: '!<arch>\n' };
-const hosted = { notemind: { version: pins.notemind.version, commit: pins.notemind.commit }, scrollmind: { version: pins.scrollmind.version, commit: pins.scrollmind.commit } };
+const hosted = Object.fromEntries(['calmind', 'notemind', 'scrollmind'].map(name => [name, { version: pins[name].version, commit: pins[name].commit }]));
 
 function built(platform, { manifest = {}, feed = `provider: generic\nurl: ${lib.feedUrl(REPO)}\n`, skip = [] } = {}) {
   const dist = fs.mkdtempSync(join(tmpdir(), 'release-ci-'));
@@ -87,6 +87,7 @@ test('assemble refuses a wrong installer, feed address or hosted app', () => {
     [() => built('linux', { skip: ['MindSuite-0.5.0-amd64.deb'] }), 'linux', /did not write MindSuite-0\.5\.0-amd64\.deb/],
     [() => built('linux', { feed: 'provider: github\n' }), 'linux', /update feed/],
     [() => built('linux', { manifest: { notemind: { version: '9.9.9', commit: 'a'.repeat(40) } } }), 'linux', new RegExp('pinned v' + pins.notemind.version.replace(/\./g, '\\.'))],
+    [() => built('linux', { manifest: { calmind: { version: '9.9.9', commit: 'a'.repeat(40) } } }), 'linux', /the hosted calmind is not the pinned CalMind\//],
     [() => built('win32', { manifest: { source: 'installed' } }), 'win32', /pinned checkouts/],
     [() => built('win32', { manifest: { platform: 'linux' } }), 'win32', /pinned checkouts/],
     [() => built('win32', { manifest: { release: false } }), 'win32', /without --release/],

@@ -50,12 +50,17 @@ bash tools/ci/test-mac-sign-install.sh
 # MindSuite Desktop (Electron shell): updater, guard, feed, publishers (Mac and Windows/Linux), platform choices, staging from
 # the pinned checkouts, entitlement and sign-in tests (one MindSuite sign-in, iCloud sharing) need no install; the release tools are syntax-checked
 node --test Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs Desktop/test/pagereader.test.cjs \
-  Desktop/test/signin-loopback.test.cjs Desktop/test/appsignin.test.cjs Desktop/test/native-signin.test.cjs Desktop/test/suite-signin.test.cjs Desktop/test/icloud-share.test.cjs
+  Desktop/test/web-contents.test.cjs Desktop/test/calmind-host.test.cjs Desktop/test/native-signin.test.cjs Desktop/test/suite-signin.test.cjs Desktop/test/icloud-share.test.cjs
 node --check Desktop/tools/release-lib.cjs
 node --check Desktop/tools/release-ci.cjs
 node --check Desktop/tools/release-mac.cjs
 node --check Desktop/tools/publish-desktop.cjs
 bash -n Desktop/tools/mac-sign-install.sh
+# The standalone CalMind desktop app (CalMind/apps/desktop): its unit tests (identity, handler, window, sign-in, release
+# tools, and the guard that it needs nothing of Desktop/) need no install; the release tools are syntax-checked
+(cd CalMind/apps/desktop && node --test test/*.test.cjs)
+for f in CalMind/apps/desktop/tools/*.cjs; do node --check "$f"; done
+for f in CalMind/apps/desktop/tools/*.sh; do bash -n "$f"; done
 sh tools/suite/check-plan.sh
 sh tools/suite/check-personal-data.sh --self-test
 sh tools/suite/check-personal-data.sh

@@ -9,7 +9,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { createHash, randomBytes } = require('node:crypto');
 const { createSuiteSignin, parseReturn, redeemAtApi, revokeAtApi, tripUrl, SUITE_APPS } = require('../suite-signin.cjs');
-const { CHANNEL, installAppSignin } = require('../appsignin.cjs');
+// The sign-in commands are the CalMind app's (MindSuite loads them from the staged CalMind app); its source here.
+const { CHANNEL, installAppSignin } = require('../../CalMind/apps/desktop/shell/appsignin.cjs');
 
 const ORIGIN = 'https://seancheren.com';
 const s256 = v => createHash('sha256').update(v).digest('base64url');
@@ -253,7 +254,7 @@ test('the views reach the one sign-in only through their own key (appsignin.cjs 
   const handlers = new Map();
   const views = { calmind: { mainFrame: {} }, mealmind: { mainFrame: {} } };
   const { suite } = setup();
-  installAppSignin({ handle: (c, fn) => handlers.set(c, fn) }, { origin: ORIGIN, view: k => views[k], openExternal: async () => {}, suite });
+  installAppSignin({ handle: (c, fn) => handlers.set(c, fn) }, { apps: { calmind: 'CalMind', mealmind: 'MealMind' }, origin: ORIGIN, view: k => views[k], openExternal: async () => {}, suite });
   const call = (key, cmd, args, frame) => handlers.get(CHANNEL)({ sender: views[key], senderFrame: frame ?? views[key].mainFrame }, cmd, args);
   assert.deepEqual(await call('mealmind', 'signin_suite_take'), { ok: true, value: null });
   await suite.request(null);

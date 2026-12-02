@@ -6,7 +6,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
-const { checkUrl, listen, queryParam, validState } = require('../signin-loopback.cjs');
+const { checkUrl, listen, queryParam, validState } = require('../shell/signin-loopback.cjs');
 
 const STATE = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ-_';
 const ORIGIN = 'https://seancheren.com';

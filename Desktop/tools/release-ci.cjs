@@ -41,7 +41,7 @@ function checkMagic(file) {
 function checkManifest(manifest, platform, { scratch }) {
   if (manifest.source !== 'git' || manifest.platform !== platform) throw new Error(`the hosted apps were not staged from the pinned checkouts for ${platform}`);
   if (!scratch && manifest.release !== true) throw new Error('the hosted apps were staged without --release');
-  for (const name of ['notemind', 'scrollmind']) {
+  for (const name of ['calmind', 'notemind', 'scrollmind']) {
     if (manifest[name]?.commit !== pins[name].commit || manifest[name]?.version !== pins[name].version) throw new Error(`the hosted ${name} is not the pinned ${pins[name].tag}`);
   }
 }
@@ -67,7 +67,7 @@ function assemble({ platform, dist, out, version, repo, scratch = false, commit 
   fs.writeFileSync(path.join(out, spec.sums), listed.map(name => lib.sha256Line(lib.sha256Hex(fs.readFileSync(path.join(out, name))), name)).join(''));
   const record = {
     app: 'MindSuite', version, platform, repo, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, commit, release: !scratch,
-    files: [...listed, spec.sums], hosted: { notemind: manifest.notemind, scrollmind: manifest.scrollmind },
+    files: [...listed, spec.sums], hosted: { calmind: manifest.calmind, notemind: manifest.notemind, scrollmind: manifest.scrollmind },
   };
   fs.writeFileSync(path.join(out, spec.record), `${JSON.stringify(record, null, 2)}\n`);
   return record;

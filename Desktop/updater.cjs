@@ -1,8 +1,9 @@
 'use strict';
 
-// MindSuite updates itself from ONE fixed feed: the generic electron-updater provider reads the platform's feed document
-// (latest-mac.yml, latest.yml for Windows, latest-linux.yml) from the `MindSuiteDesktop-updates` release of the public
-// MindSuite repository (the tracked app-update.yml, packed into the app's resources). The github provider is not used on
+// The app updates itself from ONE fixed feed: the generic electron-updater provider reads the platform's feed document
+// (latest-mac.yml, latest.yml for Windows, latest-linux.yml) from the app's own feed release of the public MindSuite
+// repository (`MindSuiteDesktop-updates`, or `CalMindDesktop-updates` for the standalone CalMind app; the tracked
+// app-update.yml, packed into the app's resources). The github provider is not used on
 // purpose: it follows the repository's "Latest" release, which moves between the suite's apps. macOS updates go through
 // update-guard.cjs before Squirrel.Mac; the Windows installer is unsigned by the suite's decision, so Windows and Linux
 // updates rest on HTTPS and the SHA-512 in the feed (docs/PUBLISH.md).
@@ -10,6 +11,10 @@
 // Updates are asked for, never pushed: a look shortly after launch and every 12 hours, one prompt per version per launch, a
 // download only after "Download", and the restart only after "Restart to Update". Before the download is handed to
 // Squirrel.Mac, update-guard.cjs verifies the app inside it.
+//
+// One file, two apps: MindSuite Desktop is its origin and the standalone CalMind app carries a byte copy
+// (CalMind/apps/desktop/updater.cjs, tools/shared-files.json). `name` is the app's name in what a person reads (MindSuite
+// when it is left out).
 
 const { compareVersions, readSignature, verifyUpdateZip } = require('./update-guard.cjs');
 
@@ -21,22 +26,22 @@ const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
  * Windows: the packaged x64 install the NSIS installer made. Linux: a packaged x64 AppImage or .deb (`kind`, from
  * platform.updaterKind); an unpacked folder does not update.
  */
-function updateEligibility({ platform, arch = 'arm64', packaged, testing, feedOverride, hasFeedFile, bundle, signature, kind = null }) {
+function updateEligibility({ platform, arch = 'arm64', packaged, testing, feedOverride, hasFeedFile, bundle, signature, kind = null, name = 'MindSuite' }) {
   const signed = Boolean(signature?.developerId && !signature.adhoc && signature.team && signature.hardened);
   if (testing && !feedOverride) return { ok: false, why: 'Updates are off while testing.' };
   if (!packaged) return { ok: false, why: 'Updates are off in development builds.' };
   if (platform === 'win32' || platform === 'linux') {
-    if (arch !== 'x64') return { ok: false, why: 'MindSuite updates itself on x64 Windows and Linux only.' };
+    if (arch !== 'x64') return { ok: false, why: `${name} updates itself on x64 Windows and Linux only.` };
     if (!feedOverride && !hasFeedFile) return { ok: false, why: 'This copy has no update feed.' };
     if (platform === 'win32' && kind !== 'nsis') return { ok: false, why: 'Only the installed copy updates itself.' };
-    if (platform === 'linux' && kind !== 'appimage' && kind !== 'deb') return { ok: false, why: 'Install the AppImage or the .deb to update MindSuite.' };
+    if (platform === 'linux' && kind !== 'appimage' && kind !== 'deb') return { ok: false, why: `Install the AppImage or the .deb to update ${name}.` };
     return { ok: true };
   }
-  if (platform !== 'darwin') return { ok: false, why: 'MindSuite does not update itself on this system.' };
-  if (arch !== 'arm64') return { ok: false, why: 'MindSuite updates itself on Apple silicon only.' };
+  if (platform !== 'darwin') return { ok: false, why: `${name} does not update itself on this system.` };
+  if (arch !== 'arm64') return { ok: false, why: `${name} updates itself on Apple silicon only.` };
   if (!feedOverride && !hasFeedFile) return { ok: false, why: 'This copy has no update feed.' };
   if (typeof bundle !== 'string' || !bundle.endsWith('.app') || bundle.startsWith('/Volumes/') || bundle.includes('/AppTranslocation/')) {
-    return { ok: false, why: 'Move MindSuite to the Applications folder to update it.' };
+    return { ok: false, why: `Move ${name} to the Applications folder to update it.` };
   }
   if (!signed) return { ok: false, why: 'Only the Developer ID signed build updates itself.' };
   return { ok: true };
@@ -78,17 +83,17 @@ function guardedMacUpdater(MacUpdater, { verify, getRunning, notarized = 'requir
  * The electron-updater instance for this platform. `kind` is platform.updaterKind's answer; `updates` is the
  * electron-updater module (a stand-in in tests); `mac` carries guardedMacUpdater's options.
  */
-function platformUpdater(kind, updates, { options, mac } = {}) {
+function platformUpdater(kind, updates, { options, mac, name = 'MindSuite' } = {}) {
   if (kind === 'mac') return new (guardedMacUpdater(updates.MacUpdater, mac))(options);
   const classes = { nsis: 'NsisUpdater', appimage: 'AppImageUpdater', deb: 'DebUpdater' };
-  if (!classes[kind]) throw new Error('This copy of MindSuite has no updater.');
+  if (!classes[kind]) throw new Error(`This copy of ${name} has no updater.`);
   return new updates[classes[kind]](options);
 }
 
 const oneLine = error => String(error?.message ?? error).split('\n')[0].slice(0, 300);
 
 function createUpdater({
-  autoUpdater, dialog, getWindow, version, install, log = () => {},
+  autoUpdater, dialog, getWindow, version, install, log = () => {}, name = 'MindSuite',
   setTimer = setTimeout, setRepeat = setInterval, clear = clearTimeout, firstCheckMs = FIRST_CHECK_MS,
 }) {
   const putOff = new Set();
@@ -110,7 +115,7 @@ function createUpdater({
   };
 
   async function offerRestart(next) {
-    const { response } = await say(`MindSuite ${next} is ready`, 'Restart to finish updating. Your writing is saved first. Choose Later to keep working; the update stays ready until the next check.', ['Restart to Update', 'Later']);
+    const { response } = await say(`${name} ${next} is ready`, 'Restart to finish updating. Your writing is saved first. Choose Later to keep working; the update stays ready until the next check.', ['Restart to Update', 'Later']);
     if (response === 0) install();
   }
 
@@ -121,7 +126,7 @@ function createUpdater({
     } catch (error) {
       downloading = null;
       log('error', `download failed: ${oneLine(error)}`);
-      await say('MindSuite could not download the update', oneLine(error));
+      await say(`${name} could not download the update`, oneLine(error));
       return;
     }
     if (ready) await offerRestart(next);
@@ -129,7 +134,7 @@ function createUpdater({
 
   async function check({ manual = false } = {}) {
     if (ready) { if (manual) await offerRestart(ready); return; }
-    if (downloading) { if (manual) await say('Downloading the update', 'MindSuite will offer to restart when it finishes.'); return; }
+    if (downloading) { if (manual) await say('Downloading the update', `${name} will offer to restart when it finishes.`); return; }
     if (busy) return;
     busy = true;
     try {
@@ -137,17 +142,17 @@ function createUpdater({
       const next = result?.updateInfo?.version;
       if (!result?.isUpdateAvailable || !next || !(compareVersions(next, version) > 0)) {
         log('info', `up to date at ${version}`);
-        if (manual) await say('MindSuite is up to date', `You have the latest version, ${version}.`);
+        if (manual) await say(`${name} is up to date`, `You have the latest version, ${version}.`);
         return;
       }
       if (!manual && putOff.has(next)) return;
-      const { response } = await say(`MindSuite ${next} is available`, `You have ${version}. Download the update now? It installs when you restart, and your writing is saved first.`, ['Download', 'Later']);
+      const { response } = await say(`${name} ${next} is available`, `You have ${version}. Download the update now? It installs when you restart, and your writing is saved first.`, ['Download', 'Later']);
       if (response !== 0) { putOff.add(next); return; }
       busy = false;
       await download(next);
     } catch (error) {
       log('error', `check failed: ${oneLine(error)}`);
-      if (manual) await say('MindSuite could not check for updates', oneLine(error));
+      if (manual) await say(`${name} could not check for updates`, oneLine(error));
     } finally {
       busy = false;
     }

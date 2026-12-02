@@ -41,3 +41,7 @@ apps/app/uitests/*.xcodeproj/
 
 # Per-machine values (tools/machine-env.sh): devices, Apple team, people. Never committed.
 .local/
+
+# The standalone desktop app's staged web export (apps/desktop: npm run stage) and its builds.
+apps/desktop/web/
+apps/desktop/dist/

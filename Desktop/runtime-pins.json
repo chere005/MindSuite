@@ -1,4 +1,5 @@
 {
+  "calmind": { "bundleId": "com.seancheren.calmind.desktop", "version": "2.16.0", "repo": "MindSuite", "tag": "CalMind/2.16.0", "commit": null },
   "notemind": { "bundleId": "com.seancheren.notemind", "version": "1.15.0", "repo": "NoteMind", "tag": "v1.15.0", "commit": "f3bb02be87ad491cbeac917ba3b7534bc72a51e2" },
   "scrollmind": { "bundleId": "com.seancheren.scrollmind", "version": "2.9.0", "repo": "ScrollMind", "tag": "v2.9.0", "commit": "fd12d7598cb61a8298ea2f56e9e0ff3cb81d7ee2" }
 }

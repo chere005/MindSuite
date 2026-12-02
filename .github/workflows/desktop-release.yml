@@ -6,8 +6,9 @@
 #
 #   prepare  (ubuntu)   the tag equals Desktop/package.json's version; a release needs Desktop/docs/releases/<version>.md;
 #                       a platform whose live feed document already announces this version is not built again.
-#   build    (windows-latest, ubuntu-latest)  the pinned NoteMind and ScrollMind (Desktop/runtime-pins.json: tag and
-#                       commit) from their public repositories, NoteMind built; the CalMind, MealMind and AcctMind web exports; Desktop's unit
+#   build    (windows-latest, ubuntu-latest)  the pinned CalMind desktop app (Desktop/runtime-pins.json: a worktree of this
+#                       repository at its CalMind/<version> commit, its export staged), the pinned NoteMind and ScrollMind
+#                       (tag and commit) from their public repositories, NoteMind built; the MealMind and AcctMind web exports; Desktop's unit
 #                       tests; the stage (stage-local.cjs --release, from the checkouts); electron-builder; the hidden
 #                       integration smoke against the packaged app (test/smoke.cjs); tools/release-ci.cjs assemble, then
 #                       publish (release page files, installers, the feed document LAST, pruning).
@@ -196,7 +197,8 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
 
-      # The three local web apps, each exported as its own web deploy does it, with Node 22.
+      # The local web apps, each exported as its own web deploy does it, with Node 22: MealMind and AcctMind here, and CalMind
+      # as the pinned CalMind desktop app stages it (MindSuite shows that app; it adds nothing of CalMind's own).
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
@@ -205,18 +207,38 @@ jobs:
             CalMind/package-lock.json
             MealMind/package-lock.json
             AcctMind/package-lock.json
-      - name: Export CalMind, MealMind and AcctMind for the web
+      - name: Export MealMind and AcctMind for the web
         shell: bash
         run: |
           set -euo pipefail
-          for app in CalMind MealMind AcctMind; do
+          for app in MealMind AcctMind; do
             echo "::group::${app}"
             (cd "$app" && npm ci && npm run export:web)
             echo "::endgroup::"
           done
-          test -f CalMind/apps/app/dist/index.html
           test -f MealMind/app/dist/index.html
           test -f AcctMind/apps/app/dist/index.html
+
+      - name: The pinned CalMind desktop app
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r tag commit < <(node -p "const p = require('./Desktop/runtime-pins.json').calmind; [p.tag, p.commit].join(' ')")
+          if ! printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error title=CalMind not released::Desktop/runtime-pins.json pins ${tag} with no commit; release CalMind's desktop app first."
+            exit 1
+          fi
+          tagged=$(git ls-remote origin "refs/tags/${tag}^{}" | cut -f1)
+          [ -n "$tagged" ] || tagged=$(git ls-remote origin "refs/tags/${tag}" | cut -f1)
+          if [ "$tagged" != "$commit" ]; then
+            echo "::error title=Pin mismatch::${tag} is '${tagged}', but Desktop/runtime-pins.json pins ${commit}."
+            exit 1
+          fi
+          git -c core.autocrlf=false fetch --quiet --no-tags --depth 1 origin "$commit"
+          git -c core.autocrlf=false worktree add --quiet --detach "$RUNNER_TEMP/CalMindPin" "$commit"
+          (cd "$RUNNER_TEMP/CalMindPin/CalMind" && npm ci && npm run export:web && cd apps/desktop && node tools/stage-web.cjs)
+          test -f "$RUNNER_TEMP/CalMindPin/CalMind/apps/desktop/web/index.html"
+          echo "CalMind ${tag} at ${commit}"
 
       # NoteMind's and ScrollMind's own releases build with Node 24; so does Desktop here.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -262,6 +284,7 @@ jobs:
       - name: Stage and package
         working-directory: Desktop
         env:
+          MINDSUITE_CALMIND_SOURCE: ${{ runner.temp }}/CalMindPin
           MINDSUITE_NOTEMIND_SOURCE: ${{ runner.temp }}/NoteMind
           MINDSUITE_SCROLLMIND_SOURCE: ${{ runner.temp }}/ScrollMind
         run: |

@@ -5,14 +5,14 @@ const { appendFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { homedir } = require('node:os');
-const { origin, localApps, installLocalApp } = require('./local-apps.cjs');
+const { origin, localApps, CALMIND_PARTITION, installLocalApp } = require('./local-apps.cjs');
+const { loadCalMind } = require('./calmind-host.cjs');
 const { installAcctMind } = require('./acctmind.cjs');
 const { createPageReader, installPageReader } = require('./pagereader.cjs');
 const { openScrollMind } = require('./scrollmind.cjs');
 const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
-const { installAppSignin } = require('./appsignin.cjs');
 const {
   NATIVE_APP_PARTITIONS, NATIVE_APP_PATHS, createNativeSignin, moveNativeCredential, nativeCookie, purgeLegacyCookies, redeemNativeCode,
   signOutNative,
@@ -47,6 +47,9 @@ function start() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
   const runtime = app.isPackaged ? join(process.resourcesPath, 'mindsuite-local') : join(__dirname, 'runtime');
+  // CalMind's pane is the installed CalMind app's own shell and export, staged into runtime/calmind (calmind-host.cjs). A
+  // copy without it still opens: only that pane (and MealMind's sign-in) says so.
+  const calmind = loadCalMind(join(runtime, 'calmind'));
   const icon = join(__dirname, 'assets/icon.png');
   const stateFile = join(app.getPath('userData'), 'workspace.json');
   let initial;
@@ -195,13 +198,15 @@ function start() {
       return;
     }
     const local = localSessions.get(key) ?? null, own = local ?? nativeSessions.get(key) ?? session.defaultSession;
-    if (local && !existsSync(join(runtime, key, 'index.html'))) {
+    if (key === 'calmind' && !calmind.ok) throw new Error(calmind.why);
+    const web = key === 'calmind' ? calmind.web : join(runtime, key);
+    if (local && !existsSync(join(web, 'index.html'))) {
       throw new Error(`The bundled ${appFor(key).label} export is missing.`);
     }
     const view = new WebContentsView({ webPreferences: {
       ...preferences, session: own,
       ...(key === 'acctmind' && { preload: join(__dirname, 'acctmind-preload.cjs') }),
-      ...(key === 'calmind' && { preload: join(__dirname, 'calmind-preload.cjs') }),
+      ...(key === 'calmind' && { preload: calmind.shell.preload }),
       ...(key === 'mealmind' && { preload: join(__dirname, 'mealmind-preload.cjs') }),
     } });
     const contents = view.webContents;
@@ -433,12 +438,17 @@ function start() {
     configurePermissions(session.defaultSession);
     if (testing) session.defaultSession.webRequest.onBeforeRequest((details, callback) =>
       callback({ cancel: /^https?:/.test(details.url) }));
-    for (const [key, { partition }] of Object.entries(localApps)) {
-      const local = session.fromPartition(partition);
+    for (const [key, entry] of Object.entries(localApps)) {
+      const local = session.fromPartition(entry.partition);
       configurePermissions(local);
-      installLocalApp(local, key, join(runtime, key), { offline: testing });
+      installLocalApp(local, entry, join(runtime, key), { offline: testing });
       localSessions.set(key, local);
     }
+    // CalMind: the session its pane always had, served by the CalMind app's own handler.
+    const calmindSession = session.fromPartition(CALMIND_PARTITION);
+    configurePermissions(calmindSession);
+    if (calmind.ok) calmind.shell.installPage(calmindSession, calmind.web, { offline: testing });
+    localSessions.set('calmind', calmindSession);
     // PlanMind and TaskMind load the live site, each in its own session; tests reach no network from them either.
     for (const [key, partition] of Object.entries(NATIVE_APP_PARTITIONS)) {
       const own = session.fromPartition(partition);
@@ -461,7 +471,7 @@ function start() {
     });
     await migrateSignIn();
     await migrateNativeSessions();
-    // CalMind and MealMind sign in through the system browser with a scoped bearer token (appsignin.cjs); the suite's
+    // CalMind and MealMind sign in through the system browser with a scoped bearer token (the CalMind app's shell/appsignin.cjs); the suite's
     // full-account cookie an older MindSuite let their panes hold is removed, so they ask for one sign-in. A failure only
     // leaves the cookie unused: those apps no longer read it in MindSuite.
     for (const key of ['calmind', 'mealmind']) await purgeLegacyCookies(localSessions.get(key).cookies, new URL(origin).hostname).catch(() => {});
@@ -487,10 +497,13 @@ function start() {
         save: value => { writeFileSync(memoryFile + '.tmp', JSON.stringify(value), { mode: 0o600 }); renameSync(memoryFile + '.tmp', memoryFile); },
       },
     });
-    const appSignin = installAppSignin(ipcMain, {
-      origin, view: key => views.get(key)?.webContents ?? null, openExternal: openBrowser, focus: bringBack, suite: suiteSignin,
-    });
-    app.on('will-quit', () => { appSignin.dispose(); suiteSignin.dispose(); for (const native of nativeSignins.values()) native.dispose(); });
+    // CalMind's and MealMind's sign-in commands are the CalMind app's (its shell/appsignin.cjs: MealMind signs in to CalMind's
+    // API the same way), answered by the one sign-in.
+    const appSignin = calmind.ok ? calmind.shell.installSignin(ipcMain, {
+      apps: { calmind: 'CalMind', mealmind: 'MealMind' },
+      view: key => views.get(key)?.webContents ?? null, openExternal: openBrowser, focus: bringBack, suite: suiteSignin,
+    }) : null;
+    app.on('will-quit', () => { appSignin?.dispose(); suiteSignin.dispose(); for (const native of nativeSignins.values()) native.dispose(); });
 
     const actions = {
       state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,

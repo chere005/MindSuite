@@ -63,7 +63,11 @@ test('entitlements grant exactly JIT and the camera', () => {
 
 test('the hosted apps are pinned, and a release stages only notarized builds', () => {
   const pins = JSON.parse(read('runtime-pins.json'));
-  assert.deepEqual(Object.keys(pins).sort(), ['notemind', 'scrollmind']);
+  assert.deepEqual(Object.keys(pins).sort(), ['calmind', 'notemind', 'scrollmind']);
+  // CalMind is the canonical CalMind desktop app: its own bundle id (never the phone's), and its release tag in this repository.
+  assert.equal(pins.calmind.bundleId, 'com.seancheren.calmind.desktop');
+  assert.equal(pins.calmind.repo, 'MindSuite');
+  assert.equal(pins.calmind.tag, `CalMind/${pins.calmind.version}`);
   for (const pin of Object.values(pins)) assert.match(pin.version, /^\d+\.\d+\.\d+$/);
   assert.match(read('stage-local.cjs'), /notarized, hardened/);
   assert.match(read('tools/release-mac.cjs'), /'--release'/);

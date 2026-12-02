@@ -11,6 +11,9 @@
 //   - CalMind's SUITE_SPACE_APPS (CalMind/server/lib/app.php): every app it maps a space to is a
 //     registry key, because signin_redeem takes the client key from the space, not the request.
 // A registry key that is no app's slug is reported too: a client nothing signs in as.
+// An app with a desktop app of its own (CalMind/apps/desktop) is held to it too: its appId is "<scheme>.desktop" (never the
+// phone's id, which a Mac can also run), its version and name are the app's, and MindSuite Desktop's pin of it
+// (Desktop/runtime-pins.json) names that same id.
 //
 // Fail-closed: a file that is missing, or a constant this reader cannot parse exactly, is a
 // failure, never a skip. Node built-ins only.
@@ -21,15 +24,16 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SUITE_ROOT = path.resolve(HERE, '..');
 
-/** The apps that sign in through /account/app/: their app.json, from the suite root (their desktop app is MindSuite Desktop). */
+/** The apps that sign in through /account/app/: their app.json, from the suite root, and their own desktop app's package.json. */
 export const APPS = [
-  { app: 'CalMind', appJson: 'CalMind/apps/app/app.json' },
+  { app: 'CalMind', appJson: 'CalMind/apps/app/app.json', desktop: 'CalMind/apps/desktop/package.json' },
   { app: 'MealMind', appJson: 'MealMind/app/app.json' },
   { app: 'PlanMind', appJson: 'PlanMind/apps/app/app.json' },
   { app: 'TaskMind', appJson: 'TaskMind/apps/app/app.json' },
 ];
 export const REGISTRY = 'packages/mind-server/lib/mindsuite-app-signin.php';
 export const SPACE_APPS = 'CalMind/server/lib/app.php';
+export const PINS = 'Desktop/runtime-pins.json';
 
 function read(root, rel) {
   const abs = path.join(root, ...rel.split('/'));
@@ -77,7 +81,9 @@ export function appIdProblems(root = SUITE_ROOT) {
   const registry = readRegistry(root);
   if (registry.size === 0) problems.push(`${REGISTRY}: MSA_APP_SIGNIN_CLIENTS is empty`);
   const slugs = new Set();
-  for (const { app, appJson } of APPS) {
+  let pins;
+  try { pins = JSON.parse(read(root, PINS)); } catch (e) { throw new Error(`${PINS}: ${e.message}`); }
+  for (const { app, appJson, desktop } of APPS) {
     let expo;
     try { expo = JSON.parse(read(root, appJson)).expo ?? {}; } catch (e) { throw new Error(`${appJson}: ${e.message}`); }
     const slug = expo.slug;
@@ -93,6 +99,16 @@ export function appIdProblems(root = SUITE_ROOT) {
     const android = expo.android?.package;
     if (ios !== scheme) problems.push(`${app}: ios.bundleIdentifier '${ios}' is not expo.scheme '${scheme}'`);
     if (android !== scheme) problems.push(`${app}: android.package '${android}' is not expo.scheme '${scheme}'`);
+    if (desktop) {
+      let pkg;
+      try { pkg = JSON.parse(read(root, desktop)); } catch (e) { throw new Error(`${desktop}: ${e.message}`); }
+      const appId = pkg.build?.appId;
+      if (appId !== `${scheme}.desktop`) problems.push(`${desktop}: build.appId '${appId}' is not '${scheme}.desktop'`);
+      if (pkg.productName !== app) problems.push(`${desktop}: productName '${pkg.productName}' is not '${app}'`);
+      if (pkg.version !== expo.version) problems.push(`${desktop}: version '${pkg.version}' is not ${appJson}'s '${expo.version}'`);
+      const pin = pins[app.toLowerCase()];
+      if (pin && pin.bundleId !== appId) problems.push(`${PINS}: ${app.toLowerCase()}.bundleId '${pin.bundleId}' is not ${desktop}'s '${appId}'`);
+    }
   }
   for (const key of registry.keys()) {
     if (!slugs.has(key)) problems.push(`${REGISTRY}: client '${key}' is no app's expo.slug (APPS in tools/check-app-ids.mjs)`);
