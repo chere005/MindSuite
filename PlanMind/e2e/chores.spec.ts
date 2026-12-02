@@ -411,6 +411,11 @@ test.describe('the Day\'s chores', () => {
 
 test.describe('the Month: the calendar of the month\'s chores', () => {
   const grid = (page: Page) => page.locator('.wm-grid');
+  /** The calendar's row heights, the weekday heads first: measured on the heads and on the first day of each week (the grid is drawn as rows of cells, not a CSS grid). */
+  const gridRows = (page: Page) => page.evaluate(() => {
+    const days = [...document.querySelectorAll('.wm-day')];
+    return [document.querySelector('.wm-dow')!, ...[0, 7, 14, 21, 28, 35].map(i => days[i]!)].map(el => el.getBoundingClientRect().height);
+  });
   const cell = (page: Page, date: string) => page.locator(`.wm-day[data-date="${date}"]`);
   const background = (locator: Locator) => locator.evaluate(el => getComputedStyle(el).backgroundColor);
   /** A color token of the open theme as the browser computes it. */
@@ -435,7 +440,7 @@ test.describe('the Month: the calendar of the month\'s chores', () => {
     const dow = await page.locator('.wm-dow').evaluateAll(heads => heads.map(el => el.getBoundingClientRect().width));
     expect(Math.max(...dow) - Math.min(...dow)).toBeLessThanOrEqual(1);
     // Rows: all six are the same height (the Notes in the sixth take no height from it), and a cell is as tall as its row, whatever it holds.
-    const rows = await grid(page).evaluate(el => getComputedStyle(el).gridTemplateRows.split(' ').map(Number.parseFloat));
+    const rows = await gridRows(page);
     expect(rows).toHaveLength(7);
     expect(Math.max(...rows.slice(1)) - Math.min(...rows.slice(1)), 'six equal rows').toBeLessThanOrEqual(1);
     const heights = await page.locator('.wm-day:not([data-covered])').evaluateAll(cells => cells.map(el => el.getBoundingClientRect().height));
@@ -666,7 +671,7 @@ test.describe('the Month: the calendar of the month\'s chores', () => {
       for (const date of ['2026-11-15', '2027-02-15', '2027-03-15', '2027-08-15', '2028-01-15']) {
         await page.locator('#jump-date').fill(date);
         await expect(cell(page, date)).toBeVisible();
-        const rows = await grid(page).evaluate(el => getComputedStyle(el).gridTemplateRows.split(' ').map(Number.parseFloat));
+        const rows = await gridRows(page);
         expect(rows, date).toHaveLength(7);
         expect(Math.max(...rows.slice(1)) - Math.min(...rows.slice(1)), `${date}: six equal rows ${rows.slice(1).join(', ')}`).toBeLessThanOrEqual(1);
         const cells = await page.locator('.wm-day:not([data-covered])').evaluateAll(list => list.map(el => el.getBoundingClientRect().height));

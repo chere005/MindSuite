@@ -84,7 +84,8 @@ export const ws = themed(() => StyleSheet.create({
   todosDesk: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, ...Platform.select({ web: { overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain', scrollbarWidth: 'thin', scrollPaddingBlock: 4 } as object, default: {} }) },
   bodyPhone: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, backgroundColor: T.bg },
   bodyPad: { paddingTop: 14, paddingHorizontal: 16, paddingBottom: 20 },
-  webScroll: { overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch' } as unknown as ViewStyle,
+  // No scroll anchoring: a row that moves above the view (a done row reopened) must not scroll the body; the DOM app redrew the list, which had none.
+  webScroll: { overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch', overflowAnchor: 'none' } as unknown as ViewStyle,
   sec: { minWidth: 0 },
   label: { fontSize: 12, fontWeight: '500', lineHeight: 16, color: T.dim, marginBottom: 10 },
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },

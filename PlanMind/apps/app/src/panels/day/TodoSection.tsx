@@ -238,7 +238,10 @@ function Circle({ row }: { row: TodoRow }) {
     </Pressable>;
   }
   // aria-disabled is set by hand: react-native-web would turn it into a disabled input, which takes no click and leaves the reading order.
-  const mark = (el: HTMLInputElement | null) => { if (el) { if (wentTo) { el.setAttribute('aria-disabled', 'true'); } else { el.removeAttribute('aria-disabled'); } } };
+  const mark = (el: HTMLInputElement | null) => { if (el) { if (wentTo) { el.setAttribute('aria-disabled', 'true'); } else { el.removeAttribute('aria-disabled'); } } box.current = el; };
+  // Every draw puts the box back to what the record says (a box ticked that the data does not agree with is untouched by React's own diff).
+  const box = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => { if (box.current && box.current.checked !== checked) { box.current.checked = checked; } });
   return <Dom tag="input" type="checkbox" ref={mark} data-c={color} aria-label={label} checked={checked}
     onChange={toggle} onClick={(e: { preventDefault(): void }) => { if (wentTo) { e.preventDefault(); } }}
     style={[cls('day-circle'), { borderColor: t.line, backgroundColor: checked ? t.bg : 'transparent', '--circle-fg': t.fg, cursor: wentTo ? 'default' : 'pointer' }]} />;

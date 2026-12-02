@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dayLabel, monthChoreGrid, periodStart, shiftPeriod, weekLetter, SESSION_ENDED, SIGN_IN, SIGN_IN_AGAIN, type View as PlanView } from '@planmind/core';
 import { weekRange } from '../dates';
 import { encodePlace } from '../place';
+import { handsOn, onHandsOff } from '../inplace/quiet';
 import { setPhoneWidth, useCtx, type PanelContext } from '../store';
 import { T, themed } from '../theme';
 import { ui, useUi } from '../ui-state';
@@ -148,15 +149,18 @@ function useReleaseReload(ctx: PanelContext) {
       if (!st.alive || !st.newRelease) { return; }
       const active = document.activeElement as HTMLElement | null;
       const typing = !!active && (active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset)$/.test((active as HTMLInputElement).type)) || active.isContentEditable);
-      if (st.writing || typing || document.querySelector('[data-ip=text], [role=dialog][aria-modal=true], .manager-page') || ui.anyUnsent()) { return; }
+      if (st.writing || typing || handsOn() || document.querySelector('[data-ip=text], [role=dialog][aria-modal=true], .manager-page') || ui.anyUnsent()) { return; }
       const place = { view: c.view, date: c.date, chores: c.chores, back: c.backTo, tab: c.choresPage ? null : ui.tab(c.view) };
       try { history.replaceState(null, '', encodePlace(place)); } catch { /* starts on today */ }
       location.reload();
     };
     const off = ref.current.state.subscribe(() => setTimeout(check, 0));
     const t = setInterval(check, 2000);
-    document.addEventListener('focusout', check);
-    return () => { off(); clearInterval(t); document.removeEventListener('focusout', check); };
+    // The focus leaving a field is looked at once it has landed (during focusout nothing has the focus yet, as between two fields).
+    const later = () => setTimeout(check, 0);
+    document.addEventListener('focusout', later);
+    const offHands = onHandsOff(later);
+    return () => { off(); offHands(); clearInterval(t); document.removeEventListener('focusout', later); };
   }, []);
 }
 

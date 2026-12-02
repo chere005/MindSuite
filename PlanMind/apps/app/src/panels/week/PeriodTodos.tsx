@@ -171,7 +171,7 @@ export function PeriodTodos({ scope, open, done, rerender, style }: { scope: Tod
       {isWeb
         ? <Dom tag="form" className="wm-add" aria-label="Add a to-do" autoComplete="off" noValidate
             onSubmit={(e: Event) => { e.preventDefault(); void submit(); }}
-            onPointerDown={() => { pressing.current = true; setTimeout(() => { pressing.current = false; }, 1000); }}
+            onPointerDown={() => { pressing.current = true; }} onPointerUp={() => { setTimeout(() => { pressing.current = false; }, 0); }} onPointerCancel={() => { pressing.current = false; }}
             style={[cls('wm-add'), ts.add]}>{formKids}</Dom>
         : <Box className="wm-add" style={ts.add}>{formKids}</Box>}
       <BothButton blanks={blanks} slot={line} />
@@ -241,7 +241,7 @@ function PlainRow({ row, drag, places, onOpen }: { row: TodoRow; drag: RowDrag; 
       data={{ id: item.id, c: color, drag: canMove || null, lifting: di.lifting || null }}
       style={[ts.line, ctx.phone && ts.linePhone, di.style]} {...di.props as object}>
       <Check row={row} />
-      <Btn className="wm-todo-title" data={{ key: keyOf(item.id) }} label={`Edit ${item.title}`} onPress={openIt} style={[ts.titleBtn, noSelect]}>
+      <Btn className="wm-todo-title" data={{ key: keyOf(item.id) }} label={`Edit ${item.title}`} onPress={openIt} style={[ts.titleBtn, noSelect, isWeb && ({ color: item.done ? T.dim : T.text, textDecorationLine: item.done ? 'line-through' : 'none' } as ViewStyle)]}>
         <Txt style={[ts.title, item.done && ts.titleDone]}>{item.title}</Txt>
       </Btn>
       <Txt className="wm-owner sr-only" style={shellStyles.srOnly}>{ownerName(ctx, item.owners)}</Txt>

@@ -46,7 +46,7 @@ export function DayCell({ c, phone, covered }: { c: MonthChoreCell; phone: boole
   const body = (
     <>
       <Btn className="wm-day-num" data={{ date: c.date }} label={label} aria={{ current: today ? 'date' : undefined }} onPress={open}
-        style={hovered => [gs.num, phone && gs.numPhone, today ? gs.numToday : hovered ? gs.numHover : null]}>
+        style={hovered => [gs.num, phone && gs.numPhone, today ? gs.numToday : hovered ? gs.numHover : null, isWeb && ({ color: today ? T.accentInk : c.inMonth ? T.text : T.dim } as ViewStyle)]}>
         <Txt style={[gs.numText, phone && gs.numTextPhone, !c.inMonth && gs.numOut, { color: today ? T.accentInk : c.inMonth ? T.text : T.dim }]}>{String(Number(c.date.slice(8)))}</Txt>
       </Btn>
       <Turns c={c} phone={phone} ctx={ctx} />

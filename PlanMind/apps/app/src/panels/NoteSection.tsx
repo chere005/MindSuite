@@ -260,7 +260,8 @@ const nb = themed(() => StyleSheet.create({
   lane: { minWidth: 0, flexDirection: 'column', borderRadius: 12, borderWidth: 1, paddingTop: 10, paddingHorizontal: 12, paddingBottom: 8 },
   laneTall: { flexGrow: 1, flexShrink: 1, flexBasis: 180, minHeight: 0 },
   lanePhone: {},
-  laneFit: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minHeight: 0, paddingTop: 5, paddingBottom: 5, paddingHorizontal: 10, gap: 3 },
+  // A card never shrinks past its three rows (the box keeps its two lines): the long card gives up the room.
+  laneFit: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minHeight: 105, paddingTop: 5, paddingBottom: 5, paddingHorizontal: 10, gap: 3 },
   laneCue: { flexGrow: 1, flexShrink: 0, flexBasis: 156, minWidth: 156, minHeight: 0, paddingTop: 4, paddingBottom: 4, paddingHorizontal: 8, gap: 3, ...(isWeb ? { scrollSnapAlign: 'start' } as object : {}) },
   head: { flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0, marginBottom: 6 },
   headDesk: { marginBottom: 2 },

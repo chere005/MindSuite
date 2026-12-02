@@ -53,6 +53,15 @@ function install() {
   window.addEventListener('blur', () => { pointerDown = false; touching = false; heldKeys.clear(); awaitClick = false; later(); });
 }
 
+/** Whether a pointer or a finger is on the screen (a touch that became a scroll included, and a tap whose click has not come yet): never the moment to load a new release. */
+export function handsOn(): boolean {
+  if (!web || typeof document === 'undefined') { return false; }
+  install();
+  return pointerDown || touching || awaitClick;
+}
+/** Calls `fn` whenever a hand lets go of the screen (what held a quiet moment back may be over). */
+export function onHandsOff(fn: () => void): () => void { waiters.add(fn); return () => { waiters.delete(fn); }; }
+
 /** Whether the panel may show what the state holds now. */
 export function quiet(ctx: PanelContext): boolean {
   if (!web || typeof document === 'undefined') { return true; }

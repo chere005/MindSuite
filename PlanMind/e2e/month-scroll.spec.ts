@@ -70,13 +70,14 @@ test('typing in one priorities box, and a redraw from a poll, leave the to-do li
 
   // The other person adds a to-do to an unrelated month: the poll redraws the panel (a new list element) once no field has the focus.
   await leaveField(page);
-  await page.locator('ul.wm-todos').evaluate(el => { el.dataset.mark = 'old'; });
+  // The panel is drawn again from the poll's answer (React keeps the list element, so the answer itself is what is waited for).
+  const read = page.waitForResponse(response => response.url().includes('/api.php') && response.request().method() === 'GET');
   const other = periodStart(farDate(520), 'month');
   const body = todo({ scope: 'month', date: other, owners: [PARTNER], title: 'Month scroll elsewhere' });
   await partner.post(body);
   cleanup.push(() => removeTodos(partner, [body.id as string]));
   await page.clock.runFor(POLL);
-  await expect.poll(() => page.locator('ul.wm-todos').evaluate(el => el.dataset.mark ?? 'redrawn')).toBe('redrawn');
+  await read;
   await page.clock.runFor(100);
   const after = await places(page);
   expect(after.list.at, 'the redraw leaves the to-do list where it was').toBeGreaterThanOrEqual(start.list.at - 1);

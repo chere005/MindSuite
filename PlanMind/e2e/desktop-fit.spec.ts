@@ -483,7 +483,8 @@ test.describe('Week and Month on a desktop', () => {
     const now = await scrolls(page, '.wm-panel');
     expect(now.page).toBe(0);
     expect(now.found.filter(line => !line.startsWith('textarea')).map(line => line.split(':')[0])).toEqual(['ul.wm-todos']);
-    const rows = await page.locator('.wm-grid').evaluate(grid => getComputedStyle(grid).gridTemplateRows.split(' ').map(Number.parseFloat));
+    // The calendar's rows, the weekday heads first, measured on the heads and the first day of each week (the grid is drawn as rows of cells, not a CSS grid).
+    const rows = await page.evaluate(() => { const days = [...document.querySelectorAll('.wm-day')]; return [document.querySelector('.wm-dow')!, ...[0, 7, 14, 21, 28, 35].map(i => days[i]!)].map(el => el.getBoundingClientRect().height); });
     expect(rows[0], 'the weekday row is a text line, not a band').toBeLessThanOrEqual(34);
     expect(Math.max(...rows.slice(1, 6)) - Math.min(...rows.slice(1, 6)), 'the date rows share the height').toBeLessThanOrEqual(1);
     // Everything in it can be reached: scrolled to the end, the last to-do is in view.
@@ -507,7 +508,7 @@ test.describe('Week and Month on a desktop', () => {
     // Only the text areas of the Notes cells (nine lines of words in a box of about two) scroll inside themselves; nothing else does, and no row is made taller by them.
     expect(month.found.filter(line => !line.startsWith('textarea'))).toEqual([]);
     expect(month.found.filter(line => line.startsWith('textarea')).length, 'the Notes boxes scroll inside themselves').toBeGreaterThanOrEqual(2);
-    const rows = await page.locator('.wm-grid').evaluate(grid => getComputedStyle(grid).gridTemplateRows.split(' ').map(Number.parseFloat).slice(1));
+    const rows = (await page.evaluate(() => { const days = [...document.querySelectorAll('.wm-day')]; return [document.querySelector('.wm-dow')!, ...[0, 7, 14, 21, 28, 35].map(i => days[i]!)].map(el => el.getBoundingClientRect().height); })).slice(1);
     expect(Math.max(...rows) - Math.min(...rows), `six equal rows ${rows.join(', ')}`).toBeLessThanOrEqual(1);
     const [notes, row] = [(await page.locator('.wm-notes').boundingBox())!, rows[5]];
     expect(Math.abs(notes.height - row), 'the Notes are one row tall').toBeLessThanOrEqual(1);

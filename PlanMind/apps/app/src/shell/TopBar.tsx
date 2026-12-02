@@ -32,14 +32,18 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
       <Box className={['topbar ms-app-bar', back && 'data-back'].filter(Boolean).join(' ')} role="banner" data={{ back: !!back }} style={[s.bar, { paddingTop: topInset, minHeight: 64 + topInset }]}>
         <View style={[s.brand, phone && { flex: 1 }]}>
           {phone && <Btn id="menu" className="icon-button ms-app-icon mobile-only" label="Open menu" aria={{ controls: 'sidebar', expanded: String(drawerOpen) }} style={s.target} onPress={openDrawer}><Face><Icon name="menu" color={T.dim} /></Face></Btn>}
-          {back && <Btn id="back-view" className="back-button ms-app-icon" label={`Back to ${back}`} style={s.target} onPress={() => ctx.goBack()}>
+          {back && <Btn id="back-view" className="back-button ms-app-icon" label={`Back to ${back}`} style={s.target} onPress={() => {
+            ctx.goBack();
+            // The Back that had the focus is gone: the keyboard goes to the date pill on a phone, the sidebar button on a desktop.
+            if (isWeb) { setTimeout(() => document.getElementById(phone ? 'date-pill' : 'sidebar-toggle')?.focus(), 0); }
+          }}>
             <Face><Icon name="left" color={T.dim} /></Face><Txt id="back-label" className="sr-only" style={s.srOnly}>{BACK_LABEL[back]}</Txt>
           </Btn>}
           {!phone && <Btn id="sidebar-toggle" className="icon-button ms-app-icon desktop-only" label={hidden ? 'Show sidebar' : 'Hide sidebar'} title={hidden ? 'Show sidebar' : 'Hide sidebar'}
             aria={{ controls: 'sidebar', expanded: String(!hidden) }} style={s.target} onPress={() => ctx.state.setSidebar(hidden ? 'shown' : 'hidden')}><Face><Icon name="sidebar" color={T.dim} /></Face></Btn>}
           <View style={s.heading}>
             <Txt heading={1} className="ms-app-title" style={s.title} numberOfLines={1}>
-              {phone ? <Txt className="mobile-only" style={s.title}>PlanMind</Txt> : <Txt id="mode-heading" className="desktop-only" style={s.title}>{MODES[ctx.view]}</Txt>}
+              {phone ? <Txt className="mobile-only" style={[s.title, s.titleClip]}>PlanMind</Txt> : <Txt id="mode-heading" className="desktop-only" style={s.title}>{MODES[ctx.view]}</Txt>}
             </Txt>
           </View>
         </View>
@@ -184,6 +188,8 @@ const s = themed(() => StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, marginBottom: 10, borderBottomWidth: 1, borderBottomColor: T.lineSoft, backgroundColor: T.bg, zIndex: 11 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0, flexShrink: 1 },
   heading: { minWidth: 0, flexShrink: 1, overflow: 'hidden' },
+  // A block of its own, so a narrow bar ends the name in the shared ellipsis instead of cutting it mid-letter.
+  titleClip: (isWeb ? { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : {}) as object,
   title: { fontSize: 24, fontWeight: '800', lineHeight: 28, color: T.text, fontFamily: FONT },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   status: { fontSize: 11, color: T.dim, maxWidth: 110 },
