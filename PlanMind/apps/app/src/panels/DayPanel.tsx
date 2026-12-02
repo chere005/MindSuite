@@ -73,8 +73,8 @@ export function DayPanel() {
     return (
       <Box className="day-panel" data={{ panel: 'day', layout: 'wide' }} style={ds.wide}>
         <Box className="day-cols" style={[ds.cols, one && ds.colsOne]}>
-          <Box className="day-col" style={ds.col}><ScheduleSection /><DayNotes kit={kit} /></Box>
-          <Box className="day-col" style={ds.col}><priorities.PrioritiesSection kit={kit} />{choresShown ? <ChoresSection /> : <todo.TodoSection kit={kit} />}</Box>
+          <Box className="day-col" style={[ds.col, one && ds.colOneFirst]}><ScheduleSection /><DayNotes kit={kit} /></Box>
+          <Box className="day-col" style={[ds.col, one && ds.colOne]}><priorities.PrioritiesSection kit={kit} />{choresShown ? <ChoresSection /> : <todo.TodoSection kit={kit} />}</Box>
         </Box>
       </Box>
     );
@@ -101,6 +101,10 @@ const ds = themed(() => StyleSheet.create({
   wide: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', minWidth: 0 },
   cols: { flexGrow: 1, flexDirection: 'row', gap: 24 },
   colsOne: { flexDirection: 'column' },
+  // One column (761 to 900px): the DOM app's grid rows, minmax(min-content, 1fr) then auto: each column at least as tall as its content, the first
+  // taking what is left; the page host scrolls when they are more than the window.
+  colOne: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  colOneFirst: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto' },
   col: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0, flexDirection: 'column' },
   phone: { flexGrow: 1, flexShrink: 1, minHeight: 0, flexDirection: 'column', backgroundColor: T.bg },
   body: { flexGrow: 1, flexShrink: 1, minHeight: 0, flexDirection: 'column', overflow: 'hidden', paddingTop: 6, paddingHorizontal: 12, paddingBottom: 4 },

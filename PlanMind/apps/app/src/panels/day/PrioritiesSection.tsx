@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import {
   CAPS, arrangePriorities, counter, newOwners, pickSlots, suggestSlots, textLimit,
@@ -43,6 +43,13 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
   const { view, phone } = kit;
   const open = edits.current;
   const [ghost, setGhost] = useState<Ghost | null>(null);
+  // A scroll moves the lines under a resting pointer without a mouse move, so the ghost would sit on a line the pointer has left (as BlankSlots' does).
+  useEffect(() => {
+    if (!isWeb || !ghost) { return; }
+    const hide = () => setGhost(null);
+    document.addEventListener('scroll', hide, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', hide, { capture: true });
+  }, [ghost]);
   const bothNew = () => view.lanes.length === 2 && ctx.lanes.length === 2 && newOwners(ctx.selection, ctx.lists, ctx.settings).owners.length === 2;
   const colorOf = (at: Aim) => (at.span === 2 ? newOwners(ctx.selection, ctx.lists, ctx.settings).color : ctx.lanes[at.lane]!.color);
 
@@ -199,7 +206,7 @@ function StoredCell({ cell, kit, drag, places, onOpen }: { cell: PriorityCell; k
   return (
     <Btn ref={item.ref} className={`day-cell ${laneCls(cell.lane, cell.span)}`} data={{ c: cell.color, id: cell.item.id, key: keyOf(cell.item.id), lane: cell.lane, line: cell.line, lifting: item.lifting || null }}
       label={`Priority ${cell.line}: ${text}, ${who}`} title={text} onPress={() => { if (!item.didDrag()) { onOpen(); } }}
-      style={[ps.cell, kit.phone && ps.cellPhone, { backgroundColor: t.bg, borderColor: t.line }, noSelect, item.style]} {...item.props as object}>
+      style={[ps.cell, kit.phone && ps.cellPhone, { backgroundColor: t.bg, borderColor: t.line }, isWeb && ({ color: t.fg } as object), noSelect, item.style]} {...item.props as object}>
       <Txt style={[ps.cellText, { color: t.fg }, kit.phone && ps.cellTextPhone]} numberOfLines={kit.phone ? 1 : undefined}><Txt style={{ color: t.fg }}>{text}</Txt></Txt>
     </Btn>
   );

@@ -98,7 +98,7 @@ export function LaneHead({ lanes, corner = '', phone }: { lanes: readonly Lane[]
       {lanes.map(l => (
         <Box key={l.listId} className="day-lane" data={{ c: l.color }} style={s.lane}>
           <Tag tag="i" className="day-sw" style={[s.sw, { backgroundColor: tone(l.color).line }]} />
-          <Txt style={s.laneText} numberOfLines={1}>{`${l.name}${l.you ? ' · you' : ''}`}</Txt>
+          <Txt style={[s.laneText, phone && s.laneTextPhone]} numberOfLines={1}>{`${l.name}${l.you ? ' · you' : ''}`}</Txt>
         </Box>
       ))}
     </Box>
@@ -735,7 +735,7 @@ export function ScheduleSection() {
   };
 
   return (
-    <Box ref={sectionRect.ref} className="day-sec day-sched" role="region" aria-label="Schedule" data={{ half: win.half }} style={s.sec} onLayout={sectionRect.onLayout}>
+    <Box ref={sectionRect.ref} className="day-sec day-sched" role="region" aria-label="Schedule" data={{ half: win.half }} style={[s.sec, !phone && s.secWide]} onLayout={sectionRect.onLayout}>
       <Box className="day-sechead" style={[s.head, phone && s.srOnly]}>
         <Txt className="day-label" heading={2} style={s.label} {...(phone ? { 'aria-label': `Schedule, ${win.half === 'am' ? 'AM' : 'PM'}` } : {})}>Schedule</Txt>
         <SkipButton onPress={addEntry} />
@@ -761,7 +761,7 @@ export function ScheduleSection() {
       <AllDayStrip chips={chips} view={view} ctx={ctx} />
       <ScrollView ref={timelineRef} style={[cls('day-timeline'), s.timeline, !phone && { minHeight: (isWeb ? 'min(308px, 50dvh)' : 308) as never }]} contentContainerStyle={s.timelineContent}
         {...{ role: 'region', 'aria-label': 'Schedule timeline', tabIndex: 0 } as object}>
-        <View style={s.grid}>
+        <View style={[cls('day-grid'), s.grid]}>
           <Box className="day-hours" aria-hidden style={s.hours}>
             {hours.map(({ label, hour }) => <Tag key={hour} tag="span" text style={[s.hour, { flexBasis: `${100 / HOURS}%` }]}>{label}</Tag>)}
           </Box>

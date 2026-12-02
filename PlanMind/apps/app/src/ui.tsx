@@ -23,6 +23,8 @@ export type BtnProps = Omit<PressableProps, 'style' | 'children'> & Hooks & {
   tabIndex?: number;
 };
 
+const SPACE_ROLES = new Set(['switch', 'checkbox', 'tab', 'radio', 'menuitemcheckbox', 'menuitemradio']);
+
 /** A <button> on web (role button), a Pressable on native. */
 export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d, id, label, style, children, aria, title, tabIndex, role, ...rest }, ref) {
   // react-native-web drops `title`: it is set on the element itself.
@@ -30,6 +32,12 @@ export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d,
     if (isWeb && node) { const el = node as unknown as HTMLElement; if (title) { el.setAttribute('title', title); } else { el.removeAttribute('title'); } }
     if (typeof ref === 'function') { ref(node); } else if (ref) { ref.current = node; }
   }, [ref, title]);
+  // react-native-web presses a control on Space only for role button and menuitem; a switch, checkbox, tab or radio takes Space as a button does.
+  const spaced = isWeb && !!role && SPACE_ROLES.has(role) && rest.onPress ? { onKeyDown: (e: any) => {
+    (rest as { onKeyDown?: (e: unknown) => void }).onKeyDown?.(e);
+    const k = e.nativeEvent?.key;
+    if ((k === ' ' || k === 'Spacebar') && !e.defaultPrevented && !e.nativeEvent.repeat && !rest.disabled) { e.preventDefault(); rest.onPress?.(e); }
+  } } : {};
   const ariaProps: Record<string, unknown> = {};
   if (aria) { for (const [k, v] of Object.entries(aria)) { if (v !== undefined) { ariaProps[`aria-${k}`] = v; } } }
   return (
@@ -41,6 +49,7 @@ export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d,
       {...(isWeb ? { id, dataSet: data(d ?? {}), title, tabIndex } as object : { testID: id })}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [cls(className), s.btn, typeof style === 'function' ? style(!!hovered && !rest.disabled) : style, pressed && !isWeb ? s.pressed : null] as any}
       {...rest}
+      {...spaced}
     >{typeof children === 'function' ? ((state: object) => (children as (h: boolean) => React.ReactNode)(!!(state as { hovered?: boolean }).hovered)) as never : children}</Pressable>
   );
 });

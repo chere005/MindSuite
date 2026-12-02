@@ -48,6 +48,9 @@ export function calPaint(cal: string | undefined, key: string | undefined) {
 
 export const s = themed(() => StyleSheet.create({
   sec: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: 'column', minHeight: 0 },
+  // A desktop's section is never shorter than its heading, lane names and the timeline's least height (the DOM app's min-height auto): in the one
+  // column of 761 to 900px the Notes under it start below it and the page host scrolls, instead of the timeline running under the Notes.
+  secWide: webOnly({ minHeight: 'auto' } as object),
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   srOnly: { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', opacity: 0 },
   label: { fontSize: 12, fontWeight: '500', color: T.dim, marginBottom: 4, fontFamily: FONT },
@@ -69,7 +72,9 @@ export const s = themed(() => StyleSheet.create({
   corner: { position: 'absolute', left: 0, top: 0, width: GUT, fontSize: 11, fontWeight: '600', letterSpacing: 0.44, color: T.dim, fontFamily: FONT, lineHeight: 16 },
   lane: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   sw: { width: 8, height: 8, borderRadius: 4, marginRight: 5, flexShrink: 0 },
-  laneText: { fontSize: 12, color: T.dim, fontFamily: FONT, lineHeight: 16, flexShrink: 1, minWidth: 0 },
+  // The desktop's line is the font's own (the DOM app's line-height normal: 14.5px of Inter at 12px), the phone's 16px.
+  laneText: { fontSize: 12, color: T.dim, fontFamily: FONT, flexShrink: 1, minWidth: 0 },
+  laneTextPhone: { lineHeight: 16 },
 
   timeline: { flexGrow: 1, flexShrink: 1, flexBasis: 0, ...webOnly({ overscrollBehavior: 'contain', scrollbarWidth: 'thin', scrollPaddingBlock: 48 } as object) },
   timelineContent: { flexGrow: 1, paddingVertical: 5 },

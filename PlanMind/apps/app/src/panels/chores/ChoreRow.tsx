@@ -5,7 +5,8 @@ import { choreMark, choreTurns, type ChoreRow, type ChoreRowKind, type ChoreSect
 import { tone, type Tone } from '../../colors';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
-import { Box, Btn, Txt, isWeb } from '../../ui';
+import { Box, Btn, Dom, Txt, isWeb } from '../../ui';
+import { cls } from '../../web';
 
 /**
  * The one chore row of the Chores view (Day, Week and Month), and how a tap on it is written (the DOM app's panels/chores/ChoreRow.ts). A row
@@ -76,6 +77,13 @@ const CHIP_REACH: Record<RowSize, [number, number]> = { desk: [6, 4], dayPhone: 
 function Circle({ row, size, chip, t, onPress }: { row: ChoreRow; size: RowSize; chip: boolean; t: Tone; onPress: () => void }) {
   const cs = CIRCLE[size], [v, h] = CIRCLE_REACH[size];
   const ring = chip ? t.fg : t.line, fill = chip ? t.fg : t.bg, tick = chip ? t.bg : t.fg;
+  const label = `${row.done ? 'Reopen' : 'Complete'} ${row.title}`;
+  if (isWeb) {
+    // On the web the page's own checkbox, as the Day's to-do circle is (app.css draws it: round, its reach and its tick from these variables).
+    return <Dom tag="input" type="checkbox" aria-label={label} checked={row.done} onChange={onPress}
+      style={[cls('ch-circle'), { width: cs, height: cs, marginLeft: size === 'cell' ? 0 : 2, marginRight: size === 'cell' ? 0 : 2, borderColor: ring, backgroundColor: row.done ? fill : 'transparent',
+        '--circle-fg': tick, '--reach-v': `${v}px`, '--reach-h': `${h}px`, '--tick': `${cs * 0.66}px`, '--tick-line': `${cs - 3}px` }]} />;
+  }
   return (
     <Btn className="ch-circle" role="checkbox" aria={{ checked: String(row.done) }} label={`${row.done ? 'Reopen' : 'Complete'} ${row.title}`}
       hitSlop={{ top: v, bottom: v, left: h, right: h }} onPress={onPress}

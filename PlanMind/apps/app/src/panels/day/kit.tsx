@@ -38,7 +38,7 @@ export function LaneHead({ lanes, phone, corner }: { lanes: readonly Lane[]; pho
       {lanes.map(l => (
         <Box key={l.listId} className="day-lane" data={{ c: l.color }} style={ks.lane}>
           <Swatch color={l.color} />
-          <Txt numberOfLines={1} style={ks.laneName}>{`${l.name}${l.you ? ' · you' : ''}`}</Txt>
+          <Txt numberOfLines={1} style={[ks.laneName, phone && ks.laneNamePhone]}>{`${l.name}${l.you ? ' · you' : ''}`}</Txt>
         </Box>
       ))}
     </Box>
@@ -63,5 +63,7 @@ export const ks = themed(() => StyleSheet.create({
   headPhone: { marginBottom: 2 },
   corner: { position: 'absolute', left: 0, top: 0, width: GUT, fontSize: 11, fontWeight: '600', letterSpacing: 0.4, color: T.dim, pointerEvents: 'none' },
   lane: { flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
-  laneName: { fontSize: 12, lineHeight: 16, color: T.dim, flexShrink: 1, minWidth: 0, ...ellipsis },
+  // The desktop's line is the font's own (the DOM app's line-height normal), the phone's 16px.
+  laneName: { fontSize: 12, color: T.dim, flexShrink: 1, minWidth: 0, ...ellipsis },
+  laneNamePhone: { lineHeight: 16 },
 }));

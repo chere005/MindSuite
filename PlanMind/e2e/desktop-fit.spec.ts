@@ -57,9 +57,11 @@ async function seedPeriods(api: Api) {
 /** What scrolls besides the schedule timeline, whose scale and scrolling are covered by entry-look.spec.ts. */
 const scrolls = (page: Page, panel: string) => page.evaluate(selector => {
   const doc = document.scrollingElement!, found: string[] = [];
+  // The page's own classes: react-native-web's generated style classes (css-*, r-*) are no part of what an element is.
+  const names = (el: HTMLElement) => el.className.split(' ').filter(name => name && !/^(css|r)-/.test(name)).join(' ');
   const root = document.querySelector(selector), host = document.querySelector('#period-panel');
   for (const el of [host, root, ...(root ? root.querySelectorAll('*') : [])]) {
-    if (el && !el.matches('.day-timeline') && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) { found.push(`${el.tagName.toLowerCase()}.${(el as HTMLElement).className || (el as HTMLElement).id}: ${el.scrollHeight - el.clientHeight}px`); }
+    if (el && !el.matches('.day-timeline') && ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) { found.push(`${el.tagName.toLowerCase()}.${names(el as HTMLElement) || (el as HTMLElement).id}: ${el.scrollHeight - el.clientHeight}px`); }
   }
   return { page: doc.scrollHeight - innerHeight, sideways: doc.scrollWidth - innerWidth, found };
 }, panel);
@@ -242,7 +244,7 @@ test.describe('the Day view on a desktop fits the window', () => {
           const seen = await scrolls(page, '.day-panel');
           expect(seen, `${width}x${height} ${selection} ${done} done`).toMatchObject({ page: 0, sideways: 0 });
           // Beyond the 13 lines only the list scrolls; within them nothing does.
-          if (3 + done >= CAPS.dayTodosPerList) { expect(seen.found.map(item => item.split(':')[0].replace(/^(\w+)\..*\b(day-tasks)\b.*$/, '$1.$2')), 'only the list scrolls').toEqual(['ul.day-tasks']); } else { expect(seen.found, 'nothing scrolls').toEqual([]); }
+          if (3 + done >= CAPS.dayTodosPerList) { expect(seen.found.map(item => item.split(':')[0]), 'only the list scrolls').toEqual(['ul.day-tasks']); } else { expect(seen.found, 'nothing scrolls').toEqual([]); }
           await expect(page.locator('.day-task:not(.day-done)')).toHaveCount(3);
           await expect(page.locator('.day-task.day-done')).toHaveCount(done);
           // The blank lines are what the 13 lines have left, the add line being at least one; there is no list of its own for the done rows.
