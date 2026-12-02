@@ -28,3 +28,7 @@ input.day-circle:checked::after{content:"\2713";position:absolute;inset:0;text-a
 [data-c=teal]{--tone-bg:var(--c-teal-bg);--tone-fg:var(--c-teal-fg);--tone-line:var(--c-teal-line)}
 [data-c=pink]{--tone-bg:var(--c-pink-bg);--tone-fg:var(--c-pink-fg);--tone-line:var(--c-pink-line)}
 [data-c=gray]{--tone-bg:var(--c-gray-bg);--tone-fg:var(--c-gray-fg);--tone-line:var(--c-gray-line)}
+/* The schedule (panels/day): a stored entry owns its whole time interval, the 1px inset around its card included, so hover, the click and a drag's press land on it there too. */
+button.day-ev::before { content: ""; position: absolute; z-index: 1; inset: -2px; pointer-events: auto; }
+button.day-ev[data-clip~=top]::before { top: -1px; }
+button.day-ev[data-clip~=bottom]::before { bottom: -1px; }

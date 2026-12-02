@@ -97,10 +97,11 @@ function Banner({ phone }: { phone: boolean }) {
   const message = ctx.state.error;
   return (
     <View style={s.bannerSlot}>
-      {message ? <Box id="error" className="error-banner" role="alert" style={[s.banner, phone ? s.bannerPhone : s.bannerDesk]}>
+      {/* Always on the page (hidden while there is nothing to say), as the DOM app's #error was: a refusal taken back leaves it empty. */}
+      <Box id="error" className="error-banner" role="alert" style={[s.banner, phone ? s.bannerPhone : s.bannerDesk, !message && { display: 'none' }]}>
         <Txt id="error-message" style={s.bannerText}>{message}</Txt>
         <Btn id="refresh" className="text-button" style={s.refresh} onPress={() => { ctx.state.dismissError(); void ctx.state.refresh(); }}><Txt style={s.refreshText}>Refresh</Txt></Btn>
-      </Box> : null}
+      </Box>
     </View>
   );
 }

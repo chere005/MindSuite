@@ -27,5 +27,24 @@ export type DayMeta = {
   /** The revision this edit expects. A priority's own moves each add one; anything else makes the save stale on purpose. */
   revision: number;
 };
-export const edits = createEdits<DayFields, DayMeta>();
+const base = createEdits<DayFields, DayMeta>();
+/**
+ * The Day's edits, observable: the DOM app drew the whole panel again after every change of the open edit; here a section that draws from
+ * `edits.current` subscribes (useEdits) and is drawn again when an edit opens, closes, is put away or asks for it (`edits.changed()`).
+ */
+const watchers = new Set<() => void>();
+const changed = () => { for (const fn of [...watchers]) { fn(); } };
+const after = <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A): R => { const was = base.current; const out = fn(...args); if (base.current !== was) { changed(); } return out; };
+export const edits = {
+  ...base,
+  get current() { return base.current; },
+  get unsent() { return base.unsent; },
+  open: (...args: Parameters<typeof base.open>) => { const out = base.open(...args); changed(); return out; },
+  close: (...args: Parameters<typeof base.close>) => { base.close(...args); changed(); },
+  page: after(base.page),
+  prune: after(base.prune),
+  /** Something of the open edit changed that the screen draws (its draft, its error): the subscribed sections draw again. */
+  changed,
+  subscribe(fn: () => void): () => void { watchers.add(fn); return () => { watchers.delete(fn); }; },
+};
 export const NONE = { text: '', date: '', start: 0, length: 0 } satisfies DayFields;
