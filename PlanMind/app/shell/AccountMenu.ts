@@ -1,6 +1,7 @@
 import '../styles/account.css';
 import { esc, type PanelContext } from '../panelContext';
 import { openSettings } from './Settings';
+import { SIGN_OUT } from '../../packages/core/src/signin';
 
 /**
  * The account: one button (the name and a chevron, in the suite's pill: the same top-right corner as every MindSuite app) that opens a
@@ -23,7 +24,7 @@ const signOutAt = () => {
 
 const logoutForm = (csrf: string) => {
   const at = signOutAt();
-  return `<form method="post"${at ? ` action="${esc(at.action)}"` : ''} class="logout" role="none"><input name="action" type="hidden" value="${at?.op ?? 'logout'}">${at?.next ? `<input name="next" type="hidden" value="${esc(at.next)}">` : ''}<input name="csrf" type="hidden" value="${esc(csrf)}"><button class="ms-app-menu-row" type="submit" role="menuitem" tabindex="-1">Sign out</button></form>`;
+  return `<form method="post"${at ? ` action="${esc(at.action)}"` : ''} class="logout" role="none"><input name="action" type="hidden" value="${at?.op ?? 'logout'}">${at?.next ? `<input name="next" type="hidden" value="${esc(at.next)}">` : ''}<input name="csrf" type="hidden" value="${esc(csrf)}"><button class="ms-app-menu-row" type="submit" role="menuitem" tabindex="-1">${SIGN_OUT}</button></form>`;
 };
 
 export const accountMenuHtml = (ctx: PanelContext, where: 'bar' | 'drawer') => `<div class="account-menu ms-app-user" data-where="${where}">

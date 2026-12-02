@@ -1,7 +1,7 @@
 /**
  * The web build on the suite's shared sign-in, in a real browser, against the REAL CalMind API and the REAL /account/ page
  * (e2e-shared/router.php). The gesture suite signs in through the same page (e2e/account.ts) to reach every screen; this
- * file is the sign-in's own proof: the redirect out, the cookie session back, the CSRF header on writes, a Log out that
+ * file is the sign-in's own proof: the redirect out, the cookie session back, the CSRF header on writes, a Sign out that
  * sticks, and a cookie that changes under the page.
  *
  * Accounts are placeholders planted in the shared store (e2e-shared/seed.php); nothing here touches a real site.
@@ -116,7 +116,7 @@ test('what one browser wrote is there for the next that signs in (the cookie ses
   await b.close();
 });
 
-test('Log out ends the browser\'s session: back at /account/, and the old cookie does not sign them straight back in', async ({ page, context }) => {
+test('Sign out ends the browser\'s session: back at /account/, and the old cookie does not sign them straight back in', async ({ page, context }) => {
   await enter(page, 'alex');
   await logOut(page);
   await page.waitForURL(/\/account\/\?next=/);

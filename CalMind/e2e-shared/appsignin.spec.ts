@@ -282,6 +282,22 @@ test('the Cancel pill in the app stops the wait and brings the Sign in card back
   } finally { await d.close(); }
 });
 
+test('desktop path, a session the server stopped honouring: the card says "Your session has ended." over Sign in, and a fresh launch does not', async ({ browser }, testInfo) => {
+  const d = await desktopApp(browser);
+  try {
+    await d.app.goto(BASE);
+    await expect(d.app.getByTestId('app-signin')).toBeVisible({ timeout: 15_000 });
+    await expect(d.app.getByTestId('session-ended'), 'nothing ended on a first launch').toHaveCount(0);
+    // A saved desktop session whose bearer the server no longer knows: the first sync answers 401.
+    await d.app.evaluate(([k, api]) => localStorage.setItem(k, JSON.stringify({ token: 'f'.repeat(64), username: 'alex', serverUrl: api, suite: true })), [SESSION_KEY, API] as const);
+    await d.app.reload();
+    await expect(d.app.getByTestId('session-ended')).toHaveText('Your session has ended.', { timeout: 20_000 });
+    await expect(d.app.getByTestId('app-signin')).toHaveText('Sign in');
+    await d.app.screenshot({ path: testInfo.outputPath('session-ended.png') });
+    expect(d.shell.commands, 'nothing opened the browser on its own').toEqual([]);
+  } finally { await d.close(); }
+});
+
 test('held: sign-in is unavailable, so the card says so, draws no form and opens nothing', async ({ browser }) => {
   // There is no legacy sign-in to fall back to: a held CalMind answers 503 shared. (The two cases that proved the old
   // form re-checked the mode before posting a password went with it: no server answers legacy any more.)

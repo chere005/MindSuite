@@ -36,7 +36,7 @@ honest — the next iteration trusts it.
 - Notes: folders/sections/rows, editor (title/body autosave, marker toolbar),
   create→editor from everywhere, FolderPick.
 - Habits: week tick grid, deterministic tick ids, per-section colours, add row.
-- Chrome: TopBar (status dot · picker · username→menu[Settings/Log out]),
+- Chrome: TopBar (status dot · picker · username→menu[Settings/Sign out]),
   640px column, tab bar (✅ pie + 📝 🔥), pie/rainbow picker buttons,
   per-app palettes (lib/palette.php computed values), CalMind logo (pie-C+M).
 - Server: dumb-store sync, hashed auth, recovery, caps, ENC1; seeder

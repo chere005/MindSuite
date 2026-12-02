@@ -1,6 +1,7 @@
 import '../styles/shell.css';
 import { dayLabel, monthChoreGrid, periodStart, shiftPeriod, weekLetter, type View } from '../../packages/core/src/planner';
 import { weekRange } from '../dates';
+import { SESSION_ENDED, SIGN_IN, SIGN_IN_AGAIN } from '../../packages/core/src/signin';
 import { setTheme } from '../colors';
 import { icons, isPhone, makeContext, TEXT_FIELD, type PanelModule, type Unmount } from '../panelContext';
 import type { AppState } from '../state';
@@ -31,7 +32,7 @@ function headings(view: View, date: string, today: string): { eyebrow: string; t
 /** The sign-in screens the page falls back to. Private rows are gone from the DOM when these show. */
 export function renderClosed(root: HTMLElement) {
   document.body.classList.remove('drawer-open');
-  root.innerHTML = '<main class="login"><h1>Sign in again</h1><p class="dim">Your private list has been closed.</p><a class="primary" href="./">Sign in</a></main>';
+  root.innerHTML = `<main class="login"><h1>${SIGN_IN_AGAIN}</h1><p class="dim">${SESSION_ENDED}</p><a class="primary" href="./">${SIGN_IN}</a></main>`;
 }
 export function renderUnavailable(root: HTMLElement) {
   root.innerHTML = '<main class="login"><h1>Unable to open your day</h1><p class="dim">Your saved list is preserved. Reconnect and try again.</p><a class="primary" href="./">Try again</a></main>';

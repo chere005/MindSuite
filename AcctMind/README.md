@@ -11,7 +11,7 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 ## Quick start / Install
 
 - macOS, Windows and Linux: install MindSuite Desktop (`../Desktop/`), which includes AcctMind. The standalone AcctMind desktop app is retired.
-- Web, iOS and Android: build from source, see Building. The web build signs in with a CalMind account.
+- Web, iOS and Android: build from source, see Building. The web build signs in with a MindSuite account.
 
 ## Platforms
 

@@ -128,7 +128,7 @@ The **web build** (`apps/app/src/api.ts`, `screens/Login.tsx`; MealMind's copy i
   origin's `/account/` (the referrer) within ten minutes, which is the account page sending them back to an API that
   still refuses; nor when `sessionStorage` cannot say. The card then offers a "Sign in" button, and a person who presses
   it is not a loop.
-- **Log out** (`logout` with the cookie session) revokes the browser's session and clears the cookie; the next check waits
+- **Sign out** (`logout` with the cookie session) revokes the browser's session and clears the cookie; the next check waits
   for it, so the old cookie cannot sign the person straight back in.
 - **Native, the desktop shell and every build off the API's origin** keep the bearer login and its reply shapes unchanged, and sign in through `/account/app/` when the server says so (below).
 

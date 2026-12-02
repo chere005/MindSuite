@@ -1,6 +1,7 @@
 /** App actions in the suite's shared top-bar presentation. */
 import React, { useEffect, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
+import { SIGN_OUT } from '@calmind/core';
 import { logout, sharedAccount } from './api';
 import { signInFacts } from './appsignin';
 import { openAccountPage } from './appsignin-browser';
@@ -53,7 +54,7 @@ export function TopBar({ title, controls, picker, copyMarkdown, showCompleted, o
       void Clipboard.setStringAsync(copyMarkdown()).then(() => toast('Copied as Markdown')).catch(() => toast('Could not copy'));
     } }] : []),
     ...(onToggleCompleted ? [{ key: 'completed', label: 'Show completed', testID: 'menu-completed', checked: !!showCompleted, onPress: onToggleCompleted }] : []),
-    { key: 'signout', label: 'Sign out', onPress: async () => { if (session) void logout(session); await signOut(); } },
+    { key: 'signout', label: SIGN_OUT, onPress: async () => { if (session) void logout(session); await signOut(); } },
   ];
   // Local mode (account-optional builds, no account): no account page and no
   // sign-out; Sign in instead.

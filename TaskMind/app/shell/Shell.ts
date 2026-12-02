@@ -1,5 +1,6 @@
 import { ROLE_LABELS, displayName, type Screen, type Session } from '../../packages/core/src/taskmind';
 import { setTheme } from '../colors';
+import { SESSION_ENDED, SIGN_IN, SIGN_IN_AGAIN, SIGN_OUT } from '../../packages/core/src/signin';
 import './suite-topbar.js';
 
 declare global { interface Window { MindSuiteTopBar: { mountAccountMenu(root: ParentNode): () => void }; } }
@@ -107,7 +108,7 @@ function signOut(csrf: string): HTMLFormElement {
   for (const [name, value] of plan.fields) {
     const input = h('input', ''); input.type = 'hidden'; input.name = name; input.value = value; form.append(input);
   }
-  const button = h('button', 'quiet', 'Sign out'); button.type = 'submit';
+  const button = h('button', 'quiet', SIGN_OUT); button.type = 'submit';
   form.append(button);
   return form;
 }
@@ -115,7 +116,7 @@ function signOut(csrf: string): HTMLFormElement {
 /** What the page shows instead of the app. Private content is never in the DOM when one of these is. */
 export function renderScreen(root: HTMLElement, screen: Exclude<Screen, 'signedIn'>) {
   document.body.classList.remove('drawer-open');
-  if (screen === 'signedOut') { card(root, 'Sign in again', h('p', 'dim', 'Your session has ended.'), link('Sign in')); return; }
+  if (screen === 'signedOut') { card(root, SIGN_IN_AGAIN, h('p', 'dim', SESSION_ENDED), link(SIGN_IN)); return; }
   if (screen === 'denied') { card(root, 'Members only', h('p', 'dim', 'TaskMind is for members of its team. Sign in as a member.'), link('Back to sign-in')); return; }
   card(root, 'Unable to open TaskMind', h('p', 'dim', 'Your saved work is preserved. Reconnect and try again.'), link('Try again'));
 }

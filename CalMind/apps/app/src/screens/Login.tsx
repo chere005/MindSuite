@@ -24,6 +24,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { defaultServerUrl } from '../config';
 import { login, signup, recover, reset, cookieApi, cookieToken, claimAccountRedirect, probeSharedSignIn, type SharedProbe } from '../api';
+import { ACCOUNT_NAME, SESSION_ENDED, SIGN_IN } from '@calmind/core';
 import { useStore } from '../store';
 import { Field, Pill, ErrorLine } from '../ui';
 import { gateFor, recoverPage, signInFacts, signInPublicAccount, signInThroughAccount, type AccountView, type SignInFacts } from '../appsignin';
@@ -51,7 +52,7 @@ type Gate =
   | { at: 'unavailable'; message: string };
 
 export function Login() {
-  const { signIn, localMode, closeSignIn } = useStore();
+  const { signIn, sessionEnded, localMode, closeSignIn } = useStore();
   const [mode, setMode] = useState<Mode>('signin');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -221,12 +222,13 @@ export function Login() {
           <Text style={s.logo}>{APP_NAME}</Text>
           {gate.at === 'checking' && <Text style={s.hint}>Checking your sign-in…</Text>}
           {gate.at === 'redirecting' && <Text style={s.hint}>Taking you to the sign-in page…</Text>}
+          {sessionEnded && (gate.at === 'app' || gate.at === 'stuck') && <Text testID="session-ended" style={s.hint}>{SESSION_ENDED}</Text>}
           {gate.at === 'app' && (
             <>
-              <Text style={s.hint}>Sign in with your MindSuite account. It opens in your browser, where your saved passwords and passkeys work.</Text>
+              <Text style={s.hint}>Sign in with your {ACCOUNT_NAME}. It opens in your browser, where your saved passwords and passkeys work.</Text>
               <ErrorLine text={error} />
               <View style={s.actions}>
-                <Pill primary testID="app-signin" label="Sign in" onPress={() => void startSignIn()} />
+                <Pill primary testID="app-signin" label={SIGN_IN} onPress={() => void startSignIn()} />
               </View>
               <View style={s.links}>
                 <Pill testID="app-signin-recover" label="Forgot password?" onPress={() => void startSignIn('recover')} />
@@ -257,7 +259,7 @@ export function Login() {
             <>
               <Text style={s.hint}>Sign in on the account page to use {APP_NAME}.</Text>
               <View style={s.actions}>
-                <Pill primary testID="shared-signin" label="Sign in" onPress={() => window.location.assign(gate.url)} />
+                <Pill primary testID="shared-signin" label={SIGN_IN} onPress={() => window.location.assign(gate.url)} />
               </View>
               <View style={s.links}>
                 <Pill testID="shared-recover" label="Forgot password?" onPress={() => window.location.assign(recoverPage(gate.url) ?? gate.url)} />
@@ -322,7 +324,7 @@ export function Login() {
           <Pill
             primary
             disabled={busy}
-            label={mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Sign up' : mode === 'recover' ? 'Send code' : 'Set password'}
+            label={mode === 'signin' ? SIGN_IN : mode === 'signup' ? 'Sign up' : mode === 'recover' ? 'Send code' : 'Set password'}
             onPress={submit}
           />
         </View>
@@ -341,7 +343,7 @@ export function Login() {
           </View>
         )}
         <View style={s.links}>
-          {mode !== 'signin' && <Pill disabled={busy} label="Sign in" onPress={() => setMode('signin')} />}
+          {mode !== 'signin' && <Pill disabled={busy} label={SIGN_IN} onPress={() => setMode('signin')} />}
           {mode === 'signin' && <Pill disabled={busy} label="Sign up" onPress={() => setMode('signup')} />}
           {mode === 'signin' && !publicForm && <Pill label="Forgot?" onPress={() => setMode('recover')} />}
           {gate.at === 'public' && gate.household && mode === 'signin' && (

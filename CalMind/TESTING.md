@@ -977,7 +977,7 @@ double-slash guard, logout wait, the shared branch). MealMind carries the same f
 thing in a real browser: one `php -S` serves the exported app, the real CalMind API and the real `public/account/index.php`
 of the site checkout over scratch directories, with two placeholder accounts planted in the shared store (`seed.php`).
 Cases: a fresh browser goes app, `/account/?next=/calmind/`, app, holding no token; the cookie session really syncs and the
-next browser sees the work; Log out sticks; a dead cookie and a pre-switch bearer token are dropped and sent to
+next browser sees the work; Sign out sticks; a dead cookie and a pre-switch bearer token are dropped and sent to
 `/account/`; the sign-in page sending the person back to an API that still refuses ends on a card, not a loop (by
 referrer, and by the five-second mark for a browser without one); a shared sign-in that cannot answer shows its words and no
 form; a cookie that now belongs to somebody else never carries the page's write (the work stays in its own snapshot);
@@ -1230,7 +1230,7 @@ normally harmless, which is that the server revokes it, and that reason was
 being assumed rather than tested. The offline one is the test with teeth —
 with no server to revoke anything, the device is the only authority left, and
 before the fix it restored the session and showed the account's cached
-snapshot on a device where Log out had been pressed.
+snapshot on a device where Sign out had been pressed.
 
 Both drive the failure by making `Storage.prototype.removeItem` throw for the
 session key alone. Not a dead store: the snapshot still writes, which is what
