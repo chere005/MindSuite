@@ -9,7 +9,8 @@
 //     the commit runtime-pins.json pins, with no tracked file changed. MINDSUITE_NOTEMIND_SOURCE is a NoteMind checkout
 //     after `npm run build` (its dist/NoteMind/resources/app is what a NoteMind install runs); MINDSUITE_SCROLLMIND_SOURCE
 //     is a ScrollMind checkout (its runtime files are plain source, nothing is built).
-// CalMind is its web export in both cases (CalMind/apps/app/dist, or MINDSUITE_CALMIND_DIST).
+// CalMind, MealMind and AcctMind are their web exports in both cases (CalMind/apps/app/dist, MealMind/app/dist and
+// AcctMind/apps/app/dist, or MINDSUITE_<APP>_DIST), each built for the path the site serves it from (local-apps.cjs).
 // The stage is for the platform it runs on: the hosted apps carry native parts (scroll-pen, NoteMind's koffi build) of the
 // host, so `--for <platform>` (the build:* scripts pass it) refuses any other, and the Mac never stages from checkouts.
 
@@ -22,6 +23,23 @@ const { promisify } = require('node:util');
 const exec = promisify(execFile);
 const pins = require('./runtime-pins.json');
 const { parseSignature } = require('./update-guard.cjs');
+const { localApps } = require('./local-apps.cjs');
+
+const WEB_EXPORTS = {
+  calmind: { name: 'CalMind', dist: 'CalMind/apps/app/dist', variable: 'MINDSUITE_CALMIND_DIST' },
+  mealmind: { name: 'MealMind', dist: 'MealMind/app/dist', variable: 'MINDSUITE_MEALMIND_DIST' },
+  acctmind: { name: 'AcctMind', dist: 'AcctMind/apps/app/dist', variable: 'MINDSUITE_ACCTMIND_DIST' },
+};
+
+/** An export built for `prefix`: its index.html loads its bundle from there and every script it names is in the folder. */
+async function checkExport(dir, name, prefix) {
+  let html;
+  try { html = await readFile(join(dir, 'index.html'), 'utf8'); } catch { throw new Error(`Export ${name} for web first (no ${join(dir, 'index.html')}).`); }
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const scripts = [...html.matchAll(new RegExp(`src="${escaped}([^"]+\\.js)"`, 'g'))].map(match => match[1]);
+  if (!scripts.length) throw new Error(`Export ${name} for web with its ${prefix} base path first.`);
+  await Promise.all(scripts.map(file => access(join(dir, file)).catch(() => { throw new Error(`${name}'s export lacks ${file}.`); })));
+}
 
 async function digestFile(file) { return createHash('sha256').update(await readFile(file)).digest('hex'); }
 
@@ -181,21 +199,22 @@ async function stage({ platform = process.platform, env = process.env, argv = pr
   const wanted = forIndex >= 0 ? argv[forIndex + 1] : platform;
   if (wanted !== platform) throw new Error(`a ${wanted} build is staged on ${wanted}, not on ${platform}: the hosted apps' native parts are the host's (the release workflow builds it)`);
   const fromSource = platform !== 'darwin';
-  const calmind = resolve(env.MINDSUITE_CALMIND_DIST || join(__dirname, '../CalMind/apps/app/dist'));
-  const html = await readFile(join(calmind, 'index.html'), 'utf8');
-  const scripts = [...html.matchAll(/src="\/calmind\/([^"]+\.js)"/g)].map((match) => match[1]);
-  if (!scripts.length) throw new Error('Export CalMind for web with its /calmind/ base path first.');
-  await Promise.all(scripts.map(file => access(join(calmind, file))));
+  const exports = {};
+  for (const [key, { name, dist, variable }] of Object.entries(WEB_EXPORTS)) {
+    exports[key] = resolve(env[variable] || join(__dirname, '..', dist));
+    await checkExport(exports[key], name, localApps[key].prefix);
+  }
 
   const build = await mkdtemp(join(dirname(target), 'runtime-'));
   try {
-    await cp(calmind, join(build, 'calmind'), {
-      recursive: true,
-      filter: file => !['.sources.json', 'sw.js'].includes(relative(calmind, file)),
-    });
+    const web = {};
+    for (const [key, source] of Object.entries(exports)) {
+      await cp(source, join(build, key), { recursive: true, filter: file => !['.sources.json', 'sw.js'].includes(relative(source, file)) });
+      web[key] = { sha256: await digestFile(join(source, 'index.html')), files: await digestTree(join(build, key)) };
+    }
     const hosted = fromSource ? await stageCheckouts(build, { env, run }) : await stageInstalled(build, { env, release });
     // What went into this build, kept inside the app (resources/mindsuite-local/MANIFEST.json) and read by the release tools.
-    const manifest = { release, platform, ...hosted, calmind: { sha256: await digestFile(join(calmind, 'index.html')) } };
+    const manifest = { release, platform, ...hosted, ...web };
     await writeFile(join(build, 'MANIFEST.json'), JSON.stringify(manifest, null, 2) + '\n');
     await rm(target, { recursive: true, force: true });
     await rename(build, target);
@@ -205,7 +224,7 @@ async function stage({ platform = process.platform, env = process.env, argv = pr
   }
 }
 
-module.exports = { stage, digestTree, isScrollMindRuntimeFile, inspectCheckout };
+module.exports = { stage, digestTree, isScrollMindRuntimeFile, inspectCheckout, checkExport, WEB_EXPORTS };
 
 if (require.main === module) {
   stage().catch(error => {

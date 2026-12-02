@@ -84,3 +84,13 @@ test('Windows and Linux are x64 installers named as the release tools expect, un
   assert.match(pkg.scripts['build:linux'], /stage-local\.cjs --for linux && electron-builder --linux AppImage deb --x64 /);
   assert.doesNotMatch(JSON.stringify(pkg.build.win), /certificate|sign/i);
 });
+
+test('a feed read back too soon after its upload is read again before it counts as wrong', async () => {
+  const { readsBack } = require('../tools/release-lib.cjs');
+  const waits = [];
+  const wait = async ms => { waits.push(ms); };
+  const served = ['old', 'old', 'new'];
+  assert.equal(await readsBack(async () => served.shift() ?? 'new', 'feed', 'new', { wait }), true);
+  assert.deepEqual(waits, [5000, 5000]);
+  assert.equal(await readsBack(async () => 'old', 'feed', 'new', { wait, attempts: 3 }), false);
+});

@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "com.seancheren.planmind",
-      "versionCode": 1,
+      "versionCode": 1006000,
       "adaptiveIcon": {
         "backgroundColor": "#111111",
         "foregroundImage": "./assets/android-icon-foreground.png"

@@ -189,6 +189,7 @@ check "refuses a legacy marker tag" 1 -- push pub "refs/tags/CalMind/legacy/1.62
 check "refuses another branch" 1 -- push pub "refs/heads/main $HS refs/heads/feature $Z"
 check "allows PlanMind's preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/planmind/abcdef1 $Z"
 check "allows TaskMind's preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/taskmind/abcdef1 $Z"
+check "allows MindSuite Desktop's preflight branch" 0 -- push pub "HEAD $HS refs/heads/preflight/desktop/abcdef1 $Z"
 check "refuses a preflight branch of an app without a preflight lane" 1 -- push pub "HEAD $HS refs/heads/preflight/readmind/abcdef1 $Z"
 check "refuses an old-style tag (v1.2.3)" 1 -- push pub "refs/tags/v1.2.3 $HT refs/tags/v1.2.3 $Z"
 check "refuses an old-style tag (lowercase app-v)" 1 -- push pub "refs/tags/calmind-v1.63.0 $HT refs/tags/calmind-v1.63.0 $Z"

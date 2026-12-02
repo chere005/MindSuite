@@ -28,6 +28,13 @@ function fixture() {
   write(join(calmind, 'index.html'), '<script src="/calmind/_expo/a.js"></script>');
   write(join(calmind, '_expo/a.js'), '1');
   write(join(calmind, 'sw.js'), 'left out');
+  const mealmind = join(root, 'mealmind');
+  write(join(mealmind, 'index.html'), '<script src="/MealMind/_expo/m.js"></script>');
+  write(join(mealmind, '_expo/m.js'), '2');
+  write(join(mealmind, '.sources.json'), 'left out');
+  const acctmind = join(root, 'acctmind');
+  write(join(acctmind, 'index.html'), '<script>x()</script><script src="/AcctMind/_expo/c.js"></script>');
+  write(join(acctmind, '_expo/c.js'), '3');
   const scroll = repo(join(root, 'ScrollMind'), {
     'package.json': JSON.stringify({ name: 'scrollmind', version: pins.scrollmind.version }),
     'src/renderer/index.html': '<html></html>', 'src/renderer/app.mjs': 'export {}', 'src/core/model.mjs': 'export {}',
@@ -38,7 +45,7 @@ function fixture() {
   const app = join(note, 'dist/NoteMind/resources/app');
   write(join(app, 'package.json'), JSON.stringify({ name: 'notemind', version: pins.notemind.version, main: 'src/main.cjs' }));
   for (const file of ['src/main.cjs', 'src/index.html', 'node_modules/koffi/index.js', 'LICENSE', 'THIRD-PARTY-NOTICES.txt']) write(join(app, file), file);
-  const env = { MINDSUITE_CALMIND_DIST: calmind, MINDSUITE_SCROLLMIND_SOURCE: scroll, MINDSUITE_NOTEMIND_SOURCE: note };
+  const env = { MINDSUITE_CALMIND_DIST: calmind, MINDSUITE_MEALMIND_DIST: mealmind, MINDSUITE_ACCTMIND_DIST: acctmind, MINDSUITE_SCROLLMIND_SOURCE: scroll, MINDSUITE_NOTEMIND_SOURCE: note };
   return { root, scroll, note, env, target: join(root, 'out', 'runtime') };
 }
 
@@ -60,12 +67,13 @@ test('Windows and Linux stage the pinned checkouts into the same runtime layout 
       assert.equal(manifest.notemind.commit, pins.notemind.commit);
       assert.equal(manifest.scrollmind.tag, pins.scrollmind.tag);
       assert.match(manifest.scrollmind.sha256, /^[0-9a-f]{64}$/);
+      for (const key of ['calmind', 'mealmind', 'acctmind']) assert.match(manifest[key].files, /^[0-9a-f]{64}$/, key);
       assert.equal(manifest.team, undefined, 'no Developer ID off the Mac');
       const has = file => fs.existsSync(join(f.target, file));
-      for (const file of ['calmind/index.html', 'calmind/_expo/a.js', 'scrollmind/src/renderer/index.html', 'scrollmind/src/renderer/app.mjs',
+      for (const file of ['calmind/index.html', 'calmind/_expo/a.js', 'mealmind/_expo/m.js', 'acctmind/index.html', 'acctmind/_expo/c.js', 'scrollmind/src/renderer/index.html', 'scrollmind/src/renderer/app.mjs',
         'scrollmind/src/core/model.mjs', 'scrollmind/src/main/preload.cjs', 'scrollmind/src/main/documents.cjs', 'scrollmind/version.json',
         'notemind/src/index.html', 'notemind/node_modules/koffi/index.js', 'notemind/package.json', 'MANIFEST.json']) assert.ok(has(file), file);
-      for (const file of ['calmind/sw.js', 'scrollmind/src/main/main.cjs', 'scrollmind/src/renderer/notes.txt', 'scrollmind/src/renderer/untracked.mjs', 'scrollmind/scroll-pen']) {
+      for (const file of ['calmind/sw.js', 'mealmind/.sources.json', 'scrollmind/src/main/main.cjs', 'scrollmind/src/renderer/notes.txt', 'scrollmind/src/renderer/untracked.mjs', 'scrollmind/scroll-pen']) {
         assert.equal(has(file), false, file);
       }
       assert.deepEqual(JSON.parse(fs.readFileSync(join(f.target, 'scrollmind/version.json'), 'utf8')), { version: pins.scrollmind.version });

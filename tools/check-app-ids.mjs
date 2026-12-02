@@ -6,7 +6,7 @@
 // App sign-in couples four places, and nothing else compares them:
 //   - each app's app.json: expo.slug (APP_ID, sent as /account/app/?app=) and expo.scheme (the
 //     redirect "<scheme>:/signin"), which must equal ios.bundleIdentifier and android.package;
-//   - its desktop shell's tauri.conf.json identifier, "<scheme>.desktop";
+//   - its desktop shell's tauri.conf.json identifier, "<scheme>.desktop" (an app MindSuite Desktop hosts has none);
 //   - the client registry MSA_APP_SIGNIN_CLIENTS (packages/mind-server/lib/mindsuite-app-signin.php):
 //     the slug is a key there and the scheme is that client's scheme;
 //   - CalMind's SUITE_SPACE_APPS (CalMind/server/lib/app.php): every app it maps a space to is a
@@ -22,10 +22,11 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SUITE_ROOT = path.resolve(HERE, '..');
 
-/** The apps that sign in through /account/app/: their app.json and desktop config, from the suite root. */
+/** The apps that sign in through /account/app/: their app.json and desktop config (none for an app MindSuite Desktop hosts), from the suite root. */
 export const APPS = [
   { app: 'CalMind', appJson: 'CalMind/apps/app/app.json', tauri: 'CalMind/desktop/src-tauri/tauri.conf.json' },
   { app: 'MealMind', appJson: 'MealMind/app/app.json', tauri: 'MealMind/desktop/src-tauri/tauri.conf.json' },
+  { app: 'PlanMind', appJson: 'PlanMind/apps/app/app.json' },
 ];
 /** The native shells (Tauri only) that sign in through /account/app/native.php: the client key is lib.rs's `const APP`, and the
  *  bundle identifier is that client's scheme. */
@@ -98,6 +99,7 @@ export function appIdProblems(root = SUITE_ROOT) {
     const android = expo.android?.package;
     if (ios !== scheme) problems.push(`${app}: ios.bundleIdentifier '${ios}' is not expo.scheme '${scheme}'`);
     if (android !== scheme) problems.push(`${app}: android.package '${android}' is not expo.scheme '${scheme}'`);
+    if (!tauri) continue;
     let identifier;
     try { identifier = JSON.parse(read(root, tauri)).identifier; } catch (e) { throw new Error(`${tauri}: ${e.message}`); }
     if (identifier !== `${scheme}.desktop`) problems.push(`${app}: ${tauri} identifier '${identifier}' is not '${scheme}.desktop'`);

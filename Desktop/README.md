@@ -2,24 +2,26 @@
 
 One app for macOS (Apple silicon), Windows (x64) and Linux (x64).
 
-MindSuite opens CalMind, ScrollMind and NoteMind inside one workspace window. In split view, the labelled tabs select the left pane and the top-bar icons select the right. App picker options let you choose apps, add spacers, and reorder both pickers. Drag the divider to resize the panes and move the right app picker with it. Double-click the divider to return to an even split. Arrow keys resize the focused divider and Enter resets it. On narrower windows the panes stack. Option+1 through Option+7 (Alt on Windows and Linux) select the app tabs.
+MindSuite opens every app of the suite inside one workspace window: CalMind, MealMind, PlanMind, TaskMind, AcctMind, NoteMind and ScrollMind. It replaces the standalone desktop apps of CalMind, MealMind, AcctMind, PlanMind and TaskMind, whose last releases point here. In split view, the labelled tabs select the left pane and the top-bar icons select the right. App picker options let you choose apps, add spacers, and reorder both pickers. Drag the divider to resize the panes and move the right app picker with it. Double-click the divider to return to an even split. Arrow keys resize the focused divider and Enter resets it. On narrower windows the panes stack. Option+1 through Option+7 (Alt on Windows and Linux) select the app tabs.
 
-CalMind runs its bundled local Expo export. It keeps a local snapshot in MindSuite and can sign in to sync through the same CalMind backend. Its Chromium storage and the standalone CalMind app’s Tauri storage are separate. ScrollMind runs the pinned ScrollMind’s renderer and document store (and, on macOS, its pen helper). Its editing pane opens the existing `~/Documents/ScrollMind` workspace. The two apps share ScrollMind’s single-instance lock, so open that workspace in either MindSuite or standalone ScrollMind. NoteMind runs the pinned NoteMind editor, drawing tools, and file services with its existing library and preferences. Its standalone editor and MindSuite share the same workspace lock. The other tabs load the suite’s live web apps.
+CalMind, MealMind and AcctMind run their bundled web exports (`local-apps.cjs`), each in a session of its own and under the Content-Security-Policy their standalone shells enforced. CalMind and MealMind sign in and sync through the site's CalMind backend, as on the web; MealMind's sign-in from MindSuite 0.5 (where it was the live site) moves with it once. AcctMind reaches no network: its ledger stays on the computer and, on macOS, is shared with the phone through the same iCloud Drive file the standalone app used (`acctmind.cjs`, the four commands of its old Tauri shell); the first time it opens it takes over the ledger the standalone app's last release left in `handoff/acctmind.json` in MindSuite's settings folder. ScrollMind runs the pinned ScrollMind’s renderer and document store (and, on macOS, its pen helper). Its editing pane opens the existing `~/Documents/ScrollMind` workspace. The two apps share ScrollMind’s single-instance lock, so open that workspace in either MindSuite or standalone ScrollMind. NoteMind runs the pinned NoteMind editor, drawing tools, and file services with its existing library and preferences. Its standalone editor and MindSuite share the same workspace lock. PlanMind and TaskMind load the suite's live web apps, as their standalone shells did: their pages are served with the server release they belong to.
 
 ## Build on Apple Silicon
 
-Use Node 22.12 or newer, a fresh CalMind web export, and macOS installations of the pinned ScrollMind and NoteMind builds (`runtime-pins.json`; both must be signed by a Developer ID).
+Use Node 22.12 or newer, fresh CalMind, MealMind and AcctMind web exports, and macOS installations of the pinned ScrollMind and NoteMind builds (`runtime-pins.json`; both must be signed by a Developer ID).
 
 ```sh
 npm --prefix CalMind run export:web
+npm --prefix MealMind run export:web
+npm --prefix AcctMind run export:web
 npm --prefix Desktop ci
 npm --prefix Desktop run check
 npm --prefix Desktop run build:mac
 ```
 
-`build:mac` makes the local, ad hoc-signed app at `Desktop/dist/mac-arm64/MindSuite.app` for development. The staging script takes the CalMind export from `CalMind/apps/app/dist`, ScrollMind from `/Applications/ScrollMind.app`, and NoteMind from `/Applications/NoteMind.app`. Set `MINDSUITE_CALMIND_DIST`, `MINDSUITE_SCROLLMIND_APP` or `MINDSUITE_NOTEMIND_APP` to use another checked build. The app icon is generated from the site's `mindsuite_logo_svg()`.
+`build:mac` makes the local, ad hoc-signed app at `Desktop/dist/mac-arm64/MindSuite.app` for development. The staging script takes the web exports from `CalMind/apps/app/dist`, `MealMind/app/dist` and `AcctMind/apps/app/dist`, ScrollMind from `/Applications/ScrollMind.app`, and NoteMind from `/Applications/NoteMind.app`. Set `MINDSUITE_CALMIND_DIST`, `MINDSUITE_MEALMIND_DIST`, `MINDSUITE_ACCTMIND_DIST`, `MINDSUITE_SCROLLMIND_APP` or `MINDSUITE_NOTEMIND_APP` to use another checked build. The app icon is generated from the site's `mindsuite_logo_svg()`.
 
-`npm run check` exercises the layout state, local asset routing, the platform choices (menus, pen helper, updater per platform), staging from the pinned checkouts, the updater and its guard, the feeds and both publishers. The hidden integration smoke uses disposable app, ScrollMind and NoteMind data on any platform. Run `npm run test:smoke` after staging the local runtimes (or `node test/smoke.cjs <packaged MindSuite executable>` against a built app).
+`npm run check` exercises the layout state, local asset routing, the platform choices (menus, pen helper, updater per platform), staging from the pinned checkouts, the updater and its guard, the feeds and both publishers. The hidden integration smoke uses disposable app, ScrollMind and NoteMind data on any platform, and opens the five local apps (AcctMind's bridge and handoff included). Run `npm run test:smoke` after staging the local runtimes (or `node test/smoke.cjs <packaged MindSuite executable>` against a built app).
 
 ## Windows and Linux
 

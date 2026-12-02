@@ -18,7 +18,7 @@ test('Mac release lanes reject an Intel host before building; iOS plans remain a
       const shim = join(bin, command); writeFileSync(shim, '#!/bin/sh\necho "unexpected build" >&2\nexit 97\n'); chmodSync(shim, 0o755);
     }
     // 'suite' is the fallback lane, tools/suite/build-platforms.sh, run from a fixture suite root (tmp) beside the app fixtures.
-    for (const app of ['CalMind', 'MealMind', 'AcctMind', 'PlanMind', 'TaskMind', 'suite']) {
+    for (const app of ['CalMind', 'MealMind', 'AcctMind', 'TaskMind', 'suite']) {
       const fixture = app === 'suite' ? tmp : join(tmp, app), scripts = app === 'suite' ? join(tmp, 'tools', 'suite') : join(fixture, 'tools');
       mkdirSync(scripts, { recursive: true });
       const source = app === 'suite' ? 'tools/suite/build-platforms.sh' : `${app}/tools/build-platforms.sh`;
@@ -41,10 +41,26 @@ test('Mac release lanes reject an Intel host before building; iOS plans remain a
         const ios = spawnSync('sh', [script, '--ios', '--dry-run'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
         assert.equal(ios.status, 0, `${app} blocked an iOS-only plan: ${ios.stderr}`);
       }
-      if (app === 'PlanMind' || app === 'TaskMind') {
+      if (app === 'TaskMind') {
         const windows = spawnSync('sh', [script, '--windows', '--dry-run'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_UNAME_ARCH: 'x86_64' } });
         assert.equal(windows.status, 0, `${app} blocked a Windows plan: ${windows.stderr}`);
       }
     }
+    // PlanMind builds only its phone apps (the desktop is MindSuite Desktop's), and only on Apple Silicon too.
+    const plan = join(tmp, 'PlanMind'), planTools = join(plan, 'tools'); mkdirSync(planTools, { recursive: true });
+    copyFileSync(join(root, 'PlanMind/tools/build-platforms.sh'), join(planTools, 'build-platforms.sh'));
+    copyFileSync(join(root, 'PlanMind/tools/machine-env.sh'), join(planTools, 'machine-env.sh'));
+    writeFileSync(join(planTools, 'heavy-lock.sh'), 'heavy_lock() { echo "unexpected build" >&2; return 1; }\nheavy_unlock() { :; }\n');
+    for (const args of [['--ios'], ['--android'], []]) {
+      const r = spawnSync('sh', [join(planTools, 'build-platforms.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_UNAME_ARCH: 'x86_64' } });
+      assert.notEqual(r.status, 0, `PlanMind accepted an Intel build ${args}`);
+      assert.match(r.stderr, /Apple Silicon/, `PlanMind did not explain the refusal: ${r.stderr}`);
+      assert.doesNotMatch(r.stderr, /unexpected build/, 'PlanMind started a build');
+    }
+    const mac = spawnSync('sh', [join(planTools, 'build-platforms.sh'), '--mac'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_UNAME_ARCH: 'arm64' } });
+    assert.notEqual(mac.status, 0, 'PlanMind accepted a Mac build');
+    assert.match(mac.stderr, /MindSuite Desktop/);
+    const plans = spawnSync('sh', [join(planTools, 'build-platforms.sh'), '--dry-run'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEST_UNAME_ARCH: 'x86_64' } });
+    assert.equal(plans.status, 0, `PlanMind blocked a plan: ${plans.stderr}`);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { APPS, SHELLS, REGISTRY, SPACE_APPS, SUITE_ROOT, appIdProblems } from './check-app-ids.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-app-ids.mjs');
-const FILES = [REGISTRY, SPACE_APPS, ...APPS.flatMap((a) => [a.appJson, a.tauri]), ...SHELLS.flatMap((a) => [a.lib, a.tauri])];
+const FILES = [REGISTRY, SPACE_APPS, ...APPS.flatMap((a) => [a.appJson, a.tauri].filter(Boolean)), ...SHELLS.flatMap((a) => [a.lib, a.tauri])];
 
 /** A disposable suite root holding copies of the real files the check reads. */
 function suite(t) {
@@ -75,13 +75,24 @@ test('a bundle id, package or desktop identifier off the scheme is reported', (t
 
 test('a native shell whose APP or identifier is off the registry is reported', (t) => {
   const s = suite(t);
-  const plan = SHELLS.find((a) => a.app === 'PlanMind');
-  s.edit(plan.lib, (txt) => txt.replace(/^const APP: &str = "planmind";$/m, 'const APP: &str = "nosuchapp";'));
-  s.edit(SHELLS.find((a) => a.app === 'TaskMind').tauri, (txt) => txt.replace('"com.seancheren.taskmind"', '"com.example.other"'));
+  const task = SHELLS.find((a) => a.app === 'TaskMind');
+  s.edit(task.lib, (txt) => txt.replace(/^const APP: &str = "taskmind";$/m, 'const APP: &str = "nosuchapp";'));
   const p = appIdProblems(s.root);
-  assert.ok(p.some((x) => /PlanMind: .*APP 'nosuchapp' is not a client/.test(x)), p.join('\n'));
-  assert.ok(p.some((x) => /client 'planmind' is no app's/.test(x)), p.join('\n'));
-  assert.ok(p.some((x) => /TaskMind: .*identifier 'com\.example\.other' is not the registry's scheme 'com\.seancheren\.taskmind'/.test(x)), p.join('\n'));
+  assert.ok(p.some((x) => /TaskMind: .*APP 'nosuchapp' is not a client/.test(x)), p.join('\n'));
+  assert.ok(p.some((x) => /client 'taskmind' is no app's/.test(x)), p.join('\n'));
+  const r = suite(t);
+  r.edit(task.tauri, (txt) => txt.replace('"com.seancheren.taskmind"', '"com.example.other"'));
+  const q = appIdProblems(r.root);
+  assert.ok(q.some((x) => /TaskMind: .*identifier 'com\.example\.other' is not the registry's scheme 'com\.seancheren\.taskmind'/.test(x)), q.join('\n'));
+});
+
+test('an app MindSuite Desktop hosts (no desktop config) is still checked on its app.json', (t) => {
+  const plan = APPS.find((a) => a.app === 'PlanMind');
+  assert.equal(plan.tauri, undefined);
+  const s = suite(t);
+  s.editJson(plan.appJson, (j) => { j.expo.android.package = 'com.seancheren.nosuchapp'; });
+  const p = appIdProblems(s.root);
+  assert.ok(p.some((x) => /PlanMind: android\.package 'com\.seancheren\.nosuchapp' is not expo\.scheme/.test(x)), p.join('\n'));
 });
 
 test('a SUITE_SPACE_APPS app that is not a registry client is reported', (t) => {
