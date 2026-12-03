@@ -15,9 +15,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { API } from './port';
 import { enroll } from './account';
 
-let seq = 0;
 async function signup(page: Page): Promise<string> {
-  const user = `mq${Date.now()}${seq++}`;
+  const user = 'alex';
   await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   return user;
@@ -32,15 +31,28 @@ async function api<T>(body: object, token?: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-function tomorrowISO(): string {
-  const d = new Date(Date.now() + 24 * 3600 * 1000);
+function tomorrowISO(offsetDays = 1): string {
+  const d = new Date(Date.now() + offsetDays * 24 * 3600 * 1000);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+async function clearOwnerStore(token: string): Promise<void> {
+  const pull = await api<{ changes: { id: string; type: string; updated: number; deleted?: boolean }[] }>(
+    { action: 'sync', cursor: 0, changes: [] }, token);
+  const rows = pull.changes.filter((row) => !row.deleted);
+  if (!rows.length) return;
+  await api({ action: 'sync', cursor: 0, changes: rows.map((row, i) => ({
+    id: row.id, type: row.type, updated: Date.now() + i, deleted: true, payload: null,
+  })) }, token);
 }
 
 test('a stranger requests, the busy hour is not offered, and the owner answers all three ways', async ({ page, browser }) => {
   test.setTimeout(180_000);
   const user = await signup(page);
   const tomorrow = tomorrowISO();
+  const { token: ownerTok } = await api<{ token: string }>({ action: 'login', username: user, password: 'e2epassword' });
+  await clearOwnerStore(ownerTok);
+  await page.reload();
 
   // The owner is busy at 2pm tomorrow — typed the way a hand types it.
   await page.getByTestId('tab-add').click();
@@ -50,7 +62,6 @@ test('a stranger requests, the busy hour is not offered, and the owner answers a
 
   // The owner's sync is debounced; the busy hour only blocks the public
   // page once the SERVER holds the event. Wait for the push, not the click.
-  const { token: ownerTok } = await api<{ token: string }>({ action: 'login', username: user, password: 'e2epassword' });
   await expect
     .poll(async () => {
       const pull = await api<{ changes: { type: string; deleted?: boolean; payload: { time?: string } }[] }>(
@@ -62,7 +73,7 @@ test('a stranger requests, the busy hour is not offered, and the owner answers a
   // ── The stranger, in a context with no session at all.
   const anon = await browser.newContext({ viewport: { width: 420, height: 900 } });
   const pub = await anon.newPage();
-  await pub.goto(`request?u=${user}`);
+  await pub.goto('request');
   await expect(pub.getByText('Request a meeting')).toBeVisible({ timeout: 20_000 });
   // No login gate, no tab bar — this is the public page, not the app.
   await expect(pub.getByTestId('tab-reminders')).toHaveCount(0);
@@ -153,7 +164,10 @@ test('the account button wears the number of new requests', async ({ page, brows
   // went in on 08-19 with nothing rendering it; this is the surface.
   test.setTimeout(180_000);
   const user = await signup(page);
-  const tomorrow = tomorrowISO();
+  const tomorrow = tomorrowISO(2);
+  const { token: ownerTok } = await api<{ token: string }>({ action: 'login', username: user, password: 'e2epassword' });
+  await clearOwnerStore(ownerTok);
+  await page.reload();
 
   // Nothing waiting, nothing shown — the half that makes the next assertion
   // mean something.
@@ -161,7 +175,7 @@ test('the account button wears the number of new requests', async ({ page, brows
 
   const anon = await browser.newContext({ viewport: { width: 420, height: 900 } });
   const pub = await anon.newPage();
-  await pub.goto(`request?u=${user}`);
+  await pub.goto('request');
   await expect(pub.getByText('Request a meeting')).toBeVisible({ timeout: 20_000 });
   const cell = pub.getByLabel(tomorrow, { exact: true }).first();
   await expect

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 // Cheap bcrypt for the library's own hashes and its dummy verify; production keeps PHP's default cost.
 define('MSA_BCRYPT_COST', 4);
+define('MSA_LOCKED_FAILURE_DELAY_US', 0);
 require_once __DIR__ . '/../lib/mindsuite-passkeys.php';
 require_once __DIR__ . '/../lib/mindsuite-app-signin.php';
 require_once __DIR__ . '/test-dir.php';
@@ -223,8 +224,8 @@ try {
     msa_store_write($prod, $db);
     check(lg($prod, 'sample', 'expired') === null, 'expired legacy alternative is rejected');
     for ($attempt = 0; $attempt < 3; $attempt++) { lg($prod, 'sample', 'guess'); }
-    check(lg($prod, 'sample', 'transition') === null &&
-        msa_lockout_until($prod, 'sample') > time(), 'five wrong attempts block even the correct password');
+    check(lg($prod, 'sample', 'transition') !== null &&
+        msa_lockout_until($prod, 'sample') === 0, 'a valid password still signs in after five wrong attempts and clears the slowdown');
 
     $session = msa_session($prod, bearer($account['token']), []);
     msa_admin_unlock($prod, 'sample'); // registration now proves a current credential and respects lockout
@@ -670,17 +671,19 @@ try {
     // lockout per account and client address
     $cfg = $fresh(['sample' => $acct('password'), 'other' => $acct('password')]);
     for ($i = 0; $i < 5; $i++) { lg($cfg, 'sample', 'guess', '', '203.0.113.9'); }
-    check(msa_lockout_until($cfg, 'sample', '203.0.113.9') > time() && lg($cfg, 'sample', 'password', '', '203.0.113.9') === null,
-        'five wrong guesses lock the account for that address, even against the right password');
+    $db = msa_store_read($cfg);
+    check(count($db['accounts']['sample']['lockouts']) === 1 &&
+        !str_contains(json_encode($db['accounts']['sample']['lockouts']), '203.0.113.9'), 'address buckets are keyed by a digest of the address');
+    check(msa_lockout_until($cfg, 'sample', '203.0.113.9') > time() && lg($cfg, 'sample', 'password', '', '203.0.113.9') !== null &&
+        msa_lockout_until($cfg, 'sample', '203.0.113.9') === 0,
+        'five wrong guesses slow that address, but the right password still signs in and clears the slowdown');
     check(lg($cfg, 'sample', 'password', '', '198.51.100.7') !== null && msa_lockout_until($cfg, 'sample', '198.51.100.7') === 0 &&
         msa_lockout_until($cfg, 'sample') === 0 && lg($cfg, 'sample', 'password') !== null, 'a second address and the old shared bucket are not locked');
     check(lg($cfg, 'other', 'password', '', '203.0.113.9') !== null, 'the lock is per account');
-    $db = msa_store_read($cfg);
-    check(!isset($db['accounts']['sample']['lockout']) && count($db['accounts']['sample']['lockouts']) === 1 &&
-        !str_contains(json_encode($db['accounts']['sample']['lockouts']), '203.0.113.9'), 'buckets are keyed by a digest of the address');
     for ($i = 0; $i < 5; $i++) { lg($cfg, 'sample', 'guess'); }
-    check(msa_lockout_until($cfg, 'sample') > time() && lg($cfg, 'sample', 'password') === null && lg($cfg, 'sample', 'password', '', '198.51.100.7') !== null,
-        'client "" is the old single bucket');
+    check(msa_lockout_until($cfg, 'sample') > time() && lg($cfg, 'sample', 'password') !== null && msa_lockout_until($cfg, 'sample') === 0,
+        'client "" is the old single bucket, and the right password clears its slowdown');
+    for ($i = 0; $i < 5; $i++) { lg($cfg, 'sample', 'guess', '', '203.0.113.9'); }
     $db = msa_store_read($cfg);
     $db['accounts']['sample']['lockouts'] = array_map(static fn($b) => array_replace($b, ['until' => time() - 60]), $db['accounts']['sample']['lockouts']);
     msa_store_write($cfg, $db);
@@ -944,7 +947,7 @@ try {
         'a wrong password counts as a failed sign-in: one account-wide try and one in the address bucket');
     for ($i = 0; $i < 4; $i++) { msa_account_delete($cfg, $me, 'wrong-guess', 'sample', '192.0.2.10'); }
     check(msa_lockout_until($cfg, 'sample', '192.0.2.10') > time(), 'five wrong passwords from one address lock that address, as for sign-in');
-    check(!msa_account_delete($cfg, $me, 'password', 'sample', '192.0.2.10') && isset(msa_store_read($cfg)['accounts']['sample']), 'a locked account refuses the right password and is not deleted');
+    check(msa_account_delete($cfg, $me, 'password', 'sample', '192.0.2.10') && !isset(msa_store_read($cfg)['accounts']['sample']), 'a correct password can delete the account during an address slowdown');
     // the typed name is not a guess: a mismatch is refused before any check and counts nothing
     [$cfg, $tk, $cookie] = $delSetup();
     $me = $cookie($tk['mine']['token']);
@@ -1248,14 +1251,14 @@ try {
     [$waited, $answer, $after] = $race(function (array &$db) { $db['accounts']['sample']['hash'] = password_hash('changed-meanwhile', PASSWORD_BCRYPT, ['cost' => 4]); });
     check($waited && $answer === 'refused' && isset($after['accounts']['sample']) && !isset($after['deleted']), 'a delete waiting for the lock is refused when the password was changed meanwhile, and nothing is deleted');
     [$waited, $answer, $after] = $race(function (array &$db) { $db['accounts']['sample']['wide'] = ['tries' => 0, 'rounds' => 1, 'until' => time() + 900, 'at' => time()]; });
-    check($waited && $answer === 'refused' && isset($after['accounts']['sample']) && !isset($after['deleted']), 'a delete waiting for the lock is refused when the account was locked meanwhile');
+    check($waited && $answer === 'deleted' && !isset($after['accounts']['sample']) && isset($after['deleted']['sample']), 'a correct password can delete after a slowdown starts while it waits for the store lock');
     [$waited, $answer, $after] = $race(function (array &$db) { $db['accounts']['other']['email'] = 'changed-meanwhile@example.test'; });
     check($waited && $answer === 'deleted' && !isset($after['accounts']['sample']) && isset($after['deleted']['sample']) && $after['accounts']['other']['email'] === 'changed-meanwhile@example.test',
         'control: a delete that waited for the lock deletes, and keeps what the writer before it wrote to another account');
     [$waited, $answer, $after] = $race(function (array &$db) { $db['sessions'] = array_filter($db['sessions'], static fn($r) => ($r['user'] ?? '') !== 'sample' || ($r['device'] ?? '') !== 'Browser'); });
     check($waited && $answer === 'refused' && isset($after['accounts']['sample']), 'a delete waiting for the lock is refused when its session was signed out meanwhile');
 
-    // a locked account pays the dummy bcrypt (the same time as an unknown name), a plain wrong password does not, and neither runs the real hash for a locked account
+    // A locked wrong password is still checked against the real hash and then slowed; correct proof remains usable.
     [$cfg, $tk, $cookie] = $delSetup();
     $me = $cookie($tk['mine']['token']);
     $n0 = msa_dummy_verify('', true);
@@ -1265,9 +1268,9 @@ try {
     $db['accounts']['sample']['wide'] = ['tries' => 0, 'rounds' => 1, 'until' => time() + 900, 'at' => time()];
     msa_store_write($cfg, $db);
     $beforeLock = msa_store_read($cfg);
-    msa_account_delete($cfg, $me, 'password', 'sample', '192.0.2.20');
     msa_account_delete($cfg, $me, 'wrong-guess', 'sample', '192.0.2.21');
-    check(msa_dummy_verify('', true) === $n0 + 2 && msa_store_read($cfg) === $beforeLock, 'a locked account pays one dummy bcrypt per attempt, right password or wrong, and the lock count does not move');
+    check(msa_dummy_verify('', true) === $n0 && msa_store_read($cfg) === $beforeLock, 'a wrong password during slowdown is checked without changing lock state or paying the dummy hash');
+    check(msa_account_delete($cfg, $me, 'password', 'sample', '192.0.2.20') && !isset(msa_store_read($cfg)['accounts']['sample']), 'the correct password remains valid for deletion during slowdown');
 
     // ---- Review fixes
     // msa_login: the device and the address are required, scope is not
@@ -1305,38 +1308,36 @@ try {
     check(msa_change_password($cfg, $session, 'password', 'replacement') && !isset(msa_store_read($cfg)['accounts']['sample']['lockouts']) && msa_lockout_until($cfg, 'sample', '192.0.2.52') === 0,
         'a password change clears every address bucket');
 
-    // the account-wide lock (decided 2026-11-12, "lock fully, email reset"): rotating or forging the address does not make
-    // guessing free, and it binds EVERY client, an address that signed in before included
+    // The account-wide slowdown follows failures across every address without denying the correct password.
     $cfg = $fresh(['sample' => $acct('password')]);
     check(msa_login($cfg, 'sample', 'password', 'Home', '198.51.100.1') !== null, 'a good sign-in from the usual address');
     for ($i = 0; $i < MSA_WIDE_TRIES - 1; $i++) { msa_login($cfg, 'sample', 'guess', '', '10.9.' . intdiv($i, 250) . '.' . ($i % 250)); }
     check(msa_lockout_until($cfg, 'sample', '10.200.0.9') === 0 && msa_lockout_until($cfg, 'sample', '198.51.100.1') === 0, 'twenty-nine failures from twenty-nine addresses lock nothing');
     msa_login($cfg, 'sample', 'guess', '', '10.9.9.9');
     $acc = msa_store_read($cfg)['accounts']['sample'];
-    check(($acc['wide']['until'] ?? 0) > time() + 14 * 60 && $acc['wide']['until'] <= time() + 15 * 60 && $acc['wide']['rounds'] === 1, 'the thirtieth, from a thirtieth address, locks the account for fifteen minutes');
-    check(msa_login($cfg, 'sample', 'password', '', '10.200.0.1') === null && msa_lockout_until($cfg, 'sample', '10.200.0.1') > time() &&
-        msa_login($cfg, 'sample', 'password', '', '') === null, 'a fresh address (or none) is refused even with the right password');
-    check(msa_login($cfg, 'sample', 'password', 'Home', '198.51.100.1') === null && msa_lockout_until($cfg, 'sample', '198.51.100.1') === $acc['wide']['until'],
-        'an address that signed in before is refused too, until the same moment');
-    // timing: a locked refusal pays the same dummy bcrypt as an unknown name, counted rather than timed, and changes nothing
+    check(($acc['wide']['until'] ?? 0) > time() + 14 * 60 && $acc['wide']['until'] <= time() + 15 * 60 && $acc['wide']['rounds'] === 1, 'the thirtieth, from a thirtieth address, starts a fifteen-minute slowdown');
+    check(msa_lockout_until($cfg, 'sample', '10.200.0.1') === $acc['wide']['until'] && msa_lockout_until($cfg, 'sample', '') === $acc['wide']['until'],
+        'the slowdown applies equally to fresh, usual, forged and missing addresses');
+    // Wrong guesses during the slowdown do not extend it or add counters; a good password clears it.
     $before = msa_store_read($cfg)['accounts']['sample'];
-    $runs = msa_dummy_verify('', true);
-    msa_login($cfg, 'sample', 'password', 'Home', '10.200.0.2');
-    check(msa_dummy_verify('', true) === $runs + 1, 'a refusal because the account is locked runs the dummy bcrypt once');
+    msa_login($cfg, 'sample', 'guess', 'Home', '10.200.0.2');
     msa_login($cfg, 'nobody', 'password', 'Home', '10.200.0.2');
-    check(msa_dummy_verify('', true) === $runs + 2, 'an unknown name runs the dummy bcrypt once, the same as a locked one');
-    check(msa_store_read($cfg)['accounts']['sample'] === $before, 'the locked refusal leaves every counter and lock untouched');
+    check(msa_store_read($cfg)['accounts']['sample'] === $before, 'a wrong guess during slowdown leaves every counter and lock untouched');
     $db = msa_store_read($cfg);
     $db['accounts']['sample']['known'] = [hash('sha256', '198.51.100.1'), hash('sha256', '203.0.113.77')];   // the list the 2026-11-10 library kept
     msa_store_write($cfg, $db);
-    check(msa_login($cfg, 'sample', 'password', 'Home', '198.51.100.1') === null && msa_login($cfg, 'sample', 'password', 'Home', '203.0.113.77') === null,
-        'a leftover known-address list from the previous library grants nothing');
+    check(msa_login($cfg, 'sample', 'password', 'Home', '198.51.100.1') !== null,
+        'the correct password works during slowdown without trusting the old known-address list');
+    $acc = msa_store_read($cfg)['accounts']['sample'];
+    check(!isset($acc['wide'], $acc['known']), 'a successful sign-in clears slowdown state and the legacy address list');
+    for ($i = 0; $i < MSA_WIDE_TRIES; $i++) { msa_login($cfg, 'sample', 'guess', '', '10.4.0.' . $i); }
+    $acc = msa_store_read($cfg)['accounts']['sample'];
     $untils = array_map(static fn(string $c): int => msa_lockout_until($cfg, 'sample', $c), ['', '198.51.100.1', '203.0.113.77', '8.8.8.8', '2001:db8::/64', '::ffff:198.51.100.1', 'not an address', str_repeat('9', 300)]);
-    check(array_unique($untils) === [$acc['wide']['until']], 'whatever address a client claims (forged, empty, IPv6, mapped, junk, overlong), the lock ends at the same moment');
+    check(array_unique($untils) === [$acc['wide']['until']], 'whatever address a client claims (forged, empty, IPv6, mapped, junk, overlong), the slowdown ends at the same moment');
     $before = msa_store_read($cfg)['accounts']['sample'];
-    for ($i = 0; $i < 40; $i++) { msa_login($cfg, 'sample', $i % 2 ? 'password' : 'guess', '', '172.20.0.' . $i); }
+    for ($i = 0; $i < 40; $i++) { msa_login($cfg, 'sample', 'guess', '', '172.20.0.' . $i); }
     $after = msa_store_read($cfg)['accounts']['sample'];
-    check($after['wide'] === $before['wide'] && ($after['lockouts'] ?? []) === ($before['lockouts'] ?? []), 'an attempt refused by the lock is not checked and changes nothing (it neither extends nor lifts it)');
+    check($after['wide'] === $before['wide'] && ($after['lockouts'] ?? []) === ($before['lockouts'] ?? []), 'a wrong attempt during slowdown is checked but does not change lock state');
     $db = msa_store_read($cfg);
     $db['accounts']['sample']['wide']['until'] = time() - 5;
     msa_store_write($cfg, $db);
@@ -1359,10 +1360,10 @@ try {
         $ladder[] = (int) round((msa_store_read($cfg)['accounts']['sample']['wide']['until'] - time()) / 60);
     }
     check($ladder === [180, 720, 720], 'the account-wide ladder goes on to 180 minutes, then 720 every round (got ' . implode(',', $ladder) . ')');
-    check(msa_login($cfg, 'sample', 'password', 'Home', '198.51.100.1') === null, 'control: locked for the address that signed in before');
-    check(msa_admin_unlock($cfg, 'sample') && !isset(msa_store_read($cfg)['accounts']['sample']['wide']) && msa_lockout_until($cfg, 'sample', '10.200.0.2') === 0 &&
-        msa_login($cfg, 'sample', 'password', 'Home', '198.51.100.1') !== null && msa_login($cfg, 'sample', 'password', '', '10.200.0.2') !== null,
-        'the operator unlock clears the account-wide lock for every address');
+    check(msa_login($cfg, 'sample', 'password', 'Home', '198.51.100.1') !== null, 'the correct password remains usable during every slowdown round');
+    for ($i = 0; $i < MSA_WIDE_TRIES; $i++) { msa_login($cfg, 'sample', 'guess', '', '10.3.0.' . $i); }
+    check(msa_admin_unlock($cfg, 'sample') && !isset(msa_store_read($cfg)['accounts']['sample']['wide']) && msa_lockout_until($cfg, 'sample', '10.200.0.2') === 0,
+        'the operator unlock clears the shared slowdown for every address');
     check(!isset(msa_store_read($cfg)['accounts']['sample']['known']), 'the library keeps no list of addresses that signed in');
     $db = msa_store_read($cfg);
     $db['accounts']['sample']['known'] = [hash('sha256', '198.51.100.1')];
@@ -1377,13 +1378,13 @@ try {
     $db['accounts']['sample']['known'] = [hash('sha256', '198.51.100.1')];
     msa_store_write($cfg, $db);
     for ($i = 0; $i < MSA_WIDE_TRIES; $i++) { msa_login($cfg, 'sample', 'guess', '', '10.5.0.' . $i); }
-    check(msa_login($cfg, 'sample', 'operator-1', 'Home', '198.51.100.1') === null && msa_reset_password($cfg, 'sample', 'after-reset-1') &&
+    check(msa_login($cfg, 'sample', 'wrong-guess', 'Home', '198.51.100.1') === null && msa_reset_password($cfg, 'sample', 'after-reset-1') &&
         !isset(msa_store_read($cfg)['accounts']['sample']['known']) && msa_lockout_until($cfg, 'sample', '198.51.100.1') === 0 &&
         msa_login($cfg, 'sample', 'after-reset-1', '', '10.200.0.4') !== null, 'an emailed reset (msa_reset_password) clears the account-wide lock for every address and drops a leftover list');
 
     // an unexpired old single bucket (written by the previous library) still locks addressed callers
     $cfg = $fresh(['sample' => $acct('password', ['lockout' => ['tries' => 0, 'rounds' => 1, 'until' => time() + 600]])]);
-    check(msa_login($cfg, 'sample', 'password', '', '203.0.113.50') === null && msa_lockout_until($cfg, 'sample', '203.0.113.50') > time(), 'an old lockout still locks an addressed caller');
+    check(msa_login($cfg, 'sample', 'guess', '', '203.0.113.50') === null && msa_lockout_until($cfg, 'sample', '203.0.113.50') > time(), 'an old lockout still slows a wrong password');
     $db = msa_store_read($cfg);
     $db['accounts']['sample']['lockout']['until'] = time() - 1;
     msa_store_write($cfg, $db);
@@ -1543,8 +1544,10 @@ try {
     msa_store_write($cfg, $db);
     $runs = msa_dummy_verify('', true);
     check(msa_account_locked_until(msa_store_read($cfg)['accounts']['owner'], 'a', time()) > 0 &&
-        msa_account_reauth($cfg, $me, 'owner-pass', 'a') === null && msa_dummy_verify('', true) === $runs + 1,
-        'a locked account is refused against the right password and pays the dummy bcrypt');
+        msa_account_reauth($cfg, $me, 'wrong-pass', 'a') === null &&
+        (msa_store_read($cfg)['accounts']['owner']['wide']['until'] ?? 0) > time() &&
+        is_string($stamp = msa_account_reauth($cfg, $me, 'owner-pass', 'a')) && msa_dummy_verify('', true) === $runs,
+        'a wrong password stays slowed and uncounted, while the correct one re-authenticates without dummy bcrypt');
     msa_admin_unlock($cfg, 'owner');
     $stamp = msa_account_reauth($cfg, $me, 'owner-pass', 'a');
     foreach (['not an address', '', str_repeat('a', 250) . '@x.io', "a\0@example.test"] as $bad) {

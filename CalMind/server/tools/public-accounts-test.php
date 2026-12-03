@@ -146,14 +146,15 @@ t('sign-up caps: the sixth from one address in an hour is refused', function () 
     $reset();
 });
 
-t('login: right, wrong, and locked after ten failures — locked answers the same for the right password', function () use ($port) {
+t('login: right, wrong, and slowdown after ten failures — wrong is slowed while the correct password still works', function () use ($port) {
     $public = ['action' => 'public_login', 'username' => 'ana'];
     eq(true, call($port, $public + ['password' => 'anapassword'])['body']['public'] ?? null, 'right');
     eq(401, call($port, $public + ['password' => 'nope'])['status'], 'wrong');
     $s = call($port, ['action' => 'signup', 'public' => true, 'username' => 'locky', 'email' => 'l@example.com', 'password' => 'lockypass']);
     for ($i = 0; $i < 10; $i++) { call($port, ['action' => 'public_login', 'username' => 'locky', 'password' => 'bad']); }
     eq(429, call($port, ['action' => 'public_login', 'username' => 'locky', 'password' => 'bad'])['status'], 'locked, wrong');
-    eq(429, call($port, ['action' => 'public_login', 'username' => 'locky', 'password' => 'lockypass'])['status'], 'locked, right');
+    eq(200, call($port, ['action' => 'public_login', 'username' => 'locky', 'password' => 'lockypass'])['status'], 'the correct password works during slowdown');
+    eq(429, call($port, ['action' => 'public_login', 'username' => 'locky', 'password' => 'bad'])['status'], 'wrong guesses stay slowed after a good sign-in');
     eq(200, call($port, ['action' => 'whoami'], $s['body']['token'])['status'], 'an existing token is untouched by the lock');
 });
 

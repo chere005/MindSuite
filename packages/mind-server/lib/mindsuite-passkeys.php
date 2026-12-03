@@ -95,21 +95,24 @@ function msa_passkey_password_proof(array &$db, array $session, string $password
 {
     if ($password === '' || strlen($password) > 1024 || str_contains($password, "\0") || !msa_session_full($db, $session)) { return false; }
     $account = &$db['accounts'][$session['user']];
-    if (!msa_password_enabled($account) || msa_account_locked_until($account, $client, time()) > 0) {
+    if (!msa_password_enabled($account)) {
         msa_dummy_verify($password);
         return false;
     }
     foreach (msa_password_hashes($account, time()) as $hash) {
         if (msa_verify_password($password, $hash)) { return true; }
     }
+    // A slowdown slows bad guesses but must not keep the owner from proving the correct password.
+    if (msa_account_locked_until($account, $client, time()) > 0) { msa_locked_failure_delay(); return false; }
     msa_note_failure($account, $client, time());
     return false;
 }
 
 /**
  * Re-authenticate the signed-in person with their current password before a sensitive change (an address change). Under the
- * store lock, counted exactly as at sign-in: a wrong password is a failure in the bucket and the account-wide lock, a locked
- * account or one without password sign-in pays the dummy bcrypt and is refused. Needs a full credential. Returns the account's
+ * store lock, counted exactly as at sign-in: a wrong password is a failure in the bucket and the account-wide slowdown; a
+ * lockout does not block a correct password. An account without password sign-in pays the dummy bcrypt and is refused.
+ * Needs a full credential. Returns the account's
  * reset stamp (truthy, for msa_account_set_email; never sent to the browser) or null.
  */
 function msa_account_reauth(array $cfg, array $session, string $password, string $client): ?string

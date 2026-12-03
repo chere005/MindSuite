@@ -875,7 +875,8 @@ function handle_signup_shared(array $cfg, array $suite, string $user, string $em
 
 /**
  * Password sign-in: msa_login with scope 'calmind', so the token is a bearer for this API only. The reply and the 429's
- * wait label are the ones CalMind always gave; the lock is the library's (per address as a speed bump, account-wide for real).
+ * wait label are the ones CalMind always gave; the library slows wrong passwords across all addresses but still accepts a
+ * correct password, so never short-circuit before verifying it.
  */
 function handle_login_shared(array $cfg, array $suite, array $in): never
 {
@@ -885,12 +886,12 @@ function handle_login_shared(array $cfg, array $suite, array $in): never
     $client = suite_client($suite);
     $now    = time();
     $until  = msa_lockout_until($acfg, $user, $client);   // 0 for an unknown name: nothing to lock
-    if ($until > $now) {
-        usage_log($cfg, 'login_locked', $user);
-        fail(429, 'too many attempts — locked for ' . lock_label($until - $now));
-    }
     $s = msa_login($acfg, $user, $pass, suite_device(), $client, SUITE_SCOPE);
     if ($s === null) {
+        if ($until > $now) {
+            usage_log($cfg, 'login_locked', $user);
+            fail(429, 'too many attempts — locked for ' . lock_label($until - $now));
+        }
         usage_log($cfg, 'login_fail', $user);
         fail(401, 'wrong username or password');
     }
@@ -1647,23 +1648,14 @@ function meetreq_user(array $cfg): string
     return is_string($u) && preg_match(USERNAME_RE, $u) ? $u : '';
 }
 
-/**
- * PUBLIC: whose calendar a request-page call is about. Ends the request itself
- * when there is no answer: an instance with no usable meetreq_user has no
- * request page at all (404 'not configured'), whatever account the caller
- * names, so a missing config can never be bypassed with the `user` parameter.
- * On a configured instance that parameter still picks the account, which is how
- * the e2e harness points the page at the accounts it mints per run.
- */
+/** PUBLIC: the only calendar this instance has configured for the request page.
+ * A missing/invalid owner closes the endpoint; a legacy `user` field is inert. */
 function meetreq_public_user(array $cfg, array $in): string
 {
     $owner = meetreq_user($cfg);
     if ($owner === '') { fail(404, 'not configured'); }
-    $asked = $in['user'] ?? '';
-    if (!is_string($asked)) { fail(400, 'bad user'); }
-    $user = $asked !== '' ? $asked : $owner;
-    if (!preg_match(USERNAME_RE, $user)) { fail(400, 'bad user'); }
-    return $user;
+    // Ignore the legacy field: public callers may not choose another account.
+    return $owner;
 }
 
 /** The owner's records, read ONCE per request.
@@ -1851,8 +1843,7 @@ function handle_meetreq_create(array $cfg, array $in): never
             meetreq_hour_label($open), meetreq_hour_label($close)));
     }
 
-    // Caps first, and they name no address: the site-wide ones and one for the account asked about, whether or not it
-    // exists (a made-up name costs the same counter and gets the same answer). Refused with the per-IP words.
+    // Caps first, and they name no address: the site-wide ones and one for the configured owner. Refused with the per-IP words.
     if (!cap_take($cfg, 'meetreq', [
         ['key' => 'g', 'max' => MEETREQ_GLOBAL_HOUR, 'window' => 3600],
         ['key' => 'g', 'max' => MEETREQ_GLOBAL_DAY,  'window' => 86400],

@@ -28,7 +28,8 @@ require_once __DIR__ . '/records.php';
 const PA_SIGNUP_GLOBAL_HOUR = 30;   // public sign-ups, whole site
 const PA_SIGNUP_GLOBAL_DAY  = 200;
 const PA_SIGNUP_IP_HOUR     = 5;    // per client address (a speed bump on NFSN, where the client picks REMOTE_ADDR)
-const PA_LOGIN_FAILS        = 10;   // wrong passwords per account per hour before it locks for the hour
+const PA_LOGIN_FAILS        = 10;   // wrong passwords per account per hour before wrong attempts are slowed
+const PA_LOGIN_DELAY_US     = 750_000;
 const PA_SEEN_EVERY         = 3600; // last_seen is written at most hourly, so a poll is a read
 const PA_FETCH_HOUR         = 60;   // recipe_fetch per account per hour while public accounts are on
 
@@ -219,12 +220,16 @@ function pa_login(array $cfg, array $in): never
     $acc = pa_account($pdo, $name);
     if ($acc === null || (int) $acc['deleting'] !== 0) { fail(401, 'wrong username or password'); }
     $key = [['key' => 'u:' . hash('sha256', $acc['owner'] ?? 'legacy:' . $name), 'max' => PA_LOGIN_FAILS]];
-    // Locked is answered BEFORE the password is looked at, the same for a right and a wrong one, so a locked account
-    // tells a guesser nothing. Only failures count toward it.
-    if (!abuse_peek($cfg, 'pa-login', $key)) { fail(429, 'too many attempts — try again in an hour'); }
+    // A failure cap must not let a stranger deny the account owner's password. During the cap, still verify the password:
+    // a correct one works, while a wrong one pays an extra delay and is not counted again.
+    $limited = !abuse_peek($cfg, 'pa-login', $key);
     if (!password_verify((string) ($in['password'] ?? ''), (string) $acc['hash'])) {
-        abuse_take($cfg, 'pa-login', $key);
         usage_log($cfg, 'login_fail_public', $acc['owner'] ?? '-');
+        if ($limited) {
+            usleep(PA_LOGIN_DELAY_US);
+            fail(429, 'too many attempts — try again in an hour');
+        }
+        abuse_take($cfg, 'pa-login', $key);
         fail(401, 'wrong username or password');
     }
     $session = rs_transaction($pdo, function () use ($pdo, $name, $acc) {

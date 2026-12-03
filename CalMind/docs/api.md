@@ -178,8 +178,8 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 | `recipe_archive` | Bearer | MealMind's last fallback, asked for only after every other reader failed: the Internet Archive's copy of a recipe URL (availability API, then the `id_` snapshot; both through the guarded fetch, held to archive.org's hosts). Answers `html` and `archived: {timestamp, date, url}`. Counts as an import under the public-accounts hourly cap, unless the same account's `recipe_fetch` of the same URL counted it in the last 15 minutes (one link, one import). A link that is not a public page's (a private or local-network host, a name resolving to a private address, a credential in its query) is answered "no copy" without asking archive.org. |
 | `calsub_fetch` | Bearer | Fetch + cache an iCal feed or a read-only CalDAV calendar. |
 | `calsub_discover` | Bearer | Discover event calendars from a CalDAV account or collection. |
-| `meetreq_slots` | — | Public open/closed slots for the meeting-request page. |
-| `meetreq_create` | — | Book a slot (5/h per IP as a speed bump; capped per account and for the site, below). With `mail_enabled`, a request that was written also queues a notice to the configured owner's account address (only when the named account is `meetreq_user`, never another account's unverified sign-up address; slot only, no visitor text) to the detached mail worker; the create caps are its caps. |
+| `meetreq_slots` | — | Public open/closed slots for the one account configured as `meetreq_user`. A legacy `user` field is ignored. |
+| `meetreq_create` | — | Book a slot for the configured `meetreq_user` account (5/h per IP as a speed bump; capped per account and for the site, below). A legacy `user` field is ignored. With `mail_enabled`, a written request queues a notice to the configured owner's account address (never another account's unverified sign-up address; slot only, no visitor text) to the detached mail worker; the create caps are its caps. |
 | `meetreq_mail` | Bearer | Owner's client mails the booking answer (only an address on one of his requests, never an account's own sign-up address; `when` must be `YYYY-MM-DD h[:mm][am|pm]`; 30/h per account, 60/h per IP, 3/h per address, and a site-wide cap below). With `mail_enabled` the mail is queued to the detached worker and the reply is `sent: "queued"` (`"not-sent"` when the worker cannot start: nothing is sent inline); with mail off it is logged and the reply is `sent: "log-only"`. |
 | `meetreq_day` | Bearer | The owner's own day, clashes included. |
 
@@ -196,7 +196,7 @@ loops), and `lib/app.php` adds counters that name no address, through `cap_take(
 | Endpoint | Counter | Cap |
 | --- | --- | --- |
 | `meetreq_create` | whole site | 30 an hour, 100 a day |
-| `meetreq_create` | the account asked about, whether or not it exists | 10 an hour, 30 a day |
+| `meetreq_create` | the configured owner account | 10 an hour, 30 a day |
 | `meetreq_mail` | whole site, counted only for an authorised answer about to go out | 60 an hour, 200 a day |
 | `signin_redeem` | whole site, every attempt, taken before the code is looked at | 60 an hour, 200 a day |
 
@@ -227,7 +227,7 @@ are unchanged; only their site-wide part was missing.
   mail cap is out of a stranger's reach: it counts answers an authorised owner is sending, never a stranger's attempts.
   The numbers fit a household's traffic (a handful of calls a day) with room for retries; they are the
   `MEETREQ_*` and `SIGNIN_REDEEM_*` constants in `lib/app.php`, to be changed together with this table and the pinned copies in `abuse-test.php`.
-- **Not changed:** the sign-in lockout is the shared library's (per account, and a per-address speed bump); `usage.log` records `REMOTE_ADDR` as attribution
+- **Not changed:** wrong-password attempts use the shared library's account-wide slowdown and per-address speed bump; valid credentials still work during slowdown. `usage.log` records `REMOTE_ADDR` as attribution
   only, and any request can write any address there. `meetreq_mail`'s per-IP rule still adds a row per forged address for a
   signed-in caller's attempts (no cap sits ahead of it, or a stranger's attempts would spend the owner's allowance); that
   table is bounded by the one-hour pruning and by who can sign up, not by a cap.

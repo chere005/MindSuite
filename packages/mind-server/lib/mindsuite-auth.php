@@ -15,12 +15,12 @@ const MSA_SESSION_AGE = 365 * 24 * 60 * 60;
 const MSA_LOCKOUT_BUCKETS = 200;
 const MSA_LOCKOUT_KEEP = 24 * 60 * 60;
 /**
- * The account-wide lock, the real defence (decided 2026-11-12, "lock fully, email reset"): this many failed guesses from any
- * addresses lock the account for EVERY client, the right password included, for 15, 60, 180, then 720 minutes. No address
- * is exempt, because any address can be forged. The ways out: the lock's end, an emailed reset (msa_reset_password) or the
- * operator's unlock (msa_admin_unlock); a passkey sign-in is not a guess and is not refused by it.
+ * Failed-password threshold after which wrong guesses are slowed for every client. A hard lock lets anyone who knows a
+ * username deny its owner password access, so a correct password remains usable during the delay; failed attempts still
+ * pay bcrypt plus this delay and are not counted again until the lock window expires. No address is trusted.
  */
 const MSA_WIDE_TRIES = 30;
+if (!defined('MSA_LOCKED_FAILURE_DELAY_US')) { define('MSA_LOCKED_FAILURE_DELAY_US', 750_000); }
 const MSA_DUMMY_PASSWORD = '$2y$12$O9mGwh2/svFzhHPhWyK2TOr.Ov6lAhkUPfK8oHNQwJ4ek4tL6cPtq';
 /**
  * The bcrypt cost of every hash this library makes. Production leaves it at PHP's own default; a test suite defines it
@@ -383,7 +383,8 @@ function msa_bucket_clear(array &$account, string $client): void
 }
 
 /**
- * Until when this account refuses this client (unix time, 0 = not locked): the account-wide lock, which binds every client
+ * Until when this account slows failed guesses from this client (unix time, 0 = no slowdown): the account-wide lock state,
+ * which binds every client
  * alike (no address is trusted, not even one that signed in before: the library of 2026-11-10 let those through and kept a
  * `known` list for it, which a guesser could forge; a leftover list grants nothing and is dropped on the account's next
  * good sign-in, reset, unlock or set-hash), else this address's bucket or an unexpired single bucket of the oldest library.
@@ -432,12 +433,17 @@ function msa_note_failure(array &$account, string $client, int $now): void
     $account['wide'] = $wide;
 }
 
+/** Slow wrong-password attempts during a lockout without denying the account owner a correct password. */
+function msa_locked_failure_delay(): void
+{
+    if (MSA_LOCKED_FAILURE_DELAY_US > 0) { usleep(MSA_LOCKED_FAILURE_DELAY_US); }
+}
+
 /**
- * Verify a password and issue a session. Two locks: CalMind's escalating ladder per account and client address (5 wrong
- * guesses, then 5, 10, 60, 120, 180 minutes), a speed bump only since the address can be forged; and the account-wide lock:
- * MSA_WIDE_TRIES failures from any addresses lock the account for every client, the right password included (15, 60, 180,
- * 720 minutes), so neither varying nor forging the address makes guessing free. A good sign-in (possible only while no lock
- * holds) starts the account-wide count over. `$device` and `$client` are required on purpose: `$client` is the caller's
+ * Verify a password and issue a session. Failed passwords trigger CalMind's escalating address bucket and a shared
+ * account-wide slowdown after MSA_WIDE_TRIES failures. Addresses are not trusted: they can be forged, so the shared
+ * slowdown applies everywhere. It never blocks a correct password, which prevents an attacker from locking out the owner.
+ * `$device` and `$client` are required on purpose: `$client` is the caller's
  * address, '' only when it truly has none (all such callers then share one bucket); `$scope` limits the session to bearer callers.
  */
 function msa_login(array $cfg, string $username, string $password, string $device, string $client, string $scope = ''): ?array
@@ -450,11 +456,7 @@ function msa_login(array $cfg, string $username, string $password, string $devic
         return null;
     }
     $now = time();
-    // A locked account pays the same bcrypt as an unknown name, so speed never tells them apart. The real hash is not checked.
-    if (msa_account_locked_until($account, $client, $now) > 0) {
-        msa_dummy_verify($password);
-        return null;
-    }
+    $initiallyLocked = msa_account_locked_until($account, $client, $now) > 0;
     $hashes = msa_password_hashes($account, $now);
     if ($hashes === []) { msa_dummy_verify($password); return null; }
     $matched = null;
@@ -464,6 +466,7 @@ function msa_login(array $cfg, string $username, string $password, string $devic
             break;
         }
     }
+    if ($initiallyLocked && $matched === null) { msa_locked_failure_delay(); }
     // Bcrypt stays outside the cross-app lock. Recheck credentials and lockout
     // before committing so a concurrent password change or lockout wins.
     return msa_lock($cfg, function () use ($cfg, $user, $hashes, $matched, $device, $client, $scope): ?array {
@@ -471,11 +474,12 @@ function msa_login(array $cfg, string $username, string $password, string $devic
         $account = $db['accounts'][$user] ?? null;
         $now = time();
         if ($account === null || msa_password_hashes($account, $now) !== $hashes) { return null; }
-        if (msa_account_locked_until($account, $client, $now) > 0) { return null; }
+        $locked = msa_account_locked_until($account, $client, $now) > 0;
+        if ($locked && $matched === null) { return null; }
         if ($matched !== null) {
             $account['hash'] = $matched;
             msa_bucket_clear($account, $client);
-            // No lock holds here (checked above, under this lock), so the account-wide count starts over.
+            // A correct password clears the slowdown and every stale address bucket.
             unset($account['lockout'], $account['wide'], $account['known'], $account['transition_until'], $account['transition_hashes']);
             $db['accounts'][$user] = $account;
             msa_stamp_first_login($db, $user, $now);
@@ -885,7 +889,7 @@ function msa_admin_set_hash(array $cfg, string $username, string $hash): bool
 
 /**
  * Set a new password for an account whose owner has proved themselves some other way (an emailed code: CalMind's recover,
- * the site's /account/ reset). It is the owner's way out of the account-wide lock.
+ * the site's /account/ reset). It also clears the account-wide slowdown state.
  * This function authenticates nobody: the caller keeps its own code store, mail and rate limits, and calls this only after
  * its own check passed. The new password must pass msa_valid_new_password; it is hashed with bcrypt here, so nothing the
  * caller hands in is ever stored as the hash. In one locked write it replaces the hash, revokes every session of the
@@ -932,9 +936,9 @@ function msa_reset_password(array $cfg, string $username, string $newPassword, ?
  * by sign-up, import or any other way, until the operator says so (msa_admin_undelete). Needs a full credential (a cookie or
  * unscoped session, never an app token), the account's own name typed again (`$confirmName`: capitals do not matter, as at
  * sign-in; a stray space does, so the page trims it first; judged first and counted as nothing) and the current password (a password still in its
- * transition window counts, as for msa_change_password). A wrong or locked password is refused with the same false as a
- * failed sign-in and counted the same way (msa_note_failure; a locked account pays the dummy bcrypt and is not counted
- * again), so this is no way round the lockout. `$client` is the caller's address, required like msa_login's. False for every
+ * transition window counts, as for msa_change_password). A wrong password is refused with the same false as a failed
+ * sign-in and counted the same way (msa_note_failure); a correct password still works during a slowdown. `$client` is the
+ * caller's address, required like msa_login's. False for every
  * refusal, an account already gone included (msa_account_exists tells the caller which); a store that cannot be read or
  * written throws and leaves the old store as it was. One audit line goes to PHP's `error_log` (the server's error log, where the
  * site's mss_log_failure() writes "mindsuite sign-in unavailable"; a wrong password is logged nowhere): the account name and
@@ -950,25 +954,23 @@ function msa_account_delete(array $cfg, array $session, string $password, string
     $db = msa_store_read($cfg);
     $account = $db['accounts'][$user] ?? null;
     if (!msa_session_full($db, $session) || $account === null) { return false; }
-    if (msa_account_locked_until($account, $client, time()) > 0) {
-        msa_dummy_verify($password);
-        return false;
-    }
+    $initiallyLocked = msa_account_locked_until($account, $client, time()) > 0;
     $hashes = msa_password_hashes($account, time());
     $matched = null;
     foreach ($hashes as $hash) {
         if (msa_verify_password($password, $hash)) { $matched = $hash; break; }
     }
+    if ($initiallyLocked && $matched === null) { msa_locked_failure_delay(); }
     // Bcrypt stays outside the lock; the credentials, the session and the lock are checked again inside it.
     return msa_lock($cfg, function () use ($cfg, $session, $user, $hashes, $matched, $client): bool {
         $db = msa_store_read($cfg);
         $now = time();
         $account = $db['accounts'][$user] ?? null;
-        if ($account === null || !msa_session_full($db, $session) || msa_password_hashes($account, $now) !== $hashes ||
-            msa_account_locked_until($account, $client, $now) > 0) {
+        if ($account === null || !msa_session_full($db, $session) || msa_password_hashes($account, $now) !== $hashes) {
             return false;
         }
         if ($matched === null) {
+            if (msa_account_locked_until($account, $client, $now) > 0) { return false; }
             msa_note_failure($account, $client, $now);
             $db['accounts'][$user] = $account;
             msa_store_write($cfg, $db);

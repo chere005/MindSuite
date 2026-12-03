@@ -8,9 +8,8 @@
  * validates the create — see app.php's meetreq section); this page only draws
  * what it is told and asks.
  *
- * No session, no store: the two API calls here are the anonymous pair. A
- * `?u=` override exists for the harness; the deployed page leaves it off and
- * the server answers for its configured owner.
+ * No session, no store: the two API calls here are the anonymous pair. The
+ * server answers only for its configured owner.
  */
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -26,12 +25,6 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 // Every timeLabel below passes `false` DELIBERATELY: a stranger holding the
 // link has no clock24 setting to honour, and 12-hour is the public default.
 // The clocksetting guard is what makes this a decision instead of a slip.
-
-/** The harness's account override, read once — absent on the real link. */
-function userParam(): string {
-  if (typeof location === 'undefined') return '';
-  return new URLSearchParams(location.search).get('u') ?? '';
-}
 
 export function Request() {
   const insets = useSafeAreaInsets();
@@ -52,10 +45,8 @@ export function Request() {
   // One fetch covers the whole drawn grid, neighbors included.
   useEffect(() => {
     const from = cells[0]!;
-    const u = userParam();
     void apiPost<{ days: Record<string, string[]> }>(defaultServerUrl(), {
       action: 'meetreq_slots',
-      ...(u ? { user: u } : {}),
       from,
       days: cells.length,
     })
@@ -77,10 +68,8 @@ export function Request() {
     if (!picked) return;
     setNote('');
     setBusy(true);
-    const u = userParam();
     void apiPost(defaultServerUrl(), {
       action: 'meetreq_create',
-      ...(u ? { user: u } : {}),
       name: name.trim(),
       email: email.trim(),
       date: picked.date,

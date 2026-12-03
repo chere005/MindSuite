@@ -238,6 +238,7 @@ $nonce = bin2hex(random_bytes(6));
 $alice = 'ct' . $nonce . 'a';
 $bob = 'ct' . $nonce . 'b';
 $locked = 'ct' . $nonce . 'l';
+$meetOwner = 'contract-owner';
 $password = 'Contract-' . bin2hex(random_bytes(8));
 $newPassword = 'Changed-' . bin2hex(random_bytes(8));
 $ids = [
@@ -263,6 +264,7 @@ try {
         contract_signup($alice, $password);
         contract_signup($bob, $password);
         contract_signup($locked, $password);
+        if ($scratch !== null) { contract_signup($meetOwner, $password); }
     } catch (Throwable $e) {
         fwrite(STDERR, "Could not create disposable contract accounts: {$e->getMessage()}\n");
         contract_cleanup();
@@ -408,8 +410,8 @@ try {
         contract_status(400, contract_request(['action' => 'calsub_fetch', 'url' => 'webcal://127.0.0.1/feed.ics'], $tokens[$alice]), 'private calendar URL');
     });
 
-    contract_test('meeting-request read/write actions preserve their public and authenticated boundaries', function () use ($alice, $bob) {
-        global $tokens;
+    contract_test('meeting-request actions stay on the configured owner account', function () use ($alice, $bob, $meetOwner) {
+        global $tokens, $scratch;
         $date = date('Y-m-d', strtotime('next monday'));
         $slots = contract_request(['action' => 'meetreq_slots', 'user' => $alice, 'from' => $date, 'days' => 1]);
         contract_status(200, $slots, 'public slots');
@@ -418,13 +420,21 @@ try {
         $day = contract_request(['action' => 'meetreq_day', 'date' => $date], $tokens[$alice]);
         contract_status(200, $day, 'owner day');
         contract_expect(($day['body']['owner'] ?? null) === false, 'non-owner received the owner editor');
+        if ($scratch !== null) {
+            $ownerDay = contract_request(['action' => 'meetreq_day', 'date' => $date], $tokens[$meetOwner]);
+            contract_expect(($ownerDay['body']['owner'] ?? null) === true, 'configured owner did not receive the editor');
+        }
         contract_status(400, contract_request(['action' => 'meetreq_mail', 'to' => 'bad', 'kind' => 'accepted'], $tokens[$alice]), 'invalid meeting mail');
         contract_status(403, contract_request(['action' => 'meetreq_mail', 'to' => 'nobody@example.invalid', 'kind' => 'declined'], $tokens[$alice]), 'meeting mail to a stranger is refused');
         contract_status(403, contract_request(['action' => 'meetreq_mail', 'to' => $alice . '@example.invalid', 'kind' => 'declined'], $tokens[$alice]), 'meeting mail to the caller\'s own sign-up address is refused');
         contract_status(400, contract_request(['action' => 'meetreq_create', 'user' => $alice, 'name' => '', 'email' => 'bad', 'date' => $date, 'time' => '10:00']), 'invalid meeting request');
-        contract_status(200, contract_request(['action' => 'meetreq_create', 'user' => $alice, 'name' => 'Contract Test', 'email' => 'nobody@example.invalid', 'date' => $date, 'time' => '10:00']), 'valid meeting request');
-        $records = contract_request(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tokens[$alice]);
-        contract_expect(in_array('meetreq', array_column($records['body']['changes'] ?? [], 'type'), true), 'meeting request was not stored for sync');
+        if ($scratch !== null) {
+            contract_status(200, contract_request(['action' => 'meetreq_create', 'user' => $alice, 'name' => 'Contract Test', 'email' => 'nobody@example.invalid', 'date' => $date, 'time' => '10:00']), 'valid meeting request');
+            $records = contract_request(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tokens[$meetOwner]);
+            contract_expect(in_array('meetreq', array_column($records['body']['changes'] ?? [], 'type'), true), 'legacy user field redirected the request away from the configured owner');
+            $aliceRecords = contract_request(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tokens[$alice]);
+            contract_expect(!in_array('meetreq', array_column($aliceRecords['body']['changes'] ?? [], 'type'), true), 'request was written to the caller-named account');
+        }
         contract_expect(($tokens[$bob] ?? '') !== '', 'second account token missing');
     });
 
@@ -467,7 +477,8 @@ try {
         for ($i = 0; $i < 5; $i++) {
             contract_status(401, contract_request(['action' => 'login', 'username' => $locked, 'password' => 'wrong-password']), 'wrong password attempt');
         }
-        contract_status(429, contract_request(['action' => 'login', 'username' => $locked, 'password' => $password]), 'correct password during lockout');
+        contract_status(429, contract_request(['action' => 'login', 'username' => $locked, 'password' => 'still-wrong']), 'wrong password during slowdown');
+        contract_status(200, contract_request(['action' => 'login', 'username' => $locked, 'password' => $password]), 'correct password during slowdown');
         contract_expect(($users[$locked]['password'] ?? '') === $password && isset($tokens[$locked]), 'lockout test lost its disposable account handle');
     });
 

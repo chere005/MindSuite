@@ -271,16 +271,18 @@ t('a new public request mails the owner\'s own address from the worker: slot onl
     ok(str_contains($log, 'kind=notice') && !str_contains($log, 'alex@example.com') && str_contains($log, 'kind=declined') && str_contains($log, 'mailed'), "log: $log");
 });
 
-t('a request that names a non-owner account mails nobody (a sign-up address is unverified)', function () {
+t('a legacy user value cannot redirect a public request or mail an unverified account address', function () {
     $M = start('ok');
     signup($M, 'alex', 'alex@example.com');
     signup($M, 'eve', 'victim7@example.com');
     @unlink($M['data'] . '/meetreq-ips.json'); @unlink($M['data'] . '/caps-meetreq.json');
     $d = date('Y-m-d', strtotime('next monday'));
     $r = call($M, ['action' => 'meetreq_create', 'user' => 'eve', 'name' => 'Guest', 'email' => 'guest7@example.com', 'date' => $d, 'time' => '16:00']);
-    ok(in_array($r['status'], [200, 409], true), 'the call is answered the same either way');
-    usleep(800000);
-    eq(0, count(sessions($M)), 'no SMTP session: nothing to the non-owner account address');
+    eq(200, $r['status'], 'legacy target is ignored and the configured owner receives the request');
+    wait_to($M, 'alex@example.com', 1);
+    eq(1, delivered($M)['alex@example.com'] ?? 0, 'the notice goes to the configured owner');
+    eq(0, delivered($M)['victim7@example.com'] ?? 0, 'it never goes to the named account\'s unverified address');
+    eq(0, delivered($M)['guest7@example.com'] ?? 0, 'the visitor is not mailed by creating a request');
 });
 
 t('mail off: a new request sends no notice and an answer is logged inline as log-only', function () {
@@ -488,22 +490,22 @@ t('caps: public requests are capped per account (10 an hour), existing or not, a
     same_answer($same[5], $real[10], 'per-address refusal vs cap refusal');
 });
 
-t('caps: public requests are capped for the whole site (30 an hour, 100 a day) and a daily account cap holds', function () {
+t('caps: legacy user values cannot bypass the configured account cap', function () {
     $G = start('ok');
     signup($G, 'alex', 'alex@example.com');
-    for ($i = 0; $i < 30; $i++) { eq(200, mr_create($G, "ghost$i", fake_addr($i))['status'], "request $i"); }
+    for ($i = 0; $i < 10; $i++) { eq(200, mr_create($G, "ghost$i", fake_addr($i))['status'], "request $i"); }
     $rows = [count(store_read($G['cfg'], $G['data'] . '/meetreq-ips.json')), count(cap_rows($G, 'meetreq'))];
-    $over = mr_create($G, 'alex', fake_addr(300));
-    eq(429, $over['status'], 'the 31st, for an account with room, from an address that is new');
-    eq(0, record_count($G, 'alex'), 'and nothing was written for it');
-    for ($i = 0; $i < 40; $i++) { mr_create($G, "flood$i", fake_addr(400 + $i)); }
+    eq(429, mr_create($G, 'alex', fake_addr(300))['status'], 'the owner cap refuses the next request');
+    eq(10, record_count($G, 'alex'), 'and the ten requests landed only in the configured owner account');
+    for ($i = 0; $i < 40; $i++) { eq(429, mr_create($G, "flood$i", fake_addr(400 + $i))['status'], 'a different legacy name cannot bypass the owner cap'); }
     eq($rows, [count(store_read($G['cfg'], $G['data'] . '/meetreq-ips.json')), count(cap_rows($G, 'meetreq'))], 'a flood past the cap adds no row to either table');
-    // Daily counters, each alone (the hour counters are empty in a fresh window).
+    // Daily cap and whole-site cap, each alone (hour counters are empty in a fresh store).
     $D = start('ok');
     signup($D, 'alex', 'alex@example.com');
     cap_preset($D, 'meetreq', 'u:' . hash('sha256', 'alex'), 86400, MEETREQ_ACCT_DAY);
     eq(429, mr_create($D, 'alex', fake_addr(1))['status'], 'one account, a day\'s worth');
-    eq(200, mr_create($D, 'other1', fake_addr(2))['status'], 'another account is not affected');
+    eq(429, mr_create($D, 'other1', fake_addr(2))['status'], 'a legacy username cannot route around the configured owner cap');
+    @unlink($D['data'] . '/caps-meetreq.json');
     cap_preset($D, 'meetreq', 'g', 86400, MEETREQ_GLOBAL_DAY);
     eq(429, mr_create($D, 'other1', fake_addr(3))['status'], 'the site, a day\'s worth');
 });

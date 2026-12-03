@@ -224,14 +224,15 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php')) {
         eq($w['raw'], $u['raw'], 'unknown name answers byte for byte the same');
     });
 
-    t('on: the lock ignores a forged X-Forwarded-For: five wrong from "different" addresses lock, 429 keeps the wait label', function () use ($port, $account) {
+    t('on: a slowdown ignores a forged X-Forwarded-For, refuses wrong passwords and still accepts the correct one', function () use ($port, $account) {
         $account('otto', 'right-passw0rd');
         for ($i = 0; $i < 5; $i++) {
             eq(401, call($port, ['action' => 'login', 'username' => 'otto', 'password' => 'wrong-' . $i], ['X-Forwarded-For' => "203.0.113.$i"])['status'], "wrong $i");
         }
-        $r = call($port, ['action' => 'login', 'username' => 'otto', 'password' => 'right-passw0rd'], ['X-Forwarded-For' => '198.51.100.7']);
-        eq(429, $r['status'], 'locked whatever the header says');
+        $r = call($port, ['action' => 'login', 'username' => 'otto', 'password' => 'wrong-again'], ['X-Forwarded-For' => '198.51.100.7']);
+        eq(429, $r['status'], 'wrong password is slowed whatever the header says');
         ok(preg_match('/^too many attempts — locked for \d+m$/u', (string) ($r['body']['error'] ?? '')) === 1, 'label: ' . ($r['body']['error'] ?? ''));
+        eq(200, call($port, ['action' => 'login', 'username' => 'otto', 'password' => 'right-passw0rd'], ['X-Forwarded-For' => '198.51.100.7'])['status'], 'the correct password succeeds during slowdown');
     });
 
     t('on: imported tokens: a calmind row is a bearer here; a full-account row, another app\'s row and a calmind row as a cookie are not', function () use ($port, $plant) {
@@ -338,11 +339,12 @@ if ($siteLib === '' || !is_file($siteLib . '/mindsuite-site-auth.php')) {
         eq(200, call($port, ['action' => 'whoami'], bearer($alex))['status'], 'still signed in');
     });
 
-    t('on: the public request page only knows the canonical owner name', function () use ($port, $account, $data) {
+    t('on: a legacy public target cannot redirect a request away from the configured owner', function () use ($port, $account, $data) {
         $account('mrowner', 'owner-pw-123');
         $date = date('Y-m-d', strtotime('next monday'));
-        eq(200, call($port, ['action' => 'meetreq_create', 'user' => 'MROWNER', 'name' => 'A', 'email' => 'a@example.invalid', 'date' => $date, 'time' => '11:00'])['status'], 'quiet ok');
-        ok(!has_store($data, 'MROWNER'), 'no record file for a spelling that is not the account');
+        eq(200, call($port, ['action' => 'meetreq_create', 'user' => 'sample', 'name' => 'A', 'email' => 'a@example.invalid', 'date' => $date, 'time' => '11:00'])['status'], 'quiet ok');
+        ok(!has_store($data, 'sample'), 'the legacy value cannot create another account\'s records');
+        ok(has_store($data, 'mrowner'), 'the request lands for the configured owner');
         eq(200, call($port, ['action' => 'meetreq_create', 'user' => 'mrowner', 'name' => 'A', 'email' => 'a@example.invalid', 'date' => $date, 'time' => '11:00'])['status'], 'owner');
         ok(has_store($data, 'mrowner'), 'stored for the owner');
     });

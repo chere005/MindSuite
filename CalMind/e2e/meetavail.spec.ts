@@ -75,7 +75,7 @@ async function openAvailability(page: Page, day: string) {
 
 /** What the public page is offering on one day, straight from the API. */
 const publicSlots = (day: string) =>
-  api<{ days: Record<string, string[]> }>({ action: 'meetreq_slots', user: 'alex', from: day, days: 1 })
+  api<{ days: Record<string, string[]> }>({ action: 'meetreq_slots', from: day, days: 1 })
     .then((r) => r.days[day] ?? []);
 
 test('his taps are the final say on what a stranger is offered', async ({ page, browser }) => {
@@ -140,7 +140,7 @@ test('his taps are the final say on what a stranger is offered', async ({ page, 
   // merely empty, it is not selectable.
   const anon = await browser.newContext({ viewport: { width: 420, height: 900 } });
   const pub = await anon.newPage();
-  await pub.goto('request?u=alex');
+  await pub.goto('request');
   await expect(pub.getByText('Request a meeting')).toBeVisible({ timeout: 20_000 });
   // The stranger's page opens on THIS month and draws only the weeks it
   // needs, so in a month's last days next Monday can be off the grid

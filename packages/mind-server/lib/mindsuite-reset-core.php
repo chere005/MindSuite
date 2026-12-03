@@ -12,7 +12,7 @@ if (!function_exists('MindSuite\\Files\\atomic_write') || !function_exists('Mind
 /**
  * The emailed reset code, one core for every door: the site's /account/ ("Recover your account") and CalMind's API recover/reset
  * in shared mode call these, so a name has ONE code format, ONE set of limits and ONE state file, whichever door is used.
- * It is the owner's way out of the account-wide lock (decided 2026-11-12, "lock fully, email reset").
+ * It clears the account's shared slowdown state as part of a password reset.
  *
  * This file needs only mindsuite-auth.php and atomic.php: no app store, no mail transport. The caller says whether mail is on
  * (`$mailOn`, its own `mail_enabled`: the site's, never an app's) and hands in `$send`, which starts the detached mail worker.

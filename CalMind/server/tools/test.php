@@ -1283,9 +1283,20 @@ t('CalDAV API uses encrypted credential-specific cache and retains stale calenda
 
 // ---------------------------------------------------------------- meeting requests
 
+/** The configured public owner, with a cleared calendar for an isolated request-page case. */
+function meetreq_owner_token(): string
+{
+    global $fx, $scratch;
+    fx_account($fx['acfg'], 'mrowner', 'meetreq-pw-1', 'mrowner@x.com');
+    rs_drop(['data_dir' => $scratch], 'mrowner', '');
+    $r = api(['action' => 'login', 'username' => 'mrowner', 'password' => 'meetreq-pw-1']);
+    if ($r['status'] !== 200 || !is_string($r['body']['token'] ?? null)) { throw new RuntimeException('configured meeting owner did not sign in'); }
+    return $r['body']['token'];
+}
+
 t('the public slot list is the window minus the calendar, and only open/closed leaves', function () use ($scratch) {
     $u = 'mru' . time();
-    $tok = signup($u, "$u@x.com", 'meetreq-pw-1')['body']['token'];
+    $tok = meetreq_owner_token();
     // Two events on a fixed weekday — the window varies by day now, so the
     // expectation below is only right on a 10am–8pm day. 'next monday' is
     // always strictly in the future (from a Monday it means +7), so no
@@ -1303,6 +1314,8 @@ t('the public slot list is the window minus the calendar, and only open/closed l
     $slots = $r['body']['days'][$d] ?? null;
     eq(['13:00', '15:00', '16:00', '17:00', '18:00', '19:00'], $slots, 'window minus the busy hours, timeless blocking nothing');
     ok(!str_contains(json_encode($r['body']), 'SECRET-TITLE'), 'and no event content leaks');
+    $same = api(['action' => 'meetreq_slots', 'from' => $d, 'days' => 1]);
+    eq($slots, $same['body']['days'][$d], 'a supplied username cannot select a different calendar');
     // Yesterday offers nothing, however empty the calendar was.
     $y = api(['action' => 'meetreq_slots', 'user' => $u, 'from' => date('Y-m-d', strtotime('-1 day')), 'days' => 1]);
     eq([], array_values($y['body']['days'])[0], 'the past is closed');
@@ -1326,7 +1339,7 @@ function avail_put(string $tok, string $date, array $off, array $on, int $update
 }
 
 t('the owner sees his whole window, busy hours included; nobody else has an editor', function () {
-    $tok = signup('mrowner', 'mrowner@x.com', 'meetreq-pw-1')['body']['token'];
+    $tok = meetreq_owner_token();
     $d = date('Y-m-d', strtotime('next monday'));   // a 10am–8pm day
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [
         ['id' => 'av-ev1', 'type' => 'event', 'updated' => 1, 'payload' => ['text' => 'Standup', 'date' => $d, 'time' => '14:00', 'repeat' => null, 'calendarId' => 'c', 'ord' => 'a']],
@@ -1357,8 +1370,11 @@ t('the owner sees his whole window, busy hours included; nobody else has an edit
 });
 
 t('his settings are the final say — closed hours vanish, opened clashes come back', function () {
-    $tok = api(['action' => 'login', 'username' => 'mrowner', 'password' => 'meetreq-pw-1'])['body']['token'];
+    $tok = meetreq_owner_token();
     $d = date('Y-m-d', strtotime('next monday'));   // 14:00 is busy, from above
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [
+        ['id' => 'av-test-busy', 'type' => 'event', 'updated' => 1, 'payload' => ['text' => 'busy', 'date' => $d, 'time' => '14:00', 'repeat' => null, 'calendarId' => 'c', 'ord' => 'a']],
+    ]], $tok);
     $slots = fn() => api(['action' => 'meetreq_slots', 'user' => 'mrowner', 'from' => $d, 'days' => 1])['body']['days'][$d];
 
     // Closing an hour the rules opened takes it off the public page…
@@ -1397,7 +1413,7 @@ t('his settings are the final say — closed hours vanish, opened clashes come b
 
 t('a create is validated against the same rule, lands as a record, and syncs back', function () use ($scratch) {
     $u = 'mrc' . time();
-    $tok = signup($u, "$u@x.com", 'meetreq-pw-1')['body']['token'];
+    $tok = meetreq_owner_token();
     $d = date('Y-m-d', strtotime('+2 day'));
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [
         ['id' => 'ev1', 'type' => 'event', 'updated' => 1, 'payload' => ['text' => 'busy', 'date' => $d, 'time' => '14:00', 'repeat' => null, 'calendarId' => 'c', 'ord' => 'a']],
@@ -1423,10 +1439,11 @@ t('a create is validated against the same rule, lands as a record, and syncs bac
     // become an event; anything else lets a stranger squat the calendar.
     $again = api(['action' => 'meetreq_slots', 'user' => $u, 'from' => $d, 'days' => 1]);
     ok(in_array('15:00', $again['body']['days'][$d], true), 'a pending request leaves its slot open');
-    // An account that does not exist gets a quiet ok and no file — which
-    // usernames exist is nobody\'s business (recover\'s rule).
+    // A legacy user value cannot redirect the write away from the configured owner.
     $ghost = api(['action' => 'meetreq_create', 'user' => 'nobody' . time(), 'name' => 'X', 'email' => 'x@x.com', 'date' => $d, 'time' => '15:00']);
-    eq(200, $ghost['status'], 'an unknown user answers ok');
+    eq(200, $ghost['status'], 'a legacy arbitrary user value is ignored');
+    $afterGhost = api(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tok);
+    eq(2, count(array_filter($afterGhost['body']['changes'], fn($c) => $c['type'] === 'meetreq' && !$c['deleted'])), 'the request still lands only in the configured owner account');
 });
 
 t('the window is the owner\'s week: Tuesday from 2pm, Friday and Saturday to 11pm', function () {
@@ -1435,6 +1452,7 @@ t('the window is the owner\'s week: Tuesday from 2pm, Friday and Saturday to 11p
     // the account check and BEFORE the throttle — so this block spends none
     // of the hour's per-IP budget the throttle test below counts on.
     $u = 'mrw' . time();
+    meetreq_owner_token();
     $day = fn(string $when) => date('Y-m-d', strtotime($when));
     $slots = fn(string $d) => api(['action' => 'meetreq_slots', 'user' => $u, 'from' => $d, 'days' => 1])['body']['days'][$d];
     eq(['14:00', '15:00', '16:00', '17:00', '18:00', '19:00'], $slots($day('next tuesday')), 'Tuesday opens at 2pm');
@@ -1459,7 +1477,7 @@ t('the window is the owner\'s week: Tuesday from 2pm, Friday and Saturday to 11p
 
 t('the create throttle holds, per IP, and the mail stub logs without sending', function () use ($scratch) {
     $u = 'mrt' . time();
-    $tok = signup($u, "$u@x.com", 'meetreq-pw-1')['body']['token'];
+    $tok = meetreq_owner_token();
     // A fixed weekday again: these morning starts are only in Monday's window.
     $d = date('Y-m-d', strtotime('next monday'));
     // The bucket is emptied first, and that is not tidiness. The whole
