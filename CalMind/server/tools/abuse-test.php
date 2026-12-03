@@ -470,16 +470,15 @@ function record_count(array $s, string $user): int
     return count((array) (rs_export($s['cfg'], $user, '')['recs'] ?? []));
 }
 
-t('caps: public requests are capped per account (10 an hour), existing or not, and the answer is the per-address one', function () {
+t('caps: public requests are capped for the configured owner, whatever legacy user is posted', function () {
     $C = start('ok');
     signup($C, 'alex', 'alex@example.com');
-    $seq = fn(string $u, int $base) => array_map(fn($i) => mr_create($C, $u, fake_addr($base + $i)), range(0, 11));
-    $real = $seq('alex', 0);
-    $ghost = $seq('ghost', 100);
+    $requests = [];
+    for ($i = 0; $i < 12; $i++) {
+        $requests[] = mr_create($C, $i % 2 === 0 ? 'alex' : 'ghost', fake_addr($i));
+    }
     $want = array_merge(array_fill(0, 10, 200), [429, 429]);
-    eq($want, array_map(fn($r) => $r['status'], $real), 'real account');
-    eq($want, array_map(fn($r) => $r['status'], $ghost), 'made-up account');
-    same_answer($real[10], $ghost[11], 'a capped request for a real and a made-up account');
+    eq($want, array_map(fn($r) => $r['status'], $requests), 'legacy usernames share the configured owner cap');
     eq(10, record_count($C, 'alex'), 'ten requests landed, two did not');
     // The per-address speed bump still stands, and says the same words.
     $P = start('ok');
@@ -487,7 +486,7 @@ t('caps: public requests are capped per account (10 an hour), existing or not, a
     $same = [];
     for ($i = 0; $i < 6; $i++) { $same[] = mr_create($P, 'alex', '203.0.113.9'); }
     eq([200, 200, 200, 200, 200, 429], array_map(fn($r) => $r['status'], $same), 'five from one address, then the per-address refusal');
-    same_answer($same[5], $real[10], 'per-address refusal vs cap refusal');
+    same_answer($same[5], $requests[10], 'per-address refusal vs owner-cap refusal');
 });
 
 t('caps: legacy user values cannot bypass the configured account cap', function () {
@@ -571,10 +570,9 @@ t('caps: answers mailed are capped for the whole site once the caller is authori
 
 t('caps: a refused call counts nothing, whichever counter is the full one', function () {
     // meetreq_create: the account's hour (third in the call), then its day (fourth), each full on its own.
-    $M = start('ok');
-    signup($M, 'alex', 'alex@example.com');
-    foreach (['ghost1', 'ghost2'] as $i => $g) { eq(200, mr_create($M, $g, fake_addr($i))['status']); }
     foreach ([['hour', 3600, MEETREQ_ACCT_HOUR], ['day', 86400, MEETREQ_ACCT_DAY]] as [$which, $win, $max]) {
+        $M = start('ok');
+        signup($M, 'alex', 'alex@example.com');
         cap_preset($M, 'meetreq', 'u:' . hash('sha256', 'alex'), $win === 3600 ? 86400 : 3600, 0);   // the other of the two has room
         cap_preset($M, 'meetreq', 'u:' . hash('sha256', 'alex'), $win, $max);
         $caps = cap_rows($M, 'meetreq');
