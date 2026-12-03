@@ -11,8 +11,9 @@
     "test": "vitest"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "typescript": "~6.0.3",
-    "vitest": "^3.2.0"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "@mind/core": "file:../../../packages/mind-core"

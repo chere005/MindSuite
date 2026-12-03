@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "electron": "44.11.3",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.1"
   },
   "build": {
     "appId": "com.seancheren.calmind.desktop",
@@ -106,5 +106,9 @@
     }
   },
   "license": "BSD-3-Clause",
-  "desktopName": "calmind.desktop"
+  "desktopName": "calmind.desktop",
+  "overrides": {
+    "minimatch": "11.0.10",
+    "tar": "8.0.3"
+  }
 }
