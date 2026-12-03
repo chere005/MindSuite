@@ -163,18 +163,22 @@ const noSteal =
  * reads as the app being loose rather than as a feature.
  *
  * `alwaysBounceVertical={false}` is the exact rule: no bounce when everything
- * fits, ordinary scrolling AND ordinary bounce the moment it does not.
+ * fits, ordinary scrolling AND ordinary bounce the moment it does not. Scroll
+ * indicators stay hidden on every platform so browser-default tracks never
+ * leak into the app's visual style.
  * `bounces={false}` would have been the blunter version and is wrong — it
  * would kill the bounce on a long list too, where it is the platform telling
  * you that you have reached the end.
  *
  * It lives here, wrapped, rather than as a prop added to 21 call sites, for
  * the reason the collapse-all button was extracted after existing four times:
- * the twenty-second ScrollView would not have it. Props spread AFTER the
- * defaults, so any screen that needs the other behaviour can still say so.
+ * the twenty-second ScrollView would not have it. Callers may override the
+ * bounce defaults; indicator visibility is fixed after their props so a screen
+ * cannot reintroduce a scrollbar by accident.
  */
 export function Scroll({ ref, ...props }: ScrollViewProps & { ref?: Ref<ScrollView> }) {
-  return <ScrollView ref={ref} alwaysBounceVertical={false} alwaysBounceHorizontal={false} {...props} />;
+  return <ScrollView ref={ref} alwaysBounceVertical={false} alwaysBounceHorizontal={false} {...props}
+    showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} />;
 }
 
 export function WebHitSlop({ slop = 8 }: { slop?: number }) {

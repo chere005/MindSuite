@@ -173,7 +173,8 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
         <Pressable testID={backdropTestID} accessibilityRole="button" accessibilityLabel="Close account menu" style={StyleSheet.absoluteFill} onPress={() => close()} />
         <View ref={menuRef} testID="suite-account-menu" accessibilityRole="menu" style={[s.menu, { top, left, width, maxHeight, backgroundColor: colors.surface, borderColor: colors.line }]}
           onLayout={(e) => setMenuHeight(e.nativeEvent.layout.height)}>
-          <ScrollView style={{ maxHeight: contentHeight }} contentContainerStyle={s.menuContent} keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ maxHeight: contentHeight }} contentContainerStyle={s.menuContent} keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
             {items.map((item) => <React.Fragment key={item.key}><Pressable testID={item.testID} disabled={item.disabled}
               accessibilityRole="menuitem"
               accessibilityLabel={item.checked === undefined ? item.label : `${item.label}, ${item.checked ? 'checked' : 'not checked'}`}

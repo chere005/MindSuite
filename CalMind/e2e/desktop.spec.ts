@@ -117,11 +117,19 @@ test('at 1280×820 the sidebar and a detail pane with the edit form', async ({ p
   await page.getByTestId('habit-save').click();
   await expect.poll(() => page.getByTestId('habit-daycol').count()).toBe(7);
 
+  const habitsScroll = page.getByTestId('habits-scroll');
+  await expect(habitsScroll).toBeVisible();
+  const scrollbar = await habitsScroll.evaluate((node) => ({
+    width: getComputedStyle(node).scrollbarWidth,
+    webkitDisplay: getComputedStyle(node, '::-webkit-scrollbar').display,
+  }));
+  expect(scrollbar.width, 'the habits scroll view hides its scrollbar').toBe('none');
+  expect(scrollbar.webkitDisplay, 'the habits scroll view hides its WebKit track').toBe('none');
+
   // The capped habits grid and its control bar centre in the main pane as one
   // block: no dead strip on the right (the week grid ends at its last day
   // column), and the bar's content edges are the grid's. 900 is the narrowest
-  // wide pane, where a classic scrollbar's gutter narrows the scroll but not
-  // the bar (Habits.tsx scrollWide).
+  // wide pane, where the habit grid and controls centre against the same pane.
   {
     const m = (await page.getByTestId('wide-main').boundingBox())!;
     const grid = (await page.getByTestId('habits-pan').boundingBox())!;
