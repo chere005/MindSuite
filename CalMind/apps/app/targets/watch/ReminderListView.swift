@@ -74,6 +74,7 @@ struct ReminderListView: View {
                         }
                     }
                 }
+                .scrollIndicators(.hidden)
             }
         }
         .navigationTitle("Reminders")

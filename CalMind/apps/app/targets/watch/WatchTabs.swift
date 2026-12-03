@@ -153,6 +153,7 @@ struct SummaryView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollIndicators(.hidden)
             .navigationTitle("Today")
         } else {
             WidgetMirrorView(days: mirrored).environmentObject(store)
@@ -244,6 +245,7 @@ struct WidgetMirrorView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollIndicators(.hidden)
         .navigationTitle("Today")
     }
 }
@@ -299,6 +301,7 @@ struct EventListView: View {
                         }
                     }
                 }
+                .scrollIndicators(.hidden)
             }
         }
     }
@@ -365,6 +368,7 @@ struct MonthView: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
         .navigationTitle("Month")
     }
 }

@@ -44,7 +44,8 @@ export function WideFrame({ sidebar, main, detail, detailResting = false, onClos
   return (
     <View testID={testID} style={[s.row, { backgroundColor: colors.background }]}>
       <View testID="wide-sidebar" style={[s.sidebar, { backgroundColor: colors.sidebar, borderRightColor: colors.line }]}>
-        <ScrollView contentContainerStyle={s.sidebarInner}>{sidebar}</ScrollView>
+        <ScrollView contentContainerStyle={s.sidebarInner}
+          showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{sidebar}</ScrollView>
       </View>
       <View testID="wide-main" style={s.main}>{main}</View>
       {hasDetail && !detailBeside && !detailResting && (
