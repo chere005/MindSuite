@@ -99,7 +99,7 @@ test('only this pane\'s credential is accepted', () => {
 });
 
 test('the navigation table (protocol::classify)', () => {
-  for (const [startText, app] of [['https://seancheren.com/PlanMind/', 'planmind'], ['https://test.seancheren.com/TaskMind/', 'taskmind']]) {
+  for (const [startText, app] of [['https://seancheren.com/PlanMind/', 'planmind'], ['https://test.seancheren.com/taskmind/', 'taskmind']]) {
     const start = new URL(startText);
     const host = start.hostname, base = start.pathname, o = `https://${host}`;
     const cases = [
@@ -141,10 +141,10 @@ test('the navigation table (protocol::classify)', () => {
   // The other deployment's host is never reachable, nor the reverse.
   assert.equal(ns.classify('https://test.seancheren.com/PlanMind/', 'planmind', 'https://seancheren.com/PlanMind/'), Nav.Deny);
   assert.equal(ns.classify('https://seancheren.com/PlanMind/', 'planmind', 'https://test.seancheren.com/account/'), Nav.Deny);
-  assert.equal(ns.classify('https://seancheren.com/TaskMind/', 'taskmind', 'https://test.seancheren.com/account/'), Nav.Deny);
-  // TaskMind's app (/TaskMind/) and its interim web page (/taskmind/) are two paths: the pane opens the app's only.
-  assert.equal(ns.classify('https://seancheren.com/TaskMind/', 'taskmind', 'https://seancheren.com/taskmind/'), Nav.Deny);
-  assert.equal(ns.classify('https://seancheren.com/TaskMind/', 'taskmind', 'https://seancheren.com/TaskMindx/'), Nav.Deny);
+  assert.equal(ns.classify('https://seancheren.com/taskmind/', 'taskmind', 'https://test.seancheren.com/account/'), Nav.Deny);
+  // The TaskMind pane stays within the existing workspace path.
+  assert.equal(ns.classify('https://seancheren.com/taskmind/', 'taskmind', 'https://seancheren.com/TaskMind/'), Nav.Deny);
+  assert.equal(ns.classify('https://seancheren.com/taskmind/', 'taskmind', 'https://seancheren.com/taskmindx/'), Nav.Deny);
   // PlanMind's own table (its shell's tests): only the private https app, and the account pages never in the pane.
   const plan = 'https://seancheren.com/PlanMind/';
   for (const input of ['http://seancheren.com/PlanMind/', 'https://seancheren.com/', 'https://evil.example/PlanMind/',
@@ -154,7 +154,7 @@ test('the navigation table (protocol::classify)', () => {
   }
   assert.equal(ns.classify(plan, 'planmind', 'https://seancheren.com/account/?native_signin=taskmind'), Nav.Deny);
   assert.equal(ns.classify(plan, 'planmind', 'https://seancheren.com/account/app/native.php?app=taskmind'), Nav.Deny);
-  assert.equal(ns.classify('https://seancheren.com/TaskMind/', 'taskmind', 'https://seancheren.com/account/app/native.php?app=planmind'), Nav.Deny);
+  assert.equal(ns.classify('https://seancheren.com/taskmind/', 'taskmind', 'https://seancheren.com/account/app/native.php?app=planmind'), Nav.Deny);
   // A local preview keeps its own port.
   assert.equal(ns.classify('http://127.0.0.1:5187/PlanMind/', 'planmind', 'http://127.0.0.1:5187/account/?native_signin=planmind'), Nav.StartSignin);
   assert.equal(ns.classify('http://127.0.0.1:5187/PlanMind/', 'planmind', 'http://127.0.0.1:5188/account/?native_signin=planmind'), Nav.Deny);
@@ -212,11 +212,11 @@ function setup({ app = 'planmind', path = '/PlanMind/', answer, redeem, cookies 
   const redeemed = [];
   let focused = 0;
   const signin = ns.createNativeSignin({
-    app, name: app === 'planmind' ? 'PlanMind' : 'TaskMind', start: `https://seancheren.com${path}`, nativePath: path,
+    app, name: app === 'planmind' ? 'PlanMind' : 'TaskMind', start: `https://seancheren.com${path}`,
     contents: () => pane, cookies, openExternal: browser.open, focus: () => { focused++; }, limitMs, defer: fn => fn(),
     redeem: async (endpoint, body) => {
       redeemed.push({ endpoint, body: JSON.parse(body) });
-      return redeem ? redeem(JSON.parse(body)) : { status: 200, body: reply(app, `MSSESS_APP_${app}`, path, TOKEN) };
+      return redeem ? redeem(JSON.parse(body)) : { status: 200, body: reply(app, `MSSESS_APP_${app}`, ns.NATIVE_APP_PATHS[app], TOKEN) };
     },
   });
   return { signin, pane, browser, redeemed, cookies, focused: () => focused };
@@ -346,15 +346,21 @@ test('a second "Sign in" ends the first one\'s wait, and only the newer one move
   assert.equal(s.pane.loads.filter(u => u === 'https://seancheren.com/account/app/native.php?app=planmind').length, 0);
 });
 
-test('TaskMind signs in at its own path; a pane on another path fails without spending a code', async () => {
-  const task = setup({ app: 'taskmind', path: '/TaskMind/' });
+test('TaskMind validates the canonical reply and signs in to the existing workspace', async () => {
+  const task = setup({ app: 'taskmind', path: '/taskmind/' });
   assert.equal(await task.signin.signIn(), 'done');
-  assert.ok(task.cookies.jar.some(c => c.name === 'MSSESS_APP_taskmind' && c.path === '/TaskMind/'));
-  const other = ns.createNativeSignin({
-    app: 'taskmind', name: 'TaskMind', start: 'https://seancheren.com/taskmind/', nativePath: '/TaskMind/', contents: () => null,
-    cookies: fakeCookies(), openExternal: async () => { throw new Error('opened'); }, defer: fn => fn(),
+  assert.equal(task.pane.loads.at(-1), 'https://seancheren.com/taskmind/');
+  assert.deepEqual(task.cookies.jar.map(c => [c.name, c.path, c.secure, c.httpOnly, c.hostOnly, c.sameSite]),
+    [['MSSESS_APP_taskmind', '/taskmind/', true, true, true, 'lax']]);
+  const legacyReply = setup({
+    app: 'taskmind', path: '/taskmind/', redeem: () => ({ status: 200, body: reply('taskmind', 'MSSESS_APP_taskmind', '/taskmind/', TOKEN) }),
   });
-  assert.equal(await other.signIn(), 'failed');
+  assert.equal(await legacyReply.signin.signIn(), 'failed');
+  assert.deepEqual(legacyReply.cookies.jar, []);
+  const other = setup({ app: 'taskmind', path: '/TaskMind/' });
+  assert.equal(await other.signin.signIn(), 'failed');
+  assert.deepEqual(other.browser.opened, []);
+  assert.deepEqual(other.redeemed, []);
 });
 
 test('the redemption POST: JSON, no Origin, no cookies, no redirect followed, a size cap', async t => {
@@ -405,7 +411,7 @@ test('in MindSuite the pane\'s Sign in is the one sign-in: the broker runs it, t
   const asked = [];
   const pane = fakePane();
   const signin = ns.createNativeSignin({
-    app: 'taskmind', name: 'TaskMind', start: 'https://seancheren.com/TaskMind/', nativePath: '/TaskMind/',
+    app: 'taskmind', name: 'TaskMind', start: 'https://seancheren.com/taskmind/',
     contents: () => pane, cookies: fakeCookies(), openExternal: async () => { throw new Error('the pane opens no browser itself'); },
     defer: fn => fn(), broker: { request: async app => { asked.push(app); return asked.length === 1 ? 'done' : 'cancelled'; } },
   });
@@ -413,12 +419,12 @@ test('in MindSuite the pane\'s Sign in is the one sign-in: the broker runs it, t
   assert.equal(await signin.signIn(), 'cancelled');
   assert.deepEqual(asked, ['taskmind', 'taskmind']);
   assert.deepEqual(pane.loads, [
-    'https://seancheren.com/account/app/native.php?app=taskmind&status=waiting', 'https://seancheren.com/TaskMind/',
+    'https://seancheren.com/account/app/native.php?app=taskmind&status=waiting', 'https://seancheren.com/taskmind/',
     'https://seancheren.com/account/app/native.php?app=taskmind&status=waiting', 'https://seancheren.com/account/app/native.php?app=taskmind',
   ]);
   signin.show(true);
   signin.show(false);
-  assert.deepEqual(pane.loads.slice(-2), ['https://seancheren.com/TaskMind/', 'https://seancheren.com/account/app/native.php?app=taskmind']);
+  assert.deepEqual(pane.loads.slice(-2), ['https://seancheren.com/taskmind/', 'https://seancheren.com/account/app/native.php?app=taskmind']);
 });
 
 test('a code from the one sign-in is redeemed as the pane\'s own; Sign Out of MindSuite ends the credential at the site and drops the cookie', async () => {
@@ -443,7 +449,7 @@ test('a code from the one sign-in is redeemed as the pane\'s own; Sign Out of Mi
 
 test('each native pane has its own persistent session', () => {
   assert.deepEqual(ns.NATIVE_APP_PARTITIONS, { planmind: 'persist:planmind', taskmind: 'persist:taskmind' });
-  assert.deepEqual(Object.keys(ns.NATIVE_APP_PARTITIONS), Object.keys(ns.NATIVE_APP_PATHS));
+  assert.deepEqual(Object.keys(ns.NATIVE_APP_PARTITIONS), Object.keys(ns.NATIVE_PANE_PATHS));
   const { localApps, CALMIND_PARTITION } = require('../local-apps.cjs');
   for (const partition of [CALMIND_PARTITION, ...Object.values(localApps).map(entry => entry.partition)]) assert.ok(!Object.values(ns.NATIVE_APP_PARTITIONS).includes(partition), partition);
 });
@@ -453,16 +459,16 @@ test('a signed-in pane stays signed in: its credential moves from the default se
   const OTHER = 'ef'.repeat(32);
   const from = fakeCookies([
     // MindSuite 0.13: TaskMind's pane opened the interim /taskmind/; PlanMind's /PlanMind/.
-    { name: 'MSSESS_APP_taskmind', value: TOKEN, domain: 'seancheren.com', path: '/taskmind/', hostOnly: true, expirationDate: 2000000000 },
+    { name: 'MSSESS_APP_taskmind', value: TOKEN, domain: 'seancheren.com', path: '/taskmind/', hostOnly: true, secure: true, httpOnly: true, expirationDate: 2000000000 },
     { name: 'MSSESS_APP_planmind', value: OTHER, domain: 'seancheren.com', path: '/PlanMind/', hostOnly: true },
     { name: 'MSSESS', value: 'account', domain: 'seancheren.com', path: '/', hostOnly: true },
     { name: 'MSSESS_APP_taskmind', value: 'not-a-token', domain: 'seancheren.com', path: '/taskmind/', hostOnly: true },
   ]);
   const task = fakeCookies(), plan = fakeCookies();
   assert.equal(await ns.moveNativeCredential({ from, to: task, origin, app: 'taskmind' }), 'moved');
-  assert.equal((await ns.nativeCookie(task, origin, 'taskmind', '/TaskMind/')).value, TOKEN, 'at /TaskMind/ now');
+  assert.equal((await ns.nativeCookie(task, origin, 'taskmind', '/taskmind/')).value, TOKEN);
   assert.deepEqual(task.jar.map(c => [c.name, c.path, c.httpOnly, c.secure, c.sameSite, c.expirationDate, c.hostOnly]),
-    [['MSSESS_APP_taskmind', '/TaskMind/', true, true, 'lax', 2000000000, true]]);
+    [['MSSESS_APP_taskmind', '/taskmind/', true, true, 'lax', 2000000000, true]]);
   assert.equal(await ns.moveNativeCredential({ from, to: plan, origin, app: 'planmind' }), 'moved');
   assert.equal((await ns.nativeCookie(plan, origin, 'planmind', '/PlanMind/')).value, OTHER);
   assert.ok(plan.jar[0].expirationDate > Date.now() / 1000, 'a session cookie gets the credential\'s own lifetime');
@@ -485,7 +491,55 @@ test('a signed-in pane stays signed in: its credential moves from the default se
   await assert.rejects(ns.moveNativeCredential({ from: keep, to: fakeCookies(), origin, app: 'calmind' }), /no native app/);
 });
 
-test('each native pane opens exactly the path the site issues its native_<app> credential for (MSA_NATIVE_WEB_PATHS)', () => {
+const TASK_COOKIE = {
+  name: 'MSSESS_APP_taskmind', value: TOKEN, domain: 'seancheren.com', path: '/TaskMind/',
+  hostOnly: true, secure: true, httpOnly: true, sameSite: 'lax', expirationDate: 2000000000,
+};
+
+test('move the existing TaskMind pane credential to the workspace path, with its expiration and flags', async () => {
+  const origin = 'https://seancheren.com';
+  const unrelated = [
+    { ...TASK_COOKIE, name: 'MSSESS_APP_planmind' },
+    { ...TASK_COOKIE, value: 'bad' },
+    { ...TASK_COOKIE, domain: '.seancheren.com', hostOnly: false },
+    { ...TASK_COOKIE, domain: 'test.seancheren.com' },
+    { ...TASK_COOKIE, path: '/' },
+    { ...TASK_COOKIE, name: 'MSSESS_DEV_APP_taskmind', secure: false },
+    { ...TASK_COOKIE, name: 'MSSESS_TEST_APP_taskmind', httpOnly: false },
+  ];
+  const cookies = fakeCookies([TASK_COOKIE, ...unrelated]);
+  const set = cookies.set.bind(cookies);
+  cookies.set = async () => { throw new Error('write failed'); };
+  await assert.rejects(ns.moveTaskMindPaneCredential(cookies, origin), /write failed/);
+  assert.deepEqual(cookies.jar, [TASK_COOKIE, ...unrelated]);
+  cookies.set = set;
+  await ns.moveTaskMindPaneCredential(cookies, origin);
+  const scoped = { ...TASK_COOKIE, url: origin + '/taskmind/', path: '/taskmind/' };
+  assert.deepEqual(cookies.jar, [...unrelated, scoped]);
+  await ns.moveTaskMindPaneCredential(cookies, origin);
+  assert.deepEqual(cookies.jar, [...unrelated, scoped]);
+});
+
+test('TaskMind keeps an already scoped session and signs out across both paths after an interrupted migration', async () => {
+  const origin = 'https://seancheren.com', path = '/taskmind/';
+  const current = { ...TASK_COOKIE, path, value: 'ef'.repeat(32) };
+  const cookies = fakeCookies([TASK_COOKIE, current]);
+  await ns.moveTaskMindPaneCredential(cookies, origin);
+  assert.deepEqual(cookies.jar, [current]);
+
+  // If removal has not finished, sign-out still revokes both distinct credentials and removes local copies even offline.
+  cookies.jar.push(TASK_COOKIE);
+  const posts = [];
+  const redeem = async (endpoint, body) => {
+    posts.push([endpoint, JSON.parse(body)]);
+    throw new Error('offline');
+  };
+  assert.equal(await ns.signOutNative({ origin, app: 'taskmind', path, cookies, redeem }), false);
+  assert.deepEqual(posts, [current.value, TOKEN].map(signout => [origin + '/account/app/session.php', { signout, app: 'taskmind' }]));
+  assert.deepEqual(cookies.jar, []);
+});
+
+test('pane paths are accepted by the site and redemption still requires the canonical issuance path', () => {
   const { readFileSync } = require('node:fs');
   const { join } = require('node:path');
   // The canon, not a site checkout: a change to the sign-in library cannot pass on a stale copy.
@@ -494,6 +548,7 @@ test('each native pane opens exactly the path the site issues its native_<app> c
   assert.ok(table, 'MSA_NATIVE_WEB_PATHS is in the sign-in library');
   const site = Object.fromEntries([...table[1].matchAll(/'(\w+)' => '([^']+)'/g)].map(m => [m[1], m[2]]));
   assert.deepEqual(ns.NATIVE_APP_PATHS, { planmind: site.planmind, taskmind: site.taskmind });
-  assert.equal(ns.NATIVE_APP_PATHS.taskmind, '/TaskMind/', 'TaskMind\'s pane is the Expo app, not the interim /taskmind/ page');
+  assert.deepEqual(ns.NATIVE_PANE_PATHS, { planmind: site.planmind, taskmind: '/taskmind/' });
+  assert.match(php, /const MSA_NATIVE_WEB_LEGACY_PATHS = \['taskmind' => \['\/taskmind\/'\]\];/);
   assert.ok(Object.isFrozen(ns.NATIVE_APP_PATHS));
 });

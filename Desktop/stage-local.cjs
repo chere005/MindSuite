@@ -113,8 +113,10 @@ async function desktopFiles(desktop) {
 
 /** The FILES of an asar archive, as paths with /: its listing names folders too, and a folder cannot be extracted. */
 function archiveFiles(asar, archive) {
-  return asar.listPackage(archive).map(item => item.slice(1).split(sep).join('/'))
-    .filter(file => !('files' in asar.statFile(archive, file)));
+  // ASAR resolves nested paths using the host separator. Normalize after its lookup.
+  return asar.listPackage(archive).map(item => item.slice(1))
+    .filter(file => !('files' in asar.statFile(archive, file)))
+    .map(file => file.split(sep).join('/'));
 }
 
 /** Write the CalMind files named by `files` (paths with /) into build/calmind; read(file) gives the bytes. */
@@ -206,7 +208,7 @@ async function stageInstalled(build, { env, release, calmindDev }) {
     calFacts = await inspectInstalled(calApp, 'calmind', release);
     const calArchive = join(calApp, 'Contents/Resources/app.asar');
     checkCalMindPackage(JSON.parse(asar.extractFile(calArchive, 'package.json')));
-    const calDir = await copyCalMind(archiveFiles(asar, calArchive), async file => asar.extractFile(calArchive, file), build);
+    const calDir = await copyCalMind(archiveFiles(asar, calArchive), async file => asar.extractFile(calArchive, file.split('/').join(sep)), build);
     calFacts = { source: 'installed', ...calFacts, sha256: await digestTree(calDir) };
   }
   const scrollmind = resolve(env.MINDSUITE_SCROLLMIND_APP || '/Applications/ScrollMind.app');

@@ -25,10 +25,12 @@ const Nav = Object.freeze({
   OpenExternal: 'open-external', // another account page (settings, passkeys): the system browser opens it, never the pane
 });
 
-/** The page each native pane opens, which is exactly the path its `native_<app>` credential is for: the site's
- *  MSA_NATIVE_WEB_PATHS (packages/mind-server/lib/mindsuite-app-signin.php; a test holds the two equal). TaskMind's pane is
- *  the Expo app at /TaskMind/; the suite table's /taskmind/ stays the interim web page the site's MindSuite tab frames. */
+/** The exact paths the site names in its native credential replies (MSA_NATIVE_WEB_PATHS). */
 const NATIVE_APP_PATHS = Object.freeze({ planmind: '/PlanMind/', taskmind: '/TaskMind/' });
+
+/** TaskMind Desktop uses the existing workspace until the Expo app has its views and data. The site already accepts
+ *  the same TaskMind credential there (MSA_NATIVE_WEB_LEGACY_PATHS). */
+const NATIVE_PANE_PATHS = Object.freeze({ ...NATIVE_APP_PATHS, taskmind: '/taskmind/' });
 
 /** Each native pane's own persistent session, as CalMind's and MealMind's panes have theirs (local-apps.cjs). */
 const NATIVE_APP_PARTITIONS = Object.freeze({ planmind: 'persist:planmind', taskmind: 'persist:taskmind' });
@@ -155,7 +157,7 @@ function redemptionBody(code, verifier, redirect) {
   return JSON.stringify({ code, verifier, redirect_uri: redirect });
 }
 
-/** Accept only the answer this pane can use: ok, this app, `<instance cookie>_APP_<app>`, the pane's own path exactly,
+/** Accept only the answer this app can use: ok, this app, `<instance cookie>_APP_<app>`, its issuance path exactly,
  *  and a 64-hex token. Throws otherwise. */
 function checkReply(body, app, startPath) {
   const bad = () => { throw new Error('unusable sign-in reply'); };
@@ -212,15 +214,15 @@ async function purgeLegacyCookies(cookies, host) {
  * (suite-signin.cjs) both end here, so the credential is the same whichever trip produced the code.
  */
 async function redeemNativeCode({ origin, app, startPath, cookies, code, verifier, redirect, redeem = redeemOverHttps }) {
-  if (!hex64(code)) return 'failed';
+  if (startPath !== NATIVE_PANE_PATHS[app] || !hex64(code)) return 'failed';
   let reply;
   try { reply = await redeem(`${origin}/account/app/session.php`, redemptionBody(code, verifier, redirect)); } catch { return 'failed'; }
   if (!reply || reply.status !== 200) return 'failed';
   let cred;
-  try { cred = checkReply(reply.body, app, startPath); } catch { return 'failed'; }
+  try { cred = checkReply(reply.body, app, NATIVE_APP_PATHS[app]); } catch { return 'failed'; }
   try {
     await cookies.set({
-      url: origin + cred.path, name: cred.cookie, value: cred.token, path: cred.path, secure: origin.startsWith('https:'),
+      url: origin + startPath, name: cred.cookie, value: cred.token, path: startPath, secure: origin.startsWith('https:'),
       httpOnly: true, sameSite: 'lax', expirationDate: Math.floor(Date.now() / 1000) + 400 * 24 * 3600,
     });
     // Fails closed: an old full-account cookie that could not be deleted keeps the app shut.
@@ -231,7 +233,8 @@ async function redeemNativeCode({ origin, app, startPath, cookies, code, verifie
 
 /** This app's credential cookie in `cookies` at its path, or null. */
 async function nativeCookie(cookies, origin, app, path) {
-  return (await nativeCookies(cookies, origin, app, path))[0] ?? null;
+  const matching = app === 'taskmind' ? await taskMindCookies(cookies, origin, path) : await nativeCookies(cookies, origin, app, path);
+  return matching[0] ?? null;
 }
 
 /** Every credential cookie of this app in `cookies` that a request to `path` would carry (one per site instance). */
@@ -241,19 +244,28 @@ async function nativeCookies(cookies, origin, app, path) {
     && hex64(c.value));
 }
 
+/** TaskMind's exact host-only credentials at one of its two registered paths. */
+async function taskMindCookies(cookies, origin, path) {
+  const host = new URL(origin).hostname;
+  return (await nativeCookies(cookies, origin, 'taskmind', path)).filter(c =>
+    c.path === path && c.domain === host && c.hostOnly && c.secure && c.httpOnly);
+}
+
 /**
  * Move one app's credential out of the default session (`from`, where MindSuite 0.13 and older kept it) into the pane's own
- * session (`to`), at the path it is for now (NATIVE_APP_PATHS): the token is the same native_<app> credential, and the site
- * checks only the path it is sent to, so a pane signed in before the move stays signed in (TaskMind's from the day the site
- * issues it for /TaskMind/). The copy is written first and the old one removed after, so a failure leaves a credential
+ * session (`to`), at the path the pane opens. The site knows the path and accepts the same native_<app> credential.
+ * The copy is written first and the old one removed after, so a failure leaves a credential
  * somewhere and the move is tried again. 'moved', 'present' (the pane's session already holds one; the old copy is dropped)
  * or 'none'. Logs nothing, returns no token.
  */
 async function moveNativeCredential({ from, to, origin, app }) {
-  const path = NATIVE_APP_PATHS[app], legacy = LEGACY_NATIVE_PATHS[app];
+  const path = NATIVE_PANE_PATHS[app], legacy = LEGACY_NATIVE_PATHS[app];
   if (!path || !legacy) throw new Error(`no native app ${app}`);
   const old = [];
-  for (const at of legacy) old.push(...(await nativeCookies(from, origin, app, at)).filter(c => c.path === at));
+  for (const at of legacy) {
+    const matching = app === 'taskmind' ? await taskMindCookies(from, origin, at) : await nativeCookies(from, origin, app, at);
+    old.push(...matching.filter(c => c.path === at));
+  }
   let outcome = 'none';
   if (await nativeCookie(to, origin, app, path)) outcome = 'present';
   else if (old.length) {
@@ -275,30 +287,57 @@ async function moveNativeCredential({ from, to, origin, app }) {
   return outcome;
 }
 
+/** Move a credential saved by Desktop 0.14–0.16 to the workspace path within its own TaskMind cookie store. */
+async function moveTaskMindPaneCredential(cookies, origin) {
+  const from = NATIVE_APP_PATHS.taskmind, to = NATIVE_PANE_PATHS.taskmind;
+  const previous = await taskMindCookies(cookies, origin, from);
+  if (previous.length === 0) return;
+  const current = new Set((await taskMindCookies(cookies, origin, to)).map(c => c.name));
+  for (const { name, value, expirationDate } of previous) {
+    if (!current.has(name)) await cookies.set({
+      url: origin + to, name, value, path: to, secure: true, httpOnly: true, sameSite: 'lax', expirationDate,
+    });
+  }
+  if (typeof cookies.flushStore === 'function') await cookies.flushStore();
+  for (const { name } of previous) await cookies.remove(origin + from, name);
+  if (typeof cookies.flushStore === 'function') await cookies.flushStore();
+}
+
 /**
  * Sign this app out: the site revokes the credential (session.php {"signout": token}, which ends only a native session of
  * this app), then the cookie is removed whatever the site said, so the pane is signed out here either way. true when the
  * site confirmed the revocation.
  */
 async function signOutNative({ origin, app, path, cookies, redeem = redeemOverHttps }) {
-  let cookie = null;
-  try { cookie = await nativeCookie(cookies, origin, app, path); } catch { cookie = null; }
-  if (!cookie) return true;
-  let revoked = false;
+  if (path !== NATIVE_PANE_PATHS[app]) return false;
+  let credentials;
   try {
-    const reply = await redeem(`${origin}/account/app/session.php`, JSON.stringify({ signout: cookie.value, app }));
-    revoked = reply?.status === 200;
-  } catch { revoked = false; }
+    if (app === 'taskmind') {
+      // Include an older copy if the migration could not finish removing it.
+      credentials = [...await taskMindCookies(cookies, origin, path), ...await taskMindCookies(cookies, origin, NATIVE_APP_PATHS.taskmind)];
+    } else {
+      const cookie = await nativeCookie(cookies, origin, app, path);
+      credentials = cookie ? [{ ...cookie, path }] : [];
+    }
+  } catch { return true; }
+  if (credentials.length === 0) return true;
+  let revoked = true;
+  for (const token of new Set(credentials.map(c => c.value))) {
+    try {
+      const reply = await redeem(`${origin}/account/app/session.php`, JSON.stringify({ signout: token, app }));
+      if (reply?.status !== 200) revoked = false;
+    } catch { revoked = false; }
+  }
   try {
-    await cookies.remove(origin + path, cookie.name);
+    for (const cookie of credentials) await cookies.remove(origin + cookie.path, cookie.name);
     if (typeof cookies.flushStore === 'function') await cookies.flushStore();
   } catch { /* the pane reloads to its page either way */ }
   return revoked;
 }
 
 /**
- * One pane's sign-in. `start` is the address the pane opens; `nativePath` the path the site fixes its cookie to
- * (MSA_NATIVE_WEB_PATHS). The pane is `contents()` (an Electron WebContents or null), its store `cookies`.
+ * One pane's sign-in. `start` is its NATIVE_PANE_PATHS address. The pane is `contents()` (an Electron WebContents or
+ * null), its store `cookies`.
  *   firstUrl()            purge the old full-account cookie, then the app; the status page when the purge failed
  *   open(load)            load firstUrl() with `load`; a first load the judge sent elsewhere is not a failure
  *   judge(url, details)   true loads it; otherwise the navigation is refused and its action runs beside it
@@ -306,7 +345,7 @@ async function signOutNative({ origin, app, path, cookies, redeem = redeemOverHt
  *   dispose()             end a sign-in that is waiting
  */
 function createNativeSignin({
-  app, name, start, nativePath, contents, cookies, openExternal, focus = () => {},
+  app, name, start, contents, cookies, openExternal, focus = () => {},
   redeem = redeemOverHttps, listen = loopback.listen, limitMs = loopback.LIMIT_MS, defer = setImmediate, broker = null,
 }) {
   const startUrl = new URL(start);
@@ -345,7 +384,7 @@ function createNativeSignin({
 
   async function attempt() {
     // A pane that opens another path can never use the cookie: say so without spending a code.
-    if (startUrl.pathname !== nativePath) return 'failed';
+    if (startUrl.pathname !== NATIVE_PANE_PATHS[app]) return 'failed';
     // In MindSuite the one sign-in (suite-signin.cjs) runs the browser half for every app at once and redeems this app's
     // code through redeemNativeCode, as below.
     if (broker) return broker.request(app);
@@ -406,6 +445,6 @@ function createNativeSignin({
 }
 
 module.exports = {
-  LEGACY_COOKIES, LEGACY_NATIVE_PATHS, NATIVE_APP_PARTITIONS, NATIVE_APP_PATHS, Nav, authorizeUrl, checkReply, classify, createNativeSignin, loopbackRedirect, newPkce, originOf,
-  moveNativeCredential, nativeCookie, parseCallback, purgeLegacyCookies, redeemNativeCode, redeemOverHttps, redemptionBody, s256, signOutNative, statusPage,
+  LEGACY_COOKIES, LEGACY_NATIVE_PATHS, NATIVE_APP_PARTITIONS, NATIVE_APP_PATHS, NATIVE_PANE_PATHS, Nav, authorizeUrl, checkReply, classify, createNativeSignin, loopbackRedirect, newPkce, originOf,
+  moveNativeCredential, moveTaskMindPaneCredential, nativeCookie, parseCallback, purgeLegacyCookies, redeemNativeCode, redeemOverHttps, redemptionBody, s256, signOutNative, statusPage,
 };
