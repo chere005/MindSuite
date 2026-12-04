@@ -25,6 +25,7 @@
     "start": "expo start --port 8085",
     "android": "expo run:android --port 8085",
     "ios": "expo run:ios --port 8085",
-    "web": "expo start --web --port 8085"
+    "web": "node tools/expo-web.mjs start --web --port 8085",
+    "export:web": "node tools/expo-web.mjs export -p web --output-dir dist"
   }
 }

@@ -7,7 +7,7 @@
     "dev": "node tools/preview.mjs",
     "build": "npm run export:web && node tools/package.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p apps/app",
-    "test:core": "vitest run && npm run test:atomic",
+    "test:core": "node --test tools/test-app-config.mjs && vitest run && npm run test:atomic",
     "test:server": "node tools/php.mjs server/tools/test.php",
     "test:atomic": "node tools/php.mjs server/tools/atomic-test.php",
     "check:version": "node tools/version.mjs check",
@@ -20,7 +20,7 @@
     "deploy": "sh tools/deploy.sh",
     "dtp": "sh tools/dtp.sh",
     "tdtp": "sh tools/tdtp.sh",
-    "export:web": "npm -w app exec expo export -- -p web --output-dir dist",
+    "export:web": "npm -w app run export:web --",
     "web": "npm -w app run web"
   },
   "devDependencies": {
