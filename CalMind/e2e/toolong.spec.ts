@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 import { enroll } from './account';
 import { olderServer } from './olderserver';
 
+// A controlled WebKit page bypasses Playwright routing for the capability probe.
+// Let the old-server fixture see it so this note is actually sent inline.
+test.use({ serviceWorkers: 'block' });
+
 /**
  * A note too long to save.
  *
@@ -26,11 +30,14 @@ test('an over-long note says so instead of quietly living on one device', async 
   // The title touch collapsed the body to its view (deterministic since
   // the title-tap rule, 2026-08-18) — reopen it the way a hand would.
   await page.getByTestId('note-body-view').click();
-  await page.getByTestId('note-body-edit').fill('x'.repeat(70_000));
+  const body = page.getByTestId('note-body-edit');
+  await expect(body).toBeFocused();
+  await body.fill('x'.repeat(70_000));
   await page.getByTestId('note-back').click();
-  await page.waitForTimeout(3_000);
 
-  await page.getByTestId('topbar-sync').click();
+  const sync = page.getByTestId('topbar-sync');
+  await expect(sync).toHaveAttribute('aria-label', /too long to save/, { timeout: 20_000 });
+  await sync.click();
   await page.getByText('Settings', { exact: true }).click();
   await expect(
     page.getByText(/too long to save/),
