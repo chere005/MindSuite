@@ -14,8 +14,8 @@ const { openNoteMind } = require('./notemind.cjs');
 const { flag, runLease } = require('./scroll-lease.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
 const {
-  NATIVE_APP_PARTITIONS, NATIVE_APP_PATHS, createNativeSignin, moveNativeCredential, nativeCookie, purgeLegacyCookies, redeemNativeCode,
-  signOutNative,
+  NATIVE_APP_PARTITIONS, NATIVE_PANE_PATHS, createNativeSignin, moveNativeCredential, moveTaskMindPaneCredential, nativeCookie,
+  purgeLegacyCookies, redeemNativeCode, signOutNative,
 } = require('./native-signin.cjs');
 const { createSuiteSignin, redeemAtApi, revokeAtApi } = require('./suite-signin.cjs');
 const { STORES: ICLOUD_STORES, shareICloudToken } = require('./icloud-share.cjs');
@@ -69,10 +69,9 @@ function start() {
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSessions = new Map(), nativeSignins = new Map();
   let suiteSignin = null;
   // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs), each in a
-  // session of its own (NATIVE_APP_PARTITIONS). Their panes open the path that credential is for (NATIVE_APP_PATHS), not the
-  // suite table's web path.
+  // session of its own (NATIVE_APP_PARTITIONS). Their panes open the paths in NATIVE_PANE_PATHS.
   const NATIVE_APPS = { planmind: { app: 'planmind', name: 'PlanMind' }, taskmind: { app: 'taskmind', name: 'TaskMind' } };
-  const paneFor = key => NATIVE_APP_PATHS[key] ?? appFor(key).path;
+  const paneFor = key => NATIVE_PANE_PATHS[key] ?? appFor(key).path;
   // Every sign-in page opens in the system browser; tests open nothing.
   const openBrowser = url => (testing ? Promise.resolve() : shell.openExternal(url));
   const bringBack = key => {
@@ -222,7 +221,7 @@ function start() {
     if (NATIVE_APPS[key]) {
       const path = paneFor(key);
       native = createNativeSignin({
-        ...NATIVE_APPS[key], start: origin + path, nativePath: path, cookies: own.cookies,
+        ...NATIVE_APPS[key], start: origin + path, cookies: own.cookies,
         contents: () => (views.get(key) === view ? contents : null), openExternal: openBrowser, focus: () => bringBack(key),
         broker: suiteSignin,
       });
@@ -487,6 +486,8 @@ function start() {
     });
     await migrateSignIn();
     await migrateNativeSessions();
+    // Older Desktop releases already moved TaskMind out of the default session. Re-scope that copy before opening its pane.
+    if (!testing) await moveTaskMindPaneCredential(nativeSessions.get('taskmind').cookies, origin).catch(() => {});
     // CalMind and MealMind sign in through the system browser with a scoped bearer token (the CalMind app's shell/appsignin.cjs); the suite's
     // full-account cookie an older MindSuite let their panes hold is removed, so they ask for one sign-in. A failure only
     // leaves the cookie unused: those apps no longer read it in MindSuite.
