@@ -11,6 +11,7 @@
     "test:storage": "php packages/mind-server/tools/atomic-test.php",
     "test:auth": "php packages/mind-server/tools/test-mindsuite-auth.php && php packages/mind-server/tools/test-mindsuite-passwordless.php && php packages/mind-server/tools/test-mindsuite-reset.php && php packages/mind-server/tools/webauthn-test.php && php packages/mind-server/tools/mindsuite-app-signin-test.php",
     "test:mail": "php packages/mind-server/tools/mail-test.php",
+    "try": "sh tools/suite/try.sh",
     "deploy": "sh tools/suite/deploy.sh",
     "dtp": "sh tools/suite/dtp.sh",
     "tdtp": "sh tools/suite/dtp.sh --full"

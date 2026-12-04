@@ -1,11 +1,25 @@
 #!/bin/sh
-# Suite bootstrap/pre-push checks. App lanes also run their own product gates.
+# Suite checks. Feature branches can use --fast [PlanMind|TaskMind].
 set -eu
+FAST=0
+TARGET=
+case "$#:$*" in
+  0:) ;;
+  '1:--fast') FAST=1 ;;
+  '2:--fast PlanMind'|'2:--fast TaskMind') FAST=1; TARGET=$2 ;;
+  *) echo 'usage: npm run preflight -- [--fast [PlanMind|TaskMind]]' >&2; exit 2 ;;
+esac
+
 cd "$(dirname "$0")/.."
 ROOT=$(pwd -P)
 AGENTSUITE_DIR="${AGENTSUITE_DIR:-$(cd .. && pwd)/AgentSuite}"
 CHECK="$AGENTSUITE_DIR/tools/check-workflows.py"
 [ -f "$CHECK" ] || { echo "AgentSuite workflow checker is missing; set AGENTSUITE_DIR." >&2; exit 1; }
+
+check_names() {
+  sh tools/suite/check-names.sh tree
+  sh tools/suite/check-names.sh literals
+}
 
 for APP in CalMind MealMind PlanMind TaskMind ReadMind AcctMind; do
   [ -f "$APP/AGENTS.md" ]
@@ -30,6 +44,32 @@ git diff --cached --check
 . tools/suite/python.sh
 mind_python
 $MIND_PYTHON "$CHECK" "$ROOT"
+if [ "$FAST" = 1 ]; then
+  BASE=$(git merge-base HEAD refs/heads/main) || {
+    echo 'Fast preflight needs the feature branch and local main to share a commit.' >&2
+    exit 1
+  }
+  git diff --check "$BASE" HEAD
+  sh tools/suite/check-personal-data.sh
+  check_names
+  sh tools/suite/check-names.sh staged
+  for APP in PlanMind TaskMind; do
+    if [ -n "$TARGET" ]; then
+      [ "$TARGET" = "$APP" ] || continue
+    else
+      # Include branch commits and local edits. A shared TypeScript change can
+      # affect both apps, even when their own directories have no changes.
+      CHANGED=$(git diff --name-only --no-renames "$BASE" -- "$APP/" packages/mind-core/)
+      UNTRACKED=$(git ls-files --others --exclude-standard -- "$APP/" packages/mind-core/)
+      [ -n "$CHANGED$UNTRACKED" ] || continue
+    fi
+    echo "==> $APP core tests"
+    (cd "$APP" && npm run --silent test:core)
+  done
+  echo 'Fast preflight passed.'
+  exit 0
+fi
+
 node tools/check-shared.mjs
 node tools/suite/check-sibling-copies.mjs
 node tools/check-app-ids.mjs
@@ -39,7 +79,7 @@ for SIBLING in NoteMind ScrollMind DisplayMind; do
   [ -f "$ROOT/../$SIBLING/assets/logo.svg" ] && node tools/check-icons.mjs --root "$ROOT/../$SIBLING"
 done
 # one node --test runs the files in parallel processes (each works in its own temp dir)
-node --test tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs
+node --test tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs tools/test-fast-preflight.mjs tools/test-try.mjs
 node tools/mindsuite-release.mjs check --repo "$ROOT"
 # @mind/core has no install of its own; it borrows the tsc and vitest installed in tools/suite.
 [ -f tools/suite/node_modules/vitest/vitest.mjs ] ||
@@ -65,8 +105,7 @@ sh tools/suite/check-plan.sh
 sh tools/suite/check-personal-data.sh --self-test
 sh tools/suite/check-personal-data.sh
 sh tools/suite/check-names.sh --self-test
-sh tools/suite/check-names.sh tree
-sh tools/suite/check-names.sh literals
+check_names
 sh tools/suite/check-machine-env.sh
 sh tools/suite/check-locked-install.sh CalMind MealMind AcctMind PlanMind TaskMind
 sh tools/suite/check-retry-installs.sh CalMind MealMind AcctMind PlanMind TaskMind

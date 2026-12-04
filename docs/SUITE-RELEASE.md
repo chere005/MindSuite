@@ -93,6 +93,7 @@ the file is per machine). They share no file in `tools/shared-files.json`;
 tools/suite/plan.sh       The release graph (ORDER, downstream_of); sourced, never run.
 tools/suite/deploy.sh     Deploy the suite, or one target and its downstream.
 tools/suite/dtp.sh        The suite orchestrator behind `npm run dtp` / `tdtp`.
+tools/suite/try.sh        The branch-local PlanMind and TaskMind web preview.
 tools/suite/check-heavy-lock.sh  The proofs of the heavy-build lock
                   (CalMind/tools/heavy-lock.sh): each guarantee shown
                   holding, then broken out of a copy and shown caught.
@@ -112,6 +113,22 @@ npm run typecheck # @mind/core
 npm run check:shared          # every shared-files.json group, against its origin
 sh tools/suite/check-heavy-lock.sh   # after a change to the heavy-build lock (~2.5 min)
 ```
+
+## Local try builds
+
+Run `npm run preflight -- --fast` for branch changes. It checks whitespace,
+quiet CI and privacy, and runs core tests for changed pilot apps. Pass
+`PlanMind` or `TaskMind` after `--fast` to select that app's core tests.
+Releases use the full `npm run preflight`.
+
+From a clean feature branch with the app's locked dependencies installed, run
+`npm run try -- PlanMind` or `npm run try -- TaskMind`. The command uses the
+normal web build in offline mode, stamps the checkout's build
+`<app-version>-dev+<commit>`, and starts the app's loopback preview with a
+disposable workspace. The preview needs the site's local source checkout for
+the shared account page. Use `--build-only` for the packaged files under the
+app's `dist/`, or `--port <port>` to select the preview port. The export takes
+the shared build lock and exits promptly if another build holds it.
 
 ## Deploying
 

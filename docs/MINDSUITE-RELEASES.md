@@ -22,6 +22,10 @@ below that name it are history.
 
 <!-- releases: newest first; written by tools/mindsuite-release.mjs -->
 
+## MindSuite 1.119.0 (2026-12-04)
+
+Adds local PlanMind and TaskMind web previews and a fast preflight for branch changes.
+
 ## MindSuite 1.118.0 (2026-12-04)
 
 Matches NoteMind 1.29.0: `v1.29.0` (NoteMind repo).
