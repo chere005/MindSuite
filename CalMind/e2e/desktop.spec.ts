@@ -54,14 +54,17 @@ test('at 1280×820 the sidebar and a detail pane with the edit form', async ({ p
   expect(grid.width, 'the month grid fills the main pane').toBeGreaterThan(main.width - 40);
   expect(await overflow(page), 'no sideways scroll at desktop width').toBeLessThanOrEqual(0);
 
-  // Notes still hosts its quick-add field under the top bar.
-  for (const tab of ['notes']) {
-    await page.getByTestId(`tab-${tab}`).click();
-    await expect(page.getByTestId('quick-add')).toHaveCount(1);
-    const bar = (await page.getByTestId('wide-main').getByTestId('suite-topbar').first().boundingBox())!;
-    const add = (await page.getByTestId('quick-add').boundingBox())!;
-    expect(add.y, `${tab}: quick add under the top bar`).toBeGreaterThan(bar.y + bar.height);
-  }
+  // Notes hosts Quick Add under the top bar, with the usual gutter below its divider.
+  await page.getByTestId('tab-notes').click();
+  await expect(page.getByTestId('quick-add')).toHaveCount(1);
+  const bar = (await page.getByTestId('wide-main').getByTestId('suite-topbar').first().boundingBox())!;
+  const add = (await page.getByTestId('quick-add').boundingBox())!;
+  const addBar = (await page.getByTestId('quick-add-bar').boundingBox())!;
+  const firstFolder = page.getByTestId('head-fold-General');
+  await expect(firstFolder).toBeVisible();
+  const folder = (await firstFolder.boundingBox())!;
+  expect(add.y, 'Notes Quick Add is under the top bar').toBeGreaterThan(bar.y + bar.height);
+  expect(folder.y - (addBar.y + addBar.height), 'Notes gutter below Quick Add').toBeCloseTo(10, 0);
   // Reminders has the Calendar's card column beside the list (the owner,
   // 2026-11-28), quick add in its Add card: e2e/reminderpane.spec.ts.
   await page.getByTestId('tab-reminders').click();

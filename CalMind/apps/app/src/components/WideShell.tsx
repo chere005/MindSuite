@@ -395,7 +395,7 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
       </PaneCard>
     );
   }
-  return <View style={s.addBar}>{form}</View>;
+  return <View testID="quick-add-bar" style={[s.addBar, tab === 'notes' && s.notesAddBar]}>{form}</View>;
 }
 
 const s = themed(() => StyleSheet.create({
@@ -405,6 +405,9 @@ const s = themed(() => StyleSheet.create({
   results: { flex: 1, minHeight: 0, paddingHorizontal: 16 },
   resultsHead: { color: T.text, fontSize: 18, fontWeight: '700', paddingVertical: 12 },
   addBar: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.line, gap: 4 },
+  // The Notes list starts flush with its header. When Quick Add is inline,
+  // give its bottom divider the gutter the main header gives the list.
+  notesAddBar: { marginBottom: 10 },
   paneAddBody: { padding: 12, gap: 8 },
   paneAddTitle: { color: T.text, fontSize: 15, fontWeight: '700' },
   paneEditTitle: { color: T.text, fontSize: 13, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
