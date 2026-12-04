@@ -13,13 +13,14 @@
  *    `onnxruntime-c` pod unversioned: every build could pick up a different
  *    runtime. Both are pinned to the package's own version.
  *
- * The gradle file lives in node_modules, so it is patched at prebuild (every
- * lane build runs one) by an idempotent rewrite; the pod is pinned in the
- * generated Podfile. Neither changes anything when it is already right.
+ * The gradle file lives in node_modules, so it is patched at prebuild.
+ * On iOS, the checked-in podspec pins Microsoft's NuGet artifact because the
+ * CocoaPods release archive is unavailable.
  */
 const fs = require('fs');
 const path = require('path');
 const { withDangerousMod } = require('expo/config-plugins');
+const iosPod = require('./onnxruntime-c.podspec.json');
 
 function ortPackageDir(projectRoot) {
   return path.dirname(require.resolve('onnxruntime-react-native/package.json', { paths: [projectRoot] }));
@@ -30,6 +31,24 @@ function patchGradle(text, version) {
   return text
     .replace(/\n\s*if \(VersionNumber\.parse\(REACT_NATIVE_VERSION\) < VersionNumber\.parse\("0\.71"\)\) \{[^}]*\}\n/, '\n')
     .replace(/(com\.microsoft\.onnxruntime:onnxruntime-android(?:-qnn)?):latest\.integration@aar/g, `$1:${version}@aar`);
+}
+
+function iosPodVersion(version) {
+  if (iosPod.version !== version) {
+    throw new Error(`with-onnxruntime: iOS podspec is ${iosPod.version}, but onnxruntime-react-native is ${version}`);
+  }
+  return version;
+}
+
+function patchPodfile(text, version) {
+  iosPodVersion(version);
+  const declaration = "  pod 'onnxruntime-c', :podspec => '../plugins/onnxruntime-c.podspec.json'";
+  const existing = /^[ \t]*pod ['"]onnxruntime-c['"].*$/m;
+  if (existing.test(text)) return text.replace(existing, declaration);
+
+  const pinned = text.replace(/^(target .+ do\n)/m, `$1${declaration}\n`);
+  if (pinned === text) throw new Error('with-onnxruntime: no target block in the Podfile');
+  return pinned;
 }
 
 const withOnnxruntime = (config) => {
@@ -48,12 +67,9 @@ const withOnnxruntime = (config) => {
   config = withDangerousMod(config, ['ios', (cfg) => {
     const version = require(path.join(ortPackageDir(cfg.modRequest.projectRoot), 'package.json')).version;
     const file = path.join(cfg.modRequest.platformProjectRoot, 'Podfile');
-    const text = fs.readFileSync(file, 'utf8');
-    if (!text.includes("pod 'onnxruntime-c'")) {
-      const pinned = text.replace(/^(target .+ do\n)/m, `$1  # The photo reader's ONNX Runtime, the same version as onnxruntime-react-native (app/plugins/with-onnxruntime.js).\n  pod 'onnxruntime-c', '${version}'\n`);
-      if (pinned === text) throw new Error('with-onnxruntime: no target block in the Podfile');
-      fs.writeFileSync(file, pinned);
-    }
+    const before = fs.readFileSync(file, 'utf8');
+    const after = patchPodfile(before, version);
+    if (after !== before) fs.writeFileSync(file, after);
     return cfg;
   }]);
   return config;
@@ -61,3 +77,5 @@ const withOnnxruntime = (config) => {
 
 module.exports = withOnnxruntime;
 module.exports.patchGradle = patchGradle;
+module.exports.patchPodfile = patchPodfile;
+module.exports.iosPodVersion = iosPodVersion;

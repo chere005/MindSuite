@@ -1,0 +1,33 @@
+{
+  "name": "onnxruntime-c",
+  "version": "1.24.3",
+  "authors": {
+    "ONNX Runtime": "onnxruntime@microsoft.com"
+  },
+  "license": {
+    "type": "MIT",
+    "file": "LICENSE"
+  },
+  "homepage": "https://onnxruntime.ai",
+  "summary": "ONNX Runtime C/C++ for iOS from Microsoft's NuGet release.",
+  "source": {
+    "http": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg",
+    "type": "zip",
+    "sha256": "e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb"
+  },
+  "platforms": {
+    "ios": "15.1"
+  },
+  "prepare_command": "set -e\n/usr/bin/unzip -q runtimes/ios/native/onnxruntime.xcframework.zip 'onnxruntime.xcframework/*'\ncp -R onnxruntime.xcframework/ios-arm64/onnxruntime.framework/Headers Headers",
+  "vendored_frameworks": "onnxruntime.xcframework",
+  "static_framework": true,
+  "weak_frameworks": ["CoreML"],
+  "source_files": "Headers/*.h",
+  "resource_bundles": {
+    "OnnxRuntimeNotices": ["LICENSE", "ThirdPartyNotices.txt"]
+  },
+  "libraries": "c++",
+  "pod_target_xcconfig": {
+    "OTHER_CPLUSPLUSFLAGS": "-fvisibility=hidden -fvisibility-inlines-hidden"
+  }
+}

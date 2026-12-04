@@ -34,4 +34,23 @@ describe('one ONNX Runtime release everywhere', () => {
     expect(req('onnxruntime-web').env.versions.web).toBe(versions[0]);
     expect(ORT_WEB_DIR).toBe(`ort-${versions[0]}`);
   });
+
+  it('selects the matching checksum-pinned iOS pod in fresh and reused Podfiles', () => {
+    const { patchPodfile } = req('../plugins/with-onnxruntime.js');
+    const podspec = req('../plugins/onnxruntime-c.podspec.json');
+    const version = pinned('onnxruntime-react-native');
+    expect(podspec.version).toBe(version);
+    expect(podspec.source.http).toBe(
+      `https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${version}/microsoft.ml.onnxruntime.${version}.nupkg`,
+    );
+    expect(podspec.source.sha256).toMatch(/^[a-f0-9]{64}$/);
+
+    const start = "target 'MealMind' do\n";
+    const declaration = "  pod 'onnxruntime-c', :podspec => '../plugins/onnxruntime-c.podspec.json'\n";
+    const expected = `${start}${declaration}end\n`;
+    expect(patchPodfile(`${start}end\n`, version)).toBe(expected);
+    expect(patchPodfile(`${start}  pod 'onnxruntime-c', '${version}'\nend\n`, version)).toBe(expected);
+    expect(patchPodfile(expected, version)).toBe(expected);
+    expect(() => patchPodfile(expected, '0.0.0')).toThrow(/iOS podspec is/);
+  });
 });

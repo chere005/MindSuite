@@ -218,6 +218,8 @@ ios_signin_modules_present() {
 # still lists NativeOcr, whose sources no longer exist, and lacks ONNX Runtime.
 ios_ocr_runtime_present() {
   grep -Fq 'onnxruntime-react-native' "$1" 2>/dev/null && grep -Fq 'ExpoImageManipulator' "$1" 2>/dev/null &&
+    grep -Fxq "  - onnxruntime-c ($2)" "$1" 2>/dev/null &&
+    grep -Fq '../plugins/onnxruntime-c.podspec.json' "$1" 2>/dev/null &&
     ! grep -Fq 'NativeOcr' "$1" 2>/dev/null
 }
 prebuild_ios() {
@@ -231,6 +233,7 @@ prebuild_ios() {
   case "$IOS_NAME" in
     ''|*[!A-Za-z0-9]*) echo "no plain expo.name in $APPDIR/app.json (got '$IOS_NAME')" >&2; return 1 ;;
   esac
+  ORT_VERSION=$(cd "$ROOT/$APPDIR" && node -p 'require("./plugins/with-onnxruntime").iosPodVersion(require("onnxruntime-react-native/package.json").version)') || return 1
   IOS_WS="$ROOT/$APPDIR/ios/$IOS_NAME.xcworkspace"
   # THE BUNDLE ID IS BAKED IN THE SAME WAY: prebuild writes app.json's
   # ios.bundleIdentifier into the pbxproj (PRODUCT_BUNDLE_IDENTIFIER) and the
@@ -258,6 +261,10 @@ prebuild_ios() {
     REGEN=1
     echo "    the generated Info.plist has no camera usage string — generating it afresh"
   fi
+  if [ "$REGEN" = 0 ] && ! grep -Fq "pod 'onnxruntime-c', :podspec => '../plugins/onnxruntime-c.podspec.json'" "$ROOT/$APPDIR/ios/Podfile" 2>/dev/null; then
+    REGEN=1
+    echo "    the generated Podfile lacks the pinned ONNX Runtime podspec — generating it afresh"
+  fi
   if [ "$REGEN" = 1 ]; then
     # LANG is not optional: CocoaPods dies in unicode_normalize without a UTF-8
     # locale, naming nothing useful. And note app/ios/build/ is NOT disposable —
@@ -278,15 +285,15 @@ prebuild_ios() {
   # generated before it has no RNCWebView, and the recipe editor would fail on the phone.
   PROVIDER="$ROOT/$APPDIR/ios/Pods/Target Support Files/Pods-$(basename "$IOS_WS" .xcworkspace)/ExpoModulesProvider.swift"
   PODLOCK="$ROOT/$APPDIR/ios/Podfile.lock"
-  if ! ios_signin_modules_present "$PROVIDER" || ! ios_ocr_runtime_present "$PODLOCK" ||
+  if ! ios_signin_modules_present "$PROVIDER" || ! ios_ocr_runtime_present "$PODLOCK" "$ORT_VERSION" ||
      ! grep -Fq 'react-native-webview' "$PODLOCK" 2>/dev/null; then
     echo "    refreshing iOS pods (app sign-in, photo reader, recipe page reader)"
     (cd "$ROOT/$APPDIR/ios" && LANG=en_US.UTF-8 SDKROOT=macosx pod install) || return 1
   fi
   ios_signin_modules_present "$PROVIDER" ||
     { echo "ExpoWebBrowser or ExpoCrypto is missing from the generated iOS workspace" >&2; return 1; }
-  ios_ocr_runtime_present "$PODLOCK" ||
-    { echo "onnxruntime-react-native or ExpoImageManipulator is missing from the generated iOS workspace (or NativeOcr is still in it)" >&2; return 1; }
+  ios_ocr_runtime_present "$PODLOCK" "$ORT_VERSION" ||
+    { echo "the generated iOS workspace needs onnxruntime-react-native, its pinned ONNX Runtime podspec and ExpoImageManipulator, with no NativeOcr" >&2; return 1; }
   grep -Fq 'react-native-webview' "$PODLOCK" 2>/dev/null ||
     { echo "react-native-webview is missing from the generated iOS workspace" >&2; return 1; }
   # NOT an early return on an existing workspace, which is what this function
@@ -399,19 +406,19 @@ PY
       AWAY="$AWAY $U"
     fi
   done
-  [ -n "$TARGETS" ] || {
-    echo "no usable iPhone: not one of this app's phones is reachable" >&2
-    echo "  Plug one in, or name one:  IOS_DEVICE='Some iPhone' sh tools/build-platforms.sh --ios" >&2
-    echo "  or aim the run elsewhere:  IOS_PHONES='<udid> <udid>' sh tools/build-platforms.sh --ios" >&2
-    exit 1
-  }
-
   # ONE BUILD, MANY INSTALLS. The .app is the same bytes on every handset, so
-  # the first phone that answered is the build destination and the others take
-  # the bundle it produced. Building once per phone would be a full Release
-  # build per handset for products that are byte-for-byte the same.
-  BUILD_UDID=$(printf '%s\n' $TARGETS | head -1)
-  echo "    device: $BUILD_UDID ($(phone_name "$BUILD_UDID"))"
+  # prefer the first phone that answered. If every configured phone is away,
+  # build for a generic iOS device and record the bundle for deferred installs.
+  BUILD_UDID=""
+  if [ -n "$TARGETS" ]; then
+    BUILD_UDID=${TARGETS%% *}
+    echo "    device: $BUILD_UDID ($(phone_name "$BUILD_UDID"))"
+  elif [ -n "$AWAY" ]; then
+    echo "    no configured MealMind iPhones are reachable — building for any iOS device"
+  else
+    echo "no configured MealMind iPhone UDIDs" >&2
+    exit 1
+  fi
 
   prebuild_ios || exit 1
   SCHEME=$(basename "$IOS_WS" .xcworkspace)
@@ -419,8 +426,7 @@ PY
   echo "    workspace: $(basename "$IOS_WS")  scheme: $SCHEME"
 
   LOG=$(mktemp "${TMPDIR:-/tmp}/mealmind-ios.XXXXXX")
-  # -destination with a SPECIFIC device, never -sdk: -sdk overrides SDKROOT for
-  # every target in the scheme.
+  # Use -destination, because -sdk overrides SDKROOT for every target in the scheme.
   ios_build() { # <destination> [extra xcodebuild flags]
     _dest="$1"; shift
     xcodebuild -workspace "$IOS_WS" -scheme "$SCHEME" -configuration Release \
@@ -430,9 +436,13 @@ PY
   # iOS newer than this Xcode) cannot be the build destination, and installing
   # does not need it to: the build falls back to ANY iOS device — still a
   # destination, not -sdk, signed with the same profile (CalMind's lane, #122).
-  ios_build "platform=iOS,id=$BUILD_UDID" -allowProvisioningDeviceRegistration && BUILT=0 || BUILT=$?
-  if [ "$BUILT" != 0 ] && grep -qiE 'disk image|device is locked|unlock (the|your) ' "$LOG"; then
-    echo "    the phone could not mount its developer disk image — building for any iOS device instead"
+  if [ -n "$BUILD_UDID" ]; then
+    ios_build "platform=iOS,id=$BUILD_UDID" -allowProvisioningDeviceRegistration && BUILT=0 || BUILT=$?
+    if [ "$BUILT" != 0 ] && grep -qiE 'disk image|device is locked|unlock (the|your) ' "$LOG"; then
+      echo "    the phone could not mount its developer disk image — building for any iOS device instead"
+      ios_build "generic/platform=iOS" && BUILT=0 || BUILT=$?
+    fi
+  else
     ios_build "generic/platform=iOS" && BUILT=0 || BUILT=$?
   fi
   if [ "$BUILT" != 0 ]; then
