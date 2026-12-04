@@ -3,7 +3,7 @@
     "name": "PlanMind",
     "slug": "planmind",
     "scheme": "com.seancheren.planmind",
-    "version": "1.9.0",
+    "version": "1.10.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,11 +12,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.seancheren.planmind",
       "config": { "usesNonExemptEncryption": false },
-      "buildNumber": "3"
+      "buildNumber": "4"
     },
     "android": {
       "package": "com.seancheren.planmind",
-      "versionCode": 1009000,
+      "versionCode": 1010000,
       "adaptiveIcon": {
         "backgroundColor": "#111111",
         "foregroundImage": "./assets/android-icon-foreground.png",
