@@ -601,7 +601,7 @@ export function applyImport(
       amount: row.amount,
       date: row.date,
       account,
-      ...autoCategoryAssignment({ name, description: row.description, category: null }, rules),
+      ...autoCategoryAssignment({ name, description: row.description, category: null, amount: row.amount }, rules),
       order: base + (i + 1) * REORDER_GAP,
       created: now,
       updated: now,

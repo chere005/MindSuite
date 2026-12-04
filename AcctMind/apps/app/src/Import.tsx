@@ -34,6 +34,7 @@ import {
   formatAmount, planImport, readCsv, wellsFargoName,
   type Account, type CsvRead, type CsvRow, type ImportMode, type ImportPlan, type Store,
 } from '@acctmind/core';
+import { Dot } from './Dot';
 import { SPACE, T, TAP } from './theme';
 
 type Preview =
@@ -46,27 +47,38 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
   accounts: readonly Account[];
   onOpen: () => void;
   onClose: () => void;
-  onImport: (account: string, rows: readonly CsvRow[], mode: ImportMode) => void;
+  onImport: (account: string, rows: readonly CsvRow[], mode: ImportMode) => boolean;
 }) {
   const insets = useSafeAreaInsets();
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [selectedAccount, setAccount] = useState<string | null>(null);
+  const [destination, setDestination] = useState<{ id: string; explicit: boolean } | null>(null);
   const [pasted, setPasted] = useState('');
   /** A destructive import is confirmed against the account and ledger shown in its preview. */
   const [confirmation, setConfirmation] = useState<{ mode: ImportMode; account: string; store: Store } | null>(null);
+  const [retryImport, setRetryImport] = useState(false);
   const latestRead = useRef(0);
+  const onlyAccount = accounts.length === 1 ? accounts[0]?.id : undefined;
 
   const close = () => {
     latestRead.current++;
     setPreview(null);
     setPasted('');
+    setDestination(null);
     setConfirmation(null);
+    setRetryImport(false);
     onClose();
   };
 
+  const startPreview = useCallback(() => {
+    // Bind the sole account to this file so deleting it can never redirect the import.
+    setDestination(onlyAccount === undefined ? null : { id: onlyAccount, explicit: false });
+    setConfirmation(null);
+    setRetryImport(false);
+  }, [onlyAccount]);
+
   const takeFile = useCallback((file: File) => {
     const read = ++latestRead.current;
-    setConfirmation(null);
+    startPreview();
     setPreview({ kind: 'reading', name: file.name });
     onOpen();
     void file.text().then(
@@ -77,8 +89,9 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
         if (latestRead.current === read) setPreview({ kind: 'failed', name: file.name });
       },
     );
-  }, [onOpen]);
+  }, [onOpen, startPreview]);
 
+  useEffect(() => () => { latestRead.current++; }, []);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const dragOver = (event: DragEvent) => {
@@ -100,18 +113,20 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
     document.addEventListener('dragover', dragOver, true);
     document.addEventListener('drop', drop, true);
     return () => {
-      latestRead.current++;
       document.removeEventListener('dragover', dragOver, true);
       document.removeEventListener('drop', drop, true);
     };
   }, [takeFile]);
 
   const takePaste = () => {
+    startPreview();
     setPreview({ kind: 'parsed', name: null, data: readCsv(pasted) });
-    setConfirmation(null);
   };
 
-  const account = accounts.find((a) => a.id === selectedAccount)?.id ?? accounts[0]?.id ?? null;
+  const availableAccount = accounts.find((a) => a.id === destination?.id);
+  const selectedAccount = destination?.explicit || accounts.length === 1 ? availableAccount : undefined;
+  const account = selectedAccount?.id ?? null;
+  const accountName = selectedAccount?.name.trim() || 'Untitled account';
   const confirmedMode = confirmation?.store === store && confirmation.account === account ? confirmation.mode : null;
   const armed = confirmedMode === 'replace';
   const armedAdd = confirmedMode === 'add';
@@ -124,6 +139,15 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
   const replacing = loaded === null || account === null
     ? null
     : planImport(store, account, loaded.rows, 'replace');
+  const apply = (mode: ImportMode) => {
+    if (account === null || loaded === null) return;
+    if (onImport(account, loaded.rows, mode)) {
+      close();
+    } else {
+      setConfirmation(null);
+      setRetryImport(true);
+    }
+  };
 
   // Mount the web dialog on open so a drop can put it above other dialogs.
   if (Platform.OS === 'web' && !visible) return null;
@@ -133,7 +157,7 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
       <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.bar}>
           <Text style={styles.title} testID="import-title">Import CSV</Text>
-          <Pressable onPress={close} style={styles.barBtn} testID="import-close">
+          <Pressable onPress={close} accessibilityRole="button" style={styles.barBtn} testID="import-close">
             <Text style={styles.barBtnText}>Done</Text>
           </Pressable>
         </View>
@@ -158,7 +182,13 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
               <Text style={styles.label}>Paste the CSV</Text>
               <TextInput
                 value={pasted}
-                onChangeText={setPasted}
+                onChangeText={(text) => {
+                  setPasted(text);
+                  setPreview(null);
+                  setDestination(null);
+                  setConfirmation(null);
+                  setRetryImport(false);
+                }}
                 style={styles.paste}
                 multiline
                 placeholder={'"DATE","DESCRIPTION","AMOUNT"…'}
@@ -185,23 +215,38 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
 
           {loaded !== null && loaded.rows.length > 0 && (
             <>
-              <Text style={styles.label}>Into which account</Text>
+              <Text style={styles.label}>Destination account</Text>
               <View style={styles.accounts}>
-                {accounts.map((a) => (
-                  <Pressable
-                    key={a.id}
-                    onPress={() => { setAccount(a.id); setConfirmation(null); }}
-                    style={[styles.acct, account === a.id && styles.acctOn]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: account === a.id }}
-                    testID={`import-account-${a.id}`}
-                  >
-                    <Text style={[styles.acctText, account === a.id && styles.acctTextOn]}>
-                      {a.name}
-                    </Text>
-                  </Pressable>
-                ))}
+                {accounts.map((a) => {
+                  const name = a.name.trim() || 'Untitled account';
+                  const selected = account === a.id;
+                  return (
+                    <Pressable
+                      key={a.id}
+                      onPress={() => {
+                        setDestination({ id: a.id, explicit: true });
+                        setConfirmation(null);
+                        setRetryImport(false);
+                      }}
+                      style={[styles.acct, selected && styles.acctOn]}
+                      accessibilityRole="button"
+                      accessibilityLabel={selected ? `${name}, selected` : name}
+                      accessibilityState={{ selected }}
+                      testID={`import-account-${a.id}`}
+                    >
+                      <Dot colors={[a.color]} size={10} />
+                      <Text style={styles.acctText}>{name}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
+              {account === null && (
+                <Text style={styles.note} testID="import-destination-needed">
+                  {accounts.length === 0 ? 'No accounts are available.'
+                    : destination !== null && availableAccount === undefined ? 'That account is no longer available. Choose another account.'
+                      : 'Choose an account to preview the changes.'}
+                </Text>
+              )}
 
               <Text style={styles.label}>What is in the file</Text>
               <Text style={styles.stat} testID="import-count">
@@ -300,25 +345,30 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
                 lost everything it already had — every row of which it would
                 then report as no longer there.
               */}
+              {retryImport && (
+                <Text style={styles.warn} accessibilityLiveRegion="polite" testID="import-retry">
+                  The ledger changed. Review the preview before trying again.
+                </Text>
+              )}
               <Pressable
                 onPress={() => {
-                  if (account === null || plan === null || loaded === null) return;
+                  if (account === null || plan === null) return;
                   if (plan.missing.length > 0 && !armedAdd) {
                     setConfirmation({ mode: 'add', account, store });
                     return;
                   }
-                  onImport(account, loaded.rows, 'add');
-                  close();
+                  apply('add');
                 }}
-                style={[styles.btn, armedAdd ? styles.btnDanger : styles.btnGo]}
+                disabled={account === null}
+                style={[styles.btn, armedAdd ? styles.btnDanger : styles.btnGo, account === null && styles.disabled]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: armedAdd }}
                 testID="import-add"
               >
                 <Text style={styles.btnGoText}>
-                  {plan === null ? 'Nothing to change'
-                    : armedAdd ? `Press again: ${planText(plan)}`
-                      : capital(planText(plan))}
+                  {plan === null ? 'Import transactions'
+                    : armedAdd ? `Press again to ${planText(plan)} in ${accountName}`
+                      : `${capital(planText(plan))} · ${accountName}`}
                 </Text>
               </Pressable>
 
@@ -330,21 +380,20 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
               */}
               <Pressable
                 onPress={() => {
-                  if (account === null || replacing === null || loaded === null) return;
+                  if (account === null || replacing === null) return;
                   if (!armed) { setConfirmation({ mode: 'replace', account, store }); return; }
-                  onImport(account, loaded.rows, 'replace');
-                  close();
+                  apply('replace');
                 }}
-                style={[styles.btn, armed && styles.btnDanger]}
+                disabled={account === null}
+                style={[styles.btn, armed && styles.btnDanger, account === null && styles.disabled]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: armed }}
                 testID="import-replace"
               >
                 <Text style={[styles.btnText, armed && styles.btnGoText]}>
-                  {armed
-                    ? `Press again: delete ${replacing?.removing.length ?? 0} and import ${
-                      replacing?.adding.length ?? 0}`
-                    : 'Replace everything in this account'}
+                  {replacing === null ? 'Replace transactions'
+                    : armed ? `Press again to delete ${replacing.removing.length} and import ${replacing.adding.length} in ${accountName}`
+                      : `Replace everything in ${accountName}`}
                 </Text>
               </Pressable>
             </>
@@ -435,12 +484,12 @@ const styles = StyleSheet.create({
   },
   accounts: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs },
   acct: {
-    paddingHorizontal: SPACE.md, height: 34, justifyContent: 'center', borderRadius: 17,
+    paddingHorizontal: SPACE.md, minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
+    maxWidth: '100%', borderRadius: TAP / 2,
     borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
   },
-  acctOn: { backgroundColor: T.accent, borderColor: T.accent },
-  acctText: { color: T.text, fontSize: 14 },
-  acctTextOn: { color: '#ffffff' },
+  acctOn: { backgroundColor: T.card, borderColor: T.accent },
+  acctText: { color: T.text, fontSize: 14, flexShrink: 1 },
   stat: { color: T.text, fontSize: 15 },
   warn: { color: T.gold, fontSize: 13, lineHeight: 18 },
   // Dim, not gold: a voided row left out is the import working, and a warning
@@ -467,4 +516,5 @@ const styles = StyleSheet.create({
   btnGo: { backgroundColor: T.accent, borderColor: T.accent },
   btnGoText: { color: '#ffffff', fontSize: 15, fontWeight: '600', textAlign: 'center' },
   btnDanger: { backgroundColor: T.danger, borderColor: T.danger },
+  disabled: { opacity: 0.5 },
 });

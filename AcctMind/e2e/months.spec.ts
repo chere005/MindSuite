@@ -274,29 +274,62 @@ test('assignments move Available dollar for dollar while covering an overspent l
   await expect(page.getByTestId('category-available-c1')).toHaveText('$40.00');
 });
 
-test('incoming cash has a category of its own, and it lands in Available', async ({ page }) => {
-  // The owner, 2026-09-25: "add a category for incoming cash". Filed as Income, a
-  // paycheque stops waiting under No Category, and — being no envelope —
-  // nothing of it is taken off the bar's Available.
+test('incoming cash defaults to Income and lands in Available', async ({ page }) => {
   await fresh(page);
   await addTransaction(page, { name: 'Payday', amount: '100000' });
-  const line = await seedLine(page);
-  await assign(page, line, '300');
-  await expect(page.getByTestId('line-row-none')).toBeVisible();
-
-  await page.getByTestId('tab-transactions').click();
-  const id = (await stored(page) as { txns: { id: string }[] }).txns[0]?.id ?? '';
-  await page.getByTestId(`txn-category-tap-${id}`).click();
-  await page.getByTestId('category-filter').fill('inc');
-  await page.getByTestId('category-income').click();
   await expect(page.getByTestId('txn-category').first()).toHaveText('Income');
   await expect.poll(async () =>
     (await stored(page) as { txns: { category: string | null }[] }).txns[0]?.category).toBe('income');
 
-  await page.getByTestId('tab-budget').click();
+  const line = await seedLine(page);
+  await assign(page, line, '300');
   await expect(page.getByTestId('line-row-none')).toHaveCount(0);
   await expect(page.getByTestId('budget-account')).toHaveText('$1,000.00');
   await expect(page.getByTestId('budget-available')).toHaveText('$700.00');
+});
+
+test('Budget excludes deleted accounts from cash, spending, carryover, and No Category', async ({ page }) => {
+  const prior = lastMonthDay();
+  const previousSet = `m:${prior.slice(0, 7)}`;
+  const now = firstOfThisMonth();
+  const stamp = { order: 0, created: 1, updated: 1 };
+  const txn = (id: string, account: string, name: string, date: string, amount: number, category: string | null) => ({
+    id, account, name, date, amount, category, ...stamp,
+  });
+  await withStore(page, JSON.stringify({
+    v: 4,
+    accounts: [
+      { id: 'a1', name: 'Checking', color: '#4c8bf0', ...stamp },
+      { id: 'a2', name: 'Old checking', color: '#4c8bf0', deleted: true, ...stamp },
+    ],
+    categories: [{ id: 'c1', name: 'Food', color: '#4c8bf0', ...stamp }],
+    lines: [{ id: 'l1', name: 'Groceries', category: 'c1', ...stamp }],
+    txns: [
+      txn('t1', 'a1', 'Income', prior, 100000, 'income'),
+      txn('t2', 'a1', 'Last month', prior, -1000, 'l1'),
+      txn('t3', 'a1', 'Market', now, -2500, 'l1'),
+      txn('t4', 'a2', 'Income', prior, 50000, 'income'),
+      txn('t5', 'a2', 'Last month', prior, -1300, 'l1'),
+      txn('t6', 'a2', 'Market', now, -2500, null),
+      txn('t7', 'a2', 'Old groceries', now, -1700, 'l1'),
+    ],
+    budgets: [
+      { ...monthBudget('l1', 6000), id: `${previousSet}|l1`, set: previousSet },
+      monthBudget('l1', 4000),
+    ],
+  }));
+
+  await page.getByTestId('tab-budget').click();
+  await expect(page.getByTestId('line-row-none')).toHaveCount(0);
+  await expect(page.getByTestId('budget-account')).toHaveText('$965.00');
+  await expect(page.getByTestId('budget-available')).toHaveText('$900.00');
+  await expect(page.getByTestId('line-spent-l1')).toHaveText('-$25.00');
+  await expect(page.getByTestId('line-available-l1')).toHaveText('$65.00');
+
+  await page.getByTestId('line-spent-tap-l1').click();
+  await expect(page.getByTestId('spent-preview-carryover')).toHaveText('$50.00');
+  await expect(page.getByTestId('spent-preview-txn-t3')).toBeVisible();
+  await expect(page.getByTestId('spent-preview-txn-t7')).toHaveCount(0);
 });
 
 test('an empty month still holds the account\'s balance', async ({ page }) => {

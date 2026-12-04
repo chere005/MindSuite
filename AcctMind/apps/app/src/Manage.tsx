@@ -14,28 +14,43 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PALETTE } from '@acctmind/core';
 import { Dot } from './Dot';
 import { SPACE, T, TAP } from './theme';
+import { WideManage } from './wide/WideManage';
 
 export type ManageRow = {
   id: string;
   name: string;
   color: string;
-  /** Categories carry assigned money; accounts do not. */
+  lineCount?: number;
 };
 
-export function Manage({ visible, label, rows, onClose, onAdd, onChange, onDelete, onRules }: {
+export type ManageDraft = Pick<ManageRow, 'name' | 'color'>;
+
+export type ManageProps = {
   visible: boolean;
+  wide?: boolean;
   /** "Accounts" or "Categories". */
   label: string;
   rows: readonly ManageRow[];
   onClose: () => void;
-  onAdd: () => void;
+  onAdd: (draft?: ManageDraft) => void;
   onChange: (row: ManageRow) => void;
   onDelete: (row: ManageRow) => void;
   /** Categories only, never read-only: opens the auto-categorize rules. */
   onRules?: (() => void) | undefined;
-}) {
+};
+
+export function Manage({ visible, wide, label, rows, onClose, onAdd, onChange, onDelete, onRules }: ManageProps) {
   const insets = useSafeAreaInsets();
   const single = label.replace(/ies$/, 'y').replace(/s$/, '');
+
+  if (wide) {
+    return visible ? (
+      <WideManage
+        label={label} rows={rows} onClose={onClose} onAdd={onAdd}
+        onChange={onChange} onDelete={onDelete} onRules={onRules}
+      />
+    ) : null;
+  }
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -53,7 +68,7 @@ export function Manage({ visible, label, rows, onClose, onAdd, onChange, onDelet
             <Item key={row.id} row={row} onChange={onChange} onDelete={onDelete} />
           ))}
 
-          <Pressable onPress={onAdd} style={styles.add} testID="manage-add">
+          <Pressable onPress={() => onAdd()} style={styles.add} testID="manage-add">
             <Text style={styles.addText}>New {single}</Text>
           </Pressable>
 

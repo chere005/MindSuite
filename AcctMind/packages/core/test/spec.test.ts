@@ -15,7 +15,7 @@ import {
   reconcileAdjustment, stillNeeded, usDate, validTxnDateRange, type TxnFilter,
   wellsFargoName,
   dayToDate, entryCents, formatAmount, formatDay, isDay, monthGrid, monthLabel,
-  parseAmount, signedCents, sortTxns, unassigned,
+  monthlyBudgetAmounts, parseAmount, signedCents, sortTxns, unassigned,
 } from '../src/index';
 import type { AmountOp } from '../src/index';
 import type { AmountMode } from '../src/index';
@@ -346,6 +346,10 @@ describe('spec/sortmodes.json', () => {
 describe('spec/budget.json', () => {
   const b = spec<{
     monthSelection: [string | null, string | null, string, string][];
+    openAccounts: {
+      transactions: [string, string, string, number, string | null][];
+      held: number; spent: number; carry: number; unfiled: string[];
+    };
     available: [number, number, number][];
     carried: [number, number, number, number][];
     roundTrip: [number, number][];
@@ -358,6 +362,21 @@ describe('spec/budget.json', () => {
 
   it.each(b.monthSelection)('shows %s selected in %s during %s as %s', (month, selectedIn, current, expected) => {
     expect(budgetMonthForView(month, selectedIn, current)).toBe(expected);
+  });
+
+  it('excludes deleted accounts from every figure in the month', () => {
+    const vector = b.openAccounts;
+    const record = { created: 1, updated: 1, order: 0 };
+    const account = { name: 'Checking', color: '#4c8bf0', ...record };
+    const accounts = [{ ...account, id: 'active' }, { ...account, id: 'deleted', deleted: true as const }];
+    const lines = [{ id: 'food', name: 'Food', category: 'c1', budget: 0, needs: 0, snoozed: false, ...record }];
+    const txns = vector.transactions.map(([id, accountId, date, amount, category]) => ({
+      id, account: accountId, name: id, description: '', date, amount, category, ...record,
+    }));
+    const month = monthlyBudgetAmounts({ accounts, budgets: [] }, '2026-12', lines, txns, null);
+    expect(month.held).toBe(vector.held);
+    expect(month.amounts.get('food')).toMatchObject({ spent: vector.spent, carry: vector.carry });
+    expect(month.unfiled.map(({ id }) => id)).toEqual(vector.unfiled);
   });
 
   it("the pick bar's three buttons are three sentences about ASSIGNED", () => {

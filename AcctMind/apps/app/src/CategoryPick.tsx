@@ -80,7 +80,7 @@ export function CategoryPick({ categories, lines, value, onPick, allowNone = tru
  * filter, one "No Category" that is never filtered away, one grouping, on
  * both paths. Mounted only while open, so the filter starts empty each time.
  */
-export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, onSplit, allowNone = true }: {
+export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, onSplit, allowNone = true, wide = false }: {
   categories: readonly Category[];
   lines: readonly CategoryChoice[];
   onPick: (id: string | null) => void;
@@ -88,6 +88,7 @@ export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, on
   onPickAny?: () => void;
   onSplit?: () => void;
   allowNone?: boolean;
+  wide?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const insets = useSafeAreaInsets();
@@ -97,12 +98,22 @@ export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, on
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       {/* Its own window: the app's safe area does not reach in here. */}
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.menu, { marginTop: insets.top + SPACE.xl }]} onPress={() => {}}>
+      <Pressable style={[styles.backdrop, wide && styles.wideBackdrop]} onPress={onClose} tabIndex={wide ? -1 : undefined}>
+        <Pressable
+          style={[
+            styles.menu,
+            wide ? [styles.wideMenu, { marginVertical: Math.max(insets.top, insets.bottom) + SPACE.xl }]
+              : { marginTop: insets.top + SPACE.xl },
+          ]}
+          onPress={() => {}}
+          tabIndex={wide ? -1 : undefined}
+        >
+          {wide && <Text accessibilityRole="header" style={styles.menuTitle}>Choose category</Text>}
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Filter"
+            accessibilityLabel={wide ? 'Filter categories' : undefined}
             placeholderTextColor={T.faint}
             autoFocus
             autoCorrect={false}
@@ -116,13 +127,15 @@ export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, on
               </Pressable>
             )}
             {onPickAny && (
-              <Pressable onPress={() => { onClose(); onPickAny(); }} style={styles.row} testID="category-any">
+              <Pressable onPress={() => { onClose(); onPickAny(); }} style={styles.row}
+                accessibilityRole={wide ? 'button' : undefined} testID="category-any">
                 <Text style={styles.rowText}>Any category</Text>
               </Pressable>
             )}
             {/* Keep the option to clear a transaction available during filtering. */}
             {allowNone && (
-              <Pressable onPress={() => pick(null)} style={styles.row} testID="category-none">
+              <Pressable onPress={() => pick(null)} style={styles.row}
+                accessibilityRole={wide ? 'button' : undefined} testID="category-none">
                 <Text style={[styles.rowText, styles.none]}>{NO_CATEGORY}</Text>
               </Pressable>
             )}
@@ -134,11 +147,12 @@ export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, on
                   key={choice.id}
                   onPress={() => pick(choice.id)}
                   style={styles.row}
+                  accessibilityRole={wide ? 'button' : undefined}
                   testID={income ? 'category-income' : `category-opt-${choice.id}`}
                 >
                   <Dot colors={[income ? T.positive : group?.color ?? T.faint]} size={12} />
                   <Text style={styles.rowText} numberOfLines={1}>{choice.name}</Text>
-                  {group && <Text style={styles.rowGroup} numberOfLines={1}>{group.name}</Text>}
+                  {group && <Text style={[styles.rowGroup, wide && styles.wideGroup]} numberOfLines={1}>{group.name}</Text>}
                 </Pressable>
               );
             })}
@@ -173,11 +187,14 @@ const styles = StyleSheet.create({
   chev: { color: T.dim, fontSize: 13 },
   rowGroup: { color: T.gold, fontSize: 13, flexShrink: 0 },
   backdrop: { flex: 1, backgroundColor: '#00000088' },
+  wideBackdrop: { justifyContent: 'center', alignItems: 'center' },
   menu: {
     marginHorizontal: SPACE.lg, maxHeight: 380, borderRadius: 14,
     backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
     overflow: 'hidden',
   },
+  wideMenu: { width: 460, maxHeight: 520, flexShrink: 1 },
+  menuTitle: { color: T.text, fontSize: 18, fontWeight: '600', paddingHorizontal: SPACE.lg, paddingTop: SPACE.md },
   search: {
     minHeight: TAP, color: T.text, fontSize: 17, paddingHorizontal: SPACE.lg,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
@@ -188,5 +205,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
   },
   rowText: { color: T.text, fontSize: 16, flex: 1 },
+  wideGroup: { maxWidth: '42%' },
   nothing: { color: T.dim, fontSize: 15, padding: SPACE.lg },
 });

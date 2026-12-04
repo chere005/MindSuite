@@ -34,9 +34,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   LONG_PRESS_MS, assignedFor, availableOf, budgetOverspent, dropTarget, foldLevel,
   formatAmount, lineTone, linesIn, monthlyBudgetAmounts, monthSet, slotEntries, toggleSelected, total,
-  snoozedLines, unassigned, unfiledSince,
-  type AssignMode, type BudgetAmount, type Category, type Line, type LineTone, type Setting, type Txn,
+  snoozedLines, unassigned,
+  type Account, type AssignMode, type BudgetAmount, type Category, type Line, type LineTone, type Setting, type Txn,
 } from '@acctmind/core';
+import { AssignmentButtons } from './AssignmentButtons';
 import { Dot } from './Dot';
 import {
   CheckIcon, DollarIcon, FlagIcon, PencilIcon, XIcon,
@@ -147,11 +148,12 @@ const KEEP_FOCUS = {
 } as unknown as Record<string, unknown>;
 
 export function BudgetScreen({
-  txns, categories, lines, budgets, settings, start, collapsed, onCollapsed, onManage, onAddLine,
+  accounts, txns, categories, lines, budgets, settings, start, collapsed, onCollapsed, onManage, onAddLine,
   onEditAmount, onRenameLine, onRenameCategory, onDeleteLine, onSnoozeLine,
   onDeleteCategory, onMoveLine, onAssignMany,
   budgetMonth, onBudgetMonth, menu, undo,
 }: {
+  accounts: readonly Account[];
   txns: readonly Txn[];
   categories: readonly Category[];
   lines: readonly Line[];
@@ -282,9 +284,9 @@ export function BudgetScreen({
    */
   const set = monthSet(budgetMonth);
   const snoozed = snoozedLines({ settings }, set);
-  const { held, inScope, amounts } = useMemo(
-    () => monthlyBudgetAmounts({ budgets }, budgetMonth, lines, txns, start),
-    [budgets, budgetMonth, lines, txns, start],
+  const { held, amounts, unfiled: loose } = useMemo(
+    () => monthlyBudgetAmounts({ accounts, budgets }, budgetMonth, lines, txns, start),
+    [accounts, budgets, budgetMonth, lines, txns, start],
   );
   const budgetOf = (line: Line) => amounts.get(line.id)?.budget ?? 0;
   const carryOf = (line: Line) => amounts.get(line.id)?.carry ?? 0;
@@ -301,20 +303,6 @@ export function BudgetScreen({
   const available = unassigned(held, balances);
   const overspent = budgetOverspent(balances);
 
-  /** Money that belongs to no line at all. Drawn under its own heading. */
-  /**
-   * The rows still WAITING for a category — unfiled, and after the line the
-   * account's latest reconcile draws (core's `unfiledSince`; the owner,
-   * 2026-09-18: after a reconcile he is "starting budgeting and tracking
-   * transactions that need to be assigned after the reconcile"). Within the
-   * set being looked at, like every other spend on this screen.
-   *
-   * What `unfiledSince` hands back for a SPLIT row is its unfiled share (the
-   * same id, only the money that is waiting), so the heading's total is what
-   * is actually unfiled and not the whole of a row that is half filed.
-   */
-  const waiting = useMemo(() => new Map(unfiledSince(txns).map((t) => [t.id, t] as const)), [txns]);
-  const loose = inScope.flatMap((t) => { const share = waiting.get(t.id); return share === undefined ? [] : [share]; });
   const showNone = view === null && loose.length > 0;
   /**
    * The one line under the heading that is not a record — the owner, same day:
@@ -734,32 +722,6 @@ export function BudgetScreen({
   );
 }
 
-function AssignmentButtons({ prefix, off = false, scoped = false, onAssign }: {
-  prefix: string;
-  off?: boolean;
-  scoped?: boolean;
-  onAssign: (mode: AssignMode) => void;
-}) {
-  return (
-    <>
-      <AssignBtn onPress={() => onAssign('zero')} label="Set available to zero" off={off} wide={scoped} testID={`${prefix}-zero`}>
-        <Text style={styles.assignZero}>0</Text>
-      </AssignBtn>
-      <AssignBtn onPress={() => onAssign('needs')} label="Assign up to what is needed" off={off} wide={scoped} testID={`${prefix}-needs`}>
-        <FlagIcon />
-      </AssignBtn>
-      <AssignBtn onPress={() => onAssign('spent')} label="Assign what was spent" off={off} wide={scoped} testID={`${prefix}-spent`}>
-        <DollarIcon color={T.positive} />
-      </AssignBtn>
-      {!scoped && (
-        <AssignBtn onPress={() => onAssign('add-needs')} label="Add full Needs to Assigned" off={off} sign="+" testID={`${prefix}-add-needs`}>
-          <FlagIcon />
-        </AssignBtn>
-      )}
-    </>
-  );
-}
-
 function AssignmentMenu({ name, at, onAssign, onClose }: {
   name: string;
   at: AssignmentPoint;
@@ -788,43 +750,6 @@ function AssignmentMenu({ name, at, onAssign, onClose }: {
         </View>
       </View>
     </Modal>
-  );
-}
-
-/**
- * One assignment action: an operator and the amount it uses.
- *
- * Drawn as All and Clear are drawn — the same pill inside the same 44pt
- * target — because it is the same kind of control at the same size, and a
- * row of buttons that agree about their shape is a row you can aim at
- * without reading. Disabled with nothing picked, for the reason Delete is:
- * a live control that does nothing is the one that gets pressed twice.
- */
-function AssignBtn({ onPress, label, testID, off = false, wide = false, sign = '=', children }: {
-  onPress: () => void;
-  label: string;
-  testID: string;
-  /** Nothing is picked, so there is nothing for this to assign to. */
-  off?: boolean;
-  wide?: boolean;
-  sign?: '=' | '+';
-  children: ReactNode;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={off}
-      style={[styles.assignHit, wide && styles.assignWide]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: off }}
-      testID={testID}
-    >
-      <View style={[styles.assign, off && styles.assignOff]}>
-        <Text style={styles.assignEq}>{sign}</Text>
-        {children}
-      </View>
-    </Pressable>
   );
 }
 
@@ -1721,11 +1646,6 @@ const styles = StyleSheet.create({
   boxTick: { color: T.bg, fontSize: 10, lineHeight: 12 },
   // A picked line gets a tinted ground, the ledger's `rowPicked` exactly.
   rowPicked: { backgroundColor: T.card },
-  // Assignment actions use the same pill as All and Clear inside
-  // the same 44pt target, because hitSlop is a no-op on the web and a row of
-  // buttons that agree about their shape is a row you can aim at.
-  assignHit: { minHeight: TAP, justifyContent: 'center', flexShrink: 0 },
-  assignWide: { minWidth: TAP, alignItems: 'center' },
   assignmentOverlay: { flex: 1 },
   assignmentMenu: {
     position: 'absolute', backgroundColor: T.card, borderRadius: 12, padding: SPACE.md,
@@ -1735,23 +1655,6 @@ const styles = StyleSheet.create({
   },
   assignmentTitle: { color: T.text, fontSize: 15, lineHeight: 20, fontWeight: '600' },
   assignmentActions: { flexDirection: 'row', justifyContent: 'space-between' },
-  // TIGHTER than All and Clear, and that is a measurement rather than a
-  // taste: three of these plus All, Clear and Delete overran a 393-point
-  // phone by 49 points, and the bar's count is what gives — it gave down to
-  // `2…`. 5 either side of an `=` and a 14pt mark is as small as the pair
-  // reads at; the height is still TAP, which is the target.
-  assign: {
-    flexDirection: 'row', alignItems: 'center', gap: 2,
-    borderRadius: 999, paddingHorizontal: 5, paddingVertical: 6,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
-  },
-  // Dimmed AND disabled with nothing picked — Delete's rule, for Delete's
-  // reason: a live control that does nothing is the one that gets pressed
-  // twice.
-  assignOff: { opacity: 0.4 },
-  assignEq: { color: T.dim, fontSize: 12, fontWeight: '600' },
-  // The one button whose right half is a NUMBER rather than a column's mark.
-  assignZero: { color: T.dim, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   sectionEmpty: { color: T.faint, fontSize: 14, paddingVertical: SPACE.sm, paddingLeft: LINE_INDENT },
   empty: {
     flexGrow: 1, alignItems: 'center', justifyContent: 'center',

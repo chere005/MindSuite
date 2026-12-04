@@ -10,7 +10,7 @@ import { autoCategoryAssignment, type CategoryRule } from './categorization';
 import { copyAge, phoneOlder } from './copy';
 import { isDay, today as todayDay } from './day';
 import { amountDigits, amountInput, signedCents, type AmountMode } from './money';
-import { filterByName, filterTransactions, isValid, sortTxns, validateDraft, EMPTY_TXN_FILTER, type TxnFilter } from './txn';
+import { activeAccountTransactions, filterByName, filterTransactions, isValid, sortTxns, validateDraft, EMPTY_TXN_FILTER, type TxnFilter } from './txn';
 import { monthlyBudgetAmounts, snoozedLines, monthSet } from './views';
 import type { Account, Category, Draft, DraftErrors, Line, Setting, BudgetAmount, Txn } from './types';
 import type { CategoryChoice } from './categorization';
@@ -273,8 +273,7 @@ export function ledgerTable(
 ): { rows: LedgerRow[]; foot: LedgerFoot } {
   // Only live accounts' rows, as the phone's sections and `accountBalances` do,
   // so the table's net agrees with the sidebar's total.
-  const open = new Set(accounts.filter((a) => a.deleted !== true).map((a) => a.id));
-  const live = txns.filter((t) => t.deleted !== true && open.has(t.account));
+  const live = activeAccountTransactions(txns, accounts);
   const scope = account === null ? live : live.filter((t) => t.account === account);
   const sorted = sortTxns(scope, 'date');
   const balance = new Map<string, number>();
@@ -448,15 +447,15 @@ export type SheetGroup = { category: Category; lines: SheetLine[] };
  */
 export function budgetSheet(
   store: {
+    accounts: readonly Account[];
     txns: readonly Txn[]; categories: readonly Category[]; lines: readonly Line[];
     budgets: readonly BudgetAmount[]; settings?: readonly Setting[] | undefined;
   },
   month: string, start: string | null,
 ) {
-  const txns = store.txns.filter((t) => t.deleted !== true);
   const cats = store.categories.filter((c) => c.deleted !== true).sort((a, b) => a.order - b.order);
   const lines = store.lines.filter((l) => l.deleted !== true);
-  const { held, amounts } = monthlyBudgetAmounts({ budgets: store.budgets }, month, lines, txns, start);
+  const { held, amounts } = monthlyBudgetAmounts(store, month, lines, store.txns, start);
   const asleep = snoozedLines({ settings: store.settings }, monthSet(month));
   const groups: SheetGroup[] = cats.map((category) => ({
     category,

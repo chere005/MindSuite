@@ -11,7 +11,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import { CK_FIELD, CK_RECORD_NAME } from '@acctmind/core';
-import { stored, storedTxns, thisMonthSet, withStore } from './helpers';
+import { assignedIn, stored, storedTxns, thisMonthSet, withStore } from './helpers';
 import { wideLedger } from './wide-data';
 
 // Layout checks run once, at desktop size.
@@ -196,7 +196,7 @@ test.describe('1280x820, editable', () => {
   test('a row opens in the detail pane, which saves and deletes', async ({ page }) => {
     await withStore(page, wideLedger());
     await page.getByTestId('wide-account-a-chk').click();
-    await page.getByTestId('wide-row').filter({ hasText: 'Paycheck' }).first().click();
+    await page.getByTestId('wide-row-name').filter({ hasText: 'Paycheck' }).first().click();
     await expect(page.getByTestId('txn-detail')).toBeVisible();
     const detail = (await page.getByTestId('wide-detail').boundingBox())!;
     const main = (await page.getByTestId('wide-main').boundingBox())!;
@@ -208,11 +208,37 @@ test.describe('1280x820, editable', () => {
     await expect(page.getByTestId('wide-row-name').filter({ hasText: 'Salary' })).toHaveCount(1);
     const before = (await storedTxns(page)).length;
 
-    await page.getByTestId('wide-row').filter({ hasText: 'Salary' }).click();
+    await page.getByTestId('wide-row-name').filter({ hasText: 'Salary' }).click();
     await page.getByTestId('delete-button').click();
     await page.getByTestId('delete-button').click();
     await expect(page.getByTestId('wide-row-name').filter({ hasText: 'Salary' })).toHaveCount(0);
     expect((await storedTxns(page)).length).toBe(before);   // tombstoned, not removed
+  });
+
+  test('make rule starts with the reusable transaction name and destination', async ({ page }) => {
+    const ledger = JSON.parse(wideLedger());
+    const source = ledger.txns.find((txn: { id: string }) => txn.id === 't8');
+    const match = 'Coffee shop';
+    source.name = 'SQ * Coffee shop #1234';
+    ledger.txns.push({ ...source, id: 'unfiled', name: 'Coffee shop #7890', category: null });
+    await withStore(page, JSON.stringify(ledger));
+    await page.getByTestId('wide-nav-transactions').click();
+    await page.getByTestId('wide-row-name').filter({ hasText: source.name }).click();
+    const makeRule = page.getByTestId('make-category-rule');
+    await makeRule.click();
+    const rules = page.getByTestId('wide-category-rules');
+    await expect(rules.getByTestId('auto-category-match')).toHaveValue(match);
+    await expect(rules.getByTestId('category-value')).toHaveText('Food / Dining');
+    await page.keyboard.press('Escape');
+    await expect(rules).toBeHidden();
+    await expect(page.getByTestId('name-input')).toHaveValue(source.name);
+
+    await makeRule.click();
+    await rules.getByTestId('auto-category-save').click();
+    await expect(rules.getByTestId('auto-category-status')).toHaveText('Rule added.');
+    await rules.getByTestId('auto-category-done').click();
+    await expect.poll(async () => (await storedTxns(page)).find((txn) => (txn as { id: string }).id === 'unfiled'))
+      .toMatchObject({ category: 'l-dine', categoryNeedsReview: true });
   });
 
   test('quick entry adds with Return and returns focus to the name', async ({ page }) => {
@@ -268,7 +294,7 @@ test.describe('1280x820, editable', () => {
     await withStore(page, wideLedger());
     await page.getByTestId('wide-account-a-chk').click();
     const row = page.getByTestId('wide-row').filter({ hasText: 'Paycheck' }).first();
-    await row.click();
+    await row.getByTestId('wide-row-name').click();
     await expect(page.getByTestId('txn-detail')).toBeVisible();
     const cleared = async () => ((await storedTxns(page)) as { name: string; date: string; cleared?: true }[])
       .filter((t) => t.name === 'Paycheck').sort((a, b) => b.date.localeCompare(a.date))[0]!.cleared === true;
@@ -445,6 +471,85 @@ test.describe('1280x820, editable', () => {
     await page.getByTestId('line-cancel').click();
     await expect(page.getByTestId('line-detail')).toBeHidden();
   });
+
+  test('budget multi-selection assigns only checked lines and stays independent of the detail pane and Snooze', async ({ page }) => {
+    await withStore(page, wideLedger());
+    const count = page.getByTestId('wide-budget-picked-count');
+    const groceries = page.getByTestId('wide-line-pick-l-groc');
+    const dining = page.getByTestId('wide-line-pick-l-dine');
+    const add = page.getByTestId('wide-budget-assign-add-needs');
+    await expect(count).toHaveText('0 selected');
+    await expect(add).toBeDisabled();
+
+    await groceries.click();
+    await dining.press('Space');
+    await expect(groceries).toBeChecked();
+    await expect(dining).toBeChecked();
+    await expect(count).toHaveText('2 selected');
+    await expect(page.getByTestId('line-detail')).toHaveCount(0);
+
+    await page.getByTestId('wide-line').getByText('Groceries', { exact: true }).click();
+    const name = page.getByTestId('line-name-input');
+    await expect(name).toHaveValue('Groceries');
+    const snooze = page.getByTestId('wide-line').filter({ hasText: 'Vacation' }).getByTestId('wide-line-snooze');
+    await snooze.click();
+    await expect(snooze).toBeChecked();
+    await expect(page.getByTestId('wide-line-pick-l-vac')).not.toBeChecked();
+    await expect(count).toHaveText('2 selected');
+
+    await add.click();
+    await expect(page.getByTestId('line-alloc')).toHaveValue('$1,200.00');
+    await name.fill('Weekly groceries');
+    await page.getByTestId('line-save').click();
+    await expect(page.getByTestId('line-detail')).toBeHidden();
+    await expect.poll(async () => {
+      const ledger = await stored(page) as { lines: { id: string; name: string }[] };
+      return ledger.lines.find((line) => line.id === 'l-groc')?.name;
+    }).toBe('Weekly groceries');
+    await expect.poll(() => assignedIn(page, 'l-groc')).toBe(120000);
+    await expect.poll(() => assignedIn(page, 'l-dine')).toBe(23000);
+    expect(await assignedIn(page, 'l-elec')).toBe(12000);
+    expect(await assignedIn(page, 'l-vac')).toBe(0);
+    await expect(count).toHaveText('2 selected');
+    await dining.press('Enter');
+    await expect(dining).not.toBeChecked();
+    await expect(count).toHaveText('1 selected');
+  });
+
+  test('budget All and Clear follow the shown category and changing months clears the selection', async ({ page }) => {
+    await withStore(page, wideLedger());
+    const count = page.getByTestId('wide-budget-picked-count');
+    const all = page.getByTestId('wide-budget-picked-all');
+    const clear = page.getByTestId('wide-budget-picked-clear');
+
+    await all.click();
+    await expect(count).toHaveText('7 selected');
+    await clear.click();
+    await expect(count).toHaveText('0 selected');
+    await expect(page.getByTestId('wide-line-pick-l-groc')).not.toBeChecked();
+
+    await page.getByTestId('wide-line-pick-l-rent').click();
+    await page.getByTestId('section-pick').click();
+    await page.getByTestId('section-c-food').click();
+    await expect(count).toHaveText('0 selected');
+    await all.click();
+    await expect(count).toHaveText('2 selected');
+    await expect(page.getByTestId('wide-line-pick-l-groc')).toBeChecked();
+    await expect(page.getByTestId('wide-line-pick-l-dine')).toBeChecked();
+
+    await page.getByTestId('wide-month-next').click();
+    await expect(count).toHaveText('0 selected');
+    await expect(page.getByTestId('wide-line-pick-l-dine')).not.toBeChecked();
+
+    await page.getByTestId('wide-line-pick-l-dine').click();
+    await page.getByTestId('wide-budget-assign-add-needs').click();
+    const nextMonthBudgets = async () => {
+      const ledger = await stored(page) as { budgets: { set: string; line: string; amount: number }[] };
+      return ledger.budgets.filter((b) => b.set === monthSetAfter(1)).map(({ line, amount }) => ({ line, amount }));
+    };
+    await expect.poll(nextMonthBudgets).toEqual([{ line: 'l-dine', amount: 8000 }]);
+    expect(await assignedIn(page, 'l-dine')).toBe(15000);
+  });
 });
 
 test.describe('1000x800: the pane opens over the main pane', () => {
@@ -452,11 +557,11 @@ test.describe('1000x800: the pane opens over the main pane', () => {
   test('backdrop and Esc close it', async ({ page }) => {
     await withStore(page, wideLedger());
     await page.getByTestId('wide-account-all').click();
-    await page.getByTestId('wide-row').first().click();
+    await page.getByTestId('wide-row-name').first().click();
     await expect(page.getByTestId('txn-detail')).toBeVisible();
     await page.getByTestId('wide-detail-backdrop').click({ position: { x: 20, y: 300 } });
     await expect(page.getByTestId('txn-detail')).toBeHidden();
-    await page.getByTestId('wide-row').first().click();
+    await page.getByTestId('wide-row-name').first().click();
     await expect(page.getByTestId('txn-detail')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('txn-detail')).toBeHidden();
@@ -492,12 +597,15 @@ test.describe('read-only (the phone\'s copy through CloudKit)', () => {
       await expect(page.getByTestId('wide-new')).toHaveCount(0);
       await expect(page.getByTestId('wide-row-cleared')).toHaveCount(0);
       await expect(page.getByTestId('wide-more-import')).toHaveCount(0);
-      await page.getByTestId('wide-row').first().click();
+      await page.getByTestId('wide-row-name').first().click();
       await expect(page.getByTestId('txn-detail-readonly')).toBeVisible();
       await expect(page.getByTestId('save-button')).toHaveCount(0);
       await expect(page.getByTestId('delete-button')).toHaveCount(0);
+      await expect(page.getByTestId('make-category-rule')).toHaveCount(0);
       await page.getByTestId('detail-close').click();
       await page.getByTestId('wide-nav-budget').click();
+      await expect(page.getByTestId('wide-budget-picked-bar')).toHaveCount(0);
+      await expect(page.locator('[data-testid^="wide-line-pick-"]')).toHaveCount(0);
       await page.getByTestId('wide-line').first().click();
       await expect(page.getByTestId('line-detail-readonly')).toBeVisible();
       await expect(page.getByTestId('line-save')).toHaveCount(0);

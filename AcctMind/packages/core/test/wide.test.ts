@@ -182,6 +182,7 @@ describe('budgetSheet', () => {
   });
   const set = monthSet('2026-11');
   const store = {
+    accounts: [acct('a1')],
     txns: [t('in', '2026-11-02', 100000, 'a1', { category: 'income' }), t('g', '2026-11-03', -4000, 'a1', { category: 'g' })],
     categories: [cat], lines: [line('g', 6000), line('d', 8000)],
     budgets: [{ id: `${set}|g`, set, line: 'g', amount: 5000, created: 1, updated: 1 }],

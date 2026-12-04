@@ -53,12 +53,12 @@
  * including that month, plus everything it has spent. `assignedBefore` is the
  * first half; the ledger is the second, and budget.ts adds them.
  */
-import { RECONCILE_NAME, assignedFor, type AssignMode, type BudgetLineBalance } from './budget';
+import { RECONCILE_NAME, assignedFor, unfiledSince, type AssignMode, type BudgetLineBalance } from './budget';
 import { isDay } from './day';
 import { touch } from './merge';
 import { putSetting } from './store';
-import { total, txnParts, txnShares } from './txn';
-import type { BudgetAmount, Line, Setting, Txn } from './types';
+import { activeAccountTransactions, total, txnParts, txnShares } from './txn';
+import type { Account, BudgetAmount, Line, Setting, Txn } from './types';
 
 /* The helpers take the COLLECTION they read, not the whole Store — a screen
  * holds `budgets` as a prop and should not have to hold a Store to ask what a
@@ -237,6 +237,7 @@ export function carriedInto(
 
 /**
  * The month and line amounts shared by the budget screen and CSV export.
+ * Cash, spending, carryover and unfiled shares all use the active accounts.
  *
  * A line's `txns` are its SHARES (`txnShares`): a split row appears under
  * each of its lines carrying only that line's part, so `spent` is still
@@ -244,11 +245,12 @@ export function carriedInto(
  * `inScope` is the month's whole rows, untouched.
  */
 export function monthlyBudgetAmounts(
-  store: HasBudgets, month: string, lines: readonly Line[], txns: readonly Txn[], start: string | null,
+  store: HasBudgets & { accounts: readonly Account[] }, month: string, lines: readonly Line[], txns: readonly Txn[], start: string | null,
 ) {
-  const ledger = txns.filter((txn) => !txn.deleted);
+  const ledger = activeAccountTransactions(txns, store.accounts);
   const held = total(ledger.filter((txn) => monthOf(txn.date) <= month));
   const inScope = countsFrom(ledger.filter((txn) => monthOf(txn.date) === month), start);
+  const unfiled = countsFrom(unfiledSince(ledger).filter((txn) => monthOf(txn.date) === month), start);
   const carried = carriedInto(store, month, lines, ledger, start);
   const byLine = new Map<string, Txn[]>();
   for (const row of inScope) {
@@ -267,7 +269,7 @@ export function monthlyBudgetAmounts(
       budget: budgetIn(store, set, line), spent: total(rows), carry: carried.get(line.id) ?? 0, txns: rows,
     });
   }
-  return { held, inScope, amounts };
+  return { held, inScope, amounts, unfiled };
 }
 
 /* ------------------------------------------------------------------ *

@@ -4,18 +4,26 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { canSaveCategoryRule, DESC_MAX, type Category, type CategoryChoice, type CategoryRule } from '@acctmind/core';
 import { CategoryPick } from './CategoryPick';
 import { SPACE, T, TAP } from './theme';
+import { WideCategoryRules } from './wide/WideCategoryRules';
 
-export function AutoCategorize({ categories, lines, rules, onSave, onRemove, onClose }: {
+export type CategoryRulesProps = {
   categories: readonly Category[];
   lines: readonly CategoryChoice[];
   rules: readonly CategoryRule[];
   onSave: (match: string, category: string) => void;
   onRemove: (match: string) => void;
   onClose: () => void;
-}) {
+  initialDraft?: { match: string; category: string | null } | undefined;
+};
+
+export function AutoCategorize({ desktop, ...props }: CategoryRulesProps & { desktop?: boolean }) {
+  return desktop ? <WideCategoryRules {...props} /> : <PhoneCategoryRules {...props} />;
+}
+
+function PhoneCategoryRules({ categories, lines, rules, onSave, onRemove, onClose, initialDraft }: CategoryRulesProps) {
   const insets = useSafeAreaInsets();
-  const [match, setMatch] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
+  const [match, setMatch] = useState(() => initialDraft?.match.slice(0, DESC_MAX) ?? '');
+  const [category, setCategory] = useState(() => initialDraft?.category ?? null);
   const target = lines.find((line) => line.id === category)?.id ?? null;
   const ready = canSaveCategoryRule(match, target);
 

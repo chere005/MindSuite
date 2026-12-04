@@ -8,11 +8,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   EMPTY_TXN_FILTER, INCOME, INCOME_NAME, formatAmount, formatDay, ledgerTable, quickDraft, splitLabel, today,
-  type Account, type AmountMode, type CategoryChoice, type CategoryRule, type Draft, type Txn,
+  type Account, type AmountMode, type Category, type CategoryChoice, type CategoryRule, type Draft, type Txn,
 } from '@acctmind/core';
 import { T } from '../theme';
 import { useProgressive } from '../progressive';
 import { AcceptCategory } from '../AcceptCategory';
+import { CategoryMenu } from '../CategoryPick';
 import { Btn, CHECK, SELECTED_ROW } from './shared';
 
 /**
@@ -23,13 +24,14 @@ const TABLE_MAX = 1000;
 const W = { date: 72, cat: 124, acct: 112, amount: 104, balance: 104, cleared: 56 } as const;
 
 export function WideTransactions({
-  txns, accounts, account, choices, rules, mode, selectedId, readOnly, quickAccount,
-  onSelect, onCleared, onAcceptCategory, onQuickAdd, onNew,
+  txns, accounts, account, categories, choices, rules, mode, selectedId, readOnly, quickAccount,
+  onSelect, onCleared, onAcceptCategory, onChangeCategory, onQuickAdd, onNew,
 }: {
   txns: readonly Txn[];
   accounts: readonly Account[];
   /** The one account shown, or null for all of them. */
   account: string | null;
+  categories: readonly Category[];
   choices: readonly CategoryChoice[];
   rules: readonly CategoryRule[];
   /** The cog's Whole dollars: how bare digits in the Amount cell are read. */
@@ -41,22 +43,26 @@ export function WideTransactions({
   onSelect: (txn: Txn) => void;
   onCleared: (txn: Txn, cleared: boolean) => void;
   onAcceptCategory: (txn: Txn) => void;
+  onChangeCategory: (txn: Txn, category: string | null) => void;
   onQuickAdd: (draft: Draft) => void;
   onNew: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [uncleared, setUncleared] = useState(false);
+  const [filingId, setFilingId] = useState<string | null>(null);
   const filter = useMemo(
     () => ({ ...EMPTY_TXN_FILTER, query, status: uncleared ? 'uncleared' as const : 'any' as const }),
     [query, uncleared],
   );
   const { rows, foot } = useMemo(() => ledgerTable(txns, accounts, account, filter), [txns, accounts, account, filter]);
+  const filing = readOnly || filingId === null ? undefined : txns.find((t) => t.id === filingId && t.splits === undefined);
   const latest = useRef({ onSelect, onCleared, onAcceptCategory });
   latest.current = { onSelect, onCleared, onAcceptCategory };
   const stable = useMemo(() => ({
     onSelect: (t: Txn) => latest.current.onSelect(t),
     onCleared: (t: Txn, v: boolean) => latest.current.onCleared(t, v),
     onAcceptCategory: (t: Txn) => latest.current.onAcceptCategory(t),
+    onFile: (t: Txn) => setFilingId(t.id),
   }), []);
   // The table is drawn in slices (see `useProgressive`), so it opens at once.
   const drawn = useProgressive(rows.length);
@@ -90,10 +96,20 @@ export function WideTransactions({
         {!readOnly && <Btn label="New transaction" primary onPress={onNew} testID="wide-new" />}
       </View>
 
+      {filing !== undefined && (
+        <CategoryMenu
+          wide categories={categories} lines={choices}
+          onPick={(category) => {
+            if (category !== filing.category) onChangeCategory(filing, category);
+          }}
+          onClose={() => setFilingId(null)}
+        />
+      )}
+
       <View style={styles.table} testID="wide-table">
       <View style={[styles.row, styles.thead]} testID="wide-thead">
         <Text style={[styles.th, { width: W.date }]}>Date</Text>
-        <Text style={[styles.th, styles.grow, styles.nameCol]}>Name</Text>
+        <Text style={[styles.th, styles.grow]}>Name</Text>
         <Text style={[styles.th, { width: W.cat }]}>Category</Text>
         {!one && <Text style={[styles.th, { width: W.acct }]} testID="col-account">Account</Text>}
         <Text style={[styles.th, styles.num, { width: W.amount }]}>Amount</Text>
@@ -145,27 +161,53 @@ export function WideTransactions({
  */
 const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, acct, selected, h }: {
   txn: Txn; year: string; balance: number | null; cat: string | null; one: boolean; readOnly: boolean; acct: string; selected: boolean;
-  h: { onSelect: (t: Txn) => void; onCleared: (t: Txn, v: boolean) => void; onAcceptCategory: (t: Txn) => void };
+  h: {
+    onSelect: (t: Txn) => void;
+    onCleared: (t: Txn, v: boolean) => void;
+    onAcceptCategory: (t: Txn) => void;
+    onFile: (t: Txn) => void;
+  };
 }) {
+  const open = () => h.onSelect(txn);
+  const canFile = !readOnly && txn.splits === undefined;
+  const category = cat ?? 'Uncategorized';
   return (
-    <Pressable
-      onPress={() => h.onSelect(txn)} accessibilityRole="button"
+    <View
       style={[styles.row, styles.trow, selected && { backgroundColor: SELECTED_ROW }]}
       testID="wide-row"
     >
-      <Text style={[styles.td, styles.dim, { width: W.date }]} numberOfLines={1}>{formatDay(txn.date, `${year}-01-01`)}</Text>
-      <Text style={[styles.td, styles.grow, styles.nameCol, styles.name]} numberOfLines={1} testID="wide-row-name">{txn.name}</Text>
+      <Pressable onPress={open} tabIndex={-1} style={[styles.rowCell, { width: W.date }]}>
+        <Text style={[styles.td, styles.dim]} numberOfLines={1}>{formatDay(txn.date, `${year}-01-01`)}</Text>
+      </Pressable>
+      <Pressable
+        onPress={open} accessibilityRole="button" accessibilityLabel={`Open transaction ${txn.name}`}
+        style={[styles.rowCell, styles.grow]}
+      >
+        <Text style={[styles.td, styles.name]} numberOfLines={1} testID="wide-row-name">{txn.name}</Text>
+      </Pressable>
       <View style={styles.categoryCell}>
-        <Text style={[styles.td, styles.grow, cat === null && styles.dim]} numberOfLines={1} testID="wide-row-category">{cat ?? 'Uncategorized'}</Text>
+        <Pressable
+          onPress={canFile ? () => h.onFile(txn) : open}
+          accessibilityRole={canFile ? 'button' : undefined}
+          accessibilityLabel={canFile ? `Change category for ${txn.name}, ${category}` : undefined}
+          tabIndex={canFile ? 0 : -1}
+          style={({ pressed }) => [styles.categoryButton, canFile && pressed && styles.categoryPressed]}
+          testID={canFile ? 'wide-row-category-pick' : undefined}
+        >
+          <Text style={[styles.td, styles.grow, cat === null && styles.dim]} numberOfLines={1} testID="wide-row-category">{category}</Text>
+          {canFile && <Text aria-hidden style={styles.chevron}>⌄</Text>}
+        </Pressable>
         {!readOnly && txn.categoryNeedsReview && cat !== null && (
           <AcceptCategory name={txn.name} category={cat} onPress={() => h.onAcceptCategory(txn)} />
         )}
       </View>
-      {!one && <Text style={[styles.td, styles.dim, { width: W.acct }]} numberOfLines={1}>{acct}</Text>}
-      <Text style={[styles.td, styles.num, txn.amount > 0 && styles.pos, { width: W.amount }]} numberOfLines={1} testID="wide-row-amount">
-        {txn.amount > 0 ? '+' : ''}{formatAmount(txn.amount)}
-      </Text>
-      {one && <Text style={[styles.td, styles.num, { width: W.balance }]} numberOfLines={1} testID="wide-row-balance">{formatAmount(balance ?? 0)}</Text>}
+      <Pressable onPress={open} tabIndex={-1} style={styles.amountCells}>
+        {!one && <Text style={[styles.td, styles.dim, { width: W.acct }]} numberOfLines={1}>{acct}</Text>}
+        <Text style={[styles.td, styles.num, txn.amount > 0 && styles.pos, { width: W.amount }]} numberOfLines={1} testID="wide-row-amount">
+          {txn.amount > 0 ? '+' : ''}{formatAmount(txn.amount)}
+        </Text>
+        {one && <Text style={[styles.td, styles.num, { width: W.balance }]} numberOfLines={1} testID="wide-row-balance">{formatAmount(balance ?? 0)}</Text>}
+      </Pressable>
       <View style={[styles.mid, { width: W.cleared }]}>
         {readOnly ? (
           <Text style={CHECK.tick}>{txn.cleared === true ? '✓' : ''}</Text>
@@ -179,7 +221,7 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
           </Pressable>
         )}
       </View>
-    </Pressable>
+    </View>
   );
 });
 
@@ -235,7 +277,7 @@ function QuickRow({ account, accounts, choices, rules, mode, showAccount, showBa
         <TextInput {...common} value={date} onChangeText={setDate} placeholder="Today" accessibilityLabel="Date"
           style={[styles.cell, { width: W.date }]} testID="quick-date" />
         <TextInput {...common} ref={nameRef} value={name} onChangeText={setName} placeholder="Name" accessibilityLabel="Name"
-          style={[styles.cell, styles.grow, styles.nameCol]} testID="quick-name" />
+          style={[styles.cell, styles.grow]} testID="quick-name" />
         <TextInput {...common} value={category} onChangeText={setCategory} placeholder="Category" accessibilityLabel="Category"
           style={[styles.cell, { width: W.cat }]} testID="quick-category" />
         {showAccount && (
@@ -274,9 +316,13 @@ const styles = StyleSheet.create({
   tbody: { paddingBottom: 8 },
   trow: { minHeight: 38, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.lineSoft },
   td: { color: T.text, fontSize: 14 },
-  categoryCell: { width: W.cat, flexDirection: 'row', alignItems: 'center' },
+  rowCell: { alignSelf: 'stretch', justifyContent: 'center' },
+  categoryCell: { width: W.cat, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+  categoryButton: { flex: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', gap: 4, alignItems: 'center', borderRadius: 4 },
+  categoryPressed: { backgroundColor: T.card },
+  chevron: { color: T.dim, fontSize: 13, paddingRight: 3 },
+  amountCells: { flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'stretch' },
   name: { fontWeight: '500' },
-  nameCol: { minWidth: 100 },
   dim: { color: T.dim },
   num: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   mid: { alignItems: 'center', justifyContent: 'center' },

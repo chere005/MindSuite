@@ -75,7 +75,7 @@ describe('spec/split.json', () => {
       id: r.id, amount: r.amount, category: r.category, ...(r.splits ? { splits: parts(r.splits) } : {}),
     }));
     const lines = b.lines.map((id) => line(id));
-    const { amounts } = monthlyBudgetAmounts({ budgets: [] }, '2026-09', lines, txns, null);
+    const { amounts } = monthlyBudgetAmounts(store([]), '2026-09', lines, txns, null);
     expect(Object.fromEntries(b.lines.map((id) => [id, amounts.get(id)!.spent]))).toEqual(b.spent);
     expect(Object.fromEntries(unfiledSince(txns).map((t) => [t.id, t.amount]))).toEqual(b.unfiled);
   });
@@ -180,7 +180,7 @@ describe('the merge', () => {
 describe('every per-category number reads parts', () => {
   it('Spent, the per-line list (shares) and carry', () => {
     const txns = [split(), split({ id: 'old', date: '2026-08-05', splits: parts([['groc', -1000], ['home', -500]]), amount: -1500 })];
-    const { amounts } = monthlyBudgetAmounts({ budgets: [] }, '2026-09', [line('groc'), line('home')], txns, null);
+    const { amounts } = monthlyBudgetAmounts(store([]), '2026-09', [line('groc'), line('home')], txns, null);
     expect(amounts.get('groc')!.spent).toBe(-6000);
     expect(amounts.get('home')!.txns.map((t) => [t.id, t.amount])).toEqual([['t1', -4000]]);
     const carry = carriedInto({ budgets: [] }, '2026-09', [line('groc'), line('home')], txns);

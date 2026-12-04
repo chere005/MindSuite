@@ -182,7 +182,7 @@ function phoneFigures(localText: string, fileText: string, month: string): Figur
   const txns = live(store.txns);
   const categories = live(store.categories);
   const lines = live(store.lines);
-  const { held, amounts } = monthlyBudgetAmounts({ budgets: store.budgets }, month, lines, txns, budgetStart(store));
+  const { held, amounts } = monthlyBudgetAmounts(store, month, lines, txns, budgetStart(store));
   const snoozed = snoozedLines({ settings: store.settings }, monthSet(month));
   const out: Figures['lines'] = {};
   const balances = categories.flatMap((c) => linesIn(lines, c.id).map((line) => {

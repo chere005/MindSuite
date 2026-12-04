@@ -6,7 +6,7 @@
  * decides that itself. `useTxnForm` owns the state and `submit`; the two
  * callers only choose where the fields and the buttons sit.
  */
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   addDraftPart, amountDigits, amountField, amountInput, amountKeyed, amountSeed, draftOf, draftRemainder, emptyDraft,
@@ -35,6 +35,10 @@ export type TxnFormProps = {
   accounts?: readonly Account[];
 };
 
+function sameFiling(a: Draft, b: Draft): boolean {
+  return a.category === b.category && JSON.stringify(a.splits) === JSON.stringify(b.splits);
+}
+
 export function useTxnForm({
   active, onSave, editing, startInSplit = false, mode, account, category = null, categories, lines, rules, accounts = [],
 }: TxnFormProps) {
@@ -46,7 +50,7 @@ export function useTxnForm({
   const [draft, setDraft] = useState<Draft>(seed);
   const [cleared, setCleared] = useState(editing?.cleared === true);
   /** What the form started as, so a save can say which fields the person changed. */
-  const baseline = useRef({ draft: seed(), cleared: editing?.cleared === true });
+  const [baseline, setBaseline] = useState(() => ({ draft, cleared }));
   const [errors, setErrors] = useState<DraftErrors>({});
   const [picking, setPicking] = useState(false);
   const [pickedCategory, setPickedCategory] = useState(false);
@@ -78,7 +82,7 @@ export function useTxnForm({
       setCleared(editing?.cleared === true);
       const start = seed();
       setDraft(start);
-      baseline.current = { draft: start, cleared: editing?.cleared === true };
+      setBaseline({ draft: start, cleared: editing?.cleared === true });
       setPickedCategory(false);
       setErrors({});
       setPicking(false);
@@ -104,6 +108,16 @@ export function useTxnForm({
        */
       setDigits(amountSeed(start.amount, mode));
       setNegative(editing === undefined ? true : start.amount.trimStart().startsWith('-'));
+    }
+  } else if (active && editing !== undefined && !startInSplit && !pickedCategory && sameFiling(draft, baseline.draft)) {
+    // The desktop table or a saved rule can file this transaction while the
+    // pane is open. Follow the live filing until the editor changes it.
+    const live = draftOf(editing);
+    if (!sameFiling(live, baseline.draft)) {
+      const { category, splits } = live;
+      setDraft({ ...draft, category, splits });
+      setBaseline({ ...baseline, draft: { ...baseline.draft, category, splits } });
+      setSplitGen((g) => g + 1);
     }
   }
 
@@ -195,13 +209,20 @@ export function useTxnForm({
       // UN-splits a row is a change to it, and a key that vanished would not
       // be listed among the changes the wide pane writes back.
       const out: Draft = { ...draft, ...assignment, splits: draft.splits };
-      const base = baseline.current.draft;
+      const base = baseline.draft;
       const changed = new Set<keyof Draft | 'cleared'>();
       for (const k of new Set([...Object.keys(out), ...Object.keys(base)]) as Set<keyof Draft>) {
         // By value: the parts are an array, rebuilt by every edit.
         if (JSON.stringify(out[k]) !== JSON.stringify(base[k])) changed.add(k);
       }
-      if (cleared !== baseline.current.cleared) changed.add('cleared');
+      // Category and split parts are two representations of the same edit.
+      // A manual filing replaces the current representation as a pair.
+      const overridesLiveFiling = pickedCategory && editing !== undefined && !sameFiling(out, draftOf(editing));
+      if (changed.has('category') || changed.has('splits') || overridesLiveFiling) {
+        changed.add('category');
+        changed.add('splits');
+      }
+      if (cleared !== baseline.cleared) changed.add('cleared');
       onSave(out, cleared, changed);
     }
   };

@@ -1,6 +1,6 @@
 /** Making, checking and ordering transactions. The product's actual rules. */
 
-import type { Draft, DraftErrors, DraftPart, Record_, SplitPart, Txn } from './types';
+import type { Account, Draft, DraftErrors, DraftPart, Record_, SplitPart, Txn } from './types';
 import { isDay } from './day';
 import { amountInput, formatAmount, parseAmount } from './money';
 import { touch } from './merge';
@@ -379,6 +379,12 @@ export function setDraftPart(draft: Draft, index: number, patch: Partial<DraftPa
   const parts = draft.splits;
   if (parts === undefined) return draft;
   return { ...draft, splits: parts.map((p, i) => (i === index ? { ...p, ...patch } : p)) };
+}
+
+/** Transactions in accounts that still appear in the ledger. */
+export function activeAccountTransactions(txns: readonly Txn[], accounts: readonly Account[]): Txn[] {
+  const open = new Set(accounts.filter((account) => !account.deleted).map((account) => account.id));
+  return txns.filter((txn) => !txn.deleted && open.has(txn.account));
 }
 
 /** The sum, in cents. Integers throughout — see money.ts. */

@@ -1,5 +1,6 @@
 import { RECONCILE_NAME } from './budget';
 import { touch } from './merge';
+import { parseAmount } from './money';
 import { putSetting, updateTxn } from './store';
 import { DESC_MAX, txnParts } from './txn';
 import { INCOME, INCOME_NAME, type Line, type Store, type Txn } from './types';
@@ -30,7 +31,7 @@ export function categoryChoices(store: HasCategoryLines & Pick<Store, 'txns'>): 
 }
 
 const RULE_PREFIX = 'categoryMatch:';
-const matchText = (text: string): string => text.trim().toLowerCase();
+export const normalizeCategoryMatch = (text: string): string => text.trim().toLowerCase();
 
 export type CategoryRule = { match: string; category: string };
 
@@ -44,7 +45,14 @@ export function categoryRules(store: HasCategoryLines & Pick<Store, 'settings'>)
 }
 
 /** A row or a draft — only whether it is split matters here, not what its parts hold. */
-type Matchable = Pick<Txn, 'name' | 'description' | 'category' | 'deleted'> & { splits?: readonly unknown[] | undefined };
+type Matchable = Pick<Txn, 'name' | 'description' | 'category' | 'deleted'> & {
+  splits?: readonly unknown[] | undefined;
+  amount?: string | number;
+};
+
+function canAutoCategorize(txn: Matchable): boolean {
+  return !txn.deleted && txn.category === null && txn.splits === undefined && txn.name.trim() !== RECONCILE_NAME;
+}
 
 /**
  * The rule that would file this row, if any. Only an UNFILED row is ever
@@ -54,21 +62,23 @@ type Matchable = Pick<Txn, 'name' | 'description' | 'category' | 'deleted'> & { 
  * away (a category and parts are never held together, see `patchTxn`).
  */
 function matchingRule(txn: Matchable, rules: readonly CategoryRule[]): CategoryRule | undefined {
-  if (txn.deleted || txn.category !== null || txn.splits !== undefined || txn.name.trim() === RECONCILE_NAME) return undefined;
-  const name = matchText(txn.name);
-  const description = matchText(txn.description);
+  if (!canAutoCategorize(txn)) return undefined;
+  const name = normalizeCategoryMatch(txn.name);
+  const description = normalizeCategoryMatch(txn.description);
   return rules.find(({ match }) => name.includes(match) || description.includes(match));
 }
 
 export function autoCategory(txn: Matchable, rules: readonly CategoryRule[]): string | null {
-  return matchingRule(txn, rules)?.category ?? txn.category;
+  return autoCategoryAssignment(txn, rules).category;
 }
 
 export function autoCategoryAssignment(
   txn: Matchable, rules: readonly CategoryRule[],
 ): Pick<Txn, 'category' | 'categoryNeedsReview'> {
-  const category = autoCategory(txn, rules);
-  return category !== txn.category ? { category, categoryNeedsReview: true } : { category };
+  const rule = matchingRule(txn, rules);
+  if (rule !== undefined) return { category: rule.category, categoryNeedsReview: true };
+  const amount = typeof txn.amount === 'string' ? parseAmount(txn.amount) : txn.amount;
+  return { category: canAutoCategorize(txn) && (amount ?? 0) > 0 ? INCOME : txn.category };
 }
 
 /** Accept the displayed suggestion only if it is still pending on the current row. */
@@ -79,8 +89,31 @@ export function acceptCategory(store: Store, shown: Pick<Txn, 'id' | 'category'>
   return updateTxn(store, touch(accepted, now));
 }
 
+const CARD_PREFIX = /^(?:pos purchase|debit card purchase|checkcard)\s+(?:(?:\d{4}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s+)?/i;
+const PROCESSOR_PREFIX = /^(?:sq|sp|tst|paypal)\s*\*\s*/i;
+const RECEIPT_SUFFIXES = [
+  /\s+(?:store\s*#|(?:ref(?:erence)?|order|auth)\b\s*#?)\s*[a-z]*\d[\da-z-]*$/i,
+  /\s+#\s*\d+$/,
+  /\s+\d{1,4}[/-]\d{1,2}(?:[/-]\d{1,4})?(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/i,
+  /\s+(?!(?:19|20)\d{2}$)\d{4,}$/,
+  /\s*\*\s*(?=[a-z\d]*\d[a-z\d]*\d)[a-z\d]{6,}$/i,
+];
+
+/** Suggest a literal substring, omitting recognizable bank and receipt metadata. */
+export function suggestCategoryMatch(name: string): string {
+  const original = name.trim();
+  let phrase = original.replace(CARD_PREFIX, '').replace(PROCESSOR_PREFIX, '');
+  let previous: string;
+  do {
+    previous = phrase;
+    for (const suffix of RECEIPT_SUFFIXES) phrase = phrase.replace(suffix, '');
+    if (phrase !== previous) phrase = phrase.replace(/\s+[-–—]\s*$/, '').trimEnd();
+  } while (phrase !== previous);
+  return /\p{L}/u.test(phrase) ? phrase : original;
+}
+
 export function canSaveCategoryRule(text: string, category: string | null): boolean {
-  const match = matchText(text);
+  const match = normalizeCategoryMatch(text);
   return match !== '' && match.length <= DESC_MAX && category !== null;
 }
 
@@ -88,7 +121,7 @@ export function canSaveCategoryRule(text: string, category: string | null): bool
 export function saveCategoryRule(store: Store, text: string, category: string, now: number): Store {
   if (!canSaveCategoryRule(text, category)) return store;
   if (category !== INCOME && !selectableLines(store).some((line) => line.id === category)) return store;
-  const match = matchText(text);
+  const match = normalizeCategoryMatch(text);
   const next = { ...store, settings: putSetting(store, RULE_PREFIX + match, category, now) };
   const rules = categoryRules(next);
   return {

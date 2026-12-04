@@ -12,9 +12,11 @@
  * the one thing a plan computed in two places can get wrong.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { fresh, openMenu, stored } from './helpers';
+import { DEFAULT_ACCOUNT_NAME } from '@acctmind/core';
+import { fresh, openMenu, stored, withStore } from './helpers';
+import { wideLedger } from './wide-data';
 
-type StoredTxn = { id: string; name: string; amount: number; date: string; deleted?: true; cleared?: true };
+type StoredTxn = { id: string; name: string; amount: number; date: string; account: string; deleted?: true; cleared?: true };
 const live = async (page: Page): Promise<StoredTxn[]> =>
   ((await stored(page)) as { txns: StoredTxn[] }).txns.filter((t) => t.deleted !== true);
 
@@ -25,6 +27,13 @@ const DINNER = '09/16/2026","PURCHASE DINNER';
 const APPLE = '09/15/2026","PURCHASE APPLE.COM';
 const ZELLE = '09/14/2026","ZELLE FROM BOB ON 09/14 REF # WFCT0';
 
+async function chooseFile(page: Page, text: string): Promise<void> {
+  await page.setInputFiles('[data-testid="import-file"]', {
+    name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from(text),
+  });
+  await expect(page.getByTestId('import-count')).toBeVisible();
+}
+
 /** Pick the file and stop on the plan, without agreeing to it. */
 async function load(page: Page, text: string): Promise<void> {
   // The import moved off the account heading into the cog menu — the owner,
@@ -33,9 +42,7 @@ async function load(page: Page, text: string): Promise<void> {
   await openMenu(page);
   await page.getByTestId('menu-import').click();
   await expect(page.getByTestId('import-title')).toBeVisible();
-  await page.setInputFiles('[data-testid="import-file"]', {
-    name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from(text),
-  });
+  await chooseFile(page, text);
   await expect(page.getByTestId('import-plan')).toBeVisible();
 }
 
@@ -73,7 +80,7 @@ test('dropping a CSV on the budget opens its import preview before writing anyth
   await dropFiles(page, { name: 'short.csv', text: csv(`"${APPLE}","-8.93","Posted"`) });
   await expect(page.getByTestId('import-filename')).toHaveText('short.csv');
   await expect(page.getByTestId('import-plan')).toHaveText('1 new');
-  await expect(page.getByTestId('import-replace')).toHaveText('Replace everything in this account');
+  await expect(page.getByTestId('import-replace')).toHaveText(`Replace everything in ${DEFAULT_ACCOUNT_NAME}`);
   await page.getByTestId('import-add').click();
   await expect(page.getByTestId('import-title')).toBeHidden();
   expect((await live(page)).map(({ name }) => name)).toEqual(['Apple']);
@@ -152,8 +159,58 @@ test('a plain second import with nothing to remove is still one press', async ({
     `"${ZELLE}","3500.00","Posted"`,
     '"09/16/2026","PURCHASE NEW THING","-10.00","Posted"',
   ));
-  await expect(page.getByTestId('import-add')).toHaveText('Add 1 new transaction');
+  await expect(page.getByTestId('import-add')).toHaveText(`Add 1 new transaction · ${DEFAULT_ACCOUNT_NAME}`);
   await page.getByTestId('import-add').click();
   await expect(page.getByTestId('import-title')).toBeHidden();
   expect(await live(page)).toHaveLength(4);
+});
+
+test('desktop CSV import requires a destination for each file and changes only that account', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'desktop layout');
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await withStore(page, wideLedger());
+  const before = await live(page);
+  const add = page.getByTestId('import-add');
+  const replace = page.getByTestId('import-replace');
+  const plan = page.getByTestId('import-plan');
+  const start = async () => {
+    await page.getByTestId('wide-more-import').click();
+    await chooseFile(page, FIRST);
+    await expect(plan).toBeHidden();
+    await expect(add).toBeDisabled();
+    await expect(replace).toBeDisabled();
+  };
+
+  await start();
+  await page.getByTestId('import-account-a-cc').click();
+  await expect(plan).toBeVisible();
+  await expect(add).toContainText('Credit card');
+  await expect(replace).toHaveText('Replace everything in Credit card');
+  await replace.click();
+  await expect(replace).toContainText(/Press again.*Credit card/);
+  await page.getByTestId('import-close').click();
+  await expect(page.getByTestId('import-title')).toBeHidden();
+  expect(await live(page)).toEqual(before);
+
+  await start();
+  await page.getByTestId('import-account-a-chk').click();
+  await expect(replace).toHaveText('Replace everything in Checking');
+  await dropFiles(page, { name: 'savings.csv', text: csv(`"${APPLE}","-8.93","Posted"`) });
+  await expect(page.getByTestId('import-filename')).toHaveText('savings.csv');
+  await expect(add).toBeDisabled();
+  await expect(replace).toBeDisabled();
+
+  await page.getByTestId('import-account-a-sav').click();
+  await expect(replace).toHaveText('Replace everything in Savings');
+  await replace.click();
+  await expect(replace).toContainText(/Press again.*Savings/);
+  expect(await live(page)).toEqual(before);
+  await replace.click();
+  await expect(page.getByTestId('import-title')).toBeHidden();
+
+  await expect.poll(async () => (await live(page))
+    .filter(({ account }) => account === 'a-sav')
+    .map(({ name, amount }) => ({ name, amount }))).toEqual([{ name: 'Apple', amount: -893 }]);
+  expect((await live(page)).filter(({ account }) => account !== 'a-sav'))
+    .toEqual(before.filter(({ account }) => account !== 'a-sav'));
 });

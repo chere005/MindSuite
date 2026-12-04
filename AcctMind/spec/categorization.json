@@ -8,6 +8,34 @@
     ["Reconcile", "shop", null, null, false],
     ["Coffee", "", null, null, false]
   ],
+  "suggestions": [
+    ["  Grocery Shop #515  ", "Grocery Shop"],
+    ["MARKET REF #S12345", "MARKET"],
+    ["Lakeview Market ref #12345 12/04", "Lakeview Market"],
+    ["SQ * CAFÉ ROSA #1234", "CAFÉ ROSA"],
+    ["CHECKCARD 1204 TRADER JOE'S #372", "TRADER JOE'S"],
+    ["DEBIT CARD PURCHASE 12/04 Neighborhood Market", "Neighborhood Market"],
+    ["AMAZON MKTPL*AB12CD34", "AMAZON MKTPL"],
+    ["Cafe Rosa - 2026-12-04 15:20", "Cafe Rosa"],
+    ["Weekly Grocer 743272", "Weekly Grocer"],
+    ["99 Ranch Market", "99 Ranch Market"],
+    ["Studio 54", "Studio 54"],
+    ["Expo 2025", "Expo 2025"],
+    ["7-Eleven", "7-Eleven"],
+    ["Studio #1 Records", "Studio #1 Records"],
+    ["SQ * 448711", "SQ * 448711"],
+    ["", ""]
+  ],
+  "incomeDefaults": [
+    ["Paycheck", 50000, null, "income"],
+    ["Paycheck", "500.00", null, "income"],
+    ["Card purchase", -2500, null, null],
+    ["Card purchase", "-25.00", null, null],
+    ["Adjustment", 0, null, null],
+    ["Pending entry", "-", null, null],
+    ["Grocery refund", 2500, "food", "food"],
+    ["Reconcile", 2500, null, null]
+  ],
   "frequency": {
     "lines": ["rent", "food", "books"],
     "filed": ["books", "food", "books", "food", "food", null],

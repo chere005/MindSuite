@@ -3,11 +3,13 @@ import { expect, it } from 'vitest';
 import {
   acceptCategory, applyDraft, applyImport, autoCategoryAssignment, categoryChoices, categoryRules, draftOf, emptyStore,
   makeTxn, mergeStores, parseStore, patchTxn, planImport, quickDraft, removeCategoryRule, saveCategoryRule,
-  serialize, INCOME, type Line, type Store, type Txn,
+  serialize, suggestCategoryMatch, INCOME, type Line, type Store, type Txn,
 } from '../src/index';
 
 const spec = JSON.parse(readFileSync(new URL('../../../spec/categorization.json', import.meta.url), 'utf8')) as {
   matches: [string, string, string | null, string | null, boolean][];
+  suggestions: [name: string, match: string][];
+  incomeDefaults: [name: string, amount: string | number, category: string | null, result: string | null][];
   frequency: { lines: string[]; filed: (string | null)[]; deleted: string[]; order: string[] };
   hiddenLines: { line: string; parent: 'missing' | 'deleted' }[];
 };
@@ -33,6 +35,37 @@ it('matches literal names and descriptions, with longer rules taking precedence'
     expect(autoCategoryAssignment({ name, description, category }, rules), name)
       .toEqual({ category: want, ...(review ? { categoryNeedsReview: true } : {}) });
   }
+});
+
+it.each(spec.suggestions)('suggests a reusable match from "%s"', (name, match) => {
+  expect(suggestCategoryMatch(name)).toBe(match);
+  expect(name.includes(match)).toBe(true);
+});
+
+it.each(spec.incomeDefaults)('defaults %s (%s) to the right category', (name, amount, category, result) => {
+  expect(autoCategoryAssignment({ name, amount, description: '', category }, [])).toEqual({ category: result });
+});
+
+it('defaults uncategorized incoming imports and quick entries to Income while giving explicit rules priority', () => {
+  const base = saveCategoryRule(store(), 'grocery refund', 'food', 10);
+  const rows = [
+    { date: '2026-11-22', amount: 50000, description: 'Paycheck', cleared: true },
+    { date: '2026-11-22', amount: 2500, description: 'Grocery refund', cleared: true },
+  ];
+  const imported = applyImport(base, 'a1', planImport(base, 'a1', rows, 'add'), 25, (() => {
+    let nextId = 0;
+    return () => `import-${++nextId}`;
+  })());
+  expect(imported.txns[0]).toMatchObject({ category: INCOME });
+  expect(imported.txns[0]).not.toHaveProperty('categoryNeedsReview');
+  expect(imported.txns[1]).toMatchObject({ category: 'food', categoryNeedsReview: true });
+
+  const fields = { date: '2026-11-22', name: 'Paycheck', category: '', amount: '+500.00' };
+  const ctx = { account: 'a1', choices: categoryChoices(base), rules: categoryRules(base), mode: 'cents' as const };
+  expect(quickDraft(fields, ctx).draft.category).toBe(INCOME);
+  expect(quickDraft({ ...fields, category: 'food' }, ctx).draft.category).toBe('food');
+  expect(autoCategoryAssignment({ ...fields, category: null, amount: 50000, description: '', splits: [] }, []))
+    .toEqual({ category: null });
 });
 
 it('uses live filing counts and keeps the existing order between ties', () => {

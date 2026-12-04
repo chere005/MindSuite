@@ -178,7 +178,11 @@ describe('the starting day', () => {
   const txns = [txn('2026-08-10', -5000), txn('2026-09-10', -300), txn('2026-09-22', -40)];
 
   it('uses the same month scope for line amounts and transaction details while cash keeps the full history', () => {
-    const result = monthlyBudgetAmounts(s, '2026-09', s.lines, [
+    const scoped = {
+      ...s,
+      accounts: [{ id: 'a1', name: 'Checking', color: '#4c8bf0', order: 0, created: 1, updated: 1 }],
+    };
+    const result = monthlyBudgetAmounts(scoped, '2026-09', s.lines, [
       ...txns, txn('2026-10-01', 650), { ...txn('2026-09-25', -99), deleted: true },
     ], '2026-09-21');
     expect(result.held).toBe(-5340);

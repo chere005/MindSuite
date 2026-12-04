@@ -8,6 +8,23 @@
     ["2026-00", "2026-11", "2026-11", "2026-11"],
     [null, null, "2026-11", "2026-11"]
   ],
+  "_openAccounts": "A deleted duplicate account is absent from the held balance, spending, carry and No Category. Transactions are [id, account, date, cents, line].",
+  "openAccounts": {
+    "transactions": [
+      ["pay", "active", "2026-11-01", 100000, "income"],
+      ["prior", "active", "2026-11-20", -2000, "food"],
+      ["market", "active", "2026-12-02", -4200, "food"],
+      ["unfiled", "active", "2026-12-04", -500, null],
+      ["duplicate-income", "deleted", "2026-11-01", 100000, "income"],
+      ["duplicate-prior", "deleted", "2026-11-20", -2000, "food"],
+      ["duplicate-market", "deleted", "2026-12-02", -4200, null],
+      ["duplicate-spending", "deleted", "2026-12-03", -2550, "food"]
+    ],
+    "held": 93300,
+    "spent": -4200,
+    "carry": -2000,
+    "unfiled": ["unfiled"]
+  },
   "_available": "budgeted PLUS spent, because money out is negative. [budget, spent, available]",
   "available": [
     [

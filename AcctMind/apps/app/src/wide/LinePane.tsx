@@ -31,7 +31,9 @@ export function LinePane({
   const [name, setName] = useState(row.line.name);
   const [category, setCategory] = useState(row.line.category);
   const [target, setTarget] = useState(amountInput(row.target));
-  const [allocated, setAllocated] = useState(row.allocated);
+  const [allocationDraft, setAllocationDraft] = useState<number | null>(null);
+  // Keep showing the table's allocation until this pane edits the amount.
+  const allocated = allocationDraft ?? row.allocated;
   const [armed, setArmed] = useState(false);
   const fuse = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(fuse.current), []);
@@ -110,7 +112,7 @@ export function LinePane({
         </View>
         <View style={styles.f}>
           <Text style={styles.label}>Allocated</Text>
-          <OpAmount value={allocated} onValue={setAllocated} testID="line-alloc" compact />
+          <OpAmount value={allocated} onValue={setAllocationDraft} testID="line-alloc" compact />
         </View>
         {list}
         <View style={styles.actions}>

@@ -358,7 +358,7 @@ test.describe('the wide table', () => {
     expect(counts[0], 'the first paint is a slice').toBeLessThan(ROWS / 2);
     expect(counts.length, 'more than one slice').toBeGreaterThan(1);
 
-    const select = await renders(page, () => page.getByTestId('wide-row').nth(5).click());
+    const select = await renders(page, () => page.getByTestId('wide-row-name').nth(5).click());
     expect(select, 'selecting one row').toBeLessThan(MEMOISED);
   });
 });
@@ -510,14 +510,14 @@ test.describe('a year that rolls over while the ledger is open', () => {
       expect((await dates()).every((d) => !/\d{4}$/.test(d)), 'this year is left off').toBe(true);
 
       await page.clock.setFixedTime(AFTER_MIDNIGHT);
-      await page.getByTestId('wide-row').nth(5).click();
+      await page.getByTestId('wide-row-name').nth(5).click();
       await page.waitForTimeout(300);
       const after = await dates();
       expect(after.length).toBe(ROLL);
       const stale = after.filter((d) => !d.endsWith(', 2026'));
       expect(stale, `${stale.length} of ${ROLL} dates still read as this year`).toEqual([]);
 
-      const again = await renders(page, () => page.getByTestId('wide-row').nth(7).click());
+      const again = await renders(page, () => page.getByTestId('wide-row-name').nth(7).click());
       expect(again, 'a selection once the year has moved').toBeLessThan(MEMOISED);
     });
   });

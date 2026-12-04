@@ -15,7 +15,7 @@ import { T } from '../theme';
 import { Btn, Fact, PaneHead } from './shared';
 
 export function TxnEditor({
-  txn, account, readOnly, accounts, categories, lines, rules, mode, onSave, onDelete, onClose,
+  txn, account, readOnly, accounts, categories, lines, rules, mode, onSave, onDelete, onClose, onMakeRule,
 }: {
   /** The row being edited, or null for a new transaction. */
   txn: Txn | null;
@@ -30,6 +30,7 @@ export function TxnEditor({
   onSave: (draft: Draft, cleared: boolean, changed: ReadonlySet<keyof Draft | 'cleared'>) => void;
   onDelete: (txn: Txn) => void;
   onClose: () => void;
+  onMakeRule: (txn: Txn) => void;
 }) {
   const form = useTxnForm({
     active: true, onSave, editing: txn ?? undefined, mode, account, categories, lines, rules, accounts,
@@ -81,6 +82,11 @@ export function TxnEditor({
       <PaneHead title={txn === null ? 'New transaction' : 'Transaction'} onClose={onClose} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {form.wideFields}
+        {txn !== null && (
+          <View style={styles.ruleAction}>
+            <Btn label="Make rule from transaction" onPress={() => onMakeRule(txn)} testID="make-category-rule" />
+          </View>
+        )}
         <View style={styles.actions}>
           {txn !== null ? <Btn label={armed ? 'Tap again to delete' : 'Delete'} danger onPress={del} testID="delete-button" /> : <View />}
           <View style={styles.right}>
@@ -98,6 +104,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   body: { padding: 16, paddingTop: 4, gap: 14 },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+  ruleAction: { alignSelf: 'flex-start' },
   right: { flexDirection: 'row', gap: 8 },
   note: { color: T.dim, fontSize: 13, marginTop: 8 },
 });

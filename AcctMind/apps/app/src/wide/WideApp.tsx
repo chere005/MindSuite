@@ -17,7 +17,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import {
   addTxn, accountBalances, applyDraft, draftOf, budgetSheet, budgetStart, formatAmount, live, makeTxn, monthSet, newId,
   putBudget, putLine, putSnooze, REORDER_GAP, setCleared, syncLine, tombstone, touch, updateTxn,
-  type AmountMode, type CategoryChoice, type CategoryRule, type Draft, type Store, type SyncInfo, type Txn,
+  type AmountMode, type AssignMode, type CategoryChoice, type CategoryRule, type Draft, type SheetLine, type Store, type SyncInfo, type Txn,
 } from '@acctmind/core';
 import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame } from '../components/WideFrame';
 import { Dot } from '../Dot';
@@ -40,8 +40,8 @@ export type WideActions = {
 };
 
 export function WideApp({
-  store, commit, tab, onTab, budgetMonth, onBudgetMonth, mode, rules, choices, readOnly, onAcceptCategory, info,
-  menu, actions,
+  store, commit, tab, onTab, budgetMonth, onBudgetMonth, onAssignLines, mode, rules, choices, readOnly,
+  onAcceptCategory, onChangeCategory, onMakeRule, info, menu, actions,
 }: {
   store: Store;
   commit: (next: Store) => void;
@@ -49,11 +49,14 @@ export function WideApp({
   onTab: (t: Tab) => void;
   budgetMonth: string;
   onBudgetMonth: (m: string) => void;
+  onAssignLines: (rows: readonly SheetLine[], mode: AssignMode) => void;
   mode: AmountMode;
   rules: readonly CategoryRule[];
   choices: readonly CategoryChoice[];
   readOnly: boolean;
   onAcceptCategory: (txn: Txn) => void;
+  onChangeCategory: (txn: Txn, category: string | null) => void;
+  onMakeRule: (txn: Txn) => void;
   info: SyncInfo;
   menu: React.ReactNode;
   actions: WideActions;
@@ -87,8 +90,9 @@ export function WideApp({
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeDetail(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // The active React Native Web modal consumes Escape on document keyup.
+    window.addEventListener('keyup', onKey);
+    return () => window.removeEventListener('keyup', onKey);
   }, [closeDetail]);
 
   const goTab = (t: Tab) => { closeDetail(); onTab(t); };
@@ -173,7 +177,7 @@ export function WideApp({
       <TxnEditor
         key={selTxn} txn={editing} account={firstAccount} readOnly={readOnly} accounts={accounts}
         categories={categories} lines={choices} rules={rules} mode={mode}
-        onSave={saveTxn} onDelete={deleteTxn} onClose={closeDetail}
+        onSave={saveTxn} onDelete={deleteTxn} onClose={closeDetail} onMakeRule={onMakeRule}
       />
     );
   } else if (tab === 'budget' && lineRow !== null) {
@@ -219,18 +223,21 @@ export function WideApp({
   );
 
   const shownCat = budgetCat !== null && categories.some((x) => x.id === budgetCat) ? budgetCat : null;
+  const shownGroups = shownCat === null ? sheet.groups : sheet.groups.filter((g) => g.category.id === shownCat);
   const content = tab === 'reports' ? <WideReports store={store} /> : tab === 'budget' ? (
     <WideBudget
-      groups={shownCat === null ? sheet.groups : sheet.groups.filter((g) => g.category.id === shownCat)} totals={sheet} budgetMonth={budgetMonth} onMonth={(m) => { closeDetail(); onBudgetMonth(m); }}
-      selectedId={selLine} readOnly={readOnly} onSelect={selectLine} onAddLine={addLine}
+      groups={shownGroups} totals={sheet} budgetMonth={budgetMonth} categoryId={shownCat}
+      onMonth={(m) => { closeDetail(); onBudgetMonth(m); }}
+      selectedId={selLine} readOnly={readOnly} onSelect={selectLine} onAddLine={addLine} onAssignLines={onAssignLines}
     />
   ) : (
     <WideTransactions
-      txns={txns} accounts={accounts} account={shownAccount} choices={choices} rules={rules} mode={mode}
+      txns={txns} accounts={accounts} account={shownAccount} categories={categories} choices={choices} rules={rules} mode={mode}
       selectedId={selTxn} readOnly={readOnly} quickAccount={firstAccount}
       onSelect={(t) => setSelTxn(t.id)}
       onCleared={(t, v) => { if (!readOnly) commit(updateTxn(store, setCleared(t, v, Date.now()))); }}
       onAcceptCategory={onAcceptCategory}
+      onChangeCategory={onChangeCategory}
       onQuickAdd={quickAdd} onNew={() => setSelTxn('new')}
     />
   );

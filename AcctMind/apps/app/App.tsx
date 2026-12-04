@@ -23,15 +23,15 @@ import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from '
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
-  addTxn, applyDraft, applyOp, availableOf, budgetFor, budgetIn, duplicateTxn, emptyStore, ensureAccount,
+  activeAccountTransactions, addTxn, applyDraft, applyOp, availableOf, budgetFor, budgetIn, duplicateTxn, emptyStore, ensureAccount,
   live, makeTxn, moveLineTo, moveTxnTo,
   applyImport, clearedTotal, copyProblem, parseStore, ensureCategory, newId, nextColor, planImport, RECONCILE_NAME,
   reconcileAdjustment, total, putAccount, putBudget, putCategory, putLine, removeCategoryDeep,
   REORDER_GAP, assignMany, budgetCsv, budgetStart, putBudgetStart, suggestedStart, planSync, serialize, undoTo, linesIn, monthlyBudgetAmounts,
   budgetMonthForView, monthOf, monthSet, setMonth, today, tombstone, tombstoneMany, touch,
   txnText, updateTxn, setCleared, patchTxn,
-  acceptCategory, categoryChoices, categoryRules, putSnooze, removeCategoryRule, saveCategoryRule,
-  type AssignMode, type CsvRow, type Draft, type ImportMode, type Line, type Store, type Txn,
+  acceptCategory, autoCategory, categoryChoices, categoryRules, putSnooze, removeCategoryRule, saveCategoryRule, suggestCategoryMatch,
+  type AssignMode, type CsvRow, type Draft, type ImportMode, type Line, type Store, type Txn, type TxnPatch,
 } from '@acctmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { AppMenu } from './src/AppMenu';
@@ -108,7 +108,7 @@ export default function App() {
   const [managing, setManaging] = useState<'accounts' | 'categories' | null>(null);
   const [importing, setImporting] = useState(false);
   const openImport = useCallback(() => setImporting(true), []);
-  const [matching, setMatching] = useState(false);
+  const [ruleDraft, setRuleDraft] = useState<{ match: string; category: string | null } | null>(null);
   /**
    * The budget line being added or edited, if any.
    *
@@ -487,6 +487,12 @@ export default function App() {
     void shared.push(serialize(next));
   }, [readOnly]);
 
+  const assignBudget = (picks: Parameters<typeof assignMany>[2], mode: AssignMode) => {
+    if (phase.k !== 'ready' || readOnly) return;
+    const out = assignMany(phase.store, monthSet(budgetMonth), picks, mode, Date.now());
+    if (out !== null) commit(phase, { ...phase.store, ...out });
+  };
+
   const onSave = useCallback((draft: Draft) => {
     if (phase.k !== 'ready') return;
     const store = storeRef.current ?? phase.store;
@@ -637,7 +643,7 @@ export default function App() {
         if (phase.k !== 'ready') return;
         commit(phase, { ...phase.store, settings: putBudgetStart(phase.store, next, Date.now()) });
       }}
-      offer={(phase.k === 'ready' ? suggestedStart(live(phase.store.txns)) : null)
+      offer={suggestedStart(activeAccountTransactions(txnsLive, accountsLive))
         ?? `${budgetMonth}-01`}
     />
   );
@@ -648,6 +654,15 @@ export default function App() {
     const next = acceptCategory(store, txn, Date.now());
     if (next !== store) commit({ ...phase, store }, next);
   }, [phase, commit]);
+
+  const onInlineTxn = (txn: Txn, patch: TxnPatch) => {
+    if (phase.k !== 'ready' || patch.name?.trim() === '') return;
+    const store = storeRef.current ?? phase.store;
+    const current = store.txns.find((row) => row.id === txn.id && !row.deleted);
+    if (current !== undefined) {
+      commit({ ...phase, store }, updateTxn(store, patchTxn(current, patch, Date.now())));
+    }
+  };
 
   const onRowAction = useCallback((action: RowAction, txn: Txn) => {
     if (phase.k !== 'ready') return;
@@ -715,6 +730,7 @@ export default function App() {
             {!wide && tab === 'budget' && (
               <BudgetScreen
                 key={calendarMonth}
+                accounts={accountsLive}
                 txns={txnsLive}
                 categories={categoriesLive}
                 lines={linesLive}
@@ -789,24 +805,7 @@ export default function App() {
                   const moved = moveLineTo(live(phase.store.lines), line, category, beforeId, Date.now());
                   if (moved !== null) commit(phase, putLine(phase.store, moved));
                 }}
-                /*
-                 * The bar's three buttons, and the whole of what happens
-                 * here is deciding WHICH SET and handing it over. Core owns
-                 * both halves: `assignedFor` says what each mode makes of a
-                 * line, `assignMany` says where the answer lands.
-                 *
-                 * Null means nothing to write — every picked line already
-                 * held the amount asked for — and a commit of a store
-                 * identical to the one we have still saves it, publishes it
-                 * to every peer and pushes it to the wrist.
-                 */
-                onAssignMany={(picks, mode: AssignMode) => {
-                  if (phase.k !== 'ready') return;
-                  const out = assignMany(
-                    phase.store, monthSet(budgetMonth), picks, mode, Date.now(),
-                  );
-                  if (out !== null) commit(phase, { ...phase.store, ...out });
-                }}
+                onAssignMany={assignBudget}
               />
             )}
 
@@ -834,13 +833,7 @@ export default function App() {
                  row's category dropdown picked. `touch` so it travels; the
                  rest of the record is untouched, which is what makes this
                  cheap enough to do on a tap. */
-              onInline={(txn, patch) => {
-                if (phase.k !== 'ready') return;
-                if (patch.name !== undefined && patch.name.trim() === '') return;
-                // Core's `patchTxn`: an amount typed over a SPLIT row keeps its
-                // parts in step (the last one takes the difference).
-                commit(phase, updateTxn(phase.store, patchTxn(txn, patch, Date.now())));
-              }}
+              onInline={onInlineTxn}
               /* The pick bar's Delete. One press, one clock, one commit —
                  core's `tombstoneMany` does the whole batch in a single pass
                  so no reader can see a half-finished delete. */
@@ -922,11 +915,23 @@ export default function App() {
                 onTab={setTab}
                 budgetMonth={budgetMonth}
                 onBudgetMonth={selectBudgetMonth}
+                onAssignLines={(rows, mode) => assignBudget(
+                  rows.map(({ line, allocated, spent, carry }) => ({ line, budgeted: allocated, spent, carry })),
+                  mode,
+                )}
                 mode={prefs.amountMode}
                 rules={rules}
                 choices={choices}
                 readOnly={readOnly}
                 onAcceptCategory={onAcceptCategory}
+                onChangeCategory={(txn, category) => onInlineTxn(txn, { category })}
+                onMakeRule={(txn) => {
+                  const destination = autoCategory(txn, []);
+                  setRuleDraft({
+                    match: suggestCategoryMatch(txn.name),
+                    category: choices.find((choice) => choice.id === destination)?.id ?? null,
+                  });
+                }}
                 info={{ ...info, unreadable: copyMeta.unreadable, cachedAt: copyMeta.cachedAt }}
                 menu={appMenu}
                 actions={{
@@ -946,46 +951,51 @@ export default function App() {
               is no second chance for the two to disagree about how many rows
               are about to move.
             */}
-            <Import
+            {!readOnly && <Import
               visible={importing}
               store={phase.store}
-              accounts={live(phase.store.accounts)}
+              accounts={accountsLive}
               onOpen={openImport}
               onClose={() => setImporting(false)}
               onImport={(account: string, rows: readonly CsvRow[], mode: ImportMode) => {
-                if (phase.k !== 'ready') return;
+                if (phase.k !== 'ready' || readOnly) return false;
+                const store = storeRef.current ?? phase.store;
+                if (store !== phase.store || !store.accounts.some((row) => row.id === account && !row.deleted)) return false;
                 const now = Date.now();
-                commit(phase, applyImport(
-                  phase.store,
+                commit({ ...phase, store }, applyImport(
+                  store,
                   account,
-                  planImport(phase.store, account, rows, mode),
+                  planImport(store, account, rows, mode),
                   now,
                   () => `txn-${newId()}`,
                 ));
+                return true;
               }}
-            />
+            />}
             <Manage
-              visible={managing !== null}
+              visible={managing !== null && !readOnly}
+              wide={wide}
               label={managing === 'categories' ? 'Categories' : 'Accounts'}
               rows={managing === 'categories'
-                ? live(phase.store.categories).map((c) => ({
+                ? categoriesLive.map((c) => ({
                     id: c.id, name: c.name, color: c.color,
+                    lineCount: linesLive.filter((line) => line.category === c.id).length,
                   }))
-                : live(phase.store.accounts).map((a) => ({
+                : accountsLive.map((a) => ({
                     id: a.id, name: a.name, color: a.color,
                   }))}
-              onRules={managing === 'categories' && !readOnly ? () => setMatching(true) : undefined}
+              onRules={managing === 'categories' && !readOnly ? () => setRuleDraft({ match: '', category: null }) : undefined}
               onClose={() => setManaging(null)}
-              onAdd={() => {
+              onAdd={(draft) => {
                 const now = Date.now();
                 if (managing === 'categories') {
                   const cats = live(phase.store.categories);
                   commit(phase, putCategory(phase.store, {
                     id: `cat-${newId()}`,
-                    name: '',
+                    name: draft?.name ?? '',
                     // Cycle the palette rather than always opening blue, so a
                     // list of new ones is telling apart at a glance.
-                    color: nextColor(cats.map((c) => c.color)),
+                    color: draft?.color ?? nextColor(cats.map((c) => c.color)),
                     order: cats.length,
                     created: now,
                     updated: now,
@@ -994,8 +1004,8 @@ export default function App() {
                   const accts = live(phase.store.accounts);
                   commit(phase, putAccount(phase.store, {
                     id: `acct-${newId()}`,
-                    name: '',
-                    color: nextColor(accts.map((a) => a.color)),
+                    name: draft?.name ?? '',
+                    color: draft?.color ?? nextColor(accts.map((a) => a.color)),
                     order: accts.length,
                     created: now,
                     updated: now,
@@ -1023,7 +1033,7 @@ export default function App() {
                 if (managing === 'categories') {
                   const c = phase.store.categories.find((x) => x.id === row.id);
                   if (c === undefined) return;
-                  commit(phase, putCategory(phase.store, tombstone(c, now)));
+                  commit(phase, removeCategoryDeep(phase.store, c.id, now));
                 } else {
                   // The LAST account cannot go: every transaction has to live
                   // somewhere, and removing the only home would strand them.
@@ -1034,14 +1044,16 @@ export default function App() {
                 }
               }}
             />
-            {matching && (
+            {!readOnly && ruleDraft !== null && (
               <AutoCategorize
-                categories={live(phase.store.categories)}
+                desktop={wide}
+                initialDraft={ruleDraft}
+                categories={categoriesLive}
                 lines={choices}
                 rules={rules}
                 onSave={(match, category) => commit(phase, saveCategoryRule(phase.store, match, category, Date.now()))}
                 onRemove={(match) => commit(phase, removeCategoryRule(phase.store, match, Date.now()))}
-                onClose={() => setMatching(false)}
+                onClose={() => setRuleDraft(null)}
               />
             )}
             {/*
