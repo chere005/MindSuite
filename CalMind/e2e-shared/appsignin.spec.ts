@@ -33,6 +33,10 @@ class FakeShell {
   queries: string[] = [];
   systemPage: Page | null = null;
   commands: string[] = [];
+  // The app also probes the suite's session and sign-out IPC. Those calls never open the browser.
+  get browserCommands() {
+    return this.commands.filter(cmd => cmd !== 'signin_suite_take' && cmd !== 'signin_signout_wait');
+  }
   private resolve: ((q: string | null) => void) | null = null;
   private result: Promise<string | null> | null = null;
   constructor(private readonly system: BrowserContext) {}
@@ -159,7 +163,7 @@ test('desktop path, end to end: Sign in opens the account page in the system bro
     const asCookie = await d.appCtx.request.post(API, { data: { action: 'whoami' }, headers: { Cookie: `MSSESS=${stored.token}` } });
     expect(asCookie.status()).toBe(401);
     // The system browser is signed in at the suite, the app is signed in with its own token: signing the app out leaves the browser alone.
-    expect(d.shell.commands).toEqual(['signin_listen', 'open_in_browser', 'signin_wait']);
+    expect(d.shell.browserCommands).toEqual(['signin_listen', 'open_in_browser', 'signin_wait']);
   } finally { await d.close(); }
 });
 
@@ -205,7 +209,7 @@ test('desktop path, Forgot password?: the account page opens at "Recover your ac
     expect(JSON.parse(php('store-row.php', stored.token))).toEqual({ scope: 'calmind', user: 'rory' });
     expect(seen.map((s) => s.action), 'no password or reset ever went through the app').not.toContain('login');
     expect(seen.map((s) => s.action)).not.toContain('reset');
-    expect(d.shell.commands).toEqual(['signin_listen', 'open_in_browser', 'signin_wait']);
+    expect(d.shell.browserCommands).toEqual(['signin_listen', 'open_in_browser', 'signin_wait']);
   } finally { await d.close(); }
 });
 
@@ -294,7 +298,7 @@ test('desktop path, a session the server stopped honouring: the card says "Your 
     await expect(d.app.getByTestId('session-ended')).toHaveText('Your session has ended.', { timeout: 20_000 });
     await expect(d.app.getByTestId('app-signin')).toHaveText('Sign in');
     await d.app.screenshot({ path: testInfo.outputPath('session-ended.png') });
-    expect(d.shell.commands, 'nothing opened the browser on its own').toEqual([]);
+    expect(d.shell.browserCommands, 'nothing opened the browser on its own').toEqual([]);
   } finally { await d.close(); }
 });
 
@@ -307,7 +311,7 @@ test('held: sign-in is unavailable, so the card says so, draws no form and opens
     await expect(d.app.getByTestId('shared-retry')).toBeVisible({ timeout: 15_000 });
     await expect(d.app.getByPlaceholder('Username')).toHaveCount(0);
     await expect(d.app.getByTestId('app-signin')).toHaveCount(0);
-    expect(d.shell.commands).toEqual([]);
+    expect(d.shell.browserCommands).toEqual([]);
   } finally { await d.close(); writeSite('on'); }
 });
 
@@ -323,7 +327,7 @@ test('desktop retries when the shared API cannot start app sign-in', async ({ br
     await expect(d.app.getByPlaceholder('Password')).toHaveCount(0);
     await expect(d.app.getByTestId('passkey-signin')).toHaveCount(0);
     await expect(d.app.getByTestId('app-signin')).toHaveCount(0);
-    expect(d.shell.commands).toEqual([]);
+    expect(d.shell.browserCommands).toEqual([]);
 
     await d.app.unroute(API);
     await retry.click();
