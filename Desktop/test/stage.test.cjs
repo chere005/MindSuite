@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const { tmpdir } = require('node:os');
-const { join } = require('node:path');
+const { join, sep } = require('node:path');
 const { stage, isScrollMindRuntimeFile, isCalMindRuntimeFile, inspectCheckout } = require('../stage-local.cjs');
 const filePins = require('../runtime-pins.json');
 const pins = { ...filePins, calmind: { ...filePins.calmind, commit: filePins.calmind.commit ?? 'c'.repeat(40) } };
@@ -171,7 +171,7 @@ test('an installed app archive is read as files only: its listing names folders 
     await asar.createPackage(src, archive);
     const files = archiveFiles(asar, archive).sort();
     assert.deepEqual(files, ['package.json', 'shell/calmind.cjs', 'web/_expo/static/app.js']);
-    for (const file of files) asar.extractFile(archive, file);
+    for (const file of files) asar.extractFile(archive, file.split('/').join(sep));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
