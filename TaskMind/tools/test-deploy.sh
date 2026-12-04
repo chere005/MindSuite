@@ -1609,7 +1609,11 @@ case "$*" in
     rm -rf ios; mkdir -p ios/TaskMind.xcworkspace ios/TaskMind.xcodeproj ios/TaskMind "ios/Pods/Target Support Files/Pods-TaskMind"
     printf '\t\tCURRENT_PROJECT_VERSION = 1;\n\t\tMARKETING_VERSION = 1.0;\n\t\tPRODUCT_BUNDLE_IDENTIFIER = %s;\n' "${STUB_PREBUILD_ID:-com.seancheren.taskmind}" > ios/TaskMind.xcodeproj/project.pbxproj
     printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string><key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>1</string></dict></plist>\n' > ios/TaskMind/Info.plist
-    [ -n "${STUB_NO_MODULES:-}" ] || printf 'module: WebBrowserModule.self\nmodule: CryptoModule.self\n' > 'ios/Pods/Target Support Files/Pods-TaskMind/ExpoModulesProvider.swift' ;;
+    if [ -z "${STUB_NO_MODULES:-}" ]; then
+      provider='ios/Pods/Target Support Files/Pods-TaskMind/ExpoModulesProvider.swift'
+      printf 'module: WebBrowserModule.self\nmodule: CryptoModule.self\n' > "$provider"
+      [ -n "${STUB_NO_BOARD_MODULE:-}" ] || printf 'module: TaskBoardModule.self\n' >> "$provider"
+    fi ;;
   *'--platform android'*)
     rm -rf android; mkdir -p android
     cat > android/gradlew <<'GRADLE'
@@ -1624,7 +1628,7 @@ EOF
   cat > "$P/bin/pod" <<'EOF'
 #!/bin/sh
 echo "pod $*" >> "$PLOG"
-[ -n "${STUB_POD_NOFIX:-}" ] || printf 'module: WebBrowserModule.self\nmodule: CryptoModule.self\n' > 'Pods/Target Support Files/Pods-TaskMind/ExpoModulesProvider.swift'
+[ -n "${STUB_POD_NOFIX:-}" ] || printf 'module: WebBrowserModule.self\nmodule: CryptoModule.self\nmodule: TaskBoardModule.self\n' > 'Pods/Target Support Files/Pods-TaskMind/ExpoModulesProvider.swift'
 EOF
   # xcodebuild: the built bundle carries the project's (synced) Info.plist; STUB_BUILT_VERSION / STUB_BUILT_ID make it say otherwise
   cat > "$P/bin/xcodebuild" <<'EOF'
@@ -1711,7 +1715,7 @@ EOF
   BOOTED=$P/booted
   chmod +x "$P/bin"/* "$P/sdk/build-tools/35.0.0"/* "$P/jdk/bin"/*
   unset IOS_PHONES STUB_AWAY STUB_BUSY STUB_BROKEN STUB_RETRY STUB_IOS_BUILD_FAIL MIND_DEVICECTL STUB_PREBUILD_FAIL STUB_PREBUILD_ID STUB_NO_MODULES \
-        STUB_POD_NOFIX STUB_BUILT_VERSION STUB_BUILT_ID STUB_ADB_DEVICE STUB_ABI STUB_AVDS STUB_ADB_INSTALL_FAIL STUB_ADB_DOWNGRADE STUB_ANDROID_BUILD_FAIL \
+        STUB_NO_BOARD_MODULE STUB_POD_NOFIX STUB_BUILT_VERSION STUB_BUILT_ID STUB_ADB_DEVICE STUB_ABI STUB_AVDS STUB_ADB_INSTALL_FAIL STUB_ADB_DOWNGRADE STUB_ANDROID_BUILD_FAIL \
         ANDROID_AVD STUB_KEYTOOL_FAIL STUB_DEBUG_CERT STUB_EXTRA_CERT STUB_ADB_INCOMPATIBLE STUB_PKG STUB_CODE STUB_VNAME APPLE_TEAM_ID
 }
 platforms() { RC=0; ( cd "$P" && PLOG=$PLOG BOOTED=$BOOTED PATH="$P/bin:$PATH" HOME="$P/home" ANDROID_HOME="$P/sdk" JAVA_HOME="$P/jdk" MIND_HEAVY_LOCK="$P/heavy.lock" TASKMIND_OWED_FILE=$POWED sh tools/build-platforms.sh "$@" ) > "$P/out" 2>&1 || RC=$?; }
@@ -1776,9 +1780,11 @@ t_platforms() {
   check 'a project left building another id is generated afresh' test "$RC" -eq 0 -a "$(p_log_count '^npx expo prebuild --platform ios')" -eq 1
   platforms_case; STUB_NO_MODULES=1; export STUB_NO_MODULES; platforms --ios
   check 'missing sign-in modules are restored by pod install' test "$RC" -eq 0 -a "$(p_log_count '^pod install')" -eq 1
+  platforms_case; STUB_NO_BOARD_MODULE=1; export STUB_NO_BOARD_MODULE; platforms --ios
+  check 'a workspace with sign-in but no native board module is refreshed' test "$RC" -eq 0 -a "$(p_log_count '^pod install')" -eq 1
   platforms_case; STUB_NO_MODULES=1 STUB_POD_NOFIX=1; export STUB_NO_MODULES STUB_POD_NOFIX; platforms --ios
   check 'and a workspace still without them builds nothing' test "$RC" -ne 0 -a "$(p_log_count '^xcodebuild')" -eq 0
-  check 'naming them' p_out_has 'ExpoWebBrowser or ExpoCrypto is missing'
+  check 'naming them' p_out_has 'ExpoWebBrowser, ExpoCrypto or TaskBoardModule is missing'
   platforms_case; STUB_BUILT_VERSION=1.0; export STUB_BUILT_VERSION; platforms --ios
   check 'a built app that says another version reaches no phone' test "$RC" -ne 0 -a "$(p_log_count '^xcrun')" -eq 0
   check 'and says both versions' p_out_has "says version '1.0', and app.json says 7.1.0"

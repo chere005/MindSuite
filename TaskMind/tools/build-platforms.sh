@@ -162,14 +162,18 @@ if [ "$IOS" = 1 ]; then
     [ -d "$IOS_WS" ] || fail "prebuild produced no $IOS_NAME.xcworkspace"
     [ -z "$(foreign_id)" ] || fail "prebuild produced a project building bundle id $(foreign_id), not $WANT_ID"
   fi
-  # Sign-in needs ExpoWebBrowser and ExpoCrypto at startup; a reused workspace with stale autolinking leaves the app blank.
+  # The browser flow and the board need all three modules. Reused workspaces may predate the native board.
   PROVIDER="$ROOT/$APPDIR/ios/Pods/Target Support Files/Pods-$IOS_NAME/ExpoModulesProvider.swift"
-  signin_modules() { grep -Fq 'module: WebBrowserModule.self' "$PROVIDER" 2>/dev/null && grep -Fq 'module: CryptoModule.self' "$PROVIDER" 2>/dev/null; }
+  signin_modules() {
+    for _module in WebBrowserModule CryptoModule TaskBoardModule; do
+      grep -Fq "module: $_module.self" "$PROVIDER" 2>/dev/null || return 1
+    done
+  }
   if ! signin_modules; then
-    echo '    refreshing the iOS pods for app sign-in'
+    echo '    refreshing the iOS pods for app sign-in and the board'
     ( cd "$ROOT/$APPDIR/ios" && LANG=en_US.UTF-8 SDKROOT=macosx pod install ) || fail 'pod install failed'
   fi
-  signin_modules || fail 'ExpoWebBrowser or ExpoCrypto is missing from the generated iOS workspace'
+  signin_modules || fail 'ExpoWebBrowser, ExpoCrypto or TaskBoardModule is missing from the generated iOS workspace'
   # A reused project froze the version and build number of the day it was generated (MealMind's phones said 1.4.0 for a month):
   # both are synced on every build and read back, since a substitution that matches nothing still succeeds.
   perl -i -pe "s/MARKETING_VERSION = [^;]*;/MARKETING_VERSION = $WANT_V;/g; s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $WANT_B;/g" "$PBX"
