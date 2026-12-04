@@ -5,7 +5,9 @@ import { Platform } from 'react-native';
  * (same origin, the site's cookie session). A native build talks to the production host unless EXPO_PUBLIC_API_URL names
  * another instance at build time (https://test.seancheren.com/TaskMind/). It is always the app's page directory, ending in '/'.
  */
-export const PROD_APP_URL = 'https://seancheren.com/TaskMind/';
+const PROD_ORIGIN = 'https://seancheren.com';
+export const PROD_APP_URL = `${PROD_ORIGIN}/TaskMind/`;
+export const TASK_BOARD_URL = `${PROD_ORIGIN}/taskmind/`;
 export const isWeb = Platform.OS === 'web';
 export function appUrl(): string {
   if (isWeb) { return './'; }
