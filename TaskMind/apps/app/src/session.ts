@@ -1,6 +1,6 @@
 import { bytesToB64u } from '@mind/core/b64u';
 import { pkceChallenge } from '@mind/core/pkce';
-import { appUrl, isWeb } from './config';
+import { appUrl, isWeb, nativeAppLocation } from './config';
 import { signOutPlan } from './signout';
 
 /**
@@ -17,7 +17,13 @@ import { signOutPlan } from './signout';
 export const APP = 'taskmind';
 export const SCHEME = 'com.seancheren.taskmind';
 const KEY = 'taskmind.credential';
-export type Credential = { cookie: string; token: string; path: string };
+type CookieCredential = { cookie: string; token: string; path: string };
+export type Credential = CookieCredential & { origin: string };
+const LEGACY_COOKIE_BY_ORIGIN: Readonly<Record<string, string>> = {
+  'https://seancheren.com': 'MSSESS_APP_taskmind',
+  'https://test.seancheren.com': 'MSSESS_TEST_APP_taskmind',
+  'https://dev.seancheren.com': 'MSSESS_DEV_APP_taskmind',
+};
 let held: Credential | null = null;
 
 /** The credential as the Cookie header carries it, or null. */
@@ -28,8 +34,10 @@ export async function loadCredential(): Promise<Credential | null> {
   if (isWeb) { return null; }
   try {
     const raw = await (await store()).getItemAsync(KEY);
-    const v = raw ? JSON.parse(raw) as Credential : null;
-    held = v && checkCredential(v) ? v : null;
+    const v = raw ? JSON.parse(raw) as CookieCredential & { origin?: unknown } : null;
+    const { origin, path } = nativeAppLocation();
+    const sameOrigin = v?.origin === origin || (v?.origin === undefined && v?.cookie === LEGACY_COOKIE_BY_ORIGIN[origin]);
+    held = v && sameOrigin && checkCredential(v, path) ? { cookie: v.cookie, token: v.token, path, origin } : null;
   } catch { held = null; }
   return held;
 }
@@ -39,16 +47,12 @@ async function saveCredential(c: Credential | null) {
   if (c) { await s.setItemAsync(KEY, JSON.stringify(c)); } else { await s.deleteItemAsync(KEY); }
 }
 
-/** The app's page directory as an origin and path ("https://seancheren.com", "/TaskMind/"). */
-function where(): { origin: string; path: string } {
-  const u = new URL(appUrl());
-  return { origin: u.origin, path: u.pathname };
-}
 /** Only the answer this build can use: this app, `<name>_APP_taskmind`, this build's own path exactly, a 64-hex token. */
-export function checkCredential(v: Partial<Credential> & { ok?: unknown; app?: unknown }, path = where().path): v is Credential {
+export function checkCredential(v: Partial<CookieCredential>, path: string): v is CookieCredential {
   const cookie = typeof v.cookie === 'string' ? v.cookie : '';
   const prefix = cookie.endsWith(`_APP_${APP}`) ? cookie.slice(0, -`_APP_${APP}`.length) : '';
-  return /^[A-Za-z0-9_]+$/.test(prefix) && v.path === path && typeof v.token === 'string' && /^[a-f0-9]{64}$/.test(v.token);
+  return prefix.length > 0 && !/[^A-Za-z0-9_]/.test(prefix) && v.path === path &&
+    typeof v.token === 'string' && v.token.length === 64 && !/[^a-f0-9]/.test(v.token);
 }
 
 export type SignInResult = { kind: 'ok' } | { kind: 'cancel' } | { kind: 'error'; message: string };
@@ -60,8 +64,7 @@ export async function signInNative(): Promise<SignInResult> {
   const { getRandomBytes } = await import('expo-crypto');
   const verifier = bytesToB64u(getRandomBytes(32)), state = bytesToB64u(getRandomBytes(32));
   const redirect = `${SCHEME}:/signin`;
-  const { origin, path } = where();
-  const prefix = /^\/(test|dev)\//.test(path) ? `/${path.split('/')[1]}` : '';
+  const { origin, path, prefix } = nativeAppLocation();
   const q: Array<[string, string]> = [['app', APP], ['redirect_uri', redirect], ['state', state], ['code_challenge', pkceChallenge(verifier)], ['code_challenge_method', 'S256']];
   const url = `${origin}${prefix}/account/app/?` + q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   let returned: string;
@@ -84,11 +87,11 @@ export async function signInNative(): Promise<SignInResult> {
       method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ code: params.code, verifier, redirect_uri: redirect }),
     });
-    const body = await res.json().catch(() => null) as (Partial<Credential> & { ok?: unknown; app?: unknown }) | null;
+    const body = await res.json().catch(() => null) as (Partial<CookieCredential> & { ok?: unknown; app?: unknown }) | null;
     if (res.status === 400) { return { kind: 'error', message: 'That sign-in expired. Press Sign in to try again.' }; }
     if (res.status === 429) { return { kind: 'error', message: 'Too many sign-ins just now. Try again in a while.' }; }
     if (!res.ok || !body || body.ok !== true || body.app !== APP || !checkCredential(body, path)) { return { kind: 'error', message: 'Could not sign in. Try again.' }; }
-    await saveCredential({ cookie: body.cookie, token: body.token, path: body.path });
+    await saveCredential({ cookie: body.cookie, token: body.token, path: body.path, origin });
     return { kind: 'ok' };
   } catch { return { kind: 'error', message: 'Could not reach the server. Check your connection and try again.' }; }
 }
@@ -100,8 +103,7 @@ function pageData(): { signoutAction?: string; signoutNext?: string; signoutOp?:
 /** The account page an "Account" row opens: on the web the page names it (#app); an installed app always has its instance's. */
 export function accountHref(): string | null {
   if (isWeb) { const at = pageData(); return at?.accountHref || at?.signoutNext || at?.signoutAction || null; }
-  const { origin, path } = where();
-  const prefix = /^\/(test|dev)\//.test(path) ? `/${path.split('/')[1]}` : '';
+  const { origin, prefix } = nativeAppLocation();
   return `${origin}${prefix}/account/`;
 }
 

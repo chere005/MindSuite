@@ -59,20 +59,33 @@ test('a shared logout cannot reopen a saved web bearer or its cache', async ({ p
 });
 
 
-test('an unknown web sign-in mode cannot use the password bearer door or trust it for offline restore', async ({ page }) => {
+test('an unknown web sign-in mode offers retry and checks for the shared session again', async ({ page }) => {
   const actions: string[] = [];
+  let probes = 0;
   await page.route('**/api/index.php', async (route) => {
     const action = route.request().postDataJSON().action;
     actions.push(action);
-    if (action === 'whoami') { await route.abort(); return; }
-    await route.fulfill({ json: { ok: true, token: 'shared-bearer', username: 'alex' } });
+    if (action === 'whoami') {
+      probes += 1;
+      if (probes === 1) { await route.abort(); return; }
+      await route.fulfill({ status: 401, json: { ok: false, error: 'auth required', ...(probes > 2 && { shared: true }) } });
+      return;
+    }
+    await route.fulfill({ status: 400 });
   });
+  await page.route('**/account/**', (route) => route.fulfill({ contentType: 'text/html', body: '<main>Shared sign-in</main>' }));
   await page.goto('.');
-  await page.getByPlaceholder('Username').fill('alex');
-  await page.getByPlaceholder('Password', { exact: true }).fill('password');
-  await page.getByText('Sign in', { exact: true }).click();
-  await expect(page.getByText('Could not check your sign-in. Check your connection and try again.')).toBeVisible();
-  expect(actions.filter((action) => action === 'whoami').length).toBeGreaterThan(1);
-  expect(actions).not.toContain('login');
+  const retry = page.getByTestId('app-signin-retry');
+  await expect(retry).toBeVisible();
+  await expect(page.getByPlaceholder('Username')).toHaveCount(0);
+  await expect(page.getByPlaceholder('Password', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
+  await retry.click();
+  const sharedRetry = page.getByTestId('shared-retry');
+  await expect(sharedRetry).toBeVisible();
+  await expect(page.getByPlaceholder('Username')).toHaveCount(0);
+  await sharedRetry.click();
+  await expect(page).toHaveURL(/\/account\/\?next=/);
+  expect(actions).toEqual(['whoami', 'whoami', 'whoami']);
   expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).toBeNull();
 });

@@ -19,19 +19,18 @@ export type SignInFacts =
   | { kind: 'unknown' };                       // no usable answer: offline, timeout, not JSON, another status
 
 /**
- * POST signin_info. 200 ok -> the answer; 400 (an API that predates it) -> not shared; any status with JSON `shared: true`
- * and not ok -> unavailable (its words); anything else, or a throw -> unknown.
+ * POST signin_info. A successful response with an explicit shared capability is the answer.
+ * A failed shared response supplies its message. Anything else is unknown and does not authorize a fallback.
  */
 export async function signInFacts(serverUrl: string): Promise<SignInFacts> {
   try {
     const { status, data } = await apiProbe(serverUrl, { action: 'signin_info' });
-    if (status === 200 && data?.ok === true) {
+    if (status === 200 && data?.ok === true && typeof data.shared === 'boolean') {
       return {
-        kind: 'answer', shared: data.shared === true, appSignIn: data.app_signin === true,
+        kind: 'answer', shared: data.shared, appSignIn: data.app_signin === true,
         ...(data.public_accounts === true && data.public_account_ids === true ? { publicAccounts: true } : {}),
       };
     }
-    if (status === 400) return { kind: 'answer', shared: false, appSignIn: false };
     if (data && data.ok !== true && data.shared === true) {
       return { kind: 'unavailable', message: typeof data.error === 'string' && data.error ? data.error : 'sign-in is unavailable right now' };
     }
@@ -41,13 +40,15 @@ export async function signInFacts(serverUrl: string): Promise<SignInFacts> {
   }
 }
 
-/** What the sign-in card shows: the one button, the old form, a refusal, or "could not reach the server". */
-export type LoginGate = 'app' | 'form' | 'public' | 'unavailable' | 'offline';
+/** What the app sign-in check offers. */
+export type LoginGate = 'app' | 'public' | 'unavailable' | 'offline';
 
 /** Public forms require both an account-optional build and an explicit server capability. */
 export function gateFor(f: SignInFacts, accountOptional = false): LoginGate {
-  if (f.kind === 'answer' && accountOptional && f.publicAccounts) return 'public';
-  if (f.kind === 'answer') return f.shared && f.appSignIn ? 'app' : 'form';
+  if (f.kind === 'answer') {
+    if (accountOptional && f.publicAccounts) return 'public';
+    return f.shared && f.appSignIn ? 'app' : 'unavailable';
+  }
   return f.kind === 'unavailable' ? 'unavailable' : 'offline';
 }
 

@@ -76,11 +76,11 @@ export async function enroll(page: Page, user: string, opts: { at?: string; pass
 /**
  * Signed out, the way the web build is on the shared sign-in: sent to /account/ (`?next=` the app); or, sent back from
  * there with the API still refusing, the app's "Sign in on the account page" card (it never redirects twice in a row);
- * or, when the API did not answer the check (offline), the app's own card. Never the tab bar.
+ * or a retry card when the API cannot answer the check. Never the tab bar.
  */
 export async function expectSignedOut(page: Page, timeout = 20_000): Promise<void> {
   const account = `${originOf(page.url())}/account/`;
-  const card = page.getByPlaceholder('Username').or(page.getByTestId('shared-signin'));
+  const card = page.getByTestId('shared-signin').or(page.getByTestId('shared-retry')).or(page.getByTestId('app-signin-retry'));
   await expect.poll(async () => page.url().startsWith(account) || (await card.first().isVisible()), { timeout }).toBe(true);
   if (!page.url().startsWith(account)) await expect(page.getByTestId('tab-reminders')).toBeHidden();
 }

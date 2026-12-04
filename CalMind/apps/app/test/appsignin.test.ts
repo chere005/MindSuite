@@ -270,16 +270,20 @@ describe('signInFacts and gateFor', () => {
   test('shared with app sign-in is the app card', async () => {
     expect(await gate({ body: { ok: true, shared: true, app_signin: true } })).toEqual({ f: { kind: 'answer', shared: true, appSignIn: true }, g: 'app' });
   });
-  test('not shared, or shared on a site that predates the feature, or an API that predates signin_info: the form', async () => {
-    expect((await gate({ body: { ok: true, shared: false, app_signin: false } })).g).toBe('form');
-    expect((await gate({ body: { ok: true, shared: true, app_signin: false } })).g).toBe('form');
-    expect((await gate({ status: 400, body: { ok: false, error: 'unknown action' } })).g).toBe('form');
+  test('a server without app sign-in leaves the retry card', async () => {
+    expect((await gate({ body: { ok: true, shared: false, app_signin: false } })).g).toBe('unavailable');
+    expect((await gate({ body: { ok: true, shared: true, app_signin: false } })).g).toBe('unavailable');
+    expect((await gate({ body: { ok: true, shared: true } })).g).toBe('unavailable');
   });
   test('a shared server that cannot answer is "unavailable" with its words', async () => {
     expect(await gate({ status: 503, body: { ok: false, error: 'sign-in unavailable', shared: true } }))
       .toEqual({ f: { kind: 'unavailable', message: 'sign-in unavailable' }, g: 'unavailable' });
+    expect(await gate({ status: 400, body: { ok: false, error: 'request refused', shared: true } }))
+      .toEqual({ f: { kind: 'unavailable', message: 'request refused' }, g: 'unavailable' });
   });
   test('no usable answer is offline: non-JSON, another status, a throw, an abort', async () => {
+    expect((await gate({ body: { ok: true, app_signin: true } })).g).toBe('offline');
+    expect((await gate({ status: 400, body: { ok: false, error: 'unknown action' } })).g).toBe('offline');
     expect((await gate({ status: 500, raw: '<html>' })).g).toBe('offline');
     expect((await gate({ status: 502, body: { ok: false } })).g).toBe('offline');
     expect((await gate(new TypeError('Network request failed'))).g).toBe('offline');

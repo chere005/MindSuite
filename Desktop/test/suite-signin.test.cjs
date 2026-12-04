@@ -62,7 +62,7 @@ function fakeSite({ answer = 'continue', hold = [] } = {}) {
   return { openExternal, redeem, trips, codes };
 }
 
-function setup({ site = fakeSite(), signedIn = {}, limitMs = 5000, saved = null } = {}) {
+function setup({ site = fakeSite(), signedIn = {}, limitMs = 5000, saved = null, beforeRedeem = null } = {}) {
   const calls = { native: [], page: [], signedIn: [], signedOut: [], nativeOut: [], revoked: [] };
   let memory = saved;
   const suite = createSuiteSignin({
@@ -71,11 +71,13 @@ function setup({ site = fakeSite(), signedIn = {}, limitMs = 5000, saved = null 
     redeemNative: async (app, code, verifier, redirect) => {
       calls.native.push(app);
       if (!site.redeem(app, code, verifier, redirect)) return 'failed';
+      if (beforeRedeem) await beforeRedeem(app);
       signedIn[app] = true;
       return 'done';
     },
     redeemPage: async (app, code, verifier, redirect) => {
       calls.page.push(app);
+      if (beforeRedeem) await beforeRedeem(app);
       return site.redeem(app, code, verifier, redirect) ? { token: randomBytes(32).toString('hex'), username: 'alex' } : null;
     },
     signOutNative: async app => { calls.nativeOut.push(app); signedIn[app] = false; return true; },
@@ -214,6 +216,46 @@ test('Sign Out of MindSuite: the open pages sign out now, the others when they n
   const restarted = setup({ saved: later.memory() });
   assert.equal(await restarted.suite.signoutWait('mealmind'), 'signout', 'it signs out when it next opens');
   assert.deepEqual(restarted.memory().signOut, ['calmind'], 'CalMind still owes it until it opens');
+});
+
+test('Sign Out revokes credentials from a browser approval already being redeemed', async () => {
+  const started = Promise.withResolvers(), release = Promise.withResolvers();
+  const waiting = new Set(SUITE_APPS);
+  const { suite, calls, signedIn, site } = setup({
+    beforeRedeem: app => {
+      waiting.delete(app);
+      if (!waiting.size) started.resolve();
+      return release.promise;
+    },
+  });
+  const signingIn = suite.request();
+  await started.promise;
+  const signingOut = suite.signOutAll();
+  assert.equal(await signingIn, 'cancelled');
+  const signingInAgain = suite.request();
+  await new Promise(resolve => setImmediate(resolve));
+  const tripsBeforeSignOut = site.trips.length;
+  release.resolve();
+  await signingOut;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(signedIn, { planmind: false, taskmind: false }, 'neither native cookie survives');
+  assert.deepEqual(calls.revoked.sort(), ['calmind', 'mealmind'], 'late tokens are revoked without handing them to a pane');
+  assert.deepEqual(calls.signedIn, [], 'the cancelled trip does not show a signed-in pane');
+  assert.equal(suite.take('calmind'), null);
+  assert.equal(suite.take('mealmind'), null);
+  assert.equal(tripsBeforeSignOut, 1, 'a fresh sign-in waits until sign-out finishes');
+  assert.equal(await signingInAgain, 'done');
+  assert.deepEqual(signedIn, { planmind: true, taskmind: true });
+});
+
+test('Sign Out also reaches the page redeeming its own code', async () => {
+  const { suite, memory } = setup();
+  assert.equal(suite.take('calmind'), null, 'CalMind starts on its sign-in card');
+  const cal = await pageSignIn(suite, 'calmind');
+  assert.match(await cal.answer, /^code=/, 'CalMind is responsible for redeeming the code');
+  await suite.signOutAll();
+  assert.ok(memory().signOut.includes('calmind'));
+  assert.equal(await suite.signoutWait('calmind'), 'signout', 'the pane signs out when its code redemption finishes');
 });
 
 test('the return is judged strictly', () => {
