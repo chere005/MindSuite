@@ -1,10 +1,12 @@
 /**
- * app.json stays the source of truth; this wrapper adds the one value that must
- * not live in a tracked file: the Apple team that signs the device build. The
- * lanes export APPLE_TEAM_ID from the untracked .local/machine.env
- * (tools/machine-env.sh); a run without it simply has no team to sign with.
+ * The web launcher sets the deployment prefix. Native asset paths must stay
+ * relative to the app bundle. The release lane supplies the Apple team at
+ * build time from the machine's untracked configuration.
  */
 module.exports = ({ config }) => {
+  if (process.env.MEALMIND_WEB === '1') {
+    config = { ...config, experiments: { ...config.experiments, baseUrl: '/MealMind' } };
+  }
   const team = process.env.APPLE_TEAM_ID;
   return team ? { ...config, ios: { ...config.ios, appleTeamId: team } } : config;
 };
