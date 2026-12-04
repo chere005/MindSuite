@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import {
@@ -20,7 +21,6 @@ const WEEKS = [['every', 'Every week'], ['A', 'Week A'], ['B', 'Week B']] as con
 const MONTHS = [['every', 'Every month'], ['odd', 'Odd months'], ['even', 'Even months']] as const;
 const GROUP_LABEL: Record<RhythmGroupKey, string> = { daily: 'Daily (Sun–Fri)', weekly: 'Weekly', weekA: 'Week A', weekB: 'Week B', monthly: 'Monthly' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const uuid = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
 type Editing = { id: string; name: string; error: string; revision: number; stale: boolean };
 type Add = { title: string; id: string; idTitle: string };
@@ -61,7 +61,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
   const render = (focus?: string) => { if (!st.alive) { return; } if (focus) { st.focus = focus; } bump(); };
   const rules = () => ctx.session.chores;
   const ruleOf = (id: string) => rules().find(rule => rule.id === id);
-  const addOf = (group: RhythmGroupKey) => { let a = st.adds.get(group); if (!a) { a = { title: '', id: uuid(), idTitle: '' }; st.adds.set(group, a); } return a; };
+  const addOf = (group: RhythmGroupKey) => { let a = st.adds.get(group); if (!a) { a = { title: '', id: randomUUID(), idTitle: '' }; st.adds.set(group, a); } return a; };
   const marksOf = (rule: ChoreRule) => ctx.session.choreMarks.filter(mark => mark.ruleId === rule.id).length;
   const deleteLabel = (rule: ChoreRule) => { const marks = marksOf(rule); return `Delete ${rule.title}${marks ? ` with ${plural(marks, 'mark', 'marks')}` : ''}?`; };
   const ownerName = (owners: readonly string[]) => (owners.length === 2 ? 'Both' : ctx.lists.find(l => l.id === owners[0])?.name ?? 'Someone');
@@ -86,9 +86,9 @@ export function RhythmEditor({ close }: { close: () => void }) {
   async function addRule(group: RhythmGroupKey) {
     const add = addOf(group), title = add.title.trim();
     if (!title || counter(title, CAPS.choreTitleChars).over) { return; }
-    if (add.idTitle !== title) { add.id = uuid(); add.idTitle = title; }
+    if (add.idTitle !== title) { add.id = randomUUID(); add.idTitle = title; }
     if ((await run(choreAdd(add.id, { title, owners: newChoreOwners(), cadence: choreStart(group, ctx.today) }))).ok) {
-      st.adds.set(group, { title: '', id: uuid(), idTitle: '' });
+      st.adds.set(group, { title: '', id: randomUUID(), idTitle: '' });
       render(`new:${group}`);
     } else { render(); }
   }

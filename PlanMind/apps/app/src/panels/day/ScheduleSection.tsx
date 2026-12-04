@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Keyboard, ScrollView, TextInput, View, type GestureResponderEvent } from 'react-native';
 import {
@@ -333,7 +334,7 @@ export function ScheduleSection() {
   }
   /** A new entry: the id is made once, so a retried add is the same add. */
   function openNew(owners: Owners, start: number, length: number, viaButton = false) {
-    edits.open(NEW_KEY, { ...NONE, start, length }, { kind: 'event', id: newId(), stored: false, owners, listId: '', line: 0, viaButton, revision: 0 });
+    edits.open(NEW_KEY, { ...NONE, start, length }, { kind: 'event', id: randomUUID(), stored: false, owners, listId: '', line: 0, viaButton, revision: 0 });
   }
 
   /** The day's entries as a new one has to fit around them: the open entry counts at its draft's span (a new one only once it has words). */
@@ -845,5 +846,4 @@ const previewLook = (color: string) => {
   return { borderColor: mix(t.line, 0.55, T.bg), backgroundColor: mix(t.bg, 0.45, T.bg), color: mix(t.fg, 0.8, T.bg), ...webOnly({ boxShadow: `inset 3px 0 0 ${mix(t.line, 0.7, T.bg)}` } as object) };
 };
 const nowLook = () => ({ backgroundColor: nowColor(), ...webOnly({ mixBlendMode: isLight() ? 'darken' : 'lighten' } as object) });
-const newId = () => (globalThis.crypto && 'randomUUID' in globalThis.crypto ? globalThis.crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
 void GUT; void INSET; void QUARTERS;

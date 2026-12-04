@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import {
@@ -58,7 +59,7 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
     const lane = ctx.lanes[at.lane];
     if (!lane) { return; }
     const owners = newOwners(ctx.selection, ctx.lists, ctx.settings, at.span === 2 ? undefined : lane.listId).owners;
-    edits.open(blankKey(lane.listId, at.line), NONE, { kind: 'priority', id: randomId(), stored: false, owners, listId: lane.listId, line: at.line, viaButton: false, revision: 0 });
+    edits.open(blankKey(lane.listId, at.line), NONE, { kind: 'priority', id: randomUUID(), stored: false, owners, listId: lane.listId, line: at.line, viaButton: false, revision: 0 });
     setGhost(null);
     kit.rerender();
   };
@@ -196,7 +197,6 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
   );
 }
 const isEditing = (el: React.ReactNode) => (el as { type?: unknown } | null)?.type === PriorityEditor;
-const randomId = () => (globalThis.crypto as Crypto).randomUUID();
 
 function StoredCell({ cell, kit, drag, places, onOpen }: { cell: PriorityCell; kit: Kit; drag: RowDrag; places: string[]; onOpen(): void }) {
   const text = cell.item.text;

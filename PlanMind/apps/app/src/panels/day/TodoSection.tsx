@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, type ViewStyle } from 'react-native';
 import {
@@ -26,12 +27,11 @@ import { Count, ellipsis, ks, type Kit } from './kit';
  * is edited where it stands (its words, its day, the two-press Delete, Alt+Up and Alt+Down) and dragged by its words to another place (#135).
  */
 type DaySession = Session<DayFields, DayMeta>;
-const randomId = () => (globalThis.crypto as Crypto).randomUUID();
 
 // ---- the add field: the first empty slot ----------------------------------------------------------------------
 
 // Unsent text survives a re-render, and the retry of a failed add reuses its id, so a lost reply cannot add twice.
-const todoAdd = { title: '', id: randomId(), refocus: false, error: '' };
+const todoAdd = { title: '', id: randomUUID(), refocus: false, error: '' };
 /** Whether the add field holds words that were not sent (it is one for every day, so it may not be on the page). */
 export const unsentAdd = () => todoAdd.title.trim() !== '';
 const fullMessage = (kit: Kit, id: string) => `${kit.nameOf(id)} already has ${CAPS.dayTodosPerList} things to do that day.`;
@@ -94,7 +94,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
   function openNew(aim: BlankAim, line: number, viaAdd: boolean) {
     title.current?.blur();
     carry.drop();
-    edits.open(newKey(line), { ...NONE, date: ctx.date }, { kind: 'todo', id: randomId(), stored: false, owners: aim.owners, listId: '', line, viaButton: false, viaAdd, revision: 0 });
+    edits.open(newKey(line), { ...NONE, date: ctx.date }, { kind: 'todo', id: randomUUID(), stored: false, owners: aim.owners, listId: '', line, viaButton: false, viaAdd, revision: 0 });
     kit.rerender();
   }
   function openRow(task: Task) {
@@ -138,7 +138,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
     if (result.ok) {
       // Clear only what was sent; text typed while the write ran stays.
       todoAdd.title = unsentRest(todoAdd.title, text);
-      todoAdd.id = randomId();
+      todoAdd.id = randomUUID();
       todoAdd.refocus = true;
       todoAdd.error = '';
       kit.rerender();

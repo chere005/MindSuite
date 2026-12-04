@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useLayoutEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, type ViewStyle } from 'react-native';
 import {
@@ -25,7 +26,6 @@ import { moveTask, placeSaid, stillSaving, titleOf, useRowDrag, useRowDragItem, 
  * words, its week or month, the two-press Delete, Alt+Up and Alt+Down) and dragged by its words to another place (RowDrag).
  */
 export type TodoScope = 'week' | 'month';
-const randomId = () => (globalThis.crypto as Crypto).randomUUID();
 
 // Unsent text survives a redraw, and a failed add retries with the same id, so a lost reply cannot add twice.
 type AddState = { title: string; id: string; refocus: boolean };
@@ -33,7 +33,7 @@ const adds = new Map<string, AddState>();
 const addState = (scope: TodoScope, date: string): AddState => {
   const key = `${scope}:${date}`;
   let state = adds.get(key);
-  if (!state) { state = { title: '', id: randomId(), refocus: false }; adds.set(key, state); }
+  if (!state) { state = { title: '', id: randomUUID(), refocus: false }; adds.set(key, state); }
   return state;
 };
 
@@ -88,7 +88,7 @@ export function PeriodTodos({ scope, open, done, rerender, style }: { scope: Tod
     open: (aim: BlankAim, line, onAdd) => {
       title.current?.blur();
       carry.drop();
-      edits.open(newKey(line), { text: '', date: ctx.date }, { id: randomId(), scope, owners: aim.owners, revision: 0, listId: '', stored: false, line, viaAdd: onAdd });
+      edits.open(newKey(line), { text: '', date: ctx.date }, { id: randomUUID(), scope, owners: aim.owners, revision: 0, listId: '', stored: false, line, viaAdd: onAdd });
       rerender();
     },
   });
@@ -135,7 +135,7 @@ export function PeriodTodos({ scope, open, done, rerender, style }: { scope: Tod
     if (!result.ok) { return; }
     // Only what was sent is cleared; text typed while the write ran stays.
     add.title = unsentRest(add.title, text);
-    add.id = randomId();
+    add.id = randomUUID();
     add.refocus = true;
     rerender();
   }

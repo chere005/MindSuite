@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { CAPS, COLOR_KEYS, counter, listDeleteImpact, nextCustomColor, type ColorKey, type ListRecord, type Mutation } from '@planmind/core';
@@ -18,17 +19,6 @@ const deleteLabel = (ctx: PanelContext, list: ListRecord) => {
   const taken = [items && plural(items, 'item', 'items'), notes && plural(notes, 'note', 'notes')].filter(Boolean).join(' and ');
   return `Delete ${list.name}${taken ? ` with ${taken}` : ''}?`;
 };
-/** A new list's id (the server takes a UUID): the platform's own where it has one. */
-function uuid(): string {
-  const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (c?.randomUUID) { return c.randomUUID(); }
-  const b = new Uint8Array(16);
-  if (c?.getRandomValues) { c.getRandomValues(b); } else { for (let i = 0; i < 16; i++) { b[i] = Math.floor(Math.random() * 256); } }
-  b[6] = (b[6]! & 0x0f) | 0x40; b[8] = (b[8]! & 0x3f) | 0x80;
-  const h = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-}
-
 type Editing = { id: string; name: string; color: ColorKey; error: string; revision: number; stale: boolean };
 type Model = {
   editing: Editing | null; armed: boolean; armedTimer?: ReturnType<typeof setTimeout>;
@@ -51,7 +41,7 @@ export function ListManager({ close }: { close: () => void }) {
   const closeRef = useRef(close); closeRef.current = close;
   const { width } = useWindowDimensions();
   const [place, setPlace] = useState<{ top: number; left: number; width: number } | null>(null);
-  const [m] = useState<Model>(() => ({ editing: null, armed: false, add: { name: '', color: nextCustomColor(ctx.lists), id: uuid(), idName: '' }, message: '', drawing: false, closed: false }));
+  const [m] = useState<Model>(() => ({ editing: null, armed: false, add: { name: '', color: nextCustomColor(ctx.lists), id: randomUUID(), idName: '' }, message: '', drawing: false, closed: false }));
   const dom = () => root.current as unknown as HTMLElement | null;
 
   const listOf = (id: string) => ctx.lists.find(l => l.id === id);
@@ -84,9 +74,9 @@ export function ListManager({ close }: { close: () => void }) {
   async function addList() {
     const name = m.add.name.trim();
     if (!name || counter(name, CAPS.listNameChars).over || ctx.busy) { return; }
-    if (m.add.idName !== name) { m.add.id = uuid(); m.add.idName = name; }
+    if (m.add.idName !== name) { m.add.id = randomUUID(); m.add.idName = name; }
     if ((await run({ action: 'saveList', id: m.add.id, name, color: m.add.color, revision: 0 })).ok) {
-      m.add = { name: '', color: nextCustomColor(ctx.lists), id: uuid(), idName: '' };
+      m.add = { name: '', color: nextCustomColor(ctx.lists), id: randomUUID(), idName: '' };
       render('new-name');
     } else { render(); }
   }
