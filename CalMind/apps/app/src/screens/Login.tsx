@@ -3,17 +3,16 @@
  * two-step email recovery. One screen, three modes — the login page never
  * draws chrome, matching the suite.
  *
- * With the suite's shared sign-in on, the WEB build has no form at all: it asks
+ * The deployed web app asks
  * the API who this browser is (api.ts, probeSharedSignIn) and either uses the
  * suite cookie or sends the person to /account/ and back. Native and the desktop
- * shell have no form either while the API says it takes app sign-in
- * (appsignin.ts, signin_info): one "Sign in" opens the suite's /account/app/ in
+ * shell check whether the API takes app sign-in (appsignin.ts, signin_info).
+ * One "Sign in" opens the suite's /account/app/ in
  * the system's authentication browser, where passwords, passkeys and password
  * managers work, and comes back signed in; "Forgot password?" opens the same
- * page at "Recover your account" first. The form below (and its 6-digit
- * recovery) is for a server that is not on shared sign-in (and for one too old
- * to say). An account-optional
- * build can also offer the public account form when the API advertises it.
+ * page at "Recover your account" first. The direct form is for cross-origin
+ * browser development. An account-optional build can offer the isolated
+ * public account form when the API advertises it.
  *
  * In an account-optional build (accountmode.ts) this card is opened from
  * local mode, by Settings → "Sign in to sync and share", and it always offers
@@ -35,6 +34,7 @@ import { Logo } from '../Logo';
 import { APP_ID, APP_NAME } from '../brand';
 
 type Mode = 'signin' | 'signup' | 'recover' | 'reset';
+const SIGN_IN_UNAVAILABLE = 'Sign-in is unavailable right now. Try again soon.';
 
 /**
  * What the card shows: the form, or (shared sign-in) a short wait or the reason it cannot continue. Native and the
@@ -61,25 +61,19 @@ export function Login() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  // Offered only where the device can actually make one. A button that
-  // explains it cannot help you is worse than no button.
   const [canPasskey, setCanPasskey] = useState(false);
-  useEffect(() => { void passkeyAvailable().then(setCanPasskey); }, []);
   const serverUrl = defaultServerUrl();
   // The system browser this build signs in with (native, the desktop shell), or null (the web build).
   const browser = useMemo(returnBrowser, []);
-  const [gate, setGate] = useState<Gate>(() => (localMode || browser || cookieApi(serverUrl) ? { at: 'checking' } : { at: 'form' }));
+  const siteCookie = cookieApi(serverUrl);
+  const devForm = Platform.OS === 'web' && !browser && !siteCookie;
+  useEffect(() => { if (devForm) void passkeyAvailable().then(setCanPasskey); }, [devForm]);
+  const [gate, setGate] = useState<Gate>(() => devForm && !localMode ? { at: 'form' } : { at: 'checking' });
 
-  /**
-   * Act on what the sign-in check found. True when it was handled here (the
-   * cookie became the session, or the person is on their way to /account/ or
-   * told why not); false for an API that is not on shared sign-in, or that did
-   * not answer, which keeps the form.
-   */
-  const apply = async (p: SharedProbe): Promise<boolean> => {
+  const applyWebProbe = async (p: SharedProbe) => {
     if (p.kind === 'cookie') {
       await signIn({ token: cookieToken(p.username), username: p.username, serverUrl });
-      return true;
+      return;
     }
     if (p.kind === 'account') {
       // Not twice in a row: the account page sent them back and the API still said no.
@@ -89,32 +83,22 @@ export function Login() {
       } else {
         setGate({ at: 'stuck', url: p.url });
       }
-      return true;
+      return;
     }
     if (p.kind === 'unavailable') {
       setGate({ at: 'unavailable', message: p.message });
-      return true;
+      return;
     }
-    setGate({ at: 'form' });
-    return false;
-  };
-  // A failed probe cannot authorize a second, bearer-based web login or mark it as a known legacy session.
-  const legacyFormAllowed = async (): Promise<boolean> => {
-    if (!cookieApi(serverUrl)) return true;
-    const p = await probeSharedSignIn(serverUrl);
-    if (await apply(p)) return false;
-    if (p.kind === 'legacy') return true;
-    setError('Could not check your sign-in. Check your connection and try again.');
-    return false;
+    setGate(p.kind === 'unknown' ? { at: 'offline' } : { at: 'unavailable', message: SIGN_IN_UNAVAILABLE });
   };
   const appGate = (facts: SignInFacts): Gate => {
     if (facts.kind === 'unavailable') return { at: 'unavailable', message: facts.message };
     const at = gateFor(facts, localMode);
     if (at === 'public') {
-      const household = facts.kind === 'answer' && facts.shared && (browser ? facts.appSignIn : cookieApi(serverUrl));
+      const household = facts.kind === 'answer' && facts.shared && (browser ? facts.appSignIn : siteCookie);
       return { at, household };
     }
-    return { at: at === 'unavailable' ? 'offline' : at };
+    return at === 'unavailable' ? { at, message: SIGN_IN_UNAVAILABLE } : { at };
   };
   const checkSignIn = async (isLive: () => boolean) => {
     if (localMode || browser) {
@@ -133,17 +117,21 @@ export function Login() {
         return;
       }
     }
+    if (!siteCookie) {
+      setGate({ at: 'unavailable', message: SIGN_IN_UNAVAILABLE });
+      return;
+    }
     const p = await probeSharedSignIn(serverUrl);
-    if (isLive()) await apply(p);
+    if (isLive()) await applyWebProbe(p);
   };
   const retry = () => {
     setGate({ at: 'checking' });
-    void checkSignIn(() => true).catch(() => setGate({ at: browser ? 'offline' : 'form' }));
+    void checkSignIn(() => true).catch(() => setGate({ at: 'offline' }));
   };
   useEffect(() => {
     if (gate.at !== 'checking') return;
     let live = true;
-    void checkSignIn(() => live).catch(() => { if (live) setGate({ at: browser ? 'offline' : 'form' }); });
+    void checkSignIn(() => live).catch(() => { if (live) setGate({ at: 'offline' }); });
     return () => { live = false; };
     // The initial check runs once per mount.
   }, []);
@@ -196,28 +184,19 @@ export function Login() {
         await signIn(await signInPublicAccount(serverUrl, username, password, mode === 'signup' ? email : undefined));
         return;
       }
-      // The form is for servers that are not on shared sign-in. Ask again before it is used: a check that found
-      // nothing (offline at load) must not let a password sign in with a token against a server that is.
-      if (!(await legacyFormAllowed())) return;
-      // Native and desktop: a server that now takes app sign-in switches the card and posts nothing.
-      if (browser) {
-        const next = appGate(await signInFacts(serverUrl));
-        setGate(next);
-        if (next.at === 'public') setMode('signin');
-        if (next.at !== 'form') return;
-      }
+      if (!devForm || gate.at !== 'form') return;
       if (mode === 'signin') {
         const r = await login(serverUrl, username, password);
-        await signIn({ token: r.token, username: r.username, serverUrl, ...(cookieApi(serverUrl) ? { webLegacy: true as const } : {}) });
+        await signIn({ token: r.token, username: r.username, serverUrl });
       } else if (mode === 'signup') {
         const r = await signup(serverUrl, username, email, password);
-        await signIn({ token: r.token, username: r.username, serverUrl, ...(cookieApi(serverUrl) ? { webLegacy: true as const } : {}) });
+        await signIn({ token: r.token, username: r.username, serverUrl });
       } else if (mode === 'recover') {
         await recover(serverUrl, username);
         setMode('reset');
       } else {
         const r = await reset(serverUrl, username, code, password);
-        await signIn({ token: r.token, username: r.username, serverUrl, ...(cookieApi(serverUrl) ? { webLegacy: true as const } : {}) });
+        await signIn({ token: r.token, username: r.username, serverUrl });
       }
     });
   };
@@ -336,16 +315,14 @@ export function Login() {
             onPress={submit}
           />
         </View>
-        {mode === 'signin' && !publicForm && canPasskey && !inDesktopShell() && (
+        {mode === 'signin' && devForm && !publicForm && canPasskey && (
           <View style={s.actions}>
             <Pill
               testID="passkey-signin"
               disabled={busy}
               label="Use a passkey"
               onPress={() => run(async () => {
-                if (!(await legacyFormAllowed())) return;
-                const r = await signInWithPasskey(serverUrl);
-                await signIn({ ...r, ...(cookieApi(serverUrl) ? { webLegacy: true as const } : {}) });
+                await signIn(await signInWithPasskey(serverUrl));
               })}
             />
           </View>
@@ -363,7 +340,7 @@ export function Login() {
                   setError('Could not check your MindSuite sign-in. Try again.');
                   return;
                 }
-                await apply(p);
+                await applyWebProbe(p);
               });
             }} />
           )}

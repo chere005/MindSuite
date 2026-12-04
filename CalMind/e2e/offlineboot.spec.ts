@@ -46,9 +46,9 @@ test('the app opens with the network off, and keeps the unconfirmed account clos
   // The real app, not the browser's offline page: the bundle starts from what the worker kept. On the shared sign-in a
   // browser's session is the suite cookie, and with no server to say whose it is the app keeps the cached work CLOSED
   // (api.ts restoreWebSession: an unknown identity opens nothing): its own sign-in card, the account's snapshot left on
-  // disk for when the server answers again. (A bearer session from the legacy form opened the calendar here; that form is
-  // gone.)
-  await expect(page.getByPlaceholder('Username'), 'the app starts from cache with no server at all').toBeVisible({ timeout: 30_000 });
+  // disk for when the server answers again.
+  await expect(page.getByTestId('app-signin-retry'), 'the app starts from cache with no server at all').toBeVisible({ timeout: 30_000 });
+  await expect(page.getByPlaceholder('Username')).toHaveCount(0);
   await expect(page.getByTestId('tab-reminders'), 'and opens no account it cannot confirm').toHaveCount(0);
   expect(await page.evaluate((k) => localStorage.getItem(k), snapshotKey(user)), 'the cached work is kept').not.toBeNull();
 

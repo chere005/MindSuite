@@ -299,8 +299,7 @@ test('desktop path, a session the server stopped honouring: the card says "Your 
 });
 
 test('held: sign-in is unavailable, so the card says so, draws no form and opens nothing', async ({ browser }) => {
-  // There is no legacy sign-in to fall back to: a held CalMind answers 503 shared. (The two cases that proved the old
-  // form re-checked the mode before posting a password went with it: no server answers legacy any more.)
+  // A held CalMind answers 503 shared.
   writeSite('held');
   const d = await desktopApp(browser);
   try {
@@ -310,6 +309,27 @@ test('held: sign-in is unavailable, so the card says so, draws no form and opens
     await expect(d.app.getByTestId('app-signin')).toHaveCount(0);
     expect(d.shell.commands).toEqual([]);
   } finally { await d.close(); writeSite('on'); }
+});
+
+test('desktop retries when the shared API cannot start app sign-in', async ({ browser }) => {
+  const d = await desktopApp(browser);
+  try {
+    const seen = watch(d.app);
+    await d.app.route(API, (route) => route.fulfill({ json: { ok: true, shared: true, app_signin: false } }));
+    await d.app.goto(BASE);
+    const retry = d.app.getByTestId('shared-retry');
+    await expect(retry).toBeVisible();
+    await expect(d.app.getByPlaceholder('Username')).toHaveCount(0);
+    await expect(d.app.getByPlaceholder('Password')).toHaveCount(0);
+    await expect(d.app.getByTestId('passkey-signin')).toHaveCount(0);
+    await expect(d.app.getByTestId('app-signin')).toHaveCount(0);
+    expect(d.shell.commands).toEqual([]);
+
+    await d.app.unroute(API);
+    await retry.click();
+    await expect(d.app.getByTestId('app-signin')).toBeVisible();
+    expect(seen.map(({ action }) => action)).toEqual(['signin_info', 'signin_info']);
+  } finally { await d.close(); }
 });
 
 test('screens: the confirm page and the account page it sends people to, midnight and sage, phone and desktop; the app\'s sign-in cards', async ({ browser }, testInfo) => {
