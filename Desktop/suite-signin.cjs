@@ -145,7 +145,8 @@ function createSuiteSignin({
   signedIn = async () => false, redeemNative = async () => 'failed', redeemPage = async () => null, signOutNative = async () => true,
   revokePage = async () => true, onSignedIn = () => {}, onSignedOut = () => {}, memory = { load: () => null, save: () => {} },
 }) {
-  let trip = null, starting = null;
+  let trip = null, starting = null, signingOut = null;
+  const redemptions = new Set();
   const held = new Map();      // page app -> { token, username }: redeemed here, waiting for its pane
   const atGate = new Set();    // page apps whose sign-in card asked since their last session
   const signoutWaits = new Map(); // page app -> Set(resolve)
@@ -177,6 +178,7 @@ function createSuiteSignin({
   }
 
   async function ensureTrip() {
+    while (signingOut) await signingOut;
     if (trip && !trip.ended) return trip;
     if (!starting) starting = newTrip().then(t => { trip = t; return t; }).finally(() => { starting = null; });
     return starting;
@@ -187,7 +189,7 @@ function createSuiteSignin({
 
   /** End a session MindSuite redeemed for a pane that will not use it. */
   function revoke(app, session) {
-    Promise.resolve().then(() => revokePage(app, session.token)).catch(() => { /* it expires on its own */ });
+    return Promise.resolve().then(() => revokePage(app, session.token)).catch(() => { /* it expires on its own */ });
   }
 
   /** Decide the trip's apps and send the browser: `base` is the instance (origin or origin/test). The app that asked
@@ -215,6 +217,7 @@ function createSuiteSignin({
       t.pkce.set(app, pkce);
       entries.push([app, { state: pkce.state, challenge: pkce.challenge }]);
     }
+    if (t.ended) return;
     t.entries = entries;
     if (!entries.length) { t.pending.cancel(); end(t, { nothing: true }); return; }
     try {
@@ -230,22 +233,31 @@ function createSuiteSignin({
   async function run(t) {
     let query;
     try { query = await t.pending.wait(); } catch (error) { end(t, { timeout: error?.message === 'timeout' }); return; }
+    if (t.ended) return;
     if (query === null) { end(t, { cancelled: true }); return; }
     const back = parseReturn(query, t.entries);
     query = null;
     try { focus(); } catch { /* the panes still get their answers */ }
     if (!back) { end(t, { error: true }); return; }
     if (back.denied || back.error) { end(t, back.denied ? { denied: true } : back); return; }
+    const redemption = redeemTrip(t, back.codes);
+    redemptions.add(redemption);
+    try { end(t, { results: await redemption }); }
+    finally { redemptions.delete(redemption); }
+  }
+
+  async function redeemTrip(t, codes) {
     const results = {};
     await Promise.all(t.entries.map(async ([app]) => {
-      const code = back.codes[app];
+      const code = codes[app];
       if (!code) { results[app] = 'unavailable'; return; }
-      if (t.page && t.page.key === app && t.page.challenge) { results[app] = { code }; hint('signedIn', app, true); hint('signOut', app, false); return; }
+      if (t.page && t.page.key === app && t.page.challenge) { results[app] = { code }; return; }
       const { verifier } = t.pkce.get(app);
       if (PAGE_APPS.includes(app)) {
         let session = null;
         try { session = await redeemPage(app, code, verifier, t.redirect); } catch { session = null; }
         if (!session || !hex64(session.token) || typeof session.username !== 'string' || !session.username) { results[app] = 'failed'; return; }
+        if (t.ended) { await revoke(app, session); return; }
         // The pane signed in on its own while the browser was out: it keeps its session, this one ends.
         if (pageSignedIn(app)) { revoke(app, session); results[app] = 'done'; return; }
         const old = held.get(app);
@@ -259,9 +271,9 @@ function createSuiteSignin({
       let outcome = 'failed';
       try { outcome = await redeemNative(app, code, verifier, t.redirect); } catch { outcome = 'failed'; }
       results[app] = outcome;
-      if (outcome === 'done') { try { onSignedIn(app, { atGate: false }); } catch { /* the pane shows the app when it next opens */ } }
+      if (!t.ended && outcome === 'done') { try { onSignedIn(app, { atGate: false }); } catch { /* the pane shows the app when it next opens */ } }
     }));
-    end(t, { results });
+    return results;
   }
 
   function end(t, outcome) {
@@ -295,6 +307,7 @@ function createSuiteSignin({
       // A second Sign in from the same page (it closed the browser tab) ends the first trip, as its own sign-in always did.
       if (trip && !trip.ended && trip.page?.key === key) { trip.pending.cancel(); end(trip, { cancelled: true }); }
       const t = await ensureTrip();
+      if (t.ended) throw new Error('no sign-in is waiting');
       if (!t.launched && !t.page) t.page = { key, state, challenge: null, taken: false };
       else if (t.page?.key !== key) t.followers.add(key);
       else t.page = { key, state, challenge: null, taken: false };
@@ -335,7 +348,13 @@ function createSuiteSignin({
         me.taken = true;
         const outcome = await t.done;
         if (outcome.timeout) throw new Error('timeout');
-        if (outcome.results && me.challenge && typeof outcome.results[key] === 'object') return pageAnswer(outcome.results[key], me.state);
+        if (outcome.results && me.challenge && typeof outcome.results[key] === 'object') {
+          // After receiving its code, the pane may still be redeeming it when Sign Out reaches it.
+          if (signingOut) return null;
+          hint('signedIn', key, true);
+          hint('signOut', key, false);
+          return pageAnswer(outcome.results[key], me.state);
+        }
         if (outcome.results && outcome.results[key] === 'unavailable') return pageAnswer({ word: 'temporarily_unavailable' }, me.state);
         if (outcome.denied) return pageAnswer({ word: 'access_denied' }, me.state);
         if (outcome.error && outcome.word && outcome.word !== 'browser') return pageAnswer({ word: outcome.word }, me.state);
@@ -359,6 +378,31 @@ function createSuiteSignin({
     },
   };
 
+  async function signOut() {
+    const active = trip ?? await starting?.catch(() => null);
+    if (active && !active.ended) { active.pending.cancel(); end(active, { cancelled: true }); }
+    const ending = [...held].map(([key, session]) => revoke(key, session));
+    held.clear();
+    for (const key of PAGE_APPS) {
+      if (!apps.includes(key)) continue;
+      const waits = signoutWaits.get(key);
+      signoutWaits.delete(key);
+      // An open page signs out now. A page that already received a code signs out when it finishes redeeming it.
+      for (const resolve of waits ?? []) resolve('signout');
+      hint('signOut', key, !atGate.has(key) || hints.signedIn.includes(key));
+      hint('signedIn', key, false);
+      try { onSignedOut(key); } catch { /* it signs out when it next asks */ }
+    }
+    // A native redemption may still be writing its cookie. Clear and revoke after that write, before another trip.
+    await Promise.allSettled(redemptions);
+    const natives = apps.filter(app => !PAGE_APPS.includes(app));
+    await Promise.all(natives.map(async app => {
+      try { await signOutNative(app); } catch { /* its page shows signed out after the cookie is gone */ }
+      try { onSignedOut(app); } catch { /* nothing to show */ }
+    }));
+    await Promise.all(ending);
+  }
+
   return {
     page,
     /** Start (or join) the one trip for `app` ('planmind', 'taskmind', or null for every app that is signed out: "Sign In
@@ -368,6 +412,7 @@ function createSuiteSignin({
       const who = app ?? '*';
       for (;;) {
         const t = await ensureTrip();
+        if (t.ended) return answer(await t.done);
         if (t.launched) {
           try { await t.ready; } catch { /* it ended */ }
           if (t.ended) return answer(await t.done);
@@ -414,28 +459,9 @@ function createSuiteSignin({
       });
     },
     /** "Sign Out of MindSuite": every app's credential ends; a page that is not open signs out when it next opens. */
-    async signOutAll() {
-      if (trip && !trip.ended) { trip.pending.cancel(); end(trip, { cancelled: true }); }
-      const ending = [...held].map(([key, s]) => Promise.resolve().then(() => revokePage(key, s.token)).catch(() => {}));
-      held.clear();
-      for (const key of PAGE_APPS) {
-        if (!apps.includes(key)) continue;
-        const waits = signoutWaits.get(key);
-        signoutWaits.delete(key);
-        // A page that waits here signs out now. Every page whose card is not up owes it too, whatever was remembered (a
-        // session from before the one sign-in, a pane that is not open or went away): an owed sign-out reaching a page
-        // that is signed out does nothing, and its card clears it (take).
-        for (const resolve of waits ?? []) resolve('signout');
-        hint('signOut', key, !atGate.has(key));
-        hint('signedIn', key, false);
-        try { onSignedOut(key); } catch { /* it signs out when it next asks */ }
-      }
-      const natives = apps.filter(app => !PAGE_APPS.includes(app));
-      await Promise.all(natives.map(async app => {
-        try { await signOutNative(app); } catch { /* its page shows signed out after the cookie is gone */ }
-        try { onSignedOut(app); } catch { /* nothing to show */ }
-      }));
-      await Promise.all(ending);
+    signOutAll() {
+      if (!signingOut) signingOut = Promise.resolve().then(signOut).finally(() => { signingOut = null; });
+      return signingOut;
     },
     dispose() {
       if (trip && !trip.ended) { trip.pending.cancel(); end(trip, { cancelled: true }); }
