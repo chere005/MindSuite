@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -10,7 +11,7 @@ function fixture(t) {
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
-    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : os.devNull,
     GIT_CONFIG_NOSYSTEM: '1',
     MIND_HEAVY_LOCK: path.join(cwd, 'build.lock'),
     PATH: path.join(cwd, 'bin') + path.delimiter + process.env.PATH,
@@ -28,7 +29,8 @@ function fixture(t) {
   write('mindsuite.json', '{"version":"9.0.0"}\n');
   for (const app of ['PlanMind', 'TaskMind']) {
     write(app + '/package.json', '{"version":"1.2.0"}\n');
-    write(app + '/tools/preview.mjs', 'console.log(JSON.stringify({ port: process.env.PLANMIND_PORT, calmind: process.env.PLANMIND_CALMIND_DIR }));\n');
+    const port = app.toUpperCase() + '_PORT';
+    write(app + '/tools/preview.mjs', 'console.log(JSON.stringify({ port: process.env.' + port + ', calmind: process.env.PLANMIND_CALMIND_DIR }));\n');
   }
   write('bin/npm', [
     '#!/bin/sh',
@@ -74,6 +76,18 @@ test('try launches a loopback fixture without an inherited CalMind data override
   const env = JSON.parse(result.stdout.trim().split('\n').at(-1));
   assert.match(env.port, /^[1-9]\d*$/);
   assert.equal(env.calmind, undefined);
+});
+
+test('try leaves another loopback server alone when its port is occupied', async t => {
+  const server = createServer();
+  await new Promise((resolve, reject) => server.on('error', reject).listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const { git, run } = fixture(t);
+  git('switch', '-q', '-c', 'codex/try-fixture');
+  const result = run(['TaskMind', '--port', String(server.address().port)]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /EADDRINUSE/);
+  assert.equal(server.listening, true);
 });
 
 test('try refuses unsupported, release and uncommitted builds and preserves build errors', t => {

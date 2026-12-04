@@ -47,6 +47,10 @@ printf '%s try build %s in %s/dist\n' "$app" "$version" "$app"
 port=$(node --input-type=module -e '
   import { createServer } from "node:net";
   const server = createServer();
+  server.on("error", error => {
+    console.error("Could not reserve the loopback preview port (" + error.code + ").");
+    process.exitCode = 1;
+  });
   server.listen(Number(process.argv[1]), "127.0.0.1", () => {
     const { port } = server.address();
     server.close(() => console.log(port));
