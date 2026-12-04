@@ -293,7 +293,33 @@ rm -f "$tmp/out-dir/Example.app/Contents/_stapled"
 if bash "$SCRIPT" --install-prebuilt --install-dir "$tmp/install" "$tmp/out-dir/Example.app" > "$tmp/out" 2>&1; then fail '--install-prebuilt accepted an unstapled app'; fi
 [ -f "$tmp/install/Example.app/Contents/OLDMARK" ] || fail '--install-prebuilt lost the old copy (unstapled)'
 
-# 10. the staple window is a budget (MIND_STAPLE_TRIES), not a fixed six tries
+# 10. CalMind's nested desktop reads the enclosing app's configuration in every mode
+reset
+calmind="$tmp/CalMind"
+nested_tools="$calmind/apps/desktop/tools"
+mkdir -p "$nested_tools" "$calmind/tools" "$calmind/.local"
+cp CalMind/apps/desktop/tools/mac-sign-install.sh "$nested_tools/"
+cp CalMind/tools/machine-env.sh "$calmind/tools/"
+printf 'APPLE_TEAM_ID=TEAMID0000\nMAC_SIGN_IDENTITY="%s"\nNOTARY_PROFILE="Fixture Profile"\n' "$FULL" > "$calmind/.local/machine.env"
+(
+  unset MIND_MACHINE_ENV
+  export TEST_TWO_IDS=1
+  sh "$nested_tools/mac-sign-install.sh" --no-install --out "$tmp/out-dir" "$tmp/in/Example.app" &&
+  sh "$nested_tools/mac-sign-install.sh" --verify-only "$tmp/out-dir/Example.app" &&
+  sh "$nested_tools/mac-sign-install.sh" --install-prebuilt --install-dir "$tmp/install" "$tmp/out-dir/Example.app"
+) > "$tmp/out" 2>&1 || { cat "$tmp/out" >&2; fail 'CalMind signing, verification or prebuilt install failed'; }
+[ "$(cat "$tmp/install/Example.app/Contents/_sig")" = "$FULL" ] || fail 'CalMind did not install the configured identity'
+grep -qF -- '--keychain-profile Fixture Profile' "$CALLS" || fail 'CalMind ignored the configured notary profile'
+[ "$(grep -c 'notarytool submit' "$CALLS")" = 1 ] || fail 'CalMind submitted again during verification or install'
+reset
+override='Developer ID Application: Test Override (TEAMID0000)'
+MIND_MACHINE_ENV="$calmind/.local/machine.env" MIND_SIGN_IDENTITY="$override" MIND_NOTARY_PROFILE=Override \
+  sh "$nested_tools/mac-sign-install.sh" --no-install --out "$tmp/out-dir" "$tmp/in/Example.app" > "$tmp/out" 2>&1 ||
+  { cat "$tmp/out" >&2; fail 'CalMind explicit signing override failed'; }
+[ "$(cat "$tmp/out-dir/Example.app/Contents/_sig")" = "$override" ] || fail 'CalMind ignored the explicit signing identity'
+grep -qF -- '--keychain-profile Override' "$CALLS" || fail 'CalMind ignored the explicit notary profile'
+
+# 11. the staple window is a budget (MIND_STAPLE_TRIES), not a fixed six tries
 reset; : > "$tmp/staple-count"
 cat > "$tmp/bin/xcrun" <<'SH'
 #!/bin/bash

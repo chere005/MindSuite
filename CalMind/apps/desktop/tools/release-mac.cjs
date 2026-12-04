@@ -63,16 +63,18 @@ if (plist('CFBundleShortVersionString') !== version) die('the built app version 
 lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
 if (plist('CFBundleIdentifier') !== 'com.seancheren.calmind.desktop') die('the built app is not com.seancheren.calmind.desktop');
 
-// CalMind's per-machine values (its untracked .local/machine.env), read ONCE: the notary profile goes to both submissions
-// (the app and the dmg), the team or identity to mac-sign-install.sh. Explicit environment variables win.
+// Use the same configured team or identity for signing and archive verification, and the same notary profile for
+// the app and the dmg. Explicit environment variables win over CalMind's untracked .local/machine.env.
 function machineValue(name) {
   const fromFile = spawnSync('sh', ['-c', `. "$1/tools/machine-env.sh" && machine_load "$1" >/dev/null 2>&1 && printf %s "\${${name}:-}"`, 'sh', calmind], { encoding: 'utf8' });
   return fromFile.status === 0 ? fromFile.stdout.trim() : '';
 }
 const profile = process.env.MIND_NOTARY_PROFILE || machineValue('NOTARY_PROFILE') || 'DisplayMind';
-const signEnv = { ...process.env };
-if (!signEnv.MIND_SIGN_IDENTITY && machineValue('MAC_SIGN_IDENTITY')) signEnv.MIND_SIGN_IDENTITY = machineValue('MAC_SIGN_IDENTITY');
-if (!signEnv.APPLE_TEAM_ID && machineValue('APPLE_TEAM_ID')) signEnv.APPLE_TEAM_ID = machineValue('APPLE_TEAM_ID');
+const signEnv = {
+  ...process.env,
+  MIND_SIGN_IDENTITY: process.env.MIND_SIGN_IDENTITY || machineValue('MAC_SIGN_IDENTITY'),
+  APPLE_TEAM_ID: process.env.APPLE_TEAM_ID || machineValue('APPLE_TEAM_ID'),
+};
 if (!/^[A-Za-z0-9._ -]+$/.test(profile)) die('the notary profile name has unexpected characters');
 say(`notarizing with the keychain profile '${profile}'`);
 
@@ -102,7 +104,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   const probe = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'calmind-zip-'));
   try {
     run('ditto', ['-x', '-k', zip, probe]);
-    run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--verify-only', path.join(probe, 'CalMind.app')], { capture: true });
+    run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--verify-only', path.join(probe, 'CalMind.app')], { env: signEnv, capture: true });
   } finally { fs.rmSync(probe, { recursive: true, force: true }); }
 
   // 5. the dmg, notarized and stapled, then the shared gate over it and the app inside

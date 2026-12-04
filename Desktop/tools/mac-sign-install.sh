@@ -40,8 +40,7 @@
 # Tests: sh tools/ci/test-mac-sign-install.sh (stubbed codesign, notarytool, stapler, spctl, lipo, security).
 set -euo pipefail
 
-HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
 INSTALL_DIR=/Applications
 DO_INSTALL=1
@@ -91,9 +90,13 @@ APP_IN=${APP_IN%/}
 # Per-machine values (untracked): identity, team, notary profile.
 # ---------------------------------------------------------------------------------------------------------
 TEAM="${APPLE_TEAM_ID:-}"
-if [ -f "$HERE/machine-env.sh" ]; then
+# CalMind's standalone desktop is under apps/desktop; its machine values live at the app root.
+if [ ! -f "$ROOT/tools/machine-env.sh" ] && [ -f "$ROOT/../../tools/machine-env.sh" ]; then
+  ROOT=$(cd "$ROOT/../.." && pwd)
+fi
+if [ -f "$ROOT/tools/machine-env.sh" ]; then
   # shellcheck source=machine-env.sh
-  . "$HERE/machine-env.sh"
+  . "$ROOT/tools/machine-env.sh"
   if machine_load "$ROOT" 2>/dev/null; then
     [ -n "$IDENTITY" ] || IDENTITY="${MAC_SIGN_IDENTITY:-}"
     [ -n "$PROFILE" ] || PROFILE="${NOTARY_PROFILE:-}"
