@@ -304,8 +304,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$PLATFORM" = win32 ]; then
+            node test/notemind-storage.cjs dist/win-unpacked/resources/mindsuite-local/notemind
             node test/smoke.cjs dist/win-unpacked/MindSuite.exe
           else
+            node test/notemind-storage.cjs dist/linux-unpacked/resources/mindsuite-local/notemind
             xvfb-run -a node test/smoke.cjs dist/linux-unpacked/mindsuite
           fi
 
