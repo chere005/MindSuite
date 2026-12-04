@@ -1,6 +1,6 @@
 import { bytesToB64u } from '@mind/core/b64u';
 import { pkceChallenge } from '@mind/core/pkce';
-import { appUrl, isWeb } from './config';
+import { appUrl, isWeb, nativeAppLocation } from './config';
 import { signOutPlan } from './signout';
 
 /**
@@ -39,13 +39,8 @@ async function saveCredential(c: Credential | null) {
   if (c) { await s.setItemAsync(KEY, JSON.stringify(c)); } else { await s.deleteItemAsync(KEY); }
 }
 
-/** The app's page directory as an origin and path ("https://seancheren.com", "/TaskMind/"). */
-function where(): { origin: string; path: string } {
-  const u = new URL(appUrl());
-  return { origin: u.origin, path: u.pathname };
-}
 /** Only the answer this build can use: this app, `<name>_APP_taskmind`, this build's own path exactly, a 64-hex token. */
-export function checkCredential(v: Partial<Credential> & { ok?: unknown; app?: unknown }, path = where().path): v is Credential {
+export function checkCredential(v: Partial<Credential> & { ok?: unknown; app?: unknown }, path = nativeAppLocation().path): v is Credential {
   const cookie = typeof v.cookie === 'string' ? v.cookie : '';
   const prefix = cookie.endsWith(`_APP_${APP}`) ? cookie.slice(0, -`_APP_${APP}`.length) : '';
   return /^[A-Za-z0-9_]+$/.test(prefix) && v.path === path && typeof v.token === 'string' && /^[a-f0-9]{64}$/.test(v.token);
@@ -60,8 +55,7 @@ export async function signInNative(): Promise<SignInResult> {
   const { getRandomBytes } = await import('expo-crypto');
   const verifier = bytesToB64u(getRandomBytes(32)), state = bytesToB64u(getRandomBytes(32));
   const redirect = `${SCHEME}:/signin`;
-  const { origin, path } = where();
-  const prefix = /^\/(test|dev)\//.test(path) ? `/${path.split('/')[1]}` : '';
+  const { origin, path, prefix } = nativeAppLocation();
   const q: Array<[string, string]> = [['app', APP], ['redirect_uri', redirect], ['state', state], ['code_challenge', pkceChallenge(verifier)], ['code_challenge_method', 'S256']];
   const url = `${origin}${prefix}/account/app/?` + q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   let returned: string;
@@ -100,8 +94,7 @@ function pageData(): { signoutAction?: string; signoutNext?: string; signoutOp?:
 /** The account page an "Account" row opens: on the web the page names it (#app); an installed app always has its instance's. */
 export function accountHref(): string | null {
   if (isWeb) { const at = pageData(); return at?.accountHref || at?.signoutNext || at?.signoutAction || null; }
-  const { origin, path } = where();
-  const prefix = /^\/(test|dev)\//.test(path) ? `/${path.split('/')[1]}` : '';
+  const { origin, prefix } = nativeAppLocation();
   return `${origin}${prefix}/account/`;
 }
 

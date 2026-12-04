@@ -4,8 +4,8 @@ import { T, themed } from '../theme';
 import { Btn, FONT, Txt } from '../ui';
 import { Mark } from './Mark';
 
-/** The one centered column of the screens that stand instead of the app (and of the native sign-in): the mark, a title, words, one action. */
-export function Card({ title, children, action, onAction, busy }: { title: string; children?: React.ReactNode; action: string; onAction: () => void; busy?: boolean }) {
+/** The centered column for screens that stand in for the app, including native sign-in. */
+export function Card({ title, children, action, onAction, busy, secondary }: { title: string; children?: React.ReactNode; action: string; onAction: () => void; busy?: boolean; secondary?: React.ReactNode }) {
   const { height } = useWindowDimensions();
   return (
     <View style={s.stage}>
@@ -14,6 +14,7 @@ export function Card({ title, children, action, onAction, busy }: { title: strin
         <Txt id="screen-title" heading={1} style={s.h1}>{title}</Txt>
         {children}
         <Btn id="screen-action" style={s.primary} disabled={busy} onPress={onAction}><Txt style={s.primaryText}>{action}</Txt></Btn>
+        {secondary}
       </View>
     </View>
   );
