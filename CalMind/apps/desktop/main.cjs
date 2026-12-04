@@ -5,13 +5,14 @@
 // through the system browser (shell/appsignin.cjs). This is the canonical CalMind desktop app; MindSuite Desktop shows the
 // same export, shell and sign-in from the installed copy of this app (Desktop/stage-local.cjs).
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, session, shell, WebContentsView } = require('electron');
 const { appendFile, writeFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const calmind = require('./shell/calmind.cjs');
 const { preferences, lockWindow, configurePermissions } = require('./shell/window.cjs');
 const updater = require('./updater.cjs');
+const { renderDockIcon, startDockIcon } = require('./dock-icon.cjs');
 const platform = require('./platform.cjs');
 
 const NAME = 'CalMind';
@@ -162,6 +163,18 @@ function start() {
     }
     startUpdates();
     showWindow();
+    if (isMac) {
+      const logoPath = join(__dirname, app.isPackaged ? 'assets/logo.svg' : '../../assets/logo.svg');
+      const stopDockIcon = startDockIcon({
+        app, powerMonitor,
+        render: async label => {
+          const image = await renderDockIcon(label, { logoPath, nativeImage, WebContentsView });
+          if (testing) await writeFile(join(fixture, 'dock.png'), image.toPNG());
+          return image;
+        },
+      });
+      app.once('will-quit', stopDockIcon);
+    }
   }).catch(error => { console.error(error); app.exit(1); });
 }
 

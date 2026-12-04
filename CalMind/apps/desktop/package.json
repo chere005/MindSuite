@@ -37,6 +37,13 @@
       "shell/*.cjs",
       "web/**",
       "assets/icon.png",
+      {
+        "from": "../../assets",
+        "to": "assets",
+        "filter": [
+          "logo.svg"
+        ]
+      },
       "package.json"
     ],
     "electronFuses": {

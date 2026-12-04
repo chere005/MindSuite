@@ -128,6 +128,16 @@ async function main() {
     const menu = JSON.parse(await readFile(join(root, 'menu.json'), 'utf8'));
     assert.ok(menu.some(([, items]) => items.includes('Check for Updates…')), JSON.stringify(menu));
     assert.ok(!menu.some(([, items]) => items.some(item => /MindSuite/.test(item ?? ''))), 'nothing of MindSuite in the menu');
+    if (process.platform === 'darwin') {
+      const dock = await waitFor(async () => {
+        const png = await readFile(join(root, 'dock.png'));
+        return png.length > 24 ? png : null;
+      }, 'the live Dock icon');
+      assert.equal(dock.toString('hex', 0, 8), '89504e470d0a1a0a');
+      assert.equal(dock.readUInt32BE(16), 256, 'the Dock icon width');
+      assert.equal(dock.readUInt32BE(20), 256, 'the Dock icon height');
+      assert.doesNotMatch(log, /CalMind Dock icon:/);
+    }
     console.log(`Hidden ${process.platform} smoke passed: the bundled CalMind opened offline, kept its window, reached only the stand-in API and signed in over the loopback.`);
   } catch (error) {
     console.error(log.slice(-4000));
