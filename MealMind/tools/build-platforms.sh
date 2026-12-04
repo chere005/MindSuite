@@ -438,8 +438,8 @@ PY
   # destination, not -sdk, signed with the same profile (CalMind's lane, #122).
   if [ -n "$BUILD_UDID" ]; then
     ios_build "platform=iOS,id=$BUILD_UDID" -allowProvisioningDeviceRegistration && BUILT=0 || BUILT=$?
-    if [ "$BUILT" != 0 ] && grep -qiE 'disk image|device is locked|unlock (the|your) ' "$LOG"; then
-      echo "    the phone could not mount its developer disk image — building for any iOS device instead"
+    if [ "$BUILT" != 0 ] && grep -qiE 'disk image|device is locked|unlock (the|your) |unable to find a device matching the provided destination specifier' "$LOG"; then
+      echo "    the phone could not be used as the build destination — building for any iOS device instead"
       ios_build "generic/platform=iOS" && BUILT=0 || BUILT=$?
     fi
   else
