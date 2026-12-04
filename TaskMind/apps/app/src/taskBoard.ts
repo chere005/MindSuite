@@ -1,21 +1,12 @@
-import { Linking } from 'react-native';
 import { nativeAppLocation } from './config';
-import { signInNative } from './session';
+import { checkCredential, type Credential } from './session';
 
-export async function openTaskBoard(): Promise<boolean> {
-  try {
-    const { origin, prefix } = nativeAppLocation();
-    await Linking.openURL(`${origin}${prefix}/taskmind/`);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export type TaskBoardSession = { url: string; cookieName: string; token: string };
 
-export async function signInToTaskBoard() {
-  const result = await signInNative();
-  if (result.kind !== 'ok') return result;
+/** The site's app gate already accepts this credential at the legacy board's exact path. */
+export function taskBoardSession(credential: Credential): TaskBoardSession | null {
+  const { origin, prefix, path } = nativeAppLocation();
+  if (!origin.startsWith('https://') || credential.origin !== origin || path !== `${prefix}/TaskMind/` || !checkCredential(credential, path)) return null;
 
-  // The ordinary browser uses its own site session. Keep the native app credential in SecureStore.
-  return { kind: 'ok', opened: await openTaskBoard() } as const;
+  return { url: `${origin}${prefix}/taskmind/`, cookieName: credential.cookie, token: credential.token };
 }
