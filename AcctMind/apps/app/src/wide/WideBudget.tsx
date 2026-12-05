@@ -18,13 +18,6 @@ import { Btn, CHECK, SELECTED_ROW } from './shared';
 import { SnoozeLineContext, type SnoozeLine } from './snooze';
 
 /**
- * Widest the column (month row, totals, table) grows: about 396 for the line
- * name plus the five fixed columns. A wider pane centres it.
- */
-const TABLE_MAX = 900;
-const W = { target: 92, alloc: 96, spent: 92, rem: 96, snooze: 56 } as const;
-
-/**
  * Remaining's text colour per tone — the one place it is decided. LIGHT tints
  * (text only, no pill or ground), each readable on the dark rows and on the
  * selected row: funded a soft green, short a soft amber, over a soft red,
@@ -72,12 +65,6 @@ export function WideBudget({
 
   return (
     <View style={styles.fill} testID="wide-budget">
-      {/*
-        One centred column, capped: the month row, the totals and the table
-        share its edges, so "+ Line" ends where the Snooze column does and the
-        numbers sit a reading distance after the names at any window width.
-        The title is the top bar's (WideApp): the month and its arrows lead the row.
-      */}
       <View style={styles.col} testID="wide-col">
         <View style={styles.head} testID="wide-head">
           <Pressable onPress={() => onMonth(step(budgetMonth, -1))} accessibilityRole="button" accessibilityLabel="Previous month" style={styles.step} testID="wide-month-prev">
@@ -113,11 +100,11 @@ export function WideBudget({
           <View style={[styles.row, styles.thead, readOnly && styles.inset]}>
             {!readOnly && <View style={styles.pick} />}
             <View style={styles.cells}>
-              <Text style={[styles.th, styles.grow]}>Line</Text>
-              <Text style={[styles.th, styles.num, { width: W.target }]}>Target</Text>
-              <Text style={[styles.th, styles.num, { width: W.alloc }]}>Allocated</Text>
-              <Text style={[styles.th, styles.num, { width: W.spent }]}>Spent</Text>
-              <Text style={[styles.th, styles.num, { width: W.rem }]} testID="wide-th-remaining">Remaining</Text>
+              <Text style={[styles.th, styles.lineName]}>Line</Text>
+              <Text style={[styles.th, styles.num, styles.amountCell]}>Target</Text>
+              <Text style={[styles.th, styles.num, styles.amountCell]}>Allocated</Text>
+              <Text style={[styles.th, styles.num, styles.amountCell]}>Spent</Text>
+              <Text style={[styles.th, styles.num, styles.amountCell]} testID="wide-th-remaining">Remaining</Text>
             </View>
             <Text style={[styles.th, styles.center, styles.snooze]} testID="wide-th-snooze">Snooze</Text>
           </View>
@@ -150,11 +137,11 @@ export function WideBudget({
                         </View>
                       )}
                       <Pressable onPress={() => onSelect(id)} accessibilityRole="button" style={styles.cells}>
-                        <Text style={[styles.td, styles.grow, readOnly && styles.indent]} numberOfLines={1}>{row.line.name}</Text>
-                        <Text style={[styles.td, styles.dim, styles.num, { width: W.target }]}>{formatAmount(row.target)}</Text>
-                        <Text style={[styles.td, styles.num, { width: W.alloc }]}>{formatAmount(row.allocated)}</Text>
-                        <Text style={[styles.td, styles.num, { width: W.spent }]}>{formatAmount(row.spent)}</Text>
-                        <Text style={[styles.td, styles.num, { width: W.rem, color: REMAINING_TONE[row.tone] }]} testID="wide-line-remaining">
+                        <Text style={[styles.td, styles.lineName, readOnly && styles.indent]} numberOfLines={1}>{row.line.name}</Text>
+                        <Text style={[styles.td, styles.dim, styles.num, styles.amountCell]}>{formatAmount(row.target)}</Text>
+                        <Text style={[styles.td, styles.num, styles.amountCell]}>{formatAmount(row.allocated)}</Text>
+                        <Text style={[styles.td, styles.num, styles.amountCell]}>{formatAmount(row.spent)}</Text>
+                        <Text style={[styles.td, styles.num, styles.amountCell, { color: REMAINING_TONE[row.tone] }]} testID="wide-line-remaining">
                           {formatAmount(row.remaining)}
                         </Text>
                       </Pressable>
@@ -191,10 +178,10 @@ export function WideBudget({
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   grow: { flex: 1, minWidth: 0 },
-  col: { flex: 1, minHeight: 0, width: '100%', maxWidth: TABLE_MAX, alignSelf: 'center' },
+  col: { flex: 1, minHeight: 0 },
   table: { flex: 1, minHeight: 0 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10, flexWrap: 'wrap' },
   month: { color: T.text, fontSize: 15, fontWeight: '500', minWidth: 120, textAlign: 'center' },
   step: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
   stepText: { color: T.text, fontSize: 18 },
@@ -207,6 +194,8 @@ const styles = StyleSheet.create({
   inset: { paddingLeft: 16 },
   cells: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 8 },
   thead: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge, paddingVertical: 6 },
+  lineName: { flex: 1, minWidth: 88 },
+  amountCell: { flexBasis: 94, flexGrow: 0.2, flexShrink: 1, minWidth: 76, maxWidth: 160 },
   th: { color: T.dim, fontSize: 12, fontWeight: '500' },
   num: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   group: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 7, backgroundColor: T.card },
@@ -222,7 +211,7 @@ const styles = StyleSheet.create({
   mid: { alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   pick: { width: 36 },
   round: { borderRadius: 999 },
-  snooze: { width: W.snooze, marginLeft: 8 },
+  snooze: { width: 56, marginLeft: 8 },
   // The box is the ledger's Cleared box (shared CHECK); the Pressable around
   // it is the cell's full height and width, so the target is not 18 px.
   hit: { alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' },

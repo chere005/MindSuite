@@ -16,12 +16,9 @@ import { AcceptCategory } from '../AcceptCategory';
 import { CategoryMenu } from '../CategoryPick';
 import { Btn, CHECK, SELECTED_ROW } from './shared';
 
-/**
- * Widest the column (account line, table, the foot's line) grows, so Amount
- * and Balance stay near the names on a big window. A wider pane centres it.
- */
-const TABLE_MAX = 1000;
-const W = { date: 72, cat: 124, acct: 112, amount: 104, balance: 104, cleared: 56 } as const;
+type Columns = { date: number; cat: number; acct: number; amount: number; balance: number; cleared: number };
+const COLUMNS: Columns = { date: 72, cat: 124, acct: 112, amount: 104, balance: 104, cleared: 56 };
+const COMPACT_COLUMNS: Columns = { date: 62, cat: 100, acct: 80, amount: 98, balance: 98, cleared: 48 };
 
 export function WideTransactions({
   txns, accounts, account, categories, choices, rules, mode, selectedId, readOnly, quickAccount,
@@ -47,6 +44,8 @@ export function WideTransactions({
   onQuickAdd: (draft: Draft) => void;
   onNew: () => void;
 }) {
+  const [paneWidth, setPaneWidth] = useState(0);
+  const columns = paneWidth > 0 && paneWidth < 660 ? COMPACT_COLUMNS : COLUMNS;
   const [query, setQuery] = useState('');
   const [uncleared, setUncleared] = useState(false);
   const [filingId, setFilingId] = useState<string | null>(null);
@@ -73,11 +72,7 @@ export function WideTransactions({
   const year = today().slice(0, 4);
 
   return (
-    <View style={styles.fill} testID="wide-transactions">
-      {/*
-        One centred column, capped: the account line with its controls and the
-        table share its edges, so "New transaction" ends where Cleared does.
-      */}
+    <View style={styles.fill} onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)} testID="wide-transactions">
       <View style={styles.col} testID="wide-col">
       <View style={styles.head} testID="wide-head">
         {/* Which account: the pane's own line under the top bar's "Transactions". */}
@@ -108,20 +103,20 @@ export function WideTransactions({
 
       <View style={styles.table} testID="wide-table">
       <View style={[styles.row, styles.thead]} testID="wide-thead">
-        <Text style={[styles.th, { width: W.date }]}>Date</Text>
+        <Text style={[styles.th, { width: columns.date }]}>Date</Text>
         <Text style={[styles.th, styles.grow]}>Name</Text>
-        <Text style={[styles.th, { width: W.cat }]}>Category</Text>
-        {!one && <Text style={[styles.th, { width: W.acct }]} testID="col-account">Account</Text>}
-        <Text style={[styles.th, styles.num, { width: W.amount }]}>Amount</Text>
-        {one && <Text style={[styles.th, styles.num, { width: W.balance }]} testID="col-balance">Balance</Text>}
-        <Text style={[styles.th, styles.mid, { width: W.cleared }]}>Cleared</Text>
+        <Text style={[styles.th, { width: columns.cat }]}>Category</Text>
+        {!one && <Text style={[styles.th, { width: columns.acct }]} testID="col-account">Account</Text>}
+        <Text style={[styles.th, styles.num, { width: columns.amount }]}>Amount</Text>
+        {one && <Text style={[styles.th, styles.num, { width: columns.balance }]} testID="col-balance">Balance</Text>}
+        <Text style={[styles.th, styles.mid, { width: columns.cleared }]}>Cleared</Text>
       </View>
 
       <ScrollView style={styles.grow} contentContainerStyle={styles.tbody}>
         {!readOnly && (
           <QuickRow
             account={one ? account : quickAccount} accounts={accounts} choices={choices} rules={rules} mode={mode}
-            showAccount={!one} showBalance={one} onAdd={onQuickAdd}
+            showAccount={!one} showBalance={one} columns={columns} onAdd={onQuickAdd}
           />
         )}
         {(rows.length > drawn ? rows.slice(0, drawn) : rows).map(({ txn, balance }) => {
@@ -130,7 +125,7 @@ export function WideTransactions({
           return (
             <WideRow
               key={txn.id} txn={txn} year={year} balance={balance} cat={cat} one={one} readOnly={readOnly}
-              acct={one ? '' : acctName(txn.account)} selected={txn.id === selectedId} h={stable}
+              acct={one ? '' : acctName(txn.account)} selected={txn.id === selectedId} columns={columns} h={stable}
             />
           );
         })}
@@ -159,8 +154,9 @@ export function WideTransactions({
  * handlers only). `year` is the clock's one input: the date leaves the current year off (`formatDay`), so a
  * row memoised across New Year's Eve would keep the old reading unless it is a prop.
  */
-const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, acct, selected, h }: {
+const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, acct, selected, columns, h }: {
   txn: Txn; year: string; balance: number | null; cat: string | null; one: boolean; readOnly: boolean; acct: string; selected: boolean;
+  columns: Columns;
   h: {
     onSelect: (t: Txn) => void;
     onCleared: (t: Txn, v: boolean) => void;
@@ -176,7 +172,7 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
       style={[styles.row, styles.trow, selected && { backgroundColor: SELECTED_ROW }]}
       testID="wide-row"
     >
-      <Pressable onPress={open} tabIndex={-1} style={[styles.rowCell, { width: W.date }]}>
+      <Pressable onPress={open} tabIndex={-1} style={[styles.rowCell, { width: columns.date }]}>
         <Text style={[styles.td, styles.dim]} numberOfLines={1}>{formatDay(txn.date, `${year}-01-01`)}</Text>
       </Pressable>
       <Pressable
@@ -185,7 +181,7 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
       >
         <Text style={[styles.td, styles.name]} numberOfLines={1} testID="wide-row-name">{txn.name}</Text>
       </Pressable>
-      <View style={styles.categoryCell}>
+      <View style={[styles.categoryCell, { width: columns.cat }]}>
         <Pressable
           onPress={canFile ? () => h.onFile(txn) : open}
           accessibilityRole={canFile ? 'button' : undefined}
@@ -202,13 +198,13 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
         )}
       </View>
       <Pressable onPress={open} tabIndex={-1} style={styles.amountCells}>
-        {!one && <Text style={[styles.td, styles.dim, { width: W.acct }]} numberOfLines={1}>{acct}</Text>}
-        <Text style={[styles.td, styles.num, txn.amount > 0 && styles.pos, { width: W.amount }]} numberOfLines={1} testID="wide-row-amount">
+        {!one && <Text style={[styles.td, styles.dim, { width: columns.acct }]} numberOfLines={1}>{acct}</Text>}
+        <Text style={[styles.td, styles.num, txn.amount > 0 && styles.pos, { width: columns.amount }]} numberOfLines={1} testID="wide-row-amount">
           {txn.amount > 0 ? '+' : ''}{formatAmount(txn.amount)}
         </Text>
-        {one && <Text style={[styles.td, styles.num, { width: W.balance }]} numberOfLines={1} testID="wide-row-balance">{formatAmount(balance ?? 0)}</Text>}
+        {one && <Text style={[styles.td, styles.num, { width: columns.balance }]} numberOfLines={1} testID="wide-row-balance">{formatAmount(balance ?? 0)}</Text>}
       </Pressable>
-      <View style={[styles.mid, { width: W.cleared }]}>
+      <View style={[styles.mid, { width: columns.cleared }]}>
         {readOnly ? (
           <Text style={CHECK.tick}>{txn.cleared === true ? '✓' : ''}</Text>
         ) : (
@@ -230,9 +226,9 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
  * core's `quickDraft` (Draft + validateDraft), then focus goes back to the name
  * for the next one. ⌘N (Ctrl+N elsewhere) focuses it.
  */
-function QuickRow({ account, accounts, choices, rules, mode, showAccount, showBalance, onAdd }: {
+function QuickRow({ account, accounts, choices, rules, mode, showAccount, showBalance, columns, onAdd }: {
   account: string; accounts: readonly Account[]; choices: readonly CategoryChoice[]; rules: readonly CategoryRule[]; mode: AmountMode;
-  showAccount: boolean; showBalance: boolean; onAdd: (draft: Draft) => void;
+  showAccount: boolean; showBalance: boolean; columns: Columns; onAdd: (draft: Draft) => void;
 }) {
   const [date, setDate] = useState('');
   const [name, setName] = useState('');
@@ -275,21 +271,21 @@ function QuickRow({ account, accounts, choices, rules, mode, showAccount, showBa
     <View style={styles.quickWrap} testID="quick-entry">
       <View style={[styles.row, styles.quick]}>
         <TextInput {...common} value={date} onChangeText={setDate} placeholder="Today" accessibilityLabel="Date"
-          style={[styles.cell, { width: W.date }]} testID="quick-date" />
+          style={[styles.cell, { width: columns.date }]} testID="quick-date" />
         <TextInput {...common} ref={nameRef} value={name} onChangeText={setName} placeholder="Name" accessibilityLabel="Name"
           style={[styles.cell, styles.grow]} testID="quick-name" />
         <TextInput {...common} value={category} onChangeText={setCategory} placeholder="Category" accessibilityLabel="Category"
-          style={[styles.cell, { width: W.cat }]} testID="quick-category" />
+          style={[styles.cell, { width: columns.cat }]} testID="quick-category" />
         {showAccount && (
-          <Pressable onPress={cycle} style={[styles.cell, styles.acctCell, { width: W.acct }]} accessibilityRole="button"
+          <Pressable onPress={cycle} style={[styles.cell, styles.acctCell, { width: columns.acct }]} accessibilityRole="button"
             accessibilityLabel="Account" testID="quick-account">
             <Text style={styles.td} numberOfLines={1}>{accounts.find((a) => a.id === acct)?.name ?? ''}</Text>
           </Pressable>
         )}
         <TextInput {...common} value={amount} onChangeText={setAmount} placeholder="−0.00" accessibilityLabel="Amount"
-          style={[styles.cell, styles.num, { width: W.amount }]} testID="quick-amount" />
-        {showBalance && <Text style={[styles.hint, { width: W.balance }]}>Return adds it</Text>}
-        <View style={{ width: W.cleared }} />
+          style={[styles.cell, styles.num, { width: columns.amount }]} testID="quick-amount" />
+        {showBalance && <Text style={[styles.hint, { width: columns.balance }]}>Return adds it</Text>}
+        <View style={{ width: columns.cleared }} />
       </View>
       {error !== null && <Text style={styles.error} testID="quick-error">{error}</Text>}
     </View>
@@ -299,7 +295,7 @@ function QuickRow({ account, accounts, choices, rules, mode, showAccount, showBa
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   grow: { flex: 1, minWidth: 0 },
-  col: { flex: 1, minHeight: 0, width: '100%', maxWidth: TABLE_MAX, alignSelf: 'center' },
+  col: { flex: 1, minHeight: 0 },
   table: { flex: 1, minHeight: 0 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10, flexWrap: 'wrap' },
   h1: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
@@ -317,7 +313,7 @@ const styles = StyleSheet.create({
   trow: { minHeight: 38, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.lineSoft },
   td: { color: T.text, fontSize: 14 },
   rowCell: { alignSelf: 'stretch', justifyContent: 'center' },
-  categoryCell: { width: W.cat, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+  categoryCell: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
   categoryButton: { flex: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', gap: 4, alignItems: 'center', borderRadius: 4 },
   categoryPressed: { backgroundColor: T.card },
   chevron: { color: T.dim, fontSize: 13, paddingRight: 3 },
@@ -330,7 +326,7 @@ const styles = StyleSheet.create({
   bold: { fontWeight: '600', color: T.text },
   empty: { color: T.dim, padding: 24, textAlign: 'center' },
   foot: { paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.cardEdge, backgroundColor: T.card },
-  footIn: { width: '100%', maxWidth: TABLE_MAX, alignSelf: 'center', paddingHorizontal: 16 },
+  footIn: { paddingHorizontal: 16 },
   footText: { color: T.dim, fontSize: 13, fontVariant: ['tabular-nums'] },
   quickWrap: { backgroundColor: 'rgba(10,132,255,0.08)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.accent },
   quick: { minHeight: 44 },

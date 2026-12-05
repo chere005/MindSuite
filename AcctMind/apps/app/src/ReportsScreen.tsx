@@ -11,7 +11,7 @@
  * (`reports.ts`); this file draws them and remembers which report is open.
  *
  * `ReportsBody` is shared by the phone screen below and the wide pane
- * (`wide/WideReports.tsx`); `wide` only changes how much sits side by side.
+ * (`wide/WideReports.tsx`); `wide` lets the report grow with the desktop pane.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -69,6 +69,7 @@ const monthYear = (m: string) => `${monthShort(m)} ${m.slice(0, 4)}`;
 export function ReportsBody({ store, wide = false }: { store: Store; wide?: boolean }) {
   const [view, set] = useReportView();
   const [width, setWidth] = useState(0);
+  const chartWidth = wide ? width : Math.min(width, CHART_MAX);
   const [picking, setPicking] = useState(false);
   const day = today();
 
@@ -178,7 +179,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
           : [];
         const names = new Map(store.categories.map((c) => [c.id, c.name || 'Untitled']));
         return (
-          <View style={styles.report}>
+          <View style={[styles.report, !wide && styles.reportNarrow]}>
             <View style={styles.figures}>
               <Figure label="Total" testID="report-trend-total">{formatAmount(trend.total)}</Figure>
               <Figure label="Average a month" testID="report-trend-average">{formatAmount(trend.average)}</Figure>
@@ -186,7 +187,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
             {category === null && (
               <Toggle label="Stack by group" on={view.stacked} onPress={() => set({ stacked: !view.stacked })} testID="report-stack" />
             )}
-            <ColumnChart width={chartWidth(width)} height={wide ? 260 : 200} columns={columns} testID="report-trend-chart" />
+            <ColumnChart width={chartWidth} height={wide ? 260 : 200} columns={columns} testID="report-trend-chart" />
             {legend.length > 0 && (
               <View style={styles.legend}>
                 {legend.map((id) => (
@@ -200,7 +201,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
             <Table
               head={['Month', 'Spending']}
               rows={trend.months.map((m) => ({ key: m.month, cells: [monthYear(m.month), formatAmount(m.total)] }))}
-              narrow
+              narrow={!wide}
               testID="report-trend-row"
             />
           </View>
@@ -217,7 +218,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
           marker: b.net,
         }));
         return (
-          <View style={styles.report}>
+          <View style={[styles.report, !wide && styles.reportNarrow]}>
             <View style={styles.figures}>
               <Figure label="Income" tone={T.positive} testID="report-flow-income">{formatAmount(flow.total.income)}</Figure>
               <Figure label="Spending" testID="report-flow-spending">{formatAmount(flow.total.spending)}</Figure>
@@ -227,7 +228,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
               <Chip label="By month" on={!view.byYear} onPress={() => set({ byYear: false })} testID="report-flow-by-month" />
               <Chip label="By year" on={view.byYear} onPress={() => set({ byYear: true })} testID="report-flow-by-year" />
             </View>
-            <ColumnChart width={chartWidth(width)} height={wide ? 260 : 200} columns={columns} testID="report-flow-chart" />
+            <ColumnChart width={chartWidth} height={wide ? 260 : 200} columns={columns} testID="report-flow-chart" />
             <View style={styles.legend}>
               <LegendKey color={T.positive} label="Income" />
               <LegendKey color={T.accent} label="Spending" />
@@ -251,12 +252,8 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
   );
 }
 
-/**
- * Charts stop growing at a reading width; tables under them are capped the
- * same, and the wide pane centres a column exactly this wide (WideReports).
- */
-export const CHART_MAX = 920;
-const chartWidth = (w: number) => Math.min(Math.max(0, w), CHART_MAX);
+/** Maximum drawing width used by the stacked phone layout. */
+const CHART_MAX = 920;
 
 function SpendingReport({ breakdown, drill, onDrill, wide, width }: {
   breakdown: ReturnType<typeof spendingBreakdown>; drill: string | null; onDrill: (id: string | null) => void;
@@ -275,7 +272,7 @@ function SpendingReport({ breakdown, drill, onDrill, wide, width }: {
     />
   );
   return (
-    <View style={styles.report}>
+    <View style={[styles.report, !wide && styles.reportNarrow]}>
       <View style={styles.figures}>
         <Figure label={open ? open.name : 'Spending'} testID="report-spending-total">
           {formatAmount(open ? open.amount : breakdown.total)}
@@ -454,7 +451,8 @@ const styles = StyleSheet.create({
   pickRowOn: { backgroundColor: 'rgba(10,132,255,0.2)' },
   pickRowText: { color: T.text, fontSize: 14, flexShrink: 1 },
   period: { color: T.text, fontSize: 14, fontWeight: '600', marginTop: SPACE.xs },
-  report: { gap: SPACE.md, maxWidth: CHART_MAX },
+  report: { gap: SPACE.md },
+  reportNarrow: { maxWidth: CHART_MAX },
   figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: SPACE.sm },
   figure: { gap: 2 },
   figureLabel: { color: T.dim, fontSize: 12 },

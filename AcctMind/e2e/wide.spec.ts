@@ -94,16 +94,6 @@ const snoozes = async (page: Page): Promise<string[]> =>
     .filter((x) => x.id.startsWith('snooze:') && x.value === '1' && x.deleted !== true)
     .map((x) => x.id.slice('snooze:'.length));
 
-/** `id` sits in the middle of the main pane (equal margins, to a pixel); returns the margin. */
-const centredInMain = async (page: Page, id: string): Promise<number> => {
-  const m = (await page.getByTestId('wide-main').boundingBox())!;
-  const b = (await page.getByTestId(id).boundingBox())!;
-  const left = b.x - m.x;
-  const right = m.x + m.width - (b.x + b.width);
-  expect(Math.abs(left - right), `${id}: ${left} px left, ${right} px right`).toBeLessThanOrEqual(1);
-  return left;
-};
-
 /** `a` and `b` share their left and right edges, to a pixel. */
 const sameEdges = async (page: Page, a: string, b: string): Promise<void> => {
   const x = (await page.getByTestId(a).boundingBox())!;
@@ -120,6 +110,44 @@ const noOverflow = async (page: Page) => {
   expect(over.doc).toBeLessThanOrEqual(0);
   expect(over.main).toBeLessThanOrEqual(0);
 };
+
+test('editable tables resize with the pane and fit beside their editors', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 820 });
+  await withStore(page, wideLedger());
+  for (const screen of ['budget', 'transactions'] as const) {
+    await page.getByTestId(`wide-nav-${screen}`).click();
+    const table = page.getByTestId('wide-table');
+    const row = page.getByTestId(screen === 'budget' ? 'wide-line' : 'wide-row').first();
+    await expect(row).toBeVisible();
+    await sameEdges(page, 'wide-main', 'wide-table');
+    const compact = (await table.boundingBox())!.width;
+
+    await page.setViewportSize({ width: 2400, height: 820 });
+    await expect.poll(async () => (await table.boundingBox())!.width).toBeGreaterThan(compact + 1400);
+    await sameEdges(page, 'wide-main', 'wide-table');
+    await sameEdges(page, 'wide-head', 'wide-table');
+    await noOverflow(page);
+
+    await page.setViewportSize({ width: 1180, height: 820 });
+    const details = screen === 'budget' ? 'line-detail' : 'txn-detail';
+    await (screen === 'budget' ? row.getByRole('button').first() : row.getByTestId('wide-row-name')).click();
+    await expect(page.getByTestId(details)).toBeVisible();
+    await expect.poll(async () => (await table.boundingBox())!.width).toBeLessThan(compact);
+    await sameEdges(page, 'wide-main', 'wide-table');
+    await noOverflow(page);
+    if (screen === 'transactions') {
+      expect((await page.getByTestId('quick-name').boundingBox())!.width).toBeGreaterThanOrEqual(88);
+      await expect(page.getByTestId('wide-thead').getByText('Cleared')).toBeVisible();
+    } else {
+      await expect(page.getByTestId('wide-balance-spending')).toBeVisible();
+      await expect(page.getByTestId('wide-th-remaining')).toBeVisible();
+    }
+    await page.setViewportSize({ width: 900, height: 820 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(details)).toBeHidden();
+    await sameEdges(page, 'wide-main', 'wide-table');
+  }
+});
 
 test.describe('1280x820, editable', () => {
   test.use({ viewport: { width: 1280, height: 820 } });
@@ -779,7 +807,7 @@ test.describe('read-only states on a real host', () => {
     await expect(page.getByTestId('menu-export')).toHaveCount(0);
   });
 
-  test('the budget table keeps its columns near the names at any width', async ({ page }) => {
+  test('the read-only Budget table fills its pane and aligns the amount columns', async ({ page }) => {
     await asCopy(page, wideLedger());
     await page.goto('./');
     for (const width of [2000, 1000]) {
@@ -787,7 +815,7 @@ test.describe('read-only states on a real host', () => {
       await expect(page.getByTestId('wide-line').first()).toBeVisible();
       const t = await page.getByTestId('wide-table').boundingBox();
       const box = await page.getByTestId('wide-line-snooze').first().boundingBox();
-      expect(t!.width).toBeLessThanOrEqual(900);
+      await sameEdges(page, 'wide-main', 'wide-table');
       expect(box!.x + box!.width).toBeLessThanOrEqual(t!.x + t!.width);
       // The header sits over its column: Snooze centred on the boxes, Remaining flush with the amounts.
       const th = (await page.getByTestId('wide-th-snooze').boundingBox())!;
@@ -795,26 +823,20 @@ test.describe('read-only states on a real host', () => {
       const rh = (await page.getByTestId('wide-th-remaining').boundingBox())!;
       const rc = (await page.getByTestId('wide-line-remaining').first().boundingBox())!;
       expect(Math.abs((rh.x + rh.width) - (rc.x + rc.width))).toBeLessThanOrEqual(1);
-      // Centred in the pane (no dead strip on the right), the month row and
-      // the totals on the table's own edges.
-      const gap = await centredInMain(page, 'wide-table');
-      if (width === 2000) expect(gap).toBeGreaterThan(100);
       await sameEdges(page, 'wide-head', 'wide-table');
       await sameEdges(page, 'wide-totals', 'wide-table');
     }
   });
 
-  test('the transactions table is capped too, and centred with its controls and foot line', async ({ page }) => {
+  test('the read-only Transactions table fills the pane with its controls and footer', async ({ page }) => {
     await page.setViewportSize({ width: 2000, height: 800 });
     await asCopy(page, wideLedger());
     await page.goto('./');
     await page.getByTestId('wide-nav-transactions').click();
     await expect(page.getByTestId('wide-row').first()).toBeVisible();
-    expect((await page.getByTestId('wide-table').boundingBox())!.width).toBeLessThanOrEqual(1000);
-    expect(await centredInMain(page, 'wide-table')).toBeGreaterThan(100);
+    await sameEdges(page, 'wide-main', 'wide-table');
     await sameEdges(page, 'wide-head', 'wide-table');
     await sameEdges(page, 'wide-foot-in', 'wide-table');
-    // The foot's band itself still spans the pane.
     await sameEdges(page, 'wide-foot', 'wide-main');
   });
 
