@@ -14,15 +14,22 @@ import { T } from '../theme';
 import { useProgressive } from '../progressive';
 import { AcceptCategory } from '../AcceptCategory';
 import { CategoryMenu } from '../CategoryPick';
+import type { TransactionColumnWidths } from '../prefs';
+import { ColumnGrip } from './ColumnGrip';
 import { Btn, CHECK, SELECTED_ROW } from './shared';
 
 type Columns = { date: number; cat: number; acct: number; amount: number; balance: number; cleared: number };
 const COLUMNS: Columns = { date: 72, cat: 124, acct: 112, amount: 104, balance: 104, cleared: 56 };
 const COMPACT_COLUMNS: Columns = { date: 62, cat: 100, acct: 80, amount: 98, balance: 98, cleared: 48 };
+const ROW_PADDING = 16;
+const COLUMN_GAP = 8;
+const MIN_NAME = 88;
+const MIN_CATEGORY = 84;
+const MIN_ACCOUNT = 72;
 
 export function WideTransactions({
   txns, accounts, account, categories, choices, rules, mode, selectedId, readOnly, quickAccount,
-  onSelect, onCleared, onAcceptCategory, onChangeCategory, onQuickAdd, onNew,
+  preferredWidths, onPreferredWidths, onSelect, onCleared, onAcceptCategory, onChangeCategory, onQuickAdd, onNew,
 }: {
   txns: readonly Txn[];
   accounts: readonly Account[];
@@ -37,6 +44,8 @@ export function WideTransactions({
   readOnly: boolean;
   /** Where quick entry files a row when "All accounts" is shown. */
   quickAccount: string;
+  preferredWidths: TransactionColumnWidths;
+  onPreferredWidths: (widths: TransactionColumnWidths) => void;
   onSelect: (txn: Txn) => void;
   onCleared: (txn: Txn, cleared: boolean) => void;
   onAcceptCategory: (txn: Txn) => void;
@@ -45,7 +54,18 @@ export function WideTransactions({
   onNew: () => void;
 }) {
   const [paneWidth, setPaneWidth] = useState(0);
-  const columns = paneWidth > 0 && paneWidth < 660 ? COMPACT_COLUMNS : COLUMNS;
+  const one = account !== null;
+  const defaults = paneWidth > 0 && paneWidth < 660 ? COMPACT_COLUMNS : COLUMNS;
+  const accountMin = one ? 0 : MIN_ACCOUNT;
+  const fixed = defaults.date + defaults.amount + defaults.cleared + (one ? defaults.balance : 0);
+  // Measure the scrolled content so the width budget already excludes a classic scrollbar.
+  const room = paneWidth > 0
+    ? Math.max(MIN_CATEGORY + accountMin, Math.floor(paneWidth) - fixed - MIN_NAME - 2 * ROW_PADDING - 5 * COLUMN_GAP)
+    : defaults.cat + (one ? 0 : defaults.acct);
+  const categoryWidth = Math.min(room - accountMin, Math.max(MIN_CATEGORY, preferredWidths.category ?? defaults.cat));
+  const accountWidth = one ? 0 : Math.min(room - categoryWidth, Math.max(MIN_ACCOUNT, preferredWidths.account ?? defaults.acct));
+  const columns = useMemo(() => ({ ...defaults, cat: categoryWidth, acct: accountWidth }), [defaults, categoryWidth, accountWidth]);
+  const canResize = Platform.OS === 'web' && paneWidth > 0;
   const [query, setQuery] = useState('');
   const [uncleared, setUncleared] = useState(false);
   const [filingId, setFilingId] = useState<string | null>(null);
@@ -65,14 +85,13 @@ export function WideTransactions({
   }), []);
   // The table is drawn in slices (see `useProgressive`), so it opens at once.
   const drawn = useProgressive(rows.length);
-  const one = account !== null;
   const acctName = (id: string) => accounts.find((a) => a.id === id)?.name ?? '';
   const catName = (id: string | null) => id === null ? null : id === INCOME ? INCOME_NAME : choices.find((c) => c.id === id)?.name ?? null;
   const head = one ? acctName(account) : 'All accounts';
   const year = today().slice(0, 4);
 
   return (
-    <View style={styles.fill} onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)} testID="wide-transactions">
+    <View style={styles.fill} testID="wide-transactions">
       <View style={styles.col} testID="wide-col">
       <View style={styles.head} testID="wide-head">
         {/* Which account: the pane's own line under the top bar's "Transactions". */}
@@ -102,35 +121,53 @@ export function WideTransactions({
       )}
 
       <View style={styles.table} testID="wide-table">
-      <View style={[styles.row, styles.thead]} testID="wide-thead">
-        <Text style={[styles.th, { width: columns.date }]}>Date</Text>
-        <Text style={[styles.th, styles.grow]}>Name</Text>
-        <Text style={[styles.th, { width: columns.cat }]}>Category</Text>
-        {!one && <Text style={[styles.th, { width: columns.acct }]} testID="col-account">Account</Text>}
-        <Text style={[styles.th, styles.num, { width: columns.amount }]}>Amount</Text>
-        {one && <Text style={[styles.th, styles.num, { width: columns.balance }]} testID="col-balance">Balance</Text>}
-        <Text style={[styles.th, styles.mid, { width: columns.cleared }]}>Cleared</Text>
-      </View>
+        <ScrollView style={styles.grow} contentContainerStyle={styles.tbody} stickyHeaderIndices={[0]}>
+          <View style={[styles.row, styles.thead]} testID="wide-thead" onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)}>
+            <Text style={[styles.th, { width: columns.date }]}>Date</Text>
+            <Text style={[styles.th, styles.grow]}>Name</Text>
+            <View style={{ width: columns.cat }} testID="col-category">
+              <Text style={styles.th}>Category</Text>
+              {canResize && (
+                <ColumnGrip label="Category" testID="wide-resize-category" width={columns.cat}
+                  min={MIN_CATEGORY} max={room - accountWidth}
+                  onChange={(category) => onPreferredWidths({ ...preferredWidths, category })}
+                />
+              )}
+            </View>
+            {!one && (
+              <View style={{ width: columns.acct }} testID="col-account">
+                <Text style={styles.th}>Account</Text>
+                {canResize && (
+                  <ColumnGrip label="Account" testID="wide-resize-account" width={columns.acct}
+                    min={MIN_ACCOUNT} max={room - categoryWidth}
+                    onChange={(account) => onPreferredWidths({ ...preferredWidths, account })}
+                  />
+                )}
+              </View>
+            )}
+            <Text style={[styles.th, styles.num, { width: columns.amount }]}>Amount</Text>
+            {one && <Text style={[styles.th, styles.num, { width: columns.balance }]} testID="col-balance">Balance</Text>}
+            <Text style={[styles.th, styles.mid, { width: columns.cleared }]}>Cleared</Text>
+          </View>
 
-      <ScrollView style={styles.grow} contentContainerStyle={styles.tbody}>
-        {!readOnly && (
-          <QuickRow
-            account={one ? account : quickAccount} accounts={accounts} choices={choices} rules={rules} mode={mode}
-            showAccount={!one} showBalance={one} columns={columns} onAdd={onQuickAdd}
-          />
-        )}
-        {(rows.length > drawn ? rows.slice(0, drawn) : rows).map(({ txn, balance }) => {
-          // A split row says so, and which lines: core's `splitLabel`.
-          const cat = splitLabel(txn, (id) => catName(id) ?? 'Uncategorized') ?? catName(txn.category);
-          return (
-            <WideRow
-              key={txn.id} txn={txn} year={year} balance={balance} cat={cat} one={one} readOnly={readOnly}
-              acct={one ? '' : acctName(txn.account)} selected={txn.id === selectedId} columns={columns} h={stable}
+          {!readOnly && (
+            <QuickRow
+              account={one ? account : quickAccount} accounts={accounts} choices={choices} rules={rules} mode={mode}
+              showAccount={!one} showBalance={one} columns={columns} onAdd={onQuickAdd}
             />
-          );
-        })}
-        {rows.length === 0 && <Text style={styles.empty} testID="wide-empty">No transactions.</Text>}
-      </ScrollView>
+          )}
+          {(rows.length > drawn ? rows.slice(0, drawn) : rows).map(({ txn, balance }) => {
+            // A split row says so, and which lines: core's `splitLabel`.
+            const cat = splitLabel(txn, (id) => catName(id) ?? 'Uncategorized') ?? catName(txn.category);
+            return (
+              <WideRow
+                key={txn.id} txn={txn} year={year} balance={balance} cat={cat} one={one} readOnly={readOnly}
+                acct={one ? '' : acctName(txn.account)} selected={txn.id === selectedId} columns={columns} h={stable}
+              />
+            );
+          })}
+          {rows.length === 0 && <Text style={styles.empty} testID="wide-empty">No transactions.</Text>}
+        </ScrollView>
       </View>
       </View>
 
@@ -198,7 +235,7 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
         )}
       </View>
       <Pressable onPress={open} tabIndex={-1} style={styles.amountCells}>
-        {!one && <Text style={[styles.td, styles.dim, { width: columns.acct }]} numberOfLines={1}>{acct}</Text>}
+        {!one && <Text style={[styles.td, styles.dim, { width: columns.acct }]} numberOfLines={1} testID="wide-row-account">{acct}</Text>}
         <Text style={[styles.td, styles.num, txn.amount > 0 && styles.pos, { width: columns.amount }]} numberOfLines={1} testID="wide-row-amount">
           {txn.amount > 0 ? '+' : ''}{formatAmount(txn.amount)}
         </Text>
@@ -306,8 +343,8 @@ const styles = StyleSheet.create({
   toggle: { minHeight: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
   toggleOn: { backgroundColor: 'rgba(10,132,255,0.28)', borderColor: T.accent },
   toggleText: { color: T.text, fontSize: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 8 },
-  thead: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge, paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING, gap: COLUMN_GAP },
+  thead: { backgroundColor: T.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge, paddingVertical: 6 },
   th: { color: T.dim, fontSize: 12, fontWeight: '500' },
   tbody: { paddingBottom: 8 },
   trow: { minHeight: 38, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.lineSoft },
@@ -317,7 +354,7 @@ const styles = StyleSheet.create({
   categoryButton: { flex: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', gap: 4, alignItems: 'center', borderRadius: 4 },
   categoryPressed: { backgroundColor: T.card },
   chevron: { color: T.dim, fontSize: 13, paddingRight: 3 },
-  amountCells: { flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'stretch' },
+  amountCells: { flexDirection: 'row', gap: COLUMN_GAP, alignItems: 'center', alignSelf: 'stretch' },
   name: { fontWeight: '500' },
   dim: { color: T.dim },
   num: { textAlign: 'right', fontVariant: ['tabular-nums'] },

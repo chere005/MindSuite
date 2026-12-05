@@ -287,6 +287,86 @@ test.describe('1280x820, editable', () => {
     await expect(page.getByTestId('quick-error')).toBeVisible();
   });
 
+  test('the Category and Account column grips resize together with each cell and remember their widths', async ({ page }) => {
+    await withStore(page, wideLedger());
+    const all = page.getByTestId('wide-account-all');
+    await all.click();
+
+    const categoryGrip = page.getByTestId('wide-resize-category');
+    const accountGrip = page.getByTestId('wide-resize-account');
+    const quickCategory = page.getByTestId('quick-category');
+    const quickAccount = page.getByTestId('quick-account');
+    const categoryWidth = async () => (await quickCategory.boundingBox())!.width;
+    const accountWidth = async () => (await quickAccount.boundingBox())!.width;
+    await expect(categoryGrip).toHaveRole('separator');
+    await expect(accountGrip).toHaveRole('separator');
+    const defaultCategory = await categoryWidth();
+    const defaultAccount = await accountWidth();
+
+    const dragLeft = async (grip: typeof categoryGrip, distance: number) => {
+      const handle = (await grip.boundingBox())!;
+      const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - distance, y, { steps: 6 });
+      await page.mouse.up();
+      await expect.poll(async () => (await grip.boundingBox())!.x).toBeCloseTo(handle.x - distance, 0);
+    };
+    await dragLeft(categoryGrip, 48);
+    await expect.poll(categoryWidth).toBeCloseTo(defaultCategory + 48, 0);
+    expect(await accountWidth()).toBeCloseTo(defaultAccount, 0);
+
+    await dragLeft(accountGrip, 40);
+    await expect.poll(accountWidth).toBeCloseTo(defaultAccount + 40, 0);
+    await accountGrip.press('ArrowLeft');
+    await expect.poll(accountWidth).toBeGreaterThan(defaultAccount + 40);
+    const category = await categoryWidth();
+    const account = await accountWidth();
+    expect(category).toBeCloseTo(defaultCategory + 48, 0);
+
+    await page.reload();
+    await all.click();
+    await expect.poll(categoryWidth).toBeCloseTo(category, 0);
+    await expect.poll(accountWidth).toBeCloseTo(account, 0);
+    await sameEdges(page, 'col-category', 'quick-category');
+    await sameEdges(page, 'col-account', 'quick-account');
+    const row = page.getByTestId('wide-row').first();
+    for (const [cell, input] of [[row.getByTestId('wide-row-category-pick'), quickCategory], [row.getByTestId('wide-row-account'), quickAccount]]) {
+      const body = (await cell.boundingBox())!;
+      const quick = (await input.boundingBox())!;
+      expect(body.x).toBeCloseTo(quick.x, 0);
+      expect(body.width).toBeCloseTo(quick.width, 0);
+    }
+
+    await page.getByTestId('wide-account-a-cc').click();
+    await expect(accountGrip).toHaveCount(0);
+    await expect(page.getByTestId('col-balance')).toBeVisible();
+    await expect.poll(categoryWidth).toBeCloseTo(category, 0);
+    await all.click();
+
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await row.getByTestId('wide-row-name').click();
+    await expect(page.getByTestId('txn-detail')).toBeVisible();
+    await expect.poll(categoryWidth).toBeLessThan(category);
+    expect(await accountWidth()).toBeLessThan(account);
+    expect((await page.getByTestId('quick-name').boundingBox())!.width).toBeGreaterThanOrEqual(88);
+    await sameEdges(page, 'col-category', 'quick-category');
+    await sameEdges(page, 'col-account', 'quick-account');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('txn-detail')).toBeHidden();
+    await expect.poll(categoryWidth).toBeCloseTo(category, 0);
+    await expect.poll(accountWidth).toBeCloseTo(account, 0);
+    await page.setViewportSize({ width: 1280, height: 820 });
+
+    await categoryGrip.press('ArrowRight');
+    await expect.poll(categoryWidth).toBeLessThan(category);
+    await categoryGrip.dblclick();
+    await expect.poll(categoryWidth).toBeCloseTo(defaultCategory, 0);
+    expect(await accountWidth()).toBeCloseTo(account, 0);
+    await accountGrip.dblclick();
+    await expect.poll(accountWidth).toBeCloseTo(defaultAccount, 0);
+  });
+
   test('quick-entry rules ask for approval beside the category', async ({ page }) => {
     const ledger = JSON.parse(wideLedger());
     const dining = ledger.lines.find((line: { name: string }) => line.name === 'Dining');

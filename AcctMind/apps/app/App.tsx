@@ -921,6 +921,8 @@ export default function App() {
                   mode,
                 )}
                 mode={prefs.amountMode}
+                transactionColumnWidths={prefs.transactionColumnWidths}
+                onTransactionColumnWidths={(widths) => setPref('transactionColumnWidths', widths)}
                 rules={rules}
                 choices={choices}
                 readOnly={readOnly}

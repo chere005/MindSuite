@@ -30,6 +30,7 @@ import { TxnEditor } from './TxnEditor';
 import { WideBudget } from './WideBudget';
 import { WideReports } from './WideReports';
 import { WideTransactions } from './WideTransactions';
+import type { TransactionColumnWidths } from '../prefs';
 import { useReadOnly } from '../readonly';
 import { WIDE_COLORS } from './shared';
 
@@ -41,7 +42,7 @@ export type WideActions = {
 
 export function WideApp({
   store, commit, tab, onTab, budgetMonth, onBudgetMonth, onAssignLines, onBalanceSpending, mode, rules, choices, readOnly,
-  onAcceptCategory, onChangeCategory, onMakeRule, info, menu, undo, actions,
+  transactionColumnWidths, onTransactionColumnWidths, onAcceptCategory, onChangeCategory, onMakeRule, info, menu, undo, actions,
 }: {
   store: Store;
   commit: (next: Store) => void;
@@ -52,6 +53,8 @@ export function WideApp({
   onAssignLines: (rows: readonly SheetLine[], mode: AssignMode) => void;
   onBalanceSpending: () => void;
   mode: AmountMode;
+  transactionColumnWidths: TransactionColumnWidths;
+  onTransactionColumnWidths: (widths: TransactionColumnWidths) => void;
   rules: readonly CategoryRule[];
   choices: readonly CategoryChoice[];
   readOnly: boolean;
@@ -238,6 +241,7 @@ export function WideApp({
   ) : (
     <WideTransactions
       txns={txns} accounts={accounts} account={shownAccount} categories={categories} choices={choices} rules={rules} mode={mode}
+      preferredWidths={transactionColumnWidths} onPreferredWidths={onTransactionColumnWidths}
       selectedId={selTxn} readOnly={readOnly} quickAccount={firstAccount}
       onSelect={(t) => setSelTxn(t.id)}
       onCleared={(t, v) => { if (!readOnly) commit(updateTxn(store, setCleared(t, v, Date.now()))); }}

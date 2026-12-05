@@ -1,6 +1,5 @@
 /**
- * The handful of choices a person makes about the app rather than about the
- * ledger — right now, exactly one.
+ * The choices a person makes about the app rather than about the ledger.
  *
  * Kept in its OWN storage key, deliberately. Folding a preference into the
  * store would make it a thing that merges: two devices would argue about
@@ -16,6 +15,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AmountMode, SortMode } from '@acctmind/core';
 
 const KEY = 'acctmind.prefs.v1';
+
+export type TransactionColumnWidths = { category: number | null; account: number | null };
 
 export type Prefs = {
   /** How bare digits are read when no `.` has been typed. */
@@ -41,10 +42,19 @@ export type Prefs = {
    * key in its file; nothing reads it, and the next save drops it.
    */
   budgetSelection: { month: string; selectedIn: string } | null;
+  /** Desktop table widths in pixels. Null uses the pane's automatic width. */
+  transactionColumnWidths: TransactionColumnWidths;
 };
 
 /** What a device that has never chosen anything gets. */
-export const DEFAULTS: Prefs = { amountMode: 'cents', sort: 'date', collapsed: [], budgetSelection: null };
+export const DEFAULTS: Prefs = {
+  amountMode: 'cents', sort: 'date', collapsed: [], budgetSelection: null,
+  transactionColumnWidths: { category: null, account: null },
+};
+
+function readWidth(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
 
 export async function loadPrefs(): Promise<Prefs> {
   try {
@@ -61,6 +71,8 @@ export async function loadPrefs(): Promise<Prefs> {
     const selection = (data as Record<string, unknown>)['budgetSelection'];
     const { month, selectedIn } = typeof selection === 'object' && selection !== null
       ? selection as Record<string, unknown> : {};
+    const widths = (data as Record<string, unknown>)['transactionColumnWidths'];
+    const columns = typeof widths === 'object' && widths !== null ? widths as Record<string, unknown> : {};
     return {
       amountMode: mode === 'whole' ? 'whole' : 'cents',
       sort: sort === 'custom' || sort === 'amount' ? sort : 'date',
@@ -68,6 +80,7 @@ export async function loadPrefs(): Promise<Prefs> {
       // Old preferences recorded the viewed month without when it was picked.
       budgetSelection: typeof month === 'string' && typeof selectedIn === 'string'
         ? { month, selectedIn } : null,
+      transactionColumnWidths: { category: readWidth(columns.category), account: readWidth(columns.account) },
     };
   } catch {
     return DEFAULTS;
