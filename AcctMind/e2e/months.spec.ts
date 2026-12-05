@@ -346,21 +346,6 @@ test('Balance categorized spending covers deficits and releases surpluses across
   await expect(balance).toBeDisabled();
 });
 
-test('an empty Budget can open category management directly', async ({ page }) => {
-  await fresh(page);
-  await page.getByTestId('tab-budget').click();
-  await page.getByTestId('section-pick').click();
-  await page.getByTestId('section-manage').click();
-  await page.getByTestId(/^manage-delete-/).click();
-  await page.getByTestId('manage-done').click();
-
-  const empty = page.getByTestId('budget-empty');
-  await expect(empty).toContainText('No categories yet');
-  await empty.getByRole('button', { name: 'Manage categories' }).click();
-  await expect(page.getByTestId('manage-title')).toHaveText('Categories');
-  await expect(page.getByTestId('manage-add')).toBeVisible();
-});
-
 test('incoming cash defaults to Income and lands in Available', async ({ page }) => {
   await fresh(page);
   await addTransaction(page, { name: 'Payday', amount: '100000' });

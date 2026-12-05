@@ -129,7 +129,7 @@ test('the empty Budget opens category management without seeding a category', as
   await expect(page.getByTestId('budget-empty')).toBeVisible();
   await expect.poll(async () => live(await stored(page) as Stored)).toEqual([]);
 
-  await page.getByTestId('budget-manage-categories').click();
+  await page.getByTestId('budget-empty').getByRole('button', { name: 'Manage categories' }).click();
   await expect(page.getByTestId('manage-title')).toHaveText('Categories');
   const id = await makeCategory(page, 'Groceries');
   await page.getByTestId('manage-done').click();
