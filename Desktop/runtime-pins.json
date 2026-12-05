@@ -1,5 +1,5 @@
 {
-  "calmind": {"bundleId": "com.seancheren.calmind.desktop", "version": "2.26.0", "repo": "MindSuite", "tag": "CalMind/2.26.0", "commit": "e098471e877f10c6c3e8349cd685420fcef88f1e"},
-  "notemind": { "bundleId": "com.seancheren.notemind", "version": "1.29.0", "repo": "NoteMind", "tag": "v1.29.0", "commit": "f7860feccf43cb3e0691e4ee9d1795ffe3219341" },
-  "scrollmind": { "bundleId": "com.seancheren.scrollmind", "version": "2.9.0", "repo": "ScrollMind", "tag": "v2.9.0", "commit": "fd12d7598cb61a8298ea2f56e9e0ff3cb81d7ee2" }
+  "calmind": {"bundleId":"com.seancheren.calmind.desktop","version":"2.27.0","repo":"MindSuite","tag":"CalMind/2.27.0","commit":"32a9e57a5901479bc8eb0e149c1167696c4de3de"},
+  "notemind": {"bundleId":"com.seancheren.notemind","version":"1.35.0","repo":"NoteMind","tag":"v1.35.0","commit":"3bcf457885092321e24eabe90ecfa9896b5ad197"},
+  "scrollmind": {"bundleId":"com.seancheren.scrollmind","version":"2.10.0","repo":"ScrollMind","tag":"v2.10.0","commit":"03cda98a0cf031d93b0f21da9f2a3f345b6728b5"}
 }

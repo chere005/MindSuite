@@ -38,7 +38,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ---
 
 ScrollMind hosted source (Copyright notice)
-Source: https://github.com/chere005/ScrollMind/tree/v2.9.0
+Source: https://github.com/chere005/ScrollMind/tree/v2.10.0
 
 ScrollMind and its artwork are copyright © 2026 Sean Cheren.
 

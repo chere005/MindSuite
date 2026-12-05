@@ -18904,7 +18904,7 @@ export default {
       {
         "name": "ScrollMind hosted source",
         "license": "Copyright notice",
-        "source": "https://github.com/chere005/ScrollMind/tree/v2.9.0",
+        "source": "https://github.com/chere005/ScrollMind/tree/v2.10.0",
         "text": "84a56e766a93897335a73b4d8232ed4195402e359f59b14adae85371b7546823"
       },
       {
