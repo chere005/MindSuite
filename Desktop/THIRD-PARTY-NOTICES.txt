@@ -514,7 +514,7 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHE
 ---
 
 lazy-val@1.0.5 (MIT)
-Source: https://registry.npmjs.org/lazy-val/1.0.5
+Source: https://registry.npmjs.org/lazy-val/1.0.5. Published license declaration and credited author, with standard MIT terms reproduced
 
 MIT License
 

@@ -731,7 +731,7 @@ export default {
         "name": "@expo/devcert@1.2.1",
         "license": "MIT",
         "integrity": "6ee8523ebc22d11d3c0ba8436ba5b0e3b293e2d0cb28289cbc30adc1af68db5d",
-        "source": "https://github.com/expo/devcert/blob/master/LICENSE",
+        "source": "https://registry.npmjs.org/@expo%2fdevcert/1.2.1. Published MIT declaration and the LICENSE distributed with @expo/devcert 1.2.2",
         "text": "61ecba86545d06a28112eb771e5e47a1ce8810c28588fc5d6778cc38c336a2f5"
       },
       {
@@ -899,14 +899,14 @@ export default {
         "name": "@expo/ws-tunnel@2.0.0",
         "license": "MIT",
         "integrity": "501fc82d0f276a0c3f770d446547eaacf05638406167ab35bf5a8a21e89b44e8",
-        "source": "https://registry.npmjs.org/@expo%2fws-tunnel/2.0.0 and the @expo/ws-tunnel 2.1.1 package LICENSE",
+        "source": "https://registry.npmjs.org/@expo%2fws-tunnel/2.0.0. Published MIT declaration and the LICENSE distributed with @expo/ws-tunnel 2.1.1",
         "text": "27b393e63ff147905e31a3f1c8ae1ad25f53f65baa612f5a0c5f000b0eac68d8"
       },
       {
         "name": "@expo/xcpretty@4.4.4",
         "license": "BSD-3-Clause",
         "integrity": "dd896a7cf0918eebffa7bfc69c63555164869a7ca8e54d659d8521b8a4200f39",
-        "source": "https://registry.npmjs.org/@expo%2fxcpretty/4.4.4 and https://raw.githubusercontent.com/xcpretty/xcpretty/master/LICENSE.txt",
+        "source": "https://registry.npmjs.org/@expo%2fxcpretty/4.4.4. Published BSD-3-Clause declaration, standard terms reproduced, and the original xcpretty MIT notice",
         "text": "ce8e10819537b7fa9232d173fa271f0b5793a4242594263017ca15ce825599a5"
       },
       {
@@ -1396,7 +1396,7 @@ export default {
         "name": "bser@2.1.1",
         "license": "Apache-2.0",
         "integrity": "7a9515755b239909a77b355c627c5575361fdced0d6c172d20b572e5f7854283",
-        "source": "https://registry.npmjs.org/bser/-/bser-2.1.1.tgz",
+        "source": "https://registry.npmjs.org/bser/-/bser-2.1.1.tgz. Copyright from the published source header, with standard Apache-2.0 terms reproduced",
         "text": "d9f67da5eb0c407a664e9b55616d2a2edb7a916550e2174b7ad3e5c5924e0336"
       },
       {
@@ -1928,7 +1928,7 @@ export default {
         "name": "fb-watchman@2.0.2",
         "license": "Apache-2.0",
         "integrity": "24256795232b07541e9af02968d05abbd2183a18667ac58c2067413acea1a888",
-        "source": "https://registry.npmjs.org/fb-watchman/-/fb-watchman-2.0.2.tgz and https://raw.githubusercontent.com/facebook/watchman/v2026.08.31.00/LICENSE",
+        "source": "https://registry.npmjs.org/fb-watchman/-/fb-watchman-2.0.2.tgz and https://raw.githubusercontent.com/facebook/watchman/v2026.08.31.00/LICENSE. Published MIT source notice and declared Apache-2.0 terms reproduced",
         "text": "3c4319be7c8b807702523f8b7c49ecc8d527ac51bce7667817c49a85e000d91b"
       },
       {
@@ -2250,7 +2250,7 @@ export default {
         "name": "jimp-compact@0.16.1",
         "license": "MIT",
         "integrity": "d6c5ebc20548364775d24d9a9b1b897cada9a623608a50cbaafb4cef45f7c45d",
-        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE",
+        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE. Published MIT declaration, standard terms reproduced, and Jimp v0.16.1 LICENSE",
         "text": "3243ad702bb5f02f5c55e358df9db1252bcca9eeee23242ef2b7ce93a8e08b0f"
       },
       {
@@ -3314,7 +3314,7 @@ export default {
         "name": "structured-headers@0.4.1",
         "license": "MIT",
         "integrity": "6a796012fb3a194d9760f55673e243d4f4088fea42814e203594c4ab39d72cad",
-        "source": "https://registry.npmjs.org/structured-headers/0.4.1",
+        "source": "https://registry.npmjs.org/structured-headers/0.4.1. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "7ebbd077ba267c94c453cd0b89a6c12b267a85a3ab39bda64ea3134c7f7d019d"
       },
       {
@@ -3419,7 +3419,7 @@ export default {
         "name": "tr46@0.0.3",
         "license": "MIT",
         "integrity": "365413f62144e1b6242d1bf5312aebee2b6a73df29813d92e374458361ab7fba",
-        "source": "https://registry.npmjs.org/tr46/0.0.3",
+        "source": "https://registry.npmjs.org/tr46/0.0.3. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "e3e7304fcca01c09ca5b6e8c3348652fc367cef6899c8a58eb7d28f8c326717b"
       },
       {
@@ -5098,7 +5098,7 @@ export default {
         "name": "bser@2.1.1",
         "license": "Apache-2.0",
         "integrity": "7a9515755b239909a77b355c627c5575361fdced0d6c172d20b572e5f7854283",
-        "source": "https://registry.npmjs.org/bser/-/bser-2.1.1.tgz",
+        "source": "https://registry.npmjs.org/bser/-/bser-2.1.1.tgz. Copyright from the published source header, with standard Apache-2.0 terms reproduced",
         "text": "d9f67da5eb0c407a664e9b55616d2a2edb7a916550e2174b7ad3e5c5924e0336"
       },
       {
@@ -5651,7 +5651,7 @@ export default {
         "name": "fb-watchman@2.0.2",
         "license": "Apache-2.0",
         "integrity": "24256795232b07541e9af02968d05abbd2183a18667ac58c2067413acea1a888",
-        "source": "https://registry.npmjs.org/fb-watchman/-/fb-watchman-2.0.2.tgz and https://raw.githubusercontent.com/facebook/watchman/v2026.08.31.00/LICENSE",
+        "source": "https://registry.npmjs.org/fb-watchman/-/fb-watchman-2.0.2.tgz and https://raw.githubusercontent.com/facebook/watchman/v2026.08.31.00/LICENSE. Published MIT source notice and declared Apache-2.0 terms reproduced",
         "text": "3c4319be7c8b807702523f8b7c49ecc8d527ac51bce7667817c49a85e000d91b"
       },
       {
@@ -5980,7 +5980,7 @@ export default {
         "name": "jimp-compact@0.16.1",
         "license": "MIT",
         "integrity": "d6c5ebc20548364775d24d9a9b1b897cada9a623608a50cbaafb4cef45f7c45d",
-        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE",
+        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE. Published MIT declaration, standard terms reproduced, and Jimp v0.16.1 LICENSE",
         "text": "3243ad702bb5f02f5c55e358df9db1252bcca9eeee23242ef2b7ce93a8e08b0f"
       },
       {
@@ -7156,7 +7156,7 @@ export default {
         "name": "structured-headers@0.4.1",
         "license": "MIT",
         "integrity": "6a796012fb3a194d9760f55673e243d4f4088fea42814e203594c4ab39d72cad",
-        "source": "https://registry.npmjs.org/structured-headers/0.4.1",
+        "source": "https://registry.npmjs.org/structured-headers/0.4.1. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "7ebbd077ba267c94c453cd0b89a6c12b267a85a3ab39bda64ea3134c7f7d019d"
       },
       {
@@ -7275,7 +7275,7 @@ export default {
         "name": "tr46@0.0.3",
         "license": "MIT",
         "integrity": "365413f62144e1b6242d1bf5312aebee2b6a73df29813d92e374458361ab7fba",
-        "source": "https://registry.npmjs.org/tr46/0.0.3",
+        "source": "https://registry.npmjs.org/tr46/0.0.3. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "e3e7304fcca01c09ca5b6e8c3348652fc367cef6899c8a58eb7d28f8c326717b"
       },
       {
@@ -8286,7 +8286,7 @@ export default {
         "name": "@expo/devcert@1.2.1",
         "license": "MIT",
         "integrity": "6ee8523ebc22d11d3c0ba8436ba5b0e3b293e2d0cb28289cbc30adc1af68db5d",
-        "source": "https://github.com/expo/devcert/blob/master/LICENSE",
+        "source": "https://registry.npmjs.org/@expo%2fdevcert/1.2.1. Published MIT declaration and the LICENSE distributed with @expo/devcert 1.2.2",
         "text": "61ecba86545d06a28112eb771e5e47a1ce8810c28588fc5d6778cc38c336a2f5"
       },
       {
@@ -8454,14 +8454,14 @@ export default {
         "name": "@expo/ws-tunnel@2.0.0",
         "license": "MIT",
         "integrity": "501fc82d0f276a0c3f770d446547eaacf05638406167ab35bf5a8a21e89b44e8",
-        "source": "https://registry.npmjs.org/@expo%2fws-tunnel/2.0.0 and the @expo/ws-tunnel 2.1.1 package LICENSE",
+        "source": "https://registry.npmjs.org/@expo%2fws-tunnel/2.0.0. Published MIT declaration and the LICENSE distributed with @expo/ws-tunnel 2.1.1",
         "text": "27b393e63ff147905e31a3f1c8ae1ad25f53f65baa612f5a0c5f000b0eac68d8"
       },
       {
         "name": "@expo/xcpretty@4.4.4",
         "license": "BSD-3-Clause",
         "integrity": "dd896a7cf0918eebffa7bfc69c63555164869a7ca8e54d659d8521b8a4200f39",
-        "source": "https://registry.npmjs.org/@expo%2fxcpretty/4.4.4 and https://raw.githubusercontent.com/xcpretty/xcpretty/master/LICENSE.txt",
+        "source": "https://registry.npmjs.org/@expo%2fxcpretty/4.4.4. Published BSD-3-Clause declaration, standard terms reproduced, and the original xcpretty MIT notice",
         "text": "ce8e10819537b7fa9232d173fa271f0b5793a4242594263017ca15ce825599a5"
       },
       {
@@ -9014,7 +9014,7 @@ export default {
         "name": "bser@2.1.1",
         "license": "Apache-2.0",
         "integrity": "7a9515755b239909a77b355c627c5575361fdced0d6c172d20b572e5f7854283",
-        "source": "https://registry.npmjs.org/bser/-/bser-2.1.1.tgz",
+        "source": "https://registry.npmjs.org/bser/-/bser-2.1.1.tgz. Copyright from the published source header, with standard Apache-2.0 terms reproduced",
         "text": "d9f67da5eb0c407a664e9b55616d2a2edb7a916550e2174b7ad3e5c5924e0336"
       },
       {
@@ -9581,7 +9581,7 @@ export default {
         "name": "fb-watchman@2.0.2",
         "license": "Apache-2.0",
         "integrity": "24256795232b07541e9af02968d05abbd2183a18667ac58c2067413acea1a888",
-        "source": "https://registry.npmjs.org/fb-watchman/-/fb-watchman-2.0.2.tgz and https://raw.githubusercontent.com/facebook/watchman/v2026.08.31.00/LICENSE",
+        "source": "https://registry.npmjs.org/fb-watchman/-/fb-watchman-2.0.2.tgz and https://raw.githubusercontent.com/facebook/watchman/v2026.08.31.00/LICENSE. Published MIT source notice and declared Apache-2.0 terms reproduced",
         "text": "3c4319be7c8b807702523f8b7c49ecc8d527ac51bce7667817c49a85e000d91b"
       },
       {
@@ -9700,7 +9700,7 @@ export default {
         "name": "guid-typescript@1.0.9",
         "license": "ISC",
         "integrity": "437ac4cb12eadfb8df3cb91dba20c4c35b0095b976e9e653dd729a6d69e4645d",
-        "source": "https://registry.npmjs.org/guid-typescript/1.0.9",
+        "source": "https://registry.npmjs.org/guid-typescript/1.0.9. Published license declaration and credited author, with standard ISC terms reproduced",
         "text": "5ec8f4e0894fa4a0aaf486641941d67adcab7fc6616f8b32463e2e3d83150e5e"
       },
       {
@@ -9910,7 +9910,7 @@ export default {
         "name": "jimp-compact@0.16.1",
         "license": "MIT",
         "integrity": "d6c5ebc20548364775d24d9a9b1b897cada9a623608a50cbaafb4cef45f7c45d",
-        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE",
+        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE. Published MIT declaration, standard terms reproduced, and Jimp v0.16.1 LICENSE",
         "text": "3243ad702bb5f02f5c55e358df9db1252bcca9eeee23242ef2b7ce93a8e08b0f"
       },
       {
@@ -11016,7 +11016,7 @@ export default {
         "name": "structured-headers@0.4.1",
         "license": "MIT",
         "integrity": "6a796012fb3a194d9760f55673e243d4f4088fea42814e203594c4ab39d72cad",
-        "source": "https://registry.npmjs.org/structured-headers/0.4.1",
+        "source": "https://registry.npmjs.org/structured-headers/0.4.1. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "7ebbd077ba267c94c453cd0b89a6c12b267a85a3ab39bda64ea3134c7f7d019d"
       },
       {
@@ -11121,7 +11121,7 @@ export default {
         "name": "tr46@0.0.3",
         "license": "MIT",
         "integrity": "365413f62144e1b6242d1bf5312aebee2b6a73df29813d92e374458361ab7fba",
-        "source": "https://registry.npmjs.org/tr46/0.0.3",
+        "source": "https://registry.npmjs.org/tr46/0.0.3. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "e3e7304fcca01c09ca5b6e8c3348652fc367cef6899c8a58eb7d28f8c326717b"
       },
       {
@@ -13668,7 +13668,7 @@ export default {
         "name": "jimp-compact@0.16.1",
         "license": "MIT",
         "integrity": "d6c5ebc20548364775d24d9a9b1b897cada9a623608a50cbaafb4cef45f7c45d",
-        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE",
+        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE. Published MIT declaration, standard terms reproduced, and Jimp v0.16.1 LICENSE",
         "text": "3243ad702bb5f02f5c55e358df9db1252bcca9eeee23242ef2b7ce93a8e08b0f"
       },
       {
@@ -14725,7 +14725,7 @@ export default {
         "name": "structured-headers@0.4.1",
         "license": "MIT",
         "integrity": "6a796012fb3a194d9760f55673e243d4f4088fea42814e203594c4ab39d72cad",
-        "source": "https://registry.npmjs.org/structured-headers/0.4.1",
+        "source": "https://registry.npmjs.org/structured-headers/0.4.1. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "7ebbd077ba267c94c453cd0b89a6c12b267a85a3ab39bda64ea3134c7f7d019d"
       },
       {
@@ -14830,7 +14830,7 @@ export default {
         "name": "tr46@0.0.3",
         "license": "MIT",
         "integrity": "365413f62144e1b6242d1bf5312aebee2b6a73df29813d92e374458361ab7fba",
-        "source": "https://registry.npmjs.org/tr46/0.0.3",
+        "source": "https://registry.npmjs.org/tr46/0.0.3. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "e3e7304fcca01c09ca5b6e8c3348652fc367cef6899c8a58eb7d28f8c326717b"
       },
       {
@@ -17363,7 +17363,7 @@ export default {
         "name": "jimp-compact@0.16.1",
         "license": "MIT",
         "integrity": "d6c5ebc20548364775d24d9a9b1b897cada9a623608a50cbaafb4cef45f7c45d",
-        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE",
+        "source": "https://registry.npmjs.org/jimp-compact/0.16.1 and https://raw.githubusercontent.com/jimp-dev/jimp/v0.16.1/LICENSE. Published MIT declaration, standard terms reproduced, and Jimp v0.16.1 LICENSE",
         "text": "3243ad702bb5f02f5c55e358df9db1252bcca9eeee23242ef2b7ce93a8e08b0f"
       },
       {
@@ -18420,7 +18420,7 @@ export default {
         "name": "structured-headers@0.4.1",
         "license": "MIT",
         "integrity": "6a796012fb3a194d9760f55673e243d4f4088fea42814e203594c4ab39d72cad",
-        "source": "https://registry.npmjs.org/structured-headers/0.4.1",
+        "source": "https://registry.npmjs.org/structured-headers/0.4.1. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "7ebbd077ba267c94c453cd0b89a6c12b267a85a3ab39bda64ea3134c7f7d019d"
       },
       {
@@ -18525,7 +18525,7 @@ export default {
         "name": "tr46@0.0.3",
         "license": "MIT",
         "integrity": "365413f62144e1b6242d1bf5312aebee2b6a73df29813d92e374458361ab7fba",
-        "source": "https://registry.npmjs.org/tr46/0.0.3",
+        "source": "https://registry.npmjs.org/tr46/0.0.3. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "e3e7304fcca01c09ca5b6e8c3348652fc367cef6899c8a58eb7d28f8c326717b"
       },
       {
@@ -18841,7 +18841,7 @@ export default {
         "name": "lazy-val@1.0.5",
         "license": "MIT",
         "integrity": "5c02bce7b5bef80d24c6b01221bcb64bb09767eedcca323e8d95f57ce4f71ad9",
-        "source": "https://registry.npmjs.org/lazy-val/1.0.5",
+        "source": "https://registry.npmjs.org/lazy-val/1.0.5. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "01d9b49bb5c19cd9a2c3cae5d70bdb0616418d2ca0539452bd16c3da9af29054"
       },
       {
@@ -18967,7 +18967,7 @@ export default {
         "name": "lazy-val@1.0.5",
         "license": "MIT",
         "integrity": "5c02bce7b5bef80d24c6b01221bcb64bb09767eedcca323e8d95f57ce4f71ad9",
-        "source": "https://registry.npmjs.org/lazy-val/1.0.5",
+        "source": "https://registry.npmjs.org/lazy-val/1.0.5. Published license declaration and credited author, with standard MIT terms reproduced",
         "text": "01d9b49bb5c19cd9a2c3cae5d70bdb0616418d2ca0539452bd16c3da9af29054"
       },
       {
