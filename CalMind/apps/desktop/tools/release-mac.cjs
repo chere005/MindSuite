@@ -62,6 +62,9 @@ const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path
 if (plist('CFBundleShortVersionString') !== version) die('the built app version does not match package.json');
 lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
 if (plist('CFBundleIdentifier') !== 'com.seancheren.calmind.desktop') die('the built app is not com.seancheren.calmind.desktop');
+const dockTile = plist('NSDockTilePlugIn');
+if (dockTile !== pkg.build.mac.extendInfo.NSDockTilePlugIn) die('the built app registers the wrong Dock tile plug-in');
+run('codesign', ['--verify', '--strict', path.join(unsigned, 'Contents', 'PlugIns', dockTile)], { capture: true });
 
 // Use the same configured team or identity for signing and archive verification, and the same notary profile for
 // the app and the dmg. Explicit environment variables win over CalMind's untracked .local/machine.env.

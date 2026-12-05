@@ -32,6 +32,7 @@
   "build": {
     "appId": "com.seancheren.calmind.desktop",
     "icon": "assets/icon.png",
+    "afterPack": "./tools/after-pack.cjs",
     "files": [
       "*.cjs",
       "shell/*.cjs",
@@ -48,6 +49,9 @@
     },
     "mac": {
       "category": "public.app-category.productivity",
+      "extendInfo": {
+        "NSDockTilePlugIn": "CalMindDockTile.docktileplugin"
+      },
       "identity": "-",
       "hardenedRuntime": false,
       "notarize": false

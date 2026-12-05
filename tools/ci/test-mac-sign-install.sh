@@ -109,6 +109,8 @@ PL
   cp /bin/ls "$d/Contents/MacOS/example"
   cp /bin/ls "$d/Contents/Frameworks/Helper.app/Contents/MacOS/helper"
   cp /bin/ls "$d/Contents/Frameworks/lib/libx.dylib"
+  mkdir -p "$d/Contents/PlugIns/Date.docktileplugin/Contents/MacOS"
+  cp /bin/ls "$d/Contents/PlugIns/Date.docktileplugin/Contents/MacOS/date"
   cat > "$d/Contents/Frameworks/Helper.app/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>CFBundleExecutable</key><string>helper</string></dict></plist>
@@ -140,6 +142,9 @@ grep -q 'notarytool submit .*--keychain-profile DisplayMind' "$CALLS" || fail 'n
 n_lib=$(grep -n 'libx.dylib' "$CALLS" | head -1 | cut -d: -f1); n_hlp=$(grep -n 'Helper.app$' "$CALLS" | head -1 | cut -d: -f1)
 n_top=$(grep -n -- "--entitlements $tmp/ent.plist" "$CALLS" | head -1 | cut -d: -f1)
 [ -n "$n_lib" ] && [ -n "$n_hlp" ] && [ -n "$n_top" ] && [ "$n_lib" -lt "$n_hlp" ] && [ "$n_hlp" -lt "$n_top" ] || fail "not signed inside-out ($n_lib $n_hlp $n_top)"
+n_tile_exe=$(grep -n 'Date.docktileplugin/Contents/MacOS/date$' "$CALLS" | head -1 | cut -d: -f1)
+n_tile_bundle=$(grep -n 'Date.docktileplugin$' "$CALLS" | head -1 | cut -d: -f1)
+[ -n "$n_tile_exe" ] && [ -n "$n_tile_bundle" ] && [ "$n_tile_exe" -lt "$n_tile_bundle" ] && [ "$n_tile_bundle" -lt "$n_top" ] || fail 'the Dock tile plug-in was not signed inside-out'
 grep -q -- 'staple' "$CALLS" || fail 'never stapled'
 grep -q 'spctl --assess --type execute' "$CALLS" || fail 'never ran spctl'
 

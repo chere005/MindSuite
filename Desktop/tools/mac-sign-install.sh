@@ -136,7 +136,7 @@ macho_files() {
 
 # Nested code bundles (not the top-level app), one per line.
 nested_bundles() {
-  find "$1" -mindepth 2 -type d \( -name '*.app' -o -name '*.framework' -o -name '*.xpc' -o -name '*.appex' -o -name '*.plugin' -o -name '*.bundle' \) -print
+  find "$1" -mindepth 2 -type d \( -name '*.app' -o -name '*.framework' -o -name '*.xpc' -o -name '*.appex' -o -name '*.plugin' -o -name '*.docktileplugin' -o -name '*.bundle' \) -print
 }
 
 # deepest first
