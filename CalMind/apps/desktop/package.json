@@ -53,6 +53,12 @@
       "notarize": false
     },
     "win": {
+      "extraFiles": [
+        {
+          "from": "licenses/windows-installer",
+          "to": "Installer Licenses"
+        }
+      ],
       "target": [
         {
           "target": "nsis",

@@ -20,11 +20,15 @@ function licenseItems() {
   // Electron Builder retains the framework notices in Resources on macOS and beside the executable elsewhere.
   const electronDir = !app.isPackaged ? join(__dirname, 'node_modules', 'electron', 'dist')
     : process.platform === 'darwin' ? process.resourcesPath : join(process.execPath, '..');
-  return [
+  const entries = [
     ['Software Licenses', join(appDir, 'THIRD-PARTY-NOTICES.txt')],
     ['Electron License', join(electronDir, app.isPackaged ? 'LICENSE.electron.txt' : 'LICENSE')],
     ['Chromium Licenses', join(electronDir, 'LICENSES.chromium.html')],
-  ].map(([label, file]) => ({ label, click: async () => {
+  ];
+  if (app.isPackaged && process.platform === 'win32') {
+    entries.push(['Installer Licenses', join(electronDir, 'Installer Licenses', 'README.txt')]);
+  }
+  return entries.map(([label, file]) => ({ label, click: async () => {
     const error = await shell.openPath(file);
     if (error) dialog.showErrorBox(label, error);
   } }));
