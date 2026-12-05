@@ -36,6 +36,7 @@ const WEB_EXPORTS = {
   mealmind: { name: 'MealMind', dist: 'MealMind/app/dist', variable: 'MINDSUITE_MEALMIND_DIST' },
   acctmind: { name: 'AcctMind', dist: 'AcctMind/apps/app/dist', variable: 'MINDSUITE_ACCTMIND_DIST' },
 };
+const SCROLL_ATTRIBUTION_FILES = ['COPYRIGHT.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.txt'];
 
 /** An export built for `prefix`: its index.html loads its bundle from there and every script it names is in the folder. */
 async function checkExport(dir, name, prefix) {
@@ -67,7 +68,7 @@ const SCROLL_BACKEND = new Set(['documents.cjs', 'workspace.cjs', 'storage.cjs',
   'preload.cjs', 'native-pen.cjs', 'pen-access.cjs', 'icloud-copy.cjs']);
 /** The ScrollMind files MindSuite runs: the renderer and core, and the backend modules scrollmind.cjs loads. */
 function isScrollMindRuntimeFile(file) {
-  if (file === 'LICENSE' || file === 'THIRD-PARTY-NOTICES.txt' || file.startsWith('licenses/')) return true;
+  if (SCROLL_ATTRIBUTION_FILES.includes(file) || file.startsWith('licenses/')) return true;
   if (file.split('/').some(part => part.startsWith('.'))) return false;
   if (/^src\/(core|renderer)\/.+\.(mjs|css|html)$/.test(file)) return true;
   return file.startsWith('src/main/') && SCROLL_BACKEND.has(file.slice('src/main/'.length));
@@ -220,6 +221,14 @@ async function stageInstalled(build, { env, release, calmindDev }) {
   checkScrollMindPackage(pkg);
   const scrollDir = await copyScrollMind(asar.listPackage(archive).map(item => item.slice(1).split(sep).join('/')),
     async file => asar.extractFile(archive, file), build, pkg.version);
+  for (const file of SCROLL_ATTRIBUTION_FILES) {
+    try {
+      await cp(join(resources, file), join(scrollDir, file));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  if (release) await access(join(scrollDir, 'THIRD-PARTY-NOTICES.txt'));
   const helper = join(scrollDir, 'scroll-pen');
   await cp(join(resources, 'scroll-pen'), helper);
   await chmod(helper, 0o755);
@@ -259,7 +268,7 @@ async function stageCheckouts(build, { env, run = git, calmindDev }) {
   const scrollFacts = await inspectCheckout(scrollRoot, 'scrollmind', { run });
   const pkg = JSON.parse(await readFile(join(scrollRoot, 'package.json'), 'utf8'));
   checkScrollMindPackage(pkg);
-  const tracked = (await run(scrollRoot, ['ls-files', '-z', '--', 'src'])).split('\0').filter(Boolean);
+  const tracked = (await run(scrollRoot, ['ls-files', '-z', '--', 'src', ...SCROLL_ATTRIBUTION_FILES])).split('\0').filter(Boolean);
   const scrollDir = await copyScrollMind(tracked, file => readFile(join(scrollRoot, ...file.split('/'))), build, pkg.version);
 
   const noteRoot = resolve(env.MINDSUITE_NOTEMIND_SOURCE);

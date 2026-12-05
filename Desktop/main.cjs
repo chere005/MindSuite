@@ -36,6 +36,8 @@ function licenseItems() {
     ['Chromium Licenses', join(electronDir, 'LICENSES.chromium.html')],
     ['NoteMind Licenses', join(hostedDir, 'notemind', 'THIRD-PARTY-NOTICES.txt')],
     ['ScrollMind Licenses', join(hostedDir, 'scrollmind', 'THIRD-PARTY-NOTICES.txt')],
+    ['ScrollMind Copyright', join(hostedDir, 'scrollmind', 'COPYRIGHT.txt')],
+    ['Installer Licenses', join(electronDir, 'Installer Licenses', 'README.txt')],
   ].filter(([, file]) => existsSync(file)).map(([label, file]) => ({ label, click: async () => {
     const error = await shell.openPath(file);
     if (error) dialog.showErrorBox(label, error);

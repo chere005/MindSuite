@@ -46,6 +46,7 @@ function fixture() {
   write(join(acctmind, '_expo/c.js'), '3');
   const scroll = repo(join(root, 'ScrollMind'), {
     'package.json': JSON.stringify({ name: 'scrollmind', version: pins.scrollmind.version }),
+    'COPYRIGHT.txt': 'ScrollMind copyright', 'LICENSE': 'ScrollMind source license', 'THIRD-PARTY-NOTICES.txt': 'ScrollMind notices',
     'src/renderer/index.html': '<html></html>', 'src/renderer/app.mjs': 'export {}', 'src/core/model.mjs': 'export {}',
     'src/main/preload.cjs': '', 'src/main/documents.cjs': '', 'src/main/main.cjs': 'not hosted', 'src/renderer/notes.txt': 'not hosted',
   });
@@ -87,6 +88,9 @@ test('Windows and Linux stage the pinned checkouts into the same runtime layout 
         assert.equal(has(file), false, file);
       }
       assert.deepEqual(JSON.parse(fs.readFileSync(join(f.target, 'scrollmind/version.json'), 'utf8')), { version: pins.scrollmind.version });
+      assert.equal(fs.readFileSync(join(f.target, 'scrollmind/COPYRIGHT.txt'), 'utf8'), 'ScrollMind copyright');
+      assert.equal(fs.readFileSync(join(f.target, 'scrollmind/LICENSE'), 'utf8'), 'ScrollMind source license');
+      assert.equal(fs.readFileSync(join(f.target, 'scrollmind/THIRD-PARTY-NOTICES.txt'), 'utf8'), 'ScrollMind notices');
     }
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
