@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./licenses": "./src/licenses.json",
+    "./licenses": "./src/licenses.ts",
     "./parse": "./src/parse.ts",
     "./order": "./src/order.ts",
     "./b64u": "./src/b64u.ts",
