@@ -85,6 +85,7 @@
       "syncDesktopName": true
     },
     "extraResources": [
+      "THIRD-PARTY-NOTICES.txt",
       {
         "from": "app-update.yml",
         "to": "app-update.yml"

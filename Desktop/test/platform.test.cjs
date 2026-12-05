@@ -9,7 +9,7 @@ const { join } = require('node:path');
 const platform = require('../platform.cjs');
 
 const item = label => ({ label });
-const options = { appName: 'MindSuite', splitMenuItem: item('Split View'), updateMenuItem: item('Check for Updates…'), reloadItem: item('Reload App') };
+const options = { appName: 'MindSuite', splitMenuItem: item('Split View'), updateMenuItem: item('Check for Updates…'), reloadItem: item('Reload App'), licenseItems: [item('Software Licenses')] };
 const labels = menu => menu.map(entry => [entry.label ?? entry.role, (entry.submenu ?? []).map(sub => sub.label ?? sub.role ?? sub.type)]);
 const read = file => readFileSync(join(__dirname, '..', file), 'utf8');
 
@@ -18,6 +18,7 @@ test('every platform gets Check for Updates, Quit and Split View in its own menu
     const menu = labels(platform.menuTemplate(name, options));
     const holding = label => menu.filter(([, items]) => items.includes(label)).map(([title]) => title);
     assert.equal(holding('Check for Updates…').length, 1, name);
+    assert.deepEqual(holding('Software Licenses'), [name === 'darwin' ? 'MindSuite' : 'Help']);
     assert.deepEqual(holding('Split View'), ['View'], name);
     assert.ok(menu.some(([, items]) => items.includes('quit') || items.includes('Exit')), name);
     // the smoke test finds the update item in a menu that is not the View menu
@@ -29,7 +30,7 @@ test('every platform gets Check for Updates, Quit and Split View in its own menu
     assert.deepEqual(menu.map(([title]) => title), ['File', 'editMenu', 'View', 'Window', 'Help']);
     // the windowMenu role's Zoom does nothing off the Mac: Minimize, Maximize, Restore and Close instead
     assert.deepEqual(menu[3][1], ['minimize', 'Maximize', 'Restore', 'separator', 'close']);
-    assert.deepEqual(menu.at(-1)[1], ['Check for Updates…', 'separator', 'About MindSuite']);
+    assert.deepEqual(menu.at(-1)[1], ['Check for Updates…', 'separator', 'About MindSuite', 'Software Licenses']);
     assert.equal(JSON.stringify(menu).includes('services'), false, 'no macOS-only roles off the Mac');
   }
 });
@@ -37,7 +38,7 @@ test('every platform gets Check for Updates, Quit and Split View in its own menu
 test('Sign In to MindSuite and Sign Out of MindSuite sit in the app menu on the Mac and in File elsewhere', () => {
   const accountItems = [item('Sign In to MindSuite…'), item('Sign Out of MindSuite')];
   const mac = labels(platform.menuTemplate('darwin', { ...options, accountItems }));
-  assert.deepEqual(mac[0][1].slice(0, 6), ['about', 'Check for Updates…', 'separator', 'Sign In to MindSuite…', 'Sign Out of MindSuite', 'separator']);
+  assert.deepEqual(mac[0][1].slice(0, 7), ['about', 'Software Licenses', 'Check for Updates…', 'separator', 'Sign In to MindSuite…', 'Sign Out of MindSuite', 'separator']);
   for (const name of ['win32', 'linux']) {
     assert.deepEqual(labels(platform.menuTemplate(name, { ...options, accountItems }))[0], ['File', ['Sign In to MindSuite…', 'Sign Out of MindSuite', 'separator', 'Exit']]);
   }

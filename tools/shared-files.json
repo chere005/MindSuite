@@ -2,6 +2,11 @@
   "version": 1,
   "groups": [
     {
+      "id": "app-components-license-notices-tsx",
+      "origin": "CalMind/apps/app/src/components/LicenseNotices.tsx",
+      "copies": ["MealMind/app/src/components/LicenseNotices.tsx", "AcctMind/apps/app/src/components/LicenseNotices.tsx", "PlanMind/apps/app/src/components/LicenseNotices.tsx", "TaskMind/apps/app/src/components/LicenseNotices.tsx"]
+    },
+    {
       "id": "app-components-suite-topbar-tsx",
       "origin": "CalMind/apps/app/src/components/SuiteTopBar.tsx",
       "copies": ["MealMind/app/src/components/SuiteTopBar.tsx", "AcctMind/apps/app/src/components/SuiteTopBar.tsx", "PlanMind/apps/app/src/components/SuiteTopBar.tsx", "TaskMind/apps/app/src/components/SuiteTopBar.tsx"]

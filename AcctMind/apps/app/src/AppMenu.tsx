@@ -7,6 +7,7 @@ import * as shared from './icloudfile';
 import { SPACE, T, TAP } from './theme';
 import { ACCOUNT_RING, topBarColors } from './TopBar';
 import { AccountMenu, type AccountMenuItem } from './components/SuiteTopBar';
+import { LicenseNotices } from './components/LicenseNotices';
 import { suiteAccount, openSuiteAccount, signOutSuiteAccount } from './suiteaccount';
 
 const shortDay = (day: string): string =>
@@ -28,6 +29,7 @@ export function AppMenu({ readOnly = false, openSignal = 0, onImport, onExport, 
   offer: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [licensesOpen, setLicensesOpen] = useState(false);
   const [options, setOptions] = useState(false);
   const [account] = useState(suiteAccount);
   // Opens only when the signal CHANGES, never on mount: the menu is rebuilt
@@ -66,6 +68,9 @@ export function AppMenu({ readOnly = false, openSignal = 0, onImport, onExport, 
     ? [{ key: 'ck-out', label: 'Sign out of Apple ID', testID: 'menu-ck-sign-out', onPress: () => { shared.startSignOut(); } }]
     : [{ key: 'ck-in', label: 'Sign in with Apple ID', testID: 'menu-ck-sign-in', onPress: () => { shared.startSignIn(); } }];
   const allItems = [...items, ...ck];
+  if (ledgerOptions) allItems.push({ key: 'licenses', label: 'Software licenses', onPress: () => setLicensesOpen(true) });
+  if (licensesOpen) return <LicenseNotices app="AcctMind"
+    colors={{ background: T.card, text: T.text, muted: T.dim, border: T.cardEdge }} onClose={() => setLicensesOpen(false)} />;
   return <AccountMenu colors={topBarColors} username={account?.username}
     label={account ? `${account.username} — account menu` : 'Settings'}
     statusColor={account ? ACCOUNT_RING : undefined} trigger={account ? undefined : <CogIcon />}

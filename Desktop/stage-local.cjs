@@ -67,6 +67,7 @@ const SCROLL_BACKEND = new Set(['documents.cjs', 'workspace.cjs', 'storage.cjs',
   'preload.cjs', 'native-pen.cjs', 'pen-access.cjs', 'icloud-copy.cjs']);
 /** The ScrollMind files MindSuite runs: the renderer and core, and the backend modules scrollmind.cjs loads. */
 function isScrollMindRuntimeFile(file) {
+  if (file === 'LICENSE' || file === 'THIRD-PARTY-NOTICES.txt' || file.startsWith('licenses/')) return true;
   if (file.split('/').some(part => part.startsWith('.'))) return false;
   if (/^src\/(core|renderer)\/.+\.(mjs|css|html)$/.test(file)) return true;
   return file.startsWith('src/main/') && SCROLL_BACKEND.has(file.slice('src/main/'.length));

@@ -1,10 +1,15 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { T, themed } from '../theme';
 import { Btn, Dom, FONT, Txt, isWeb } from '../ui';
 import { Dialog } from '../components/Dialog';
+import { LicenseNotices } from '../components/LicenseNotices';
 
 /** Settings, as the scaffold has it: the theme the account library gives, the way to the shared account page, and Done. */
 export function Settings({ theme, account, openAccount, close }: { theme: string; account: string | null; openAccount: () => void; close: () => void }) {
+  const [licensesOpen, setLicensesOpen] = useState(false);
+  if (licensesOpen) return <LicenseNotices app="TaskMind"
+    colors={{ background: T.surface, text: T.text, muted: T.dim, border: T.line }} onClose={() => setLicensesOpen(false)} />;
   return (
     <Dialog className="scaffold-settings" labelledBy="settings-title" onClose={close}>
       <View style={s.body}>
@@ -13,6 +18,7 @@ export function Settings({ theme, account, openAccount, close }: { theme: string
         {account ? (isWeb
           ? <Dom tag="a" href={account} style={{ color: T.accent, fontFamily: FONT, fontSize: 15, display: 'block', margin: '0 0 4px' }}>Manage account and sign-in</Dom>
           : <Btn role="link" style={s.link} onPress={openAccount}><Txt style={s.linkText}>Manage account and sign-in</Txt></Btn>) : null}
+        <Btn style={s.link} onPress={() => setLicensesOpen(true)}><Txt style={s.linkText}>Software licenses</Txt></Btn>
         <Btn className="quiet" label="Done" style={s.quiet} onPress={close}><Txt style={s.quietText}>Done</Txt></Btn>
       </View>
     </Dialog>

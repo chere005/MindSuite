@@ -5,6 +5,7 @@ import { THEMES, T, themed, type ThemeName } from '../theme';
 import { Box, Btn, Txt, focusSoon, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { Dialog } from '../components/Dialog';
+import { LicenseNotices } from '../components/LicenseNotices';
 
 /**
  * Settings: "Signed in as", the Theme row of four swatches (its page color, ringed by its line color, its accent as a dot; the current one
@@ -14,6 +15,7 @@ import { Dialog } from '../components/Dialog';
 export function Settings({ close }: { close: () => void }) {
   const ctx = useCtx(['theme', 'data']);
   const [message, setMessage] = useState('');
+  const [licensesOpen, setLicensesOpen] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { focusSoon(() => document.querySelector<HTMLElement>('.themebtn[aria-pressed=true]')); }, []);
@@ -25,6 +27,8 @@ export function Settings({ close }: { close: () => void }) {
     if (!alive.current) { if (!result.ok) { ctx.report(result.message); } return; }
     setMessage(result.ok ? '' : result.message);
   };
+  if (licensesOpen) return <LicenseNotices app="PlanMind"
+    colors={{ background: T.surface, text: T.text, muted: T.dim, border: T.line }} onClose={() => setLicensesOpen(false)} />;
   return (
     <Dialog className="settings" labelledBy="settings-title" onClose={close}>
       <View style={s.body}>
@@ -41,6 +45,7 @@ export function Settings({ close }: { close: () => void }) {
           ))}
         </Box>
         <Txt className="settings-msg" role="status" aria-live="polite" style={s.msg}>{message}</Txt>
+        <Btn label="Software licenses" style={s.licenseLink} onPress={() => setLicensesOpen(true)}><Txt style={s.label}>Software licenses</Txt></Btn>
         <View style={s.actions}>
           <Btn className="settings-done" title="Done" label="Done" style={s.done} onPress={close}><Icon name="done" color={T.accent} /></Btn>
         </View>
@@ -59,6 +64,7 @@ const s = themed(() => StyleSheet.create({
   swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
   msg: { minHeight: 20, marginTop: 12, fontSize: 12, lineHeight: 18, textAlign: 'center', color: T.gold },
+  licenseLink: { minHeight: 44, justifyContent: 'center' },
   actions: { flexDirection: 'row', justifyContent: 'center', marginTop: 8 },
   done: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
 }));

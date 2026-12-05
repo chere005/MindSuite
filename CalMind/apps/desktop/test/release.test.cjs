@@ -45,7 +45,7 @@ test('the packaged feed file, the app and the release lane agree on one fixed fe
   lib.checkAppFeedFile(read('app-update.yml'), 'chere005/MindSuite');
   assert.match(read('main.cjs'), new RegExp(lib.feedUrl('chere005/MindSuite').replace(/[.]/g, '\\.')));
   assert.ok(pkg.build.extraResources.some(entry => entry.from === 'app-update.yml' && entry.to === 'app-update.yml'), 'every platform carries the feed file');
-  assert.equal(pkg.build.extraResources.length, 1, 'the feed file only: the export and the shell are inside app.asar');
+  assert.deepEqual(pkg.build.extraResources, ['THIRD-PARTY-NOTICES.txt', { from: 'app-update.yml', to: 'app-update.yml' }]);
   assert.equal(pkg.build.mac.extraResources, undefined);
   assert.equal(pkg.dependencies['electron-updater'], '6.8.12', 'the updater hand-off the guard overrides is pinned exactly');
   assert.equal(pkg.build.mac.identity, '-', 'electron-builder only builds; tools/mac-sign-install.sh signs');

@@ -24,6 +24,24 @@ const picker = require('./picker.js');
 const updater = require('./updater.cjs');
 const platform = require('./platform.cjs');
 
+function licenseItems() {
+  const appDir = app.isPackaged ? process.resourcesPath : __dirname;
+  // Electron Builder retains the framework notices in Resources on macOS and beside the executable elsewhere.
+  const electronDir = !app.isPackaged ? join(__dirname, 'node_modules', 'electron', 'dist')
+    : process.platform === 'darwin' ? process.resourcesPath : join(process.execPath, '..');
+  const hostedDir = app.isPackaged ? join(appDir, 'mindsuite-local') : join(appDir, 'runtime');
+  return [
+    ['Software Licenses', join(appDir, 'THIRD-PARTY-NOTICES.txt')],
+    ['Electron License', join(electronDir, app.isPackaged ? 'LICENSE.electron.txt' : 'LICENSE')],
+    ['Chromium Licenses', join(electronDir, 'LICENSES.chromium.html')],
+    ['NoteMind Licenses', join(hostedDir, 'notemind', 'THIRD-PARTY-NOTICES.txt')],
+    ['ScrollMind Licenses', join(hostedDir, 'scrollmind', 'THIRD-PARTY-NOTICES.txt')],
+  ].filter(([, file]) => existsSync(file)).map(([label, file]) => ({ label, click: async () => {
+    const error = await shell.openPath(file);
+    if (error) dialog.showErrorBox(label, error);
+  } }));
+}
+
 // The one fixed feed (package.json build.publish writes it into the app as Resources/app-update.yml).
 const FEED = 'https://github.com/chere005/MindSuite/releases/download/MindSuiteDesktop-updates';
 
@@ -568,7 +586,7 @@ function start() {
       { label: 'Sign In to MindSuite…', click: () => { void suiteSignin.request(null).catch(() => {}); } },
       { label: 'Sign Out of MindSuite', click: () => { void suiteSignin.signOutAll().catch(() => {}); } },
     ];
-    suiteMenu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: app.name, splitMenuItem, updateMenuItem, reloadItem, accountItems }));
+    suiteMenu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: app.name, splitMenuItem, updateMenuItem, reloadItem, accountItems, licenseItems: licenseItems() }));
     Menu.setApplicationMenu(suiteMenu);
     startUpdates();
     showWindow();

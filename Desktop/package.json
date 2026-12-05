@@ -97,6 +97,7 @@
 			"syncDesktopName": true
 		},
 		"extraResources": [
+			"THIRD-PARTY-NOTICES.txt",
 			{
 				"from": "runtime",
 				"to": "mindsuite-local"

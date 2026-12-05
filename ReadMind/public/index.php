@@ -643,6 +643,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
           <div class="ms-app-menu" id="userMenu" role="menu" aria-labelledby="userBtn" hidden>
             <a class="ms-app-menu-row" href="<?= e($so['next']) ?>">Account</a>
             <button type="button" class="ms-app-menu-row" id="setBtn">Settings</button>
+            <a class="ms-app-menu-row" href="licenses.html" target="_blank" rel="noopener">Software licenses</a>
             <form method="post" action="<?= e($so['action']) ?>">
               <input type="hidden" name="action" value="logout">
               <input type="hidden" name="next" value="<?= e($so['next']) ?>">

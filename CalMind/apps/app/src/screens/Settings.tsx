@@ -23,6 +23,8 @@ import { syncLook } from '../components/SyncDot';
 import { CircleBtn, Field, Pill, ErrorLine } from '../ui';
 import { applyTheme, currentTheme, themed, T, THEMES, type ThemeName } from '../theme';
 import { ShareModal } from '../components/ShareModal';
+import { LicenseNotices } from '../components/LicenseNotices';
+import { APP_NAME } from '../brand';
 
 export function Settings({ onClose }: { onClose: () => void }) {
   const store = useStore();
@@ -78,6 +80,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
+  const [licensesOpen, setLicensesOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deleteName, setDeleteName] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -168,6 +171,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   // The suite closes settings before the share window opens — one layer.
   if (shareOpen) return <ShareModal onClose={onClose} />;
+  if (licensesOpen) return <LicenseNotices app={APP_NAME as 'CalMind' | 'MealMind'}
+    colors={{ background: T.surface, text: T.text, muted: T.dim, border: T.line }} onClose={() => setLicensesOpen(false)} />;
 
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
@@ -343,6 +348,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
           </View>
           <View style={s.row}>
             <Pill testID="export-data" label="Export my data" onPress={exportData} />
+            <Pill label="Software licenses" onPress={() => setLicensesOpen(true)} />
           </View>
           {!localMode && (
           <View style={s.row}>

@@ -10,13 +10,13 @@ const path = require('node:path');
  * holds Quit and Help holds Check for Updates and About. Their Window menu is spelled out: the windowMenu role's Zoom is a
  * macOS action and does nothing there.
  */
-function menuTemplate(platform, { appName, updateMenuItem, reloadItem }) {
+function menuTemplate(platform, { appName, updateMenuItem, reloadItem, licenseItems = [] }) {
   const view = { label: 'View', submenu: [reloadItem, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
     { type: 'separator' }, { role: 'togglefullscreen' }] };
   if (platform === 'darwin') {
     return [
       { label: appName, submenu: [
-        { role: 'about' }, updateMenuItem, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+        { role: 'about' }, ...licenseItems, updateMenuItem, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
         { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
       ] },
       { role: 'editMenu' }, view, { role: 'windowMenu' },
@@ -26,7 +26,7 @@ function menuTemplate(platform, { appName, updateMenuItem, reloadItem }) {
     { label: 'File', submenu: [{ role: 'quit', label: 'Exit' }] },
     { role: 'editMenu' }, view,
     { label: 'Window', submenu: [{ role: 'minimize' }, { type: 'separator' }, { role: 'close' }] },
-    { label: 'Help', submenu: [updateMenuItem, { type: 'separator' }, { role: 'about', label: `About ${appName}` }] },
+    { label: 'Help', submenu: [updateMenuItem, { type: 'separator' }, { role: 'about', label: `About ${appName}` }, ...licenseItems] },
   ];
 }
 

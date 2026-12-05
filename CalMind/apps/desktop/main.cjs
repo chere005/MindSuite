@@ -15,6 +15,21 @@ const updater = require('./updater.cjs');
 const { renderDockIcon, startDockIcon } = require('./dock-icon.cjs');
 const platform = require('./platform.cjs');
 
+function licenseItems() {
+  const appDir = app.isPackaged ? process.resourcesPath : __dirname;
+  // Electron Builder retains the framework notices in Resources on macOS and beside the executable elsewhere.
+  const electronDir = !app.isPackaged ? join(__dirname, 'node_modules', 'electron', 'dist')
+    : process.platform === 'darwin' ? process.resourcesPath : join(process.execPath, '..');
+  return [
+    ['Software Licenses', join(appDir, 'THIRD-PARTY-NOTICES.txt')],
+    ['Electron License', join(electronDir, app.isPackaged ? 'LICENSE.electron.txt' : 'LICENSE')],
+    ['Chromium Licenses', join(electronDir, 'LICENSES.chromium.html')],
+  ].map(([label, file]) => ({ label, click: async () => {
+    const error = await shell.openPath(file);
+    if (error) dialog.showErrorBox(label, error);
+  } }));
+}
+
 const NAME = 'CalMind';
 // The one fixed feed (app-update.yml, packed into the app's resources). Not the retired Tauri shell's CalMind-updates feed:
 // its copies must never be offered a document they would try to apply.
@@ -156,7 +171,7 @@ function start() {
 
     const updateMenuItem = { label: 'Check for Updates…', click: () => { void checkForUpdates(); } };
     const reloadItem = { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => window?.webContents.reload() };
-    const menu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: NAME, updateMenuItem, reloadItem }));
+    const menu = Menu.buildFromTemplate(platform.menuTemplate(process.platform, { appName: NAME, updateMenuItem, reloadItem, licenseItems: licenseItems() }));
     Menu.setApplicationMenu(menu);
     if (testing) {
       await writeFile(join(fixture, 'menu.json'), JSON.stringify(menu.items.map(item => [item.label, (item.submenu?.items ?? []).map(entry => entry.label)])));
