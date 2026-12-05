@@ -42,7 +42,8 @@ sh tools/suite/check-plan.sh          # release order and the .private-targets e
 - **Private targets:** one name per line in the untracked `.private-targets` at the suite root (per machine; default none); `plan.sh` appends them last and they run their own `tools/` lane, taking `--web` as a no-op.
 - **Per-machine values** (devices, Apple team, people) live in the untracked `<app>/.local/machine.env` (`CalMind/tools/machine-env.sh`, shape in `CalMind/tools/machine.env.sample`); lanes stop naming the missing key (`check-machine-env.sh`). `check-personal-data.sh` fails on a UDID, team id, gmail address, `/Users/<name>/` path or any machine-file value in a tracked file; a list of SHA-256 digests of scrubbed values may sit untracked at `.local/personal-data.sha256` (never commit one).
 - **Owed installs:** a phone that was away or refused is recorded under `~/Library/Application Support/MindSuite/{owed-installs.json,builds/}` (`MIND_OWED_DIR` overrides); `tools/retry-installs.sh` in each app retries quietly, naming phones by index only.
-- **Heavy builds are serialized by a lock:** every platform block runs inside `heavy_lock` … `heavy_unlock` from `CalMind/tools/heavy-lock.sh` (byte for byte in every app). `check-heavy-lock.sh` uses its own scratch lock (`MIND_HEAVY_LOCK`). derivedData and gradle caches stay on the internal disk.
+- **Heavy builds are serialized by a lock:** every platform block runs inside `heavy_lock` … `heavy_unlock` from `CalMind/tools/heavy-lock.sh` (byte for byte in every app). `check-heavy-lock.sh` uses its own scratch lock (`MIND_HEAVY_LOCK`).
+- On macOS, use the machine's configured APFS build volume for build worktrees and session-specific Gradle caches. DerivedData follows the worktree, Gradle honors `GRADLE_USER_HOME`, and Android uses the installed SDK selected by `ANDROID_HOME`.
 
 ## Names and personal data
 
