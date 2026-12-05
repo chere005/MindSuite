@@ -22,6 +22,12 @@ below that name it are history.
 
 <!-- releases: newest first; written by tools/mindsuite-release.mjs -->
 
+## MindSuite 1.158.0 (2026-12-05)
+
+Matches NoteMind 1.38.0: `v1.38.0` (NoteMind repo).
+
+Suite: CalMind 2.28.0 · MealMind 2.16.0 · PlanMind 1.13.0 · TaskMind 1.9.0 · AcctMind 1.11.0 · NoteMind 1.38.0 · ScrollMind 2.10.0 · MindSuiteDesktop 0.23.0 · ReadMind 1.5.0 · DisplayMind 1.7.0 · DisplayMind (Windows) 0.3.0.
+
 ## MindSuite 1.157.0 (2026-12-05)
 
 Matches NoteMind 1.37.0: `v1.37.0` (NoteMind repo).
