@@ -48,12 +48,9 @@ while [ $# -gt 0 ]; do
 done
 [ "$PICKED" = 1 ] || { WANT_IOS=1; WANT_ANDROID=1; }
 
-# Xcode derivedData and gradle's home stay on the INTERNAL disk, deliberately.
-# A scratch volume mounted exFAT was tried on 2026-08-22 and reverted: exFAT
-# cannot store the extended attributes codesign needs, so any signed product
-# gets a "._<name>" AppleDouble sidecar that codesign then tries to sign as a
-# subcomponent and fails on. The same root cause broke gradle's cache there in
-# the same session. Large and untracked is a real cost; it has to be paid.
+# Use an APFS build worktree on macOS. Xcode DerivedData lives under it,
+# and Gradle honors an APFS GRADLE_USER_HOME set for the build session.
+# APFS preserves the metadata needed by code signing and Gradle caches.
 BUILD_SCRATCH="$ROOT/$APPDIR/ios"
 
 if [ "$DRY" = 1 ]; then

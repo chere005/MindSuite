@@ -94,15 +94,9 @@ esac
 ROOT="$PARENT/$APP"
 [ -d "$ROOT" ] || { echo "no checkout at $ROOT" >&2; exit 1; }
 
-# Xcode derivedData stays on the INTERNAL disk, deliberately. A scratch
-# volume mounted exFAT was tried on 2026-08-22 and reverted: exFAT can't
-# store the extended attributes codesign needs, so any signed product
-# (an app extension with entitlements, a hardened-runtime build,
-# a real device install) gets a "._<name>" AppleDouble sidecar file that
-# codesign then tries to sign as a subcomponent and fails on — "code
-# object is not signed at all". Same root cause that broke gradle's cache
-# there earlier in the same session. Large and untracked (1-1.5G per app,
-# per platform) is a real cost, but it has to be paid on APFS.
+# Use an APFS build worktree on macOS. Xcode DerivedData lives under it,
+# and Gradle honors an APFS GRADLE_USER_HOME set for the build session.
+# APFS preserves the metadata needed by code signing and Gradle caches.
 BUILD_SCRATCH="$ROOT/$APPDIR/ios"
 
 if [ "$DRY" = 1 ]; then
@@ -580,11 +574,7 @@ if [ "$WANT_ANDROID" = 1 ]; then
   # types with the auto-generated debug keystore (there is no release keystore
   # anywhere in the suite — none has ever been generated), so release installs
   # exactly as easily and is the configuration a real release would use.
-  # GRADLE_USER_HOME stays on the internal disk too, same reasoning as
-  # BUILD_SCRATCH above: a scratch volume mounted exFAT (no atomic rename,
-  # no extended attributes) breaks gradle's cache and classpath-
-  # instrumentation writes outright — proven 2026-08-22, `mkdir` on it
-  # succeeds but gradle's directory creation does not.
+  # The build inherits GRADLE_USER_HOME independently of the Android SDK path.
   ( cd "$ROOT/$APPDIR/android" && ANDROID_HOME="$ANDROID_HOME" ./gradlew assembleRelease ) \
     || { echo "[$APP] the Android build failed" >&2; exit 1; }
 
