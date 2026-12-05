@@ -25,7 +25,7 @@ function licenseItems() {
     ['Electron License', join(electronDir, app.isPackaged ? 'LICENSE.electron.txt' : 'LICENSE')],
     ['Chromium Licenses', join(electronDir, 'LICENSES.chromium.html')],
   ];
-  if (app.isPackaged && process.platform === 'win32') {
+  if (app.isPackaged && (process.platform === 'win32' || process.platform === 'linux')) {
     entries.push(['Installer Licenses', join(electronDir, 'Installer Licenses', 'README.txt')]);
   }
   return entries.map(([label, file]) => ({ label, click: async () => {

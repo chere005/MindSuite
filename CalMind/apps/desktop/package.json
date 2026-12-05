@@ -74,6 +74,12 @@
       "artifactName": "CalMind-${version}-x64-setup.${ext}"
     },
     "linux": {
+      "extraFiles": [
+        {
+          "from": "licenses/linux-appimage",
+          "to": "Installer Licenses"
+        }
+      ],
       "target": [
         {
           "target": "AppImage",

@@ -85,6 +85,7 @@ test('Windows and Linux are x64 installers named as the release tools expect, un
   const name = (template, arch) => template.replaceAll('${version}', v).replaceAll('${ext}', template.includes('setup') ? 'exe' : arch);
   assert.deepEqual(pkg.build.win.target, [{ target: 'nsis', arch: ['x64'] }]);
   assert.deepEqual(pkg.build.win.extraFiles, [{ from: 'licenses/windows-installer', to: 'Installer Licenses' }]);
+  assert.deepEqual(pkg.build.linux.extraFiles, [{ from: 'licenses/linux-appimage', to: 'Installer Licenses' }]);
   assert.match(read('licenses/windows-installer/README.txt'), /NSIS 3\.0\.4\.1/);
   assert.deepEqual(pkg.build.linux.target, [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }]);
   assert.deepEqual([name(pkg.build.win.artifactName)], lib.ciPlatform('win32').files(v));
