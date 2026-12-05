@@ -1,7 +1,7 @@
 {
   "name": "calmind-desktop",
   "productName": "CalMind",
-  "version": "2.26.0",
+  "version": "2.27.0",
   "private": true,
   "description": "CalMind for macOS, Windows and Linux.",
   "author": {
