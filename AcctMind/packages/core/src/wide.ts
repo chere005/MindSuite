@@ -272,6 +272,11 @@ export function ledgerFoot(txns: readonly Txn[]): LedgerFoot {
 export function ledgerTable(
   txns: readonly Txn[], accounts: readonly Account[], account: string | null, filter: TxnFilter = EMPTY_TXN_FILTER,
 ): { rows: LedgerRow[]; foot: LedgerFoot } {
+  return prepareLedgerTable(txns, accounts, account)(filter);
+}
+
+/** Sort and calculate balances once so each search can reuse the account history. */
+export function prepareLedgerTable(txns: readonly Txn[], accounts: readonly Account[], account: string | null) {
   // Only live accounts' rows, as the phone's sections and `accountBalances` do,
   // so the table's net agrees with the sidebar's total.
   const live = activeAccountTransactions(txns, accounts);
@@ -286,10 +291,12 @@ export function ledgerTable(
       balance.set(sorted[i]!.id, older);
     }
   }
-  const shown = new Set(filterTransactions(sorted, filter).map((t) => t.id));
-  const rows = sorted.filter((t) => shown.has(t.id))
-    .map((txn) => ({ txn, balance: account === null ? null : balance.get(txn.id) ?? 0 }));
-  return { rows, foot: ledgerFoot(rows.map((r) => r.txn)) };
+  return (filter: TxnFilter = EMPTY_TXN_FILTER): { rows: LedgerRow[]; foot: LedgerFoot } => {
+    const shown = new Set(filterTransactions(sorted, filter).map((t) => t.id));
+    const matching = sorted.filter((t) => shown.has(t.id));
+    const rows = matching.map((txn) => ({ txn, balance: account === null ? null : balance.get(txn.id) ?? 0 }));
+    return { rows, foot: ledgerFoot(matching) };
+  };
 }
 
 /* ------------------------------------------------------------------ *

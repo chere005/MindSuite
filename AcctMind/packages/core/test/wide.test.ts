@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  accountBalances, budgetSheet, ledgerAccess, ledgerTable, isLocalHost, shellHasICloud, parseDayInput, quickAmount, quickCategory,
+  accountBalances, budgetSheet, ledgerAccess, ledgerTable, prepareLedgerTable, isLocalHost, shellHasICloud, parseDayInput, quickAmount, quickCategory,
   quickDraft, syncLine, readOnlyBanner, formatWritten, EMPTY_TXN_FILTER, monthSet,
   type Account, type Category, type Line, type Txn,
 } from '../src/index';
@@ -90,6 +90,14 @@ describe('ledgerTable', () => {
     const f = ledgerTable(rows, ACCTS, 'a1', { ...EMPTY_TXN_FILTER, query: 'pay' });
     expect(f.rows.map((r) => r.balance)).toEqual([412500]);
     expect(f.foot.net).toBe(312500);
+  });
+  it('keeps the account balance as the search changes and clears', () => {
+    const search = prepareLedgerTable(rows, ACCTS, 'a1');
+    const pay = search({ ...EMPTY_TXN_FILTER, query: 'pay' });
+    expect(pay.rows.map(({ txn, balance }) => [txn.id, balance])).toEqual([['pay', 412500]]);
+    expect(pay.foot).toEqual({ count: 1, moneyIn: 312500, moneyOut: 0, net: 312500 });
+    expect(search({ ...EMPTY_TXN_FILTER, query: 'other' }).rows).toEqual([]);
+    expect(search().rows.map(({ balance }) => balance)).toEqual([227500, 412500, 100000]);
   });
   it('skips deleted rows', () => {
     expect(ledgerTable([...rows, t('gone', '2026-11-22', 5, 'a1', { deleted: true })], ACCTS, 'a1').rows).toHaveLength(3);

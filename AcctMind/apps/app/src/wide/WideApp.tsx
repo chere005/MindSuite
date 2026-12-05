@@ -30,7 +30,7 @@ import { TxnEditor } from './TxnEditor';
 import { WideBudget } from './WideBudget';
 import { WideReports } from './WideReports';
 import { WideTransactions } from './WideTransactions';
-import type { TransactionColumnWidths } from '../prefs';
+import type { BudgetColumnWidths, TransactionColumnWidths } from '../prefs';
 import { useReadOnly } from '../readonly';
 import { WIDE_COLORS } from './shared';
 
@@ -42,7 +42,8 @@ export type WideActions = {
 
 export function WideApp({
   store, commit, tab, onTab, budgetMonth, onBudgetMonth, onAssignLines, onBalanceSpending, mode, rules, choices, readOnly,
-  transactionColumnWidths, onTransactionColumnWidths, onAcceptCategory, onChangeCategory, onMakeRule, info, menu, undo, actions,
+  transactionColumnWidths, onTransactionColumnWidths, budgetColumnWidths, onBudgetColumnWidths,
+  onAcceptCategory, onChangeCategory, onMakeRule, info, menu, undo, actions,
 }: {
   store: Store;
   commit: (next: Store) => void;
@@ -55,6 +56,8 @@ export function WideApp({
   mode: AmountMode;
   transactionColumnWidths: TransactionColumnWidths;
   onTransactionColumnWidths: (widths: TransactionColumnWidths) => void;
+  budgetColumnWidths: BudgetColumnWidths;
+  onBudgetColumnWidths: (widths: BudgetColumnWidths) => void;
   rules: readonly CategoryRule[];
   choices: readonly CategoryChoice[];
   readOnly: boolean;
@@ -72,7 +75,7 @@ export function WideApp({
   const [selTxn, setSelTxn] = useState<string | null>(null);
   const [lineSelection, setLineSelection] = useState<{ id: string; month: string } | null>(null);
   const selLine = lineSelection?.month === budgetMonth ? lineSelection.id : null;
-  const selectLine = (id: string) => setLineSelection({ id, month: budgetMonth });
+  const selectLine = useCallback((id: string) => setLineSelection({ id, month: budgetMonth }), [budgetMonth]);
   /** The Budget's category pie: one category's groups, or null for all (the phone's `view`). */
   const [budgetCat, setBudgetCat] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -232,6 +235,7 @@ export function WideApp({
   const content = tab === 'reports' ? <WideReports store={store} /> : tab === 'budget' ? (
     <WideBudget
       groups={shownGroups} totals={sheet} budgetMonth={budgetMonth} categoryId={shownCat}
+      preferredWidths={budgetColumnWidths} onPreferredWidths={onBudgetColumnWidths}
       onMonth={(m) => { closeDetail(); onBudgetMonth(m); }}
       selectedId={selLine} readOnly={readOnly} onSelect={selectLine} onAddLine={addLine} onAssignLines={onAssignLines}
       onManageCategories={() => actions.onManage('categories')}

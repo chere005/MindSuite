@@ -30,13 +30,16 @@ const root = process.env.MINDSUITE_LAYOUT_ROOT;
 const copy = join(root, 'app');
 mkdirSync(copy);
 for (const name of readdirSync(desktop)) {
-  if (/\.(cjs|js|html|css)$/.test(name) || name === 'package.json') cpSync(join(desktop, name), join(copy, name));
+  if (/\.(cjs|js|html|css)$/.test(name) || name === 'package.json' || name === 'apps.json') cpSync(join(desktop, name), join(copy, name));
 }
 cpSync(join(desktop, 'assets'), join(copy, 'assets'), { recursive: true });
-for (const key of ['calmind', 'mealmind', 'acctmind']) {
-  mkdirSync(join(copy, 'runtime', key), { recursive: true });
-  writeFileSync(join(copy, 'runtime', key, 'index.html'), `<!doctype html><title>${key}</title><input><p>${key}</p>`);
+for (const [key, dir] of [['calmind', 'calmind/web'], ['mealmind', 'mealmind'], ['acctmind', 'acctmind']]) {
+  mkdirSync(join(copy, 'runtime', dir), { recursive: true });
+  writeFileSync(join(copy, 'runtime', dir, 'index.html'), `<!doctype html><title>${key}</title><input><p>${key}</p>`);
 }
+const calmind = join(desktop, '../CalMind/apps/desktop');
+cpSync(join(calmind, 'shell'), join(copy, 'runtime', 'calmind', 'shell'), { recursive: true });
+cpSync(join(calmind, 'package.json'), join(copy, 'runtime', 'calmind', 'package.json'));
 process.env.MINDSUITE_SMOKE_ROOT = join(root, 'fixture');
 
 // The window is never shown, so the system gives no pane the keyboard: stand in for it. focus() moves it (and says so,
@@ -92,6 +95,30 @@ async function main() {
   assert.equal(back.bounds.calmind.y + back.bounds.calmind.height, before, 'nothing is cut off below the window');
   console.log('The panes fill the content view as the menu bar comes and goes.');
 
+  // A window resize can emit both notifications. It changes geometry without selecting or opening an app.
+  const pane = view('calmind');
+  const originalBounds = pane.setBounds;
+  const originalVisibility = pane.setVisible;
+  const originalSend = shell.send;
+  const calls = { bounds: 0, visibility: 0, state: 0 };
+  pane.setBounds = function (...args) { calls.bounds++; return originalBounds.apply(this, args); };
+  pane.setVisible = function (...args) { calls.visibility++; return originalVisibility.apply(this, args); };
+  const countState = function (channel, ...args) {
+    if (channel === 'suite:state') calls.state++;
+    return originalSend.call(this, channel, ...args);
+  };
+  shell.send = countState;
+  const [width, oldHeight] = window.getSize();
+  window.setSize(width - 40, oldHeight - 20);
+  window.emit('resize');
+  window.contentView.emit('bounds-changed');
+  await waitFor(fits, 'the pane to follow the new window size');
+  assert.deepEqual(calls, { bounds: 1, visibility: 0, state: 0 }, 'a resize burst only updates pane geometry');
+  pane.setBounds = originalBounds;
+  pane.setVisible = originalVisibility;
+  shell.send = originalSend;
+  console.log('A resize burst updates the pane once without redrawing the workspace controls.');
+
   // 2. A pane hidden while it has the keyboard hands it on, so Alt+1-7 and the menu's keys keep working.
   const alt = (contents, digit) => contents.sendInputEvent({ type: 'keyDown', keyCode: String(digit), modifiers: ['alt'] });
   view('calmind').webContents.focus();
@@ -107,7 +134,34 @@ async function main() {
   await run('window.suite.select("mealmind", "left")');
   assert.equal(focused, shell, 'a tab chosen in the shell leaves the keyboard there');
   view('mealmind').webContents.focus();
+  await waitFor(async () => (await state()).ready.includes('mealmind'), 'MealMind to be ready');
   await run('window.suite.split()');
+
+  // Several pointer events before one paint only publish the last position. Releasing before that paint keeps it.
+  await waitFor(() => run('document.querySelector("#right p")?.textContent === "Choose another tab for the second pane."'), 'the empty right pane');
+  calls.state = 0;
+  shell.send = countState;
+  const lastRatio = await run(`(() => {
+    const divider = document.getElementById('divider');
+    const box = document.querySelector('main').getBoundingClientRect();
+    window.rightPlaceholder = document.querySelector('#right p');
+    divider.hasPointerCapture = () => true;
+    let clientX;
+    for (const ratio of [.55, .62, .68]) {
+      clientX = Math.round(box.left + 4 + ratio * (box.width - 8));
+      divider.dispatchEvent(new PointerEvent('pointermove', { clientX }));
+    }
+    divider.dispatchEvent(new PointerEvent('lostpointercapture'));
+    delete divider.hasPointerCapture;
+    return (clientX - box.left - 4) / (box.width - 8);
+  })()`);
+  await waitFor(async () => (await state()).ratio === lastRatio, 'the final divider position');
+  await waitFor(() => run(`document.getElementById('divider').getAttribute('aria-valuenow') === '${Math.round(lastRatio * 100)}'`), 'the final divider position in the shell');
+  assert.equal(calls.state, 1, 'only the final pointer position is published');
+  assert(await run('document.querySelector("#right p") === window.rightPlaceholder'), 'the unchanged placeholder keeps its node');
+  shell.send = originalSend;
+  console.log('A divider drag publishes the latest pointer position and keeps the unchanged placeholder.');
+
   await run('window.suite.select("acctmind", "right")');
   await waitFor(() => view('acctmind'), 'AcctMind on the right');
   assert.equal(focused, view('mealmind').webContents, 'a pane that stays shown keeps the keyboard');

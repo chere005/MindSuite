@@ -9,7 +9,7 @@
  * ledger, which stays editable (every older spec relies on that).
  */
 import { deflateRawSync } from 'node:zlib';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { CK_FIELD, CK_RECORD_NAME } from '@acctmind/core';
 import { assignedIn, stored, storedTxns, thisMonthSet, withStore } from './helpers';
 import { wideLedger } from './wide-data';
@@ -101,6 +101,16 @@ const sameEdges = async (page: Page, a: string, b: string): Promise<void> => {
   expect(Math.abs(x.x - y.x), `${a} left vs ${b}`).toBeLessThanOrEqual(1);
   expect(Math.abs((x.x + x.width) - (y.x + y.width)), `${a} right vs ${b}`).toBeLessThanOrEqual(1);
 };
+
+async function dragGripLeft(page: Page, grip: Locator, distance: number) {
+  const handle = (await grip.boundingBox())!;
+  const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - distance, y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await grip.boundingBox())!.x).toBeCloseTo(handle.x - distance, 0);
+}
 
 const noOverflow = async (page: Page) => {
   const over = await page.evaluate(() => ({
@@ -287,42 +297,40 @@ test.describe('1280x820, editable', () => {
     await expect(page.getByTestId('quick-error')).toBeVisible();
   });
 
-  test('the Category and Account column grips resize together with each cell and remember their widths', async ({ page }) => {
+  test('transaction column grips resize together with each cell and remember their widths', async ({ page }) => {
     await withStore(page, wideLedger());
     const all = page.getByTestId('wide-account-all');
     await all.click();
 
     const categoryGrip = page.getByTestId('wide-resize-category');
     const accountGrip = page.getByTestId('wide-resize-account');
+    const amountGrip = page.getByTestId('wide-resize-amount');
+    const balanceGrip = page.getByTestId('wide-resize-balance');
     const quickCategory = page.getByTestId('quick-category');
     const quickAccount = page.getByTestId('quick-account');
     const categoryWidth = async () => (await quickCategory.boundingBox())!.width;
     const accountWidth = async () => (await quickAccount.boundingBox())!.width;
+    const amountWidth = async () => (await page.getByTestId('quick-amount').boundingBox())!.width;
+    const balanceWidth = async () => (await page.getByTestId('quick-balance').boundingBox())!.width;
     await expect(categoryGrip).toHaveRole('separator');
     await expect(accountGrip).toHaveRole('separator');
     const defaultCategory = await categoryWidth();
     const defaultAccount = await accountWidth();
+    const defaultAmount = await amountWidth();
 
-    const dragLeft = async (grip: typeof categoryGrip, distance: number) => {
-      const handle = (await grip.boundingBox())!;
-      const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.move(x - distance, y, { steps: 6 });
-      await page.mouse.up();
-      await expect.poll(async () => (await grip.boundingBox())!.x).toBeCloseTo(handle.x - distance, 0);
-    };
-    await dragLeft(categoryGrip, 48);
+    await dragGripLeft(page, categoryGrip, 48);
     await expect.poll(categoryWidth).toBeCloseTo(defaultCategory + 48, 0);
     expect(await accountWidth()).toBeCloseTo(defaultAccount, 0);
 
-    await dragLeft(accountGrip, 40);
+    await dragGripLeft(page, accountGrip, 40);
     await expect.poll(accountWidth).toBeCloseTo(defaultAccount + 40, 0);
     await accountGrip.press('ArrowLeft');
     await expect.poll(accountWidth).toBeGreaterThan(defaultAccount + 40);
     const category = await categoryWidth();
     const account = await accountWidth();
     expect(category).toBeCloseTo(defaultCategory + 48, 0);
+    await dragGripLeft(page, amountGrip, 32);
+    await expect.poll(amountWidth).toBeCloseTo(defaultAmount + 32, 0);
 
     await page.reload();
     await all.click();
@@ -330,6 +338,8 @@ test.describe('1280x820, editable', () => {
     await expect.poll(accountWidth).toBeCloseTo(account, 0);
     await sameEdges(page, 'col-category', 'quick-category');
     await sameEdges(page, 'col-account', 'quick-account');
+    await sameEdges(page, 'col-amount', 'quick-amount');
+    await expect.poll(amountWidth).toBeCloseTo(defaultAmount + 32, 0);
     const row = page.getByTestId('wide-row').first();
     for (const [cell, input] of [[row.getByTestId('wide-row-category-pick'), quickCategory], [row.getByTestId('wide-row-account'), quickAccount]]) {
       const body = (await cell.boundingBox())!;
@@ -342,7 +352,13 @@ test.describe('1280x820, editable', () => {
     await expect(accountGrip).toHaveCount(0);
     await expect(page.getByTestId('col-balance')).toBeVisible();
     await expect.poll(categoryWidth).toBeCloseTo(category, 0);
+    const defaultBalance = await balanceWidth();
+    await dragGripLeft(page, balanceGrip, 40);
+    await expect.poll(balanceWidth).toBeCloseTo(defaultBalance + 40, 0);
+    await sameEdges(page, 'col-balance', 'quick-balance');
+    expect((await row.getByTestId('wide-row-balance').boundingBox())!.width).toBeCloseTo(defaultBalance + 40, 0);
     await all.click();
+    await expect(balanceGrip).toHaveCount(0);
 
     await page.setViewportSize({ width: 1180, height: 820 });
     await row.getByTestId('wide-row-name').click();
@@ -465,6 +481,63 @@ test.describe('1280x820, editable', () => {
     await page.getByTestId('line-save').click();
     await expect(page.getByTestId('line-detail')).toBeHidden();
     await expect(page.getByTestId('wide-line').filter({ hasText: 'Groceries' })).toContainText('$700.00');
+  });
+
+  test('budget column grips resize without editing assigned amounts and follow the table viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 1700, height: 820 });
+    const sample = JSON.parse(wideLedger()) as { lines: { id: string; name: string; order: number }[] };
+    const first = sample.lines[0]!;
+    sample.lines.push(...Array.from({ length: 40 }, (_, i) => ({
+      ...first, id: `wide-budget-extra-${i}`, name: `Annual home maintenance allowance ${i + 1}`, order: first.order + i + 1,
+    })));
+    await withStore(page, JSON.stringify(sample));
+    const keys = ['target', 'allocated', 'spent', 'remaining'] as const;
+    const row = page.getByTestId('wide-line').first();
+    const header = page.getByTestId('wide-budget-thead');
+    const target = page.getByTestId('wide-budget-resize-target');
+    const remaining = page.getByTestId('wide-budget-resize-remaining');
+    for (const key of keys) await expect(page.getByTestId(`wide-budget-resize-${key}`)).toHaveRole('separator');
+    const before = await stored(page);
+    const width = async (key: typeof keys[number]) => (await page.getByTestId(`wide-budget-col-${key}`).boundingBox())!.width;
+    const originalTarget = await width('target');
+    const originalRemaining = await width('remaining');
+
+    await dragGripLeft(page, target, 72);
+    await remaining.press('ArrowLeft');
+    await expect.poll(() => width('target')).toBeCloseTo(originalTarget + 72, 0);
+    await expect.poll(() => width('remaining')).toBeCloseTo(originalRemaining + 16, 0);
+    expect(await stored(page)).toEqual(before);
+
+    await page.reload();
+    await expect.poll(() => width('target')).toBeCloseTo(originalTarget + 72, 0);
+    await expect.poll(() => width('remaining')).toBeCloseTo(originalRemaining + 16, 0);
+    for (const key of keys) {
+      const heading = (await page.getByTestId(`wide-budget-col-${key}`).boundingBox())!;
+      const cell = (await row.getByTestId(`wide-line-${key}`).boundingBox())!;
+      expect(cell.x).toBeCloseTo(heading.x, 0);
+      expect(cell.width).toBeCloseTo(heading.width, 0);
+    }
+
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await row.getByTestId('wide-line-name').click();
+    await expect(page.getByTestId('line-detail')).toBeVisible();
+    await expect.poll(() => width('target')).toBeLessThan(originalTarget + 72);
+    expect((await row.getByTestId('wide-line-name').boundingBox())!.width).toBeGreaterThanOrEqual(88);
+    await noOverflow(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('line-detail')).toBeHidden();
+    await page.setViewportSize({ width: 1700, height: 820 });
+    await expect.poll(() => width('target')).toBeCloseTo(originalTarget + 72, 0);
+    await target.dblclick();
+    await expect.poll(() => width('target')).toBeCloseTo(originalTarget, 0);
+
+    const headerTop = (await header.boundingBox())!.y;
+    await row.hover();
+    const rowTop = (await row.boundingBox())!.y;
+    await page.mouse.wheel(0, 600);
+    await expect.poll(async () => (await row.boundingBox())!.y).toBeLessThan(rowTop - 100);
+    await expect.poll(async () => (await header.boundingBox())!.y).toBeCloseTo(headerTop, 0);
+    expect(await stored(page)).toEqual(before);
   });
 
   test('the Snooze box snoozes a line for the month shown, and unticking wakes it', async ({ page }) => {

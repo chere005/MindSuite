@@ -16,7 +16,7 @@ const options = document.querySelector('#options');
 const optionsDialog = document.querySelector('#options-dialog');
 const slots = ['left', 'right'];
 let size = .5;
-let config, lastOrder;
+let config, lastOrder, lastState, resizeFrame, dragPoint;
 
 function showSlot(side, key, error, ready) {
   const pane = document.getElementById(side);
@@ -72,9 +72,14 @@ function draw(state) {
     options.onclick = async () => { await window.suite.editing(true); open(); };
     optionsDialog.onclose = () => void window.suite.editing(false);
   }
+  const previous = lastState;
   config = state.picker;
   const order = JSON.stringify(config);
-  if (lastOrder !== order) {
+  const pickerChanged = lastOrder !== order;
+  const leftChanged = state.left !== previous?.left;
+  const splitChanged = state.split !== previous?.split;
+  const ratioChanged = state.ratio !== previous?.ratio;
+  if (pickerChanged) {
     lastOrder = order;
     const visible = picker.visible(config);
     const spacers = picker.shownSpacers(config);
@@ -99,25 +104,41 @@ function draw(state) {
       }
     }
   }
-  const visible = picker.visible(config);
-  const focusable = visible.includes(state.left) ? state.left : visible[0];
-  for (const [key, button] of buttons) {
-    button.dataset.active = String(key === state.left);
-    button.setAttribute('aria-selected', String(key === state.left));
-    button.tabIndex = key === focusable ? 0 : -1;
+  if (pickerChanged || leftChanged) {
+    const visible = picker.visible(config);
+    const focusable = visible.includes(state.left) ? state.left : visible[0];
+    for (const [key, button] of buttons) {
+      button.dataset.active = String(key === state.left);
+      button.setAttribute('aria-selected', String(key === state.left));
+      button.tabIndex = key === focusable ? 0 : -1;
+    }
   }
-  main.dataset.split = String(state.split);
-  split.setAttribute('aria-pressed', String(state.split));
-  size = state.ratio;
-  document.body.dataset.split = String(state.split);
-  document.body.style.setProperty('--split-size', String(size));
-  divider.setAttribute('aria-valuenow', String(Math.round(size * 100)));
-  divider.hidden = !state.split;
-  rightBar.hidden = !state.split;
-  for (const [key, button] of rightButtons) button.setAttribute('aria-pressed', String(key === state.right));
-  document.getElementById('right').hidden = !state.split;
-  for (const side of slots) showSlot(side, state[side], state.errors[state[side]], state.ready.includes(state[side]));
-  revealActive();
+  if (splitChanged) {
+    main.dataset.split = String(state.split);
+    split.setAttribute('aria-pressed', String(state.split));
+    document.body.dataset.split = String(state.split);
+    divider.hidden = !state.split;
+    rightBar.hidden = !state.split;
+    document.getElementById('right').hidden = !state.split;
+  }
+  if (ratioChanged) {
+    size = state.ratio;
+    document.body.style.setProperty('--split-size', String(size));
+    divider.setAttribute('aria-valuenow', String(Math.round(size * 100)));
+  }
+  if (state.right !== previous?.right) {
+    for (const [key, button] of rightButtons) button.setAttribute('aria-pressed', String(key === state.right));
+  }
+  for (const side of slots) {
+    const key = state[side], error = state.errors[key], ready = state.ready.includes(key);
+    if (!previous || key !== previous[side] || error !== previous.errors[key] || ready !== previous.ready.includes(key)) {
+      showSlot(side, key, error, ready);
+    }
+  }
+  if (pickerChanged || leftChanged || splitChanged || ratioChanged) {
+    revealActive();
+  }
+  lastState = state;
 }
 
 // A narrow window scrolls the tab strip: keep the selected tab wholly in it, never a clipped sliver at an edge.
@@ -136,15 +157,28 @@ divider.onpointerdown = event => {
   divider.setPointerCapture(event.pointerId);
   divider.dataset.dragging = 'true';
 };
-divider.onpointermove = event => {
-  if (!divider.hasPointerCapture(event.pointerId)) return;
+// Use the latest position in each paint, and carry the final position across pointer release.
+function applyDrag() {
+  resizeFrame = undefined;
+  if (!dragPoint) return;
+  const { x, y } = dragPoint;
+  dragPoint = undefined;
   const box = main.getBoundingClientRect();
   const ratio = narrow.matches
-    ? (event.clientY - box.top - 4) / Math.max(1, box.height - 8)
-    : (event.clientX - box.left - 4) / Math.max(1, box.width - 8);
+    ? (y - box.top - 4) / Math.max(1, box.height - 8)
+    : (x - box.left - 4) / Math.max(1, box.width - 8);
   void window.suite.resize(ratio);
+}
+divider.onpointermove = event => {
+  if (!divider.hasPointerCapture(event.pointerId)) return;
+  dragPoint = { x: event.clientX, y: event.clientY };
+  resizeFrame ??= requestAnimationFrame(applyDrag);
 };
-divider.onlostpointercapture = () => { delete divider.dataset.dragging; };
+divider.onlostpointercapture = () => {
+  delete divider.dataset.dragging;
+  if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
+  applyDrag();
+};
 divider.ondblclick = () => void window.suite.resize(.5);
 divider.onkeydown = event => {
   const back = narrow.matches ? 'ArrowUp' : 'ArrowLeft';
@@ -155,7 +189,7 @@ divider.onkeydown = event => {
   void window.suite.resize(values[event.key]);
 };
 function orientDivider() { divider.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical'); }
-window.addEventListener('resize', orientDivider);
+narrow.addEventListener('change', orientDivider);
 window.addEventListener('resize', revealActive);
 orientDivider();
 window.suite.subscribe(draw);

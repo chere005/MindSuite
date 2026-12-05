@@ -7,13 +7,16 @@
  * instead". So there is no Status column: the tone is the Remaining amount's
  * text colour, and snoozing is a box per line for the month on screen.
  */
-import { useContext, useState } from 'react';
+import { memo, useCallback, useContext, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatAmount, monthLabel, toggleSelected, type AssignMode, type LineTone, type SheetGroup, type SheetLine } from '@acctmind/core';
 import { AssignmentButtons } from '../AssignmentButtons';
 import { Dot } from '../Dot';
 import { PickBar } from '../PickBar';
+import type { BudgetColumn, BudgetColumnWidths } from '../prefs';
 import { T, TAP } from '../theme';
+import { ColumnGrip } from './ColumnGrip';
+import { fitColumnWidths } from './fitColumnWidths';
 import { Btn, CHECK, SELECTED_ROW } from './shared';
 import { SnoozeLineContext, type SnoozeLine } from './snooze';
 
@@ -30,6 +33,19 @@ const REMAINING_TONE: Record<LineTone, string> = {
   snoozed: T.dim,
 };
 
+const AMOUNTS: readonly { key: BudgetColumn; label: string }[] = [
+  { key: 'target', label: 'Target' },
+  { key: 'allocated', label: 'Allocated' },
+  { key: 'spent', label: 'Spent' },
+  { key: 'remaining', label: 'Remaining' },
+];
+const CELL_GAP = 8;
+const MIN_LINE = 88;
+const MIN_AMOUNT = 76;
+const DEFAULT_AMOUNT = 94;
+
+type AmountColumn = { key: BudgetColumn; label: string; width: number };
+
 const month = (m: string) => monthLabel(`${m}-01`);
 const step = (m: string, by: number) => {
   const n = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + by;
@@ -38,7 +54,7 @@ const step = (m: string, by: number) => {
 
 export function WideBudget({
   groups, totals, budgetMonth, categoryId, onMonth, selectedId, readOnly, onSelect, onAddLine, onAssignLines,
-  onManageCategories, canBalanceSpending, onBalanceSpending,
+  onManageCategories, canBalanceSpending, onBalanceSpending, preferredWidths, onPreferredWidths,
 }: {
   groups: readonly SheetGroup[];
   totals: { held: number; unassigned: number; overspent: number; short: number };
@@ -53,15 +69,32 @@ export function WideBudget({
   onManageCategories: () => void;
   canBalanceSpending: boolean;
   onBalanceSpending: () => void;
+  preferredWidths: BudgetColumnWidths;
+  onPreferredWidths: (widths: BudgetColumnWidths) => void;
 }) {
   const snooze = useContext(SnoozeLineContext);
   const scope = JSON.stringify([budgetMonth, categoryId]);
   const [selection, setSelection] = useState<{ scope: string; ids: readonly string[] }>({ scope, ids: [] });
   if (selection.scope !== scope) setSelection({ scope, ids: [] });
-  const pickedIds = new Set(selection.ids);
-  const lines = groups.flatMap((group) => group.lines);
-  const pickedLines = lines.filter(({ line }) => pickedIds.has(line.id));
+  const pickedIds = useMemo(() => new Set(selection.ids), [selection.ids]);
+  const lines = useMemo(() => groups.flatMap((group) => group.lines), [groups]);
+  const pickedLines = useMemo(() => lines.filter(({ line }) => pickedIds.has(line.id)), [lines, pickedIds]);
+  const togglePick = useCallback((id: string) => {
+    setSelection((current) => ({ scope, ids: toggleSelected(current.ids, id) }));
+  }, [scope]);
   const monthName = month(budgetMonth);
+  const [cellsWidth, setCellsWidth] = useState(0);
+  const room = cellsWidth > 0
+    ? Math.max(AMOUNTS.length * MIN_AMOUNT, Math.floor(cellsWidth) - AMOUNTS.length * CELL_GAP - MIN_LINE)
+    : AMOUNTS.length * DEFAULT_AMOUNT;
+  const { columns, freeWidth } = useMemo(() => {
+    const automatic = Math.min(160, Math.floor(room / AMOUNTS.length), Math.max(DEFAULT_AMOUNT, Math.floor(room / 5)));
+    const { widths, free } = fitColumnWidths(room, AMOUNTS.map(({ key }) => ({
+      key, min: MIN_AMOUNT, preferred: preferredWidths[key] ?? automatic,
+    })));
+    return { columns: AMOUNTS.map((column) => ({ ...column, width: widths[column.key] })), freeWidth: free };
+  }, [room, preferredWidths]);
+  const canResize = Platform.OS === 'web' && cellsWidth > 0;
 
   return (
     <View style={styles.fill} testID="wide-budget">
@@ -97,60 +130,37 @@ export function WideBudget({
             {!readOnly && <Btn label="Manage categories" onPress={onManageCategories} testID="wide-manage-categories" />}
           </View>
         ) : <View style={styles.table} testID="wide-table">
-          <View style={[styles.row, styles.thead, readOnly && styles.inset]}>
-            {!readOnly && <View style={styles.pick} />}
-            <View style={styles.cells}>
-              <Text style={[styles.th, styles.lineName]}>Line</Text>
-              <Text style={[styles.th, styles.num, styles.amountCell]}>Target</Text>
-              <Text style={[styles.th, styles.num, styles.amountCell]}>Allocated</Text>
-              <Text style={[styles.th, styles.num, styles.amountCell]}>Spent</Text>
-              <Text style={[styles.th, styles.num, styles.amountCell]} testID="wide-th-remaining">Remaining</Text>
+          <ScrollView style={styles.grow} stickyHeaderIndices={[0]}>
+            <View style={[styles.row, styles.thead, readOnly && styles.inset]} testID="wide-budget-thead">
+              {!readOnly && <View style={styles.pick} />}
+              <View style={styles.cells} onLayout={(event) => setCellsWidth(event.nativeEvent.layout.width)}>
+                <Text style={[styles.th, styles.lineName]} testID="wide-th-line">Line</Text>
+                {columns.map(({ key, label, width }) => (
+                  <View key={key} style={[styles.amountCell, { width }]} testID={`wide-budget-col-${key}`}>
+                    <Text style={[styles.th, styles.num]} testID={`wide-th-${key}`}>{label}</Text>
+                    {canResize && (
+                      <ColumnGrip label={label} testID={`wide-budget-resize-${key}`} width={width}
+                        min={MIN_AMOUNT} max={width + freeWidth} lineColor={T.dim} activeColor={T.accent}
+                        onChange={(next) => onPreferredWidths({ ...preferredWidths, [key]: next })}
+                      />
+                    )}
+                  </View>
+                ))}
+              </View>
+              <Text style={[styles.th, styles.center, styles.snooze]} testID="wide-th-snooze">Snooze</Text>
             </View>
-            <Text style={[styles.th, styles.center, styles.snooze]} testID="wide-th-snooze">Snooze</Text>
-          </View>
-          <ScrollView style={styles.grow}>
             {groups.map((group) => (
               <View key={group.category.id}>
                 <View style={styles.group} testID={`wide-group-${group.category.id}`}>
                   <Dot colors={[group.category.color]} size={10} />
                   <Text style={styles.groupText}>{group.category.name || 'Untitled'}</Text>
                 </View>
-                {group.lines.map((row) => {
-                  const id = row.line.id;
-                  const isPicked = !readOnly && pickedIds.has(id);
-                  return (
-                    <View
-                      key={id}
-                      style={[
-                        styles.row, styles.trow, readOnly ? styles.inset : styles.pickRow,
-                        isPicked && styles.picked, id === selectedId && styles.detailRow,
-                      ]}
-                      testID="wide-line"
-                    >
-                      {!readOnly && (
-                        <View style={[styles.pick, styles.mid]}>
-                          <BudgetCheckbox
-                            checked={isPicked} round label={`Select ${row.line.name || 'Untitled'}`}
-                            onToggle={() => setSelection((current) => ({ scope, ids: toggleSelected(current.ids, id) }))}
-                            testID={`wide-line-pick-${id}`}
-                          />
-                        </View>
-                      )}
-                      <Pressable onPress={() => onSelect(id)} accessibilityRole="button" style={styles.cells}>
-                        <Text style={[styles.td, styles.lineName, readOnly && styles.indent]} numberOfLines={1}>{row.line.name}</Text>
-                        <Text style={[styles.td, styles.dim, styles.num, styles.amountCell]}>{formatAmount(row.target)}</Text>
-                        <Text style={[styles.td, styles.num, styles.amountCell]}>{formatAmount(row.allocated)}</Text>
-                        <Text style={[styles.td, styles.num, styles.amountCell]}>{formatAmount(row.spent)}</Text>
-                        <Text style={[styles.td, styles.num, styles.amountCell, { color: REMAINING_TONE[row.tone] }]} testID="wide-line-remaining">
-                          {formatAmount(row.remaining)}
-                        </Text>
-                      </Pressable>
-                      <View style={[styles.mid, styles.snooze]}>
-                        <SnoozeBox row={row} month={monthName} snooze={readOnly ? null : snooze} />
-                      </View>
-                    </View>
-                  );
-                })}
+                {group.lines.map((row) => (
+                  <BudgetRow key={row.line.id} row={row} columns={columns} readOnly={readOnly} monthName={monthName}
+                    picked={!readOnly && pickedIds.has(row.line.id)} selected={row.line.id === selectedId}
+                    onSelect={onSelect} onTogglePick={togglePick} snooze={readOnly ? null : snooze}
+                  />
+                ))}
                 {group.lines.length === 0 && <Text style={[styles.dim, styles.indent, styles.none]}>No lines</Text>}
               </View>
             ))}
@@ -175,6 +185,51 @@ export function WideBudget({
   );
 }
 
+const BudgetRow = memo(function BudgetRow({
+  row, columns, readOnly, monthName, picked, selected, onSelect, onTogglePick, snooze,
+}: {
+  row: SheetLine;
+  columns: readonly AmountColumn[];
+  readOnly: boolean;
+  monthName: string;
+  picked: boolean;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  onTogglePick: (id: string) => void;
+  snooze: SnoozeLine | null;
+}) {
+  const id = row.line.id;
+  return (
+    <View style={[
+      styles.row, styles.trow, readOnly ? styles.inset : styles.pickRow,
+      picked && styles.picked, selected && styles.detailRow,
+    ]} testID="wide-line">
+      {!readOnly && (
+        <View style={[styles.pick, styles.mid]}>
+          <BudgetCheckbox checked={picked} round label={`Select ${row.line.name || 'Untitled'}`}
+            onToggle={() => onTogglePick(id)} testID={`wide-line-pick-${id}`} />
+        </View>
+      )}
+      <Pressable onPress={() => onSelect(id)} accessibilityRole="button" style={styles.cells}>
+        <Text style={[styles.td, styles.lineName, readOnly && styles.indent]} numberOfLines={1} testID="wide-line-name">
+          {row.line.name}
+        </Text>
+        {columns.map(({ key, width }) => (
+          <Text key={key} style={[
+            styles.td, styles.num, styles.amountCell, { width }, key === 'target' && styles.dim,
+            key === 'remaining' && { color: REMAINING_TONE[row.tone] },
+          ]} numberOfLines={1} testID={`wide-line-${key}`}>
+            {formatAmount(row[key])}
+          </Text>
+        ))}
+      </Pressable>
+      <View style={[styles.mid, styles.snooze]}>
+        <SnoozeBox row={row} month={monthName} snooze={snooze} />
+      </View>
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   grow: { flex: 1, minWidth: 0 },
@@ -192,10 +247,10 @@ const styles = StyleSheet.create({
   dim: { color: T.dim },
   row: { flexDirection: 'row', alignItems: 'center', paddingRight: 16 },
   inset: { paddingLeft: 16 },
-  cells: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 8 },
-  thead: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge, paddingVertical: 6 },
-  lineName: { flex: 1, minWidth: 88 },
-  amountCell: { flexBasis: 94, flexGrow: 0.2, flexShrink: 1, minWidth: 76, maxWidth: 160 },
+  cells: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: CELL_GAP },
+  thead: { backgroundColor: T.bg, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge, paddingVertical: 6 },
+  lineName: { flex: 1, minWidth: MIN_LINE },
+  amountCell: { flexShrink: 0 },
   th: { color: T.dim, fontSize: 12, fontWeight: '500' },
   num: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   group: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 7, backgroundColor: T.card },

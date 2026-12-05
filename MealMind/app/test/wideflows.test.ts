@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { shoppingPlan, type AnyRec, type Rec } from '@calmind/core';
-import { aisleRuns, buyCount, closeRecipePane, cookPickGroups, filterRows, hitSection, ingredientStates, isTextTarget, NO_SELECTION, pantryGridWidth, pantrySummary, pickedNames, recipeBarActions, recipeFacts, recipeGroups, groupedNotes, selectOnly, shownRecipe, shownRecipes, rowSave, selectedLabel, shoppingSummary, stillToBuyHeading, tapRecipe, tickRecipe, whereWent } from '../src/wideflows';
+import { aisleRuns, buyCount, closeRecipePane, cookPickGroups, filterRows, hitSection, ingredientStates, isTextTarget, NO_SELECTION, pantryGridWidth, pantrySummary, pickedNames, recipeBarActions, readRecipeColumnWidths, recipeColumnLayout, recipeFacts, recipeGroups, groupedNotes, selectOnly, shownRecipe, shownRecipes, rowSave, selectedLabel, shoppingSummary, stillToBuyHeading, tapRecipe, tickRecipe, whereWent } from '../src/wideflows';
 
 const note = (id: string, title: string, sec: string, fol: string, ord: string, ing: string[], recipe = true): Rec<'note'> => ({
   id, type: 'note', updated: 1,
@@ -15,6 +15,19 @@ describe('recipe table', () => {
   const c = note('c', 'Memo', 's2', 'f2', 'b', [], false);
   const recs = [folder('f1', 'a'), folder('f2', 'b'), section('s1', 'f1'), section('s2', 'f2'), c, b, a] as AnyRec[];
 
+  test('column widths follow the pane and preserve custom widths across a smaller pane', () => {
+    const auto = recipeColumnLayout(700, {});
+    expect(auto.column).toEqual({ recipe: 376, ingredients: 112, buy: 128 });
+    expect(auto.max.ingredients).toBe(356);
+    expect(recipeColumnLayout(700, { ingredients: 192 }).column).toEqual({ recipe: 296, ingredients: 192, buy: 128 });
+    expect(recipeColumnLayout(700, { buy: 160 }).column).toEqual({ recipe: 344, ingredients: 112, buy: 160 });
+
+    const saved = readRecipeColumnWidths('{"ingredients":170,"buy":160}');
+    expect(recipeColumnLayout(500, saved).column).toEqual({ recipe: 132, ingredients: 170, buy: 114 });
+    expect(recipeColumnLayout(900, saved).column).toEqual({ recipe: 486, ...saved });
+    expect(readRecipeColumnWidths('{"recipe":0,"ingredients":"wide","buy":135.6,"other":450}')).toEqual({ buy: 136 });
+    expect(readRecipeColumnWidths('invalid')).toEqual({});
+  });
   test('facts count ingredients and what is still to buy; plain notes have none', () => {
     const facts = recipeFacts([a, b, c], ['kosher salt'], new Map());
     expect(facts.get('a')).toEqual({ ingredients: 2, buy: 1 });

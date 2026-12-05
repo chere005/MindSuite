@@ -1,25 +1,28 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { T } from '../theme';
 
 const STEP = 16;
 
 const handle: CSSProperties = {
-  position: 'absolute', zIndex: 1, left: -10, width: 12, top: -6, bottom: -6,
+  position: 'absolute', zIndex: 1, left: -12, width: 16, top: -6, bottom: -6,
   display: 'grid', placeItems: 'center', cursor: 'col-resize', touchAction: 'none', userSelect: 'none',
 };
-const line: CSSProperties = { height: '55%', width: 1, background: T.dim, pointerEvents: 'none' };
+const line: CSSProperties = { height: '70%', width: 2, borderRadius: 1, pointerEvents: 'none' };
 
-/** The leading edge of a right-aligned column. Drag toward Name to grow it. */
-export function ColumnGrip({ label, testID, width, min, max, onChange }: {
+/** A focusable divider on the side that moves when the column changes width. */
+export function ColumnGrip({ label, testID, width, min, max, lineColor, activeColor, onChange }: {
   label: string;
   testID: string;
   width: number;
   min: number;
   max: number;
+  lineColor: string;
+  activeColor: string;
   onChange: (width: number | null) => void;
 }) {
   const drag = useRef<{ id: number; x: number; width: number } | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const clamp = (value: number) => Math.max(min, Math.min(max, Math.round(value)));
   const proposed = (event: PointerEvent<HTMLDivElement>) => {
     const start = drag.current;
@@ -30,6 +33,7 @@ export function ColumnGrip({ label, testID, width, min, max, onChange }: {
     drag.current = null;
     setPreview(null);
   };
+  const highlighted = hovered || focused || preview !== null;
 
   return (
     <div
@@ -37,6 +41,10 @@ export function ColumnGrip({ label, testID, width, min, max, onChange }: {
       aria-valuemin={min} aria-valuemax={max} aria-valuenow={preview ?? width}
       title={`Drag left to widen ${label}. Double-click to reset.`}
       tabIndex={0} data-testid={testID} style={handle}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       onPointerDown={(event) => {
         if (event.button !== 0 || drag.current !== null) return;
         event.currentTarget.focus({ preventScroll: true });
@@ -64,8 +72,8 @@ export function ColumnGrip({ label, testID, width, min, max, onChange }: {
         if (next !== width) onChange(next);
       }}
     >
-      <span aria-hidden style={preview === null ? line : {
-        ...line, background: T.accent, height: '100%', transform: `translateX(${width - preview}px)`,
+      <span aria-hidden style={{ ...line, background: highlighted ? activeColor : lineColor,
+        ...(preview === null ? {} : { height: '100%', transform: `translateX(${width - preview}px)` }),
       }} />
     </div>
   );

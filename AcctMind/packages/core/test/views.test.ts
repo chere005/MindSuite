@@ -163,6 +163,34 @@ describe('assignedBefore — what carries into a month', () => {
   });
 });
 
+it('reads current assignments and earlier assignments independently across budget lines', () => {
+  const sep = monthSet('2026-09');
+  const oct = monthSet('2026-10');
+  const s = store([line('home', 5000), line('food', 9000), line('other', 12000)], [
+    amount(monthSet('2026-08'), 'home', 500),
+    amount(sep, 'home', 300),
+    amount(sep, 'home', -50),
+    amount(sep, 'food', 999, { deleted: true }),
+    amount(sep, 'food', 175),
+    amount(oct, 'home', 999, { deleted: true }),
+    amount(oct, 'home', 650),
+    amount(oct, 'home', 700),
+    amount(oct, 'food', 0),
+    amount('v:old', 'other', 800),
+  ]);
+  const { amounts } = monthlyBudgetAmounts(s, '2026-10', s.lines, [], '2026-09-21');
+  for (const l of s.lines) {
+    expect(amounts.get(l.id)).toEqual({
+      budget: budgetIn(s, oct, l),
+      carry: assignedBefore(s, '2026-10', l.id, '2026-09'),
+      spent: 0, txns: [],
+    });
+  }
+  expect(amounts.get('home')).toMatchObject({ budget: 650, carry: 250 });
+  expect(amounts.get('food')).toMatchObject({ budget: 0, carry: 175 });
+  expect(amounts.get('other')).toMatchObject({ budget: 0, carry: 0 });
+});
+
 describe('the starting day', () => {
   // The owner, 2026-09-25: a Starting Month, then "i basically started on i think
   // 9/21 after doing a reconcile". Before the start, nothing counts against a

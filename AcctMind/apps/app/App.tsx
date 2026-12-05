@@ -612,8 +612,12 @@ export default function App() {
   const accountsLive = useMemo(() => ledger === null ? [] : live(ledger.accounts), [ledger?.accounts]);
   const linesLive = useMemo(() => ledger === null ? [] : live(ledger.lines), [ledger?.lines]);
   const categoriesLive = useMemo(() => ledger === null ? [] : budgetCategories(ledger), [ledger?.categories, ledger?.lines]);
-  const choices = useMemo(() => ledger === null ? [] : categoryChoices(ledger), [ledger]);
-  const rules = useMemo(() => ledger === null ? [] : categoryRules(ledger), [ledger]);
+  const choices = useMemo(() => ledger === null ? [] : categoryChoices(ledger), [ledger?.categories, ledger?.lines, ledger?.txns]);
+  const rules = useMemo(() => ledger === null ? [] : categoryRules(ledger), [ledger?.categories, ledger?.lines, ledger?.settings]);
+  const offeredBudgetStart = useMemo(
+    () => suggestedStart(activeAccountTransactions(txnsLive, accountsLive)),
+    [txnsLive, accountsLive],
+  );
 
   const balanceBudgetSpending = () => {
     if (phase.k !== 'ready' || readOnly) return;
@@ -642,8 +646,7 @@ export default function App() {
         if (phase.k !== 'ready') return;
         commit(phase, { ...phase.store, settings: putBudgetStart(phase.store, next, Date.now()) });
       }}
-      offer={suggestedStart(activeAccountTransactions(txnsLive, accountsLive))
-        ?? `${budgetMonth}-01`}
+      offer={offeredBudgetStart ?? `${budgetMonth}-01`}
     />
   );
 
@@ -923,6 +926,8 @@ export default function App() {
                 mode={prefs.amountMode}
                 transactionColumnWidths={prefs.transactionColumnWidths}
                 onTransactionColumnWidths={(widths) => setPref('transactionColumnWidths', widths)}
+                budgetColumnWidths={prefs.budgetColumnWidths}
+                onBudgetColumnWidths={(widths) => setPref('budgetColumnWidths', widths)}
                 rules={rules}
                 choices={choices}
                 readOnly={readOnly}

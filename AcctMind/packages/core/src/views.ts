@@ -152,9 +152,30 @@ export function assignedBefore(
 ): number {
   return store.budgets.reduce((n, b) => {
     if (b.deleted || b.line !== line) return n;
-    const m = setMonth(b.set);
-    return m !== null && m < month && (start === null || m >= start) ? n + b.amount : n;
+    return assignmentCarries(b.set, month, start) ? n + b.amount : n;
   }, 0);
+}
+
+function assignmentCarries(set: string, month: string, startMonth: string | null): boolean {
+  const assignedMonth = setMonth(set);
+  return assignedMonth !== null && assignedMonth < month && (startMonth === null || assignedMonth >= startMonth);
+}
+
+/** Read the current amounts and their carry in one pass for the whole sheet. */
+function monthAssignments(store: HasBudgets, month: string, start: string | null) {
+  const current = new Map<string, number>();
+  const before = new Map<string, number>();
+  const prefix = `${monthSet(month)}|`;
+  const startMonth = start === null ? null : monthOf(start);
+  for (const row of store.budgets) {
+    if (row.deleted) continue;
+    // Like budgetIn, take the first live record by its budget id.
+    if (row.id.startsWith(prefix) && !current.has(row.id)) current.set(row.id, row.amount);
+    if (assignmentCarries(row.set, month, startMonth)) {
+      before.set(row.line, (before.get(row.line) ?? 0) + row.amount);
+    }
+  }
+  return { current, before };
 }
 
 /**
@@ -218,6 +239,12 @@ export function carriedInto(
   store: HasBudgets, month: string, lines: readonly Line[], txns: readonly Txn[],
   start: string | null = null,
 ): Map<string, number> {
+  return carriedAmounts(month, lines, txns, start, monthAssignments(store, month, start).before);
+}
+
+function carriedAmounts(
+  month: string, lines: readonly Line[], txns: readonly Txn[], start: string | null, assigned: ReadonlyMap<string, number>,
+): Map<string, number> {
   const by = new Map<string, number>();
   for (const t of countsFrom(txns, start)) {
     if (monthOf(t.date) >= month) continue;
@@ -227,9 +254,8 @@ export function carriedInto(
       if (p.category !== null) by.set(p.category, (by.get(p.category) ?? 0) + p.amount);
     }
   }
-  const fromMonth = start === null ? null : monthOf(start);
   for (const l of lines) {
-    const before = assignedBefore(store, month, l.id, fromMonth);
+    const before = assigned.get(l.id) ?? 0;
     if (before !== 0) by.set(l.id, (by.get(l.id) ?? 0) + before);
   }
   return by;
@@ -251,7 +277,8 @@ export function monthlyBudgetAmounts(
   const held = total(ledger.filter((txn) => monthOf(txn.date) <= month));
   const inScope = countsFrom(ledger.filter((txn) => monthOf(txn.date) === month), start);
   const unfiled = countsFrom(unfiledSince(ledger).filter((txn) => monthOf(txn.date) === month), start);
-  const carried = carriedInto(store, month, lines, ledger, start);
+  const assignments = monthAssignments(store, month, start);
+  const carried = carriedAmounts(month, lines, ledger, start, assignments.before);
   const byLine = new Map<string, Txn[]>();
   for (const row of inScope) {
     for (const { category, txn } of txnShares(row)) {
@@ -266,7 +293,8 @@ export function monthlyBudgetAmounts(
   for (const line of lines) {
     const rows = byLine.get(line.id) ?? [];
     amounts.set(line.id, {
-      budget: budgetIn(store, set, line), spent: total(rows), carry: carried.get(line.id) ?? 0, txns: rows,
+      budget: assignments.current.get(budgetId(set, line.id)) ?? 0,
+      spent: total(rows), carry: carried.get(line.id) ?? 0, txns: rows,
     });
   }
   return { held, inScope, amounts, unfiled };

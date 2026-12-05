@@ -77,8 +77,8 @@ test('the panes follow the content view, which full screen changes without a res
   const main = read('main.cjs');
   assert.doesNotMatch(main, /window\.getContentSize\(/);
   assert.match(main, /const \{ width, height \} = window\.contentView\.getBounds\(\);/);
-  assert.match(main, /window\.contentView\.on\('bounds-changed', publish\)/);
-  assert.match(main, /for \(const event of \['enter-full-screen', 'leave-full-screen'\]\) window\.on\(event, publish\)/);
+  assert.match(main, /window\.contentView\.on\('bounds-changed', queueLayout\)/);
+  assert.match(main, /for \(const event of \['enter-full-screen', 'leave-full-screen'\]\) window\.on\(event, queueLayout\)/);
 });
 
 test('the hosted NoteMind opens project windows in the standalone app where one is installed', () => {

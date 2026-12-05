@@ -12,6 +12,43 @@ import {
 } from '@calmind/core';
 import { ingredientsOf } from './addToShopping';
 import type { Plan } from './chefflows';
+import { fitColumnWidths } from './wide/fitColumnWidths';
+
+export const RECIPE_TABLE = {
+  padding: 24,
+  pickWidth: 36,
+  defaultWidths: { ingredients: 112, buy: 128 },
+  minimum: { recipe: 132, ingredients: 94, buy: 104 },
+} as const;
+export type RecipeColumn = keyof typeof RECIPE_TABLE.defaultWidths;
+export type RecipeColumnWidths = Partial<Record<RecipeColumn, number>>;
+
+export function readRecipeColumnWidths(json: string | null): RecipeColumnWidths {
+  try {
+    const value: unknown = JSON.parse(json ?? 'null');
+    if (value === null || typeof value !== 'object') return {};
+    const keys = Object.keys(RECIPE_TABLE.defaultWidths) as RecipeColumn[];
+    return Object.fromEntries(keys.flatMap((key) => {
+      const width = (value as Record<string, unknown>)[key];
+      return typeof width === 'number' && Number.isFinite(width) && width > 0 ? [[key, Math.round(width)]] : [];
+    }));
+  } catch { return {}; }
+}
+
+/** Fit the saved widths to this pane. An automatic Recipe column uses the space left by the count columns. */
+export function recipeColumnLayout(paneWidth: number, saved: RecipeColumnWidths) {
+  const { minimum: min, defaultWidths, padding, pickWidth } = RECIPE_TABLE;
+  const room = Math.max(min.recipe + min.ingredients + min.buy, Math.floor(paneWidth) - 2 * padding - pickWidth);
+  const { widths, free } = fitColumnWidths<RecipeColumn | 'recipe'>(room, [
+    { key: 'recipe', min: min.recipe, preferred: min.recipe },
+    { key: 'ingredients', min: min.ingredients, preferred: saved.ingredients ?? defaultWidths.ingredients },
+    { key: 'buy', min: min.buy, preferred: saved.buy ?? defaultWidths.buy },
+  ]);
+  return {
+    column: { ...widths, recipe: widths.recipe + free },
+    max: { ingredients: room - widths.recipe - widths.buy, buy: room - widths.recipe - widths.ingredients },
+  };
+}
 
 /** What the recipe table shows per recipe. `buy` is null for a note that is
  *  not a recipe (it has no ingredients to count). */

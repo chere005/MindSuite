@@ -65,7 +65,7 @@ function start() {
   let state = restore(initial);
   let window, scroll, note, suiteMenu, closing = false, cleanClose = false, quitting = false;
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
-  let saveTimer, editingPicker = false;
+  let saveTimer, queuedLayout, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSessions = new Map(), nativeSignins = new Map();
   let suiteSignin = null;
   // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs), each in a
@@ -101,18 +101,37 @@ function start() {
     if (Menu.getApplicationMenu() !== menu) Menu.setApplicationMenu(menu);
   }
 
-  function publish() {
+  function layoutPanes() {
+    clearImmediate(queuedLayout);
+    queuedLayout = undefined;
     if (!window || window.isDestroyed()) return;
     // The panes fill the content view as it is laid out now. On Windows and Linux the menu bar comes and goes (full
     // screen hides it) without a resize, so getContentSize() can be a menu bar's height (26 px) out.
     const { width, height } = window.contentView.getBounds();
     const bounds = paneBounds(width, height, state.split, state.ratio);
+    for (const [key, view] of views) {
+      if (!isOpen(key)) continue;
+      const current = view.getBounds();
+      const next = bounds[key === state.right ? 1 : 0];
+      if (current.x !== next.x || current.y !== next.y || current.width !== next.width || current.height !== next.height) {
+        view.setBounds(next);
+      }
+    }
+    note?.layout();
+  }
+
+  function queueLayout() {
+    queuedLayout ??= setImmediate(layoutPanes);
+  }
+
+  function publish() {
+    if (!window || window.isDestroyed()) return;
     const shown = key => isOpen(key) && !errors.has(key) && !editingPicker;
     let hiddenFocus = false;
     for (const [key, view] of views) {
-      view.setVisible(shown(key));
-      if (isOpen(key)) view.setBounds(bounds[key === state.right ? 1 : 0]);
-      if (!shown(key) && !view.webContents.isDestroyed() && view.webContents.isFocused()) hiddenFocus = true;
+      const visible = shown(key);
+      if (view.getVisible() !== visible) view.setVisible(visible);
+      if (!visible && !view.webContents.isDestroyed() && view.webContents.isFocused()) hiddenFocus = true;
     }
     // A pane hidden while it has the keyboard keeps it, and then no key reaches anything (Alt+1-7, Ctrl+W, Ctrl+R): hand
     // it to the app now shown in its place, or to the shell.
@@ -120,7 +139,7 @@ function start() {
       const active = shown(state.active) ? views.get(state.active)?.webContents : null;
       (active && !active.isDestroyed() ? active : window.webContents).focus();
     }
-    note?.layout();
+    layoutPanes();
     publishMenu();
     if (!window.webContents.isDestroyed()) window.webContents.send('suite:state', snapshot());
   }
@@ -148,7 +167,9 @@ function start() {
 
   function resizeSplit(ratio) {
     if (closing || !state.split) return;
-    state = { ...state, ratio: ratioFor(ratio) };
+    const next = ratioFor(ratio);
+    if (next === state.ratio) return;
+    state = { ...state, ratio: next };
     publish();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveState, 150);
@@ -392,10 +413,10 @@ function start() {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     keyboard(window.webContents);
-    window.on('resize', publish);
+    window.on('resize', queueLayout);
     // The content view changes size without a resize when the menu bar shows or hides (entering and leaving full screen).
-    window.contentView.on('bounds-changed', publish);
-    for (const event of ['enter-full-screen', 'leave-full-screen']) window.on(event, publish);
+    window.contentView.on('bounds-changed', queueLayout);
+    for (const event of ['enter-full-screen', 'leave-full-screen']) window.on(event, queueLayout);
     // Windows and Linux: the Window menu offers Maximize or Restore, whichever applies (macOS has neither item).
     const maximized = () => {
       const maxItem = suiteMenu?.getMenuItemById(platform.MAXIMIZE_ID), restoreItem = suiteMenu?.getMenuItemById(platform.RESTORE_ID);
@@ -407,6 +428,8 @@ function start() {
     maximized();
     window.on('close', event => { if (!cleanClose) { event.preventDefault(); void finishClose(); } });
     window.on('closed', () => {
+      clearImmediate(queuedLayout);
+      queuedLayout = undefined;
       errors.clear();
       scroll = null;
       note = null;

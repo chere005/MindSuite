@@ -16,7 +16,10 @@ import type { AmountMode, SortMode } from '@acctmind/core';
 
 const KEY = 'acctmind.prefs.v1';
 
-export type TransactionColumnWidths = { category: number | null; account: number | null };
+export type TransactionColumn = 'category' | 'account' | 'amount' | 'balance';
+export type TransactionColumnWidths = Record<TransactionColumn, number | null>;
+export type BudgetColumn = 'target' | 'allocated' | 'spent' | 'remaining';
+export type BudgetColumnWidths = Record<BudgetColumn, number | null>;
 
 export type Prefs = {
   /** How bare digits are read when no `.` has been typed. */
@@ -44,16 +47,22 @@ export type Prefs = {
   budgetSelection: { month: string; selectedIn: string } | null;
   /** Desktop table widths in pixels. Null uses the pane's automatic width. */
   transactionColumnWidths: TransactionColumnWidths;
+  budgetColumnWidths: BudgetColumnWidths;
 };
 
 /** What a device that has never chosen anything gets. */
 export const DEFAULTS: Prefs = {
   amountMode: 'cents', sort: 'date', collapsed: [], budgetSelection: null,
-  transactionColumnWidths: { category: null, account: null },
+  transactionColumnWidths: { category: null, account: null, amount: null, balance: null },
+  budgetColumnWidths: { target: null, allocated: null, spent: null, remaining: null },
 };
 
 function readWidth(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function widthRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
 }
 
 export async function loadPrefs(): Promise<Prefs> {
@@ -71,8 +80,8 @@ export async function loadPrefs(): Promise<Prefs> {
     const selection = (data as Record<string, unknown>)['budgetSelection'];
     const { month, selectedIn } = typeof selection === 'object' && selection !== null
       ? selection as Record<string, unknown> : {};
-    const widths = (data as Record<string, unknown>)['transactionColumnWidths'];
-    const columns = typeof widths === 'object' && widths !== null ? widths as Record<string, unknown> : {};
+    const transactionColumns = widthRecord((data as Record<string, unknown>).transactionColumnWidths);
+    const budgetColumns = widthRecord((data as Record<string, unknown>).budgetColumnWidths);
     return {
       amountMode: mode === 'whole' ? 'whole' : 'cents',
       sort: sort === 'custom' || sort === 'amount' ? sort : 'date',
@@ -80,7 +89,14 @@ export async function loadPrefs(): Promise<Prefs> {
       // Old preferences recorded the viewed month without when it was picked.
       budgetSelection: typeof month === 'string' && typeof selectedIn === 'string'
         ? { month, selectedIn } : null,
-      transactionColumnWidths: { category: readWidth(columns.category), account: readWidth(columns.account) },
+      transactionColumnWidths: {
+        category: readWidth(transactionColumns.category), account: readWidth(transactionColumns.account),
+        amount: readWidth(transactionColumns.amount), balance: readWidth(transactionColumns.balance),
+      },
+      budgetColumnWidths: {
+        target: readWidth(budgetColumns.target), allocated: readWidth(budgetColumns.allocated),
+        spent: readWidth(budgetColumns.spent), remaining: readWidth(budgetColumns.remaining),
+      },
     };
   } catch {
     return DEFAULTS;

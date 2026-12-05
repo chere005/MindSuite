@@ -92,10 +92,16 @@ function ledger(rows: number = ROWS): string {
   });
 }
 
+async function openPhoneLedger(page: Page, raw: string): Promise<void> {
+  await withStore(page, raw);
+  // These fixtures always have a ledger. Wait for the tab even if the shared helper's speculative click timed out.
+  await page.getByTestId('tab-transactions').click();
+}
+
 async function open(page: Page, rows: number = ROWS): Promise<void> {
   await page.addInitScript(COUNTER);
   await page.addInitScript(SLICES);
-  await withStore(page, ledger(rows));
+  await openPhoneLedger(page, ledger(rows));
   // The list is drawn in slices; wait for the last row, not the first.
   await expect(page.getByTestId('txn-row')).toHaveCount(rows);
   await page.waitForTimeout(200);
@@ -437,7 +443,7 @@ test.describe('rows already drawn are never taken down while the list grows', ()
     await page.addInitScript(COUNTER);
     await page.addInitScript(REMOVALS);
     await page.addInitScript(() => window.localStorage.setItem('acctmind.prefs.v1', JSON.stringify({ collapsed: ['A'] })));
-    await withStore(page, ledger(LONG));
+    await openPhoneLedger(page, ledger(LONG));
     // Checking is folded: only Savings' thousand rows arrive, in slices.
     await expect(page.getByTestId('txn-row')).toHaveCount(LONG / 2, { timeout: 30_000 });
     await page.waitForTimeout(200);

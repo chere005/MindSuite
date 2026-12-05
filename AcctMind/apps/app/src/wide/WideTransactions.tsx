@@ -7,7 +7,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  EMPTY_TXN_FILTER, INCOME, INCOME_NAME, formatAmount, formatDay, ledgerTable, quickDraft, splitLabel, today,
+  EMPTY_TXN_FILTER, INCOME, INCOME_NAME, formatAmount, formatDay, prepareLedgerTable, quickDraft, splitLabel, today,
   type Account, type AmountMode, type Category, type CategoryChoice, type CategoryRule, type Draft, type Txn,
 } from '@acctmind/core';
 import { T } from '../theme';
@@ -16,6 +16,7 @@ import { AcceptCategory } from '../AcceptCategory';
 import { CategoryMenu } from '../CategoryPick';
 import type { TransactionColumnWidths } from '../prefs';
 import { ColumnGrip } from './ColumnGrip';
+import { fitColumnWidths } from './fitColumnWidths';
 import { Btn, CHECK, SELECTED_ROW } from './shared';
 
 type Columns = { date: number; cat: number; acct: number; amount: number; balance: number; cleared: number };
@@ -26,6 +27,7 @@ const COLUMN_GAP = 8;
 const MIN_NAME = 88;
 const MIN_CATEGORY = 84;
 const MIN_ACCOUNT = 72;
+const MIN_AMOUNT = 88;
 
 export function WideTransactions({
   txns, accounts, account, categories, choices, rules, mode, selectedId, readOnly, quickAccount,
@@ -56,15 +58,18 @@ export function WideTransactions({
   const [paneWidth, setPaneWidth] = useState(0);
   const one = account !== null;
   const defaults = paneWidth > 0 && paneWidth < 660 ? COMPACT_COLUMNS : COLUMNS;
-  const accountMin = one ? 0 : MIN_ACCOUNT;
-  const fixed = defaults.date + defaults.amount + defaults.cleared + (one ? defaults.balance : 0);
   // Measure the scrolled content so the width budget already excludes a classic scrollbar.
   const room = paneWidth > 0
-    ? Math.max(MIN_CATEGORY + accountMin, Math.floor(paneWidth) - fixed - MIN_NAME - 2 * ROW_PADDING - 5 * COLUMN_GAP)
-    : defaults.cat + (one ? 0 : defaults.acct);
-  const categoryWidth = Math.min(room - accountMin, Math.max(MIN_CATEGORY, preferredWidths.category ?? defaults.cat));
-  const accountWidth = one ? 0 : Math.min(room - categoryWidth, Math.max(MIN_ACCOUNT, preferredWidths.account ?? defaults.acct));
-  const columns = useMemo(() => ({ ...defaults, cat: categoryWidth, acct: accountWidth }), [defaults, categoryWidth, accountWidth]);
+    ? Math.floor(paneWidth) - defaults.date - defaults.cleared - MIN_NAME - 2 * ROW_PADDING - 5 * COLUMN_GAP
+    : defaults.cat + defaults.amount + (one ? defaults.balance : defaults.acct);
+  const { widths: { cat, acct, amount, balance }, free: freeWidth } = useMemo(() => fitColumnWidths(room, [
+    { key: 'cat', min: MIN_CATEGORY, preferred: preferredWidths.category ?? defaults.cat },
+    { key: 'acct', min: one ? 0 : MIN_ACCOUNT, preferred: one ? 0 : preferredWidths.account ?? defaults.acct },
+    { key: 'amount', min: MIN_AMOUNT, preferred: preferredWidths.amount ?? defaults.amount },
+    { key: 'balance', min: one ? MIN_AMOUNT : 0, preferred: one ? preferredWidths.balance ?? defaults.balance : 0 },
+  ]), [defaults, one, preferredWidths, room]);
+  // A pane resize can change grip limits without changing the cells. Keep those rows memoized.
+  const columns = useMemo(() => ({ ...defaults, cat, acct, amount, balance }), [defaults, cat, acct, amount, balance]);
   const canResize = Platform.OS === 'web' && paneWidth > 0;
   const [query, setQuery] = useState('');
   const [uncleared, setUncleared] = useState(false);
@@ -73,7 +78,8 @@ export function WideTransactions({
     () => ({ ...EMPTY_TXN_FILTER, query, status: uncleared ? 'uncleared' as const : 'any' as const }),
     [query, uncleared],
   );
-  const { rows, foot } = useMemo(() => ledgerTable(txns, accounts, account, filter), [txns, accounts, account, filter]);
+  const table = useMemo(() => prepareLedgerTable(txns, accounts, account), [txns, accounts, account]);
+  const { rows, foot } = useMemo(() => table(filter), [table, filter]);
   const filing = readOnly || filingId === null ? undefined : txns.find((t) => t.id === filingId && t.splits === undefined);
   const latest = useRef({ onSelect, onCleared, onAcceptCategory });
   latest.current = { onSelect, onCleared, onAcceptCategory };
@@ -129,7 +135,7 @@ export function WideTransactions({
               <Text style={styles.th}>Category</Text>
               {canResize && (
                 <ColumnGrip label="Category" testID="wide-resize-category" width={columns.cat}
-                  min={MIN_CATEGORY} max={room - accountWidth}
+                  min={MIN_CATEGORY} max={columns.cat + freeWidth} lineColor={T.dim} activeColor={T.accent}
                   onChange={(category) => onPreferredWidths({ ...preferredWidths, category })}
                 />
               )}
@@ -139,14 +145,32 @@ export function WideTransactions({
                 <Text style={styles.th}>Account</Text>
                 {canResize && (
                   <ColumnGrip label="Account" testID="wide-resize-account" width={columns.acct}
-                    min={MIN_ACCOUNT} max={room - categoryWidth}
+                    min={MIN_ACCOUNT} max={columns.acct + freeWidth} lineColor={T.dim} activeColor={T.accent}
                     onChange={(account) => onPreferredWidths({ ...preferredWidths, account })}
                   />
                 )}
               </View>
             )}
-            <Text style={[styles.th, styles.num, { width: columns.amount }]}>Amount</Text>
-            {one && <Text style={[styles.th, styles.num, { width: columns.balance }]} testID="col-balance">Balance</Text>}
+            <View style={{ width: columns.amount }} testID="col-amount">
+              <Text style={[styles.th, styles.num]}>Amount</Text>
+              {canResize && (
+                <ColumnGrip label="Amount" testID="wide-resize-amount" width={columns.amount}
+                  min={MIN_AMOUNT} max={columns.amount + freeWidth} lineColor={T.dim} activeColor={T.accent}
+                  onChange={(amount) => onPreferredWidths({ ...preferredWidths, amount })}
+                />
+              )}
+            </View>
+            {one && (
+              <View style={{ width: columns.balance }} testID="col-balance">
+                <Text style={[styles.th, styles.num]}>Balance</Text>
+                {canResize && (
+                  <ColumnGrip label="Balance" testID="wide-resize-balance" width={columns.balance}
+                    min={MIN_AMOUNT} max={columns.balance + freeWidth} lineColor={T.dim} activeColor={T.accent}
+                    onChange={(balance) => onPreferredWidths({ ...preferredWidths, balance })}
+                  />
+                )}
+              </View>
+            )}
             <Text style={[styles.th, styles.mid, { width: columns.cleared }]}>Cleared</Text>
           </View>
 
@@ -321,7 +345,7 @@ function QuickRow({ account, accounts, choices, rules, mode, showAccount, showBa
         )}
         <TextInput {...common} value={amount} onChangeText={setAmount} placeholder="−0.00" accessibilityLabel="Amount"
           style={[styles.cell, styles.num, { width: columns.amount }]} testID="quick-amount" />
-        {showBalance && <Text style={[styles.hint, { width: columns.balance }]}>Return adds it</Text>}
+        {showBalance && <Text style={[styles.hint, { width: columns.balance }]} testID="quick-balance">Return adds it</Text>}
         <View style={{ width: columns.cleared }} />
       </View>
       {error !== null && <Text style={styles.error} testID="quick-error">{error}</Text>}

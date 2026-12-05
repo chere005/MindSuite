@@ -1,5 +1,5 @@
 /**
- * Recipes at desktop size: the table (pick, recipe, folder, ingredients, still
+ * Recipes at desktop size: the table (pick, recipe, ingredients, still
  * to buy) and the bar at its foot.
  *
  * A tap on a row SELECTS that one recipe, as in a file list: it replaces the
@@ -9,14 +9,19 @@
  * "selections are more for the grocery lists"). Tapping the only selected row
  * again, Clear or Esc deselects. What the bar offers is `recipeBarActions`.
  */
-import { Pressable, StyleSheet, type PressableStateCallbackType, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, Text, View } from 'react-native';
 import { useFolds } from '../folds';
 import { Chevron } from '../components/Chevron';
 import { themed, T } from '../theme';
 import { Pill, Scroll } from '../ui';
 import { TickBox, okColor } from '../components/chefui';
 import { toBuyLabel } from '../chefflows';
-import { groupedNotes, pickedNames, recipeBarActions, selectedLabel, type RecipeFact, type RecipeGroup } from '../wideflows';
+import {
+  RECIPE_TABLE, groupedNotes, pickedNames, readRecipeColumnWidths, recipeBarActions, recipeColumnLayout, selectedLabel,
+  type RecipeColumn, type RecipeColumnWidths, type RecipeFact, type RecipeGroup,
+} from '../wideflows';
+import { ColumnGrip } from './ColumnGrip';
 import { PaneHead } from './parts';
 
 export type WideRecipesProps = {
@@ -41,7 +46,34 @@ export type WideRecipesProps = {
   pickedTitles: string[];
 };
 
+const WIDTHS_KEY = 'mealmind.recipeColumns';
+
+function loadColumnWidths(): RecipeColumnWidths {
+  if (Platform.OS !== 'web') return {};
+  try { return readRecipeColumnWidths(localStorage.getItem(WIDTHS_KEY)); } catch { return {}; }
+}
+
 export function WideRecipes(p: WideRecipesProps) {
+  const [paneWidth, setPaneWidth] = useState(0);
+  const [preferred, setPreferred] = useState(loadColumnWidths);
+  const layout = Platform.OS === 'web' && paneWidth > 0 ? recipeColumnLayout(paneWidth, preferred) : null;
+  const resize = (key: RecipeColumn, width: number | null) => {
+    const next = { ...preferred };
+    if (width === null) delete next[key];
+    else next[key] = width;
+    setPreferred(next);
+    try { localStorage.setItem(WIDTHS_KEY, JSON.stringify(next)); } catch { /* View preferences may be unavailable. */ }
+  };
+  const size = {
+    recipe: layout ? { width: layout.column.recipe } : s.fillName,
+    ingredients: { width: layout?.column.ingredients ?? RECIPE_TABLE.defaultWidths.ingredients },
+    buy: { width: layout?.column.buy ?? RECIPE_TABLE.defaultWidths.buy },
+  };
+  const grip = (key: RecipeColumn, label: string) => layout && (
+    <ColumnGrip label={label} testID={`recipe-resize-${key}`}
+      width={layout.column[key]} min={RECIPE_TABLE.minimum[key]} max={layout.max[key]}
+      lineColor={T.muted} activeColor={T.accent} onChange={(width) => resize(key, width)} />
+  );
   const pickedSet = new Set(p.picked);
   // The phone's folder fold state, same key: what is shut there is shut here.
   const folds = useFolds('calmind.foldedFolders.notes');
@@ -58,11 +90,19 @@ export function WideRecipes(p: WideRecipesProps) {
             </>
           )}
         />
-        <View style={s.thead}>
+        <View style={s.thead} onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)}>
           <View style={s.cPick} />
-          <Text style={[s.th, s.cName]}>Recipe</Text>
-          <Text style={[s.th, s.cIng]} numberOfLines={1}>Ingredients</Text>
-          <Text style={[s.th, s.cBuy]} numberOfLines={1}>Still to buy</Text>
+          <View style={[size.recipe, s.cName]} testID="recipe-col-name">
+            <Text style={s.th}>Recipe</Text>
+          </View>
+          <View style={[size.ingredients, s.countCell, s.countHeader]} testID="recipe-col-ingredients">
+            <Text style={[s.th, s.alignNum]} numberOfLines={1}>Ingredients</Text>
+            {grip('ingredients', 'Ingredients')}
+          </View>
+          <View style={[size.buy, s.countCell, s.countHeader]} testID="recipe-col-buy">
+            <Text style={[s.th, s.alignNum]} numberOfLines={1}>Still to buy</Text>
+            {grip('buy', 'Still to buy')}
+          </View>
         </View>
       </View>
       <Scroll style={s.list} contentContainerStyle={s.listIn}>
@@ -101,9 +141,9 @@ export function WideRecipes(p: WideRecipesProps) {
                       <View style={s.cPick}>
                         <TickBox testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
                       </View>
-                      <Text style={[s.td, s.cName, s.name]} numberOfLines={1}>{n.payload.title}</Text>
-                      <Text style={[s.td, s.cIng, s.num]}>{f && f.buy !== null ? f.ingredients : '–'}</Text>
-                      <Text style={[s.td, s.cBuy, f?.buy === 0 && s.have]} numberOfLines={1}>{f && f.buy !== null ? toBuyLabel(f.buy) : '–'}</Text>
+                      <Text testID="recipe-cell-name" style={[s.td, size.recipe, s.cName, s.name]} numberOfLines={1}>{n.payload.title}</Text>
+                      <Text testID="recipe-cell-ingredients" style={[s.td, size.ingredients, s.countCell, s.alignNum, s.num]}>{f && f.buy !== null ? f.ingredients : '–'}</Text>
+                      <Text testID="recipe-cell-buy" style={[s.td, size.buy, s.countCell, s.alignNum, f?.buy === 0 && s.have]} numberOfLines={1}>{f && f.buy !== null ? toBuyLabel(f.buy) : '–'}</Text>
                     </Pressable>
                   );
                 })}
@@ -139,24 +179,26 @@ export function WideRecipes(p: WideRecipesProps) {
 
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
-  thead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: T.line },
+  thead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: T.line },
   th: { color: T.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   list: { flex: 1 },
   listIn: { paddingBottom: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, minHeight: 46, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, minHeight: 46, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   rowPicked: { backgroundColor: T.accentSoft },
   // The one the detail pane shows: an accent edge, so it is findable among several ticked.
-  rowShown: { borderLeftWidth: 3, borderLeftColor: T.accent, paddingLeft: 21 },
+  rowShown: { borderLeftWidth: 3, borderLeftColor: T.accent, paddingLeft: RECIPE_TABLE.padding - 3 },
   rowHover: { backgroundColor: T.surface },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24, minHeight: 40, backgroundColor: T.surface, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: RECIPE_TABLE.padding, minHeight: 40, backgroundColor: T.surface, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   chev: { width: 20, alignItems: 'center' },
   dot: { width: 10, height: 10, borderRadius: 5 },
   headName: { color: T.text, fontSize: 15, fontWeight: '700', flexShrink: 1 },
   headCount: { color: T.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
-  cPick: { width: 36 },
-  cName: { flex: 1, minWidth: 0, paddingRight: 12 },
-  cIng: { width: 112, textAlign: 'right', paddingRight: 12 },
-  cBuy: { width: 128, textAlign: 'right' },
+  cPick: { width: RECIPE_TABLE.pickWidth },
+  fillName: { flex: 1, minWidth: 0 },
+  cName: { paddingRight: 12 },
+  countCell: { paddingRight: 12 },
+  countHeader: { zIndex: 1 },
+  alignNum: { textAlign: 'right' },
   td: { color: T.text, fontSize: 15 },
   name: { fontWeight: '600' },
   dim: { color: T.dim, fontSize: 14 },
@@ -165,7 +207,7 @@ const s = themed(() => StyleSheet.create({
   empty: { color: T.muted, fontSize: 14, padding: 24, lineHeight: 20 },
   // The bar spans the pane; what is in it lines up with the table above.
   tray: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: T.line, backgroundColor: T.surface },
-  trayIn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24 },
+  trayIn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: RECIPE_TABLE.padding },
   trayText: { flex: 1, minWidth: 0 },
   trayCount: { color: T.text, fontSize: 15, fontWeight: '700' },
   trayNames: { color: T.dim, fontSize: 13, marginTop: 1 },

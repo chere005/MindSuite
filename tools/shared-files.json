@@ -12,6 +12,16 @@
       "copies": ["MealMind/app/src/components/WideFrame.tsx", "AcctMind/apps/app/src/components/WideFrame.tsx"]
     },
     {
+      "id": "desktop-column-grip-tsx",
+      "origin": "AcctMind/apps/app/src/wide/ColumnGrip.tsx",
+      "copies": ["MealMind/app/src/wide/ColumnGrip.tsx"]
+    },
+    {
+      "id": "desktop-fit-column-widths-ts",
+      "origin": "AcctMind/apps/app/src/wide/fitColumnWidths.ts",
+      "copies": ["MealMind/app/src/wide/fitColumnWidths.ts"]
+    },
+    {
       "id": "suite-topbar-css",
       "origin": "packages/mind-server/assets/suite-topbar.css",
       "copies": ["ReadMind/public/suite-topbar.css"]
