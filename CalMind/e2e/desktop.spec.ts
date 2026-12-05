@@ -254,7 +254,7 @@ test('at 1000×800 the detail pane opens over the main pane and the backdrop clo
   // Reminders puts Quick Add above the lists when there is no room for the side cards.
   await page.getByTestId('tab-reminders').click();
   const addBar = page.getByTestId('wide-main').getByTestId('quick-add-bar');
-  const firstFolder = page.getByTestId('head-fold-General');
+  const firstFolder = page.getByTestId('head-fold-Reminders');
   await expect(addBar).toBeVisible();
   await expect(firstFolder).toBeVisible();
   const addBox = (await addBar.boundingBox())!;
