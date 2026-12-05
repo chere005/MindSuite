@@ -1,6 +1,6 @@
 'use strict';
 
-const { readFile, readlink } = require('node:fs/promises');
+const { readlink } = require('node:fs/promises');
 
 function dateLabel(date, timeZone) {
   const format = zone => new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', day: 'numeric' });
@@ -17,7 +17,7 @@ async function macTimeZone() {
 }
 
 /** Runs in an isolated Chromium page so the date can use the system font without a bundled font or a native helper. */
-function paintDockIcon({ logo, weekday, day }) {
+function paintDockIcon({ weekday, day }) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
@@ -33,67 +33,39 @@ function paintDockIcon({ logo, weekday, day }) {
     'M50 6 C70 6 80 6 87 14 C93 21 93 32 93 49 C93 67 93 78 86 86 ' +
     'C79 92 67 92 50 92 C33 92 21 92 14 86 C7 78 7 67 7 49 C7 32 7 21 13 14 C20 6 30 6 50 6 Z',
   );
-  ctx.fillStyle = gradient(0, ['#63726a', '#2d3832', '#121915']);
+  ctx.fillStyle = gradient(0, ['#67786f', '#334239', '#111b16']);
   ctx.fill(edge);
   const face = new Path2D();
   face.addPath(edge, new DOMMatrix().translate(50, 49).scale(0.983).translate(-50, -49));
   ctx.clip(face);
-  ctx.fillStyle = gradient(35, ['#303b36', '#202925', '#141c18']);
+  ctx.fillStyle = gradient(35, ['#2d3b34', '#1d2922', '#121d17']);
   ctx.fillRect(0, 0, 100, 100);
-  const strip = ctx.createLinearGradient(0, 56, 24, 92);
-  strip.addColorStop(0, '#2c5948');
-  strip.addColorStop(1, '#173b2d');
-  ctx.fillStyle = strip;
-  ctx.fillRect(0, 56, 100, 36);
-  ctx.fillStyle = '#3b7059';
-  ctx.fillRect(0, 56, 100, 0.6);
 
-  const mark = new DOMParser().parseFromString(logo, 'image/svg+xml').querySelector('path');
-  ctx.save();
-  // Fit the visible CM stroke from the canonical 96-unit artwork into the upper field.
-  ctx.translate(18.73, 1.46);
-  ctx.scale(0.634, 0.634);
-  ctx.strokeStyle = '#49dda8';
-  ctx.lineCap = ctx.lineJoin = 'round';
-  ctx.lineWidth = Number(mark.getAttribute('stroke-width'));
-  ctx.stroke(new Path2D(mark.getAttribute('d')));
-  ctx.restore();
-
-  const segments = [
-    { value: weekday, font: '765 23.5px system-ui', stretch: 0.79, color: '#d4f7e7' },
-    { value: day, font: '795 27px system-ui', stretch: 0.85, color: '#f2fff8' },
-  ].map(segment => {
-    ctx.font = segment.font;
-    const { actualBoundingBoxLeft, actualBoundingBoxRight, actualBoundingBoxDescent } = ctx.measureText(segment.value);
-    return {
-      ...segment, offset: actualBoundingBoxLeft, descent: actualBoundingBoxDescent,
-      width: (actualBoundingBoxLeft + actualBoundingBoxRight) * segment.stretch,
-    };
-  });
-  const gap = 5.5;
-  const textWidth = segments[0].width + segments[1].width;
-  const fit = Math.min(1, (74 - gap) / textWidth);
-  let left = 50 - (textWidth * fit + gap) / 2;
-  for (const segment of segments) {
+  function drawCentered(value, { font, color, centerY, maxWidth, widthScale }) {
     ctx.save();
-    ctx.translate(left, 83);
-    ctx.scale(segment.stretch * fit, 1);
-    ctx.font = segment.font;
-    ctx.fillStyle = segment.color;
-    ctx.fillText(segment.value, segment.offset, -segment.descent);
+    ctx.font = font;
+    const {
+      actualBoundingBoxLeft: left, actualBoundingBoxRight: right,
+      actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent,
+    } = ctx.measureText(value);
+    // Fit wide dates such as 30 without reducing their height at Dock size.
+    ctx.translate(50, centerY);
+    ctx.scale(Math.min(widthScale, maxWidth / (left + right)), 1);
+    ctx.fillStyle = color;
+    ctx.fillText(value, (left - right) / 2, (ascent - descent) / 2);
     ctx.restore();
-    left += segment.width * fit + gap;
   }
+  drawCentered(weekday, { font: '750 22px system-ui', color: '#effcf6', centerY: 19.5, maxWidth: 56, widthScale: 0.95 });
+  drawCentered(day, { font: '820 73px system-ui', color: '#75efb8', centerY: 57.25, maxWidth: 74, widthScale: 0.88 });
   return canvas.toDataURL('image/png');
 }
 
-async function renderDockIcon(label, { logoPath, nativeImage, WebContentsView }) {
-  const logo = await readFile(logoPath, 'utf8');
+async function renderDockIcon(label, { nativeImage, WebContentsView }) {
   const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
   const contents = view.webContents;
   try {
     await contents.loadURL('data:text/html,<meta http-equiv="Content-Security-Policy" content="default-src %27none%27">');
-    const png = await contents.executeJavaScript(`(${paintDockIcon})(${JSON.stringify({ ...label, logo })})`);
+    const png = await contents.executeJavaScript(`(${paintDockIcon})(${JSON.stringify(label)})`);
     const image = nativeImage.createFromDataURL(png);
     if (image.isEmpty()) throw new Error('Could not render the CalMind Dock icon.');
     return image;
