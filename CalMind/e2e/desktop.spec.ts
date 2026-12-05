@@ -250,6 +250,16 @@ test('at 1000×800 the detail pane opens over the main pane and the backdrop clo
   // The backdrop (the dimmed main pane, left of the pane) closes it.
   await page.mouse.click(main.x + 40, main.y + main.height / 2);
   await expect(pane).toHaveCount(0);
+
+  // Reminders puts Quick Add above the lists when there is no room for the side cards.
+  await page.getByTestId('tab-reminders').click();
+  const addBar = page.getByTestId('wide-main').getByTestId('quick-add-bar');
+  const firstFolder = page.getByTestId('head-fold-General');
+  await expect(addBar).toBeVisible();
+  await expect(firstFolder).toBeVisible();
+  const addBox = (await addBar.boundingBox())!;
+  const folderBox = (await firstFolder.boundingBox())!;
+  expect(folderBox.y - (addBox.y + addBox.height), 'Reminders gutter below Quick Add').toBeCloseTo(10, 0);
 });
 
 test('at 420 wide the phone column and the tab bar are still there', async ({ page }) => {
