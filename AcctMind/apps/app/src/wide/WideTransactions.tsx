@@ -25,6 +25,7 @@ const COMPACT_COLUMNS: Columns = { date: 62, cat: 100, acct: 80, amount: 98, bal
 const ROW_PADDING = 16;
 const COLUMN_GAP = 8;
 const MIN_NAME = 88;
+const MIN_DATE = COMPACT_COLUMNS.date;
 const MIN_CATEGORY = 84;
 const MIN_ACCOUNT = 72;
 const MIN_AMOUNT = 88;
@@ -60,16 +61,17 @@ export function WideTransactions({
   const defaults = paneWidth > 0 && paneWidth < 660 ? COMPACT_COLUMNS : COLUMNS;
   // Measure the scrolled content so the width budget already excludes a classic scrollbar.
   const room = paneWidth > 0
-    ? Math.floor(paneWidth) - defaults.date - defaults.cleared - MIN_NAME - 2 * ROW_PADDING - 5 * COLUMN_GAP
-    : defaults.cat + defaults.amount + (one ? defaults.balance : defaults.acct);
-  const { widths: { cat, acct, amount, balance }, free: freeWidth } = useMemo(() => fitColumnWidths(room, [
+    ? Math.floor(paneWidth) - defaults.cleared - MIN_NAME - 2 * ROW_PADDING - 5 * COLUMN_GAP
+    : defaults.date + defaults.cat + defaults.amount + (one ? defaults.balance : defaults.acct);
+  const { widths: { date, cat, acct, amount, balance }, free: freeWidth } = useMemo(() => fitColumnWidths(room, [
+    { key: 'date', min: MIN_DATE, preferred: preferredWidths.date ?? defaults.date },
     { key: 'cat', min: MIN_CATEGORY, preferred: preferredWidths.category ?? defaults.cat },
     { key: 'acct', min: one ? 0 : MIN_ACCOUNT, preferred: one ? 0 : preferredWidths.account ?? defaults.acct },
     { key: 'amount', min: MIN_AMOUNT, preferred: preferredWidths.amount ?? defaults.amount },
     { key: 'balance', min: one ? MIN_AMOUNT : 0, preferred: one ? preferredWidths.balance ?? defaults.balance : 0 },
   ]), [defaults, one, preferredWidths, room]);
   // A pane resize can change grip limits without changing the cells. Keep those rows memoized.
-  const columns = useMemo(() => ({ ...defaults, cat, acct, amount, balance }), [defaults, cat, acct, amount, balance]);
+  const columns = useMemo(() => ({ ...defaults, date, cat, acct, amount, balance }), [defaults, date, cat, acct, amount, balance]);
   const canResize = Platform.OS === 'web' && paneWidth > 0;
   const [query, setQuery] = useState('');
   const [uncleared, setUncleared] = useState(false);
@@ -129,7 +131,15 @@ export function WideTransactions({
       <View style={styles.table} testID="wide-table">
         <ScrollView style={styles.grow} contentContainerStyle={styles.tbody} stickyHeaderIndices={[0]}>
           <View style={[styles.row, styles.thead]} testID="wide-thead" onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)}>
-            <Text style={[styles.th, { width: columns.date }]}>Date</Text>
+            <View style={{ width: columns.date }} testID="col-date">
+              <Text style={styles.th}>Date</Text>
+              {canResize && (
+                <ColumnGrip label="Date" testID="wide-resize-date" edge="right" width={columns.date}
+                  min={MIN_DATE} max={columns.date + freeWidth} lineColor={T.dim} activeColor={T.accent}
+                  onChange={(date) => onPreferredWidths({ ...preferredWidths, date })}
+                />
+              )}
+            </View>
             <Text style={[styles.th, styles.grow]}>Name</Text>
             <View style={{ width: columns.cat }} testID="col-category">
               <Text style={styles.th}>Category</Text>
@@ -233,7 +243,7 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
       style={[styles.row, styles.trow, selected && { backgroundColor: SELECTED_ROW }]}
       testID="wide-row"
     >
-      <Pressable onPress={open} tabIndex={-1} style={[styles.rowCell, { width: columns.date }]}>
+      <Pressable onPress={open} tabIndex={-1} style={[styles.rowCell, { width: columns.date }]} testID="wide-row-date">
         <Text style={[styles.td, styles.dim]} numberOfLines={1}>{formatDay(txn.date, `${year}-01-01`)}</Text>
       </Pressable>
       <Pressable
