@@ -1,7 +1,7 @@
 {
   "name": "calmind-desktop",
   "productName": "CalMind",
-  "version": "2.22.0",
+  "version": "2.23.0",
   "private": true,
   "description": "CalMind for macOS, Windows and Linux.",
   "author": {
@@ -37,6 +37,13 @@
       "shell/*.cjs",
       "web/**",
       "assets/icon.png",
+      {
+        "from": "../../assets",
+        "to": "assets",
+        "filter": [
+          "logo.svg"
+        ]
+      },
       "package.json"
     ],
     "electronFuses": {
