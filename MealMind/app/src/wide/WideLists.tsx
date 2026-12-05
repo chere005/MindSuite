@@ -44,10 +44,6 @@ function useAdder(kind: ListKind) {
 
 /* ── Shopping ───────────────────────────────────────────────────────────── */
 
-// The list's column, and the pane's 24 either side of it: the header and the
-// selection bar wear the same width, so all three are one centred block.
-const LIST_MAX = 720;
-
 export function WideShopping({ openRowId, onOpenRow, doneOpen, onDoneShopping }: {
   openRowId: string | null;
   onOpenRow: (id: string) => void;
@@ -78,22 +74,17 @@ export function WideShopping({ openRowId, onOpenRow, doneOpen, onDoneShopping }:
 
   return (
     <View style={s.root} testID="wide-shopping">
-      {/* Header and bar keep the list's scrollbar gutter (`gutterMatch`), so
-          all three centre on the same line. */}
-      <View style={gutterMatch}>
-        <PaneHead
-          maxWidth={LIST_MAX + 48}
-          sub={shoppingSummary(rows.length, inCart)}
-          right={(
-            <>
-              <Pill testID="shopping-select" label={selecting ? 'Stop selecting' : 'Select'} onPress={() => { setSelecting((v) => !v); setSelected([]); }} />
-              <Pill testID="shopping-done" primary disabled={inCart === 0 || doneOpen} label="Done shopping" onPress={onDoneShopping} />
-            </>
-          )}
-        />
-      </View>
-      <Scroll style={[s.scroll, scrollGutter]} contentContainerStyle={s.scrollIn} keyboardShouldPersistTaps="handled">
-        <View style={s.column}>
+      <PaneHead
+        sub={shoppingSummary(rows.length, inCart)}
+        right={(
+          <>
+            <Pill testID="shopping-select" label={selecting ? 'Stop selecting' : 'Select'} onPress={() => { setSelecting((v) => !v); setSelected([]); }} />
+            <Pill testID="shopping-done" primary disabled={inCart === 0 || doneOpen} label="Done shopping" onPress={onDoneShopping} />
+          </>
+        )}
+      />
+      <Scroll style={s.scroll} contentContainerStyle={s.scrollIn} keyboardShouldPersistTaps="handled">
+        <View>
           <View style={s.addRow}>
             <Field testID="shopping-add" value={field} onChangeText={setField} placeholder="Add an item" onSubmitEditing={submit} style={s.addField} />
             <Pill testID="shopping-add-go" label="Add" onPress={submit} />
@@ -108,7 +99,7 @@ export function WideShopping({ openRowId, onOpenRow, doneOpen, onDoneShopping }:
                   {selecting
                     ? <TickBox round testID="shopping-pick" on={picked.includes(row.id)} label={`Select ${row.payload.text}`} onPress={() => toggle(row.id)} />
                     : <TickBox testID="shopping-cart" on={row.payload.done} label={`${row.payload.text} in my cart`} onPress={() => mutate((e) => applyOps(e, [toggleCartOp(row)]))} />}
-                  <Text style={[s.rowText, row.payload.done && s.rowDone]}>{row.payload.text}</Text>
+                  <Text style={[s.rowText, s.shoppingText, row.payload.done && s.rowDone]}>{row.payload.text}</Text>
                 </Pressable>
               ))}
             </View>
@@ -116,9 +107,7 @@ export function WideShopping({ openRowId, onOpenRow, doneOpen, onDoneShopping }:
         </View>
       </Scroll>
       {selecting && (
-        <View style={gutterMatch}>
-          <PickBar prefix="shopping" maxWidth={LIST_MAX + 24} count={picked.length} onAll={() => setSelected(rows.map((r) => r.id))} onClear={() => setSelected([])} onDelete={deleteSelected} />
-        </View>
+        <PickBar prefix="shopping" count={picked.length} onAll={() => setSelected(rows.map((r) => r.id))} onClear={() => setSelected([])} onDelete={deleteSelected} />
       )}
     </View>
   );
@@ -316,8 +305,7 @@ const s = themed(() => StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   scroll: { flex: 1 },
   scrollIn: { paddingHorizontal: 24, paddingBottom: 32 },
-  column: centred(LIST_MAX),
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6, maxWidth: 720 },
   addField: { flex: 1 },
   toolRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   toolField: { flexGrow: 1, flexBasis: 220, maxWidth: 340 },
@@ -329,6 +317,7 @@ const s = themed(() => StyleSheet.create({
   rowOpen: { backgroundColor: T.surface2 },
   rowHover: { backgroundColor: T.surface },
   rowText: { flex: 1, color: T.text, fontSize: 15 },
+  shoppingText: { minWidth: 0, maxWidth: 680 },
   rowDone: { color: T.muted, textDecorationLine: 'line-through' },
   grid: { marginTop: 4 },
   pgroup: { minWidth: 0 },

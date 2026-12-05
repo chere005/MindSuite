@@ -17,14 +17,7 @@ import { Pill, Scroll } from '../ui';
 import { TickBox, okColor } from '../components/chefui';
 import { toBuyLabel } from '../chefflows';
 import { groupedNotes, pickedNames, recipeBarActions, selectedLabel, type RecipeFact, type RecipeGroup } from '../wideflows';
-import { PaneHead, centred, gutterMatch, scrollGutter } from './parts';
-
-// The table's widest: 24 + pick 36 + name 520 + ingredients 112 + still to
-// buy 128 + 24. Past it the header, the table and the tray's contents are one
-// block centred in the pane rather than a left column beside a dead strip.
-const NAME_MAX = 520;
-const TABLE_MAX = 24 + 36 + NAME_MAX + 112 + 128 + 24;
-const block = centred(TABLE_MAX);
+import { PaneHead } from './parts';
 
 export type WideRecipesProps = {
   title: string;
@@ -55,11 +48,8 @@ export function WideRecipes(p: WideRecipesProps) {
   const total = groupedNotes(p.groups).length;
   return (
     <View style={s.root} testID="wide-recipes">
-      {/* The header and thead keep the list's scrollbar gutter, so the
-          columns above line up with the rows below (`gutterMatch`). */}
-      <View style={gutterMatch}>
+      <View>
         <PaneHead
-          maxWidth={TABLE_MAX}
           sub={`${p.title} · ${total} ${total === 1 ? 'recipe' : 'recipes'}`}
           right={(
             <>
@@ -68,15 +58,15 @@ export function WideRecipes(p: WideRecipesProps) {
             </>
           )}
         />
-        <View style={[s.thead, block]}>
+        <View style={s.thead}>
           <View style={s.cPick} />
           <Text style={[s.th, s.cName]}>Recipe</Text>
           <Text style={[s.th, s.cIng]} numberOfLines={1}>Ingredients</Text>
           <Text style={[s.th, s.cBuy]} numberOfLines={1}>Still to buy</Text>
         </View>
       </View>
-      <Scroll style={[s.list, scrollGutter]} contentContainerStyle={s.listIn}>
-        <View style={block}>
+      <Scroll style={s.list} contentContainerStyle={s.listIn}>
+        <View>
           {total === 0 && p.groups.length === 0 && <Text style={s.empty}>No recipes here yet.</Text>}
           {p.groups.map((g) => {
             const open = folds.isOpen(g.folder.id);
@@ -123,8 +113,8 @@ export function WideRecipes(p: WideRecipesProps) {
         </View>
       </Scroll>
       {p.picked.length > 0 && (
-        <View style={[s.tray, gutterMatch]} testID="recipes-tray">
-          <View style={[s.trayIn, block]}>
+        <View style={s.tray} testID="recipes-tray">
+          <View style={s.trayIn}>
             <View style={s.trayText}>
               <Text style={s.trayCount}>{p.picked.length === 1 ? p.pickedTitles[0] ?? selectedLabel(1) : selectedLabel(p.picked.length)}</Text>
               <Text style={s.trayNames} numberOfLines={1}>{p.picked.length === 1 ? selectedLabel(1) : pickedNames(p.pickedTitles)}</Text>
@@ -164,9 +154,7 @@ const s = themed(() => StyleSheet.create({
   headName: { color: T.text, fontSize: 15, fontWeight: '700', flexShrink: 1 },
   headCount: { color: T.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
   cPick: { width: 36 },
-  // Capped so the numbers stay a reading distance from the names on a wide window
-  // (the owner, 2026-11-21: "keep reasonable distance between columns").
-  cName: { flex: 1, minWidth: 120, maxWidth: NAME_MAX, paddingRight: 12 },
+  cName: { flex: 1, minWidth: 0, paddingRight: 12 },
   cIng: { width: 112, textAlign: 'right', paddingRight: 12 },
   cBuy: { width: 128, textAlign: 'right' },
   td: { color: T.text, fontSize: 15 },
