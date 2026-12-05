@@ -125,11 +125,23 @@ function catalogEntry(catalog, item, app) {
 
 const html = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+function plainNotices(catalog, app) {
+  const groups = new Map();
+  for (const entry of catalog.apps[app]) {
+    const title = `${entry.name} (${entry.license})\nSource: ${entry.source}`;
+    groups.set(entry.text, [...(groups.get(entry.text) ?? []), title]);
+  }
+  return [...groups].map(([hash, titles]) => `${titles.join('\n\n')}\n\n${catalog.texts[hash]}\n`).join('\n---\n\n');
+}
+
 function renderedFiles(catalog) {
   const files = {};
   for (const [app, file] of Object.entries(desktopOutputs)) {
     files[file] = `${app} software licenses\n\nElectron and Chromium ship their own notices with this app.\n\n` +
-      catalog.apps[app].map((entry) => `${entry.name} (${entry.license})\nSource: ${entry.source}\n\n${catalog.texts[entry.text]}\n`).join('\n---\n\n');
+      plainNotices(catalog, app);
+    if (app === 'MindSuite Desktop') {
+      files[file] += '\n================\nBundled CalMind\n================\n\n' + plainNotices(catalog, 'CalMind');
+    }
   }
   const readMind = catalog.apps.ReadMind.map((entry) => `<h2>${html(entry.name)}</h2>\n<pre>${html(catalog.texts[entry.text])}</pre>`).join('\n');
   files['ReadMind/public/licenses.html'] = `<!DOCTYPE html>

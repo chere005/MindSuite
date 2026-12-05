@@ -36,7 +36,9 @@ test('notices cover locked packages, include separately shipped assets, and reje
   const module = fs.readFileSync(path.join(root, 'packages/mind-core/src/licenses.ts'), 'utf8');
   const catalog = JSON.parse(module.split('export default ')[1].slice(0, -2));
   assert.equal(catalog.texts[catalog.apps.MealMind.find((entry) => entry.name === 'Bundled model').text], 'Model notice.');
-  assert.match(fs.readFileSync(path.join(root, 'Desktop/THIRD-PARTY-NOTICES.txt'), 'utf8'), /Example notice/);
+  const desktopNotices = fs.readFileSync(path.join(root, 'Desktop/THIRD-PARTY-NOTICES.txt'), 'utf8');
+  assert.match(desktopNotices, /Example notice/);
+  assert.match(desktopNotices, /Bundled CalMind[\s\S]*Example notice/);
   assert.match(fs.readFileSync(path.join(root, 'ReadMind/public/licenses.html'), 'utf8'), /Copyright the app authors/);
   sample.integrity = 'sha512-replacement';
   write('AcctMind/package-lock.json', locks);
