@@ -1,17 +1,21 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { mkdtemp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } = require('node:fs/promises');
-const { tmpdir } = require('node:os');
+const { mkdtemp, mkdir, readdir, readFile, readlink, realpath, rm, stat, writeFile } = require('node:fs/promises');
+const { hostname, tmpdir } = require('node:os');
 const { join, resolve, sep } = require('node:path');
 
 // The hidden integration smoke, on macOS, Windows and Linux (CI runs it on the packaged Windows and Linux builds):
 //   node test/smoke.cjs [<packaged MindSuite executable>]
+// The focused lost-lease regression uses the POSIX singleton symlink:
+//   node test/smoke.cjs --scroll-lease-quit [<packaged MindSuite executable>]
 
 const directory = resolve(__dirname, '..');
-const supplied = process.argv[2];
+const options = process.argv.slice(2);
+const leaseQuitOnly = options.includes('--scroll-lease-quit');
+const supplied = options.find(argument => argument !== '--scroll-lease-quit');
 const electron = supplied ? resolve(supplied) : require('electron');
 const appArgs = supplied ? [] : [directory];
 // Hosted runners are slower than a developer's Mac; there every wait gets three times as long.
@@ -101,6 +105,87 @@ async function closeAndCheck(running, scroll) {
   const exited = once(running.child, 'exit', { signal: AbortSignal.timeout(15000) });
   const [, result] = await Promise.all([evaluate(scroll, 'setTimeout(() => window.scrollmind.quit(), 150); true'), exited]);
   assert.equal(result[0], 0, 'the bundled app closed after flushing ScrollMind');
+}
+
+async function cleanup(root, running) {
+  if (running && running.child.exitCode === null && running.child.signalCode === null) {
+    const exited = once(running.child, 'exit');
+    running.child.kill('SIGKILL');
+    await exited;
+  }
+  // Windows holds a dead app's files a moment longer: retry, and never let cleanup hide the smoke's own result.
+  await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(error => console.error('cleanup:', error.message));
+}
+
+async function stopFixtureLease(root, running) {
+  const lock = await readlink(join(root, 'documents', 'ScrollMind', 'App', 'SingletonLock'));
+  const prefix = hostname() + '-';
+  assert(lock.startsWith(prefix), 'the fixture lease belongs to this host');
+  const pid = Number(lock.slice(prefix.length));
+  assert(Number.isSafeInteger(pid) && pid > 1, 'the fixture lock identifies a process');
+  const owner = execFileSync('ps', ['-p', String(pid), '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8', timeout: 3000 }).trim();
+  const [, parent, args] = owner.match(/^(\d+)\s+(.+)$/) ?? [];
+  assert.equal(Number(parent), running.child.pid, 'the fixture app started this process');
+  assert.match(args, /(?:^|\s)--mindsuite-scroll-lease(?:\s|$)/, 'the fixture process is a ScrollMind lease helper');
+  process.kill(pid, 'SIGKILL');
+  await waitFor(() => running.log().includes('the ScrollMind lease ended on its own'), 'the app to observe its lost lease');
+}
+
+async function closeAfterLeaseLoss(running, scroll, expectedCode) {
+  const closed = once(running.child, 'close', { signal: AbortSignal.timeout(15000) });
+  const [, [code, signal]] = await Promise.all([evaluate(scroll, 'setTimeout(() => window.scrollmind.quit(), 150); true'), closed]);
+  assert.equal(signal, null, running.log());
+  assert.equal(code, expectedCode, running.log());
+  assert.doesNotMatch(running.log(), /ScrollMind is still saving/);
+}
+
+async function checkLostLeaseQuit() {
+  assert.notEqual(process.platform, 'win32', 'the focused quit smoke requires a POSIX SingletonLock');
+  const root = await mkdtemp(join(tmpdir(), 'mindsuite-lease-quit-'));
+  let running;
+  try {
+    async function reopen() {
+      running = await launch(root);
+      const shell = await running.page('/shell.html');
+      await evaluate(shell, 'window.suite.select("scrollmind", "left")');
+      const scroll = await running.page('/scrollmind/src/renderer/index.html');
+      await waitFor(() => evaluate(scroll, 'window.scrollmindDebug && document.querySelector("#status").textContent === "Saved"'), 'the saved ScrollMind workspace');
+      return scroll;
+    }
+
+    const setRuling = value => `(() => {
+      const ruling = document.querySelector('#paper-pattern');
+      ruling.value = ${JSON.stringify(value)};
+      ruling.dispatchEvent(new Event('change', { bubbles: true }));
+      return window.scrollmindDebug.getSnapshot().settings.paper;
+    })()`;
+    const savedRuling = 'window.scrollmindDebug.getSnapshot().settings.paper';
+    const acceptsSave = 'document.querySelector("#status").textContent === "Saved"';
+
+    let scroll = await reopen();
+    assert.equal(await evaluate(scroll, setRuling('dots')), 'dots');
+    await waitFor(() => evaluate(scroll, acceptsSave), 'the fixture ruling to save');
+    await stopFixtureLease(root, running);
+    await assert.rejects(evaluate(scroll, 'window.scrollmind.saveChanges({})'), /its lease ended/);
+    await closeAfterLeaseLoss(running, scroll, 0);
+
+    scroll = await reopen();
+    assert.equal(await evaluate(scroll, savedRuling), 'dots', 'closing without the lease preserved the saved document');
+    await stopFixtureLease(root, running);
+    assert.equal(await evaluate(scroll, setRuling('grid')), 'grid', 'the renderer has unsaved changes');
+    await closeAfterLeaseLoss(running, scroll, 1);
+    assert.match(running.log(), /^Error: .*scroll:save-changes.*its lease ended/m, 'the host received the renderer’s real save error');
+
+    scroll = await reopen();
+    assert.equal(await evaluate(scroll, savedRuling), 'dots', 'the rejected edit never replaced the saved document');
+    await closeAndCheck(running, scroll);
+    console.log('ScrollMind closed after losing its lease with saved work and reported the actual save error with pending edits.');
+  } catch (error) {
+    if (running) console.error(running.log());
+    throw error;
+  } finally {
+    await cleanup(root, running);
+  }
 }
 
 // MealMind and AcctMind run their own local exports in sessions of their own; AcctMind has its Tauri shell's iCloud bridge; CalMind and MealMind only the browser sign-in's.
@@ -255,17 +340,11 @@ async function main() {
     if (running) console.error(running.log());
     throw error;
   } finally {
-    if (running && running.child.exitCode === null && running.child.signalCode === null) {
-      const exited = once(running.child, 'exit');
-      running.child.kill('SIGKILL');
-      await exited;
-    }
-    // Windows holds a dead app's files a moment longer: retry, and never let cleanup hide the smoke's own result.
-    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(error => console.error('cleanup:', error.message));
+    await cleanup(root, running);
   }
 }
 
 // A smoke that cannot finish fails instead of hanging the job (a leftover child can keep this process alive).
 const watchdog = setTimeout(() => { console.error('smoke: gave up after 10 minutes'); process.exit(1); }, 10 * 60 * 1000 * patience);
 watchdog.unref();
-main().then(() => process.exit(process.exitCode ?? 0), error => { console.error(error); process.exit(1); });
+(leaseQuitOnly ? checkLostLeaseQuit() : main()).then(() => process.exit(process.exitCode ?? 0), error => { console.error(error); process.exit(1); });

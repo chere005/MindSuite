@@ -287,7 +287,9 @@ function start() {
       await Promise.allSettled(pending.values());
       await note?.finish();
       note = null;
-      await scroll?.finish();
+      const scrollClose = await scroll?.finish();
+      // Let process exit dispose of any SQLite handles still open after the lease was lost.
+      if (scrollClose?.leaseLost) quitting = true;
       saveState();
       for (const view of views.values()) {
         window.contentView.removeChildView(view);
