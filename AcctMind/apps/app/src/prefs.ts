@@ -16,7 +16,7 @@ import type { AmountMode, SortMode } from '@acctmind/core';
 
 const KEY = 'acctmind.prefs.v1';
 
-export type TransactionColumn = 'category' | 'account' | 'amount' | 'balance';
+export type TransactionColumn = 'date' | 'category' | 'account' | 'amount' | 'balance';
 export type TransactionColumnWidths = Record<TransactionColumn, number | null>;
 export type BudgetColumn = 'target' | 'allocated' | 'spent' | 'remaining';
 export type BudgetColumnWidths = Record<BudgetColumn, number | null>;
@@ -53,7 +53,7 @@ export type Prefs = {
 /** What a device that has never chosen anything gets. */
 export const DEFAULTS: Prefs = {
   amountMode: 'cents', sort: 'date', collapsed: [], budgetSelection: null,
-  transactionColumnWidths: { category: null, account: null, amount: null, balance: null },
+  transactionColumnWidths: { date: null, category: null, account: null, amount: null, balance: null },
   budgetColumnWidths: { target: null, allocated: null, spent: null, remaining: null },
 };
 
@@ -90,6 +90,7 @@ export async function loadPrefs(): Promise<Prefs> {
       budgetSelection: typeof month === 'string' && typeof selectedIn === 'string'
         ? { month, selectedIn } : null,
       transactionColumnWidths: {
+        date: readWidth(transactionColumns.date),
         category: readWidth(transactionColumns.category), account: readWidth(transactionColumns.account),
         amount: readWidth(transactionColumns.amount), balance: readWidth(transactionColumns.balance),
       },

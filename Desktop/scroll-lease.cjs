@@ -21,6 +21,9 @@ function runLease(app, { platform = process.platform, parent = Number(process.en
     process.stdout.write('busy\n', () => app.exit(0));
     return;
   }
+  // This helper shares the host's app bundle. A normal Quit can reach it too.
+  // The parent's release paths use app.exit() or terminate the child directly.
+  app.on('before-quit', event => event.preventDefault());
   process.stdout.write('locked\n');
   if (platform !== 'win32') {
     process.stdin.resume();

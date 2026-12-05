@@ -1,7 +1,6 @@
 'use strict';
 
 const { app, clipboard, dialog, ipcMain, screen, session, shell, WebContentsView } = require('electron');
-const { once } = require('node:events');
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { acquireLease, releaseLease } = require('./scroll-lease.cjs');
@@ -22,15 +21,26 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
   const channels = [];
   let store, view, pen, copy, sync, copyTimer, closeReply, clipboardFixture = '';
   const syncHolds = new Map();
-  let syncListener = null, syncHoldSeq = 0;
+  let syncListener = null, syncHoldSeq = 0, stoppingSync;
   const main = file => require(join(root, 'src/main', file));
   const hasLease = () => lease.exitCode === null && lease.signalCode === null;
+  function getStore() {
+    if (!hasLease()) throw new Error('The ScrollMind workspace is unavailable (its lease ended).');
+    return store;
+  }
+  const answerHolds = () => { for (const [id, resolve] of syncHolds) { syncHolds.delete(id); resolve(false); } };
+  function stopSync() {
+    answerHolds();
+    return stoppingSync ??= sync?.dispose().catch(() => {});
+  }
   let releasing = false;
   lease.once('exit', (code, signal) => {
     if (releasing) return;
     console.error(`MindSuite: the ScrollMind lease ended on its own (${signal || code})`);
-    // Another app may now open this workspace; iCloud sync must not keep writing beside it.
-    void sync?.dispose().catch(() => {});
+    // Another app may now open the workspace. Stop scheduling sync or copies from this window.
+    clearTimeout(copyTimer);
+    copy?.dispose();
+    void stopSync();
   });
   async function release() {
     if (!hasLease()) return;
@@ -40,6 +50,7 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
 
   try {
     const { validateSnapshot } = await import(pathToFileURL(join(root, 'src/core/model.mjs')).href);
+    if (!hasLease()) throw new Error('The ScrollMind workspace lease ended before it could open.');
     const { createDocumentWorkspaces } = main('documents.cjs');
     const { createDocumentIO } = main('document-io.cjs');
     const { createICloudCopy, iCloudDriveRoot } = main('icloud-copy.cjs');
@@ -50,7 +61,7 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
       stateFile: join(dataDirectory, 'App/icloud-copy-state.json'),
     });
     store = createDocumentWorkspaces(dataDirectory, { validate: validateSnapshot });
-    const documents = createDocumentIO({ getStore: () => store, getWindow: () => window, dataDirectory, testing });
+    const documents = createDocumentIO({ getStore, getWindow: () => window, dataDirectory, testing });
     const localSession = session.fromPartition('mindsuite-scroll');
     localSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     localSession.webRequest.onBeforeRequest((details, callback) => {
@@ -71,9 +82,8 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
       syncHolds.delete(value.id);
       waiting(value.ok === true);
     });
-    const answerHolds = () => { for (const [id, resolve] of syncHolds) { syncHolds.delete(id); resolve(false); } };
     async function holdShown(key) {
-      if (!hasLease()) throw Object.assign(new Error('The ScrollMind workspace is unavailable.'), { code: 'LOCAL_CHANGED' });
+      if (!hasLease() || stoppingSync) throw Object.assign(new Error('The ScrollMind workspace is unavailable.'), { code: 'LOCAL_CHANGED' });
       if (contents.isDestroyed() || contents.isCrashed() || syncListener !== contents || contents.isLoading()) return async () => {};
       const id = ++syncHoldSeq;
       const ok = await new Promise(resolve => {
@@ -88,25 +98,33 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
     try { ({ createSyncService } = main('icloud-sync-service.cjs')); ({ CLOUD } = main('icloud-web.cjs')); } catch { createSyncService = null; }
     if (createSyncService && CLOUD && !testing) {
       sync = createSyncService({
-        dataDirectory, getStore: () => { if (!hasLease()) throw new Error('The ScrollMind workspace is unavailable.'); return store; },
+        dataDirectory, getStore,
         config: CLOUD, icon: windowIcon(root),
         log: line => console.log(`ScrollMind ${line}`), holdShown,
         openReader: () => { void shell.openExternal('https://seancheren.com/MindSuite/#scrollmind').catch(() => {}); },
-        onChanged: what => { copy.changed(); if (!contents.isDestroyed()) contents.send('sync:changed', what); },
+        onChanged: what => {
+          if (!hasLease()) return;
+          copy.changed();
+          if (!contents.isDestroyed()) contents.send('sync:changed', what);
+        },
       });
     }
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', event => event.preventDefault());
     contents.on('will-attach-webview', event => event.preventDefault());
 
-    function handle(channel, callback) {
+    function handle(channel, callback, { allowWithoutLease = false } = {}) {
       ipcMain.handle(channel, (event, ...args) => {
-        if (!hasLease() || event.sender !== contents || event.senderFrame !== contents.mainFrame) {
-          const why = !hasLease() ? 'its lease ended' : event.sender !== contents ? 'another page asked' : 'a subframe asked';
-          throw new Error(`The ScrollMind workspace is unavailable (${why}).`);
-        }
+        const why = event.sender !== contents ? 'another page asked'
+          : event.senderFrame !== contents.mainFrame ? 'a subframe asked'
+          : !allowWithoutLease && !hasLease() ? 'its lease ended' : null;
+        if (why) throw new Error(`The ScrollMind workspace is unavailable (${why}).`);
         const result = callback(...args);
-        if (changesWriting.has(channel)) Promise.resolve(result).then(() => { copy.changed(); sync?.changed(); }, () => {});
+        if (changesWriting.has(channel)) Promise.resolve(result).then(() => {
+          if (!hasLease()) return;
+          copy.changed();
+          sync?.changed();
+        }, () => {});
         return result;
       });
       channels.push(channel);
@@ -139,8 +157,9 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
     });
     handle('window:toggle-fullscreen', () => window.setFullScreen(!window.isFullScreen()));
     handle('window:leave-fullscreen', () => window.setFullScreen(false));
-    handle('app:quit', () => window.close());
-    handle('window:ready-to-close', result => closeReply?.(result?.error));
+    // The renderer still needs to tell us whether any edits remain after losing the lease.
+    handle('app:quit', () => window.close(), { allowWithoutLease: true });
+    handle('window:ready-to-close', result => closeReply?.(result?.error), { allowWithoutLease: true });
     handle('notebook:open-folder', async () => {
       const error = await shell.openPath(dataDirectory);
       if (error) throw new Error(error);
@@ -164,12 +183,12 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
     await contents.loadFile(join(root, 'src/renderer/index.html'));
     const { createNativePen, pagePoint, RELEASED } = main('native-pen.cjs');
     const penHelper = scrollPenHelper(process.platform, root);
-    if (!testing) {
+    if (!testing && hasLease()) {
       copyTimer = setTimeout(() => { void copy.sync(); }, 20000);
       copyTimer.unref();
+      void sync?.startup().catch(error => console.error(`ScrollMind iCloud sync: ${error?.message ?? error}`));
     }
-    void sync?.startup().catch(error => console.error(`ScrollMind iCloud sync: ${error?.message ?? error}`));
-    if (!testing && penHelper) {
+    if (!testing && penHelper && hasLease()) {
       const { penAccessPrompt } = main('pen-access.cjs');
       let asked = false;
       pen = createNativePen({
@@ -190,7 +209,7 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
           }).catch(() => {});
         },
         onState: state => {
-          if (!view.getVisible() || !window.isFocused() || contents.isDestroyed()) return;
+          if (!hasLease() || !view.getVisible() || !window.isFocused() || contents.isDestroyed()) return;
           let point;
           if (Number.isFinite(state?.x) && Number.isFinite(state?.y)) {
             const display = screen.getAllDisplays().find(candidate => /wacom/i.test(candidate.label))
@@ -217,7 +236,8 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
         await new Promise((resolve, reject) => {
           const timer = setTimeout(() => {
             closeReply = null;
-            reject(new Error('ScrollMind is still saving. Try closing again.'));
+            reject(new Error(hasLease() ? 'ScrollMind is still saving. Try closing again.'
+              : 'ScrollMind lost access to its workspace and did not confirm that all edits were saved.'));
           }, 10000);
           closeReply = error => {
             closeReply = null;
@@ -228,26 +248,27 @@ async function openScrollMind(window, root, dataDirectory, { testing = false } =
           contents.send('app:before-close');
         });
       }
-      answerHolds();
-      await sync?.dispose().catch(() => {});
-      answerHolds();
-      await store.flush();
-      await store.close();
+      await stopSync();
+      // Both store operations can write to disk. A clean renderer can close without them after lease loss.
+      if (hasLease()) await store.flush();
+      if (hasLease()) await store.close();
       clearTimeout(copyTimer);
-      await copy.flush().catch(() => {});
+      if (hasLease()) await copy.flush().catch(() => {});
       copy.dispose();
       pen?.stop();
       for (const channel of channels) ipcMain.removeHandler(channel);
+      const leaseLost = !hasLease();
       await release();
+      return { leaseLost };
     }
     return { view, finish };
   } catch (error) {
-    await sync?.dispose().catch(() => {});
+    await stopSync();
     pen?.stop();
     clearTimeout(copyTimer);
     for (const channel of channels) ipcMain.removeHandler(channel);
-    await store?.close().catch(() => {});
-    await copy?.flush().catch(() => {});
+    if (hasLease()) await store?.close().catch(() => {});
+    if (hasLease()) await copy?.flush().catch(() => {});
     copy?.dispose();
     view?.webContents.close();
     await release();

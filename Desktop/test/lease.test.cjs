@@ -49,10 +49,21 @@ test('a refused lease says why: busy, an early exit with its stderr, or no answe
 // runLease in a real child process with a stand-in Electron app; `parent` is another disposable process.
 function leaseProcess(platform, parentPid) {
   const script = `const { runLease } = require(${JSON.stringify(require.resolve('../scroll-lease.cjs'))});
-    runLease({ setPath() {}, setActivationPolicy() {}, requestSingleInstanceLock: () => true, exit: code => process.exit(code) },
-      { platform: ${JSON.stringify(platform)}, parent: ${parentPid} });`;
+    const { EventEmitter } = require('node:events');
+    const app = Object.assign(new EventEmitter(), {
+      setPath() {}, setActivationPolicy() {}, requestSingleInstanceLock: () => true, exit: code => process.exit(code),
+    });
+    runLease(app, { platform: ${JSON.stringify(platform)}, parent: ${parentPid} });
+    process.on('message', message => {
+      if (message !== 'quit') return;
+      let prevented = false;
+      app.emit('before-quit', { preventDefault() { prevented = true; } });
+      if (prevented) process.send('quit prevented');
+      else app.exit(1);
+    });
+    process.channel.unref();`;
   const dir = mkdtempSync(join(tmpdir(), 'lease-run-'));
-  const child = spawn(process.execPath, ['-e', script], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, MINDSUITE_SCROLL_PROFILE: join(dir, 'profile') } });
+  const child = spawn(process.execPath, ['-e', script], { stdio: ['pipe', 'pipe', 'inherit', 'ipc'], env: { ...process.env, MINDSUITE_SCROLL_PROFILE: join(dir, 'profile') } });
   child.once('exit', () => rmSync(dir, { recursive: true, force: true }));
   return child;
 }
@@ -70,7 +81,20 @@ test('on Windows the lease ignores a closed stdin but never outlives the app tha
   } finally { parent.kill(); lease.kill(); }
 });
 
-test('elsewhere a closed stdin ends the lease; releaseLease ends a Windows lease outright', async () => {
+test('normal Quit preserves the lease until the parent closes stdin', async () => {
+  const lease = leaseProcess('darwin', 0);
+  try {
+    assert.equal((await once(lease.stdout, 'data'))[0].toString().trim(), 'locked');
+    const reply = once(lease, 'message', { signal: AbortSignal.timeout(4000) });
+    lease.send('quit');
+    assert.equal((await reply)[0], 'quit prevented');
+    const exited = once(lease, 'exit', { signal: AbortSignal.timeout(4000) });
+    lease.stdin.end();
+    assert.deepEqual(await exited, [0, null]);
+  } finally { lease.kill(); }
+});
+
+test('on Linux a closed stdin ends the lease; releaseLease ends a Windows lease outright', async () => {
   const lease = leaseProcess('linux', 0);
   assert.equal((await once(lease.stdout, 'data'))[0].toString().trim(), 'locked');
   lease.stdin.end();

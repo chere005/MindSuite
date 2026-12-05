@@ -102,14 +102,14 @@ const sameEdges = async (page: Page, a: string, b: string): Promise<void> => {
   expect(Math.abs((x.x + x.width) - (y.x + y.width)), `${a} right vs ${b}`).toBeLessThanOrEqual(1);
 };
 
-async function dragGripLeft(page: Page, grip: Locator, distance: number) {
+async function dragGrip(page: Page, grip: Locator, offset: number) {
   const handle = (await grip.boundingBox())!;
   const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x - distance, y, { steps: 6 });
+  await page.mouse.move(x + offset, y, { steps: 6 });
   await page.mouse.up();
-  await expect.poll(async () => (await grip.boundingBox())!.x).toBeCloseTo(handle.x - distance, 0);
+  await expect.poll(async () => (await grip.boundingBox())!.x).toBeCloseTo(handle.x + offset, 0);
 }
 
 const noOverflow = async (page: Page) => {
@@ -298,6 +298,7 @@ test.describe('1280x820, editable', () => {
   });
 
   test('transaction column grips resize together with each cell and remember their widths', async ({ page }) => {
+    await offline(page);
     await withStore(page, wideLedger());
     const all = page.getByTestId('wide-account-all');
     await all.click();
@@ -318,18 +319,18 @@ test.describe('1280x820, editable', () => {
     const defaultAccount = await accountWidth();
     const defaultAmount = await amountWidth();
 
-    await dragGripLeft(page, categoryGrip, 48);
+    await dragGrip(page, categoryGrip, -48);
     await expect.poll(categoryWidth).toBeCloseTo(defaultCategory + 48, 0);
     expect(await accountWidth()).toBeCloseTo(defaultAccount, 0);
 
-    await dragGripLeft(page, accountGrip, 40);
+    await dragGrip(page, accountGrip, -40);
     await expect.poll(accountWidth).toBeCloseTo(defaultAccount + 40, 0);
     await accountGrip.press('ArrowLeft');
     await expect.poll(accountWidth).toBeGreaterThan(defaultAccount + 40);
     const category = await categoryWidth();
     const account = await accountWidth();
     expect(category).toBeCloseTo(defaultCategory + 48, 0);
-    await dragGripLeft(page, amountGrip, 32);
+    await dragGrip(page, amountGrip, -32);
     await expect.poll(amountWidth).toBeCloseTo(defaultAmount + 32, 0);
 
     await page.reload();
@@ -353,7 +354,7 @@ test.describe('1280x820, editable', () => {
     await expect(page.getByTestId('col-balance')).toBeVisible();
     await expect.poll(categoryWidth).toBeCloseTo(category, 0);
     const defaultBalance = await balanceWidth();
-    await dragGripLeft(page, balanceGrip, 40);
+    await dragGrip(page, balanceGrip, -40);
     await expect.poll(balanceWidth).toBeCloseTo(defaultBalance + 40, 0);
     await sameEdges(page, 'col-balance', 'quick-balance');
     expect((await row.getByTestId('wide-row-balance').boundingBox())!.width).toBeCloseTo(defaultBalance + 40, 0);
@@ -381,6 +382,53 @@ test.describe('1280x820, editable', () => {
     expect(await accountWidth()).toBeCloseTo(account, 0);
     await accountGrip.dblclick();
     await expect.poll(accountWidth).toBeCloseTo(defaultAccount, 0);
+  });
+
+  test('the date column resizes from its right edge and remembers its width', async ({ page }) => {
+    await offline(page);
+    await page.addInitScript(() => {
+      const key = 'acctmind.prefs.v1';
+      if (localStorage.getItem(key) === null) {
+        localStorage.setItem(key, JSON.stringify({ transactionColumnWidths: { category: 156 } }));
+      }
+    });
+    await withStore(page, wideLedger());
+    const all = page.getByTestId('wide-account-all');
+    await all.click();
+
+    const grip = page.getByRole('separator', { name: 'Resize Date column' });
+    const quickDate = page.getByTestId('quick-date');
+    const dateWidth = async () => (await quickDate.boundingBox())!.width;
+    const categoryWidth = async () => (await page.getByTestId('col-category').boundingBox())!.width;
+    await expect(grip).toBeVisible();
+    const defaultDate = await dateWidth();
+    expect(defaultDate).toBeCloseTo(72, 0);
+    expect(await categoryWidth()).toBeCloseTo(156, 0);
+
+    await dragGrip(page, grip, 48);
+    await grip.press('ArrowRight');
+    const resizedDate = defaultDate + 64;
+    await expect.poll(dateWidth).toBeCloseTo(resizedDate, 0);
+    await sameEdges(page, 'col-date', 'quick-date');
+    const rowDate = page.getByTestId('wide-row-date').first();
+    const header = (await page.getByTestId('col-date').boundingBox())!;
+    const body = (await rowDate.boundingBox())!;
+    expect(body.x).toBeCloseTo(header.x, 0);
+    expect(body.width).toBeCloseTo(header.width, 0);
+
+    await page.reload();
+    await all.click();
+    await expect.poll(dateWidth).toBeCloseTo(resizedDate, 0);
+    expect(await categoryWidth()).toBeCloseTo(156, 0);
+    await page.getByTestId('wide-account-a-chk').click();
+    await expect.poll(dateWidth).toBeCloseTo(resizedDate, 0);
+    await grip.dblclick();
+    await expect.poll(dateWidth).toBeCloseTo(defaultDate, 0);
+
+    await page.setViewportSize({ width: 880, height: 820 });
+    await page.getByTestId('tab-transactions').click();
+    await expect(grip).toHaveCount(0);
+    await expect(page.getByTestId('txn-row').first()).toBeVisible();
   });
 
   test('quick-entry rules ask for approval beside the category', async ({ page }) => {
@@ -484,6 +532,7 @@ test.describe('1280x820, editable', () => {
   });
 
   test('budget column grips resize without editing assigned amounts and follow the table viewport', async ({ page }) => {
+    await offline(page);
     await page.setViewportSize({ width: 1700, height: 820 });
     const sample = JSON.parse(wideLedger()) as { lines: { id: string; name: string; order: number }[] };
     const first = sample.lines[0]!;
@@ -502,7 +551,7 @@ test.describe('1280x820, editable', () => {
     const originalTarget = await width('target');
     const originalRemaining = await width('remaining');
 
-    await dragGripLeft(page, target, 72);
+    await dragGrip(page, target, -72);
     await remaining.press('ArrowLeft');
     await expect.poll(() => width('target')).toBeCloseTo(originalTarget + 72, 0);
     await expect.poll(() => width('remaining')).toBeCloseTo(originalRemaining + 16, 0);

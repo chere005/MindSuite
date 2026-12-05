@@ -3,13 +3,13 @@ import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 const STEP = 16;
 
 const handle: CSSProperties = {
-  position: 'absolute', zIndex: 1, left: -12, width: 16, top: -6, bottom: -6,
+  position: 'absolute', zIndex: 1, width: 16, top: -6, bottom: -6,
   display: 'grid', placeItems: 'center', cursor: 'col-resize', touchAction: 'none', userSelect: 'none',
 };
 const line: CSSProperties = { height: '70%', width: 2, borderRadius: 1, pointerEvents: 'none' };
 
 /** A focusable divider on the side that moves when the column changes width. */
-export function ColumnGrip({ label, testID, width, min, max, lineColor, activeColor, onChange }: {
+export function ColumnGrip({ label, testID, width, min, max, lineColor, activeColor, onChange, edge = 'left' }: {
   label: string;
   testID: string;
   width: number;
@@ -18,7 +18,9 @@ export function ColumnGrip({ label, testID, width, min, max, lineColor, activeCo
   lineColor: string;
   activeColor: string;
   onChange: (width: number | null) => void;
+  edge?: 'left' | 'right';
 }) {
+  const direction = edge === 'left' ? -1 : 1;
   const drag = useRef<{ id: number; x: number; width: number } | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const [hovered, setHovered] = useState(false);
@@ -26,7 +28,7 @@ export function ColumnGrip({ label, testID, width, min, max, lineColor, activeCo
   const clamp = (value: number) => Math.max(min, Math.min(max, Math.round(value)));
   const proposed = (event: PointerEvent<HTMLDivElement>) => {
     const start = drag.current;
-    return start?.id === event.pointerId ? clamp(start.width + start.x - event.clientX) : null;
+    return start?.id === event.pointerId ? clamp(start.width + direction * (event.clientX - start.x)) : null;
   };
   const clear = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== event.pointerId) return;
@@ -39,8 +41,8 @@ export function ColumnGrip({ label, testID, width, min, max, lineColor, activeCo
     <div
       role="separator" aria-label={`Resize ${label} column`} aria-orientation="vertical"
       aria-valuemin={min} aria-valuemax={max} aria-valuenow={preview ?? width}
-      title={`Drag left to widen ${label}. Double-click to reset.`}
-      tabIndex={0} data-testid={testID} style={handle}
+      title={`Drag ${edge} to widen ${label}. Double-click to reset.`}
+      tabIndex={0} data-testid={testID} style={{ ...handle, [edge]: -12 }}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -68,12 +70,12 @@ export function ColumnGrip({ label, testID, width, min, max, lineColor, activeCo
         const key = event.key;
         if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Enter') return;
         event.preventDefault();
-        const next = key === 'Enter' ? null : clamp(width + (key === 'ArrowLeft' ? STEP : -STEP));
+        const next = key === 'Enter' ? null : clamp(width + direction * (key === 'ArrowRight' ? STEP : -STEP));
         if (next !== width) onChange(next);
       }}
     >
       <span aria-hidden style={{ ...line, background: highlighted ? activeColor : lineColor,
-        ...(preview === null ? {} : { height: '100%', transform: `translateX(${width - preview}px)` }),
+        ...(preview === null ? {} : { height: '100%', transform: `translateX(${direction * (preview - width)}px)` }),
       }} />
     </div>
   );
