@@ -10,12 +10,12 @@
 // and the sign-in's return is played on the app's real loopback listener.
 
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const http = require('node:http');
 const { mkdtemp, readFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
+const { dirname, join, resolve } = require('node:path');
 
 const directory = resolve(__dirname, '..');
 const supplied = process.argv[2];
@@ -137,6 +137,15 @@ async function main() {
       assert.equal(dock.readUInt32BE(16), 256, 'the Dock icon width');
       assert.equal(dock.readUInt32BE(20), 256, 'the Dock icon height');
       assert.doesNotMatch(log, /CalMind Dock icon:/);
+      if (supplied) {
+        // Load the shipped extension in a windowless host without pinning a test app in the user's Dock.
+        const probe = join(root, 'dock-tile');
+        const plugIn = resolve(dirname(electron), '../PlugIns/CalMindDockTile.docktileplugin');
+        const options = { stdio: 'inherit', timeout: 30_000 };
+        execFileSync('/usr/bin/xcrun', ['--sdk', 'macosx', 'clang', '-fobjc-arc', '-Wall', '-Wextra', '-Werror', '-framework', 'AppKit',
+          join(__dirname, 'dock-tile.m'), '-o', probe], options);
+        execFileSync(probe, [plugIn], options);
+      }
     }
     console.log(`Hidden ${process.platform} smoke passed: the bundled CalMind opened offline, kept its window, reached only the stand-in API and signed in over the loopback.`);
   } catch (error) {

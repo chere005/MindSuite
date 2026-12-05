@@ -56,7 +56,15 @@ test('the packaged feed file, the app and the release lane agree on one fixed fe
 test('entitlements grant exactly JIT', () => {
   const keys = [...read('entitlements.mac.plist').matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map(match => match[1]);
   assert.deepEqual(keys, ['com.apple.security.cs.allow-jit']);
-  assert.equal(pkg.build.mac.extendInfo, undefined, 'CalMind asks for no camera or microphone');
+});
+
+test('only the Mac app registers the bundled Dock tile plug-in', () => {
+  assert.deepEqual(pkg.build.mac.extendInfo, { NSDockTilePlugIn: 'CalMindDockTile.docktileplugin' });
+  const afterPack = require(join(__dirname, '..', pkg.build.afterPack));
+  for (const electronPlatformName of ['win32', 'linux', 'mas']) {
+    // These platforms pass without a Mac packager, compiler or signing tools.
+    assert.equal(afterPack({ electronPlatformName }), undefined);
+  }
 });
 
 test('a release names CalMind\'s own tag, page and feed, and runs nothing outside CalMind/', () => {
