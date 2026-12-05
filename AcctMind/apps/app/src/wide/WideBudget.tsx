@@ -1,6 +1,5 @@
 /**
- * The wide Budget screen: ONE compact totals line (Unassigned, Overspent,
- * Short of target) and the category groups with their lines — Target,
+ * The wide Budget screen: account cash and budget totals, then the category groups with their lines — Target,
  * Allocated, Spent, Remaining (tinted by core's `lineTone`) and a Snooze box.
  *
  * The owner, 2026-11-21: "the status tab is overkill.. just a snooze check
@@ -46,9 +45,10 @@ const step = (m: string, by: number) => {
 
 export function WideBudget({
   groups, totals, budgetMonth, categoryId, onMonth, selectedId, readOnly, onSelect, onAddLine, onAssignLines,
+  onManageCategories, canBalanceSpending, onBalanceSpending,
 }: {
   groups: readonly SheetGroup[];
-  totals: { unassigned: number; overspent: number; short: number };
+  totals: { held: number; unassigned: number; overspent: number; short: number };
   budgetMonth: string;
   categoryId: string | null;
   onMonth: (m: string) => void;
@@ -57,6 +57,9 @@ export function WideBudget({
   onSelect: (lineId: string) => void;
   onAddLine: () => void;
   onAssignLines: (lines: readonly SheetLine[], mode: AssignMode) => void;
+  onManageCategories: () => void;
+  canBalanceSpending: boolean;
+  onBalanceSpending: () => void;
 }) {
   const snooze = useContext(SnoozeLineContext);
   const scope = JSON.stringify([budgetMonth, categoryId]);
@@ -85,16 +88,28 @@ export function WideBudget({
             <Text style={styles.stepText}>›</Text>
           </Pressable>
           <View style={styles.grow} />
-          {!readOnly && <Btn label="+ Line" onPress={onAddLine} testID="wide-add-line" />}
+          {!readOnly && groups.length > 0 && (
+            <>
+              <Btn label="Balance categorized spending" onPress={onBalanceSpending}
+                disabled={!canBalanceSpending} testID="wide-balance-spending" />
+              <Btn label="+ Line" onPress={onAddLine} testID="wide-add-line" />
+            </>
+          )}
         </View>
 
         <View style={styles.totals} testID="wide-totals">
-          <Text style={styles.total}><Text style={styles.dim}>Unassigned </Text><Text style={[styles.b, totals.unassigned < 0 && styles.neg]}>{formatAmount(totals.unassigned)}</Text></Text>
+          <Text style={styles.total}><Text style={styles.dim}>Available to assign </Text><Text style={[styles.b, totals.unassigned < 0 && styles.neg]} testID="wide-available">{formatAmount(totals.unassigned)}</Text></Text>
+          <Text style={styles.total}><Text style={styles.dim}>Account cash </Text><Text style={styles.b} testID="wide-held">{formatAmount(totals.held)}</Text></Text>
           <Text style={styles.total}><Text style={styles.dim}>Overspent </Text><Text style={[styles.b, totals.overspent > 0 && styles.neg]}>{formatAmount(totals.overspent)}</Text></Text>
           <Text style={styles.total}><Text style={styles.dim}>Short of target </Text><Text style={styles.b} testID="wide-short">{formatAmount(totals.short)}</Text></Text>
         </View>
 
-        <View style={styles.table} testID="wide-table">
+        {groups.length === 0 ? (
+          <View style={styles.empty} testID="wide-budget-empty">
+            <Text style={styles.total}>No budget categories yet.</Text>
+            {!readOnly && <Btn label="Manage categories" onPress={onManageCategories} testID="wide-manage-categories" />}
+          </View>
+        ) : <View style={styles.table} testID="wide-table">
           <View style={[styles.row, styles.thead, readOnly && styles.inset]}>
             {!readOnly && <View style={styles.pick} />}
             <View style={styles.cells}>
@@ -153,8 +168,8 @@ export function WideBudget({
               </View>
             ))}
           </ScrollView>
-        </View>
-        {!readOnly && (
+        </View>}
+        {!readOnly && lines.length > 0 && (
           <PickBar
             prefix="wide-budget-picked"
             count={pickedLines.length}
@@ -178,6 +193,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   col: { flex: 1, minHeight: 0, width: '100%', maxWidth: TABLE_MAX, alignSelf: 'center' },
   table: { flex: 1, minHeight: 0 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10 },
   month: { color: T.text, fontSize: 15, fontWeight: '500', minWidth: 120, textAlign: 'center' },
   step: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },

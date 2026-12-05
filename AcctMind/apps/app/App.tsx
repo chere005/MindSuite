@@ -25,7 +25,7 @@ import { StatusBar } from 'expo-status-bar';
 import {
   activeAccountTransactions, addTxn, applyDraft, applyOp, availableOf, budgetFor, budgetIn, duplicateTxn, emptyStore, ensureAccount,
   live, makeTxn, moveLineTo, moveTxnTo,
-  applyImport, clearedTotal, copyProblem, parseStore, ensureCategory, newId, nextColor, planImport, RECONCILE_NAME,
+  applyImport, budgetCategories, clearedTotal, copyProblem, parseStore, newId, nextColor, planImport, RECONCILE_NAME,
   reconcileAdjustment, total, putAccount, putBudget, putCategory, putLine, removeCategoryDeep,
   REORDER_GAP, assignMany, budgetCsv, budgetStart, putBudgetStart, suggestedStart, planSync, serialize, undoTo, linesIn, monthlyBudgetAmounts,
   budgetMonthForView, monthOf, monthSet, setMonth, today, tombstone, tombstoneMany, touch,
@@ -354,18 +354,7 @@ export default function App() {
        * that branch returns above.
        */
       const now = Date.now();
-      // And ALWAYS at least one category, for the same reason: the Budget
-      // tab's only way to make a line is the + beside a category, so a store
-      // with none shows an empty state whose instruction is to go elsewhere.
-      // The owner, 2026-09-15. Both are writes, so both happen only after a
-      // successful read — a damaged store is never written to.
-      // A read-only view (the phone's copy through CloudKit) never creates a
-      // record, not even these defaults: it shows only what the copy holds.
-      const seeded = ensureCategory(
-        ensureAccount(r.store, `acct-${newId()}`, now),
-        `cat-${newId()}`,
-        now,
-      );
+      const seeded = ensureAccount(r.store, `acct-${newId()}`, now);
       if (seeded !== r.store) save(seeded).catch(() => {});
       r = { ...r, store: seeded };
       storeRef.current = r.store;
@@ -622,9 +611,19 @@ export default function App() {
   const txnsLive = useMemo(() => ledger === null ? [] : live(ledger.txns), [ledger?.txns]);
   const accountsLive = useMemo(() => ledger === null ? [] : live(ledger.accounts), [ledger?.accounts]);
   const linesLive = useMemo(() => ledger === null ? [] : live(ledger.lines), [ledger?.lines]);
-  const categoriesLive = useMemo(() => ledger === null ? [] : live(ledger.categories), [ledger?.categories]);
+  const categoriesLive = useMemo(() => ledger === null ? [] : budgetCategories(ledger), [ledger?.categories, ledger?.lines]);
   const choices = useMemo(() => ledger === null ? [] : categoryChoices(ledger), [ledger]);
   const rules = useMemo(() => ledger === null ? [] : categoryRules(ledger), [ledger]);
+
+  const balanceBudgetSpending = () => {
+    if (phase.k !== 'ready' || readOnly) return;
+    const lines = categoriesLive.flatMap((category) => linesIn(linesLive, category.id));
+    const { amounts } = monthlyBudgetAmounts(phase.store, budgetMonth, lines, txnsLive, budgetStart(phase.store));
+    assignBudget(lines.map((line) => {
+      const { budget, spent, carry } = amounts.get(line.id)!;
+      return { line, budgeted: budget, spent, carry };
+    }), 'zero');
+  };
 
   const appMenu = (
     <AppMenu
@@ -806,6 +805,7 @@ export default function App() {
                   if (moved !== null) commit(phase, putLine(phase.store, moved));
                 }}
                 onAssignMany={assignBudget}
+                onBalanceSpending={balanceBudgetSpending}
               />
             )}
 
@@ -915,6 +915,7 @@ export default function App() {
                 onTab={setTab}
                 budgetMonth={budgetMonth}
                 onBudgetMonth={selectBudgetMonth}
+                onBalanceSpending={balanceBudgetSpending}
                 onAssignLines={(rows, mode) => assignBudget(
                   rows.map(({ line, allocated, spent, carry }) => ({ line, budgeted: allocated, spent, carry })),
                   mode,
@@ -934,6 +935,7 @@ export default function App() {
                 }}
                 info={{ ...info, unreadable: copyMeta.unreadable, cachedAt: copyMeta.cachedAt }}
                 menu={appMenu}
+                undo={undoBtn}
                 actions={{
                   onImport: openImport,
                   onExport: onExportBudget,

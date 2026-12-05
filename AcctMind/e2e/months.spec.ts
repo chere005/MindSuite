@@ -24,7 +24,7 @@
  * draws any more.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { addTransaction, assignedIn, fresh, monthBudget, setSign, stored, withStore } from './helpers';
+import { addTransaction, assignedIn, fresh, monthBudget, setSign, stored, thisMonthSet, withStore } from './helpers';
 
 test('Budget opens on the current month after a month rolls over', async ({ page }) => {
   const prefsKey = 'acctmind.prefs.v1';
@@ -272,6 +272,93 @@ test('assignments move Available dollar for dollar while covering an overspent l
   await expect(page.getByTestId('budget-available')).toHaveText('$840.00');
   await expect(page.getByTestId('budget-overspent')).toBeHidden();
   await expect(page.getByTestId('category-available-c1')).toHaveText('$40.00');
+});
+
+test('Balance categorized spending covers deficits and releases surpluses across a filtered month', async ({ page }) => {
+  const prior = lastMonthDay();
+  const previousSet = `m:${prior.slice(0, 7)}`;
+  const nextSet = `m:${firstOfNextMonth().slice(0, 7)}`;
+  const now = firstOfThisMonth();
+  const stamp = { order: 0, created: 1, updated: 1 };
+  const txn = (id: string, date: string, amount: number, category: string | null) => ({
+    id, name: id, amount, date, category, account: 'a1', ...stamp,
+  });
+  await withStore(page, JSON.stringify({
+    v: 4,
+    accounts: [{ id: 'a1', name: 'Account', color: '#4c8bf0', ...stamp }],
+    categories: [
+      { id: 'c1', name: 'Food', color: '#66d695', ...stamp },
+      { id: 'c2', name: 'Bills', color: '#9e5ce0', ...stamp },
+    ],
+    lines: [
+      { id: 'l1', name: 'Groceries', category: 'c1', needs: 15000, ...stamp },
+      { id: 'l2', name: 'Internet', category: 'c2', ...stamp },
+      { id: 'l3', name: 'Dining', category: 'c1', ...stamp },
+    ],
+    txns: [
+      txn('Income', prior, 50000, 'income'),
+      txn('Last month groceries', prior, -1000, 'l1'),
+      txn('Groceries', now, -10000, 'l1'),
+      txn('Refund', now, 1000, 'l1'),
+      txn('Internet', now, -1500, 'l2'),
+      txn('Dining', now, -1000, 'l3'),
+      txn('Unfiled', now, -2000, null),
+    ],
+    budgets: [
+      { ...monthBudget('l1', 3000), id: `${previousSet}|l1`, set: previousSet },
+      monthBudget('l1', 2000),
+      monthBudget('l3', 4000),
+      { ...monthBudget('l3', 5000), id: `${nextSet}|l3`, set: nextSet },
+    ],
+  }));
+  await page.getByTestId('tab-budget').click();
+  await page.getByTestId('section-pick').click();
+  await page.getByTestId('section-c1').click();
+  await expect(page.getByTestId('line-row-l2')).toBeHidden();
+  await expect(page.getByTestId('budget-overspent')).toContainText('$65.00');
+  await expect(page.getByTestId('budget-available')).toHaveText('$390.00');
+
+  const balance = page.getByRole('button', { name: 'Balance categorized spending' });
+  await balance.click();
+  await expect(balance).toBeDisabled();
+  await expect(page.getByTestId('budget-overspent')).toBeHidden();
+  await expect(page.getByTestId('line-available-l1')).toHaveText('$0.00');
+  await expect(page.getByTestId('line-available-l3')).toHaveText('$0.00');
+  await expect(page.getByTestId('budget-account')).toHaveText('$355.00');
+  await expect(page.getByTestId('budget-available')).toHaveText('$355.00');
+  const currentSet = thisMonthSet();
+  await expect.poll(async () => {
+    const ledger = await stored(page) as { budgets: { id: string; amount: number }[] };
+    return Object.fromEntries(ledger.budgets.map(({ id, amount }) => [id, amount]));
+  }).toEqual({
+    [`${previousSet}|l1`]: 3000,
+    [`${currentSet}|l1`]: 7000,
+    [`${currentSet}|l2`]: 1500,
+    [`${currentSet}|l3`]: 1000,
+    [`${nextSet}|l3`]: 5000,
+  });
+
+  await page.getByTestId('budget-month-next').click();
+  await expect(page.getByTestId('budget-overspent')).toBeHidden();
+  await expect(page.getByTestId('line-available-l3')).toHaveText('$50.00');
+  await balance.click();
+  await expect(page.getByTestId('line-available-l3')).toHaveText('$0.00');
+  await expect(balance).toBeDisabled();
+});
+
+test('an empty Budget can open category management directly', async ({ page }) => {
+  await fresh(page);
+  await page.getByTestId('tab-budget').click();
+  await page.getByTestId('section-pick').click();
+  await page.getByTestId('section-manage').click();
+  await page.getByTestId(/^manage-delete-/).click();
+  await page.getByTestId('manage-done').click();
+
+  const empty = page.getByTestId('budget-empty');
+  await expect(empty).toContainText('No categories yet');
+  await empty.getByRole('button', { name: 'Manage categories' }).click();
+  await expect(page.getByTestId('manage-title')).toHaveText('Categories');
+  await expect(page.getByTestId('manage-add')).toBeVisible();
 });
 
 test('incoming cash defaults to Income and lands in Available', async ({ page }) => {

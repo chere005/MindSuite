@@ -11,7 +11,7 @@ import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   COPY_REFRESH_MS, STORE_VERSION, availableOf, budgetSheet, budgetStart, budgetOverspent, copyAge, copyIntact,
-  copyProblem, copyVersion, copyWrittenAt, ensureAccount, ensureCategory, lineTone, linesIn, live,
+  copyProblem, copyVersion, copyWrittenAt, ensureAccount, lineTone, linesIn, live,
   monthSet, monthlyBudgetAmounts, olderFormat, parseStore, phoneOlder, planSync, putBudgetStart, putSnooze,
   readOnlyBanner, serialize, snoozedLines, syncLine, unassigned,
   type BudgetAmount, type Store, type SyncInfo,
@@ -176,8 +176,7 @@ type Figures = {
 function phoneFigures(localText: string, fileText: string, month: string): Figures {
   const loaded = parseStore(localText);
   if (!loaded.ok) throw new Error(loaded.error);
-  // App.tsx seeds on load; a real ledger has both already, so this is a no-op.
-  const local = ensureCategory(ensureAccount(loaded.store, 'acct-x', NOW), 'cat-x', NOW);
+  const local = ensureAccount(loaded.store, 'acct-x', NOW);
   const store = planSync(local, fileText, NOW).store;
   const txns = live(store.txns);
   const categories = live(store.categories);

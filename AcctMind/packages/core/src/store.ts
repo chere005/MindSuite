@@ -642,28 +642,16 @@ export function ensureAccount(store: Store, id: string, now: number): Store {
   };
 }
 
-/**
- * A store with no categories gets one, the way it gets an account.
- *
- * Same shape and same reason as `ensureAccount`: the Budget tab's only way to
- * make a line is the + beside a category, so a store with none shows an empty
- * state whose instruction is to go somewhere else. Called once, after a
- * successful read — never on a store that failed to load, because that is a
- * write and a damaged store must not be written to.
- */
-export function ensureCategory(store: Store, id: string, now: number): Store {
-  if (store.categories.some((c) => c.deleted !== true)) return store;
-  return {
-    ...store,
-    categories: [...store.categories, {
-      id,
-      name: DEFAULT_CATEGORY_NAME,
-      color: PALETTE[1] ?? PALETTE[0],
-      order: 0,
-      created: now,
-      updated: now,
-    }],
-  };
+/** Show live budget categories, hiding the old starter until it has a line. */
+export function budgetCategories(store: { categories: readonly Category[]; lines: readonly Line[] }): Category[] {
+  const usedCategories = new Set(store.lines.map((line) => line.category));
+  return store.categories.filter((category) => {
+    if (category.deleted) return false;
+    const untouchedStarter = category.name === DEFAULT_CATEGORY_NAME && category.color === PALETTE[1]
+      && category.created === category.updated && category.order === 0
+      && /^cat-[0-9a-z]{9}-[0-9a-z]{8}$/.test(category.id);
+    return !untouchedStarter || usedCategories.has(category.id);
+  });
 }
 
 /** Add, replace and remove for the other two record kinds. */

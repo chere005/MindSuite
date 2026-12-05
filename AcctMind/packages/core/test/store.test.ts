@@ -9,10 +9,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  STORE_VERSION, addTxn, budgetIn, emptyStore, live, mergeStores, normalizeTxn, parseStore,
-  INCOME, budgetStart, putBudgetStart, serialize, tombstone, tombstoneMany, undoTo, updateTxn,
+  STORE_VERSION, addTxn, budgetCategories, budgetIn, emptyStore, live, mergeStores, normalizeTxn, parseStore,
+  INCOME, budgetStart, newId, putBudgetStart,
+  serialize, tombstone, tombstoneMany, undoTo, updateTxn,
 } from '../src/index';
-import type { Store, Txn } from '../src/index';
+import type { Category, Line, Store, Txn } from '../src/index';
 
 const txn = (over: Partial<Txn> = {}): Txn => ({
   id: 'a', name: 'Coffee', description: '', amount: -450,
@@ -26,6 +27,39 @@ describe('a store that was never written', () => {
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.store.txns).toEqual([]);
     }
+  });
+});
+
+describe('hiding the old starter category', () => {
+  const starter: Category = {
+    id: `cat-${newId(1000, () => 0.5)}`, name: 'Available funds', color: '#ea5853',
+    order: 0, created: 1000, updated: 1000,
+  };
+
+  it('shows live categories other than the untouched empty starter without changing the store', () => {
+    const other = { ...starter, id: 'groceries', name: 'Groceries' };
+    const deleted = { ...other, id: 'retired', deleted: true as const };
+    const store = { ...emptyStore(), categories: [starter, other, deleted] };
+    const before = serialize(store);
+    expect(budgetCategories(store)).toEqual([other]);
+    expect(serialize(store)).toBe(before);
+  });
+
+  it.each<Partial<Category>>([
+    { name: 'Savings' }, { color: '#4c8bf0' }, { order: 1 }, { updated: 1001 }, { id: 'cat-imported' },
+  ])('keeps a category that does not match the original starter %#', (change) => {
+    const store = { ...emptyStore(), categories: [{ ...starter, ...change }] };
+    expect(budgetCategories(store)).toEqual(store.categories);
+  });
+
+  it.each([false, true])('keeps the starter with a linked line (deleted: %s)', (deleted) => {
+    const line: Line = {
+      id: 'line-1', name: 'Savings', category: starter.id, order: 0, created: 1001, updated: 1001,
+      budget: 0, needs: 0, snoozed: false, ...(deleted ? { deleted: true } : {}),
+    };
+    const store = { ...emptyStore(), categories: [starter] };
+    expect(budgetCategories(store)).toEqual([]);
+    expect(budgetCategories(mergeStores(store, { ...store, lines: [line] }))).toEqual([starter]);
   });
 });
 

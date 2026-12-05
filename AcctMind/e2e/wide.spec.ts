@@ -143,7 +143,7 @@ test.describe('1280x820, editable', () => {
     await expect(page.getByTestId('wide-sync')).toContainText('This browser only');
 
     // Budget is first: one compact totals line, Snooze boxes and no Status column.
-    await expect(page.getByTestId('wide-totals')).toContainText('Unassigned');
+    await expect(page.getByTestId('wide-totals')).toContainText('Available to assign');
     await expect(page.getByTestId('wide-totals')).toContainText('Short of target');
     await expect(page.getByTestId('wide-line-snooze').first()).toBeVisible();
     await expect(page.getByTestId('wide-table')).not.toContainText('Status');
@@ -463,11 +463,14 @@ test.describe('1280x820, editable', () => {
   });
 
   test('a budget line opens its pane', async ({ page }) => {
-    await withStore(page, wideLedger());
+    const ledger = JSON.parse(wideLedger());
+    const txn = ledger.txns.find((row: { name: string }) => row.name === 'Groceries');
+    txn.date = `${thisMonthSet().slice(2)}-01`;
+    await withStore(page, JSON.stringify(ledger));
     await page.getByTestId('wide-line').filter({ hasText: 'Groceries' }).click();
     await expect(page.getByTestId('line-detail')).toBeVisible();
     await expect(page.getByTestId('line-name-input')).toHaveValue('Groceries');
-    await expect(page.getByTestId('line-spending')).toContainText('Grocery');
+    await expect(page.getByTestId('line-spending')).toContainText('Groceries');
     await page.getByTestId('line-cancel').click();
     await expect(page.getByTestId('line-detail')).toBeHidden();
   });
@@ -550,6 +553,24 @@ test.describe('1280x820, editable', () => {
     await expect.poll(nextMonthBudgets).toEqual([{ line: 'l-dine', amount: 8000 }]);
     expect(await assignedIn(page, 'l-dine')).toBe(15000);
   });
+
+  test('balancing spending covers all categories in the month and can be undone', async ({ page }) => {
+    await withStore(page, wideLedger());
+    const oldBudget = await assignedIn(page, 'l-elec');
+    const available = page.getByTestId('wide-available');
+    const cash = (await page.getByTestId('wide-held').textContent())!;
+    await page.getByTestId('section-pick').click();
+    await page.getByTestId('section-c-food').click();
+    const balance = page.getByTestId('wide-balance-spending');
+    await balance.click();
+    await expect(available).toHaveText(cash);
+    await expect(balance).toBeDisabled();
+    await expect.poll(() => assignedIn(page, 'l-elec')).not.toBe(oldBudget);
+
+    await page.getByTestId('undo-button').click();
+    await expect(balance).toBeEnabled();
+    await expect.poll(() => assignedIn(page, 'l-elec')).toBe(oldBudget);
+  });
 });
 
 test.describe('1000x800: the pane opens over the main pane', () => {
@@ -605,6 +626,7 @@ test.describe('read-only (the phone\'s copy through CloudKit)', () => {
       await page.getByTestId('detail-close').click();
       await page.getByTestId('wide-nav-budget').click();
       await expect(page.getByTestId('wide-budget-picked-bar')).toHaveCount(0);
+      await expect(page.getByTestId('wide-balance-spending')).toHaveCount(0);
       await expect(page.locator('[data-testid^="wide-line-pick-"]')).toHaveCount(0);
       await page.getByTestId('wide-line').first().click();
       await expect(page.getByTestId('line-detail-readonly')).toBeVisible();

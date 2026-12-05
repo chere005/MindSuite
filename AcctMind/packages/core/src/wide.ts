@@ -10,6 +10,7 @@ import { autoCategoryAssignment, type CategoryRule } from './categorization';
 import { copyAge, phoneOlder } from './copy';
 import { isDay, today as todayDay } from './day';
 import { amountDigits, amountInput, signedCents, type AmountMode } from './money';
+import { budgetCategories } from './store';
 import { activeAccountTransactions, filterByName, filterTransactions, isValid, sortTxns, validateDraft, EMPTY_TXN_FILTER, type TxnFilter } from './txn';
 import { monthlyBudgetAmounts, snoozedLines, monthSet } from './views';
 import type { Account, Category, Draft, DraftErrors, Line, Setting, BudgetAmount, Txn } from './types';
@@ -453,7 +454,7 @@ export function budgetSheet(
   },
   month: string, start: string | null,
 ) {
-  const cats = store.categories.filter((c) => c.deleted !== true).sort((a, b) => a.order - b.order);
+  const cats = budgetCategories(store).sort((a, b) => a.order - b.order);
   const lines = store.lines.filter((l) => l.deleted !== true);
   const { held, amounts } = monthlyBudgetAmounts(store, month, lines, store.txns, start);
   const asleep = snoozedLines({ settings: store.settings }, monthSet(month));
@@ -475,6 +476,7 @@ export function budgetSheet(
     (m, l) => m + stillNeeded({ needs: l.target, snoozed: l.snoozed, budget: l.allocated }, l.spent, l.carry), 0), 0);
   return {
     groups,
+    held,
     unassigned: unassigned(held, balances),
     overspent: budgetOverspent(balances),
     short,

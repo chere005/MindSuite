@@ -54,6 +54,7 @@ import { RECONCILE_NAME } from './budget';
 import { SETTLE_DRIFT } from './csv';
 import { addMonths, monthLabel } from './day';
 import { PALETTE } from './palette';
+import { budgetCategories } from './store';
 import { txnParts } from './txn';
 import { INCOME, type Account, type Category, type Line, type Txn } from './types';
 import { monthOf } from './views';
@@ -327,7 +328,7 @@ export type CategoryOption = { filter: CategoryFilter; label: string; depth: 0 |
 
 /** The category picker's list: All, then each live group followed by its lines, then No Category. */
 export function categoryOptions(ledger: Pick<ReportLedger, 'categories' | 'lines'>): CategoryOption[] {
-  const groups = ledger.categories.filter((c) => c.deleted !== true).slice().sort((a, b) => a.order - b.order);
+  const groups = budgetCategories(ledger).sort((a, b) => a.order - b.order);
   const out: CategoryOption[] = [{ filter: null, label: 'All categories', depth: 0, color: '' }];
   for (const g of groups) {
     out.push({ filter: { group: g.id }, label: g.name || 'Untitled', depth: 0, color: g.color });

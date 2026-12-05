@@ -150,7 +150,7 @@ const KEEP_FOCUS = {
 export function BudgetScreen({
   accounts, txns, categories, lines, budgets, settings, start, collapsed, onCollapsed, onManage, onAddLine,
   onEditAmount, onRenameLine, onRenameCategory, onDeleteLine, onSnoozeLine,
-  onDeleteCategory, onMoveLine, onAssignMany,
+  onDeleteCategory, onMoveLine, onAssignMany, onBalanceSpending,
   budgetMonth, onBudgetMonth, menu, undo,
 }: {
   accounts: readonly Account[];
@@ -231,6 +231,7 @@ export function BudgetScreen({
     picks: readonly { line: Line; budgeted: number; spent: number; carry: number }[],
     mode: AssignMode,
   ) => void;
+  onBalanceSpending?: (() => void) | undefined;
 }) {
   // Read-only: no pencil, no +, no pick bar, no snooze box, amounts are plain text.
   const readOnly = useIsReadOnly();
@@ -302,6 +303,8 @@ export function BudgetScreen({
   const assigned = balances.reduce((sum, line) => sum + line.budget, 0);
   const available = unassigned(held, balances);
   const overspent = budgetOverspent(balances);
+  const balanceSpending = readOnly ? undefined : onBalanceSpending;
+  const canBalance = balances.some(({ budget, spent, carry }) => availableOf(budget, spent, carry) !== 0);
 
   const showNone = view === null && loose.length > 0;
   /**
@@ -513,10 +516,23 @@ export function BudgetScreen({
           </Text>
         </View>
       </BarRow>
-      {overspent > 0 && (
-        <Text style={styles.coverage} testID="budget-overspent">
-          {formatAmount(overspent)} overspending to cover
-        </Text>
+      {(overspent > 0 || balanceSpending !== undefined) && (
+        <View style={styles.coverageRow}>
+          {overspent > 0 && (
+            <Text style={styles.coverage} testID="budget-overspent">
+              {formatAmount(overspent)} overspent
+            </Text>
+          )}
+          {balanceSpending !== undefined && (
+            <Pressable
+              onPress={balanceSpending} disabled={!canBalance}
+              accessibilityRole="button" accessibilityState={{ disabled: !canBalance }}
+              style={[styles.textButton, styles.balanceButton]} testID="budget-balance-spending"
+            >
+              <Text style={[styles.textButtonLabel, !canBalance && styles.textButtonDisabled]}>Balance categorized spending</Text>
+            </Pressable>
+          )}
+        </View>
       )}
 
       {/* THE MONTH, and nothing beside it.
@@ -558,7 +574,11 @@ export function BudgetScreen({
         {shown.length === 0 && !showNone && (
           <View style={styles.empty} testID="budget-empty">
             <Text style={styles.emptyTitle}>No categories yet</Text>
-            <Text style={styles.emptyBody}>Make one in Manage Categories.</Text>
+            {!readOnly && (
+              <Pressable onPress={onManage} accessibilityRole="button" style={styles.textButton} testID="budget-empty-manage">
+                <Text style={styles.textButtonLabel}>Manage categories</Text>
+              </Pressable>
+            )}
           </View>
         )}
 
@@ -1505,7 +1525,12 @@ const styles = StyleSheet.create({
   // own grows to fit its content and overflows the bar instead of wrapping.
   // Three figures arrived on 2026-09-18 and the third drew as `Availa` on a
   // phone until this took the bar's width.
-  coverage: { color: T.dim, fontSize: 12, marginHorizontal: SPACE.lg, marginBottom: SPACE.sm },
+  coverageRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm, marginHorizontal: SPACE.lg },
+  coverage: { color: T.dim, fontSize: 12 },
+  textButton: { minHeight: TAP, justifyContent: 'center' },
+  balanceButton: { marginLeft: 'auto' },
+  textButtonLabel: { color: T.accent, fontSize: 14, fontWeight: '600' },
+  textButtonDisabled: { color: T.faint },
   totals: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, flexWrap: 'wrap' },
   list: { paddingHorizontal: SPACE.lg, paddingBottom: 48, flexGrow: 1, gap: 18 },
   section: { gap: SPACE.xs },
@@ -1661,5 +1686,4 @@ const styles = StyleSheet.create({
     gap: SPACE.xs, padding: SPACE.xl,
   },
   emptyTitle: { color: T.text, fontSize: 17 },
-  emptyBody: { color: T.dim, fontSize: 15 },
 });

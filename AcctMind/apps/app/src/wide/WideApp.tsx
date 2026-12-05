@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import {
-  addTxn, accountBalances, applyDraft, draftOf, budgetSheet, budgetStart, formatAmount, live, makeTxn, monthSet, newId,
+  addTxn, accountBalances, applyDraft, draftOf, budgetCategories, budgetSheet, budgetStart, formatAmount, live, makeTxn, monthSet, newId,
   putBudget, putLine, putSnooze, REORDER_GAP, setCleared, syncLine, tombstone, touch, updateTxn,
   type AmountMode, type AssignMode, type CategoryChoice, type CategoryRule, type Draft, type SheetLine, type Store, type SyncInfo, type Txn,
 } from '@acctmind/core';
@@ -40,8 +40,8 @@ export type WideActions = {
 };
 
 export function WideApp({
-  store, commit, tab, onTab, budgetMonth, onBudgetMonth, onAssignLines, mode, rules, choices, readOnly,
-  onAcceptCategory, onChangeCategory, onMakeRule, info, menu, actions,
+  store, commit, tab, onTab, budgetMonth, onBudgetMonth, onAssignLines, onBalanceSpending, mode, rules, choices, readOnly,
+  onAcceptCategory, onChangeCategory, onMakeRule, info, menu, undo, actions,
 }: {
   store: Store;
   commit: (next: Store) => void;
@@ -50,6 +50,7 @@ export function WideApp({
   budgetMonth: string;
   onBudgetMonth: (m: string) => void;
   onAssignLines: (rows: readonly SheetLine[], mode: AssignMode) => void;
+  onBalanceSpending: () => void;
   mode: AmountMode;
   rules: readonly CategoryRule[];
   choices: readonly CategoryChoice[];
@@ -59,6 +60,7 @@ export function WideApp({
   onMakeRule: (txn: Txn) => void;
   info: SyncInfo;
   menu: React.ReactNode;
+  undo: React.ReactNode;
   actions: WideActions;
 }) {
   const { badge } = useReadOnly();
@@ -74,7 +76,7 @@ export function WideApp({
 
   const txns = useMemo(() => live(store.txns), [store.txns]);
   const accounts = useMemo(() => live(store.accounts), [store.accounts]);
-  const categories = useMemo(() => live(store.categories), [store.categories]);
+  const categories = useMemo(() => budgetCategories(store), [store.categories, store.lines]);
   const balances = useMemo(() => accountBalances(accounts, txns), [accounts, txns]);
   const start = budgetStart(store);
   const sheet = useMemo(
@@ -132,12 +134,13 @@ export function WideApp({
   };
 
   /* ---------------- budget lines ---------------- */
+  const shownCat = budgetCat !== null && categories.some((x) => x.id === budgetCat) ? budgetCat : null;
   const set = monthSet(budgetMonth);
   const lineRow = selLine === null ? null
     : sheet.groups.flatMap((g) => g.lines).find((l) => l.line.id === selLine) ?? null;
   const addLine = () => {
     if (readOnly) return;
-    const cat = lineRow?.line.category ?? categories[0]?.id;
+    const cat = shownCat ?? lineRow?.line.category ?? categories[0]?.id;
     if (cat === undefined) return;
     const now = Date.now();
     const siblings = live(store.lines).filter((l) => l.category === cat);
@@ -222,13 +225,15 @@ export function WideApp({
     </>
   );
 
-  const shownCat = budgetCat !== null && categories.some((x) => x.id === budgetCat) ? budgetCat : null;
   const shownGroups = shownCat === null ? sheet.groups : sheet.groups.filter((g) => g.category.id === shownCat);
   const content = tab === 'reports' ? <WideReports store={store} /> : tab === 'budget' ? (
     <WideBudget
       groups={shownGroups} totals={sheet} budgetMonth={budgetMonth} categoryId={shownCat}
       onMonth={(m) => { closeDetail(); onBudgetMonth(m); }}
       selectedId={selLine} readOnly={readOnly} onSelect={selectLine} onAddLine={addLine} onAssignLines={onAssignLines}
+      onManageCategories={() => actions.onManage('categories')}
+      canBalanceSpending={sheet.groups.some(({ lines }) => lines.some(({ remaining }) => remaining !== 0))}
+      onBalanceSpending={onBalanceSpending}
     />
   ) : (
     <WideTransactions
@@ -258,7 +263,8 @@ export function WideApp({
   const title = tab === 'reports' ? 'Reports' : tab === 'budget' ? 'Budget' : 'Transactions';
   const main = (
     <View style={styles.main}>
-      <TopBar title={title} titleTestID="wide-title" picker={picker} menu={menu} showAppStatus={false} />
+      <TopBar title={title} titleTestID="wide-title" picker={picker} menu={menu}
+        controls={tab === 'budget' ? undo : undefined} showAppStatus={false} />
       {content}
     </View>
   );

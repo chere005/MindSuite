@@ -124,21 +124,33 @@ async function makeLine(page: Page, category: string, name: string, budget: stri
   return id;
 }
 
-test('the Budget tab opens on a default category rather than an empty state', async ({ page }) => {
-  // The owner, 2026-09-15: "there should be a no category as well as an available
-  // funds category by default." A budget with nothing in it has nowhere to
-  // put the first line — the only + that makes one is INSIDE a category — so
-  // the empty state used to point at a screen somewhere else. One default
-  // breaks that circle, and `ensureCategory` seeds it on first read.
+test('the empty Budget opens category management without seeding a category', async ({ page }) => {
   await page.goto('./');
-  await expect(page.getByTestId('budget-title')).toBeVisible();
-  await expect(page.getByTestId('budget-empty')).toHaveCount(0);
-  await expect(page.getByTestId('category-section')).toHaveCount(1);
+  await expect(page.getByTestId('budget-empty')).toBeVisible();
+  await expect.poll(async () => live(await stored(page) as Stored)).toEqual([]);
 
-  const s = await stored(page) as Stored;
-  const live = s.categories.filter((c) => c.deleted !== true);
-  expect(live).toHaveLength(1);
-  expect(live[0]?.name).toBe('Available funds');
+  await page.getByTestId('budget-manage-categories').click();
+  await expect(page.getByTestId('manage-title')).toHaveText('Categories');
+  const id = await makeCategory(page, 'Groceries');
+  await page.getByTestId('manage-done').click();
+  await expect(page.getByTestId('budget-empty')).toHaveCount(0);
+  await expect(page.getByTestId(`category-action-${id}`)).toContainText('Groceries');
+  await expect.poll(async () => live(await stored(page) as Stored).map((category) => category.name)).toEqual(['Groceries']);
+  await page.reload();
+  await expect(page.getByTestId(`category-action-${id}`)).toContainText('Groceries');
+});
+
+test('the old untouched starter category is hidden from the Budget and kept in the ledger', async ({ page }) => {
+  const stamp = { order: 0, created: 1, updated: 1 };
+  const starter = { id: 'cat-000000001-12345678', name: 'Available funds', color: '#ea5853', ...stamp };
+  await withStore(page, JSON.stringify({
+    v: 4, txns: [], lines: [], budgets: [],
+    accounts: [{ id: 'a1', name: 'Checking', color: '#4c8bf0', ...stamp }],
+    categories: [starter],
+  }));
+  await page.getByTestId('tab-budget').click();
+  await expect(page.getByTestId('budget-empty')).toBeVisible();
+  expect((await stored(page) as Stored).categories).toEqual([starter]);
 });
 
 test('a category is a heading, and the money is on the line inside it', async ({ page }) => {

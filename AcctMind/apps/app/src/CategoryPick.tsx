@@ -96,7 +96,7 @@ export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, on
   const pick = (id: string | null) => { onClose(); onPick(id); };
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
+    <Modal transparent animationType={wide ? 'none' : 'fade'} onRequestClose={onClose}>
       {/* Its own window: the app's safe area does not reach in here. */}
       <Pressable style={[styles.backdrop, wide && styles.wideBackdrop]} onPress={onClose} tabIndex={wide ? -1 : undefined}>
         <Pressable
