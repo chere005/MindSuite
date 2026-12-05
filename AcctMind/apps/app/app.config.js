@@ -100,7 +100,7 @@ module.exports = {
     // tools/check-version.mjs. It said 0.1.0 through three tagged releases,
     // so the build on a phone claimed to be a version from days earlier and
     // nothing anywhere disagreed.
-    version: '1.10.0',
+    version: '1.11.0',
     orientation: 'portrait',
     // Every icon PNG is drawn from assets/logo.svg by the suite's
     // tools/make-app-icons.mjs (tools/make-icons.sh runs it). Never edit a
