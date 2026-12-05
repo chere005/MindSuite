@@ -63,25 +63,44 @@ test.describe('the sidebar button', () => {
     await expect(page.getByRole('navigation', { name: 'Choose a day' })).toBeVisible();
   });
 
-  test('the page takes the freed width and stays centered: no horizontal scrollbar, the button stays at the left end of the bar, in Day, Week and Month', async ({ page }) => {
+  test('the page fills the workspace through resizing and sidebar changes in Day, Week and Month', async ({ page }) => {
+    const wide = { width: 1920, height: 900 }, narrow = { width: 900, height: 900 };
+    await page.setViewportSize(wide);
     await login(page);
     const fromBarEdge = async () => (await toggle(page).boundingBox())!.x - (await page.locator('.topbar').boundingBox())!.x;
+    const fillsWorkspace = async (view: string) => {
+      const content = (await page.locator('.page').boundingBox())!;
+      const workspace = (await page.locator('#content').boundingBox())!;
+      expect(content.x, `${view}: the page starts at the workspace edge`).toBeCloseTo(workspace.x, 0);
+      expect(content.width, `${view}: the page uses the whole workspace`).toBeCloseTo(workspace.width, 0);
+      expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth), `${view}: no horizontal scroll`).toBe(true);
+      return content;
+    };
     for (const view of ['Day', 'Week', 'Month'] as const) {
       await page.locator(`.view-switch button[data-view=${view.toLowerCase()}]`).click();
       await expect(page.locator('#mode-heading')).toHaveText(`${view === 'Day' ? 'Daily' : view === 'Week' ? 'Weekly' : 'Monthly'} planner`);
       const x = await fromBarEdge();
-      const shown = (await page.locator('.page').boundingBox())!;
+      const shown = await fillsWorkspace(view);
       await toggle(page).click();
       await expect(page.locator('#sidebar')).toBeHidden();
-      const after = (await page.locator('.page').boundingBox())!, view1 = page.viewportSize()!;
-      expect(after.width, `${view}: the page uses what the sidebar freed`).toBeGreaterThanOrEqual(shown.width);
-      expect(Math.abs(after.x - (view1.width - after.x - after.width)), `${view}: centered`).toBeLessThanOrEqual(2);
-      expect(after.x + after.width).toBeLessThanOrEqual(view1.width);
-      expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth), `${view}: no horizontal scroll`).toBe(true);
+      const after = await fillsWorkspace(view);
+      expect(after.width, `${view}: hiding the sidebar frees width`).toBeGreaterThan(shown.width);
       expect(await fromBarEdge(), `${view}: the button stays at the left end of the bar`).toBe(x);
+
+      const chores = page.getByRole('switch', { name: 'Chores', exact: true });
+      if (view === 'Day') {
+        await chores.click();
+        await expect(page.locator('.day-chores')).toBeVisible();
+        await fillsWorkspace('Day with Chores');
+      }
+      await page.setViewportSize(narrow);
+      expect((await fillsWorkspace(view)).width).toBeLessThan(after.width);
+      await page.setViewportSize(wide);
+      if (view === 'Day') { await chores.click(); }
+
       await toggle(page).click();
       await expect(page.locator('#sidebar')).toBeVisible();
-      const again = (await page.locator('.page').boundingBox())!;
+      const again = await fillsWorkspace(view);
       expect(Math.abs(again.x - shown.x) + Math.abs(again.width - shown.width), `${view}: back to where it was`).toBeLessThanOrEqual(2);
     }
   });
