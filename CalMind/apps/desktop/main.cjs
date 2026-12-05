@@ -164,11 +164,10 @@ function start() {
     startUpdates();
     showWindow();
     if (isMac) {
-      const logoPath = join(__dirname, app.isPackaged ? 'assets/logo.svg' : '../../assets/logo.svg');
       const stopDockIcon = startDockIcon({
         app, powerMonitor,
         render: async label => {
-          const image = await renderDockIcon(label, { logoPath, nativeImage, WebContentsView });
+          const image = await renderDockIcon(label, { nativeImage, WebContentsView });
           if (testing) await writeFile(join(fixture, 'dock.png'), image.toPNG());
           return image;
         },
