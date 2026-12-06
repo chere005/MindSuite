@@ -30,6 +30,13 @@ export const INSET = 1;
 export const shape = (start: number, end: number, win: Win) => spanBox(start, end - start, win);
 
 /** "10:45a – 11:15a", the label shown while a handle or a block moves, and the edit's pill. */
+/**
+ * The box of one hour label in the schedule's left column: exactly one hour row of the measured grid (the slots' hourH), so a label sits
+ * on its row's line on every platform. Before the grid is measured it falls back to an equal share of the column, which web lays out the same.
+ */
+export const hourLabelBox = (gridHeight: number): { height: number } | { flexBasis: `${number}%` } =>
+  gridHeight > 0 ? { height: gridHeight / HOURS } : { flexBasis: `${100 / HOURS}%` };
+
 export const spanLabel = (start: number, length: number): string => `${timeLabel(start)} – ${timeLabel(start + length)}`;
 
 /** What a screen reader says for a block: the words, when, and whose. */

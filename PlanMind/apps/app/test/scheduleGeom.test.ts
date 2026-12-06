@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { grabShifts } from '../src/panels/day/scheduleGeom';
+import { HOURS, grabShifts, hourLabelBox } from '../src/panels/day/scheduleGeom';
 
 // Pure geometry, in client pixels: where the grab area of each handle of an entry being edited stands (no DOM).
 const ROOM = { top: 60, bottom: 753 };
@@ -79,5 +79,20 @@ describe('the grab areas of an entry being edited', () => {
   it('with both held by the edges of a room too small for two areas, they still do not overlap', () => {
     const { start, end } = areas({ top: 100, bottom: 110 }, FINGER, { top: 90, bottom: 130 });
     expect(start[1]).toBeLessThanOrEqual(end[0]);
+  });
+});
+
+// The hour labels down the schedule's left: a percentage flexBasis lined up on web but React Native left each label its text height, so the
+// native app's 7a-8p bunched at the top of the grid (1.13.0). Each label is now one measured hour row, the height the slots are drawn with.
+describe('the hour labels', () => {
+  it('are one measured hour row tall, so the 14 of them fill the grid on every platform', () => {
+    for (const grid of [449, 640.5, 1200]) {
+      const box = hourLabelBox(grid);
+      expect(box).toEqual({ height: grid / HOURS });
+      expect(HOURS * (box as { height: number }).height).toBeCloseTo(grid, 9);
+    }
+  });
+  it('share the column evenly until the grid has been measured', () => {
+    expect(hourLabelBox(0)).toEqual({ flexBasis: `${100 / HOURS}%` });
   });
 });

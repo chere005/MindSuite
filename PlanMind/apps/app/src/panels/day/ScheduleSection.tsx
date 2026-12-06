@@ -18,7 +18,7 @@ import { RESTORED, cancel, commit, idle, takeBack, type DaySession, type Host, t
 import { AllDayStrip, CalCard } from './ScheduleCalmind';
 import { DeleteButton, EditBlock, EntryBlock, HiddenDelete, laneCls, placeOf, type Frame, type GripState } from './ScheduleBlocks';
 import { Tag, nodeOf, useRect, type Rect } from './scheduleDom';
-import { GUT, HOURS, INSET, QUARTERS, WINDOWS, grabShifts, minuteAt, onGrid, shape, spanLabel, type Half, type Win } from './scheduleGeom';
+import { GUT, HOURS, INSET, QUARTERS, WINDOWS, grabShifts, hourLabelBox, minuteAt, onGrid, shape, spanLabel, type Half, type Win } from './scheduleGeom';
 import { mix, nowColor, s, webOnly } from './scheduleStyles';
 import { isLight } from '../../colors';
 import { cls } from '../../web';
@@ -764,7 +764,9 @@ export function ScheduleSection() {
         {...{ role: 'region', 'aria-label': 'Schedule timeline', tabIndex: 0 } as object}>
         <View style={[cls('day-grid'), s.grid]}>
           <Box className="day-hours" aria-hidden style={s.hours}>
-            {hours.map(({ label, hour }) => <Tag key={hour} tag="span" text style={[s.hour, { flexBasis: `${100 / HOURS}%` }]}>{label}</Tag>)}
+            {/* Each label is one measured hour row tall, the slots' own hourH. A percentage flexBasis lined up on web only: React Native's
+                layout left each label its text height, so 7a-8p bunched at the top of the native grid. */}
+            {hours.map(({ label, hour }) => <Tag key={hour} tag="span" text style={[s.hour, hourLabelBox(size.height)]}>{label}</Tag>)}
           </Box>
           <Box ref={lanesRect.ref} className={`day-lanes n${Math.min(Math.max(laneCount, 1), 4)}`} data={{ from: win.from, to: win.to, span: win.span }} style={s.lanes}
             onLayout={e => { const { width, height } = e.nativeEvent.layout; setSize(was => was.width === width && was.height === height ? was : { width, height }); lanesRect.onLayout(e); }}>

@@ -75,6 +75,12 @@ foreach (['/account' => 'account', '/account/app' => 'account/app'] as $path => 
         return true;
     }
 }
+// The native apps' sign-in finishes here: they trade the one-use code for their app credential (session.ts signInNative).
+if ($uri === '/account/app/session.php') {
+    chdir("$sitePublic/account/app");
+    require "$sitePublic/account/app/session.php";
+    return true;
+}
 if ($uri === '/account/account.js' && is_file($sitePublic . '/account/account.js')) {
     header('Content-Type: text/javascript');
     readfile($sitePublic . '/account/account.js');
