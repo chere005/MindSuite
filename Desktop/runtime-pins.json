@@ -1,5 +1,5 @@
 {
   "calmind": {"bundleId":"com.seancheren.calmind.desktop","version":"2.28.0","repo":"MindSuite","tag":"CalMind/2.28.0","commit":"7ad792864a1a219b99be97c24907ee6f9f5bb8e0"},
-  "notemind": {"bundleId":"com.seancheren.notemind","version":"1.38.0","repo":"NoteMind","tag":"v1.38.0","commit":"f1042079caf1ac7077fd9684a66f8f1b56716f90"},
+  "notemind": {"bundleId":"com.seancheren.notemind","version":"1.39.0","repo":"NoteMind","tag":"v1.39.0","commit":"df1278464975b851e0088184eee4cd7d78c719ee"},
   "scrollmind": {"bundleId":"com.seancheren.scrollmind","version":"2.10.0","repo":"ScrollMind","tag":"v2.10.0","commit":"03cda98a0cf031d93b0f21da9f2a3f345b6728b5"}
 }
