@@ -12,6 +12,7 @@ import { Box, Btn, Dom, FONT, Txt, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { cls } from '../web';
 import { Sidebar } from './Sidebar';
+import { useSidebarWidth } from './sidebar-width';
 import { TopBar } from './TopBar';
 import { DayPanel } from '../panels/DayPanel';
 import { WeekPanel } from '../panels/WeekPanel';
@@ -57,6 +58,7 @@ export function Shell() {
   const panel = choresPage ? <ChoresView /> : ctx.view === 'day' ? <DayPanel /> : ctx.view === 'week' ? <WeekPanel /> : <MonthPanel />;
   const { eyebrow, title } = headings(ctx.view, ctx.date, ctx.today);
   const collapsed = !phone && ctx.state.sidebar === 'hidden';
+  const sideWidth = useSidebarWidth(width);
   const week = !choresPage && ctx.view === 'week';
   const gutter = week ? Math.min(36, Math.max(16, width * 0.025)) : width <= 1000 ? 30 : 48;
   const step = (amount: number) => ctx.go(shiftPeriod(ctx.date, amount, ctx.view));
@@ -64,7 +66,7 @@ export function Shell() {
   return (
     <Box id="shell" className={['shell', collapsed && 'sidebar-collapsed', drawer && 'drawer-open'].filter(Boolean).join(' ')} style={[s.root, { paddingBottom: 0 }]}>
       <Sidebar phone={phone} open={drawer} close={() => setDrawer(false)} collapsed={collapsed} />
-      <Box id="content" className="content" style={[s.content, !phone && !collapsed && { marginLeft: width <= 1000 ? 235 : 260 }]}
+      <Box id="content" className="content" style={[s.content, !phone && !collapsed && { marginLeft: sideWidth }]}
         {...(isWeb && drawer ? { inert: '' } as object : {})} aria-hidden={drawer || undefined}>
         <TopBar phone={phone} openDrawer={() => setDrawer(true)} drawerOpen={drawer} topInset={insets.top} />
         <Box className="page" role="region" aria-labelledby="day-title" style={[s.page, phone ? s.pagePhone : [s.pageDesk, { paddingHorizontal: gutter }]]}>

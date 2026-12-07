@@ -180,3 +180,39 @@ test.describe('on a phone', () => {
     await expect(page.locator('#sidebar')).toBeHidden();
   });
 });
+
+test.describe('the sidebar edge', () => {
+  test('dragged, it widens the sidebar and the page follows; arrows step it, a double-click resets it, and nothing is stored', async ({ page }) => {
+    await login(page);
+    const side = page.locator('#sidebar'), grip = page.locator('#sidebar-grip'), content = page.locator('#content');
+    const width = async () => Math.round((await side.boundingBox())!.width);
+    await expect(grip).toBeVisible();
+    expect(await width()).toBe(260);
+    const g = (await grip.boundingBox())!;
+    await page.mouse.move(g.x + g.width / 2, g.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2 + 80, g.y + 300, { steps: 5 });
+    await expect.poll(width, 'follows the pointer').toBe(340);
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(window.getSelection())), 'a drag selects no text').toBe('');
+    expect(Math.round((await content.boundingBox())!.x), 'the page starts where the sidebar ends').toBe(340);
+    // Past the limit it stops at 40% of the window.
+    const g2 = (await grip.boundingBox())!;
+    await page.mouse.move(g2.x + 4, g2.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(g2.x + 900, g2.y + 300, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(width).toBe(Math.min(440, Math.floor(1360 * 0.4)));
+    await grip.press('Enter');
+    await expect.poll(width).toBe(260);
+    await grip.press('ArrowLeft');
+    await expect.poll(width).toBe(244);
+    // Hidden and shown again by the button, it keeps its width for the page.
+    await toggle(page).click();
+    await toggle(page).click();
+    await expect.poll(width).toBe(244);
+    await grip.dblclick();
+    await expect.poll(width).toBe(260);
+    expect(await browserStorage(page)).toEqual({ local: 0, session: 0, indexedDB: 0, caches: 0 });
+  });
+});

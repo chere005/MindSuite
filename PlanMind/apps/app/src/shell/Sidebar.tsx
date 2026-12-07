@@ -9,6 +9,8 @@ import { ui, useUi } from '../ui-state';
 import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { announce } from './Shell';
+import { SidebarGrip } from './SidebarGrip';
+import { useSidebarWidth } from './sidebar-width';
 
 const HEADINGS = { day: 'Your days', week: 'Monday–Sunday', month: 'Your months' } as const;
 const VIEWS: PlanView[] = ['month', 'week', 'day'];
@@ -23,6 +25,7 @@ export function Sidebar({ phone, open, close, collapsed = false }: { phone: bool
   const tools = useUi();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const sideWidth = useSidebarWidth(width);
   const list = useRef<ScrollView>(null);
   const rowY = useRef<Record<string, number>>({});
   const { view, date, center, today } = ctx;
@@ -70,7 +73,7 @@ export function Sidebar({ phone, open, close, collapsed = false }: { phone: bool
 
   const body = (
     <Box id="sidebar" className="sidebar" aria-label="Menu" {...(phone && open ? { role: 'dialog', 'aria-modal': true } : {})}
-      style={[s.side, phone ? [s.drawer, { paddingTop: insets.top }] : s.fixed, !phone && { width: width <= 1000 ? 235 : 260 }, !phone && collapsed && s.closed]}>
+      style={[s.side, phone ? [s.drawer, { paddingTop: insets.top }] : s.fixed, !phone && { width: sideWidth }, !phone && collapsed && s.closed]}>
       <Box className="sidebar-brand" style={s.brand}>
         <Image source={LOGO} style={s.logo} accessibilityIgnoresInvertColors />
         <Txt style={s.brandText}>PlanMind</Txt>
@@ -116,6 +119,7 @@ export function Sidebar({ phone, open, close, collapsed = false }: { phone: bool
         <Box className="private-dot" style={s.privateDot} />
         <Txt style={s.footerText}>{footer}</Txt>
       </Box>
+      {!phone && isWeb && <SidebarGrip width={sideWidth} windowWidth={width} />}
     </Box>
   );
   if (!phone) { return body; }
