@@ -1,6 +1,6 @@
 # MindSuite
 
-Public source for CalMind, MealMind, PlanMind, TaskMind, ReadMind and AcctMind, and the shared code and tooling they release with. Each project keeps its own package manager and toolchain. All of it uses one Git checkout.
+Productivity tools bundled in one place, primarily for desktop. CalMind, MealMind, PlanMind, TaskMind natively; a NoteMind and ScrollMind viewer is added (experimentally). Public source for CalMind, MealMind, PlanMind, TaskMind, ReadMind and AcctMind, and the shared code and tooling they release with. Each project keeps its own package manager and toolchain. All of it uses one Git checkout.
 
 [MindSuite for macOS](Desktop/README.md) opens local CalMind and ScrollMind in one workspace, with split view and tabs for the suite's web apps.
 
