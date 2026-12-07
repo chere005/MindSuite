@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
+import { Platform } from 'react-native';
 import { HOURS, grabShifts, hourLabelBox } from '../src/panels/day/scheduleGeom';
 
 // Pure geometry, in client pixels: where the grab area of each handle of an entry being edited stands (no DOM).
@@ -83,16 +84,21 @@ describe('the grab areas of an entry being edited', () => {
 });
 
 // The hour labels down the schedule's left: a percentage flexBasis lined up on web but React Native left each label its text height, so the
-// native app's 7a-8p bunched at the top of the grid (1.13.0). Each label is now one measured hour row, the height the slots are drawn with.
+// native app's 7a-8p bunched at the top of the grid (1.13.0). Each label is now placed on its own hour row; placed rather than stacked, so
+// that the labels never hold the grid at a height it has to give up (1.14.0 to 1.16.0 did, on web and native).
 describe('the hour labels', () => {
-  it('are one measured hour row tall, so the 14 of them fill the grid on every platform', () => {
+  const os = Platform as { OS: string };
+  afterEach(() => { os.OS = 'web'; });
+  const share = (row: number) => ({ top: `${row * 100 / HOURS}%`, height: `${100 / HOURS}%` });
+
+  it('are each placed on one measured hour row on native, so the 14 of them fill the grid', () => {
+    os.OS = 'ios';
     for (const grid of [449, 640.5, 1200]) {
-      const box = hourLabelBox(grid);
-      expect(box).toEqual({ height: grid / HOURS });
-      expect(HOURS * (box as { height: number }).height).toBeCloseTo(grid, 9);
+      for (let row = 0; row < HOURS; row++) { expect(hourLabelBox(grid, row)).toEqual({ top: row * grid / HOURS, height: grid / HOURS }); }
     }
+    expect(hourLabelBox(0, 7)).toEqual(share(7));
   });
-  it('share the column evenly until the grid has been measured', () => {
-    expect(hourLabelBox(0)).toEqual({ flexBasis: `${100 / HOURS}%` });
+  it('are shares of the column on web, whatever was last measured', () => {
+    for (const grid of [0, 449, 1200]) { expect(hourLabelBox(grid, 7)).toEqual(share(7)); }
   });
 });

@@ -36,12 +36,14 @@ test('a desktop keeps both controls on the Schedule heading, shows no corner wor
 // (timeline x, y, width, height; lanes x, y, width, height), AM and PM, CalMind shown and hidden. The all-day strip and the menu change moved nothing.
 // The suite's shared top bar (2026-11-15) is 64px with 10px under it where main had a 46px bar and the page's 10px top padding: the grid
 // starts 18px lower and is 18px shorter; nothing else moved.
+// 2026-12-04 (e012d2dc): the desktop page fills the workspace instead of stopping at main's 910px, so at 1280px the Day is 110px wider and
+// starts 55px further left: x and the widths below are re-measured; y and the heights are main's still.
 const BAR_GREW = 18;
 // Exact on macOS and Linux. Windows has no Inter, so the page falls back to Segoe UI, whose taller line boxes above and below the grid put
 // it about 1 px lower and 4 px shorter than main measured: there each edge may be off by this much, and the boxes must still be the same
 // in both halves with CalMind shown and hidden (what the menu change must not move).
 const FONT_PX = process.platform === 'win32' ? { y: 2, h: 5 } : { y: 0, h: 0 };
-const MAIN = { timeline: [363, 141 + BAR_GREW, 395, 509 - BAR_GREW], lanes: [397, 146 + BAR_GREW, 361, 498 - BAR_GREW] };
+const MAIN = { timeline: [308, 141 + BAR_GREW, 450, 509 - BAR_GREW], lanes: [342, 146 + BAR_GREW, 416, 498 - BAR_GREW] };
 test.describe('the timed grid against origin/main', () => {
   test.beforeAll(writeStores);
   test.afterAll(removeStores);

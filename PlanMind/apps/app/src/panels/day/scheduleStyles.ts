@@ -80,7 +80,7 @@ export const s = themed(() => StyleSheet.create({
   timelineContent: { flexGrow: 1, paddingVertical: 5 },
   grid: { flexGrow: 1, flexShrink: 0, flexDirection: 'row', minHeight: 14 * 32 + 1, borderBottomWidth: 1, borderBottomColor: T.line },
   hours: { width: GUT, flexDirection: 'column' },
-  hour: { flexGrow: 0, flexShrink: 0, minHeight: 0, paddingTop: 2, fontSize: 11, color: T.dim, fontFamily: FONT, lineHeight: 13, overflow: 'hidden', ...webOnly({ display: 'block', boxSizing: 'border-box' } as object) },
+  hour: { position: 'absolute', left: 0, right: 0, paddingTop: 2, fontSize: 11, color: T.dim, fontFamily: FONT, lineHeight: 13, overflow: 'hidden', ...webOnly({ display: 'block', boxSizing: 'border-box' } as object) },
   lanes: { position: 'relative', flex: 1, minWidth: 0 },
   layer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   layerNone: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' },

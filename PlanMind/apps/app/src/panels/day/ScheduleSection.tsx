@@ -764,9 +764,8 @@ export function ScheduleSection() {
         {...{ role: 'region', 'aria-label': 'Schedule timeline', tabIndex: 0 } as object}>
         <View style={[cls('day-grid'), s.grid]}>
           <Box className="day-hours" aria-hidden style={s.hours}>
-            {/* Each label is one measured hour row tall, the slots' own hourH. A percentage flexBasis lined up on web only: React Native's
-                layout left each label its text height, so 7a-8p bunched at the top of the native grid. */}
-            {hours.map(({ label, hour }) => <Tag key={hour} tag="span" text style={[s.hour, hourLabelBox(size.height)]}>{label}</Tag>)}
+            {/* Each label is placed on its measured hour row, the slots' own hourH (hourLabelBox says why it is not laid out in flow). */}
+            {hours.map(({ label, hour }, row) => <Tag key={hour} tag="span" text style={[s.hour, hourLabelBox(size.height, row)]}>{label}</Tag>)}
           </Box>
           <Box ref={lanesRect.ref} className={`day-lanes n${Math.min(Math.max(laneCount, 1), 4)}`} data={{ from: win.from, to: win.to, span: win.span }} style={s.lanes}
             onLayout={e => { const { width, height } = e.nativeEvent.layout; setSize(was => was.width === width && was.height === height ? was : { width, height }); lanesRect.onLayout(e); }}>
