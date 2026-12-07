@@ -2,7 +2,7 @@ import { setItemAsync } from 'expo-secure-store';
 import { openAuthSessionAsync, WebBrowserResultType } from 'expo-web-browser';
 import { afterEach, expect, it, vi } from 'vitest';
 import { forgetCredential, loadCredential, signInNative } from '../src/session';
-import { taskBoardSession } from '../src/taskBoard';
+import { boardAtLaunch, taskBoardSession } from '../src/taskBoard';
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length).fill(1) }));
@@ -99,4 +99,15 @@ it('does not redeem or provision a board session when the system sign-in is canc
   await expect(signInNative()).resolves.toEqual({ kind: 'cancel' });
   expect(fetch).not.toHaveBeenCalled();
   await expect(loadCredential()).resolves.toBeNull();
+});
+
+it('opens the board at launch when a usable credential is saved, and waits for sign-in when none is', async () => {
+  const origin = 'https://test.seancheren.com';
+  vi.stubEnv('EXPO_PUBLIC_API_URL', `${origin}/TaskMind/`);
+  await expect(boardAtLaunch()).resolves.toEqual({ credential: null, board: null });
+  await setItemAsync('taskmind.credential', JSON.stringify({ cookie, token, path: '/TaskMind/', origin }));
+  await expect(boardAtLaunch()).resolves.toEqual({
+    credential: { cookie, token, path: '/TaskMind/', origin },
+    board: { url: `${origin}/taskmind/`, cookieName: cookie, token },
+  });
 });

@@ -5,7 +5,7 @@ import { ACCOUNT_NAME, SIGN_IN } from '@taskmind/core';
 import { requireNativeViewManager } from 'expo-modules-core';
 import { accountHref, forgetCredential, loadCredential, signInNative, type Credential } from './src/session';
 import { Card, Dim } from './src/shell/Card';
-import { taskBoardSession, type TaskBoardSession } from './src/taskBoard';
+import { boardAtLaunch, taskBoardSession, type TaskBoardSession } from './src/taskBoard';
 import { T } from './src/theme';
 import { Btn, Txt } from './src/ui';
 
@@ -25,7 +25,11 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    void loadCredential().then(value => { if (active) setCredential(value); });
+    void boardAtLaunch().then(({ credential: saved, board: opened }) => {
+      if (!active) return;
+      setCredential(saved);
+      if (opened) setBoard(opened);
+    });
     return () => { active = false; };
   }, []);
 
