@@ -286,7 +286,14 @@ export function RhythmEditor({ close }: { close: () => void }) {
           const add = addOf(group.key), trimmed = add.title.trim(), blocked = !trimmed || counter(trimmed, CAPS.choreTitleChars).over;
           return [
             <Txt key={`h-${group.key}`} heading={3} style={s.h3}>{GROUP_LABEL[group.key]}</Txt>,
-            <Box key={`l-${group.key}`} className="manager-lists" role="list">{group.rules.map(ruleRow)}</Box>,
+            <Box key={`l-${group.key}`} className="manager-lists" role="list">{group.rules.map((rule, i) => {
+              // A weekly group's rules come by day; a small divider names each day where its rules start.
+              const c = rule.cadence, prev = group.rules[i - 1]?.cadence;
+              const divider = c.kind === 'weekly' && !(prev?.kind === 'weekly' && prev.day === c.day);
+              return divider
+                ? [<View key={`d-${rule.id}`} aria-hidden style={[s.day, i === 0 && s.dayFirst]}><Txt style={s.dayText}>{DAY_NAME[c.day]}</Txt><View style={s.dayLine} /></View>, ruleRow(rule)]
+                : ruleRow(rule);
+            })}</Box>,
             full ? null : (
               <Box key={`a-${group.key}`} className="rhythm-add" data={{ form: 'add', group: group.key }} style={[s.add, phone && s.addPhone]}>
                 <TextInput {...(isWeb ? { id: `rhythm-new-${group.key}`, dataSet: { field: 'add', group: group.key, focus: `new:${group.key}` } } as object : {})} {...KEEP_ON_SUBMIT}
@@ -335,6 +342,10 @@ const s = themed(() => StyleSheet.create({
   hidden: { display: 'none' },
   h3: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', color: T.dim, marginTop: 18, marginBottom: 10 },
   rule: { borderBottomWidth: 1, borderBottomColor: T.lineSoft },
+  day: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 2 },
+  dayFirst: { marginTop: 0 },
+  dayText: { fontSize: 10, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase', color: T.dim },
+  dayLine: { flex: 1, borderTopWidth: 1, borderTopColor: T.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48 },
   ownerButton: { flexShrink: 0, width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   swatch: { width: 18, height: 18, borderRadius: 9, boxShadow: `0 0 0 1px ${T.line}` } as ViewStyle,

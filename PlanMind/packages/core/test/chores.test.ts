@@ -303,7 +303,8 @@ describe('writes', () => {
   it('groups the rules for The rhythm and picks defaults for a new one', () => {
     const groups = rhythmGroups(chores);
     expect(groups.map(g => [g.key, g.label, g.rules.length])).toEqual([['daily', 'Daily', 3], ['weekly', 'Weekly', 9], ['weekA', 'Week A', 4], ['weekB', 'Week B', 1], ['monthly', 'Monthly', 4]]);
-    expect(titles(groups[2].rules)).toEqual(['Kitchen wipe-down', 'Kitchen towels', 'Bedding', 'Couch blankets']);
+    expect(titles(groups[2].rules)).toEqual(['Kitchen towels', 'Bedding', 'Couch blankets', 'Kitchen wipe-down']);
+    expect(groups[1].rules.map(r => r.cadence.kind === 'weekly' && r.cadence.day)).toEqual([...groups[1].rules.map(r => r.cadence.kind === 'weekly' && r.cadence.day)].sort());
     expect(rhythmGroups([]).every(g => g.rules.length === 0)).toBe(true);
     expect([daily, weekly(MON), weekly(MON, 'A'), weekly(MON, 'B'), monthly(2, THU, 'odd')].map(cadenceGroup)).toEqual(['daily', 'weekly', 'weekA', 'weekB', 'monthly']);
     expect(newChoreOwners()).toEqual(['alex', 'sam']);

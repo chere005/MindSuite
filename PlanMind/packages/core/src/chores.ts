@@ -399,9 +399,10 @@ export const choreAdd = (id: string, fields: Pick<ChoreRule, 'title' | 'owners' 
 /** The Monday that makes the week of `today` Week A or Week B. */
 export const rhythmAnchor = (week: WeekLetter, today: string): string => (week === 'A' ? mondayOf(today) : shiftDate(mondayOf(today), -7, 'day'));
 
-/** Daily, Weekly (every week), Week A, Week B, Monthly: each group's rules in rule order, empty groups kept so each can end with its add line. */
+/** Daily, Weekly (every week), Week A, Week B, Monthly: each group's rules in rule order (the weekly groups by day first, Sunday to Friday), empty groups kept so each can end with its add line. */
 export function rhythmGroups(rules: readonly ChoreRule[]): RhythmGroup[] {
-  const sorted = [...rules].sort(byOrder);
+  const dayOf = (rule: ChoreRule) => (rule.cadence.kind === 'weekly' ? rule.cadence.day : 0);
+  const sorted = [...rules].sort((a, b) => dayOf(a) - dayOf(b) || byOrder(a, b));
   return (Object.keys(GROUP_LABELS) as RhythmGroupKey[]).map(key => ({ key, label: GROUP_LABELS[key], rules: sorted.filter(rule => cadenceGroup(rule.cadence) === key) }));
 }
 /** A new rule is for both of us (a solo planner's: for the person), whatever the picker shows (a tap on its circle in The rhythm hands it to one of us). */
