@@ -279,3 +279,45 @@ test('at 420 wide the phone column and the tab bar are still there', async ({ pa
   await page.setViewportSize(PHONE);
   await expect(page.getByTestId('tab-add')).toBeVisible();
 });
+
+test('the wide sidebar is dragged wider, kept across a reload, and reset by a double-click', async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await signup(page);
+  const sidebar = page.getByTestId('wide-sidebar');
+  const grip = page.getByTestId('wide-sidebar-grip');
+  await expect(sidebar).toBeVisible();
+  const before = (await sidebar.boundingBox())!;
+  expect(Math.round(before.width)).toBe(232);
+
+  const g = (await grip.boundingBox())!;
+  await page.mouse.move(g.x + g.width / 2, g.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2 + 60, g.y + 200, { steps: 5 });
+  await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width), 'follows the pointer').toBe(292);
+  await page.mouse.up();
+  expect(await page.evaluate(() => String(window.getSelection())), 'a drag selects no text').toBe('');
+
+  // The main pane gives up the width; nothing scrolls sideways.
+  const main = (await page.getByTestId('wide-main').boundingBox())!;
+  expect(Math.round(main.x)).toBeGreaterThanOrEqual(292);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // A drag far past the limit stops at 40% of the window.
+  const g2 = (await grip.boundingBox())!;
+  await page.mouse.move(g2.x + g2.width / 2, g2.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(g2.x + 900, g2.y + 200, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(Math.min(440, Math.floor(WIDE.width * 0.4)));
+
+  await page.reload();
+  await expect(sidebar).toBeVisible();
+  expect(Math.round((await sidebar.boundingBox())!.width), 'kept by this browser').toBe(Math.min(440, Math.floor(WIDE.width * 0.4)));
+
+  await grip.press('Enter');
+  await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(232);
+  await grip.press('ArrowRight');
+  await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(248);
+  await grip.dblclick();
+  await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(232);
+});
