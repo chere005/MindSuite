@@ -303,8 +303,18 @@ store_marker() {
     echo "planmind deploy: note: this login cannot search $DATA, so the data's store version was not checked" >&2
     return 0
   fi
-  [ -e "$DATA/tasks.version" ] || [ -L "$DATA/tasks.version" ] || return 0
-  store_number "$DATA/tasks.version"
+  # The household's marker and every solo planner's ($DATA/solo/<account>/tasks.version, the server makes those directories group-searchable
+  # for exactly this): the highest wins, so no rollback goes below a store any of them wrote. Only these markers are read, never a data file.
+  _best=
+  for _f in "$DATA/tasks.version" "$DATA"/solo/*/tasks.version; do
+    if [ ! -e "$_f" ] && [ ! -L "$_f" ]; then
+      case $_f in "$DATA"/solo/*/tasks.version) _d=${_f%/tasks.version}; [ ! -d "$_d" ] || [ -x "$_d" ] || { echo "planmind deploy: $_d cannot be searched, so its store version is unknown" >&2; return 1; } ;; esac
+      continue
+    fi
+    _n=$(store_number "$_f") || return 1
+    if [ -z "$_best" ] || [ "$_n" -gt "$_best" ]; then _best=$_n; fi
+  done
+  [ -z "$_best" ] || echo "$_best"
 }
 
 # One deploy (or rollback) at a time: a directory is the lock (mkdir is atomic), its owner file names the run.
@@ -508,7 +518,7 @@ build=$(cat "$PUBREL/$prev/build.txt" 2>/dev/null || true)
 # Never switch to a release that cannot read the data: one small plaintext marker is read here, in the phase that re-points the
 # link (no other round trip, nothing encrypted is opened). Its store version must not be lower than the one the data was last
 # written at. No marker: a store from before markers existed, which any release reads (the behavior until now).
-marker=$(store_marker) || fail_with 13 "$DATA/tasks.version exists but holds no readable store version number; refusing to switch to a release that may not be able to read the data"
+marker=$(store_marker) || fail_with 13 "$DATA/tasks.version (or a solo planner's marker) exists but holds no readable store version number; refusing to switch to a release that may not be able to read the data"
 if [ -n "$marker" ]; then
   have=$(store_number "$PROTECTED/releases/$prev/lib/store-version.txt") || have=
   [ -n "$have" ] || fail_with 13 "release $prev has no lib/store-version.txt, so it cannot be shown to read the data (written at store version $marker); refusing to switch to it"

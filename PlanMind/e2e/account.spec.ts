@@ -231,7 +231,9 @@ test.describe('Settings', () => {
       await expect(swatch(page, name)).toHaveAttribute('title', label(name));
       await expect(swatch(page, name)).toHaveAttribute('aria-pressed', String(name === 'midnight'));
     }
-    await expect(dialog.getByRole('button')).toHaveCount(THEME_NAMES.length + 1);
+    // The four swatches, Software licenses and Done.
+    await expect(dialog.getByRole('button')).toHaveCount(THEME_NAMES.length + 2);
+    await expect(dialog.getByRole('button', { name: 'Software licenses' })).toBeVisible();
     // Each swatch is the theme in miniature: its page color with its accent as the dot.
     for (const name of THEME_NAMES) {
       const painted = await swatch(page, name).evaluate(el => ({ bg: getComputedStyle(el).backgroundColor, dot: getComputedStyle(el.querySelector('.themedot')!).backgroundColor }));
@@ -407,33 +409,30 @@ test.describe('the setTheme action of the API', () => {
     } finally { await owner.dispose(); await partner.dispose(); }
   });
 
-  test('an account that is not one of the two cannot set a theme', async ({ baseURL, request }) => {
-    // A third account of the shared store signs in at the site but is refused by the planner on every request, even with its own session's token.
+  test('an account that is not one of the two sets its own theme, and the two people\'s themes do not move', async ({ baseURL, request }) => {
+    // A third account of the shared store plans alone; its theme is its own account preference like anyone's.
     const outsider = outsiderName();
     await plantAccount(request, outsider);
     const client = await accountSession(baseURL!, outsider);
     const session = await client.get(API);
-    expect([session.status(), (await session.json()).code]).toEqual([403, 'forbidden']);
-    const write = await client.post(API, { data: { action: 'setTheme', theme: 'sage' }, headers: { 'X-CSRF-Token': 'x' } });
-    expect(write.status()).toBe(403);
-    // Its own token: the gate lets the write through, PlanMind refuses the account.
-    const token = (await (await client.get('/PlanMind/', { maxRedirects: 0 })).text()).match(/name="csrf" value="([^"]+)"/)![1];
-    const own = await client.post(API, { data: { action: 'setTheme', theme: 'sage' }, headers: { 'X-CSRF-Token': token } });
-    expect([own.status(), (await own.json()).code]).toEqual([403, 'forbidden']);
+    expect(session.status()).toBe(200);
+    const body = await session.json();
+    expect(body).toMatchObject({ user: outsider, solo: true });
+    const noToken = await client.post(API, { data: { action: 'setTheme', theme: 'sage' }, headers: { 'X-CSRF-Token': 'x' } });
+    expect(noToken.status()).toBe(403);
+    const own = await client.post(API, { data: { action: 'setTheme', theme: 'sage' }, headers: { 'X-CSRF-Token': body.csrf } });
+    expect([own.status(), (await own.json()).theme]).toEqual([200, 'sage']);
     await client.dispose();
     for (const user of [OWNER, PARTNER] as const) expect(await storedTheme(user, baseURL!)).toBe('midnight');
   });
 
-  test('the page itself is refused to an outsider in a browser: a 403 with only a Sign out to the account page', async ({ page, request }) => {
+  test('an outsider in a browser opens its own solo planner: one list, no Both, no partner', async ({ page, request }) => {
     const outsider = outsiderName();
     await plantAccount(request, outsider);
     await signIn(page, outsider);
     expect(new URL(page.url()).pathname).toBe('/PlanMind/');
-    await expect(page.getByRole('alert')).toHaveText('This planner is private to the two people who share it.');
-    await expect(page.locator('#app')).toHaveCount(0);
-    const form = page.locator('form', { has: page.getByRole('button', { name: 'Sign out', exact: true }) });
-    await expect(form).toHaveAttribute('action', '/account/');
-    await form.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await expect(accountSignInForm(page)).toBeVisible();
+    await expect(page.locator('#app')).toHaveCount(1);
+    await expect(page.getByText('This planner is private')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Both', exact: true })).toHaveCount(0);
   });
 });

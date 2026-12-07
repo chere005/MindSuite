@@ -20,7 +20,7 @@ if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
 }
 $error = '';
 $user = pm_user();
-if ($user === null) { http_response_code(403); $error = 'This planner is private to the two people who share it.'; }
+if ($user === null) { http_response_code(403); $error = 'This account cannot open PlanMind.'; }
 // Where a Sign out form posts, and where the account page then sends the browser: the sign-in it asks for.
 // In an installed shell (a native_<app> cookie, mss_native_context()) Sign out posts native_signout to this page instead, which the
 // gate answers by revoking that app session only; Account is a plain link to the account page, which the shell opens in the system browser.

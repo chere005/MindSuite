@@ -8,12 +8,12 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 # Working in PlanMind
 
 
-Private shared daily planner for the owner and the partner. Read `README.md` for architecture and commands.
+Private daily planner: shared by the owner and the partner, solo for every other signed-in account. Read `README.md` for architecture and commands.
 
 - Behavior lives in `packages/core` and `server/lib`, with disposable regression fixtures. Views contain plumbing.
 - The parser uses `@mind/core`; other shared files are copied byte for byte; `tools/shared-files.json` is the contract.
-- Reuse seancheren-site's configured accounts and session. Every data request must independently authorize `alex` or `sam`. Never add signup, public sharing, or a client-side-only access gate.
-- Both people share one encrypted store. The person filter changes the view only. Writes hold a lock and compare record revisions.
+- Reuse seancheren-site's configured accounts and session. Every data request must independently resolve its household from the gate's account before any store opens (owner/partner shared, anyone else solo); a missing `people` config is a 503 for everyone. Never add signup, public sharing, or a client-side-only access gate.
+- The owner and partner share one encrypted store; every other account has its own solo store in `<data dir>/solo/<account>/` (one person, no Both, no chore seed, never migrated). The person filter changes the view only. Writes hold a lock and compare record revisions.
 - Never cache private responses, credentials, or task data in browser storage or a service worker. Failed reads must never become empty data.
 - Deploy touches only `$PUBLIC_BASE/PlanMind` (a symlink), `$PUBLIC_BASE/.planmind/` (public release dirs, denied to direct URLs) and `/home/protected/planmind[-test]/` (lib releases): Apache refuses symlinks into `/home/protected`, so public code lives in the docroot. Credentials, data and the parent site's source never ride a deploy.
 - Default deploy is test. Production needs `--prod --yes-prod`.

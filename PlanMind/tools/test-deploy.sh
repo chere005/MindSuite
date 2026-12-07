@@ -799,6 +799,17 @@ t_store_version() {
   data_marker 5
   deploy --rollback
   check 'a marker above every release refuses the move' test "$RC" -ne 0 -a "$(live)" = "$second"
+  # a solo planner's marker counts too: the highest of the household's and every solo one decides (only those markers are read)
+  _solo="$R/home/protected/planmind-data-test/solo/casey"; mkdir -p "$_solo" "$R/home/protected/planmind-data-test/solo/dana"
+  data_marker 3; printf '3\n' > "$R/home/protected/planmind-data-test/solo/dana/tasks.version"; printf '5\n' > "$_solo/tasks.version"
+  deploy --rollback
+  check 'a solo planner written at a higher store version refuses a rollback the household would allow' test "$RC" -ne 0 -a "$(live)" = "$second"
+  check 'and the refusal names the highest version' out_has "release $first reads store version 3 but the data was written at store version 5"
+  printf 'x\n' > "$_solo/tasks.version"
+  deploy --rollback
+  check 'an unreadable solo marker refuses the rollback' test "$RC" -ne 0 -a "$(live)" = "$second"
+  check 'and says it holds no readable number' out_has 'holds no readable store version number'
+  rm -rf "$R/home/protected/planmind-data-test/solo"
   data_marker 3; rm -f "$T/releases/$first/lib/store-version.txt"
   deploy --rollback
   check 'a release without store-version.txt cannot be shown to read the data: refused' test "$RC" -ne 0 -a "$(live)" = "$second"

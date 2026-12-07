@@ -7,7 +7,6 @@ $instance = preg_match('/^(test|dev)\.seancheren\.com(?::\d+)?$/i', $_SERVER['HT
 $siteLib = getenv('PLANMIND_SITE_LIB') ?: '/home/protected/lib' . $instance;
 require_once $siteLib . '/auth.php';
 $planDir = getenv('PLANMIND_DATA_DIR') ?: '/home/protected/planmind-data' . $instance;
-$planStore = new \PlanMind\Store($planDir);
 $calmindDir = \PlanMind\calmind_dir($instance);
 $nonce = base64_encode(random_bytes(18));
 header('Cache-Control: no-store, private, max-age=0');
@@ -58,9 +57,21 @@ function pm_gate(): array {
     $_SESSION = ['auth' => true, 'user' => $answer['user'], 'csrf' => $answer['csrf']];
     return $gate = $answer;
 }
+/**
+ * The signed-in account, after deciding whose household it plans in (people.php: the owner and partner share one, every other
+ * account is solo). Resolved here, once per request, before any store is opened. Null only for an account id that may not be used
+ * as a person or in a path. A `people` config that is missing or invalid is a 503 for everyone.
+ */
 function pm_user(): ?string {
     $gate = pm_gate();
-    return in_array($gate['user'], \PlanMind\pm_person_lists(), true) ? $gate['user'] : null;
+    return \PlanMind\pm_household_resolve($gate['user']) ? $gate['user'] : null;
+}
+/** The planner store of this request's household: the shared one, or the signed-in account's own solo store (created on first need). */
+function pm_store(): \PlanMind\Store {
+    global $planDir;
+    $user = pm_user();
+    if ($user === null) { throw new \PlanMind\RequestError('Access denied.', 403, 'forbidden'); }
+    return \PlanMind\pm_store_for($planDir, $user);
 }
 function pm_csrf(): void {
     pm_gate();

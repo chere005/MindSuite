@@ -39,6 +39,7 @@ function calmind_dir(string $instance): string {
 
 /** Optional protected operator configuration for the one calendar drawn in Both. */
 function calmind_both_calendar(string $planDir): ?array {
+    if (pm_is_solo()) { return null; } // the household's Both calendar is not a solo planner's
     $raw = @file_get_contents($planDir . '/calmind-both-calendar.json', false, null, 0, 1024);
     $config = is_string($raw) ? json_decode($raw, true) : null;
     if (!is_array($config) || !in_array($config['owner'] ?? null, pm_person_lists(), true)) { return null; }

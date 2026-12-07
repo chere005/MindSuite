@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dayLabel, people, periodStart, periodWindow, type View as PlanView } from '@planmind/core';
+import { dayLabel, isSolo, people, periodStart, periodWindow, type View as PlanView } from '@planmind/core';
 import { monthShort, weekRange } from '../dates';
 import { useCtx } from '../store';
 import { T, themed } from '../theme';
@@ -27,7 +27,8 @@ export function Sidebar({ phone, open, close, collapsed = false }: { phone: bool
   const rowY = useRef<Record<string, number>>({});
   const { view, date, center, today } = ctx;
   const { owner, partner } = people();
-  const footer = [owner, partner].map(id => ctx.lists.find(l => l.id === id)?.name ?? '').join(' & ');
+  // A solo planner shows just its one name.
+  const footer = (isSolo() ? [owner] : [owner, partner]).map(id => ctx.lists.find(l => l.id === id)?.name ?? '').join(' & ');
   const scrollToSelected = () => {
     const y = rowY.current[date];
     if (y !== undefined) { list.current?.scrollTo({ y: Math.max(0, y - 120), animated: false }); }

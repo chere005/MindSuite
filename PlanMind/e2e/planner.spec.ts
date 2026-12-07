@@ -64,16 +64,32 @@ test.describe('private API', () => {
     await owner.dispose(); await partner.dispose();
   });
 
-  test('an account outside the two signs in at the site but cannot open the page or read', async ({ baseURL, request }) => {
+  test('an account outside the two opens its own empty solo planner, never the household\'s', async ({ baseURL, request }) => {
+    const owner = await apiLogin(baseURL!, OWNER);
+    const mine = todo({ date: farDate(3), title: unique('Household only') });
+    expect((await owner.post(mine)).status()).toBe(200);
     const outsider = outsiderName();
     await plantAccount(request, outsider);
     const client = await accountSession(baseURL!, outsider);
-    const page = await client.get('/PlanMind/', { maxRedirects: 0 });
-    expect(page.status()).toBe(403);
-    expect(await page.text()).toContain('This planner is private to the two people who share it.');
-    const read = await client.get(API);
-    expect([read.status(), (await read.json()).code]).toEqual([403, 'forbidden']);
-    await client.dispose();
+    try {
+      const page = await client.get('/PlanMind/', { maxRedirects: 0 });
+      expect(page.status()).toBe(200);
+      expect(await page.text()).toContain('id="app"');
+      const read = await client.get(API);
+      expect(read.status()).toBe(200);
+      const body = await read.json();
+      expect(body).toMatchObject({ user: outsider, solo: true, people: { owner: outsider, partner: null }, chores: [], tasks: [] });
+      expect(body.lists.map((l: { id: string }) => l.id)).toEqual([outsider]);
+      expect(JSON.stringify(body)).not.toContain(mine.title);
+      // Its own write lands in its own planner; a linked (both) item is refused there, and the household never sees it.
+      const write = (data: object) => client.post(API, { data, headers: { 'X-CSRF-Token': body.csrf } });
+      const own = todo({ owners: [outsider], date: farDate(3), title: unique('Solo only') });
+      expect((await write(own)).status()).toBe(200);
+      expect((await write(todo({ owners: [outsider, OWNER], date: farDate(3) }))).status()).toBe(400);
+      const after = await (await client.get(API)).json();
+      expect(after.tasks.map((t: { title: string }) => t.title)).toEqual([own.title]);
+      expect(JSON.stringify(await owner.snapshot())).not.toContain(own.title);
+    } finally { await client.dispose(); await removeTodos(owner, [mine.id]); await owner.dispose(); }
   });
 
   test('v2 errors carry a code; the old person-shaped add is refused', async ({ baseURL }) => {

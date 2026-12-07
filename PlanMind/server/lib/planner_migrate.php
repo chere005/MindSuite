@@ -30,6 +30,7 @@ final class MigrateV1 {
     private const NOTE_KEYS = ['key', 'scope', 'period', 'text', 'revision', 'updatedBy', 'updatedAt'];
     /** v1 `person` (both, or one person's id, which v1 stored as its value) to v2 owners. */
     private static function owners(): array {
+        if (pm_is_solo()) { throw new \LogicException('A solo store is never converted from v1.'); }
         [$partner, $owner] = pm_person_lists();
         return ['both' => pm_both_owners(), $partner => [$partner], $owner => [$owner]];
     }
@@ -119,6 +120,7 @@ final class ChoreSeed {
 
     /** The rules keyed by id, stamped `$now` and signed by the owner. */
     public static function rules(string $now): array {
+        if (pm_is_solo()) { throw new \LogicException('The seeded chart is the household\'s.'); }
         $people = pm_people();
         [$partner, $owner, $both] = [[$people['partner']], [$people['owner']], pm_both_owners()];
         [$sun, $mon, $tue, $wed, $thu] = [0, 1, 2, 3, 4];

@@ -1,5 +1,5 @@
-import { CAPS, DEFAULT_SELECTION, type CoreFunctions, type Lane, type ListId, type ListRecord, type Person, type PickerRow } from './model';
-import { bothOwners, otherPerson, personLists } from './people';
+import { CAPS, type CoreFunctions, type Lane, type ListId, type ListRecord, type Person, type PickerRow } from './model';
+import { bothOwners, defaultBase, isSolo, otherPerson, people, personLists } from './people';
 
 const byOrder = (a: ListRecord, b: ListRecord) => a.order - b.order;
 const customLists = (lists: readonly ListRecord[]) => lists.filter(l => l.kind === 'custom').sort(byOrder);
@@ -10,13 +10,15 @@ export const canonicalOwners: CoreFunctions['canonicalOwners'] = (owners) => {
   if (owners.some(id => typeof id !== 'string' || id === '')) return null;
   const sorted = [...owners].sort();
   if (sorted.length === 1) return sorted;
+  if (isSolo()) return null; // a solo planner has no Both
   const both = bothOwners();
   return sorted[0] === both[0] && sorted[1] === both[1] ? sorted : null;
 };
 
 export const resolveSelection: CoreFunctions['resolveSelection'] = (sel, lists) => {
   const custom = new Set(lists.filter(l => l.kind === 'custom').map(l => l.id));
-  const base = typeof sel?.base === 'string' && (sel.base === 'both' || lists.some(l => l.id === sel.base)) ? sel.base : DEFAULT_SELECTION.base;
+  // Both is the household's view; a solo planner's default and fallback is the person's own list.
+  const base = typeof sel?.base === 'string' && ((sel.base === 'both' && !isSolo()) || lists.some(l => l.id === sel.base)) ? sel.base : defaultBase();
   const overlays: ListId[] = [];
   for (const id of Array.isArray(sel?.overlays) ? sel.overlays : []) {
     if (overlays.length < CAPS.maxOverlays && typeof id === 'string' && custom.has(id) && id !== base && !overlays.includes(id)) overlays.push(id);
@@ -34,7 +36,7 @@ export const selectOnly: CoreFunctions['selectOnly'] = id => ({ base: id, overla
  */
 export const switchBase: CoreFunctions['switchBase'] = (sel, base, lists) => {
   const cur = resolveSelection(sel, lists);
-  if (base !== 'both' && !lists.some(l => l.id === base)) return cur;
+  if ((base === 'both' ? isSolo() : !lists.some(l => l.id === base))) return cur;
   const wasCustom = cur.base !== base && customLists(lists).some(l => l.id === cur.base);
   return resolveSelection({ base, overlays: [...cur.overlays, ...(wasCustom ? [cur.base] : [])] }, lists);
 };
@@ -42,7 +44,7 @@ export const switchBase: CoreFunctions['switchBase'] = (sel, base, lists) => {
 export const toggleOverlay: CoreFunctions['toggleOverlay'] = (sel, id, lists) => {
   const cur = resolveSelection(sel, lists);
   if (!customLists(lists).some(l => l.id === id)) return { selection: cur };
-  if (cur.base === id) return { selection: { base: 'both', overlays: cur.overlays } };
+  if (cur.base === id) return { selection: { base: defaultBase(), overlays: cur.overlays } };
   if (cur.overlays.includes(id)) return { selection: { base: cur.base, overlays: cur.overlays.filter(o => o !== id) } };
   if (cur.overlays.length >= CAPS.maxOverlays) return { selection: cur, rejected: 'overlay_limit' };
   return { selection: { base: cur.base, overlays: [...cur.overlays, id] } };
@@ -56,7 +58,8 @@ export const toggleOverlay: CoreFunctions['toggleOverlay'] = (sel, id, lists) =>
 export const pickerRows: CoreFunctions['pickerRows'] = (lists, sel) => {
   const cur = resolveSelection(sel, lists);
   const full = cur.overlays.length >= CAPS.maxOverlays;
-  const rows: PickerRow[] = [{ id: 'both', label: 'Both', color: null, kind: 'both', selected: cur.base === 'both', checked: cur.base === 'both', canCheck: false, checkDisabled: false }];
+  // A solo planner has no Both row.
+  const rows: PickerRow[] = isSolo() ? [] : [{ id: 'both', label: 'Both', color: null, kind: 'both', selected: cur.base === 'both', checked: cur.base === 'both', canCheck: false, checkDisabled: false }];
   for (const list of personLists().flatMap(id => lists.find(l => l.id === id) ?? [])) {
     const shown = cur.base === list.id || cur.base === 'both';
     rows.push({ id: list.id, label: list.name, color: list.color, kind: 'person', selected: cur.base === list.id, checked: shown, canCheck: false, checkDisabled: false });
@@ -89,7 +92,8 @@ export const newOwners: CoreFunctions['newOwners'] = (sel, lists, settings, lane
   const target = lane !== undefined ? lists.find(l => l.id === lane) : undefined;
   const base = target ? target.id : resolveSelection(sel, lists).base;
   const list = lists.find(l => l.id === base);
-  return list ? { owners: [list.id], color: list.color } : { owners: bothOwners(), color: settings.bothColor };
+  if (list) return { owners: [list.id], color: list.color };
+  return isSolo() ? { owners: [people().owner], color: settings.bothColor } : { owners: bothOwners(), color: settings.bothColor };
 };
 
 export const blankThirds: CoreFunctions['blankThirds'] = (sel, lists, settings, lanes) =>

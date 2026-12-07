@@ -8,7 +8,7 @@ declare(strict_types=1);
 //   1. Off, held and an older library: the legacy sign-in, session, CSRF token and limiter, exactly as before (one run each).
 //   2. On, no session: 303 to /account/?next= for the page, 401 JSON for the API, the health answer still public, no store opened.
 //   3. On, a session: the page, the API, writes with the session's token only, the account the site's helpers see.
-//   4. On, an account that is not one of the two people: 403 before the planner store is opened.
+//   4. On, an account that is not one of the two people: its own solo planner (solo/<account>/), the household store never opened.
 //   5. On, no second door: a legacy PHP session, a bearer, a scoped (CalMind) token as bearer or cookie, a post to the page: all refused.
 //   6. On, but the store, the key or the people cannot be had: 503, never the legacy path.
 //   7. On, an installed shell's native_planmind cookie: Sign out posts native_signout to this page, Account is the plain account page.
@@ -218,19 +218,24 @@ try {
     check(glob($planner . '/*.enc') === [] && !is_file($planner . '/.key'), 'no planner store was opened or made for any of those');
     check(!is_file($sb . '/accounts/prefs-default.json'), 'and no preference file for a nameless account');
 
-    // ==== 4 (first, before alex opens the store). On, an account that is not one of the two people ====
+    // ==== 4 (first, before alex opens the store). On, an account that is not one of the two people: its own solo planner ====
     $stranger = $web('outsider');
     $page = sl_http($scratch, 'GET', '/PlanMind/', sl_cookie($stranger));
-    check($page['status'] === 403 && str_contains($page['body'], 'This planner is private to the two people who share it.'), 'a stranger with a valid shared session gets the 403 page');
-    check(!str_contains($page['body'], 'name="password"') && !str_contains($page['body'], 'id="app"') && !str_contains($page['body'], 'app.js'), 'with no form of ours and no app');
-    check(str_contains($page['body'], 'action="/account/"') && str_contains($page['body'], 'name="action" value="logout"') && str_contains($page['body'], 'name="next" value="/account/?next=%2FPlanMind%2F"')
-        && str_contains($page['body'], 'name="csrf" value="' . $session['outsider']['csrf'] . '"'), 'only a Sign out that posts to the account page with the session\'s token');
+    check($page['status'] === 200 && str_contains($page['body'], 'id="app"') && str_contains($page['body'], 'app.js') && !str_contains($page['body'], 'name="password"'), 'a stranger with a valid shared session opens the app (a solo planner)');
     $api = sl_http($scratch, 'GET', '/PlanMind/api.php', sl_cookie($stranger));
-    check($api['status'] === 403 && (sl_json($api)['code'] ?? '') === 'forbidden' && (sl_json($api)['error'] ?? '') === 'Sign in to open PlanMind.', 'the API answers a stranger 403 forbidden, not 401');
-    $write = sl_http($scratch, 'POST', '/PlanMind/api.php', [...SL_JSON, ...sl_cookie($stranger), 'X-CSRF-Token: ' . $session['outsider']['csrf']], json_encode(['action' => 'savePrefs']));
-    check($write['status'] === 403, 'and a write with the stranger\'s own valid token');
-    check(sl_http($scratch, 'GET', '/PlanMind/api.php?calmind=1&from=2026-11-12&to=2026-11-13', sl_cookie($stranger))['status'] === 403, 'and CalMind\'s events');
-    check(glob($planner . '/*.enc') === [], 'the planner store was never opened for the stranger');
+    $solo = sl_json($api);
+    check($api['status'] === 200 && ($solo['user'] ?? '') === 'outsider' && ($solo['solo'] ?? null) === true && ($solo['people'] ?? null) === ['owner' => 'outsider', 'partner' => null], 'the API answers the stranger with a solo session');
+    check(array_column($solo['lists'] ?? [], 'id') === ['outsider'] && ($solo['chores'] ?? null) === [] && ($solo['tasks'] ?? null) === [] && ($solo['prefs']['selection']['base'] ?? '') === 'outsider', 'an empty solo snapshot: one list, no chores, no household data');
+    check(glob($planner . '/*.enc') === [] && !is_file($planner . '/.key'), 'the household store was never opened for the stranger');
+    $write = sl_http($scratch, 'POST', '/PlanMind/api.php', [...SL_JSON, ...sl_cookie($stranger), 'X-CSRF-Token: ' . $session['outsider']['csrf']],
+        json_encode(['action' => 'add', 'kind' => 'todo', 'id' => harness_id(901), 'scope' => 'day', 'date' => '2026-11-12', 'owners' => ['outsider'], 'title' => 'Solo errand']));
+    check($write['status'] === 200 && (sl_json($write)['tasks'][0]['title'] ?? '') === 'Solo errand', 'and a write with the stranger\'s own valid token lands in the solo store');
+    $linked = sl_http($scratch, 'POST', '/PlanMind/api.php', [...SL_JSON, ...sl_cookie($stranger), 'X-CSRF-Token: ' . $session['outsider']['csrf']],
+        json_encode(['action' => 'add', 'kind' => 'todo', 'id' => harness_id(902), 'scope' => 'day', 'date' => '2026-11-12', 'owners' => ['alex', 'outsider'], 'title' => 'Both']));
+    check($linked['status'] === 400, 'a linked (both) item is refused in a solo planner');
+    check(sl_http($scratch, 'GET', '/PlanMind/api.php?calmind=1&from=2026-11-12&to=2026-11-13', sl_cookie($stranger))['status'] === 200, 'and CalMind\'s events answer (the stranger\'s own only)');
+    check(glob($planner . '/*.enc') === [] && !is_file($planner . '/.key') && is_file($planner . '/solo/outsider/tasks.enc') && is_file($planner . '/solo/outsider/tasks.version'), 'the planner data is under solo/<account>/, the household store still never opened');
+    check(harness_mode_is($planner . '/solo/outsider', 0710) && harness_mode_is($planner . '/solo', 0750), 'the solo directories are searchable by the group only');
 
     // ==== 3. On, a session ====
     $alex = $web('alex');
@@ -318,8 +323,7 @@ try {
     $data = sl_json(sl_http($scratch, 'GET', '/PlanMind/api.php', ['Cookie: ' . $nativeAlex]));
     check(($data['user'] ?? '') === 'alex' && ($data['csrf'] ?? '') === $session['alex-native']['csrf'], 'the API answers for alex with the app session\'s own token');
     $outsider = sl_http($scratch, 'GET', '/PlanMind/', ['Cookie: MSSESS_APP_planmind=' . $session['outsider-native']['token']]);
-    check($outsider['status'] === 403 && str_contains($outsider['body'], 'action="/PlanMind/"') && str_contains($outsider['body'], 'name="action" value="native_signout"')
-        && !str_contains($outsider['body'], 'name="next"') && str_contains($outsider['body'], 'name="csrf" value="' . $session['outsider-native']['csrf'] . '"'), 'a stranger in a shell gets a Sign out that ends the app session at this page');
+    check($outsider['status'] === 200 && str_contains($outsider['body'], 'id="app"') && str_contains($outsider['body'], 'data-signout-op="native_signout"'), 'a stranger in a shell opens their own solo planner, with the same native Sign out');
     $form = ['Content-Type: application/x-www-form-urlencoded', 'Cookie: ' . $nativeAlex, 'Origin: http://127.0.0.1:' . $scratch];
     check(sl_http($scratch, 'POST', '/PlanMind/', $form, http_build_query(['action' => 'native_signout', 'csrf' => $session['alex']['csrf']]))['status'] === 403, 'native_signout with another session\'s token is a 403');
     check(sl_http($scratch, 'GET', '/PlanMind/api.php', ['Cookie: ' . $nativeAlex])['status'] === 200, 'and the app session stays');

@@ -139,7 +139,9 @@ function fresh_db(?string $now = null): array {
     $people = pm_people();
     $colors = array_column(MODEL['defaultColorsByRole'], 1, 0);
     $lists = [];
-    foreach (MODEL['personRoles'] as $order => $role) {
+    // A solo household has one permanent list (the owner role's color, order 0) and an empty chore chart: the seeded chart is the household's.
+    $roles = pm_is_solo() ? ['owner'] : MODEL['personRoles'];
+    foreach ($roles as $order => $role) {
         $id = $people[$role];
         $lists[$id] = ['id' => $id, 'kind' => 'person', 'name' => ucfirst($id), 'color' => $colors[$role], 'order' => $order, 'revision' => 1, 'updatedAt' => $now];
     }
@@ -147,7 +149,7 @@ function fresh_db(?string $now = null): array {
         'lists' => $lists,
         'settings' => ['bothColor' => $colors['both'], 'revision' => 1, 'updatedAt' => $now],
         'tasks' => [], 'priorities' => [], 'events' => [], 'notes' => [],
-        'chores' => ChoreSeed::rules($now), 'choreMarks' => [], 'rhythm' => ChoreSeed::rhythm($now), 'prefs' => []];
+        'chores' => pm_is_solo() ? [] : ChoreSeed::rules($now), 'choreMarks' => [], 'rhythm' => ChoreSeed::rhythm($now), 'prefs' => []];
 }
 function touch(array $db): array { ++$db['revision']; return $db; }
 
@@ -233,7 +235,7 @@ final class Invariants {
     /** Names a custom list may not take, in any case: the two people's list ids and the views. */
     private static function reserved(): array { return [...pm_person_lists(), 'both', 'all']; }
     /** What a chore or a turn may belong to: one person, or both (their ids, sorted). */
-    private static function choreOwners(): array { $p = pm_person_lists(); return [[$p[0]], [$p[1]], pm_both_owners()]; }
+    private static function choreOwners(): array { $p = pm_person_lists(); return pm_is_solo() ? [[$p[0]]] : [[$p[0]], [$p[1]], pm_both_owners()]; }
 
     /** The cause goes to error_log; the exception is a 503 with a generic client message. */
     public static function bad(string $cause, string $message = ''): \RuntimeException {
@@ -251,6 +253,8 @@ final class Invariants {
      */
     public static function load(array $db): array {
         if ($db === []) { return fresh_db(); }
+        // A solo store is only ever created at the current version: an old one is not a solo store, and the conversions (which seed the household's chart and need two people) never run for it.
+        if (pm_is_solo()) { self::need(($db['v'] ?? null) === MODEL['storeVersion'], 'db', 'a solo store is not the current version'); }
         if (self::isOld($db)) {
             $keys = array_diff_key($db, ['v' => 1, 'revision' => 1, 'tasks' => 1, 'notes' => 1]);
             self::need(!$keys && is_int($db['revision'] ?? null) && $db['revision'] >= 0 && is_array($db['tasks'] ?? null)
@@ -323,8 +327,11 @@ final class Invariants {
 
     /** The picker state as it may leave the server: dangling lists dropped, overlays unique, custom, capped. */
     public static function selection(array $db, mixed $selection): array {
-        $base = is_array($selection) && is_string($selection['base'] ?? null) ? $selection['base'] : 'both';
-        if ($base !== 'both' && !isset($db['lists'][$base])) { $base = 'both'; }
+        // Both is the household's default view; a solo household has no Both, its default and fallback is the person's own list.
+        $default = pm_default_base();
+        $base = is_array($selection) && is_string($selection['base'] ?? null) ? $selection['base'] : $default;
+        if (pm_is_solo() && $base === 'both') { $base = $default; }
+        if ($base !== 'both' && !isset($db['lists'][$base])) { $base = $default; }
         $overlays = [];
         foreach (is_array($selection) && is_array($selection['overlays'] ?? null) ? $selection['overlays'] : [] as $id) {
             if (is_string($id) && $id !== $base && ($db['lists'][$id]['kind'] ?? null) === 'custom' && !in_array($id, $overlays, true)
@@ -352,7 +359,7 @@ final class Invariants {
     private static function owners(array $lists, mixed $owners, string $where): void {
         self::need(is_array($owners) && array_is_list($owners), $where, 'owners is not a list');
         if (count($owners) === 1) { self::need(is_string($owners[0]) && isset($lists[$owners[0]]), $where, 'owner is not a list'); }
-        else { self::need($owners === pm_both_owners(), $where, 'owners are not canonical'); }
+        else { self::need(!pm_is_solo() && $owners === pm_both_owners(), $where, 'owners are not canonical'); }
     }
     private static function task(array $t, string $where): void {
         self::need(is_string($t['scope']) && is_string($t['date']) && valid_period($t['scope'], $t['date']), $where, 'date does not start its scope');
@@ -388,7 +395,7 @@ final class Invariants {
     }
     private static function lists(array $lists): void {
         $people = pm_person_lists();
-        self::need(isset($lists[$people[0]], $lists[$people[1]]), 'lists', 'lack a permanent list');
+        foreach ($people as $person) { self::need(isset($lists[$person]), 'lists', 'lack a permanent list'); }
         $names = []; $custom = 0;
         foreach ($lists as $id => $list) {
             $where = "lists.$id";

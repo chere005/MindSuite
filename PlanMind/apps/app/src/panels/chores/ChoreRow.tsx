@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native';
-import { choreMark, choreTurns, type ChoreRow, type ChoreRowKind, type ChoreSection, type ChoreTap } from '@planmind/core';
+import { choreMark, choreTurns, isSolo, type ChoreRow, type ChoreRowKind, type ChoreSection, type ChoreTap } from '@planmind/core';
 import { tone, type Tone } from '../../colors';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
@@ -41,7 +41,7 @@ export type RowOptions = {
 };
 
 /** What a screen reader hears on the title button: who the turn is for, and what a tap does. */
-const titleName = (row: ChoreRow) => `${row.title}, for ${row.ownerName}. Tap to make it for ${row.nextOwnerName}`;
+const titleName = (row: ChoreRow) => (isSolo() ? row.title : `${row.title}, for ${row.ownerName}. Tap to make it for ${row.nextOwnerName}`);
 
 /** The turn a row or a grid cell is, read from the snapshot held now. */
 export function turnAt(ctx: PanelContext, rule: string, date: string) {
@@ -169,7 +169,7 @@ export function ChoreRowView({ row, ctx, options = {} }: { row: ChoreRow; ctx: P
   return (
     <Box ref={box} role="listitem" className={className} data={data} style={rowStyle}>
       <Circle row={row} size={size} chip={chip} t={t} onPress={() => write('check')} />
-      <Btn className="ch-title" data={{ act: 'owner' }} label={titleName(row)} onPress={() => write('owner')}
+      <Btn className="ch-title" data={{ act: 'owner' }} label={titleName(row)} disabled={isSolo()} onPress={() => write('owner')}
         style={[s.title, s.titleBtn, list ? s.titleList : s.titleOneLine, cell && s.titleCell, webColor(titleColor), isWeb && ({ textDecorationLine: titleText.textDecorationLine } as ViewStyle)]}>
         <Txt numberOfLines={isWeb ? undefined : list ? undefined : 1} style={[titleText, isWeb && !list && s.nowrap, isWeb && list && s.wrapAnywhere]}>{row.title}</Txt>
       </Btn>

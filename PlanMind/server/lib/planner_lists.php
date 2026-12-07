@@ -95,7 +95,7 @@ function op_delete_list(array $db, array $input, string $user): array {
     unset($db['lists'][$id]);
     foreach ($db['prefs'] as $person => $prefs) {
         $selection = $prefs['selection'];
-        $db['prefs'][$person]['selection'] = ['base' => $selection['base'] === $id ? 'both' : $selection['base'],
+        $db['prefs'][$person]['selection'] = ['base' => $selection['base'] === $id ? pm_default_base() : $selection['base'],
             'overlays' => array_values(array_filter($selection['overlays'], fn($overlay) => $overlay !== $id))];
     }
     return $db;
@@ -103,6 +103,7 @@ function op_delete_list(array $db, array $input, string $user): array {
 
 /** Sets the household's Both color. */
 function op_save_settings(array $db, array $input, string $user): array {
+    if (pm_is_solo()) { throw new RequestError('A solo planner has no Both color.', 400, 'invalid'); }
     $color = ListOps::color($input['bothColor'] ?? null);
     $revision = ListOps::revision($input);
     $settings = $db['settings'];
@@ -127,6 +128,7 @@ function op_save_settings(array $db, array $input, string $user): array {
  */
 function op_set_both_color(array $input, string $user, callable $set, callable $get): array {
     if (!in_array($user, pm_person_lists(), true)) { throw new RequestError('Access denied.', 403, 'forbidden'); }
+    if (pm_is_solo()) { throw new RequestError('A solo planner has no Both color.', 400, 'invalid'); }
     $color = array_key_exists('bothColor', $input) && $input['bothColor'] === null ? null : ListOps::color($input['bothColor'] ?? null);
     set_error_handler(static function (int $level, string $message): bool { throw new \ErrorException($message, 0, $level); });
     try { $set($color); $saved = $get() === $color; }
@@ -169,7 +171,7 @@ function op_save_prefs(array $db, array $input, string $user): array {
         throw new RequestError('Invalid list selection.', 400, 'invalid');
     }
     $selection = Invariants::selection($db, $selection);
-    $stored = $db['prefs'][$user] ?? ['selection' => ['base' => 'both', 'overlays' => []]];
+    $stored = $db['prefs'][$user] ?? ['selection' => ['base' => pm_default_base(), 'overlays' => []]];
     $sidebar = array_key_exists('sidebar', $input) ? Invariants::sidebar($input['sidebar']) : Invariants::sidebar($stored['sidebar'] ?? null);
     $next = ['selection' => $selection] + ($sidebar === 'hidden' ? ['sidebar' => 'hidden'] : []);
     if ($next !== $stored) { $db['prefs'][$user] = $next; }

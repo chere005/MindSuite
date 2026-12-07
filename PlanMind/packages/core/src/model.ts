@@ -24,8 +24,8 @@
 export type PersonId = string & { readonly __personId?: never };
 /** The two roles. Both is the two of them together (a view, and the linked owners of an item), never a third account. */
 export type PersonRole = 'owner' | 'partner';
-/** Which account holds each role: `people` in the server config, sent with the session. */
-export type People = Readonly<Record<PersonRole, PersonId>>;
+/** Which account holds each role: `people` in the server config, sent with the session. A solo planner (every other account) has no partner: `partner` is null. */
+export type People = Readonly<{ owner: PersonId; partner: PersonId | null }>;
 /** One of the two accounts (the name the code was written against). */
 export type Person = PersonId;
 /** A person's id (their permanent list) or a custom list UUID. Never 'both': Both is a view. */
@@ -313,7 +313,7 @@ export type Snapshot = {
   /** The caller's own preferences. Applied at load only, never from a poll. */
   prefs: Prefs;
 };
-export type Session = Snapshot & { user: Person; csrf: string; timezone: string; /** Which account holds each role, from the server's private config (apps/app/App.tsx hands it to setPeople, and the app refuses a session without it). */ people?: People; theme: string; /** Absent from an older server: shown. */ calmind?: 'shown' | 'hidden'; /** This person's own Both color (an account preference); null or absent: the household default `settings.bothColor`. */ bothColor?: ColorKey | null };
+export type Session = Snapshot & { user: Person; csrf: string; timezone: string; /** Which account holds each role, from the server's private config (apps/app/App.tsx hands it to setPeople, and the app refuses a session without it). */ people?: People; /** True for a solo planner (an account that is not the owner or the partner): one person, no Both; absent from an older server: false. */ solo?: boolean; theme: string; /** Absent from an older server: shown. */ calmind?: 'shown' | 'hidden'; /** This person's own Both color (an account preference); null or absent: the household default `settings.bothColor`. */ bothColor?: ColorKey | null };
 /** GET ?since=<revision> when nothing changed. Carries no data, so a client keeps what it has. */
 export type SnapshotUnchanged = { unchanged: true; revision: number };
 

@@ -56,7 +56,8 @@ function canonical_owners(array $db, mixed $owners): array {
     }
     if (count(array_unique($owners)) !== count($owners)) { throw $bad(); }
     sort($owners, SORT_STRING);
-    if (count($owners) === 2 && $owners !== pm_both_owners()) { throw $bad(); }
+    // A solo household has no Both: two owners are never valid there.
+    if (count($owners) === 2 && (pm_is_solo() || $owners !== pm_both_owners())) { throw $bad(); }
     foreach ($owners as $owner) {
         if (!isset($db['lists'][$owner])) { throw new RequestError('That list was removed. Refresh to see the latest.', 409, 'gone'); }
     }

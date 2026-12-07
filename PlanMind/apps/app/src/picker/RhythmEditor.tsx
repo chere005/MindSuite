@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import {
-  CAPS, cadenceText, cadenceWith, choreAdd, choreEdit, choreStart, counter, newChoreOwners, nextOwners, rhythmAnchor, rhythmGroups, weekLetter,
+  CAPS, cadenceText, cadenceWith, choreAdd, choreEdit, choreStart, counter, isSolo, newChoreOwners, nextOwners, rhythmAnchor, rhythmGroups, weekLetter,
   type CadenceChange, type ChoreRule, type Mutation, type RhythmGroupKey,
 } from '@planmind/core';
 import { Dialog } from '../components/Dialog';
@@ -204,7 +204,12 @@ export function RhythmEditor({ close }: { close: () => void }) {
       ))}
     </Box>
   );
-  const ownerButton = (rule: ChoreRule) => (
+  // A solo planner's chores are all its own: the swatch is only a mark, with nothing to cycle to.
+  const ownerButton = (rule: ChoreRule) => isSolo() ? (
+    <Box className="rhythm-owner" data={{ id: rule.id }} aria-hidden style={s.ownerButton}>
+      <Box className="swatch" data={{ c: ownerColor(rule) }} aria-hidden style={[s.swatch, { backgroundColor: tone(ownerColor(rule)).line }]} />
+    </Box>
+  ) : (
     <Btn className="rhythm-owner" data={{ act: 'owner', id: rule.id, writes: true, focus: `owner:${rule.id}` }}
       label={`${rule.title}, for ${ownerName(rule.owners)}. Tap to make it for ${ownerName(nextOwners(rule.owners))}`}
       onPressIn={() => { st.pressing = true; }} onPress={() => { st.pressing = false; void change(rule.id, { owners: nextOwners(rule.owners) }); }} style={s.ownerButton}>

@@ -3,7 +3,7 @@ import type {
   ChoreCadence, ChoreDay, ChoreMark, ChoreMarkState, ChoreMonths, ChoreNth, ChoreOwners, ChoreRule, ChoreWeeks, ColorKey, Mutation, Rhythm, Snapshot, WeekLetter,
 } from './model';
 import { dayDiff, shiftDate } from './parse';
-import { bothOwners, people } from './people';
+import { bothOwners, isSolo, people } from './people';
 import { monthGrid } from './views';
 
 // The chore chart: recurring rules, the turns they make, and what a turn is as of today. Pure: no clock (callers pass `today`),
@@ -145,6 +145,7 @@ export const cadenceGroup = (cadence: ChoreCadence): RhythmGroupKey =>
 /** Owner cycle on a tap: the partner, the owner, Both, then the partner again. */
 export function nextOwners(owners: readonly string[]): ChoreOwners {
   const { owner, partner } = people();
+  if (partner === null) return [owner]; // a solo planner: every chore is the person's, nothing to cycle
   if (owners.length === 2) return [partner];
   return owners[0] === partner ? [owner] : owners[0] === owner ? newChoreOwners() : [partner];
 }
@@ -403,8 +404,8 @@ export function rhythmGroups(rules: readonly ChoreRule[]): RhythmGroup[] {
   const sorted = [...rules].sort(byOrder);
   return (Object.keys(GROUP_LABELS) as RhythmGroupKey[]).map(key => ({ key, label: GROUP_LABELS[key], rules: sorted.filter(rule => cadenceGroup(rule.cadence) === key) }));
 }
-/** A new rule is for both of us, whatever the picker shows (a tap on its circle in The rhythm hands it to one of us). */
-export const newChoreOwners = (): ChoreOwners => bothOwners() as ChoreOwners;
+/** A new rule is for both of us (a solo planner's: for the person), whatever the picker shows (a tap on its circle in The rhythm hands it to one of us). */
+export const newChoreOwners = (): ChoreOwners => (isSolo() ? [people().owner] : bothOwners()) as ChoreOwners;
 /** A new weekly rule starts on today's weekday: Sunday when today is Saturday. */
 export const newChoreDay = (today: string): 0 | 1 | 2 | 3 | 4 | 5 => (weekday(today) % 6) as 0 | 1 | 2 | 3 | 4 | 5;
 

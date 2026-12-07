@@ -8,7 +8,7 @@ import {
 const stamp = { revision: 1, updatedAt: '2026-10-30T00:00:00Z' };
 const person = (id: string, color: ColorKey, order: number): ListRecord => ({ id, kind: 'person', name: id, color, order, ...stamp });
 const custom = (n: number, color: ColorKey): ListRecord => ({ id: `${n}`.repeat(8) + '-0000-4000-8000-000000000000', kind: 'custom', name: `L${n}`, color, order: n + 1, ...stamp });
-const base = [person(people().partner, DEFAULT_COLORS.partner, 0), person(people().owner, DEFAULT_COLORS.owner, 1)];
+const base = [person(people().partner!, DEFAULT_COLORS.partner, 0), person(people().owner, DEFAULT_COLORS.owner, 1)];
 const settings: Settings = { bothColor: DEFAULT_COLORS.both, revision: 1, updatedAt: '2026-10-30T00:00:00Z' };
 const hex = /^#[0-9a-f]{6}$/;
 

@@ -31,7 +31,7 @@ export type CalmindCell = { event: CalmindEvent; owners: Person[]; lane: number;
 /** The same event on both calendars: the same planner day, start, length and words (case and spacing aside). */
 const sameKey = (e: CalmindEvent) => `${e.date}|${e.start}|${e.length}|${e.text.trim().replace(/\s+/g, ' ').toLowerCase()}`;
 /** Both people, the owner first, as a piece for both of them names its owners. */
-const bothPeople = (): Person[] => [people().owner, people().partner];
+const bothPeople = (): Person[] => { const { owner, partner } = people(); return partner === null ? [owner] : [owner, partner]; };
 const displayOwners = (e: CalmindEvent): Person[] => e.both ? bothPeople() : [e.owner];
 type Item = { event: CalmindEvent; both: boolean; col: number; cols: number };
 const byTime = (a: Item, b: Item) => a.event.start - b.event.start || b.event.length - a.event.length || (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0);

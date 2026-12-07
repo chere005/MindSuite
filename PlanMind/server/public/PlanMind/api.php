@@ -15,6 +15,7 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['health'])) { echo json_encode(['peopleConfigured' => \PlanMind\pm_people_configured()], JSON_THROW_ON_ERROR); exit; }
     // Without the two people every other call is a 503 `unavailable` here, before any store is opened or written.
     \PlanMind\pm_people();
+    // The household is decided here, from the signed-in account, before any store is opened: the owner and partner share one; any other account plans alone in a store of its own.
     $user = pm_user();
     if ($user === null) { throw new \PlanMind\RequestError('Sign in to open PlanMind.', 403); }
     $method = $_SERVER['REQUEST_METHOD'];
@@ -25,7 +26,7 @@ try {
         echo json_encode(\PlanMind\calmind_events($calmindDir, $user, $_GET['from'] ?? null, $_GET['to'] ?? null, $bothCalendar), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     } elseif ($method === 'GET') {
         $csrf = $_SESSION['csrf']; $theme = theme_get(); $calmind = pm_calmind_hidden() ? 'hidden' : 'shown'; $bothColor = \PlanMind\both_color_get(); session_write_close();
-        $data = $planStore->transaction('tasks', fn($db) => $db);
+        $data = pm_store()->transaction('tasks', fn($db) => $db);
         // ?since=N is a poll: nothing is sent when the client already holds this revision, and then the store is not validated and copied for nothing (a read that sends data still is).
         $since = \PlanMind\poll_since($_GET['since'] ?? null);
         if (\PlanMind\poll_unchanged($data, $user, $since)) {
@@ -35,7 +36,7 @@ try {
             if ($since !== null && $since === $snapshot['revision']) {
                 echo json_encode(['unchanged' => true, 'revision' => $snapshot['revision']], JSON_THROW_ON_ERROR);
             } else {
-                echo json_encode(['user' => $user, 'csrf' => $csrf, 'theme' => $theme, 'calmind' => $calmind, 'bothColor' => $bothColor, 'timezone' => app_config()['timezone'] ?? 'America/Chicago', 'people' => \PlanMind\pm_people(), ...$snapshot], JSON_THROW_ON_ERROR);
+                echo json_encode(['user' => $user, 'csrf' => $csrf, 'theme' => $theme, 'calmind' => $calmind, 'bothColor' => $bothColor, 'timezone' => app_config()['timezone'] ?? 'America/Chicago', 'people' => \PlanMind\pm_people(), 'solo' => \PlanMind\pm_is_solo(), ...$snapshot], JSON_THROW_ON_ERROR);
             }
         }
     } elseif ($method === 'POST') {
@@ -63,7 +64,7 @@ try {
             exit;
         }
         $today = pm_today();
-        $data = $planStore->transaction('tasks', fn($db) => \PlanMind\mutate($db, $input, $user, $today));
+        $data = pm_store()->transaction('tasks', fn($db) => \PlanMind\mutate($db, $input, $user, $today));
         echo json_encode(\PlanMind\snapshot($data, $user, true), JSON_THROW_ON_ERROR);
     } else { header('Allow: GET, POST'); throw new \PlanMind\RequestError('Method not allowed.', 405); }
 } catch (\PlanMind\RequestError $e) {

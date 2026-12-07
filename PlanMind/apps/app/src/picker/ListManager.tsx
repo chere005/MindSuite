@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
-import { CAPS, COLOR_KEYS, counter, listDeleteImpact, nextCustomColor, type ColorKey, type ListRecord, type Mutation } from '@planmind/core';
+import { CAPS, COLOR_KEYS, counter, isSolo, listDeleteImpact, nextCustomColor, type ColorKey, type ListRecord, type Mutation } from '@planmind/core';
 import { tone } from '../colors';
 import { Icon } from '../icons';
 import type { SendResult } from '../state';
@@ -194,7 +194,7 @@ export function ListManager({ close }: { close: () => void }) {
   const busy = ctx.busy;
   const custom = ctx.lists.filter(l => l.kind === 'custom').sort((a, b) => a.order - b.order);
   const people = ctx.lists.filter(l => l.kind === 'person').sort((a, b) => a.order - b.order);
-  const fixed = [...people.map(l => ({ id: l.id, name: l.name, color: l.color })), { id: 'both', name: 'Both', color: ctx.settings.bothColor }];
+  const fixed = [...people.map(l => ({ id: l.id, name: l.name, color: l.color })), ...(isSolo() ? [] : [{ id: 'both', name: 'Both', color: ctx.settings.bothColor }])];
   const count = (text: string) => counter(text.trim(), CAPS.listNameChars);
   const addCount = count(m.add.name), editCount = count(m.editing?.name ?? '');
 
@@ -267,7 +267,9 @@ export function ListManager({ close }: { close: () => void }) {
       <Txt className="error manager-message" role="alert" style={m.message ? s.error : s.hidden}>{m.message}</Txt>
       <Box className="manager-body">
         <Txt heading={3} style={s.h3}>Colors</Txt>
-        <Txt className="dim" style={s.dim}>{people.map(p => p.name).join(' and ')} stay. Both is not a list: it shows the two together, and its color marks what you share, and each of you picks your own: yours does not change the other person's.</Txt>
+        <Txt className="dim" style={s.dim}>{isSolo()
+          ? `${people[0]?.name ?? 'Your list'} is your own list and always stays. Each list has its own color.`
+          : `${people.map(p => p.name).join(' and ')} stay. Both is not a list: it shows the two together, and its color marks what you share, and each of you picks your own: yours does not change the other person's.`}</Txt>
         {fixed.map(f => (
           <Box key={f.id} className="color-line" style={[s.colorLine, phone && s.colorLinePhone]}>
             <View style={s.colorName}><Swatch color={f.color} /><Txt style={s.text}>{f.name}</Txt></View>
