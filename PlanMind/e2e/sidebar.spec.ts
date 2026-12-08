@@ -182,7 +182,7 @@ test.describe('on a phone', () => {
 });
 
 test.describe('the sidebar edge', () => {
-  test('dragged, it widens the sidebar and the page follows; arrows step it, a double-click resets it, and nothing is stored', async ({ page }) => {
+  test('dragged, it widens the sidebar and the page follows; arrows step it, this browser keeps it, a double-click resets it', async ({ page }) => {
     await login(page);
     const side = page.locator('#sidebar'), grip = page.locator('#sidebar-grip'), content = page.locator('#content');
     const width = async () => Math.round((await side.boundingBox())!.width);
@@ -211,6 +211,11 @@ test.describe('the sidebar edge', () => {
     await toggle(page).click();
     await toggle(page).click();
     await expect.poll(width).toBe(244);
+    // A reload keeps it: the one thing PlanMind keeps in browser storage.
+    await page.reload();
+    await expect(grip).toBeVisible();
+    await expect.poll(width).toBe(244);
+    expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['planmind.sidebarWidth']);
     await grip.dblclick();
     await expect.poll(width).toBe(260);
     expect(await browserStorage(page)).toEqual({ local: 0, session: 0, indexedDB: 0, caches: 0 });
