@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useStat
 import { Keyboard, ScrollView, TextInput, View, type GestureResponderEvent } from 'react-native';
 import {
   CAPS, SCHEDULE_ROWS, alldayCells, alldayStrip, blankThirds, calmindCells, counter, dayView, eventCells, findEventOverlap, fitNewEntry, freeSpanNear, itemColor, moveAim, moveEvent,
-  newOwners, resizeBoundary, resizeEvent, shiftPeriod, slotStart, stepAim, stepEvent, textLimit,
+  newOwners, resizeBoundary, resizeEvent, shiftPeriod, slotStart, stepAim, stepEvent, textLimit, todoEntry,
   type BoundaryResize, type EventCell, type HandleEdge, type Lane, type Owners, type ScheduleEvent,
 } from '@planmind/core';
 import { tone } from '../../colors';
@@ -20,6 +20,7 @@ import { DeleteButton, EditBlock, EntryBlock, HiddenDelete, laneCls, placeOf, ty
 import { Tag, nodeOf, useRect, type Rect } from './scheduleDom';
 import { GUT, HOURS, INSET, QUARTERS, WINDOWS, grabShifts, hourLabelBox, minuteAt, onGrid, shape, spanLabel, type Half, type Win } from './scheduleGeom';
 import { mix, nowColor, s, webOnly } from './scheduleStyles';
+import { attachTodoDrop, useTurnSpot, type TodoDropTarget, type TodoLanding } from './todoDrop';
 import { isLight } from '../../colors';
 import { cls } from '../../web';
 
@@ -33,7 +34,9 @@ import { cls } from '../../web';
  *   Alt+Shift+Up/Down), a shared boundary moves both entries in one editEvents write, a pill says the span while it is edited;
  * - a stored entry dragged to move it (mouse or pen press-move, finger hold-then-drag; across the thirds in Both), Alt+Up/Down and Alt+Left/Right
  *   on a focused one, a swipe to the left then a tap on its Delete (the keyboard: Delete or Backspace, then Enter);
- * - CalMind's events faint and inert under the entries, and its all-day ones in a strip above the timeline.
+ * - CalMind's events faint and inert under the entries, and its all-day ones in a strip above the timeline;
+ * - an open to-do dragged here from the To-do list (day/todoDrop.ts): the hover preview's box where core todoEntry puts it, the span in the
+ *   bubble, and on the release one add of a half-hour entry with its words for its owners, as a tap's new entry is added.
  * Writes are exactly the DOM app's: add, edit and editEvents for an entry, edit for a move, delete with confirm.
  */
 type Moving = { id: string; start: number; owners: Owners } | null;
@@ -182,6 +185,8 @@ export function ScheduleSection() {
   const [grips, setGrips] = useState<GripState>({ start: 0, end: 0, outset: { start: 0, end: 0 } });
   const [pill, setPill] = useState<{ x: number; y: number } | null>(null);
   const [preview, setPreview] = useState<{ lane: number; span: 1 | 2; q: number; n: number; color: string; text: string } | null>(null);
+  /** Where a to-do held over the schedule would land (the hover preview's look). */
+  const [dropBox, setDropBox] = useState<{ lane: number; span: 1 | 2; q: number; n: number; color: string; text: string } | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const host: Host | null = open ? makeHost(open) : null;
@@ -544,6 +549,55 @@ export function ScheduleSection() {
     };
   }, [phone]);
 
+  // ---- a to-do dropped here (day/todoDrop.ts) ----
+  const dropAt = useRef('');
+  const todoTarget: TodoDropTarget = {
+    land: (at, todo) => {
+      const rect = grid();
+      if (!rect || !rect.height) { return null; }
+      // Only the part of the lanes the timeline shows (it may be scrolled).
+      const tl = isWeb ? timelineNode()?.getBoundingClientRect() : null;
+      const top = Math.max(rect.top, tl?.top ?? -Infinity), bottom = Math.min(rect.bottom, tl?.bottom ?? Infinity);
+      if (at.x < rect.left || at.x >= rect.right || at.y < top || at.y >= bottom) { return null; }
+      const minute = minuteAt(at.y, rect.top, rect.height, win);
+      if (minute < win.from || minute >= win.to) { return null; }
+      // The quarter hour under the pointer, as a tap on a slot reads it (core slotStart).
+      const hour = Math.floor((minute - CAPS.eventStartMin) / 60);
+      const pointer = slotStart(hour, (minute - CAPS.eventStartMin - hour * 60) / 60);
+      return { entry: todoEntry(occupied(), ctx.date, todo, pointer, win), half: win.half };
+    },
+    show: (landing, at) => {
+      const entry = landing?.entry;
+      if (!landing) { hideBubble(); } else { showBubble(entry ? spanLabel(entry.start, entry.length) : 'No room', at.x, at.y); }
+      const key = entry ? `${entry.owners.join()}:${entry.start}:${entry.length}:${win.half}` : '';
+      if (key === dropAt.current) { return; }
+      dropAt.current = key;
+      if (!entry) { setDropBox(null); return; }
+      const fake: ScheduleEvent = { id: 'todo-drop', date: ctx.date, owners: entry.owners, text: entry.text, start: entry.start, length: entry.length, revision: 0, createdBy: ctx.me, updatedBy: ctx.me, createdAt: '', updatedAt: '', ak: '' };
+      const cell = eventCells([fake], ctx.date, ctx.lanes, ctx.lists, ctx.settings)[0];
+      setDropBox({ lane: cell?.lane ?? 0, span: cell?.span ?? 1, q: (entry.start - win.from) / CAPS.eventStep + 1, n: entry.length / CAPS.eventStep, color: cell?.color ?? 'gray', text: spanLabel(entry.start, entry.length) });
+    },
+    drop: (landing: TodoLanding, todo) => {
+      const entry = landing.entry, where = landing.half === 'am' ? ' before 9p' : ' after 9p';
+      if (!entry) { ctx.report(todo.owners.length > 1 ? `There is no room left${where}.` : `${listName(ctx, todo.owners[0]!)} has no room left${where}.`); return; }
+      // One add of a schedule entry, as a tap's new entry is added (a new id, so a retry is the same add); the to-do is not touched.
+      const date = ctx.date;
+      void (async () => {
+        await idle(ctx);
+        const result = await ctx.send({ action: 'add', kind: 'event', id: randomUUID(), date, owners: entry.owners, text: entry.text, start: entry.start, length: entry.length });
+        if (result.ok) { ctx.announce(`${entry.text} is on the schedule, ${spanLabel(entry.start, entry.length)}.`); }
+      })();
+    },
+  };
+  const liveTarget = useRef(todoTarget); liveTarget.current = todoTarget;
+  // The other half's button turns the page under a held to-do (a desktop's switch; a phone has its switch in the drawer).
+  const turnSpots = { am: useTurnSpot('am', !phone && win.half !== 'am'), pm: useTurnSpot('pm', !phone && win.half !== 'pm') };
+  useEffect(() => attachTodoDrop({
+    land: (at, todo) => liveTarget.current.land(at, todo),
+    show: (landing, at, todo) => liveTarget.current.show(landing, at, todo),
+    drop: (landing, todo) => liveTarget.current.drop(landing, todo),
+  }), []);
+
   // ---- dragging ----
   const dragBusy = useRef(false);
   const grid = () => lanesRect.get();
@@ -751,7 +805,7 @@ export function ScheduleSection() {
           </Btn>
           <Box className="day-half" role="group" aria-label="Part of the day" style={s.half}>
             {(['am', 'pm'] as const).map(h => (
-              <Btn key={h} data={{ half: h }} aria={{ pressed: String(win.half === h) }} style={[s.halfBtn, win.half === h && s.halfOn, finger && isWeb && !phone && { height: 22 }]} onPress={() => chooseHalf(h)}>
+              <Btn key={h} ref={turnSpots[h].ref} onLayout={turnSpots[h].onLayout} data={{ half: h }} aria={{ pressed: String(win.half === h) }} style={[s.halfBtn, win.half === h && s.halfOn, finger && isWeb && !phone && { height: 22 }]} onPress={() => chooseHalf(h)}>
                 <Txt style={[s.halfText, win.half === h && { color: T.text }]}>{h === 'am' ? 'AM' : 'PM'}</Txt>
               </Btn>
             ))}
@@ -786,6 +840,8 @@ export function ScheduleSection() {
             <Box ref={evsRef} className="day-evs" style={s.layerBoxNone}>
               {preview && <Txt className={`day-preview ${laneCls(preview.lane, preview.span)}`} aria-hidden data={{ c: preview.color }}
                 style={[s.preview, previewLook(preview.color), onGrid(placeOf(f, preview.lane, preview.span, preview.q, preview.n), f.width, f.height)]}>{preview.text}</Txt>}
+              {dropBox && <Txt className={`day-preview day-todrop ${laneCls(dropBox.lane, dropBox.span)}`} aria-hidden data={{ c: dropBox.color, q: dropBox.q, n: dropBox.n }}
+                style={[s.preview, previewLook(dropBox.color), onGrid(placeOf(f, dropBox.lane, dropBox.span, dropBox.q, dropBox.n), f.width, f.height)]}>{dropBox.text}</Txt>}
               {view.schedule.filter(cell => cell.item.id !== open?.meta.id).map(base => {
                 let cell = pendingCell(base, open);
                 if (moving?.id === cell.item.id) { cell = eventCells([{ ...cell.item, start: moving.start, owners: moving.owners }], ctx.date, ctx.lanes, ctx.lists, ctx.settings)[0] ?? cell; }

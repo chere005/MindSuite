@@ -18,13 +18,15 @@ import { BlankLine, BothButton, newName, ownerColor, useBlanks } from '../BlankS
 import { moveTask, placeSaid, stillSaving, titleOf, useRowDrag, useRowDragItem, type RowDrag } from '../RowDrag';
 import { edits, NONE, type DayFields, type DayMeta } from './edits';
 import { Count, ellipsis, ks, type Kit } from './kit';
+import { todoAway, type TodoAway } from './todoDrop';
 
 /**
  * The Day's To-do (the DOM app's day/TodoSection.ts): 13 ruled slots, like the paper planner. Open to-dos fill them top-down (a colored
  * circle per owner); the empty ones are blank lines with a faint circle, and the first of them is the add field; the done to-dos (crossed
  * out, dim) are stacked in the last lines, so the blank lines are the ones between the open rows and the finished pile. Open rows that do
  * not fit the 13 slots are behind "+N more". A click on a blank line starts a to-do there for whoever its third is for (BlankSlots); a row
- * is edited where it stands (its words, its day, the two-press Delete, Alt+Up and Alt+Down) and dragged by its words to another place (#135).
+ * is edited where it stands (its words, its day, the two-press Delete, Alt+Up and Alt+Down) and dragged by its words to another place (#135),
+ * or out of the list onto the schedule, which time-blocks it (an open to-do, carried-over ones too; day/todoDrop.ts).
  */
 type DaySession = Session<DayFields, DayMeta>;
 
@@ -254,8 +256,11 @@ function PlainRow({ kit, row, drag, places, onOpen }: { kit: Kit; row: TodoRow; 
   const ctx = useCtx();
   const { item, color, linked, wentTo } = row, done = rowDone(row);
   const canMove = movable(row);
+  // Dragged onto the schedule: the to-do as the screen holds it now, while it is open.
+  const away = useRef<TodoAway | null>(null);
+  away.current ??= todoAway(() => { const t = ctx.session.tasks.find(x => x.id === item.id); return t && !t.done ? { title: t.title, owners: t.owners } : null; });
   const di = useRowDragItem(drag, {
-    id: item.id, places, from: places.indexOf(item.id), enabled: canMove,
+    id: item.id, places, from: places.indexOf(item.id), enabled: canMove, away: away.current,
     grab: at => !isWeb || !!(document.elementFromPoint(at.x, at.y) as HTMLElement | null)?.closest('.day-task-title, .day-from'),
   });
   const place = drag.place(item.id);

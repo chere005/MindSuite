@@ -1,5 +1,6 @@
 import { itemColor } from './colors';
 import { CAPS, type CoreFunctions, type Owners, type ScheduleEvent } from './model';
+import { textLimit } from './limits';
 import { blankAim, blankThirds } from './selection';
 
 const { eventStartMin: DAY_START, eventEndMin: DAY_END, eventStep: STEP, eventMinLength: MIN_LENGTH } = CAPS;
@@ -67,6 +68,35 @@ export const fitNewEntry: CoreFunctions['fitNewEntry'] = (events, date, owners, 
     return length === undefined ? null : { start: clamp(preferred, from, to - length), length };
   }
   return freeSpanNear(events, date, owners, at);
+};
+
+/** How long an entry made from a to-do dropped on the schedule is (the owner, 2026-12-08: "default 30 mins"); a handle changes it afterwards. */
+export const TODO_ENTRY_LENGTH = 30;
+
+export const todoEntry: CoreFunctions['todoEntry'] = (events, date, todo, pointer, shown = { from: DAY_START, to: DAY_END }) => {
+  const length = TODO_ENTRY_LENGTH;
+  const from = Math.max(DAY_START, shown.from), to = Math.min(DAY_END, shown.to);
+  if (to - from < length) return null;
+  const others = sameLanes(events, date, todo.owners);
+  const taken = (start: number, len: number) => others.some(e => e.start < start + len && start < e.start + e.length);
+  const at = clamp(snapQuarter(pointer), from, to - STEP);
+  let start: number | null = null;
+  if (!taken(at, STEP)) {
+    // The free stretch the pointer is in, the half of the day not shown counting as taken.
+    const low = Math.max(from, ...others.filter(e => e.start + e.length <= at).map(e => e.start + e.length));
+    const high = Math.min(to, ...others.filter(e => e.start >= at + STEP).map(e => e.start));
+    if (high - low >= length) start = clamp(at - at % MIN_LENGTH, low, high - length);
+  }
+  // On a taken time, or in a stretch too short: the nearest free start in the half shown (the earlier one of two as near).
+  if (start === null) {
+    for (let s = from; s + length <= to; s += STEP) {
+      if (!taken(s, length) && (start === null || Math.abs(s - at) < Math.abs(start - at))) start = s;
+    }
+  }
+  if (start === null) return null;
+  const owners = [...todo.owners];
+  const text = [...todo.title.trim()].slice(0, textLimit('event', 'day', owners.length > 1)).join('');
+  return { owners, text, start, length };
 };
 
 /**

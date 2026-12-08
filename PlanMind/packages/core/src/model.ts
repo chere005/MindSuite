@@ -630,6 +630,14 @@ export interface CoreFunctions {
    */
   fitNewEntry(events: readonly ScheduleEvent[], date: string, owners: Owners, pointer: number): { start: number; length: number } | null;
   /**
+   * The schedule entry a to-do dropped on the schedule becomes (the owner, 2026-12-08: "add dragging from todos in planmind to the daily schedule
+   * (default 30 mins)"): the to-do's title (trimmed, cut to the entry limit) for the to-do's owners, TODO_ENTRY_LENGTH long. It goes at the
+   * pointer's half hour, moved earlier only as far as the free stretch there needs (as fitNewEntry places a new entry); where the pointer is on
+   * a taken time or the stretch is too short, at the nearest free quarter-hour start. Only `shown` (the half of the day on the screen) is
+   * used. Null when no half hour is free there for those owners. The to-do itself is not changed.
+   */
+  todoEntry(events: readonly ScheduleEvent[], date: string, todo: { title: string; owners: Owners }, pointer: number, shown?: { from: number; to: number }): { owners: Owners; text: string; start: number; length: number } | null;
+  /**
    * Move one handle to a target minute (snapped). The other edge stays; the result is clamped to the
    * window, the minimum length and the neighbouring events (a handle stops at a neighbour, never overlaps).
    */

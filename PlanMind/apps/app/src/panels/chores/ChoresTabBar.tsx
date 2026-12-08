@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { PHONE_TABS, type View as PlanView } from '@planmind/core';
 import { T, themed } from '../../theme';
+import { useTurnSpot } from '../day/todoDrop';
 import { Box, Btn, Txt, focusSoon, isWeb } from '../../ui';
 
 /**
@@ -45,6 +46,8 @@ export function PeriodTabBar({ view, active, select }: { view: PlanView; active:
   const tabs = PHONE_TABS[view] as readonly string[];
   const day = view === 'day', many = !day && tabs.length >= 4;
   const insets = useSafeAreaInsets();
+  // A to-do held over the Day's Schedule tab turns to it (day/todoDrop.ts): the tab's box, measured by its own layout on web and native.
+  const turn = useTurnSpot('schedule', day && active !== 'schedule' && active !== 'chores');
   const controls = (tab: string) => ((active === 'chores') === (tab === 'chores') ? (day ? 'day-tabpanel' : `wm-sec-${tab}`) : undefined);
   const key = (i: number) => (e: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
     const k = e.nativeEvent.key;
@@ -62,7 +65,7 @@ export function PeriodTabBar({ view, active, select }: { view: PlanView; active:
         return (
           <Btn key={tab} role="tab" id={day ? `day-tab-${tab}` : `wm-tab-${tab}`} className={day ? 'day-tab' : undefined} data={{ tab }}
             label={day ? undefined : LABEL[tab]} aria={{ selected: String(on), controls: controls(tab) }} tabIndex={on ? 0 : -1}
-            onPress={() => select(tab, false)} {...(isWeb ? { onKeyDown: key(i) } as object : {})}
+            onPress={() => select(tab, false)} {...(isWeb ? { onKeyDown: key(i) } as object : {})} {...(day && tab === 'schedule' ? { ref: turn.ref, onLayout: turn.onLayout } : {})}
             style={[s.tab, !day && s.tabWm, on && s.on, on && many && s.wide, isWeb && ({ color } as ViewStyle)]}>
             <TabIcon tab={tab} day={day} color={color} />
             <Txt style={[s.labelBox, many && !on && s.hidden]}><Txt style={[s.label, { color }]}>{LABEL[tab]}</Txt></Txt>

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CAPS, SCHEDULE_ROWS, type ListRecord, type ScheduleEvent, type Selection, type Settings } from '../src/model';
-import { snapQuarter, clampEvent, findEventOverlap, freeStartNear, freeSpanNear, fitNewEntry, resizeEvent, resizeBoundary, slotStart, moveEvent, moveAim, stepAim, stepEvent, spanBox, timeLabel } from '../src/schedule';
+import { snapQuarter, clampEvent, findEventOverlap, freeStartNear, freeSpanNear, fitNewEntry, todoEntry, TODO_ENTRY_LENGTH, resizeEvent, resizeBoundary, slotStart, moveEvent, moveAim, stepAim, stepEvent, spanBox, timeLabel } from '../src/schedule';
 import { resolveLanes } from '../src/selection';
 
 const CAMP = '11111111-1111-4111-8111-111111111111';
@@ -574,5 +574,52 @@ describe('spanBox: one place on the grid for the planner\'s entries and CalMind\
     expect(spanBox(1830, 30, PM)).toMatchObject({ clip: '', q: 39, n: 2 });
     expect(spanBox(1860, 30, PM)).toBeNull();
     expect(spanBox(600, 0, AM)).toBeNull();
+  });
+});
+
+describe('todoEntry (a to-do dropped on the schedule)', () => {
+  const todo = (owners: string[], title = 'Call the bank') => ({ title, owners });
+  const AM = { from: h(7), to: h(21) }, PM = { from: h(21), to: h(31) };
+  it('is the to-do for the same owners, half an hour at the pointer\'s half hour', () => {
+    expect(TODO_ENTRY_LENGTH).toBe(30);
+    expect(todoEntry([], DAY, todo(['alex']), h(10, 20), AM)).toEqual({ owners: ['alex'], text: 'Call the bank', start: h(10), length: 30 });
+    expect(todoEntry([], DAY, todo(['alex']), h(10, 40), AM)).toMatchObject({ start: h(10, 30), length: 30 });
+    expect(todoEntry([], DAY, todo(['sam', 'alex']), h(9), AM)).toMatchObject({ owners: ['sam', 'alex'], start: h(9) });
+  });
+  it('moves earlier only as far as the free stretch at the pointer needs', () => {
+    const events = [ev(['alex'], h(10, 45), 60)];
+    expect(todoEntry(events, DAY, todo(['alex']), h(10, 35), AM)).toMatchObject({ start: h(10, 15), length: 30 });
+    // An entry of the other person's lane is not in the way; one for both of us is.
+    expect(todoEntry([ev(['sam'], h(10), 60)], DAY, todo(['alex']), h(10, 10), AM)).toMatchObject({ start: h(10) });
+    expect(todoEntry([ev(['sam', 'alex'], h(10), 60)], DAY, todo(['alex']), h(10, 10), AM)).toMatchObject({ start: h(9, 30) });
+  });
+  it('on a taken time or in a gap shorter than half an hour, takes the nearest free start', () => {
+    const events = [ev(['alex'], h(9), 60), ev(['alex'], h(10, 15), 60)];
+    expect(todoEntry(events, DAY, todo(['alex']), h(9, 30), AM)).toMatchObject({ start: h(8, 30) });
+    expect(todoEntry(events, DAY, todo(['alex']), h(10), AM)).toMatchObject({ start: h(11, 15) });
+    // A linked to-do needs both lanes free.
+    expect(todoEntry([ev(['sam'], h(9), 60)], DAY, todo(['sam', 'alex']), h(9, 30), AM)).toMatchObject({ start: h(10) });
+  });
+  it('stays on the half of the day shown, up to its edge', () => {
+    expect(todoEntry([], DAY, todo(['alex']), h(20, 50), AM)).toMatchObject({ start: h(20, 30) });
+    expect(todoEntry([], DAY, todo(['alex']), h(23), AM)).toMatchObject({ start: h(20, 30) });
+    expect(todoEntry([], DAY, todo(['alex']), h(21), PM)).toMatchObject({ start: h(21) });
+    expect(todoEntry([], DAY, todo(['alex']), h(30, 50), PM)).toMatchObject({ start: h(30, 30) });
+    expect(todoEntry([ev(['alex'], h(20), 60)], DAY, todo(['alex']), h(20, 30), AM)).toMatchObject({ start: h(19, 30) });
+    // Without a half given, the whole planner day.
+    expect(todoEntry([], DAY, todo(['alex']), h(23))).toMatchObject({ start: h(23) });
+  });
+  it('is null when no half hour is free for those owners on the half shown', () => {
+    const full = [ev(['alex'], h(7), 14 * 60 - 15)];
+    expect(todoEntry(full, DAY, todo(['alex']), h(20, 50), AM)).toBeNull();
+    expect(todoEntry(full, DAY, todo(['sam']), h(20, 50), AM)).toMatchObject({ start: h(20, 30) });
+    expect(todoEntry(full, DAY, todo(['alex']), h(22), PM)).toMatchObject({ start: h(22) });
+    // Other days do not count.
+    expect(todoEntry([ev(['alex'], h(7), 14 * 60, { date: '2026-10-31' })], DAY, todo(['alex']), h(9), AM)).toMatchObject({ start: h(9) });
+  });
+  it('takes the title as the text, trimmed and cut to the entry limit', () => {
+    expect(todoEntry([], DAY, todo(['alex'], '  Pay rent  '), h(9), AM)!.text).toBe('Pay rent');
+    const long = '😀'.repeat(CAPS.dayEventText + 5);
+    expect([...todoEntry([], DAY, todo(['alex'], long), h(9), AM)!.text]).toHaveLength(CAPS.dayEventText);
   });
 });

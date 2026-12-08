@@ -15,6 +15,7 @@ import { makeKit } from './day/kit';
 import * as priorities from './day/PrioritiesSection';
 import { ScheduleSection } from './day/ScheduleSection';
 import * as todo from './day/TodoSection';
+import { isCarrying, watchCarrying } from './day/todoDrop';
 import { orphanDrafts } from './week/noteDraft';
 
 /**
@@ -33,6 +34,8 @@ export function DayPanel() {
   const { width } = useWindowDimensions();
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const forced = useRef(false);
+  // A to-do held over the Schedule tab carries the phone there: the To-do tab stays mounted, hidden, until that drag ends (day/todoDrop.ts).
+  useEffect(() => watchCarrying(bump), []);
   const rerender = () => { forced.current = true; bump(); };
   const phone = ctx.phone;
   const fresh = dayView(ctx.input, ctx.date);
@@ -93,7 +96,13 @@ export function DayPanel() {
     refocusTab.current = true;
     ui.setTab('day', next);
   };
-  const body = tab === 'schedule' ? <ScheduleSection /> : tab === 'todo' ? <><priorities.PrioritiesSection kit={kit} /><todo.TodoSection kit={kit} /></> : <DayNotes kit={kit} />;
+  // The To-do tab's sections are in a box of their own, so they stay the same elements (the held row and its pointer) when a to-do drag turns to the Schedule tab.
+  const todoShown = tab === 'todo', todoKept = todoShown || (tab === 'schedule' && isCarrying());
+  const body = <>
+    {tab === 'schedule' ? <ScheduleSection key="schedule" /> : null}
+    {todoKept ? <Box key="todo" className="day-todotab" style={[ds.todoTab, !todoShown && ds.kept]}><priorities.PrioritiesSection kit={kit} /><todo.TodoSection kit={kit} /></Box> : null}
+    {tab === 'notes' ? <DayNotes key="notes" kit={kit} /> : null}
+  </>;
   return (
     <Box className="day-panel" data={{ panel: 'day', layout: 'phone', tab }} style={ds.phone}>
       <Box className="day-body" role="tabpanel" id="day-tabpanel" aria-labelledby={`day-tab-${tab}`} style={ds.body}>{body}</Box>
@@ -114,4 +123,6 @@ const ds = themed(() => StyleSheet.create({
   col: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0, flexDirection: 'column' },
   phone: { flexGrow: 1, flexShrink: 1, minHeight: 0, flexDirection: 'column', backgroundColor: T.bg },
   body: { flexGrow: 1, flexShrink: 1, minHeight: 0, flexDirection: 'column', overflow: 'hidden', paddingTop: 6, paddingHorizontal: 12, paddingBottom: 4 },
+  todoTab: { flexGrow: 1, flexShrink: 1, minHeight: 0, flexDirection: 'column' },
+  kept: { display: 'none' },
 }));

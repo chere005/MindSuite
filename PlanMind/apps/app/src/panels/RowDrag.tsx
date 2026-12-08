@@ -89,13 +89,22 @@ function scrollerOf(el: HTMLElement | null): Scroller | null {
 }
 
 /**
+ * A row's way out of its list (a Day to-do dropped on the schedule, day/todoDrop.ts): `can()` is read at the press; while the drag runs `move`
+ * says whether the pointer is over the other target (then the list draws no drop line and the release does not reorder), `drop` takes the
+ * release (true: it was the other target's), `cancel` ends it without a drop.
+ */
+export type RowAway = { can(): boolean; move(at: Point): boolean; drop(at: Point): boolean; cancel(): void };
+
+/**
  * A movable row or cell. `places` are the ids it can land among, top to bottom (the draggable rows and the one being edited, or a list's
  * five lines); `from` is its own index among them; `grab(at)` says whether a press at that point (window coordinates) is on what lifts it
- * (a to-do's words, a priority cell), read at the press.
+ * (a to-do's words, a priority cell), read at the press. `away` lets it also be dragged out of the list (then a row that cannot reorder,
+ * alone or not `enabled`, still lifts).
  */
-export function useRowDragItem(drag: RowDrag, { id, places, from, enabled, grab }: { id: string; places: readonly string[]; from: number; enabled: boolean; grab?(at: Point): boolean }) {
+export function useRowDragItem(drag: RowDrag, { id, places, from, enabled, grab, away }: { id: string; places: readonly string[]; from: number; enabled: boolean; grab?(at: Point): boolean; away?: RowAway }) {
   const el = useRef<any>(null);
-  const g = useRef<{ boxes: { top: number; bottom: number }[]; mids: number[]; minShift: number; maxShift: number; at0: number; ownLeft: number; ownWidth: number; scroll0: number; start: Point; to: number } | null>(null);
+  const g = useRef<{ boxes: { top: number; bottom: number }[]; mids: number[]; minShift: number; maxShift: number; at0: number; ownLeft: number; ownWidth: number; scroll0: number; start: Point; to: number; reorder: boolean; out: boolean } | null>(null);
+  const reorders = () => enabled && places.length >= 2 && from >= 0;
   const frameTop = () => {
     const f = drag.frame.current as HTMLElement | null;
     if (!isWeb || !f) { return { top: 0, scroll: 0, left: 0 }; }
@@ -104,7 +113,7 @@ export function useRowDragItem(drag: RowDrag, { id, places, from, enabled, grab 
   };
   const drag0 = useDrag({
     canStart: at => {
-      if (!enabled || drag.busy.current || places.length < 2 || from < 0) { return false; }
+      if (drag.busy.current || !(reorders() || away?.can())) { return false; }
       if (isWeb) {
         const hit = document.elementFromPoint(at.x, at.y) as HTMLElement | null;
         if (hit?.closest('input, textarea, [data-editing]')) { return false; }
@@ -115,21 +124,23 @@ export function useRowDragItem(drag: RowDrag, { id, places, from, enabled, grab 
       if (!drag.host.ready()) { drag.host.refuse(); return false; }
       drag.busy.current = true;
       // Every place measured once, before anything is drawn shifted, in the frame's content coordinates (its own scroll and its place on the screen taken out).
+      // A row that only leaves the list (it cannot reorder) is measured alone: it stays in its place, lifted.
+      const reorder = reorders(), among = reorder ? places : [id], self = reorder ? from : 0;
       let boxes: { top: number; bottom: number }[], own: { top: number; bottom: number; left: number; width: number };
       const f = frameTop();
       if (isWeb) {
         const ofs = (r: DOMRect) => ({ top: r.top - f.top + f.scroll, bottom: r.bottom - f.top + f.scroll });
-        boxes = places.map(p => ofs((drag.els.get(p) as HTMLElement).getBoundingClientRect()));
         const r = (el.current as HTMLElement).getBoundingClientRect();
+        boxes = reorder ? among.map(p => ofs((drag.els.get(p) as HTMLElement).getBoundingClientRect())) : [ofs(r)];
         own = { ...ofs(r), left: r.left - f.left, width: r.width };
       } else {
-        boxes = places.map(p => { const l = drag.layouts.get(p) ?? { y: 0, height: 0 }; return { top: l.y, bottom: l.y + l.height }; });
-        const l = drag.layouts.get(places[from]!) ?? { y: 0, height: 0, x: 0, width: 0 };
+        boxes = among.map(p => { const l = drag.layouts.get(p) ?? { y: 0, height: 0 }; return { top: l.y, bottom: l.y + l.height }; });
+        const l = drag.layouts.get(among[self]!) ?? { y: 0, height: 0, x: 0, width: 0 };
         own = { top: l.y, bottom: l.y + l.height, left: l.x, width: l.width };
       }
       g.current = {
         boxes, mids: boxes.map(b => (b.top + b.bottom) / 2), minShift: boxes[0]!.top - own.top, maxShift: boxes[boxes.length - 1]!.bottom - own.bottom,
-        at0: at.y, scroll0: f.scroll, ownLeft: own.left, ownWidth: own.width, start: at, to: from,
+        at0: at.y, scroll0: f.scroll, ownLeft: own.left, ownWidth: own.width, start: at, to: from, reorder, out: false,
       };
       drag.set({ id, from, to: from, shift: 0, line: null });
       return true;
@@ -138,19 +149,23 @@ export function useRowDragItem(drag: RowDrag, { id, places, from, enabled, grab 
       const s = g.current;
       if (!s) { return; }
       const travel = at.y - s.at0 + (frameTop().scroll - s.scroll0);
+      const shift = Math.round(Math.min(s.maxShift, Math.max(s.minShift, travel)));
+      // Over the other target (the schedule), or a row that cannot reorder: no drop line, and the release is not a reorder.
+      s.out = !!away?.move(at);
+      if (s.out || !s.reorder) { s.to = from; drag.set({ id, from, to: from, shift, line: null }); return; }
       const to = dropIndex(s.mids, from, travel);
       s.to = to;
-      const shift = Math.round(Math.min(s.maxShift, Math.max(s.minShift, travel)));
       // Moving down it lands under the place it passed last, moving up over it; as wide as the row unlifted, less the dotted ends' room.
       const y = to > from ? s.boxes[to]!.bottom : s.boxes[to]!.top;
       drag.set({ id, from, to, shift, line: to === from ? null : { top: Math.round(y - 1), left: Math.round(s.ownLeft + 4), width: Math.round(s.ownWidth - 8) } });
     },
-    drop: () => {
+    drop: at => {
       const s = g.current;
       g.current = null; drag.busy.current = false; drag.set(null);
-      if (s && s.to !== from) { drag.host.drop(id, from, s.to); }
+      if (away && away.drop(at)) { return; }
+      if (s && s.reorder && !s.out && s.to !== from) { drag.host.drop(id, from, s.to); }
     },
-    cancel: () => { g.current = null; drag.busy.current = false; drag.set(null); },
+    cancel: () => { g.current = null; drag.busy.current = false; drag.set(null); away?.cancel(); },
     scroller: () => (isWeb ? scrollerOf(el.current as HTMLElement | null) : null),
   });
   const lifting = drag.lifted?.id === id;
