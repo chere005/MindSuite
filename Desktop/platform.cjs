@@ -1,31 +1,11 @@
 'use strict';
 
 // Everything MindSuite does differently on macOS, Windows and Linux, as plain functions of the platform, so the same
-// checks run on the Mac that develops it (test/platform.test.cjs). main.cjs, scrollmind.cjs and notemind.cjs ask here.
+// checks run on the Mac that develops it (test/platform.test.cjs). main.cjs asks here.
 
 const path = require('node:path');
 
 const PLATFORMS = ['darwin', 'win32', 'linux'];
-
-/**
- * The standalone NoteMind a hosted NoteMind starts for a project window of its own. The Windows installer is NSIS,
- * one-click and per user, so it lives under %LOCALAPPDATA%\Programs. NoteMind has no Linux release: null there.
- */
-function noteMindExecutable(platform, env = process.env) {
-  if (platform === 'darwin') return '/Applications/NoteMind.app/Contents/MacOS/NoteMind';
-  if (platform === 'win32' && env.LOCALAPPDATA) return path.win32.join(env.LOCALAPPDATA, 'Programs', 'NoteMind', 'NoteMind.exe');
-  return null;
-}
-
-/** ScrollMind's pen helper (scroll-pen) is a macOS binary; elsewhere the editor runs without it, as ScrollMind does. */
-function scrollPenHelper(platform, root) {
-  return platform === 'darwin' ? path.join(root, 'scroll-pen') : null;
-}
-
-/** Where the pen helper's Input Monitoring prompt sends people; only macOS has the setting. */
-function inputMonitoringSettings(platform) {
-  return platform === 'darwin' ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent' : null;
-}
 
 /**
  * Split View's shortcut. Ctrl+Alt is AltGr on Windows (and on Linux with many layouts), so Ctrl+Alt+S types a letter
@@ -41,7 +21,7 @@ const RESTORE_ID = 'window-restore';
 
 /**
  * The suite menu. macOS: the app menu holds About, Check for Updates and Quit. Windows and Linux have no app menu, so
- * File holds Quit and Help holds Check for Updates and About (the same places NoteMind and ScrollMind use there).
+ * File holds Quit and Help holds Check for Updates and About.
  * Their Window menu is spelled out: the windowMenu role's Zoom is a macOS action and does nothing there.
  */
 function menuTemplate(platform, { appName, splitMenuItem, updateMenuItem, reloadItem, licenseItems = [], accountItems = [] }) {
@@ -116,4 +96,4 @@ function updaterKind(platform, { env = process.env, execPath = process.execPath,
   return null;
 }
 
-module.exports = { PLATFORMS, MAXIMIZE_ID, RESTORE_ID, splitAccelerator, DEB_PACKAGE, DEB_ROOT, NSIS_UNINSTALLER, isDebInstall, isNsisInstall, keepNoSandbox, noteMindExecutable, scrollPenHelper, inputMonitoringSettings, menuTemplate, feedFile, updaterKind };
+module.exports = { PLATFORMS, MAXIMIZE_ID, RESTORE_ID, splitAccelerator, DEB_PACKAGE, DEB_ROOT, NSIS_UNINSTALLER, isDebInstall, isNsisInstall, keepNoSandbox, menuTemplate, feedFile, updaterKind };

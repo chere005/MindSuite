@@ -76,7 +76,7 @@ node tools/check-app-ids.mjs
 node tools/store/gen-notices.mjs --check
 node tools/check-icons.mjs
 # the sibling checkouts keep the same full set in a plain layout (skipped when a checkout is absent)
-for SIBLING in NoteMind ScrollMind DisplayMind; do
+for SIBLING in DisplayMind; do
   [ -f "$ROOT/../$SIBLING/assets/logo.svg" ] && node tools/check-icons.mjs --root "$ROOT/../$SIBLING"
 done
 # one node --test runs the files in parallel processes (each works in its own temp dir)
@@ -91,7 +91,7 @@ bash tools/ci/test-mac-sign-install.sh
 # MindSuite Desktop (Electron shell): updater, guard, feed, publishers (Mac and Windows/Linux), platform choices, staging from
 # the pinned checkouts, entitlement and sign-in tests (one MindSuite sign-in, iCloud sharing) need no install; the release tools are syntax-checked
 node --test Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs Desktop/test/pagereader.test.cjs \
-  Desktop/test/web-contents.test.cjs Desktop/test/calmind-host.test.cjs Desktop/test/native-signin.test.cjs Desktop/test/suite-signin.test.cjs Desktop/test/icloud-share.test.cjs
+  Desktop/test/web-contents.test.cjs Desktop/test/calmind-host.test.cjs Desktop/test/native-signin.test.cjs Desktop/test/suite-signin.test.cjs
 node --check Desktop/tools/release-lib.cjs
 node --check Desktop/tools/release-ci.cjs
 node --check Desktop/tools/release-mac.cjs

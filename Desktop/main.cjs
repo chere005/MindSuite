@@ -9,16 +9,12 @@ const { origin, localApps, CALMIND_PARTITION, installLocalApp } = require('./loc
 const { loadCalMind } = require('./calmind-host.cjs');
 const { installAcctMind } = require('./acctmind.cjs');
 const { createPageReader, installPageReader } = require('./pagereader.cjs');
-const { openScrollMind } = require('./scrollmind.cjs');
-const { openNoteMind } = require('./notemind.cjs');
-const { flag, runLease } = require('./scroll-lease.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
 const {
   NATIVE_APP_PARTITIONS, NATIVE_PANE_PATHS, createNativeSignin, moveNativeCredential, moveTaskMindPaneCredential, nativeCookie,
   purgeLegacyCookies, redeemNativeCode, signOutNative,
 } = require('./native-signin.cjs');
 const { createSuiteSignin, redeemAtApi, revokeAtApi } = require('./suite-signin.cjs');
-const { STORES: ICLOUD_STORES, shareICloudToken } = require('./icloud-share.cjs');
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
 const picker = require('./picker.js');
 const updater = require('./updater.cjs');
@@ -34,9 +30,6 @@ function licenseItems() {
     ['Software Licenses', join(appDir, 'THIRD-PARTY-NOTICES.txt')],
     ['Electron License', join(electronDir, app.isPackaged ? 'LICENSE.electron.txt' : 'LICENSE')],
     ['Chromium Licenses', join(electronDir, 'LICENSES.chromium.html')],
-    ['NoteMind Licenses', join(hostedDir, 'notemind', 'THIRD-PARTY-NOTICES.txt')],
-    ['ScrollMind Licenses', join(hostedDir, 'scrollmind', 'THIRD-PARTY-NOTICES.txt')],
-    ['ScrollMind Copyright', join(hostedDir, 'scrollmind', 'COPYRIGHT.txt')],
     ['Installer Licenses', join(electronDir, 'Installer Licenses', 'README.txt')],
   ].filter(([, file]) => existsSync(file)).map(([label, file]) => ({ label, click: async () => {
     const error = await shell.openPath(file);
@@ -47,11 +40,7 @@ function licenseItems() {
 // The one fixed feed (package.json build.publish writes it into the app as Resources/app-update.yml).
 const FEED = 'https://github.com/chere005/MindSuite/releases/download/MindSuiteDesktop-updates';
 
-if (process.argv.includes(flag) && process.env.MINDSUITE_SCROLL_PROFILE) {
-  runLease(app);
-} else {
-  start();
-}
+start();
 
 /** A test's loopback address (http on 127.0.0.1, localhost or [::1]), else null. */
 function loopbackOrigin(value) {
@@ -83,7 +72,7 @@ function start() {
   let initial;
   try { initial = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* a new workspace */ }
   let state = restore(initial);
-  let window, scroll, note, suiteMenu, closing = false, cleanClose = false, quitting = false;
+  let window, suiteMenu, closing = false, cleanClose = false, quitting = false;
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, queuedLayout, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSessions = new Map(), nativeSignins = new Map();
@@ -115,10 +104,8 @@ function start() {
     }),
   });
 
-  function publishMenu(noteMenu = note?.menu) {
-    if (!suiteMenu) return;
-    const menu = state.active === 'notemind' && !editingPicker && noteMenu ? noteMenu : suiteMenu;
-    if (Menu.getApplicationMenu() !== menu) Menu.setApplicationMenu(menu);
+  function publishMenu() {
+    if (suiteMenu && Menu.getApplicationMenu() !== suiteMenu) Menu.setApplicationMenu(suiteMenu);
   }
 
   function layoutPanes() {
@@ -137,7 +124,6 @@ function start() {
         view.setBounds(next);
       }
     }
-    note?.layout();
   }
 
   function queueLayout() {
@@ -153,7 +139,7 @@ function start() {
       if (view.getVisible() !== visible) view.setVisible(visible);
       if (!visible && !view.webContents.isDestroyed() && view.webContents.isFocused()) hiddenFocus = true;
     }
-    // A pane hidden while it has the keyboard keeps it, and then no key reaches anything (Alt+1-7, Ctrl+W, Ctrl+R): hand
+    // A pane hidden while it has the keyboard keeps it, and then no key reaches anything (Alt+1-5, Ctrl+W, Ctrl+R): hand
     // it to the app now shown in its place, or to the shell.
     if (hiddenFocus) {
       const active = shown(state.active) ? views.get(state.active)?.webContents : null;
@@ -197,7 +183,7 @@ function start() {
 
   function keyboard(contents) {
     contents.on('before-input-event', (event, input) => {
-      const match = /^Digit([1-7])$/.exec(input.code || '');
+      const match = /^Digit([1-5])$/.exec(input.code || '');
       if (input.type === 'keyDown' && input.alt && !input.control && !input.meta && !input.shift && match) {
         const key = picker.visible(state.picker)[Number(match[1]) - 1];
         if (!key) return;
@@ -223,28 +209,6 @@ function start() {
   }
 
   async function createView(key) {
-    if (key === 'scrollmind') {
-      const root = join(runtime, 'scrollmind');
-      if (!existsSync(join(root, 'src/renderer/index.html'))) throw new Error('The bundled ScrollMind files are missing.');
-      scroll = await openScrollMind(window, root, join(app.getPath('documents'), 'ScrollMind'), { testing });
-      return attach(key, scroll.view);
-    }
-    if (key === 'notemind') {
-      const root = join(runtime, 'notemind');
-      const profile = testing ? join(fixture, 'notes-profile') : join(app.getPath('appData'), 'NoteMind');
-      if (!existsSync(join(root, 'src/index.html'))) throw new Error('The bundled NoteMind files are missing.');
-      note = await openNoteMind(window, root, profile, {
-        attach: view => attach(key, view),
-        detach: view => { views.delete(key); window.contentView.removeChildView(view); },
-        activate: () => selectApp(key),
-        closeSuite: () => window.close(),
-        menuChanged: publishMenu,
-        splitMenuItem,
-        updateMenuItem,
-        testing,
-      });
-      return;
-    }
     const local = localSessions.get(key) ?? null, own = local ?? nativeSessions.get(key) ?? session.defaultSession;
     if (key === 'calmind' && !calmind.ok) throw new Error(calmind.why);
     const web = key === 'calmind' ? calmind.web : join(runtime, key);
@@ -305,11 +269,6 @@ function start() {
     closing = true;
     try {
       await Promise.allSettled(pending.values());
-      await note?.finish();
-      note = null;
-      const scrollClose = await scroll?.finish();
-      // Let process exit dispose of any SQLite handles still open after the lease was lost.
-      if (scrollClose?.leaseLost) quitting = true;
       saveState();
       for (const view of views.values()) {
         window.contentView.removeChildView(view);
@@ -453,8 +412,6 @@ function start() {
       clearImmediate(queuedLayout);
       queuedLayout = undefined;
       errors.clear();
-      scroll = null;
-      note = null;
       if (suiteMenu) Menu.setApplicationMenu(suiteMenu);
       window = null;
       if (installing && updates) {
@@ -478,8 +435,7 @@ function start() {
   });
 
   // Apple ID sign-in never renders in MindSuite (web-contents.cjs): every window refuses it, and all but the page reader's
-  // hidden window (which hands nothing to the system) open it in the system browser instead. NoteMind and ScrollMind sign
-  // in to iCloud through the site's /account/apple/ page in the browser and a loopback token hand-off.
+  // hidden window (which hands nothing to the system) open it in the system browser instead.
   app.on('web-contents-created', (_event, contents) => {
     // The reader's in-memory session, with the reader's own options (whichever asks first creates it).
     const reader = contents.session === session.fromPartition('mindsuite-pagereader', { cache: false });
@@ -516,10 +472,6 @@ function start() {
       if (testing) own.webRequest.onBeforeRequest((details, callback) => callback({ cancel: /^https?:/.test(details.url) }));
       nativeSessions.set(key, own);
     }
-    // One Apple ID for NoteMind and ScrollMind: a sign-in (or sign-out) of iCloud in one reaches the other (icloud-share.cjs).
-    const icloud = shareICloudToken(ICLOUD_STORES.map(({ partition, path }) => ({ cookies: session.fromPartition(partition).cookies, path })),
-      { log: line => console.error(`MindSuite: ${line}`) });
-    app.on('will-quit', () => icloud.dispose());
     installAcctMind(ipcMain, {
       view: () => views.get('acctmind')?.webContents ?? null,
       home: testing ? fixture : homedir(), userData: app.getPath('userData'),
@@ -583,7 +535,6 @@ function start() {
     }
 
     const reloadItem = { label: 'Reload App', accelerator: 'CmdOrCtrl+R', click: () => {
-      if ((state.active === 'scrollmind' && scroll) || (state.active === 'notemind' && note)) return;
       views.get(state.active)?.webContents.reload();
     } };
     const accountItems = [

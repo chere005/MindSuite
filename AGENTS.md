@@ -10,7 +10,7 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 
 - Follow the project directory's AGENTS.md. Install and run each app's commands there; the apps have separate dependencies and lockfiles.
 - Use one MindSuite worktree and scope commits to reviewed paths; releases use `AppName/x.y.0` tags and the root workflows.
-- MindSuite has its own version (`mindsuite.json`, `docs/MINDSUITE-RELEASES.md`, `MindSuite/x.y.0` tags): every app release bumps its minor with a note naming the app tag, via `tools/mindsuite-release.mjs record <App> <tag>`, which each app lane runs after its push (NoteMind, ScrollMind and DisplayMind call it from their own repos).
+- MindSuite has its own version (`mindsuite.json`, `docs/MINDSUITE-RELEASES.md`, `MindSuite/x.y.0` tags): every app release bumps its minor with a note naming the app tag, via `tools/mindsuite-release.mjs record <App> <tag>`, which each app lane runs after its push (DisplayMind calls it from its own repo).
 - Sign-in (passkeys, sessions, app sign-in) is a standing contract: read `docs/AUTH-CONTRACT.md` before touching `packages/mind-server/lib`, any copy of it, `/account/` or an app's sign-in path; change its listed invariants only on the owner's word, test instance first.
 - Shared tooling lives in `tools/suite` (rules: `tools/suite/AGENTS.md`); shared code in `packages/` and `tools/shared-files.json`. There is no CoreMind component any more (folded in 2026-11-29; `CoreMind/x.y.0` tags are history).
 - Run `npm run preflight` at the root and the affected app's checks before pushing; initial migration does not deploy any app.

@@ -4,8 +4,8 @@
 //   node tools/suite/check-sibling-copies.mjs          compare every pair below
 //   node tools/suite/check-sibling-copies.mjs --list   print the pairs
 //
-// tools/check-shared.mjs covers copies whose origin is in this monorepo (its `external` entries reach the site and
-// NoteMind). The pairs here have no origin in the monorepo: both copies live in standalone repositories, each checked out
+// tools/check-shared.mjs covers copies whose origin is in this monorepo (its `external` entries reach the site).
+// The pairs here have no origin in the monorepo: both copies live in standalone repositories, each checked out
 // beside the suite root (../<repo>; MIND_SIBLINGS_DIR names another parent directory). A pair whose checkouts are not both
 // present prints `pair <id>: skipped (no checkout at <dir>)` and does not fail, like an absent external checkout; read the
 // output, not the exit code. Exit 1 on a missing file, a link or directory where a file should be, or any difference.
@@ -20,14 +20,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SUITE_ROOT = path.resolve(HERE, '..', '..');
 
 /** Each pair: two { repo, path } sides that must be byte-identical. Paths are POSIX, relative to the repo. */
-export const PAIRS = [
-  {
-    id: 'apple-signin-cjs',
-    a: { repo: 'NoteMind', path: 'src/apple-signin.cjs' },
-    b: { repo: 'ScrollMind', path: 'src/main/apple-signin.cjs' },
-    note: 'Apple ID sign-in in the system browser (loopback to the site\'s /account/apple/); the file says to keep both identical.',
-  },
-];
+// None today: the suite no longer knows of any two standalone repositories that carry one file.
+export const PAIRS = [];
 
 function dirOf(parent, repo) {
   const dir = path.join(parent, repo);

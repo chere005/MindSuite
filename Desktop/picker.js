@@ -5,7 +5,7 @@
   function normalize(keys, saved) {
     const order = [];
     let spaces = 0;
-    const given = Array.isArray(saved?.order) ? saved.order : keys.flatMap(key => key === 'notemind' ? [spacer, key] : [key]);
+    const given = Array.isArray(saved?.order) ? saved.order : keys;
     for (const key of given) {
       if (key === spacer && spaces < keys.length) { order.push(key); spaces++; }
       else if (keys.includes(key) && !order.includes(key)) order.push(key);

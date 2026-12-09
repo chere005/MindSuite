@@ -222,7 +222,7 @@ refuses everything else (fail closed):
 
 | Ref | Who pushes it |
 | --- | --- |
-| `refs/heads/main` | step 6, every lane (`git push --atomic origin main refs/tags/<tag>`), and `tools/mindsuite-release.mjs` (`<sha>:refs/heads/main` with its MindSuite tag, also run by the NoteMind, ScrollMind and DisplayMind releases) |
+| `refs/heads/main` | step 6, every lane (`git push --atomic origin main refs/tags/<tag>`), and `tools/mindsuite-release.mjs` (`<sha>:refs/heads/main` with its MindSuite tag, also run by the DisplayMind releases) |
 | `refs/tags/<App>/<x.y.z>`, App one of AcctMind, CalMind, MealMind, PlanMind, ReadMind, TaskMind (and CoreMind, whose existing tags are history: it was folded into the suite root on 2026-11-29 and tags nothing new) | the app's lane (three numeric parts, nothing after them) |
 | `refs/tags/MindSuite/<x.y.z>` | `tools/mindsuite-release.mjs`, after every app release (the suite's own version) |
 | `refs/heads/preflight/desktop/<sha>` (7 to 40 hex digits) | a Desktop release's Windows and Linux preflight (`desktop-release.yml -f preflight=true`), deleted after it (the retired Tauri shells' `preflight/planmind` and `preflight/taskmind` branches are refused) |
@@ -316,7 +316,7 @@ Desktop's own feed is below ("The update feed").
 
 ## MindSuite Desktop (the Electron shell)
 
-`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind from the installed, pinned CalMind desktop app (a viewer of it: see "The CalMind desktop app"), MealMind and AcctMind from their bundled web exports, NoteMind and ScrollMind from their pinned builds, PlanMind and TaskMind as the live site (each in a session of its own). Besides it, only CalMind has a desktop app of its own (the other Tauri desktop apps were folded into it; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon), Windows
+`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind from the installed, pinned CalMind desktop app (a viewer of it: see "The CalMind desktop app"), MealMind and AcctMind from their bundled web exports, PlanMind and TaskMind as the live site (each in a session of its own). Besides it, only CalMind has a desktop app of its own (the other Tauri desktop apps were folded into it; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon), Windows
 (x64) and Linux (x64): the owner's decision of 2026-11-29. A release `MindSuiteDesktop/<x.y.z>` has two halves on one release page
 and one feed release: the Mac half is signed, notarized, packaged and published by the local lane (`Desktop/tools/release-mac.cjs`,
 `publish-desktop.cjs`); the Windows and Linux half is built, smoked and published by `.github/workflows/desktop-release.yml`, which
@@ -360,7 +360,7 @@ Release preflight) left with them.
 
 `npm run release:mac` (from `Desktop/`, Apple silicon only, under the heavy-build lock) builds, in this order: the staged hosted
 apps and the unsigned app, then `tools/mac-sign-install.sh --no-install` (Developer ID, hardened runtime, secure timestamp, every
-nested Mach-O re-signed inside-out including `scroll-pen` and `koffi.node`, notarized, stapled, arm64 only), then
+nested Mach-O re-signed inside-out, notarized, stapled, arm64 only), then
 `MindSuite-<v>-arm64-mac.zip` and its `latest-mac.yml`, then `MindSuite-<v>-arm64.dmg`, notarized and stapled by
 `tools/ci/notarize-dmg.sh` and gated by `tools/ci/verify-macos-dmg.sh`, then `SHA256SUMS` and `release.json`. A release needs a
 clean tracked tree under `Desktop/`. `--scratch` runs the same steps but marks the result as not releasable (and `--no-dmg`, with
@@ -369,40 +369,32 @@ team and notary profile (`DisplayMind`) resolve exactly as for the Tauri apps (t
 (`APPLE_TEAM_ID`, optional `MAC_SIGN_IDENTITY`, `NOTARY_PROFILE`) or `MIND_SIGN_IDENTITY` / `MIND_NOTARY_PROFILE`.
 
 Entitlements (`Desktop/entitlements.mac.plist`, used for the app and the Electron helpers): `com.apple.security.cs.allow-jit`
-(V8 and WebAssembly) and `com.apple.security.device.camera` (NoteMind's camera pane, video only). Nothing else: no
-`allow-unsigned-executable-memory`, no `disable-library-validation` (every library, including `koffi.node`, carries the same
-team), no microphone. `release-mac.cjs` reads the signed app's entitlements back and refuses any other set. The hardened build was
-launched from a scratch copy: the smoke test passes, `koffi.node` is mapped and NoteMind saves through it, `scroll-pen` runs.
+(V8 and WebAssembly). Nothing else: no
+`allow-unsigned-executable-memory`, no `disable-library-validation`, no camera, no microphone. `release-mac.cjs` reads the signed
+app's entitlements back and refuses any other set.
 
 ### The hosted apps (why the Mac half is local)
 
-Desktop does not contain NoteMind or ScrollMind source: `stage-local.cjs` copies their running parts out of the INSTALLED apps
-(`/Applications/NoteMind.app`, `/Applications/ScrollMind.app`, or `MINDSUITE_NOTEMIND_APP` / `MINDSUITE_SCROLLMIND_APP`), and the
+Desktop does not contain CalMind source: `stage-local.cjs` copies its running parts out of the INSTALLED app, and takes the
 web exports of MealMind and AcctMind from `MealMind/app/dist` and `AcctMind/apps/app/dist` (`npm --prefix <App> run export:web`;
 `MINDSUITE_MEALMIND_DIST`, `MINDSUITE_ACCTMIND_DIST`), each refused unless its `index.html` loads its bundle from the app's own base
 path. CalMind comes from the installed CalMind desktop app (`/Applications/CalMind.app` or `MINDSUITE_CALMIND_APP`): its
 `Resources/app.asar`'s `package.json`, `shell/` and `web/`, at the pinned version, signed by the same team. So Desktop cannot
 be built on a GitHub runner: there is no installed copy there. This lane is therefore LOCAL-ONLY, on a Mac that has the pinned
-builds installed, and it is kept honest like this:
+build installed, and it is kept honest like this:
 
-- `Desktop/runtime-pins.json` pins the bundle id and exact version of each hosted app. A different version stops the stage.
-- Both must be intact (`codesign --verify --deep --strict`), signed by a Developer ID and by the same team as each other and as
+- `Desktop/runtime-pins.json` pins the bundle id and exact version of the hosted app. A different version stops the stage.
+- It must be intact (`codesign --verify --deep --strict`) and signed by a Developer ID and by the same team as
   MindSuite itself.
 - A release (`stage-local.cjs --release`, which `release-mac.cjs` passes unless `--scratch`) accepts only a hardened and notarized
   hosted app, so a release cannot embed a development build. A scratch build skips that check.
-- What went in is recorded in `Resources/mindsuite-local/MANIFEST.json` inside the app (versions, team, SHA-256 of NoteMind's tree,
-  of ScrollMind's `app.asar` and `scroll-pen`, of each web export's `index.html` and staged tree) and copied into `release.json`.
-- `runtime-pins.json` also pins each app's public repository, tag and commit. Windows and Linux stage from those checkouts
-  instead (`MINDSUITE_NOTEMIND_SOURCE`, `MINDSUITE_SCROLLMIND_SOURCE`; `--for <platform>` refuses any other host, and the Mac
-  never stages from checkouts, because the hosted apps' native parts are the host's): the
-  commit must be the pinned one; ScrollMind's checkout must have no tracked file changed (NoteMind's build rewrites its own
-  icons and bundles, so the workflow checks NoteMind is clean right after the clone, before that build); ScrollMind's runtime files are its tracked `src/` files (the
-  same 26 files as the installed 2.3.0's `app.asar`, compared byte for byte on 2026-11-29), and NoteMind's are its
-  `npm run build` output `dist/NoteMind/resources/app`. `MANIFEST.json` then records `source: git`, the platform, the tags,
+- What went in is recorded in `Resources/mindsuite-local/MANIFEST.json` inside the app (versions, team, SHA-256 of the CalMind tree,
+  of each web export's `index.html` and staged tree) and copied into `release.json`.
+- `runtime-pins.json` also pins the app's repository, tag and commit. Windows and Linux stage from that checkout
+  instead (`MINDSUITE_CALMIND_SOURCE`; `--for <platform>` refuses any other host, and the Mac
+  never stages from checkouts, because the hosted app's native parts are the host's): the
+  commit must be the pinned one. `MANIFEST.json` then records `source: git`, the platform, the tags,
   commits and tree digests. A pin bump changes all three platforms at once.
-
-The hosted NoteMind keeps its own updater inert (it only runs in a packaged NoteMind), and Desktop replaces NoteMind's
-"Check for Updates" Help items with MindSuite's.
 
 ### The update feed
 
@@ -430,7 +422,7 @@ the already signed, notarized, stapled app AS IT IS and swaps exactly those byte
 submission, so the installed copy is byte-identical to the one in the published zip and dmg). The ad hoc MindSuite.app that may be there
 now never updates itself (updates need a Developer ID signature), so this install is what starts the update line.
 
-Before the FIRST release: the real Apple acceptance of the hosted binaries (`scroll-pen`, `koffi.node`, Electron's helpers and
+Before the FIRST release: the real Apple acceptance of the hosted binaries (Electron's helpers and
 Squirrel's ShipIt) is only proven by a real submission, and the earlier scratch run did not make one (the `DisplayMind` notary
 profile was not in that shell's keychain). The first `npm run release:mac` is that proof: it stops after the first submission if Apple
 answers Invalid and prints Apple's log. The staple wait is a budget (`MIND_STAPLE_TRIES`, default 30, every `MIND_STAPLE_WAIT` = 10 s).
@@ -439,7 +431,7 @@ answers Invalid and prints Apple's log. The staple wait is a budget (`MIND_STAPL
 
 Every platform (`Desktop/platform.cjs` picks the updater: Squirrel.Mac, NSIS, AppImage or the .deb; Windows and Linux below).
 `Desktop/updater.cjs`: a look 20 s after launch and every 12 hours, a `Check for Updates…` item in the MindSuite menu (Help on
-Windows and Linux) (and in NoteMind's Help menu while NoteMind is the active tab), one prompt
+Windows and Linux), one prompt
 per version, download only after Download, restart only after Restart to Update (the workspaces are flushed first;
 `autoInstallOnAppQuit` is off). On macOS it is off unless the running copy is packaged, arm64, in a place it can be replaced (not a
 dmg, not translocated) and signed by a Developer ID with the hardened runtime. On Windows and Linux it is off unless the copy is
@@ -457,9 +449,7 @@ copy and a loopback feed on 127.0.0.1, `node test/update-e2e.cjs --app <signed M
 
 ### Windows and Linux
 
-Decided by the owner on 2026-11-29: MindSuite Desktop ships on Windows and Linux as well as macOS. x64 only (NoteMind releases for Windows
-x64 only and ScrollMind for x64; the Linux hosted NoteMind is built from the pinned source here, with no upstream Linux release
-behind it; arm64 Windows and Linux are not built). Installers are NOT Authenticode signed, as for every suite
+Decided by the owner on 2026-11-29: MindSuite Desktop ships on Windows and Linux as well as macOS. x64 only (arm64 Windows and Linux are not built). Installers are NOT Authenticode signed, as for every suite
 app; updates rest on HTTPS and the SHA-512 in the feed document.
 
 | Platform | Files on `MindSuiteDesktop/<v>` and the feed | Feed document | Updates |
@@ -472,8 +462,7 @@ An unpacked folder does not update itself, and Windows and Linux arm64 copies sa
 
 `.github/workflows/desktop-release.yml` (quiet CI: handoff, bot-only jobs, `continue-on-error`, self-retry up to three runs):
 `prepare` checks the tag against `Desktop/package.json` and the notes file, and skips a platform whose live feed document already
-announces the version; `build` (windows-latest, ubuntu-latest) clones NoteMind and ScrollMind at the pinned tag and checks the
-commit, builds NoteMind, exports CalMind, MealMind and AcctMind, runs `npm run check`, stages with `--release --for <platform>`, runs electron-builder, runs the hidden
+announces the version; `build` (windows-latest, ubuntu-latest) exports CalMind (at the pinned tag and commit), MealMind and AcctMind, runs `npm run check`, stages with `--release --for <platform>`, runs electron-builder, runs the hidden
 integration smoke (`test/smoke.cjs`) against the packaged app, then `tools/release-ci.cjs assemble` and `publish`. `publish`
 refuses a scratch build, files that do not match their checksums or feed, a version not newer than the live feed document, a
 missing tag or notes; it then creates the release page (`--latest=false`) or joins the one the Mac half made (adding missing files and
@@ -483,15 +472,11 @@ reads it back and prunes that platform's installers beyond the newest two. The t
 Preflight: `gh workflow run desktop-release.yml --ref main -f preflight=true` builds and smokes both, publishes nothing.
 
 Platform code paths (`Desktop/platform.cjs`, tested on the Mac by `test/platform.test.cjs`): File/Help menus instead of the
-app menu; the ScrollMind pen helper and its Input Monitoring prompt are macOS only; a hosted NoteMind opens project windows in
-the standalone NoteMind (`%LOCALAPPDATA%\Programs\NoteMind\NoteMind.exe` on Windows; none on Linux, where that one command
-fails with an error); the ScrollMind lease process inherits `--no-sandbox` when the app was started with it (an AppImage on a
-system that restricts unprivileged user namespaces, such as Ubuntu 24.04, needs that flag or the .deb, which installs an
-AppArmor profile). AppImageUpdater relaunches the new AppImage with no arguments, so before Restart to Update an AppImage started
+app menu; an AppImage on a system that restricts unprivileged user namespaces, such as Ubuntu 24.04, needs `--no-sandbox` or the
+.deb, which installs an AppArmor profile. AppImageUpdater relaunches the new AppImage with no arguments, so before Restart to Update an AppImage started
 with `--no-sandbox` sets `ELECTRON_DISABLE_SANDBOX=1`, which the relaunch inherits (`platform.keepNoSandbox`).
 
 ### First launch of the signed app
 
 Changing the install from ad hoc to Developer ID changes the code identity macOS keys privacy grants on. The first launch of the
-signed app may ask again for the Documents folder, camera access (NoteMind's pane) and Input Monitoring (ScrollMind's pen helper
-`scroll-pen`); data in `~/Library/Application Support/MindSuite` and `~/Documents/ScrollMind` is not touched.
+signed app may ask again for the Documents folder; data in `~/Library/Application Support/MindSuite` is not touched.

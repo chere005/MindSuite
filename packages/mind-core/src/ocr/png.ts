@@ -1,6 +1,6 @@
 // png: a portable PNG decoder (every colour type and bit depth, Adam7) to RGBA
-// 8-bit, on the inflate beside it. NoteMind's src/ocr/png.ts leans on
-// node:zlib; this one runs on Hermes, JavaScriptCore and V8 alike, so a PNG
+// 8-bit, on the inflate beside it. It does not lean on node:zlib: it runs on
+// Hermes, JavaScriptCore and V8 alike, so a PNG
 // gives the OCR pipeline the same pixels on every platform.
 
 import { inflateZlib } from "./inflate"

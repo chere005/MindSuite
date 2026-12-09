@@ -8,8 +8,7 @@ const { origin } = require('./local-apps.cjs');
 //    there would not sign the pane in. PlanMind and TaskMind panes pass a `judge` (native-signin.cjs) that decides their
 //    suite navigations itself.
 //  - appleid.apple.com and idmsa.apple.com (Apple ID sign-in): refused in every window (refuseAppleSignIn, which main.cjs
-//    installs app-wide and lockWebContents per pane), and opened in the system browser instead. NoteMind and ScrollMind
-//    sign in to iCloud in the browser on the site's /account/apple/ page.
+//    installs app-wide and lockWebContents per pane), and opened in the system browser instead.
 
 function electronShell() { return require('electron').shell; }
 

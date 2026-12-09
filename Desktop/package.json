@@ -59,10 +59,7 @@
 			"category": "public.app-category.productivity",
 			"identity": "-",
 			"hardenedRuntime": false,
-			"notarize": false,
-			"extendInfo": {
-				"NSCameraUsageDescription": "NoteMind uses the camera to capture pages and pictures."
-			}
+			"notarize": false
 		},
 		"win": {
 			"extraFiles": [

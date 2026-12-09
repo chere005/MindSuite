@@ -82,24 +82,6 @@ test('the panes follow the content view, which full screen changes without a res
   assert.match(main, /for \(const event of \['enter-full-screen', 'leave-full-screen'\]\) window\.on\(event, queueLayout\)/);
 });
 
-test('the hosted NoteMind opens project windows in the standalone app where one is installed', () => {
-  assert.equal(platform.noteMindExecutable('darwin', {}), '/Applications/NoteMind.app/Contents/MacOS/NoteMind');
-  assert.equal(platform.noteMindExecutable('win32', { LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }), 'C:\\Users\\u\\AppData\\Local\\Programs\\NoteMind\\NoteMind.exe');
-  assert.equal(platform.noteMindExecutable('win32', {}), null);
-  assert.equal(platform.noteMindExecutable('linux', { LOCALAPPDATA: 'x' }), null);
-  assert.doesNotMatch(read('notemind.cjs'), /'\/Applications\/NoteMind\.app/, 'the Mac path lives in platform.cjs only');
-});
-
-test('the pen helper and its Input Monitoring setting exist on macOS only', () => {
-  assert.equal(platform.scrollPenHelper('darwin', '/r'), join('/r', 'scroll-pen'));
-  assert.equal(platform.scrollPenHelper('win32', '/r'), null);
-  assert.equal(platform.scrollPenHelper('linux', '/r'), null);
-  assert.match(platform.inputMonitoringSettings('darwin'), /^x-apple\.systempreferences:/);
-  assert.equal(platform.inputMonitoringSettings('win32'), null);
-  assert.equal(platform.inputMonitoringSettings('linux'), null);
-  assert.doesNotMatch(read('scrollmind.cjs'), /x-apple\.systempreferences|'scroll-pen'/);
-});
-
 test('each platform reads its own feed document and picks its own updater', () => {
   assert.deepEqual(platform.PLATFORMS.map(platform.feedFile), ['latest-mac.yml', 'latest.yml', 'latest-linux.yml']);
   assert.equal(platform.feedFile('freebsd'), null);

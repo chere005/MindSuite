@@ -21,14 +21,6 @@
       "repo": "MindSuite",
       "tag": "AcctMind/1.13.0"
     },
-    "NoteMind": {
-      "repo": "NoteMind",
-      "tag": "v1.43.0"
-    },
-    "ScrollMind": {
-      "repo": "ScrollMind",
-      "tag": "v2.10.0"
-    },
     "MindSuiteDesktop": {
       "repo": "MindSuite",
       "tag": "MindSuiteDesktop/0.26.0"

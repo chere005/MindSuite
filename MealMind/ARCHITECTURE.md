@@ -104,7 +104,7 @@ Three tabs: **Recipes · Pantry · Shopping**.
   section and opens it. The photo is not kept: notes have no attachments.
   With no recipe section to file it in, the review stays open and says so.
   The reader is the suite's shared OCR (`@mind/core/ocr`: the PP-OCRv5
-  models and OCR_CONFIG v2, the pipeline NoteMind 1.4.0 ships) on
+  models and OCR_CONFIG v2, the shared pipeline) on
   one ONNX Runtime release — react-native on the phones, web (wasm) in a
   browser and MindSuite Desktop — with the pictures decoded by shared JS
   decoders (`app/test/ocr-consistency.test.ts`, on node and web).
@@ -126,7 +126,7 @@ Three tabs: **Recipes · Pantry · Shopping**.
   native failure falls back to the photo's own bytes. A photo stored sideways
   (EXIF 5-8) is resized upright everywhere; the browser is asked for
   `imageOrientation: 'from-image'` and checked against the JPEG's own EXIF.
-  Measured 2026-11-29 on rendered 12 MP phone photos (NoteMind's benchmark
+  Measured 2026-11-29 on rendered 12 MP phone photos (the benchmark
   layouts drawn at 4032 x 3024, `onnxruntime-node`, M1 Pro; the photo set and
   script were not kept, so this table cannot be re-run as is):
 

@@ -1,8 +1,8 @@
 # MindSuite
 
-Productivity tools bundled in one place, primarily for desktop. CalMind, MealMind, PlanMind, TaskMind natively; a NoteMind and ScrollMind viewer is added (experimentally). Public source for CalMind, MealMind, PlanMind, TaskMind, ReadMind and AcctMind, and the shared code and tooling they release with. Each project keeps its own package manager and toolchain. All of it uses one Git checkout.
+Productivity tools bundled in one place, primarily for desktop. CalMind, MealMind, PlanMind, TaskMind natively. Public source for CalMind, MealMind, PlanMind, TaskMind, ReadMind and AcctMind, and the shared code and tooling they release with. Each project keeps its own package manager and toolchain. All of it uses one Git checkout.
 
-[MindSuite for macOS](Desktop/README.md) opens local CalMind and ScrollMind in one workspace, with split view and tabs for the suite's web apps.
+[MindSuite for macOS](Desktop/README.md) opens local CalMind in one workspace, with split view and tabs for the suite's web apps.
 
 Run package commands inside the project, for example `npm --prefix CalMind run test:core` or `npm --prefix PlanMind run typecheck`. ReadMind uses `php ReadMind/tools/test.php`. The individual project AGENTS.md and README describe their gates.
 

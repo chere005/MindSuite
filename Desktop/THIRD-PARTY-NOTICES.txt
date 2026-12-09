@@ -37,13 +37,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-ScrollMind hosted source (Copyright notice)
-Source: https://github.com/chere005/ScrollMind/tree/v2.10.0
-
-ScrollMind and its artwork are copyright © 2026 Sean Cheren.
-
----
-
 argparse@2.0.1 (Python-2.0)
 Source: npm package argparse@2.0.1
 

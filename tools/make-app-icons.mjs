@@ -5,19 +5,18 @@
 //   node tools/make-app-icons.mjs                    rewrite every raster in ICON_TARGETS
 //   node tools/make-app-icons.mjs CalMind Desktop    just those apps
 //   node tools/make-app-icons.mjs --svg <logo.svg> --out <dir>
-//                                                    the full plain set into <dir> (NoteMind, ScrollMind, DisplayMind:
-//                                                    --svg assets/logo.svg --out assets/icons in their own repos)
+//                                                    the full plain set into <dir> (DisplayMind:
+//                                                    --svg assets/logo.svg --out assets/icons in its own repo)
 //   node tools/make-app-icons.mjs --svg <logo.svg> --desktop <out.png> [--size 1024]
 //                                                    one rounded desktop cut
 //
 // THE SET (SCENARIOS), one file per scenario, in one of two layouts:
-//   plain  every non-Expo app (ReadMind, MindSuite Desktop's suite logo, NoteMind, ScrollMind, DisplayMind):
+//   plain  every non-Expo app (ReadMind, MindSuite Desktop's suite logo, DisplayMind):
 //          <app>/assets/icons/ ios/icon-1024.png  android/{foreground,background,monochrome}.png  desktop/icon.png
 //                              web/{favicon-16,favicon-32,apple-touch-icon-180,icon-192,icon-512}.png
 //   expo   the Expo apps keep Expo's names in their assets folder (icon.png, android-icon-{foreground,background,
 //          monochrome}.png) and put the scenarios Expo does not use under icons/desktop/ and icons/web/ there.
-// A repo's own desktop build input (MindSuite Desktop's assets/icon.png, NoteMind's src/icon.png + .ico, ScrollMind's
-// build/icon.png, DisplayMind's .icns) is made by that repo's own tool and is not replaced by the set.
+// A repo's own desktop build input (MindSuite Desktop's assets/icon.png, DisplayMind's .icns) is made by that repo's own tool and is not replaced by the set.
 //
 // A mark is an SVG in a 96 box: <rect>s (the tile; fill a colour or a userSpaceOnUse <linearGradient>) and stroked
 // <path>s (stroke a colour or a gradient, width and round caps from the path or its <g>). The suite monograms are a
