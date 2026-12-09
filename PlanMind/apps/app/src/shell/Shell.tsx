@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dayLabel, monthChoreGrid, periodStart, shiftPeriod, weekLetter, SESSION_ENDED, SIGN_IN, SIGN_IN_AGAIN, type View as PlanView } from '@planmind/core';
@@ -11,7 +11,8 @@ import { ui, useUi } from '../ui-state';
 import { Box, Btn, Dom, FONT, Txt, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { cls } from '../web';
-import { Sidebar } from './Sidebar';
+import { Sidebar, drawerWidth } from './Sidebar';
+import { useDrawerSwipe } from './drawerSwipe';
 import { useSidebarWidth } from './sidebar-width';
 import { TopBar } from './TopBar';
 import { DayPanel } from '../panels/DayPanel';
@@ -44,12 +45,16 @@ export function Shell() {
   const phone = setPhoneWidth(width);
   const insets = useSafeAreaInsets();
   const [drawer, setDrawer] = useState(false);
+  // One function for the life of the shell: the drawer's focus effect runs again whenever it changes.
+  const closeDrawer = useCallback(() => setDrawer(false), []);
   const [live, setLive] = useState('');
   useEffect(() => { sayNow = (m: string) => { setLive(''); setTimeout(() => setLive(m), 50); }; return () => { sayNow = () => {}; }; }, []);
   // A page that reloaded itself with Chores on at phone width was on the phone's own tab.
   useEffect(() => { if (ctx.state.chores && phone) { ctx.state.setChores(true, true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Widening past the phone breakpoint closes the drawer.
   useEffect(() => { if (!phone && drawer) { setDrawer(false); } }, [phone, drawer]);
+  // On a phone a finger pulls the drawer out from the left edge and pushes it back.
+  const swipe = useDrawerSwipe({ enabled: phone, open: drawer, setOpen: setDrawer, width: drawerWidth(width) });
   useEffect(() => { const stop = ctx.state.start(); return stop; }, [ctx]);
   useReleaseReload(ctx);
   useLeaveWarning(ctx);
@@ -64,8 +69,8 @@ export function Shell() {
   const step = (amount: number) => ctx.go(shiftPeriod(ctx.date, amount, ctx.view));
 
   return (
-    <Box id="shell" className={['shell', collapsed && 'sidebar-collapsed', drawer && 'drawer-open'].filter(Boolean).join(' ')} style={[s.root, { paddingBottom: 0 }]}>
-      <Sidebar phone={phone} open={drawer} close={() => setDrawer(false)} collapsed={collapsed} />
+    <Box id="shell" className={['shell', collapsed && 'sidebar-collapsed', drawer && 'drawer-open'].filter(Boolean).join(' ')} style={[s.root, { paddingBottom: 0 }]} {...swipe.panHandlers}>
+      <Sidebar phone={phone} open={drawer} close={closeDrawer} collapsed={collapsed} slide={swipe.x} shown={swipe.shown} />
       <Box id="content" className="content" style={[s.content, !phone && !collapsed && { marginLeft: sideWidth }]}
         {...(isWeb && drawer ? { inert: '' } as object : {})} aria-hidden={drawer || undefined}>
         <TopBar phone={phone} openDrawer={() => setDrawer(true)} drawerOpen={drawer} topInset={insets.top} />

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dayLabel, isSolo, people, periodStart, periodWindow, type View as PlanView } from '@planmind/core';
 import { monthShort, weekRange } from '../dates';
@@ -15,12 +15,18 @@ import { useSidebarWidth } from './sidebar-width';
 const HEADINGS = { day: 'Your days', week: 'Monday–Sunday', month: 'Your months' } as const;
 const VIEWS: PlanView[] = ['month', 'week', 'day'];
 const LOGO = require('../../assets/icon.png');
+/** The phone drawer's width in px for a window `width` wide (s.drawer: 86%, at most 290). */
+export const drawerWidth = (width: number) => Math.min(width * 0.86, 290);
 
 /**
  * The sidebar: the view switch, the month and its Today, the 15-row date list, the phone's Day schedule choices and the two people.
  * On a desktop it stands at the left (hidden by the top bar's button); on a phone it is the drawer that slides over the page.
  */
-export function Sidebar({ phone, open, close, collapsed = false }: { phone: boolean; open: boolean; close: () => void; collapsed?: boolean }) {
+export function Sidebar({ phone, open, close, collapsed = false, slide, shown: drawn }: {
+  phone: boolean; open: boolean; close: () => void; collapsed?: boolean;
+  /** The drawer layer's translateX (drawerSwipe.ts), and whether it is drawn (a finger has it, or it is still sliding shut). */
+  slide?: Animated.Value; shown?: boolean;
+}) {
   const ctx = useCtx();
   const tools = useUi();
   const insets = useSafeAreaInsets();
@@ -36,13 +42,17 @@ export function Sidebar({ phone, open, close, collapsed = false }: { phone: bool
     const y = rowY.current[date];
     if (y !== undefined) { list.current?.scrollTo({ y: Math.max(0, y - 120), animated: false }); }
   };
-  useEffect(() => { if (!phone || open) { setTimeout(scrollToSelected, 0); } }, [open, phone, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  // As soon as it is drawn (a finger pulling it out included), the open date is in view.
+  useEffect(() => { if (!phone || open || drawn) { setTimeout(scrollToSelected, 0); } }, [open, drawn, phone, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isOpen = useRef(open);
+  isOpen.current = open;
   // Escape closes the drawer (a dialog over it takes its own Escape).
   useEffect(() => {
     if (!isWeb || !open) { return; }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role=dialog][aria-modal=true]:not(#sidebar)')) { e.preventDefault(); close(); } };
     document.addEventListener('keydown', key);
-    focusSoon(() => document.getElementById('drawer-close'));
+    // Not if it has shut again by then (it is still drawn while it slides away).
+    focusSoon(() => isOpen.current ? document.getElementById('drawer-close') : null);
     return () => { document.removeEventListener('keydown', key); (document.getElementById('menu') as HTMLElement | null)?.focus(); };
   }, [open, close]);
 
@@ -123,10 +133,16 @@ export function Sidebar({ phone, open, close, collapsed = false }: { phone: bool
     </Box>
   );
   if (!phone) { return body; }
+  const shown = open || !!drawn;
+  const w = drawerWidth(width);
   return (
-    <View style={[StyleSheet.absoluteFill, { zIndex: 20 }, !open && s.closed]} pointerEvents={open ? 'box-none' : 'none'} aria-hidden={!open || undefined}>
-      {open && <Btn id="scrim" className="scrim" label="Close menu" style={s.scrim} onPress={close} />}
-      {body}
+    <View style={[StyleSheet.absoluteFill, { zIndex: 20 }, !shown && s.closed]} pointerEvents={open ? 'box-none' : 'none'} aria-hidden={!open || undefined}>
+      {shown && <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 9 }, slide && { opacity: slide.interpolate({ inputRange: [-w, 0], outputRange: [0, 1], extrapolate: 'clamp' }) }]} pointerEvents="box-none">
+        <Btn id="scrim" className="scrim" label="Close menu" style={s.scrim} onPress={close} />
+      </Animated.View>}
+      <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 10 }, slide && { transform: [{ translateX: slide }] }]} pointerEvents="box-none">
+        {body}
+      </Animated.View>
     </View>
   );
 }
