@@ -36,46 +36,60 @@ type Pull = { from: 'edge' | 'open'; x0: number; y0: number; claimed: boolean; l
 export function useDrawerSwipe({ enabled, open, setOpen, width }: { enabled: boolean; open: boolean; setOpen(open: boolean): void; width: number }) {
   const x = useRef(new Animated.Value(open ? 0 : -width)).current;
   const [pulling, setPulling] = useState(false);
+  const webPulling = useRef(false);
   const [sliding, setSliding] = useState(false);
   const live = useRef({ enabled, open, width, setOpen });
   live.current = { enabled, open, width, setOpen };
   const pull = useRef<Pull | null>(null);
 
-  // Whenever no finger has it, the drawer slides to where it belongs.
+  const web = Platform.OS === 'web';
+  // Where the drawer is or is sliding to. It is moved straight from here (setValue / a timing), never through a React render, so a
+  // finger is followed frame by frame and nothing waits for the planner to draw again (the apps keep the drawer mounted for that).
   const at = useRef(open ? 0 : -width);
-  useEffect(() => {
-    if (pulling) { return; }
-    const to = open ? 0 : -width;
-    // Already there (the first draw, a width change while shut): nothing to slide.
-    if (at.current === to) { x.setValue(to); return; }
+  const slideTo = (to: number) => {
     at.current = to;
-    const anim = Animated.timing(x, { toValue: open ? 0 : -width, duration: SLIDE_MS, useNativeDriver: Platform.OS !== 'web' });
-    setSliding(true);
-    anim.start(({ finished }) => { if (finished) { setSliding(false); } });
-    return () => anim.stop();
-  }, [open, width, pulling, x]);
+    const anim = Animated.timing(x, { toValue: to, duration: SLIDE_MS, useNativeDriver: !web });
+    if (web) { setSliding(true); }
+    anim.start(({ finished }) => { if (finished && web) { setSliding(false); } });
+  };
+  // The menu button, the scrim, Escape or a date row changed it: slide there (not when a let-go finger already sent it there).
+  useEffect(() => {
+    const to = open ? 0 : -width;
+    if (at.current === to) { return; }
+    slideTo(to);
+  }, [open, width]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const begin = (px: number, py: number, t: number): void => {
     const { enabled: on, open: isOpen } = live.current;
     pull.current = !on ? null : isOpen ? { from: 'open', x0: px, y0: py, claimed: false, last: { x: px, t }, v: 0 }
       : px <= EDGE_PX ? { from: 'edge', x0: px, y0: py, claimed: false, last: { x: px, t }, v: 0 } : null;
   };
-  /** A finger moved: returns true while this gesture owns it. */
-  const moveTo = (px: number, py: number, t: number): boolean => {
+  /** Whether the finger's move so far is a pull (decided once, after DECIDE_PX); changes nothing on screen. */
+  const decide = (px: number, py: number): boolean => {
     const p = pull.current;
     if (!p) { return false; }
+    if (p.claimed) { return true; }
     const dx = px - p.x0, dy = py - p.y0;
-    if (!p.claimed) {
-      if (Math.abs(dx) + Math.abs(dy) < DECIDE_PX) { return false; }
-      if (!isPull(p.from === 'open', dx, dy)) { pull.current = null; return false; }
-      p.claimed = true;
-      setPulling(true);
-    }
+    if (Math.abs(dx) + Math.abs(dy) < DECIDE_PX) { return false; }
+    if (!isPull(p.from === 'open', dx, dy)) { pull.current = null; return false; }
+    p.claimed = true;
+    return true;
+  };
+  /** The drawer follows a finger that has it. */
+  const follow = (px: number, t: number): void => {
+    const p = pull.current;
+    if (!p?.claimed) { return; }
+    if (web && !webPulling.current) { webPulling.current = true; setPulling(true); }
     const w = live.current.width;
     if (t > p.last.t) { p.v = (px - p.last.x) / (t - p.last.t); p.last = { x: px, t }; }
-    const v = Math.min(0, Math.max(-w, (p.from === 'open' ? 0 : -w) + dx));
+    const v = Math.min(0, Math.max(-w, (p.from === 'open' ? 0 : -w) + px - p.x0));
+    x.stopAnimation();
     x.setValue(v);
     at.current = v;
+  };
+  const moveTo = (px: number, py: number, t: number): boolean => {
+    if (!decide(px, py)) { return false; }
+    follow(px, t);
     return true;
   };
   const end = (px: number | null): void => {
@@ -86,8 +100,9 @@ export function useDrawerSwipe({ enabled, open, setOpen, width }: { enabled: boo
     const dx = px === null ? 0 : px - p.x0;
     const shown = Math.min(w, Math.max(0, (p.from === 'open' ? w : 0) + dx));
     const next = px === null ? wasOpen : settlesOpen(p.from === 'open', shown, w, p.v);
+    slideTo(next ? 0 : -w);   // the rest of the way, from where the finger left it
     if (next !== wasOpen) { set(next); }
-    setPulling(false);
+    if (web) { webPulling.current = false; setPulling(false); }
   };
 
   // The web: touch events on the document, claimed (no scroll, no click) once the move is a pull.
@@ -111,15 +126,20 @@ export function useDrawerSwipe({ enabled, open, setOpen, width }: { enabled: boo
   }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The apps: the shell captures a move that is a pull before any child sees it.
-  const panHandlers = useMemo(() => Platform.OS === 'web' ? {} : PanResponder.create({
+  const panHandlers = useMemo(() => web ? {} : PanResponder.create({
+    // Every press is noted; none is taken at the press, so taps, scrolls and the planner's own drags work as before.
     onStartShouldSetPanResponderCapture: e => { begin(e.nativeEvent.pageX, e.nativeEvent.pageY, e.nativeEvent.timestamp); return false; },
-    onMoveShouldSetPanResponderCapture: e => moveTo(e.nativeEvent.pageX, e.nativeEvent.pageY, e.nativeEvent.timestamp),
-    onPanResponderMove: e => { moveTo(e.nativeEvent.pageX, e.nativeEvent.pageY, e.nativeEvent.timestamp); },
+    // Taken only once the move is a pull; the drawer moves only after the shell has it (a child may keep a press it is dragging).
+    onMoveShouldSetPanResponderCapture: e => decide(e.nativeEvent.pageX, e.nativeEvent.pageY),
+    onPanResponderGrant: e => follow(e.nativeEvent.pageX, e.nativeEvent.timestamp),
+    onPanResponderMove: e => follow(e.nativeEvent.pageX, e.nativeEvent.timestamp),
     onPanResponderRelease: e => end(e.nativeEvent.pageX),
     onPanResponderTerminate: () => end(null),
+    onPanResponderReject: () => { pull.current = null; },
     onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
   }).panHandlers, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Drawn: open, in a finger, or still sliding shut. */
-  return { x, pulling, shown: open || pulling || sliding, panHandlers };
+  /** Drawn: on the web while open, in a finger, or still sliding shut (display: none otherwise); the apps keep it mounted, off screen when shut. */
+  return { x, shown: web ? open || pulling || sliding : true, panHandlers };
 }
