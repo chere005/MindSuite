@@ -185,7 +185,7 @@ describe('the four things you can do to an existing transaction', () => {
 
     it('and still moves it when the clock has not', () => {
       // Same guarantee `touch` gives: two edits in one millisecond must not
-      // tie, because a tie keeps the incumbent and drops the second.
+      // tie, because a tie is settled by content and may drop the second.
       const once = applyDraft(base, draftOf(base), 1000);
       const twice = applyDraft(once, draftOf(once), 1000);
       expect(twice.updated).toBeGreaterThan(once.updated);

@@ -15,12 +15,11 @@
       "want": { "x": "new" }
     },
     {
-      "_": "A tie is an echo of our own write coming back. Keeping the incumbent is what makes that a no-op; preferring the incoming copy would let two devices trade one record for ever.",
-      "name": "a tie keeps what was already there",
-      "a": [["x", 100, "live", "incumbent"]],
-      "b": [["x", 100, "live", "challenger"]],
-      "want": { "x": "incumbent" },
-      "orderDependent": true
+      "_": "A tie is usually an echo of our own write coming back, and an identical copy changes nothing. Two DIFFERENT copies at one stamp happen when a build that did not know a field dropped it on load without moving the clock (2026-12-08: the phone held 705 rows without `categoryNeedsReview` that the Mac had). Keeping the incumbent there kept each device on its own copy and had them overwrite the shared file in turn for ever; the tie is settled by content instead, so every device picks the same one.",
+      "name": "a tie between two different copies settles the same way on every device",
+      "a": [["x", 100, "live", "apple"]],
+      "b": [["x", 100, "live", "zebra"]],
+      "want": { "x": "zebra" }
     },
     {
       "name": "a delete travels as a tombstone and beats an older edit",
@@ -49,7 +48,7 @@
     }
   ],
 
-  "_properties": "Checked by the replay over every case above rather than written out as vectors, because they are statements about the FUNCTION and not about any one input: merging is idempotent (a+a = a), associative ((a+b)+c = a+(b+c)), and commutative except where two records tie exactly, which is the one case no rule can separate.",
+  "_properties": "Checked by the replay over every case above rather than written out as vectors, because they are statements about the FUNCTION and not about any one input: merging is idempotent (a+a = a), associative ((a+b)+c = a+(b+c)), and commutative, ties included: a tie is settled by the records' content, never by which side arrived first.",
 
   "_migration": "A v1 store has no merge clock. Each record's `updated` is seeded from its `created` — the last moment we know it was written — so any later edit on any device outranks it. Seeding from 'now' would make every device claim every old row was the newest.",
   "migration": {

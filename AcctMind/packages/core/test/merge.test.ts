@@ -77,8 +77,8 @@ describe('the helpers an edit goes through', () => {
   const base = txn(['x', 100, 'live', 'thing']);
 
   it('touch moves the clock forward even inside one millisecond', () => {
-    // Two edits in the same millisecond would tie, and a tie keeps the
-    // incumbent — so the second would be silently dropped by the next merge.
+    // Two edits in the same millisecond would tie, and a tie is settled by
+    // content, not recency — so the second could be dropped by the next merge.
     const once = touch(base, 100);
     const twice = touch(once, 100);
     expect(once.updated).toBe(101);
@@ -92,8 +92,8 @@ describe('the helpers an edit goes through', () => {
 
   it('survives a delete made in the same millisecond as the last edit', () => {
     // The hole this closes: with `updated: now`, the tombstone tied with the
-    // live copy, pickTxn kept the incumbent, and the row came back from the
-    // other device with nothing reporting a failure.
+    // live copy and the delete rode on a tie-break (the incumbent, then), so
+    // the row came back from the other device with nothing reporting it.
     const edited = touch(base, 5_000);
     const dead = tombstone(edited, 5_000);
     expect(dead.updated).toBeGreaterThan(edited.updated);

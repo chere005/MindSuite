@@ -6,7 +6,7 @@
  * the same answer whichever device applies it, in whatever order things
  * arrive, however many times they arrive:
  *
- *   **per-record last-write-wins on `updated`, ties keeping the incumbent.**
+ *   **per-record last-write-wins on `updated`, ties settled by content.**
  *
  * That makes merging commutative, associative and idempotent — the three
  * properties that let a device apply an update it has already seen, or apply
@@ -27,12 +27,34 @@ import { STORE_VERSION } from './types';
 /**
  * The winner between two versions of one record.
  *
- * Ties keep the incumbent, which is what makes re-applying an echo a no-op
- * rather than a change — a device that hears its own write back must not
- * treat it as news, or two devices can bounce a record between them for ever.
+ * A tie between IDENTICAL copies is an echo of our own write and keeps the
+ * incumbent, so hearing it back is a no-op rather than news.
+ *
+ * A tie between DIFFERENT copies is settled by content, the same way on every
+ * device: the copy with more fields, then the larger canonical text. It
+ * happens when a build that did not know a field dropped it on load without
+ * moving the clock — the phone held 705 rows without `categoryNeedsReview`
+ * that the Mac had (the owner, 2026-12-08: "appears to be behind again").
+ * Keeping the incumbent there left each device on its own copy, each finding
+ * the shared file "not current" and overwriting it in turn, for ever. More
+ * fields first, because the copy that kept a field is the one that did not
+ * lose it.
  */
 export function pickTxn<R extends Record_>(mine: R, theirs: R): R {
-  return theirs.updated > mine.updated ? theirs : mine;
+  if (theirs.updated !== mine.updated) return theirs.updated > mine.updated ? theirs : mine;
+  return tieWinner(mine, theirs);
+}
+
+function tieWinner<R extends Record_>(mine: R, theirs: R): R {
+  if (mine === theirs) return mine;
+  const a = stable(mine);
+  const b = stable(theirs);
+  if (a === b) return mine;
+  const fields = (r: R) => Object.values(r).filter((v) => v !== undefined).length;
+  const fa = fields(mine);
+  const fb = fields(theirs);
+  if (fa !== fb) return fb > fa ? theirs : mine;
+  return b > a ? theirs : mine;
 }
 
 /**
@@ -56,9 +78,8 @@ export function mergeRecords<R extends Record_>(mine: readonly R[], theirs: read
 /**
  * Merge two stores into the one both devices will agree on.
  *
- * Order-independent: `merge(a, b)` and `merge(b, a)` differ only when two
- * records have the SAME id and the SAME `updated`, and in that case they are
- * two claims about one record at one instant, which no rule can separate.
+ * Order-independent: `merge(a, b)` and `merge(b, a)` are the same store,
+ * ties included — see `pickTxn`.
  */
 export function mergeStores(mine: Store, theirs: Store): Store {
   return {
@@ -92,19 +113,20 @@ export function live<R extends Record_>(recs: readonly R[]): R[] {
  */
 export function tombstone<R extends Record_>(txn: R, now: number): R {
   // Through `touch`, not `now`. A delete is an edit and needs the same clock
-  // guarantee: `pickTxn` breaks a tie by keeping the incumbent, so a delete
+  // guarantee: `pickTxn` settles a tie by content, not by recency, so a delete
   // stamped with the same millisecond the record was last written ties with
-  // the LIVE copy on another device and loses. The row comes back, and
-  // nothing anywhere reports a failure. Written as `updated: now` this was a
-  // real hole, found while making delete a thing a person can actually tap.
+  // the LIVE copy on another device, and a delete must win on its clock, not
+  // on a tie-break (when the tie kept the incumbent, the row came back with
+  // nothing reporting a failure). Written as `updated: now` this was a real
+  // hole, found while making delete a thing a person can actually tap.
   return { ...touch(txn, now), deleted: true };
 }
 
 /** Bump the merge clock. Every edit goes through here or it will not travel. */
 export function touch<R extends Record_>(txn: R, now: number): R {
   // `Math.max(now, txn.updated + 1)`, not `now`: two edits inside the same
-  // millisecond would otherwise tie, and a tie keeps the incumbent — so the
-  // second edit would be silently dropped by the next merge. A clock that
+  // millisecond would otherwise tie, and a tie is settled by content, not by
+  // which came last — so the second edit could be dropped by the next merge. A clock that
   // went backwards (a device with the wrong time, or one that just corrected
   // itself) would do the same thing for longer.
   return { ...txn, updated: Math.max(now, txn.updated + 1) };

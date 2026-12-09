@@ -5,7 +5,7 @@
  * `planSync` in core rather than in the app.
  */
 import { describe, expect, it } from 'vitest';
-import { STORE_VERSION, planSync, serialize } from '../src/index';
+import { INCOME, STORE_VERSION, parseStore, planSync, serialize } from '../src/index';
 import type { Store, Txn } from '../src/index';
 
 const txn = (id: string, updated: number, name = id, dead = false): Txn => ({
@@ -84,6 +84,40 @@ describe('rule 2 — publish only when the result is news', () => {
     expect(plan.save).toBe(true);
     expect(plan.publish).not.toBeNull();
     expect(plan.store.txns.map((t) => t.id).sort()).toEqual(['a', 'mine', 'theirs']);
+  });
+});
+
+describe('a copy that lost a field at the same stamp catches up', () => {
+  // 2026-12-08, the owner: "appears to be behind again (transactions look
+  // wrong)". A build that did not know `categoryNeedsReview` dropped it on
+  // load without moving the clock, so the phone held 705 rows equal in
+  // `updated` to the Mac's but without the flag. A tie kept the incumbent:
+  // each device stayed on its own copy and overwrote the file in turn.
+  const filed = (flag: boolean): Txn => ({
+    ...txn('a', 500), category: INCOME, ...(flag ? { categoryNeedsReview: true as const } : {}),
+  });
+  const phone = store([filed(false)]);
+  const mac = store([filed(true)]);
+
+  it('the phone adopts the copy that kept the field, and the file needs nothing', () => {
+    const plan = planSync(phone, serialize(mac), NOW);
+    expect(plan.store.txns[0]?.categoryNeedsReview).toBe(true);
+    expect(plan.save).toBe(true);
+    expect(plan.publish).toBeNull();
+  });
+
+  it('the Mac keeps its copy and puts it back in a file the phone overwrote', () => {
+    const plan = planSync(mac, serialize(phone), NOW);
+    expect(plan.store.txns[0]?.categoryNeedsReview).toBe(true);
+    expect(plan.save).toBe(false);
+    expect(plan.publish).not.toBeNull();
+    // ...and the phone reading that file then agrees: the ping-pong ends.
+    const after = parseStore(plan.publish);
+    expect(after.ok).toBe(true);
+    if (!after.ok) return;
+    const again = planSync(phone, plan.publish!, NOW);
+    expect(again.store.txns[0]?.categoryNeedsReview).toBe(true);
+    expect(again.publish).toBeNull();
   });
 });
 
