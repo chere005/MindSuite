@@ -7,8 +7,7 @@
 #   prepare  (ubuntu)   the tag equals Desktop/package.json's version; a release needs Desktop/docs/releases/<version>.md;
 #                       a platform whose live feed document already announces this version is not built again.
 #   build    (windows-latest, ubuntu-latest)  the pinned CalMind desktop app (Desktop/runtime-pins.json: a worktree of this
-#                       repository at its CalMind/<version> commit, its export staged), the pinned NoteMind and ScrollMind
-#                       (tag and commit) from their public repositories, NoteMind built; the MealMind and AcctMind web exports; Desktop's unit
+#                       repository at its CalMind/<version> commit, its export staged); the MealMind and AcctMind web exports; Desktop's unit
 #                       tests; the stage (stage-local.cjs --release, from the checkouts); electron-builder; the hidden
 #                       integration smoke against the packaged app (test/smoke.cjs); tools/release-ci.cjs assemble, then
 #                       publish (release page files, installers, the feed document LAST, pruning).
@@ -240,40 +239,10 @@ jobs:
           test -f "$RUNNER_TEMP/CalMindPin/CalMind/apps/desktop/web/index.html"
           echo "CalMind ${tag} at ${commit}"
 
-      # NoteMind's and ScrollMind's own releases build with Node 24; so does Desktop here.
+      # Desktop itself builds and tests with Node 24.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-
-      - name: The pinned NoteMind and ScrollMind
-        run: |
-          set -euo pipefail
-          for app in notemind scrollmind; do
-            read -r repo tag commit < <(node -p "const p = require('./Desktop/runtime-pins.json')['$app']; [p.repo, p.tag, p.commit].join(' ')")
-            dir="$RUNNER_TEMP/$repo"
-            # Exact bytes (no CRLF on Windows): ScrollMind's tracked files are staged as they are, NoteMind is built from them.
-            git -c advice.detachedHead=false -c core.autocrlf=false clone --quiet --depth 1 --branch "$tag" "https://github.com/${OWNER}/${repo}.git" "$dir"
-            git -C "$dir" config core.autocrlf false
-            if [ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]; then
-              echo "::error title=Dirty checkout::${repo} ${tag} has changed tracked files right after the clone."
-              exit 1
-            fi
-            head=$(git -C "$dir" rev-parse HEAD)
-            if [ "$head" != "$commit" ]; then
-              echo "::error title=Pin mismatch::${repo} ${tag} is ${head}, but Desktop/runtime-pins.json pins ${commit}."
-              exit 1
-            fi
-            echo "${repo} ${tag} at ${head}"
-          done
-
-      - name: Build NoteMind
-        working-directory: ${{ runner.temp }}/NoteMind
-        run: |
-          set -euo pipefail
-          npm ci
-          node node_modules/electron/install.js
-          if [ "$PLATFORM" = linux ]; then xvfb-run -a npm run build; else npm run build; fi
-          test -f dist/NoteMind/resources/app/package.json
 
       - name: Desktop's tests
         working-directory: Desktop
@@ -285,8 +254,6 @@ jobs:
         working-directory: Desktop
         env:
           MINDSUITE_CALMIND_SOURCE: ${{ runner.temp }}/CalMindPin
-          MINDSUITE_NOTEMIND_SOURCE: ${{ runner.temp }}/NoteMind
-          MINDSUITE_SCROLLMIND_SOURCE: ${{ runner.temp }}/ScrollMind
         run: |
           set -euo pipefail
           if [ "$PREFLIGHT" = true ]; then node stage-local.cjs --for "$PLATFORM"; else node stage-local.cjs --release --for "$PLATFORM"; fi
@@ -297,17 +264,15 @@ jobs:
           fi
           ls -l dist
 
-      # The packaged app, hidden, with disposable data: CalMind, MealMind, AcctMind, ScrollMind and NoteMind open locally, write, close and restore.
+      # The packaged app, hidden, with disposable data: CalMind, MealMind and AcctMind open locally, close and restore.
       - name: Smoke the packaged app
         working-directory: Desktop
         timeout-minutes: 40
         run: |
           set -euo pipefail
           if [ "$PLATFORM" = win32 ]; then
-            node test/notemind-storage.cjs dist/win-unpacked/resources/mindsuite-local/notemind
             node test/smoke.cjs dist/win-unpacked/MindSuite.exe
           else
-            node test/notemind-storage.cjs dist/linux-unpacked/resources/mindsuite-local/notemind
             xvfb-run -a node test/smoke.cjs dist/linux-unpacked/mindsuite
           fi
 

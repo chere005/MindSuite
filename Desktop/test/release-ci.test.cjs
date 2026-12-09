@@ -14,7 +14,7 @@ const pins = require('../runtime-pins.json');
 const REPO = 'o/MindSuite';
 const V = '0.5.0';
 const MAGIC = { exe: 'MZ', AppImage: '\x7fELF', deb: '!<arch>\n' };
-const hosted = Object.fromEntries(['calmind', 'notemind', 'scrollmind'].map(name => [name, { version: pins[name].version, commit: pins[name].commit }]));
+const hosted = Object.fromEntries(['calmind'].map(name => [name, { version: pins[name].version, commit: pins[name].commit }]));
 
 function built(platform, { manifest = {}, feed = `provider: generic\nurl: ${lib.feedUrl(REPO)}\n`, skip = [] } = {}) {
   const dist = fs.mkdtempSync(join(tmpdir(), 'release-ci-'));
@@ -86,7 +86,6 @@ test('assemble refuses a wrong installer, feed address or hosted app', () => {
     [() => { const dist = built('win32'); fs.writeFileSync(join(dist, lib.ciPlatform('win32').files(V)[0]), 'PK zip'); return dist; }, 'win32', /not a Windows executable/],
     [() => built('linux', { skip: ['MindSuite-0.5.0-amd64.deb'] }), 'linux', /did not write MindSuite-0\.5\.0-amd64\.deb/],
     [() => built('linux', { feed: 'provider: github\n' }), 'linux', /update feed/],
-    [() => built('linux', { manifest: { notemind: { version: '9.9.9', commit: 'a'.repeat(40) } } }), 'linux', new RegExp('pinned v' + pins.notemind.version.replace(/\./g, '\\.'))],
     [() => built('linux', { manifest: { calmind: { version: '9.9.9', commit: 'a'.repeat(40) } } }), 'linux', /the hosted calmind is not the pinned CalMind\//],
     [() => built('win32', { manifest: { source: 'installed' } }), 'win32', /pinned checkouts/],
     [() => built('win32', { manifest: { platform: 'linux' } }), 'win32', /pinned checkouts/],
@@ -193,7 +192,8 @@ test('the release workflow builds both platforms with these tools, smokes the pa
   assert.match(text, /xvfb-run -a node test\/smoke\.cjs dist\/linux-unpacked\/mindsuite/);
   assert.match(text, /release-ci\.cjs assemble --platform "\$PLATFORM"/);
   assert.match(text, /- name: Publish[^\n]*\n\s+if: env\.PREFLIGHT != 'true'\n[^]*release-ci\.cjs publish --platform "\$PLATFORM"/);
-  assert.match(text, /runtime-pins\.json'\)\['\$app'\]; \[p\.repo, p\.tag, p\.commit\]/);
+  assert.match(text, /runtime-pins\.json'\)\.calmind; \[p\.tag, p\.commit\]/);
+  assert.doesNotMatch(text, /notemind|scrollmind/i);
   assert.doesNotMatch(text, /chere005|uses:\s*actions\/(upload|download)-artifact|cancel-in-progress: true|gh run rerun/);
   const pkg = JSON.parse(fs.readFileSync(join(__dirname, '../package.json'), 'utf8'));
   assert.equal(pkg.build.productName ?? pkg.productName, 'MindSuite');

@@ -75,7 +75,7 @@ test('every app carries every scenario, shipped or not, and every app has its ma
   for (const [app, [layout, dir]] of Object.entries(APPS)) {
     for (const [, file, cut, size] of iconSet(layout)) assert.ok(ICON_TARGETS.some(([a, f, c, s]) => a === app && f === `${dir}/${file}` && c === cut && s === size), `${app} ${file}`);
   }
-  for (const app of ['AcctMind', 'CalMind', 'MealMind', 'PlanMind', 'ReadMind', 'TaskMind', 'NoteMind', 'ScrollMind']) assert.ok(MARKS[app]?.length, app);
+  for (const app of ['AcctMind', 'CalMind', 'MealMind', 'PlanMind', 'ReadMind', 'TaskMind']) assert.ok(MARKS[app]?.length, app);
   assert.ok(MONOGRAMS.includes('CalMind/assets/logo.svg') && MONOGRAMS.includes('MealMind/app/app.json'));
 });
 
@@ -165,10 +165,10 @@ test("CalMind's joined CM passes only with the short M, and only in CalMind's ma
   const logo = join(root, 'CalMind/assets/logo.svg');
   writeFileSync(logo, readFileSync(logo, 'utf8').replace('L 58 40 L 68 54 L 78 40 L 78 70', 'L 58 44 L 69 57 L 80 44 L 80 70'));
   assert.match(monogramProblems(root).join('\n'), /CalMind\/assets\/logo\.svg: the M is not the suite's short M/);
-  // A joined M elsewhere (ScrollMind's picker copy) fails.
-  const picker = join(root, 'Desktop/assets/apps/scrollmind.svg');
+  // A joined M elsewhere (PlanMind's picker copy) fails.
+  const picker = join(root, 'Desktop/assets/apps/planmind.svg');
   writeFileSync(picker, readFileSync(picker, 'utf8').replace(/ M 58 70 L 58 40/, ' A 5 5 0 0 1 58 70 L 58 40'));
-  assert.match(monogramProblems(root).join('\n'), /scrollmind\.svg: the M is not the suite's short M/);
+  assert.match(monogramProblems(root).join('\n'), /planmind\.svg: the M is not the suite's short M/);
 });
 
 test("a copy that draws a different mark from its app's logo.svg fails", (t) => {

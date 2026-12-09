@@ -47,8 +47,7 @@ test('a link where the file should be fails', { skip: process.platform === 'win3
   assert.match(w.lines.join('\n'), /is not a plain file/);
 });
 
-test('the real pair list names the Apple ID sign-in twins', () => {
-  const apple = PAIRS.find((p) => p.id === 'apple-signin-cjs');
-  assert.deepEqual([apple.a, apple.b], [{ repo: 'NoteMind', path: 'src/apple-signin.cjs' }, { repo: 'ScrollMind', path: 'src/main/apple-signin.cjs' }]);
+test('the real pair list is empty, and an unknown argument is refused', () => {
+  assert.deepEqual(PAIRS, []);
   assert.equal(main(['--bogus'], { out: () => {}, err: () => {} }), 1);
 });

@@ -83,7 +83,7 @@ test('Apple ID sign-in never renders: refused in every frame and window, sent to
   wc.refuseAppleSignIn(bridge, { open: url => opened.push(url) }); // installed once
   assert.equal(navigate(bridge, appleSignIn[1]), true);
   assert.deepEqual(opened, [appleSignIn[1]]);
-  assert.equal(navigate(bridge, 'https://seancheren.com/NoteMind/icloud/'), false);
+  assert.equal(navigate(bridge, 'https://seancheren.com/MealMind/'), false);
   // A window opened straight at it: its first load is stopped and the empty window closed.
   const popup = fakeContents();
   wc.refuseAppleSignIn(popup, { open: url => opened.push(url) });
@@ -100,8 +100,7 @@ test('Apple ID sign-in never renders: refused in every frame and window, sent to
 });
 
 test('main.cjs refuses Apple ID sign-in in every window', () => {
-  // NoteMind and ScrollMind sign in to iCloud in the system browser (the site's /account/apple/ page), so no window may
-  // render Apple's sign-in.
+  // Apple's sign-in opens in the system browser, so no window may render it.
   const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'main.cjs'), 'utf8');
   assert.match(main, /\.on\(\s*['"]web-contents-created['"][\s\S]{0,400}refuseAppleSignIn\(contents/);
 });

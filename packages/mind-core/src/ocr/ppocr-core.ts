@@ -1,5 +1,5 @@
-// ppocr-core: the one OCR pipeline every MindSuite app runs (NoteMind desktop,
-// MealMind iOS/Android/web/desktop). PaddleOCR PP-OCRv5 mobile models through
+// ppocr-core: the one OCR pipeline every MindSuite app that reads text runs (MealMind
+// iOS/Android/web/desktop). PaddleOCR PP-OCRv5 mobile models through
 // whichever ONNX Runtime the platform has (onnxruntime-node, -react-native,
 // -web); everything around the two models lives here, in plain TypeScript with
 // no imports, so every app does byte-identical work on the same pixels.
@@ -53,7 +53,7 @@ export interface OcrConfig {
 }
 
 // Version 2 (2026-11-29, docs/OCR-BENCH.md): contrast stretch, detector at 1280 px, unclip 1.5,
-// strip padding in steps of 160 px. Version 1 was NoteMind <= 1.3.0: none, 1600, 1.6, 1.
+// strip padding in steps of 160 px. Version 1 was: none, 1600, 1.6, 1.
 export const OCR_CONFIG: OcrConfig = {
   version: 2,
   models: {

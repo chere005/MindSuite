@@ -53,17 +53,15 @@ test('the packaged feed file, the app and the release lane agree on one fixed fe
   assert.doesNotMatch(JSON.stringify(pkg), /signCommand|certificateFile|certificateSubjectName|azureSignOptions|--latest(?!=false)/);
 });
 
-test('entitlements grant exactly JIT and the camera', () => {
+test('entitlements grant exactly JIT', () => {
   const keys = [...read('entitlements.mac.plist').matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map(match => match[1]);
-  assert.deepEqual(keys, ['com.apple.security.cs.allow-jit', 'com.apple.security.device.camera']);
-  assert.match(read('entitlements.mac.plist'), /never asks for the microphone/);
-  assert.match(JSON.stringify(pkg.build.mac.extendInfo), /NSCameraUsageDescription/);
-  assert.doesNotMatch(JSON.stringify(pkg.build.mac.extendInfo), /Microphone/);
+  assert.deepEqual(keys, ['com.apple.security.cs.allow-jit']);
+  assert.equal(pkg.build.mac.extendInfo, undefined);
 });
 
 test('the hosted apps are pinned, and a release stages only notarized builds', () => {
   const pins = JSON.parse(read('runtime-pins.json'));
-  assert.deepEqual(Object.keys(pins).sort(), ['calmind', 'notemind', 'scrollmind']);
+  assert.deepEqual(Object.keys(pins).sort(), ['calmind']);
   // CalMind is the canonical CalMind desktop app: its own bundle id (never the phone's), and its release tag in this repository.
   assert.equal(pins.calmind.bundleId, 'com.seancheren.calmind.desktop');
   assert.equal(pins.calmind.repo, 'MindSuite');

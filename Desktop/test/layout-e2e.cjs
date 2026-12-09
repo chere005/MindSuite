@@ -178,7 +178,7 @@ async function main() {
     await waitFor(() => run(inside), `the whole ${key} tab in the narrow strip`);
   }
   assert(await run('document.querySelector("nav[role=tablist]").scrollWidth > document.querySelector("nav[role=tablist]").clientWidth'), 'the strip does scroll at this width');
-  await run('window.suite.picker({ order: ["calmind", "|", "planmind", "taskmind", "|", "mealmind", "acctmind", "notemind", "scrollmind"], hidden: ["planmind", "taskmind"] })');
+  await run('window.suite.picker({ order: ["calmind", "|", "planmind", "taskmind", "|", "mealmind", "acctmind"], hidden: ["planmind", "taskmind"] })');
   await waitFor(() => run('document.getElementById("app-planmind").hidden'), 'the hidden apps');
   assert.equal(await run('document.querySelectorAll("nav[role=tablist] .picker-spacer").length'), 1);
   assert.equal(await run('document.querySelectorAll(".pane-tools .picker-spacer").length'), 1);

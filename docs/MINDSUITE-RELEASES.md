@@ -20,6 +20,9 @@ CoreMind, the suite's shared tooling, was folded into the MindSuite root on 2026
 `packages/mind-server/tools`) and left `mindsuite.json`; its last tag is `CoreMind/2.0.0`, and the Suite lines
 below that name it are history.
 
+NoteMind and ScrollMind were removed from MindSuite on 2026-12-08: they are standalone apps that MindSuite no longer knows
+about (no `mindsuite.json` entry, no Desktop pane, no release call). Their entries and Suite lines below are history.
+
 <!-- releases: newest first; written by tools/mindsuite-release.mjs -->
 
 ## MindSuite 1.179.0 (2026-12-07)

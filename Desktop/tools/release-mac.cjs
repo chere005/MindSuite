@@ -7,7 +7,7 @@
 //
 //   node tools/release-mac.cjs [--scratch] [--no-dmg] [--out DIR] [--repo OWNER/MindSuite]
 //
-// A release (no --scratch) needs a clean tracked tree and hosts only notarized, hardened CalMind, NoteMind and ScrollMind builds
+// A release (no --scratch) needs a clean tracked tree and hosts only notarized, hardened CalMind build
 // (stage-local.cjs --release). --scratch keeps every step but marks the result as not releasable (publish refuses it).
 // --no-dmg (scratch only) skips the dmg and its second Apple submission. The identity, team and notary profile come from
 // .local/machine.env or MIND_SIGN_IDENTITY / MIND_NOTARY_PROFILE (see tools/mac-sign-install.sh).
@@ -60,7 +60,7 @@ const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path
 if (plist('CFBundleShortVersionString') !== version) die('the built app version does not match package.json');
 lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
 const staged = JSON.parse(fs.readFileSync(path.join(unsigned, 'Contents/Resources/mindsuite-local/MANIFEST.json'), 'utf8'));
-if (!scratch && (!staged.release || !staged.calmind?.notarized || !staged.notemind.notarized || !staged.scrollmind.notarized)) die('the hosted apps are not release builds');
+if (!scratch && (!staged.release || !staged.calmind?.notarized)) die('the hosted apps are not release builds');
 
 // The notary profile is resolved ONCE and handed to both submissions (the app and the dmg), in the order
 // mac-sign-install.sh uses: MIND_NOTARY_PROFILE, NOTARY_PROFILE in .local/machine.env, then DisplayMind.
@@ -73,7 +73,7 @@ const profile = notaryProfile();
 if (!/^[A-Za-z0-9._ -]+$/.test(profile)) die('the notary profile name has unexpected characters');
 say(`notarizing with the keychain profile '${profile}'`);
 
-// 3. sign (hardened runtime, every nested Mach-O including koffi.node and scroll-pen), notarize, staple, verify
+// 3. sign (hardened runtime, every nested Mach-O), notarize, staple, verify
 run('plutil', ['-lint', path.join(root, 'entitlements.mac.plist')], { capture: true });
 const signedDir = path.join(out, 'signed');
 run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--no-install', '--notary-profile', profile, '--out', signedDir,
@@ -82,13 +82,10 @@ const app = path.join(signedDir, 'MindSuite.app');
 const shown = spawnSync('/usr/bin/codesign', ['-dvv', app], { encoding: 'utf8' });
 const team = /^TeamIdentifier=([A-Z0-9]{10})$/m.exec(`${shown.stderr}${shown.stdout}`)?.[1];
 if (!team) die('the signed app has no team identifier');
-if (team !== staged.team) die('the hosted apps are signed by a different team than MindSuite');
+if (staged.team && team !== staged.team) die('the hosted apps are signed by a different team than MindSuite');
 const entitlements = spawnSync('/usr/bin/codesign', ['-d', '--entitlements', ':-', app], { encoding: 'utf8' });
 const granted = [...`${entitlements.stdout}${entitlements.stderr}`.matchAll(/<key>([^<]+)<\/key>/g)].map(match => match[1]).sort();
-if (granted.join() !== ['com.apple.security.cs.allow-jit', 'com.apple.security.device.camera'].join()) die(`unexpected entitlements: ${granted.join(', ')}`);
-for (const nested of ['Contents/Resources/mindsuite-local/scrollmind/scroll-pen', 'Contents/Resources/mindsuite-local/notemind/node_modules/@koromix/koffi-darwin-arm64/darwin_arm64/koffi.node']) {
-  run('/usr/bin/codesign', ['--verify', '--strict', path.join(app, nested)], { capture: true });
-}
+if (granted.join() !== ['com.apple.security.cs.allow-jit'].join()) die(`unexpected entitlements: ${granted.join(', ')}`);
 
 // 4. the zip the updater downloads, and the feed document that describes exactly it
 const zip = path.join(out, lib.zipName(version));
@@ -130,7 +127,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   const commit = run('git', ['rev-parse', 'HEAD'], { capture: true }).trim();
   fs.writeFileSync(path.join(out, 'release.json'), `${JSON.stringify({
     app: 'MindSuite', version, repo, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team, commit,
-    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], hosted: { calmind: staged.calmind, notemind: staged.notemind, scrollmind: staged.scrollmind },
+    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], hosted: { calmind: staged.calmind },
   }, null, 2)}\n`);
   say(`${scratch ? 'scratch ' : ''}release ready in ${out}: ${files.join(', ')}`);
 })().catch(error => die(error.message));

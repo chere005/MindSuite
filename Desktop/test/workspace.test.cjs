@@ -8,24 +8,24 @@ const { visible, shownSpacers } = require('../picker.js');
 const layout = ({ picker, ...state }) => state;
 
 test('a split opens two stable slots and replaces the focused one', () => {
-  const split = select(toggle(restore()), 'scrollmind');
-  assert.deepEqual(layout(split), { left: 'calmind', right: 'scrollmind', split: true, active: 'scrollmind', ratio: .5 });
+  const split = select(toggle(restore()), 'acctmind');
+  assert.deepEqual(layout(split), { left: 'calmind', right: 'acctmind', split: true, active: 'acctmind', ratio: .5 });
   const after = select(select(split, 'calmind'), 'planmind');
-  assert.deepEqual(layout(after), { left: 'planmind', right: 'scrollmind', split: true, active: 'planmind', ratio: .5 });
+  assert.deepEqual(layout(after), { left: 'planmind', right: 'acctmind', split: true, active: 'planmind', ratio: .5 });
   assert.deepEqual(layout(toggle(after)), { left: 'planmind', right: null, split: false, active: 'planmind', ratio: .5 });
-  assert.equal(select(split, 'scrollmind', 'left').right, 'calmind', 'per-pane selection swaps already-open apps');
+  assert.equal(select(split, 'acctmind', 'left').right, 'calmind', 'per-pane selection swaps already-open apps');
   assert.strictEqual(select(split, 'calmind', 'right'), split, 'the right picker preserves both panes and focus when the app is open on the left');
   const emptyRight = toggle(restore());
   assert.strictEqual(select(emptyRight, 'calmind', 'right'), emptyRight, 'the right pane stays empty when the app already occupies the left');
 });
 
 test('a saved split restores, including the focused side, and invalid tabs are ignored', () => {
-  const state = { left: 'scrollmind', right: 'calmind', split: true, active: 'calmind', ratio: .6 };
+  const state = { left: 'acctmind', right: 'calmind', split: true, active: 'calmind', ratio: .6 };
   assert.deepEqual(layout(restore(state)), state);
-  assert.equal(restore({ ...state, right: 'scrollmind' }).right, null);
+  assert.equal(restore({ ...state, right: 'acctmind' }).right, null);
   assert.equal(select(state, 'unknown'), state);
   assert.equal(restore({ ...state, ratio: 1 }).ratio, .75);
-  assert.equal(visible(restore({ picker: { order: ['scrollmind', '|', 'calmind'], hidden: ['calmind'] } }).picker)[0], 'scrollmind');
+  assert.equal(visible(restore({ picker: { order: ['acctmind', '|', 'calmind'], hidden: ['calmind'] } }).picker)[0], 'acctmind');
 });
 
 test('hidden apps take no room in the bars: never two spacers in a row, nor one left at an end by hidden apps', () => {
@@ -42,7 +42,7 @@ test('hidden apps take no room in the bars: never two spacers in a row, nor one 
   assert.equal(drawn(['|', 'a', '|']), '| a |', 'spacers the order itself puts at the ends stay');
   assert.equal(drawn(['a', '|', '|', 'b']), 'a | b');
   const defaults = restore().picker;
-  assert.equal(drawn(defaults.order, defaults.hidden), 'calmind mealmind planmind taskmind acctmind | notemind scrollmind');
+  assert.equal(drawn(defaults.order, defaults.hidden), 'calmind mealmind planmind taskmind acctmind');
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../shell.js'), 'utf8'), /picker\.shownSpacers\(config\)/);
 });
 
@@ -51,7 +51,7 @@ test('the app table is apps.json, the suite table the site reads too, and is pac
   const table = require('../apps.json');
   assert.equal(table.version, 1);
   assert.deepEqual(apps, table.apps);
-  assert.deepEqual(apps.map(app => app.key), ['calmind', 'mealmind', 'planmind', 'taskmind', 'acctmind', 'notemind', 'scrollmind']);
+  assert.deepEqual(apps.map(app => app.key), ['calmind', 'mealmind', 'planmind', 'taskmind', 'acctmind']);
   assert.ok(require('../package.json').build.files.includes('apps.json'), 'electron-builder ships apps.json beside workspace.cjs');
 });
 

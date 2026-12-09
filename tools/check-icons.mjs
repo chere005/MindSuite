@@ -47,9 +47,6 @@ export const MARKS = {
   PlanMind: ['PlanMind/assets/logo.svg', 'PlanMind/assets/logo-square.svg', 'PlanMind/server/public/PlanMind/icon.svg', 'Desktop/assets/apps/planmind.svg'],
   ReadMind: ['ReadMind/assets/logo.svg', 'ReadMind/assets/logo-square.svg'],
   TaskMind: ['TaskMind/assets/logo.svg', 'TaskMind/assets/logo-square.svg', 'TaskMind/server/public/TaskMind/icon.svg', 'Desktop/assets/apps/taskmind.svg', 'TaskMind/apps/app/src/shell/Mark.tsx'],
-  // NoteMind and ScrollMind keep their own assets/logo.svg in their repos; the picker copies are held to the short M.
-  NoteMind: ['Desktop/assets/apps/notemind.svg'],
-  ScrollMind: ['Desktop/assets/apps/scrollmind.svg'],
 };
 /** Every mark that must end in the standard M. */
 export const MONOGRAMS = Object.values(MARKS).flat();

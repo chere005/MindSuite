@@ -1,7 +1,7 @@
 'use strict';
 
 // stage-local.cjs from pinned checkouts: the path Windows and Linux builds take.
-// Disposable Git repositories stand in for MindSuite (its CalMind app), NoteMind and ScrollMind; only `git rev-parse HEAD`
+// Disposable Git repositories stand in for MindSuite (its CalMind app); only `git rev-parse HEAD`
 // is answered with the pin. CalMind's pin is released here (a test's pins), as it is once CalMind's desktop app ships.
 
 const test = require('node:test');
@@ -10,7 +10,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, sep } = require('node:path');
-const { stage, isScrollMindRuntimeFile, isCalMindRuntimeFile, inspectCheckout } = require('../stage-local.cjs');
+const { stage, isCalMindRuntimeFile, inspectCheckout } = require('../stage-local.cjs');
 const filePins = require('../runtime-pins.json');
 const pins = { ...filePins, calmind: { ...filePins.calmind, commit: filePins.calmind.commit ?? 'c'.repeat(40) } };
 
@@ -44,24 +44,13 @@ function fixture() {
   const acctmind = join(root, 'acctmind');
   write(join(acctmind, 'index.html'), '<script>x()</script><script src="/AcctMind/_expo/c.js"></script>');
   write(join(acctmind, '_expo/c.js'), '3');
-  const scroll = repo(join(root, 'ScrollMind'), {
-    'package.json': JSON.stringify({ name: 'scrollmind', version: pins.scrollmind.version }),
-    'COPYRIGHT.txt': 'ScrollMind copyright', 'LICENSE': 'ScrollMind source license', 'THIRD-PARTY-NOTICES.txt': 'ScrollMind notices',
-    'src/renderer/index.html': '<html></html>', 'src/renderer/app.mjs': 'export {}', 'src/core/model.mjs': 'export {}',
-    'src/main/preload.cjs': '', 'src/main/documents.cjs': '', 'src/main/main.cjs': 'not hosted', 'src/renderer/notes.txt': 'not hosted',
-  });
-  write(join(scroll, 'src/renderer/untracked.mjs'), 'not committed');
-  const note = repo(join(root, 'NoteMind'), { 'package.json': '{}', 'src/main.cjs': '' });
-  const app = join(note, 'dist/NoteMind/resources/app');
-  write(join(app, 'package.json'), JSON.stringify({ name: 'notemind', version: pins.notemind.version, main: 'src/main.cjs' }));
-  for (const file of ['src/main.cjs', 'src/index.html', 'node_modules/koffi/index.js', 'LICENSE', 'THIRD-PARTY-NOTICES.txt']) write(join(app, file), file);
-  const env = { MINDSUITE_CALMIND_SOURCE: suite, MINDSUITE_MEALMIND_DIST: mealmind, MINDSUITE_ACCTMIND_DIST: acctmind, MINDSUITE_SCROLLMIND_SOURCE: scroll, MINDSUITE_NOTEMIND_SOURCE: note };
-  return { root, suite, scroll, note, env, target: join(root, 'out', 'runtime') };
+  const env = { MINDSUITE_CALMIND_SOURCE: suite, MINDSUITE_MEALMIND_DIST: mealmind, MINDSUITE_ACCTMIND_DIST: acctmind };
+  return { root, suite, env, target: join(root, 'out', 'runtime') };
 }
 
 // the real git, except that HEAD is the pinned commit of whichever checkout is asked
-const pinned = ({ suite, scroll, note }) => async (dir, args) => {
-  if (args[0] === 'rev-parse') return `${dir === scroll ? pins.scrollmind.commit : dir === note ? pins.notemind.commit : dir === suite ? pins.calmind.commit : 'f'.repeat(40)}\n`;
+const pinned = ({ suite }) => async (dir, args) => {
+  if (args[0] === 'rev-parse') return `${dir === suite ? pins.calmind.commit : 'f'.repeat(40)}\n`;
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
 };
 
@@ -74,60 +63,29 @@ test('Windows and Linux stage the pinned checkouts into the same runtime layout 
       assert.equal(manifest.source, 'git');
       assert.equal(manifest.platform, platform);
       assert.equal(manifest.release, true);
-      assert.equal(manifest.notemind.commit, pins.notemind.commit);
-      assert.equal(manifest.scrollmind.tag, pins.scrollmind.tag);
-      assert.match(manifest.scrollmind.sha256, /^[0-9a-f]{64}$/);
       for (const key of ['mealmind', 'acctmind']) assert.match(manifest[key].files, /^[0-9a-f]{64}$/, key);
       assert.deepEqual({ ...manifest.calmind, sha256: 'x' }, { source: 'git', version: pins.calmind.version, commit: pins.calmind.commit, tag: pins.calmind.tag, sha256: 'x' });
       assert.equal(manifest.team, undefined, 'no Developer ID off the Mac');
       const has = file => fs.existsSync(join(f.target, file));
-      for (const file of ['calmind/web/index.html', 'calmind/web/_expo/a.js', 'calmind/shell/calmind.cjs', 'calmind/shell/preload.cjs', 'calmind/package.json', 'mealmind/_expo/m.js', 'acctmind/index.html', 'acctmind/_expo/c.js', 'scrollmind/src/renderer/index.html', 'scrollmind/src/renderer/app.mjs',
-        'scrollmind/src/core/model.mjs', 'scrollmind/src/main/preload.cjs', 'scrollmind/src/main/documents.cjs', 'scrollmind/version.json',
-        'notemind/src/index.html', 'notemind/node_modules/koffi/index.js', 'notemind/package.json', 'MANIFEST.json']) assert.ok(has(file), file);
-      for (const file of ['calmind/web/.staged.json', 'calmind/main.cjs', 'calmind/index.html', 'mealmind/.sources.json', 'scrollmind/src/main/main.cjs', 'scrollmind/src/renderer/notes.txt', 'scrollmind/src/renderer/untracked.mjs', 'scrollmind/scroll-pen']) {
+      for (const file of ['calmind/web/index.html', 'calmind/web/_expo/a.js', 'calmind/shell/calmind.cjs', 'calmind/shell/preload.cjs', 'calmind/package.json', 'mealmind/_expo/m.js', 'acctmind/index.html', 'acctmind/_expo/c.js', 'MANIFEST.json']) assert.ok(has(file), file);
+      for (const file of ['calmind/web/.staged.json', 'calmind/main.cjs', 'calmind/index.html', 'mealmind/.sources.json']) {
         assert.equal(has(file), false, file);
       }
-      assert.deepEqual(JSON.parse(fs.readFileSync(join(f.target, 'scrollmind/version.json'), 'utf8')), { version: pins.scrollmind.version });
-      assert.equal(fs.readFileSync(join(f.target, 'scrollmind/COPYRIGHT.txt'), 'utf8'), 'ScrollMind copyright');
-      assert.equal(fs.readFileSync(join(f.target, 'scrollmind/LICENSE'), 'utf8'), 'ScrollMind source license');
-      assert.equal(fs.readFileSync(join(f.target, 'scrollmind/THIRD-PARTY-NOTICES.txt'), 'utf8'), 'ScrollMind notices');
     }
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('a checkout that is not exactly the pinned commit, or lacks the NoteMind build, is refused', async () => {
+test('a checkout that is not exactly the pinned commit is refused', async () => {
   const f = fixture();
   fs.mkdirSync(join(f.root, 'out'));
   try {
     const real = async (dir, args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
     await assert.rejects(stage({ platform: 'linux', env: f.env, argv: [], run: real, target: f.target, pins }), new RegExp('not the pinned CalMind/' + pins.calmind.version.replace(/\./g, '\\.')));
-    fs.appendFileSync(join(f.scroll, 'src/renderer/app.mjs'), '// changed');
-    await assert.rejects(inspectCheckout(f.scroll, 'scrollmind', { run: pinned(f) }), /changed tracked files \(src\/renderer\/app\.mjs\)/);
-    execFileSync('git', ['-C', f.scroll, 'checkout', '-q', '--', '.']);
-    // NoteMind's build rewrites tracked files (icons, bundles): its checkout is held to the pinned commit only.
-    const noteTracked = execFileSync('git', ['-C', f.note, 'ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean)[0];
-    fs.appendFileSync(join(f.note, noteTracked), '\n');
-    assert.deepEqual(await inspectCheckout(f.note, 'notemind', { run: pinned(f), built: true }), { commit: pins.notemind.commit, tag: pins.notemind.tag });
-    await assert.rejects(inspectCheckout(f.note, 'notemind', { run: pinned(f) }), /changed tracked files/);
-    execFileSync('git', ['-C', f.note, 'checkout', '-q', '--', '.']);
-    fs.rmSync(join(f.note, 'dist'), { recursive: true });
-    await assert.rejects(stage({ platform: 'win32', env: f.env, argv: [], run: pinned(f), target: f.target, pins }), /npm run build in the NoteMind checkout/);
-    await assert.rejects(stage({ platform: 'win32', env: { ...f.env, MINDSUITE_NOTEMIND_SOURCE: '' }, argv: [], run: pinned(f), target: f.target, pins }), /MINDSUITE_NOTEMIND_SOURCE/);
     // the hosted apps' native parts are the host's: a Windows or Linux stage on another system is refused before anything is read
     await assert.rejects(stage({ platform: 'darwin', env: f.env, argv: ['--for', 'linux'], run: pinned(f), target: f.target, pins }), /a linux build is staged on linux, not on darwin/);
     await assert.rejects(stage({ platform: 'linux', env: f.env, argv: ['--for', 'win32'], run: pinned(f), target: f.target, pins }), /a win32 build is staged on win32/);
     assert.equal(fs.existsSync(f.target), false, 'nothing half-staged is left');
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
-});
-
-test('the hosted ScrollMind files are the renderer, the core and the backend modules MindSuite loads', () => {
-  for (const file of ['src/renderer/index.html', 'src/renderer/a/b.css', 'src/core/model.mjs', 'src/main/preload.cjs', 'src/main/icloud-copy.cjs']) assert.ok(isScrollMindRuntimeFile(file), file);
-  for (const file of ['src/main/main.cjs', 'src/main/updater.cjs', 'src/renderer/.DS_Store.css', 'src/renderer/x.js', 'package.json', 'node_modules/a/index.mjs']) assert.equal(isScrollMindRuntimeFile(file), false, file);
-  for (const [name, pin] of Object.entries(filePins)) {
-    if (name === 'calmind') continue; // below
-    assert.match(pin.commit, /^[0-9a-f]{40}$/);
-    assert.equal(pin.tag, `v${pin.version}`);
-  }
 });
 
 test('MindSuite takes only the CalMind app\'s shell and export, and never a CalMind that is not released', async () => {
