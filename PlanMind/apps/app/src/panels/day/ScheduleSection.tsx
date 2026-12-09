@@ -814,7 +814,9 @@ export function ScheduleSection() {
       </Box>
       <LaneHead lanes={view.lanes} corner={corner} phone={phone} />
       <AllDayStrip chips={chips} view={view} ctx={ctx} />
-      <ScrollView ref={timelineRef} style={[cls('day-timeline'), s.timeline, !phone && { minHeight: (isWeb ? 'min(308px, 50dvh)' : 308) as never }]} contentContainerStyle={s.timelineContent}
+      {/* A phone's schedule is sized to its screen and never scrolls or bounces (a finger on it drags entries, not the grid). */}
+      <ScrollView ref={timelineRef} style={[cls('day-timeline'), s.timeline, !phone && { minHeight: (isWeb ? 'min(308px, 50dvh)' : 308) as never }, phone && webOnly({ overflow: 'hidden' } as object)]} contentContainerStyle={s.timelineContent}
+        scrollEnabled={!phone} bounces={!phone} alwaysBounceVertical={false} overScrollMode={phone ? 'never' : 'auto'}
         {...{ role: 'region', 'aria-label': 'Schedule timeline', tabIndex: 0 } as object}>
         <View style={[cls('day-grid'), s.grid]}>
           <Box className="day-hours" aria-hidden style={s.hours}>

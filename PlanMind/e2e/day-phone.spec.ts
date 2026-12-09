@@ -78,6 +78,9 @@ async function expectFits(page: Page, label: string) {
   });
   expect(fit, label).toEqual({ host: 0, body: 0, page: 0, sideways: 0, bar: expect.any(Number) });
   expect(fit.bar, label).toBeLessThanOrEqual(0);
+  // The schedule never scrolls on a phone, not even by the pixel or two a drag or a bounce could find.
+  const timeline = await page.evaluate(() => { const el = document.querySelector<HTMLElement>('.day-timeline'); return el ? getComputedStyle(el).overflowY : 'hidden'; });
+  expect(timeline, `${label}: the schedule cannot scroll`).toBe('hidden');
 }
 /** Every named element lies inside the tab's body, so nothing is clipped away by a fixed height. The rows of the to-do list are
  *  inside when the list itself is: it is the one thing that scrolls (and only when the 13 open rows, the done rows after them and the +N more row do
