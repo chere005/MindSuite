@@ -64,7 +64,7 @@ export function TopBar({ title, controls, picker, copyMarkdown, showCompleted, o
     : accountItems;
   return <>
     <TopBarFrame title={title} colors={colors}
-      left={wide ? undefined : <TopBarIconButton colors={colors} label="Back" testID="nav-back" onPress={nav.goBack}><DrawnGlyph glyph="‹" size={17.6} color={T.dim} /></TopBarIconButton>}
+      left={wide ? undefined : <TopBarIconButton colors={colors} label="Back" testID="nav-back" disabled={!nav.canBack} onPress={nav.goBack}><DrawnGlyph glyph="‹" size={17.6} color={T.dim} /></TopBarIconButton>}
       controls={controls} picker={picker}
       account={<AccountMenu colors={colors} username={localMode ? 'Local' : session?.username} statusColor={look.color} statusLabel={look.text}
         label={`${localMode ? 'Local' : session?.username ?? ''} — account menu. ${look.text}`}
