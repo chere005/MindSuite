@@ -65,8 +65,8 @@ test('a day chosen on purpose stays put when midnight passes; returning to the a
   await page.clock.runFor(4 * 60_000);
   await expect(page.getByTestId('cal-day-title').first()).toHaveText(label(2026, 5, 20));
 
-  // The Today pill now means the 16th.
-  await page.getByTestId('cal-today').first().click();
+  // Jumping home to today (the month label at phone width) now means the 16th.
+  await page.getByTestId('cal-ym').first().click();
   await expect(page.getByTestId('cal-day-title').first()).toHaveText(label(2026, 5, 16));
 });
 
