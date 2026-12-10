@@ -8,7 +8,6 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, Pressable, View } from 'react-native';
 import {
   REPEAT_UNITS,
-  todayStr,
   type Repeat,
 } from '@calmind/core';
 import { useStore } from '../store';
@@ -17,6 +16,7 @@ import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { CalendarIcon, PageIcon, TickCircleIcon } from '../components/KindIcons';
 import { CircleBtn, DayPickBtn, Field, Scroll } from '../ui';
+import { useToday } from '../today';
 import { Dropdown } from '../components/Dropdown';
 import { DayPick } from '../components/DayPick';
 
@@ -67,7 +67,7 @@ export function Add({
   const [repeat, setRepeat] = useState<Repeat | null>(null);
   const [err, setErr] = useState('');
 
-  const today = todayStr();
+  const today = useToday();
   // The date line names the day this Add will file on — today, unless the
   // screen was launched from another day on the calendar.
   const baseDay = date0 ?? today;

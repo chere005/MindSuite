@@ -58,6 +58,8 @@ import { useSharedTick, useTickGrace } from '../components/tickgrace';
 import { EditExit } from '../components/EditExit';
 import { useToast } from '../components/Toast';
 import { CircleBtn, ConfirmDelete, Pill, Rule, Scroll, WebHitSlop } from '../ui';
+import { useOnDayChange, useToday } from '../today';
+import { followToday } from '../todayroll';
 import { useFolds } from '../folds';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -65,6 +67,18 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 // The suite's remembered day (calDay): restored when you come back to the
 // tab, reset by a fresh load — deliberate paging never rewrites it.
 let calDay: string | null = null;
+/** What today was when calDay was set: a selection resting on today follows
+ *  today across midnight even while this screen is unmounted. */
+let calDayToday: string | null = null;
+
+function readCalDay(): string | null {
+  if (calDay !== null && calDayToday !== null) {
+    const now = todayStr();
+    calDay = followToday(calDay, calDayToday, now);
+    calDayToday = now;
+  }
+  return calDay;
+}
 
 /** The day the calendar is showing right now — what the Add tab defaults to
  *  when it is opened FROM this screen (the owner, 2026-08-20: "the add app when
@@ -77,7 +91,7 @@ const UP_IDS: AgendaIds = { day: { testID: 'cal-up-day' }, head: { testID: 'cal-
 const dueLabels = new Map<string, string>();
 
 export function calSelectedDay(): string {
-  return calDay ?? todayStr();
+  return readCalDay() ?? todayStr();
 }
 
 export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => void }) {
@@ -89,10 +103,10 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   const { wide, detailBeside } = useWide();
   // Room for the day to rest in the right pane beside the grid (>= 1180 px).
   const beside = wide && detailBeside;
-  const today = todayStr();
-  const [ym, setYm] = useState((calDay ?? today).slice(0, 7));
-  const [day, setDayState] = useState(calDay ?? today);
-  const setDay = (d: string) => { calDay = d; setDayState(d); };
+  const today = useToday();
+  const [ym, setYm] = useState((readCalDay() ?? today).slice(0, 7));
+  const [day, setDayState] = useState(readCalDay() ?? today);
+  const setDay = (d: string) => { calDay = d; calDayToday = todayStr(); setDayState(d); };
   /** One level here — the day panel's groups. See folds.ts. */
   const groupFolds = useFolds('calmind.calFold');
   const folded = groupFolds.shut;
@@ -133,6 +147,14 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   const [calView, setCalViewState] = useState<CalView>('month');
   const weekMode = calView === 'week';
   const [wkAnchor, setWkAnchor] = useState(today);
+  // Midnight: someone resting on today stays on today; a day picked on
+  // purpose stays put.
+  useOnDayChange((was, now) => {
+    if (day !== was) return;
+    setDay(now);
+    setYm(now.slice(0, 7));
+    setWkAnchor(now);
+  });
   useEffect(() => {
     AsyncStorage.getItem('calmind.calView')
       .then(async (v) => {

@@ -14,10 +14,11 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { monthGridFilled, timeLabel, todayStr } from '@calmind/core';
+import { monthGridFilled, timeLabel } from '@calmind/core';
 import { apiPost } from '../api';
 import { defaultServerUrl } from '../config';
 import { CircleBtn, Field, Pill, Scroll } from '../ui';
+import { useToday } from '../today';
 import { themed, T } from '../theme';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -28,7 +29,7 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function Request() {
   const insets = useSafeAreaInsets();
-  const today = todayStr();
+  const today = useToday();
   const [ym, setYm] = useState(today.slice(0, 7));
   const [days, setDays] = useState<Record<string, string[]>>({});
   const [picked, setPicked] = useState<{ date: string; time: string } | null>(null);

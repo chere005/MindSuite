@@ -23,7 +23,6 @@ import {
   prefsOf,
   prefsPut,
   tickId,
-  todayStr,
   type Frequency,
   type Rec,
   viewMarkdown,
@@ -37,6 +36,7 @@ import { DropLine, flatKey, useRowDrag } from '../components/rowdrag';
 import { dropTarget, slotEntries } from '../components/rowslots';
 import { useSectionDrag } from '../components/sectiondrag';
 import { CircleBtn, ConfirmDelete, FoldCaret, Scroll, WebHitSlop } from '../ui';
+import { useToday } from '../today';
 import { useFolds } from '../folds';
 import { useWide } from '../components/WideFrame';
 import { HabitEditor } from '../components/HabitEditor';
@@ -137,7 +137,7 @@ const tint = (hex: string, alpha: string) => hex + alpha;
 export function Habits() {
   const { recs, mutate } = useStore();
   const { visible: sections } = useHabitSections();
-  const today = todayStr();
+  const today = useToday();
   const { width: winWidth } = useWindowDimensions();
   const { wide } = useWide();
   const [w, setW] = useState(0);

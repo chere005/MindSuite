@@ -16,6 +16,7 @@ import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { FolderPick, useFolderView } from '../components/FolderPick';
 import { CircleBtn, ConfirmDelete, DayPickBtn, DeletePill, Field, FoldCaret, Pill, Scroll, TOPBAR_CTRL, TOPBAR_DOT_TOP, WebHitSlop } from '../ui';
+import { useToday } from '../today';
 import { useFolds } from '../folds';
 import { useClock24 } from '../useClock24';
 import { DayPick } from '../components/DayPick';
@@ -198,6 +199,7 @@ function DailyLogField({ label, value, onChange, onEnsureVisible = () => {} }: {
 }
 
 function DailyLogCards({ note, onChange, onEnsureVisible = () => {} }: { note: Note; onChange: (next: Note) => void; onEnsureVisible?: NoteInputReveal }) {
+  const today = useToday();
   const [dateFor, setDateFor] = useState<string | null>(null);
   return (
     <View testID="daily-log" style={s.logStack}>
@@ -212,7 +214,7 @@ function DailyLogCards({ note, onChange, onEnsureVisible = () => {} }: { note: N
       {(note.logCards ?? []).map((card) => (
         <View key={card.id} testID="daily-log-card" style={s.logCard}>
           <View style={s.logHead}>
-            <Text style={s.logDay}>{dayHeading(card.date, todayStr())}</Text>
+            <Text style={s.logDay}>{dayHeading(card.date, today)}</Text>
             <DayPickBtn value={card.date} onPress={() => setDateFor(dateFor === card.id ? null : card.id)} />
             <DeletePill key={card.id} onDelete={() => onChange(removeDailyLogCard(note, card.id))} />
           </View>
@@ -293,6 +295,7 @@ function NoteBody({ body, recipe, onLine }: { body: string; recipe: boolean; onL
 }
 
 export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | null; onOpenConsumed?: () => void }) {
+  const today = useToday();
   const store = useStore();
   const { recs, mutate, sharedRecs, sharedPartnerLabel, syncState, persistFailed, chefRecs } = store;
   // Notes the server refused as too long (#84 names them, #75 offers the way
@@ -1344,7 +1347,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               today by default, and the manual-beats-parsed rules apply to
               whatever is typed over it (the owner, 2026-08-18). */}
           {remindText !== null && (
-            <ItemModal mode="create" kind="reminder" text0={remindText} date={todayStr()} onClose={() => setRemindText(null)} />
+            <ItemModal mode="create" kind="reminder" text0={remindText} date={today} onClose={() => setRemindText(null)} />
           )}
           {/* Saved sits bottom-left; the two-press delete bottom-right.
               It READS THE STATE now. It used to be the literal string 'Saved',
@@ -1712,7 +1715,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                     {planned && (
                       <Pressable testID={`chef-datechip-${n.payload.title}`} onPress={() => setDateFor(n.id)} hitSlop={6}>
                         <WebHitSlop slop={6} />
-                        <Text style={s.dateChip}>{dayHeading(planned, todayStr())}</Text>
+                        <Text style={s.dateChip}>{dayHeading(planned, today)}</Text>
                       </Pressable>
                     )}
                     {pageEdit && (
@@ -1845,6 +1848,7 @@ function ChefRecipeView({ note, planned, onPlan, onBack }: {
   onPlan: () => void;
   onBack: () => void;
 }) {
+  const today = useToday();
   const [scale, setScale] = useState(1);
   const [remindText, setRemindText] = useState<string | null>(null);
   const isRecipe = isRecipeNote(note.payload);
@@ -1886,7 +1890,7 @@ function ChefRecipeView({ note, planned, onPlan, onBack }: {
         >
           <WebHitSlop slop={6} />
           <Text style={[s.planText, planned !== null && s.planTextOn]}>
-            {planned === null ? '📅  Plan a day' : `📅  ${dayHeading(planned, todayStr())}`}
+            {planned === null ? '📅  Plan a day' : `📅  ${dayHeading(planned, today)}`}
           </Text>
         </Pressable>
         {isRecipe && (
@@ -1904,7 +1908,7 @@ function ChefRecipeView({ note, planned, onPlan, onBack }: {
         <Text style={s.chefReadOnly}>Edited in MealMind</Text>
       </Scroll>
       {remindText !== null && (
-        <ItemModal mode="create" kind="reminder" text0={remindText} date={todayStr()} onClose={() => setRemindText(null)} />
+        <ItemModal mode="create" kind="reminder" text0={remindText} date={today} onClose={() => setRemindText(null)} />
       )}
     </View>
   );

@@ -44,6 +44,7 @@ import { useReminderPane } from '../components/ReminderPane';
 import { dueChip } from '../components/reminderrows';
 import { useToast } from '../components/Toast';
 import { CircleBtn, ConfirmDelete, Field, FoldCaret, Pill, Scroll, WebHitSlop } from '../ui';
+import { useToday } from '../today';
 import { useFolds } from '../folds';
 
 type FolderRec = Rec<'folder'>;
@@ -534,7 +535,7 @@ export function Reminders() {
     registerRow: drag.registerRow, handleFor: drag.handleFor, swipe, tick, saveEdit,
     setEditing, setEditText, enterEdit, setModalRec, addSubtask, outdent, mutate, toast, holdCluster,
   };
-  const today = todayStr();
+  const today = useToday();
 
   // Wide, with the pane beside the list (>= 1180 px): Today and Coming up rest
   // there under quick add, and a row opens its reminder in the editor card. A
@@ -820,7 +821,7 @@ export function Reminders() {
                           <Pressable testID="all-shared-row" style={s.sharedRowBody} onPress={() => setModalRec(r)}>
                             <Text numberOfLines={1} style={s.rowText}>{r.payload.text}</Text>
                           </Pressable>
-                          {dueChipStatic(r, todayStr(), clock24)}
+                          {dueChipStatic(r, today, clock24)}
                         </View>
                       ))}
                     </View>
@@ -1098,7 +1099,7 @@ function SharedReminders({ viewKey, partner }: { viewKey: string; partner: strin
   // prefs are not in my store anyway.
   const clock24 = useClock24();
   const shown = sharedPartnerLabel ?? partner;
-  const today = todayStr();
+  const today = useToday();
   const folderId = viewKey.slice(viewKey.indexOf(':') + 1);
   const folder = sharedRecs.find((r): r is Rec<'folder'> => r.type === 'folder' && r.id === folderId);
   const sections = sharedRecs

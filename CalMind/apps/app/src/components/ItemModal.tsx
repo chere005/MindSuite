@@ -24,7 +24,6 @@ import {
   normalizeEndDate,
   timeLabel,
   timePlus,
-  todayStr,
   type Rec,
   type Repeat,
 } from '@calmind/core';
@@ -32,6 +31,7 @@ import { useStore } from '../store';
 import { useClock24 } from '../useClock24';
 import { themed, T } from '../theme';
 import { CircleBtn, DayPickBtn, DeletePill, Field, Pill, Scroll } from '../ui';
+import { useToday } from '../today';
 import { DayPick } from './DayPick';
 import { Dropdown } from './Dropdown';
 
@@ -108,7 +108,7 @@ export function ItemEditor({
 }) {
   const { recs, mutate, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
   const clock24 = useClock24();
-  const today = todayStr();
+  const today = useToday();
   const d0 = draft?.current ?? null;
   const [kind, setKind] = useState<ItemKind>(d0?.kind ?? kind0);
   const lastFiled = useRef<{ text: string; at: number } | null>(null);

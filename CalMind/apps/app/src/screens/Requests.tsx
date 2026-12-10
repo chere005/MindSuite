@@ -25,6 +25,7 @@ import { DayReader, slotsFor, type AvDay, type AvDayReply } from '../availday';
 import { useStore } from '../store';
 import { DayPick } from '../components/DayPick';
 import { CircleBtn, Field, Pill, Scroll } from '../ui';
+import { useToday } from '../today';
 import { themed, T } from '../theme';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -55,6 +56,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
   // actually reaches is a fact of the instance, and an editor drawn for
   // anyone else would write records nothing would ever read.
   const [avOwner, setAvOwner] = useState<boolean | null>(null);
+  const today = useToday();
   const [avDate, setAvDate] = useState(todayStr());
   const [avYm, setAvYm] = useState(todayStr().slice(0, 7));
   const [avDay, setAvDay] = useState<AvDay>({ date: avDate, slots: null, failed: false });
@@ -229,7 +231,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
                       style={[
                         s.cellText,
                         iso.slice(0, 7) !== avYm && s.cellDim,
-                        iso === todayStr() && s.cellToday,
+                        iso === today && s.cellToday,
                         avDate === iso && s.cellTextOn,
                       ]}
                     >
