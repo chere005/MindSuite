@@ -11,8 +11,9 @@
  */
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { monthGridFilled, todayStr } from '@calmind/core';
+import { monthGridFilled } from '@calmind/core';
 import { CircleBtn, Pill } from '../ui';
+import { useToday } from '../today';
 import { themed, T } from '../theme';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -24,7 +25,7 @@ export function DayPick({ value, onPick, onClose, allowClear = true }: {
   onClose: () => void;
   allowClear?: boolean;
 }) {
-  const today = todayStr();
+  const today = useToday();
   const [ym, setYm] = useState((value ?? today).slice(0, 7));
   const year = Number(ym.slice(0, 4));
   const month = Number(ym.slice(5, 7));

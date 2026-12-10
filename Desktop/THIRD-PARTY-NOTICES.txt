@@ -5029,6 +5029,9 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ---
 
+@xmldom/xmldom@0.8.15 (MIT)
+Source: npm package @xmldom/xmldom@0.8.15
+
 @xmldom/xmldom@0.9.12 (MIT)
 Source: npm package @xmldom/xmldom@0.9.12
 

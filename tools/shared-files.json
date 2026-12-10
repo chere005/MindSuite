@@ -87,6 +87,16 @@
       "copies": ["MealMind/app/src/components/Chevron.tsx"]
     },
     {
+      "id": "app-src-today-ts",
+      "origin": "CalMind/apps/app/src/today.ts",
+      "copies": ["MealMind/app/src/today.ts"]
+    },
+    {
+      "id": "app-src-todayroll-ts",
+      "origin": "CalMind/apps/app/src/todayroll.ts",
+      "copies": ["MealMind/app/src/todayroll.ts"]
+    },
+    {
       "id": "app-src-components-daypick-tsx",
       "origin": "CalMind/apps/app/src/components/DayPick.tsx",
       "copies": ["MealMind/app/src/components/DayPick.tsx"]

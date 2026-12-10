@@ -4829,6 +4829,13 @@ export default {
         "text": "22fc2b0e60ba1aba633480a843b0cded65e5de44f4be0cc17b19e1449a00d465"
       },
       {
+        "name": "@xmldom/xmldom@0.8.15",
+        "license": "MIT",
+        "integrity": "e03ded0527eb4b455619528044d2341d5f0835094323b137f3fb0109afb133e7",
+        "source": "npm package @xmldom/xmldom@0.8.15",
+        "text": "9fec86a80c68c428f1617bc3f3c7e0236ec4e0c25f83a222826d49420abfd0f6"
+      },
+      {
         "name": "@xmldom/xmldom@0.9.12",
         "license": "MIT",
         "integrity": "a8590e7b82c2d6146759935bf59c755e6ae5e19e49e437dae9ac5232178de34a",

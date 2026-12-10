@@ -40,11 +40,12 @@ export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, c
 }
 
 /** A real 44px target on web and native around the common 32px face. */
-export function TopBarIconButton({ colors, label, onPress, testID, children, active = false }: {
-  colors: TopBarColors; label: string; onPress: () => void; testID?: string; children: React.ReactNode; active?: boolean;
+export function TopBarIconButton({ colors, label, onPress, testID, children, active = false, disabled = false }: {
+  colors: TopBarColors; label: string; onPress: () => void; testID?: string; children: React.ReactNode; active?: boolean; disabled?: boolean;
 }) {
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    style={({ pressed }) => [s.target, pressed && s.pressed]}>
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
+    disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [s.target, disabled ? s.disabled : pressed && s.pressed]}>
     <View style={[s.ring, { backgroundColor: colors.surface, borderColor: active ? colors.accent : colors.line }]}>{children}</View>
   </Pressable>;
 }
