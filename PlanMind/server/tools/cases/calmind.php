@@ -58,6 +58,12 @@ check($one($ev('a', '2026-11-10', '20:00', ['end' => '09:00', 'endDate' => '2026
 check($one($ev('a', '2026-11-10', '09:00', ['end' => '10:00']), '2026-11-11', '2026-11-30') === [], 'outside the range is left out');
 check($one($ev('a', '2026-11-02', '18:00', ['end' => '19:00', 'repeat' => ['n' => 1, 'unit' => 'week']]), '2026-11-08', '2026-11-24')
     === [['2026-11-09', 1080, 60], ['2026-11-16', 1080, 60], ['2026-11-23', 1080, 60]], 'a weekly repeat is expanded over the range');
+check($one($ev('a', '2026-11-02', '18:00', ['end' => '19:00', 'repeat' => ['n' => 1, 'unit' => 'week', 'until' => '2026-11-16']]), '2026-11-08', '2026-11-24')
+    === [['2026-11-09', 1080, 60], ['2026-11-16', 1080, 60]], 'a repeat with an until stops on it');
+check($one($ev('a', '2024-01-01', '18:00', ['end' => '19:00', 'repeat' => ['n' => 1, 'unit' => 'day']]), '2026-11-08', '2026-11-09')
+    === [['2026-11-08', 1080, 60], ['2026-11-09', 1080, 60]], 'a daily repeat years old still lands (the cap is per window)');
+check($one($ev('a', '2026-11-02', '18:00', ['end' => '19:00', 'endDate' => '2026-11-30', 'repeat' => ['n' => 2, 'unit' => 'week']]), '2026-11-01', '2026-12-31')
+    === [['2026-11-02', 1080, 60], ['2026-11-16', 1080, 60], ['2026-11-30', 1080, 60]], 'a fortnightly event with an end date weeks out ends the series there, one day each (CalMind eventSeries)');
 check(count($one($ev('a', '2026-11-02', '18:00', ['repeat' => ['n' => 0, 'unit' => 'week']]), '2026-11-01', '2026-11-30')) === 1, 'a rule that does not advance is a one-off');
 check(count($one($ev('a', '2026-11-02', '18:00', ['repeat' => ['n' => 1, 'unit' => 'fortnight']]), '2026-11-01', '2026-11-30')) === 1, 'an unknown unit is a one-off');
 check($one($ev('a', '2026-11-10', '09:00') + ['x' => ['id' => 'x', 'type' => 'event', 'deleted' => true, 'payload' => ['date' => '2026-11-10', 'time' => '10:00']]], '2026-11-01', '2026-11-30')

@@ -11,6 +11,7 @@ import {
   newId,
   nowStr,
   normalizeEndDate,
+  eventSeries,
   ordBetween,
   parseClockField,
   parseWhenFromText,
@@ -145,7 +146,10 @@ export function useAddLine(kind: AddKind) {
         calendars.find((c) => c.cal.id === prefsOf(recs, 'calendar').defaultCalendarId)?.cal ??
         calendars[0]!.cal;
       toShared = sharedIds.has(cal.id);
-      out = { id: newId(), type: 'event', updated: 0, payload: { text: title, date: date ?? today, time, end, endDate, repeat, calendarId: cal.id, ord: ordBetween(null, null) } };
+      // Never an event that overlaps its own next occurrence: core reads that
+      // end day as the series' until, and so does the filing.
+      const shape = eventSeries({ date: date ?? today, endDate, repeat });
+      out = { id: newId(), type: 'event', updated: 0, payload: { text: title, date: date ?? today, time, end, endDate: shape.endDate, repeat: shape.repeat, calendarId: cal.id, ord: ordBetween(null, null) } };
       if (!toShared) {
         // Whatever you just added has to be visible afterwards.
         const widen = showAgain(recs, 'calendar', cal.id);

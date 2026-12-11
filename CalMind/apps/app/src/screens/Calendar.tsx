@@ -30,7 +30,7 @@ import {
   subSourceLabel,
   timeLabel,
   timeRangeLabel,
-  eventDayLabel,
+  eventChip,
   todayStr,
   twoWeeksFrom,
   type Rec,
@@ -717,7 +717,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           <Row key={e.id} {...(open ? { testID: 'cal-up-event', onPress: () => open.event(e) } : {})} style={s.listRow}>
             <View style={[s.dot, s.rowDot, { backgroundColor: calById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} />
             <Text numberOfLines={1} style={s.rowText}>{e.payload.text}</Text>
-            <Text style={s.chip}>{eventDayLabel(e.payload.date, e.payload.time, e.payload.endDate, e.payload.end, d, clock24)}</Text>
+            <Text style={s.chip}>{eventChip(e.payload, d, clock24)}</Text>
           </Row>
         );
       }),
@@ -808,7 +808,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
                   reminders (2026-08-20) and note titles took the same rule. */}
               <Text numberOfLines={1} style={s.rowText}>{e.payload.text}</Text>
             </Pressable>
-            <Text style={s.chip}>{eventDayLabel(e.payload.date, e.payload.time, e.payload.endDate, e.payload.end, day, clock24)}</Text>
+            <Text style={s.chip}>{eventChip(e.payload, day, clock24)}</Text>
             {panelEdit ? (
               <View style={[s.editCluster, cover]}>
                 <CircleBtn glyph="✎" label="Edit" size={24} onPress={() => setModal({ mode: 'edit', kind: 'event', rec: e })} />
@@ -850,7 +850,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             <Pressable testID="shared-event-row" style={s.rowBodyFlex} onPress={() => setModal({ mode: 'edit', kind: 'event', rec: e })}>
               <Text numberOfLines={1} style={s.rowText}>{e.payload.text}</Text>
             </Pressable>
-            <Text style={s.chip}>{eventDayLabel(e.payload.date, e.payload.time, e.payload.endDate, e.payload.end, day, clock24)}</Text>
+            <Text style={s.chip}>{eventChip(e.payload, day, clock24)}</Text>
           </View>
         ))}
         {subDay.length > 0 && (
@@ -1139,7 +1139,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         title="Calendar"
         titleAfter={wide && !beside ? <Text testID="cal-day-title" style={s.panelTitle}>{dayLabel}</Text> : undefined}
         copyMarkdown={() => viewMarkdown(dayLabel, [
-          { name: 'Events', lines: items.events.map((e) => ({ text: e.payload.text, chip: eventDayLabel(e.payload.date, e.payload.time, e.payload.endDate, e.payload.end, day, clock24) })) },
+          { name: 'Events', lines: items.events.map((e) => ({ text: e.payload.text, chip: eventChip(e.payload, day, clock24) })) },
           { name: 'Reminders', lines: myReminders.map(({ rec: r }) => ({ text: r.payload.text, chip: r.payload.time ? timeLabel(r.payload.time, clock24) : null })) },
           { name: sharedPartner ? `Shared — ${sharedPartner}` : 'Shared', lines: theirReminders.map(({ rec: r }) => ({ text: r.payload.text, chip: r.payload.time ? timeLabel(r.payload.time, clock24) : null })) },
           { name: 'Recipes', lines: chefDay.map((n) => ({ text: n.payload.title, chip: null })) },

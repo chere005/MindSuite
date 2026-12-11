@@ -22,6 +22,9 @@ import {
   parseWhenFromText,
   prefsOf,
   normalizeEndDate,
+  eventSeries,
+  carryEnd,
+  carrySpan,
   timeLabel,
   timePlus,
   type Rec,
@@ -121,8 +124,12 @@ export function ItemEditor({
         date: (rec.type === 'reminder' ? p.due : p.date) ?? null,
         time: p.time ?? null,
         end: (rec.type === 'event' ? p.end : null) ?? null,
-        endDate: (rec.type === 'event' ? p.endDate : null) ?? null,
-        repeat: p.repeat ?? null,
+        // An event opens in the shape it is READ in (core's eventSeries): an
+        // end day as far out as the repeat's step was meant as the day the
+        // series ends, so it shows — and saves — as the repeat's "until".
+        ...(rec.type === 'event'
+          ? eventSeries({ date: p.date ?? '', endDate: p.endDate ?? null, repeat: p.repeat ?? null })
+          : { endDate: null, repeat: p.repeat ?? null }),
         dest: rec.type === 'event' ? (rec.payload as Rec<'event'>['payload']).calendarId : (rec.payload as Rec<'reminder'>['payload']).sectionId,
       };
     }
@@ -146,7 +153,7 @@ export function ItemEditor({
   const [date, setDate] = useState<string | null>(d0 ? d0.date : init.date);
   // One picker, told which day it edits — the start date or an event's end
   // day (below) — so a multi-day span can be built here as on the Add screen.
-  const [pick, setPick] = useState<'date' | 'endDate' | null>(null);
+  const [pick, setPick] = useState<'date' | 'endDate' | 'until' | null>(null);
   const [time, setTime] = useState<string | null>(d0 ? d0.time : init.time);
   const [timeField, setTimeField] = useState(d0?.timeField ?? '');
   // Manual-beats-parsed (the owner, 2026-08-18): what the hand chose IN THIS
@@ -288,13 +295,19 @@ export function ItemEditor({
     // A category the hand settled is not lifted: the token stays in the
     // title, unused. A category left to the line is lifted and wins over
     // the incumbent — which is what makes editing parse like adding.
-    const [clean, pd, pt, pe, pEndDate] = parseWhenFromText(raw, today, nowStr(), { date: !manualDate, time: !manualTime });
+    // …but only a line the hand RETYPED. Re-reading a stored title on every
+    // save lifted tokens the item had deliberately kept: "Flight 2pm" filed
+    // with the Time field at 3pm moved to 2pm the next time anything else
+    // (its calendar, its repeat) was edited, and an escaped "\2pm" — stored
+    // as plain "2pm" — was lifted on the second edit.
+    const retyped = mode !== 'edit' || raw !== init.text.trim();
+    const [clean, pd, pt, pe, pEndDate] = parseWhenFromText(raw, today, nowStr(), { date: retyped && !manualDate, time: retyped && !manualTime });
     // …but only an EXPLICIT date token outranks the sheet's own date. A bare
     // "2pm" IMPLIES a day (today, or tomorrow once 2pm has gone) and that
     // implication is a fallback, not an instruction — letting it beat the
     // selected day sent a day-panel event to tomorrow. The time-less parse
     // cannot imply, so its date is the explicit token alone.
-    const [, pdExplicit] = parseWhenFromText(raw, today, nowStr(), { date: !manualDate, time: false });
+    const [, pdExplicit] = parseWhenFromText(raw, today, nowStr(), { date: retyped && !manualDate, time: false });
     const finalDate = manualDate ? date : pdExplicit ?? date ?? pd;
     const finalTime = manualTime ? (showTime ? ft ?? time : null) : pt ?? (showTime ? time : null);
     // An end only means something after a start; an empty field keeps the
@@ -302,12 +315,25 @@ export function ItemEditor({
     const fe = parseClockField(endField);
     // A typed range carries its end, as on the Add screen; a hand-set end
     // still outranks it.
-    const finalEnd = kind === 'event' && finalTime !== null ? (showEnd ? fe ?? end : null) ?? pe : null;
+    // Moving the start carries an untouched end along (core's carryEnd), and
+    // an End revealed before any start existed presumes the hour after it —
+    // the placeholder it showed — rather than saving no end at all.
+    const handEnd = showEnd ? fe ?? (end === init.end && init.time && finalTime !== null && finalTime !== init.time ? carryEnd(init.time, init.end, finalTime) : end) : null;
+    const finalEnd = kind === 'event' && finalTime !== null ? handEnd ?? pe ?? (showEnd ? timePlus(finalTime, 60) : null) : null;
     // The end DAY (events only), kept only when it is after the start day.
     // A span the hand set outranks one written in the line ("conference
     // mon-wed"), as every other pair in this sheet does.
-    const finalEndDate = kind === 'event' ? normalizeEndDate(finalDate ?? today, endDate ?? pEndDate) : null;
-    const finalRepeat = kind === 'note' ? null : showRepeat ? repeat : null;
+    // A start day moved by the line (the picker carries it as it picks)
+    // takes an untouched span along — core's carrySpan.
+    const spanEnd = mode === 'edit' && init.date && endDate === init.endDate && finalDate && finalDate !== init.date
+      ? carrySpan(init.date, init.endDate, finalDate) : endDate;
+    const rawEndDate = kind === 'event' ? normalizeEndDate(finalDate ?? today, spanEnd ?? pEndDate) : null;
+    const rawRepeat = kind === 'note' ? null : showRepeat ? repeat : null;
+    // Never file a repeating event that overlaps its own next occurrence —
+    // core reads that end day as the series' until, and so does the save.
+    const shaped = kind === 'event' ? eventSeries({ date: finalDate ?? today, endDate: rawEndDate, repeat: rawRepeat }) : null;
+    const finalEndDate = shaped ? shaped.endDate : rawEndDate;
+    const finalRepeat = shaped ? shaped.repeat : rawRepeat;
     const title = clean || raw;
     if (!resolvedDest) {
       setErr('nowhere to put it');
@@ -384,8 +410,10 @@ export function ItemEditor({
         date: lp ? keep(finalDate ?? today, init.date ?? today, lp.date) : finalDate ?? today,
         time: lp ? keep(finalTime, init.time, lp.time ?? null) : finalTime,
         end: lp ? keep(finalEnd, init.end, lp.end ?? null) : finalEnd,
-        endDate: lp ? keep(finalEndDate, init.endDate, lp.endDate ?? null) : finalEndDate,
-        repeat: lp ? keep(finalRepeat, init.repeat, lp.repeat ?? null) : finalRepeat,
+        // The live record read in its meant shape too, so saving an old
+        // overlapping event untouched writes the repaired one.
+        endDate: lp ? keep(finalEndDate, init.endDate, eventSeries(lp).endDate) : finalEndDate,
+        repeat: lp ? keep(finalRepeat, init.repeat, eventSeries(lp).repeat) : finalRepeat,
         calendarId: lp ? keep<string>(resolvedDest.id, init.dest as string, lp.calendarId) : resolvedDest.id,
         ord: lp ? lp.ord : mode === 'edit' && rec ? (rec.payload as { ord: string }).ord : ordBetween(null, null),
       };
@@ -449,7 +477,7 @@ export function ItemEditor({
             {(mode === 'create' || rec?.type !== 'note') && !sharedRec && (
               <View style={s.rowWrap}>
                 {(['event', 'reminder', 'note'] as ItemKind[]).map((k) => (
-                  <Pill key={k} testID={`kind-${k}`} label={k[0]!.toUpperCase() + k.slice(1)} primary={kind === k} onPress={() => { setKind(k); setDest(null); }} />
+                  <Pill key={k} testID={`kind-${k}`} label={k[0]!.toUpperCase() + k.slice(1)} primary={kind === k} onPress={() => { setKind(k); setDest(mode === 'edit' && rec && k === rec.type ? init.dest : null); }} />
                 ))}
               </View>
             )}
@@ -512,7 +540,7 @@ export function ItemEditor({
               ) : (
                 <View style={s.rowWrap}>
                   <Text style={s.label}>End</Text>
-                  <Field value={endField} onChangeText={setEndField} placeholder={end ? timeLabel(end, clock24) : '3:30pm'} style={s.miniField} />
+                  <Field value={endField} onChangeText={setEndField} placeholder={end ? timeLabel(end, clock24) : (parseClockField(timeField) ?? time) ? timeLabel(timePlus((parseClockField(timeField) ?? time)!, 60), clock24) : '3:30pm'} style={s.miniField} />
                   <CircleBtn glyph="×" label="Remove end" size={22} onPress={() => { setShowEnd(false); setEnd(null); setEndField(''); }} />
                 </View>
               ))}
@@ -533,11 +561,21 @@ export function ItemEditor({
                     testID="repeat-unit"
                     value={repeat?.unit ?? 'week'}
                     options={REPEAT_UNITS.map((u) => ({ id: u, label: u }))}
-                    onPick={(u) => setRepeat({ n: repeat?.n ?? 1, unit: u as Repeat['unit'] })}
+                    onPick={(u) => setRepeat({ ...repeat, n: repeat?.n ?? 1, unit: u as Repeat['unit'] })}
                   />
                   <CircleBtn glyph="×" label="Remove repeat" size={22} onPress={() => { setShowRepeat(false); setRepeat(null); }} />
                 </View>
               ))}
+            {/* When the SERIES ends (the owner, 2026-12-10) — its own row, so it
+                is never mistaken for the Date row's end day, which is how
+                long ONE occurrence runs. */}
+            {kind !== 'note' && showRepeat && (
+              <View style={s.rowWrap}>
+                <Text style={s.label}>ends</Text>
+                <DayPickBtn testID="repeat-until" value={repeat?.until ?? null} onPress={() => setPick('until')} />
+                <Pill testID="repeat-never" label="Never" primary={!repeat?.until} onPress={() => repeat && setRepeat({ ...repeat, until: null })} />
+              </View>
+            )}
 
             <Text style={s.label}>{kind === 'event' ? 'Calendar' : 'Goes in'}</Text>
             <View style={s.rowWrap}>
@@ -585,8 +623,17 @@ export function ItemEditor({
           </Scroll>
       {pick && (
         <DayPick
-          value={pick === 'endDate' ? endDay : startDay}
-          onPick={(d) => { if (pick === 'endDate') setEndDate(d); else { setDate(d); setDateTouched(true); } }}
+          value={pick === 'endDate' ? endDay : pick === 'until' ? repeat?.until ?? null : startDay}
+          onPick={(d) => {
+            if (pick === 'endDate') setEndDate(d);
+            else if (pick === 'until') setRepeat(repeat ? { ...repeat, until: d } : repeat);
+            else {
+              // The span comes with its start (core's carrySpan): moving a
+              // Mon–Wed event a week keeps it Mon–Wed.
+              if (kind === 'event' && d && startDay) setEndDate(carrySpan(startDay, endDate, d));
+              setDate(d); setDateTouched(true);
+            }
+          }}
           onClose={() => setPick(null)}
         />
       )}

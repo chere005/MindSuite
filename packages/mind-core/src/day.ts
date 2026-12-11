@@ -7,9 +7,47 @@
  */
 import type { FolderMode, AnyRec, Rec } from './types';
 import { folderApp } from './types';
-import { repeatDates } from './repeats';
+import type { Event, Repeat } from './types';
+import { repeatAdvances, repeatDates, repeatMinDays } from './repeats';
 import { byOrd, byRecOrd } from './order';
-import { shiftDate, normalizeEndDate, dayDiff } from './parse';
+import { shiftDate, normalizeEndDate, dayDiff, eventDayLabel } from './parse';
+
+/**
+ * How a stored event repeats and how long each occurrence runs, READ the way
+ * it was meant.
+ *
+ * A repeating event whose span (date → endDate) is as long as its step would
+ * overlap its own next occurrence, so every occurrence covers the gap to the
+ * next and the event lands on EVERY day. Nobody means that: it is what
+ * picking an "end date" weeks out on a fortnightly event did (the owner,
+ * 2026-12-10), when the series had no end of its own to set. Such an
+ * endDate is read as the day the SERIES ends (`repeat.until`) and each
+ * occurrence as single-day. Read-time and non-destructive, like the rest of
+ * repeats: the stored record is untouched until the editor next saves it, and
+ * the editor opens it in this shape so that save writes the meant one.
+ */
+export function eventSeries(p: Pick<Event, 'date' | 'endDate' | 'repeat'>): { endDate: string | null; repeat: Repeat | null } {
+  const span = normalizeEndDate(p.date, p.endDate);
+  const rep = p.repeat;
+  if (!span || !rep || !repeatAdvances(p.date, rep)) return { endDate: span, repeat: rep };
+  if (dayDiff(p.date, span) < repeatMinDays(rep)) return { endDate: span, repeat: rep };
+  const until = rep.until && rep.until < span ? rep.until : span;
+  return { endDate: null, repeat: { ...rep, until } };
+}
+
+/**
+ * The chip for an event on one `day` — eventDayLabel, asked about the
+ * OCCURRENCE that covers that day rather than the series' first one. A
+ * repeating multi-day event used to read "→" on the day a later occurrence
+ * started, because the label compared the day with the series start.
+ */
+export function eventChip(p: Event, day: string, clock24 = false): string {
+  const { endDate, repeat } = eventSeries(p);
+  const dur = endDate ? dayDiff(p.date, endDate) : 0;
+  const starts = repeatDates(p.date, repeat, addDays(day, -dur), day);
+  const s = starts.length ? starts[starts.length - 1]! : p.date;
+  return eventDayLabel(s, p.time, endDate ? addDays(s, dur) : null, p.end, day, clock24);
+}
 
 const live = (r: { deleted?: boolean }) => !r.deleted;
 const of = <T extends AnyRec['type']>(recs: AnyRec[], t: T) =>
@@ -51,9 +89,9 @@ export function dayItems(recs: AnyRec[], date: string, today: string, modes?: Re
   // any occurrence starts inside.
   const events = of(recs, 'event')
     .filter((e) => {
-      const span = normalizeEndDate(e.payload.date, e.payload.endDate);
+      const { endDate: span, repeat } = eventSeries(e.payload);
       const dur = span ? dayDiff(e.payload.date, span) : 0;
-      return repeatDates(e.payload.date, e.payload.repeat, addDays(date, -dur), date).length > 0;
+      return repeatDates(e.payload.date, repeat, addDays(date, -dur), date).length > 0;
     })
     .sort((a, b) => (a.payload.time ?? '') < (b.payload.time ?? '') ? -1 : (a.payload.time ?? '') > (b.payload.time ?? '') ? 1 : byRecOrd(a, b));
 
@@ -141,10 +179,10 @@ export function dayItemsRange(
   if (buckets.size === 0) return buckets;
 
   for (const e of of(recs, 'event')) {
-    const span = normalizeEndDate(e.payload.date, e.payload.endDate);
+    const { endDate: span, repeat } = eventSeries(e.payload);
     const dur = span ? dayDiff(e.payload.date, span) : 0;
     // Occurrences starting in [lo - dur, hi] are the ones whose span can touch the window.
-    for (const s of repeatDates(e.payload.date, e.payload.repeat, dur ? addDays(lo, -dur) : lo, hi)) {
+    for (const s of repeatDates(e.payload.date, repeat, dur ? addDays(lo, -dur) : lo, hi)) {
       // The days s .. s+dur inside [lo, hi]; the event is listed once per day even where occurrences overlap.
       for (let k = s < lo ? dayDiff(s, lo) : 0; k <= dur; k++) {
         const d = k === 0 ? s : addDays(s, k);

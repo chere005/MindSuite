@@ -268,7 +268,7 @@ test('the edit sheet keeps the start and the end on one line, each naming its da
   expect((await start.boundingBox())!.x).toBe(sb!.x);
 });
 
-test('a start dragged past the end collapses the span in the row, not silently on save', async ({ page }) => {
+test('a start dragged past the end carries the span along in the row, not silently on save', async ({ page }) => {
   // The save has always run normalizeEndDate — an end at or before the start
   // is dropped — but the row went on showing the stale end until you saved,
   // so the span you were looking at was not the span you filed. The row now
@@ -296,16 +296,21 @@ test('a start dragged past the end collapses the span in the row, not silently o
   await page.getByLabel(iso).click();
   await expect(page.getByTestId('item-end-date')).toHaveAccessibleName(`Date: ${endLabel}`);
 
-  // Now drag the START past it — the end must follow the start, there and then.
+  // Now drag the START past it — the end must follow the start, there and
+  // then, and (since 2026-12-10, core's carrySpan) keep the span's length
+  // rather than collapse onto the start.
   const later = new Date(n.getFullYear(), n.getMonth() + 2, 20);
   const laterIso = `${later.getFullYear()}-${String(later.getMonth() + 1).padStart(2, '0')}-20`;
   const laterLabel = later.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const spanDays = Math.round((Date.UTC(target.getFullYear(), target.getMonth(), 16) - Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000);
+  const carried = new Date(later.getFullYear(), later.getMonth(), 20 + spanDays);
+  const carriedLabel = carried.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   await page.getByTestId('item-date').click();
   await page.getByTestId('daypick-next').click();
   await page.getByTestId('daypick-next').click();
   await page.getByLabel(laterIso).click();
   await expect(page.getByTestId('item-date')).toHaveAccessibleName(`Date: ${laterLabel}`);
-  await expect(page.getByTestId('item-end-date'), 'the span collapsed in view').toHaveAccessibleName(`Date: ${laterLabel}`);
+  await expect(page.getByTestId('item-end-date'), 'the span moved with its start').toHaveAccessibleName(`Date: ${carriedLabel}`);
 });
 
 test('a weekday range typed into the line makes an all-day span', async ({ page }) => {

@@ -16,7 +16,9 @@ const naiveRepeatDates = (start: string, rep: Repeat | null, from: string, to: s
   if (!rep) return start >= from && start <= to ? [start] : [];
   if (!repeatAdvances(start, rep)) return start >= from && start <= to ? [start] : [];
   const out: string[] = [];
-  for (let i = 0; i < REPEAT_MAX; i++) {
+  // The walk from the first step, unbounded but for a backstop far past any
+  // window below — the cap is per window now, not per series.
+  for (let i = 0; i < 100 * REPEAT_MAX; i++) {
     const d = repeatStep(start, rep, i);
     if (d > to) break;
     if (d >= from) out.push(d);
@@ -33,7 +35,7 @@ const rng = (seed: number) => () => {
 const TODAY = '2026-08-07';
 
 describe('repeatDates over a window equals the walk from the first step', () => {
-  it('agrees on random rules, starts and windows, including the REPEAT_MAX cap', () => {
+  it('agrees on random rules, starts and windows, from series years old', () => {
     const r = rng(7);
     const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]!;
     const units: Repeat['unit'][] = ['day', 'week', 'month', 'year'];
@@ -50,9 +52,9 @@ describe('repeatDates over a window equals the walk from the first step', () => 
     expect(checked).toBe(4000);
   });
 
-  it('keeps the cap: a daily repeat older than REPEAT_MAX days has no occurrence past it', () => {
+  it('a daily repeat older than REPEAT_MAX days still lands today (the cap is per window)', () => {
     const rep: Repeat = { n: 1, unit: 'day' };
-    expect(repeatDates('2020-01-01', rep, '2026-08-01', '2026-08-31')).toEqual([]);
+    expect(repeatDates('2020-01-01', rep, '2026-08-01', '2026-08-03')).toEqual(['2026-08-01', '2026-08-02', '2026-08-03']);
     expect(repeatDates('2025-08-01', rep, '2026-08-01', '2026-08-03')).toEqual(naiveRepeatDates('2025-08-01', rep, '2026-08-01', '2026-08-03'));
   });
 
@@ -135,11 +137,14 @@ describe('dayItemsRange equals dayItems for every date of the window', () => {
     }
   });
 
-  it('lists a multi-day event once per day even where its repeats overlap', () => {
+  it('reads a span that would overlap its own next repeat as the series end (eventSeries), as dayItems does', () => {
+    // Overlapping occurrences used to cover every day; that is the bug the
+    // owner hit on 2026-12-10, so the shape now means "every 2 days until Aug 5".
     const e = { id: 'x', type: 'event', updated: 0, payload: { text: 'x', date: '2026-08-01', endDate: '2026-08-05', time: null, repeat: { n: 2, unit: 'day' }, calendarId: 'c1', ord: 'a' } } as AnyRec;
-    const win = dayItemsRange([e], ['2026-08-04', '2026-08-05', '2026-08-06'], TODAY);
-    for (const d of ['2026-08-04', '2026-08-05', '2026-08-06']) expect(win.get(d)!.events.length).toBe(1);
-    expect(win.get('2026-08-06')!.events.length).toBe(dayItems([e], '2026-08-06', TODAY).events.length);
+    const days = ['2026-08-02', '2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07'];
+    const win = dayItemsRange([e], days, TODAY);
+    expect(days.filter((d) => win.get(d)!.events.length === 1)).toEqual(['2026-08-03', '2026-08-05']);
+    for (const d of days) expect(win.get(d)!.events.length).toBe(dayItems([e], d, TODAY).events.length);
   });
 
   it('answers an empty window and gives every real date an entry', () => {

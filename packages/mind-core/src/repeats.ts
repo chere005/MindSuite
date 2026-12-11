@@ -7,7 +7,12 @@
 import type { Repeat, RepeatUnit } from './types';
 
 export const REPEAT_UNITS: readonly RepeatUnit[] = ['day', 'week', 'month', 'year'];
-export const REPEAT_MAX = 400; // hard stop so a bad rule can't spin
+// A hard stop so a bad rule can't spin — on the steps ONE call walks, never on
+// a series' lifetime. It used to count from the first step (the old suite's
+// rule), so a daily event quietly stopped 400 days after it began, a weekly one
+// after 7.7 years, and ticking an overdue daily reminder over a year old
+// finished the whole series instead of rolling it.
+export const REPEAT_MAX = 400;
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 const fmt = (d: Date) => `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -65,6 +70,12 @@ export function repeatAdvances(start: string, rep: Repeat | null): boolean {
 /** Every occurrence landing in [from, to]; a one-off is itself when inside. */
 export function repeatDates(start: string, rep: Repeat | null, from: string, to: string): string[] {
   if (start === '' || to < from) return [];
+  // A series that ENDS stops at its `until` — but never before its first
+  // occurrence: an until earlier than the start still leaves the start itself,
+  // since an event that vanished is worse than one that ran once.
+  const until = repeatUntil(rep);
+  if (until !== null && until < to) to = until > start ? until : start;
+  if (to < from) return [];
   if (!rep) return start >= from && start <= to ? [start] : [];
   // A rule that does not ADVANCE is not a repeat, and the loop below cannot
   // survive one: every step returns `start`, `d > to` never trips, and the
@@ -80,10 +91,10 @@ export function repeatDates(start: string, rep: Repeat | null, from: string, to:
   if (!repeatAdvances(start, rep)) return start >= from && start <= to ? [start] : [];
   const out: string[] = [];
   // Steps that end before `from` are skipped, not walked: a daily repeat that
-  // began last year costs the window, not 400 date constructions per call.
-  // The cap still counts from the rule's first step, so what a window holds is
-  // exactly what the full walk would have found (test/repeatwindow.test.ts).
-  for (let i = firstIdx(start, rep, from); i < REPEAT_MAX; i++) {
+  // began last year costs the window, not a walk from its first step. The cap
+  // bounds the steps of THIS window (test/windowindex.test.ts).
+  const i0 = firstIdx(start, rep, from);
+  for (let i = i0; i < i0 + REPEAT_MAX; i++) {
     const d = repeatStep(start, rep, i);
     if (d > to) break;
     if (d >= from) out.push(d);
@@ -128,15 +139,54 @@ function firstIdx(start: string, rep: Repeat, from: string): number {
  */
 export function repeatNext(start: string, rep: Repeat, after: string): string {
   if (!repeatAdvances(start, rep)) return start;
-  for (let i = 1; i < REPEAT_MAX; i++) {
+  const until = repeatUntil(rep);
+  const i0 = Math.max(1, firstIdx(start, rep, after));
+  for (let i = i0; i < i0 + REPEAT_MAX; i++) {
     const d = repeatStep(start, rep, i);
+    if (until !== null && d > until) return start; // the series has ended
     if (d > after) return d;
   }
   return start;
 }
 
-/** "Every 2 weeks" / "Every day", for a row's chip. */
+/**
+ * The series' last allowed day, or null when it runs for ever. A malformed
+ * `until` is ignored (runs for ever) rather than trusted, for the reason the
+ * note at the top gives: tolerate what you cannot read.
+ */
+export function repeatUntil(rep: Repeat | null): string | null {
+  const u = rep?.until;
+  if (!u || !/^\d{4}-\d{2}-\d{2}$/.test(u)) return null;
+  return u;
+}
+
+/**
+ * Is there an occurrence strictly after `after`? The tick path asks this
+ * before rolling: a repeating reminder ticked on its LAST occurrence finishes
+ * like a one-off instead of rolling onto a day past its end.
+ */
+export function repeatHasNext(start: string, rep: Repeat | null, after: string): boolean {
+  return !!rep && repeatAdvances(start, rep) && repeatNext(start, rep, after) > after;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Every 2 weeks" / "Every day" / "Every week until Mar 4", for a row's chip. */
 export function repeatLabel(rep: Repeat | null): string {
   if (!rep) return '';
-  return rep.n === 1 ? `Every ${rep.unit}` : `Every ${rep.n} ${rep.unit}s`;
+  const base = rep.n === 1 ? `Every ${rep.unit}` : `Every ${rep.n} ${rep.unit}s`;
+  const u = repeatUntil(rep);
+  if (!u) return base;
+  const [, m, d] = u.split('-').map(Number) as [number, number, number];
+  return `${base} until ${MONTHS[(m - 1 + 12) % 12]} ${d}`;
+}
+
+/**
+ * The fewest days one step of this rule can take — a month is at least 28,
+ * a year at least 365. A repeating event whose span is at least this long
+ * would overlap its own next occurrence.
+ */
+export function repeatMinDays(rep: Repeat): number {
+  const per = rep.unit === 'day' ? 1 : rep.unit === 'week' ? 7 : rep.unit === 'month' ? 28 : 365;
+  return Math.max(0, rep.n) * per;
 }

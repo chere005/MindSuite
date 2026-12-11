@@ -15,7 +15,7 @@ import { useAddLine } from '../addline';
 import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { CalendarIcon, PageIcon, TickCircleIcon } from '../components/KindIcons';
-import { CircleBtn, DayPickBtn, Field, Scroll } from '../ui';
+import { CircleBtn, DayPickBtn, Field, Pill, Scroll } from '../ui';
 import { useToday } from '../today';
 import { Dropdown } from '../components/Dropdown';
 import { DayPick } from '../components/DayPick';
@@ -61,7 +61,7 @@ export function Add({
   const [endDatePicked, setEndDatePicked] = useState<string | null>(null);
   // Which day the picker is editing — start or end — so one DayPick serves
   // both rows of the open Date/Time editor.
-  const [dayPick, setDayPick] = useState<'start' | 'end' | null>(null);
+  const [dayPick, setDayPick] = useState<'start' | 'end' | 'until' | null>(null);
   const [timeField, setTimeField] = useState('');
   const [endField, setEndField] = useState('');
   const [repeat, setRepeat] = useState<Repeat | null>(null);
@@ -224,14 +224,21 @@ export function Add({
               <Text style={s.repN}>{repeat?.n ?? 1}</Text>
               {/* Math.min matches ItemModal's stepper, which has always had a
                   ceiling this one lacked — the floor was clamped in both. */}
-              <CircleBtn glyph="+" label="Add" size={22} onPress={() => setRepeat({ n: Math.min(999, (repeat?.n ?? 1) + 1), unit: repeat?.unit ?? 'week' })} />
+              <CircleBtn glyph="+" label="Add" size={22} onPress={() => setRepeat({ ...repeat, n: Math.min(999, (repeat?.n ?? 1) + 1), unit: repeat?.unit ?? 'week' })} />
               {/* core's list, in a dropdown — the owner's word, 2026-08-18. */}
               <Dropdown
                 testID="repeat-unit"
                 value={repeat?.unit ?? 'week'}
                 options={REPEAT_UNITS.map((u) => ({ id: u, label: u }))}
-                onPick={(u) => setRepeat({ n: repeat?.n ?? 1, unit: u as Repeat['unit'] })}
+                onPick={(u) => setRepeat({ ...repeat, n: repeat?.n ?? 1, unit: u as Repeat['unit'] })}
               />
+            </View>
+            {/* When the SERIES ends — not the Date panel's end day, which is
+                how long one occurrence runs (the owner, 2026-12-10). */}
+            <View style={s.panel}>
+              <Text style={s.panelLabel}>ends</Text>
+              <DayPickBtn testID="add-repeat-until" value={repeat?.until ?? null} onPress={() => setDayPick('until')} />
+              <Pill testID="add-repeat-never" label="Never" primary={!repeat?.until} onPress={() => repeat && setRepeat({ ...repeat, until: null })} />
             </View>
           </View>
         ))}
@@ -257,8 +264,8 @@ export function Add({
       </Scroll>
       {dayPick && (
         <DayPick
-          value={dayPick === 'end' ? endDatePicked : datePicked}
-          onPick={dayPick === 'end' ? setEndDatePicked : setDatePicked}
+          value={dayPick === 'end' ? endDatePicked : dayPick === 'until' ? repeat?.until ?? null : datePicked}
+          onPick={dayPick === 'end' ? setEndDatePicked : dayPick === 'until' ? (d) => setRepeat(repeat ? { ...repeat, until: d } : repeat) : setDatePicked}
           onClose={() => setDayPick(null)}
         />
       )}

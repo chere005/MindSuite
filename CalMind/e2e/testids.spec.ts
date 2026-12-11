@@ -70,6 +70,11 @@ test('no spec reaches for a testID the app never renders', () => {
   for (const m of appSrc.matchAll(/setAttribute\(\s*['"]data-testid['"]\s*,\s*['"]([^'"]+)['"]/g)) {
     literals.add(m[1]!);
   }
+  // …and as a props-object key (`{ 'data-testid': 'wide-sidebar-grip' }`),
+  // the spelling a raw DOM element's props take on web.
+  for (const m of appSrc.matchAll(/['"]data-testid['"]\s*:\s*['"]([^'"]+)['"]/g)) {
+    literals.add(m[1]!);
+  }
   // …and names built from a template, which contribute a prefix instead.
   const prefixes: string[] = [];
   for (const m of appSrc.matchAll(/testID=\{\s*`([^`$]*)\$\{/g)) {

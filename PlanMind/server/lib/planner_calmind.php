@@ -94,13 +94,45 @@ function calmind_repeat_dates(string $start, mixed $repeat, string $from, string
     $n = is_array($repeat) && is_int($repeat['n'] ?? null) ? $repeat['n'] : 0;
     $unit = is_array($repeat) && is_string($repeat['unit'] ?? null) ? $repeat['unit'] : '';
     if ($n < 1 || !in_array($unit, ['day', 'week', 'month', 'year'], true)) { return $start >= $from && $start <= $to ? [$start] : []; }
+    // CalMind repeats.ts: `until` ends the series (inclusive), never before its first occurrence.
+    $until = is_string($repeat['until'] ?? null) && valid_date($repeat['until']) ? $repeat['until'] : null;
+    if ($until !== null && $until < $to) { $to = $until > $start ? $until : $start; }
+    if ($to < $from) { return []; }
     $out = [];
-    for ($i = 0; $i < CALMIND_REPEAT_MAX; $i++) {
+    // CalMind repeats.ts firstIdx: skip the steps that end before the window (an estimate one low, never high), so the
+    // cap bounds this window's walk, not the series' life — a daily event did not stop 400 days after it began.
+    $i0 = 0;
+    if ($from > $start) {
+        if ($unit === 'day' || $unit === 'week') {
+            $i0 = intdiv(calmind_days($start, $from), $n * ($unit === 'week' ? 7 : 1));
+        } else {
+            [$y1, $m1] = array_map('intval', explode('-', $start));
+            [$y2, $m2] = array_map('intval', explode('-', $from));
+            $i0 = intdiv(($y2 - $y1) * 12 + ($m2 - $m1), $n * ($unit === 'year' ? 12 : 1));
+        }
+        $i0 = max(0, $i0 - 1);
+    }
+    for ($i = $i0; $i < $i0 + CALMIND_REPEAT_MAX; $i++) {
         $d = calmind_repeat_step($start, $n, $unit, $i);
         if ($d > $to) { break; }
         if ($d >= $from) { $out[] = $d; }
     }
     return $out;
+}
+
+/**
+ * CalMind day.ts eventSeries: a repeating event whose end date is at least one step away would overlap its own next
+ * occurrence; that end date is read as the series' `until` and each occurrence as one day. Returns [endDate, repeat].
+ */
+function calmind_event_series(array $p, string $date): array {
+    $endDate = $p['endDate'] ?? null;
+    $repeat = $p['repeat'] ?? null;
+    if (!is_string($endDate) || !valid_date($endDate) || $endDate <= $date || !is_array($repeat)) { return [$endDate, $repeat]; }
+    $n = is_int($repeat['n'] ?? null) ? $repeat['n'] : 0;
+    $per = ['day' => 1, 'week' => 7, 'month' => 28, 'year' => 365][$repeat['unit'] ?? ''] ?? 0;
+    if ($n < 1 || $per === 0 || calmind_days($date, $endDate) < $n * $per) { return [$endDate, $repeat]; }
+    $u = is_string($repeat['until'] ?? null) && valid_date($repeat['until']) && $repeat['until'] < $endDate ? $repeat['until'] : $endDate;
+    return [null, ['until' => $u] + $repeat];
 }
 
 function calmind_days(string $a, string $b): int { return (int)round((strtotime($b . ' 00:00:00 UTC') - strtotime($a . ' 00:00:00 UTC')) / 86400); }
@@ -136,6 +168,7 @@ function calmind_allday_pieces(array $recs, string $owner, ?array $calendars, st
         $p = $r['payload'];
         $date = $p['date'] ?? null;
         if (!is_string($date) || !valid_date($date) || calmind_minutes($p['time'] ?? null) !== null) { continue; }
+        [$p['endDate'], $p['repeat']] = calmind_event_series($p, $date);
         $cal = is_string($p['calendarId'] ?? null) ? $p['calendarId'] : '';
         if ($allowed !== null && !isset($allowed[$cal])) { continue; }
         $both = $owner === ($bothCalendar['owner'] ?? null) && $cal === ($bothCalendar['calendarId'] ?? null);
@@ -173,6 +206,7 @@ function calmind_pieces(array $recs, string $owner, ?array $calendars, string $f
         $date = $p['date'] ?? null;
         $time = calmind_minutes($p['time'] ?? null);
         if (!is_string($date) || !valid_date($date) || $time === null) { continue; }
+        [$p['endDate'], $p['repeat']] = calmind_event_series($p, $date);
         $cal = is_string($p['calendarId'] ?? null) ? $p['calendarId'] : '';
         if ($allowed !== null && !isset($allowed[$cal])) { continue; }
         $both = $owner === ($bothCalendar['owner'] ?? null) && $cal === ($bothCalendar['calendarId'] ?? null);

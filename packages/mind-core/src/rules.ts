@@ -4,8 +4,8 @@
  * correctly. Ported from the suite and pinned by tests.
  */
 import type { AnyRec, Event, Rec, Reminder } from './types';
-import { repeatAdvances, repeatNext } from './repeats';
-import { parseDateFromText, parseWhenFromText, timeLabel, timeRangeLabel } from './parse';
+import { repeatHasNext, repeatNext } from './repeats';
+import { dayDiff, normalizeEndDate, parseDateFromText, parseWhenFromText, shiftDate, timeLabel, timePlus, timeRangeLabel } from './parse';
 
 /**
  * Ticking a reminder: a repeating, dated, open reminder rolls its due date to
@@ -22,8 +22,11 @@ import { parseDateFromText, parseWhenFromText, timeLabel, timeRangeLabel } from 
  * is the half that was missed.
  */
 export function reminderToggle(p: Reminder, today: string): Reminder {
-  if (p.repeat && p.due && !p.done && repeatAdvances(p.due, p.repeat)) {
-    return { ...p, due: repeatNext(p.due, p.repeat, p.due > today ? p.due : today) };
+  // …and a series that has ENDED (its `until` passed) finishes on its last
+  // tick rather than rolling onto a day after its end.
+  const after = p.due && p.due > today ? p.due : today;
+  if (p.repeat && p.due && !p.done && repeatHasNext(p.due, p.repeat, after)) {
+    return { ...p, due: repeatNext(p.due, p.repeat, after) };
   }
   return { ...p, done: !p.done };
 }
@@ -162,4 +165,32 @@ export function eventLine(p: Event, today: string): string {
   const parts = [shieldWords(p.text, today), dateToken(p.date, today)];
   if (p.time) parts.push(timeRangeLabel(p.time, p.end));
   return parts.filter(Boolean).join(' ');
+}
+
+const mins = (hm: string) => {
+  const [h, m] = hm.split(':').map(Number) as [number, number];
+  return h * 60 + m;
+};
+
+/**
+ * Moving an event's start TIME carries its end along, keeping the length —
+ * what every calendar does. Without it, retiming a 2–3pm meeting to 4pm saved
+ * "4pm–3pm", which reads as a 23-hour event into the next afternoon. Null in,
+ * null out: no previous start or end means nothing to carry.
+ */
+export function carryEnd(prevTime: string | null, prevEnd: string | null | undefined, newTime: string | null): string | null {
+  if (!prevEnd) return null;
+  if (!prevTime || !newTime) return prevEnd;
+  return timePlus(prevEnd, mins(newTime) - mins(prevTime));
+}
+
+/**
+ * Moving a multi-day event's start DAY carries its end day along, keeping the
+ * span. Without it a Mon–Wed conference moved to next Monday kept last
+ * Wednesday as its end, which normalizeEndDate then dropped: a silent
+ * one-day event.
+ */
+export function carrySpan(prevDate: string, prevEndDate: string | null | undefined, newDate: string): string | null {
+  const span = normalizeEndDate(prevDate, prevEndDate);
+  return span ? shiftDate(newDate, dayDiff(prevDate, span), 'day') : null;
 }

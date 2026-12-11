@@ -360,6 +360,26 @@ export function parseRelativeDate(text: string, today: string): [string, string 
   return [lift(text, s.index, s[0].length), shiftDate(today, n, SPAN_UNIT(s[2]!))];
 }
 
+const MD = String.raw`\d{1,2}\/\d{1,2}(?:\/(?:\d{4}|\d{2}))?`;
+const DATE_RANGE_RE = new RegExp(String.raw`(^|[^\d/])(${MD})(?:\s*[-–—]\s*|\s+(?:to|through|thru|until|till)\s+)(${MD})(?![\d/])`, 'i');
+
+/**
+ * "12/24-12/26", "12/30 to 1/2" → [cleanedText, start, end]: the typed form of
+ * a span, as "mon-wed" is for weekdays. The start is read like any m/d (the
+ * next one to come); a bare end is the next one ON OR AFTER the start, so a
+ * span across New Year lands in the right year. Without it "Trip 12/24-12/26"
+ * filed a one-day event titled "Trip -12/26".
+ */
+export function parseDateRangeFromText(text: string, today: string): [string, string | null, string | null] {
+  const m = DATE_RANGE_RE.exec(text);
+  if (!m) return [text, null, null];
+  const [, start] = parseDateFromText(m[2]!, today);
+  const [, end] = start ? parseDateFromText(m[3]!, start) : [null, null];
+  if (!start || !end) return [text, null, null];
+  const at = m.index + m[1]!.length;
+  return [lift(text, at, m[0].length - m[1]!.length), start, end];
+}
+
 /**
  * "mon-wed", "Monday – Wed", "from mon to wed" → [cleanedText, start, end].
  *
@@ -456,9 +476,18 @@ export function parseWhenFromText(
   let e: string | null = null;
   let ed: string | null = null;
   if (liftDate) {
-    const [t1, date] = parseDateFromText(out, today);
-    out = t1;
-    d = date;
+    // The m/d RANGE first, for the reason the time range goes first: the
+    // single m/d would take "12/24" out of "12/24-12/26" and leave "-12/26".
+    const [t0, rFrom, rTo] = parseDateRangeFromText(out, today);
+    if (rFrom !== null) {
+      out = t0;
+      d = rFrom;
+      ed = rTo;
+    } else {
+      const [t1, date] = parseDateFromText(out, today);
+      out = t1;
+      d = date;
+    }
   }
   if (liftTime) {
     // The RANGE first, and it has to be: TIME_RE would take "9am" out of

@@ -181,6 +181,79 @@
       "from": "2026-08-01",
       "to": "2026-08-31",
       "expect": []
+    },
+    {
+      "name": "a series with an until stops on it, inclusive",
+      "start": "2026-12-03",
+      "repeat": {
+        "n": 2,
+        "unit": "week",
+        "until": "2027-01-14"
+      },
+      "from": "2026-12-01",
+      "to": "2027-02-28",
+      "expect": [
+        "2026-12-03",
+        "2026-12-17",
+        "2026-12-31",
+        "2027-01-14"
+      ]
+    },
+    {
+      "name": "an until between occurrences ends at the one before it",
+      "start": "2026-12-03",
+      "repeat": {
+        "n": 2,
+        "unit": "week",
+        "until": "2027-01-10"
+      },
+      "from": "2026-12-01",
+      "to": "2027-02-28",
+      "expect": [
+        "2026-12-03",
+        "2026-12-17",
+        "2026-12-31"
+      ]
+    },
+    {
+      "name": "a window wholly after the until is empty",
+      "start": "2026-12-03",
+      "repeat": {
+        "n": 1,
+        "unit": "week",
+        "until": "2026-12-20"
+      },
+      "from": "2027-01-01",
+      "to": "2027-01-31",
+      "expect": []
+    },
+    {
+      "name": "an until before the start still leaves the start",
+      "start": "2026-12-03",
+      "repeat": {
+        "n": 1,
+        "unit": "day",
+        "until": "2026-11-01"
+      },
+      "from": "2026-12-01",
+      "to": "2026-12-31",
+      "expect": [
+        "2026-12-03"
+      ]
+    },
+    {
+      "name": "a null until runs for ever, as before",
+      "start": "2026-12-03",
+      "repeat": {
+        "n": 1,
+        "unit": "month",
+        "until": null
+      },
+      "from": "2027-03-01",
+      "to": "2027-03-31",
+      "expect": [
+        "2027-03-03"
+      ]
     }
   ],
   "next": [

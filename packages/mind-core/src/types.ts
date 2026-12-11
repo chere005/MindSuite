@@ -15,8 +15,17 @@
 
 export type RepeatUnit = 'day' | 'week' | 'month' | 'year';
 
-/** "Every 2 weeks" is { n: 2, unit: 'week' }; null happens once. */
-export type Repeat = { n: number; unit: RepeatUnit };
+/**
+ * "Every 2 weeks" is { n: 2, unit: 'week' }; null happens once.
+ *
+ * `until` (the owner, 2026-12-10) is the day the SERIES ends, 'YYYY-MM-DD',
+ * inclusive: no occurrence after it. Optional and absent on every repeat
+ * written before it existed, which runs for ever as it always did. It is not
+ * an event's `endDate` — that is the day ONE occurrence ends on — and mixing
+ * the two up (an "end date" weeks out on a fortnightly event) made every
+ * occurrence span the gap to the next and drew the event on every day.
+ */
+export type Repeat = { n: number; unit: RepeatUnit; until?: string | null };
 
 /**
  * A folder belongs to one app ('reminders' | 'notes'; absent = 'reminders', the
