@@ -116,7 +116,7 @@ export function useSharedTick() {
   const { sharedPut } = useStore();
   const grace = useTickGrace<Reminder>();
 
-  const tick = useCallback((r: Rec<'reminder'>) => {
+  const tick = useCallback((r: Rec<'reminder'>, on?: string) => {
     if (grace.held(r.id)) {
       // Second tap inside the grace: undo, never re-toggle. The ?? is a
       // floor, not a path — hold() below always stores a payload — and it
@@ -125,7 +125,7 @@ export function useSharedTick() {
       void sharedPut({ ...r, payload: back });
       return;
     }
-    const next = reminderToggle(r.payload, todayStr());
+    const next = reminderToggle(r.payload, todayStr(), on);
     // A repeating reminder rolls to its next date instead of finishing, so it
     // never leaves the list and there is nothing to hold — same rule as the
     // owned lists.

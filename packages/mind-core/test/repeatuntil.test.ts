@@ -126,3 +126,16 @@ describe('a typed m/d span', () => {
     expect(p('Vet 12/24')).toEqual(['Vet', '2026-12-24', null, null, null]);
   });
 });
+
+describe('ticking a later occurrence finishes everything up to it', () => {
+  const r: Reminder = { text: 'Bins', due: '2026-12-10', time: null, done: false, repeat: { n: 1, unit: 'week' }, folderId: 'f', sectionId: 's', indent: 0, ord: 'a0' };
+  it('rolls past the ticked row, not one step', () => {
+    expect(reminderToggle(r, '2026-12-10', '2026-12-24')).toMatchObject({ due: '2026-12-31', done: false });
+  });
+  it('a row on or before the due date ticks as before', () => {
+    expect(reminderToggle(r, '2026-12-10', '2026-12-10')).toMatchObject({ due: '2026-12-17' });
+  });
+  it('the last occurrence of an ending series finishes it', () => {
+    expect(reminderToggle({ ...r, repeat: { n: 1, unit: 'week', until: '2026-12-24' } }, '2026-12-10', '2026-12-24')).toMatchObject({ done: true });
+  });
+});

@@ -21,10 +21,18 @@ import { dayDiff, normalizeEndDate, parseDateFromText, parseWhenFromText, shiftD
  * rule as a one-off; this is the same question asked on the tick path, which
  * is the half that was missed.
  */
-export function reminderToggle(p: Reminder, today: string): Reminder {
+/*
+ * `on` is the day of the ROW that was ticked, when that row is a later
+ * occurrence than the stored due date (the calendar draws a repeat on every
+ * day it lands). Ticking the Dec 24 row of a weekly reminder due Dec 10
+ * finishes every occurrence up to it and rolls past it, to Dec 31 — the
+ * owner's call, 2026-12-10 — rather than stepping once, to Dec 17.
+ */
+export function reminderToggle(p: Reminder, today: string, on?: string | null): Reminder {
   // …and a series that has ENDED (its `until` passed) finishes on its last
   // tick rather than rolling onto a day after its end.
-  const after = p.due && p.due > today ? p.due : today;
+  let after = p.due && p.due > today ? p.due : today;
+  if (on && on > after) after = on;
   if (p.repeat && p.due && !p.done && repeatHasNext(p.due, p.repeat, after)) {
     return { ...p, due: repeatNext(p.due, p.repeat, after) };
   }

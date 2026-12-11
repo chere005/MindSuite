@@ -532,8 +532,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   }, [panelEdit]);
   const [rolledId, setRolledId] = useState<string | null>(null);
   const rollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const tick = (r: Rec<'reminder'>) => {
-    const next = reminderToggle(r.payload, todayStr());
+  const tick = (r: Rec<'reminder'>, on?: string) => {
+    const next = reminderToggle(r.payload, todayStr(), on);
     mutate((e) => e.put({ ...r, payload: next }));
     if (next.done) grace.hold(r.id);
     else grace.release(r.id);
@@ -644,14 +644,14 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         out.push({
           key: `r${r.id}`, kind: 'reminder', text: r.payload.text, time: r.payload.time ? timeLabel(r.payload.time, clock24) : null,
           color: folderColor.get(r.payload.folderId) ?? T.dim, done: r.payload.done, overdue,
-          onPress: () => openEdit(d, 'reminder', r), onTick: () => tick(r),
+          onPress: () => openEdit(d, 'reminder', r), onTick: () => tick(r, d),
         });
       }
       for (const { rec: r, overdue } of theirs.reminders.filter(({ rec: x }) => shTick.shows(x))) {
         out.push({
           key: `sr${r.id}`, kind: 'reminder', text: r.payload.text, time: r.payload.time ? timeLabel(r.payload.time, clock24) : null,
           color: T.dim, done: shTick.done(r), overdue,
-          onPress: () => openEdit(d, 'reminder', r), onTick: () => shTick.tick(r),
+          onPress: () => openEdit(d, 'reminder', r), onTick: () => shTick.tick(r, d),
         });
       }
       for (const n of mine.notes) {
@@ -894,7 +894,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         )}
         {!folded.has('reminders') && myReminders.map(({ rec: r, overdue, rider }) => (
           <View key={r.id} {...swipe.handlersFor(r.id)} style={[s.row, s.rowNoSelect, rolledId === r.id && s.rowRolled]}>
-            <Pressable testID="day-tick" onPress={() => tick(r)} hitSlop={8} style={[s.tickBox, r.payload.done && s.tickDone, overdue && s.tickOverdue]}>
+            <Pressable testID="day-tick" onPress={() => tick(r, day)} hitSlop={8} style={[s.tickBox, r.payload.done && s.tickDone, overdue && s.tickOverdue]}>
               <WebHitSlop />
               {r.payload.done && <Text style={s.tickMark}>✓</Text>}
             </Pressable>
@@ -945,7 +945,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           <View key={`sh${r.id}`} style={s.row}>
             <Pressable
               testID="shared-day-tick"
-              onPress={() => shTick.tick(r)}
+              onPress={() => shTick.tick(r, day)}
               hitSlop={8}
               style={[s.tickBox, overdue && s.tickOverdue, shTick.done(r) && s.tickDone]}
             >
