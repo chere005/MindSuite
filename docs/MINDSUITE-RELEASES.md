@@ -1,10 +1,12 @@
 # MindSuite releases
 
-MindSuite has a version of its own, kept in `mindsuite.json` with the tag of every app at that
-version. MindSuite 1.0.0 is the set of every app's first major release; from then on each app
-release bumps the MindSuite minor and adds an entry here naming the app tag it matches. Each
-version is tagged `MindSuite/<x.y.z>` in this repo. `tools/mindsuite-release.mjs` writes both
-files; the app release lanes call it after their own tag is pushed.
+MindSuite and its apps version independently. After each app pushes its tag,
+`tools/mindsuite-release.mjs record` updates `mindsuite.json`, adds an entry here and
+tags the suite as `MindSuite/<x.y.z>`. Each new record normally advances the suite minor.
+
+An optional `nextVersion` reserves a one-time major for the suite or a tag-only app.
+The suite uses its target on the next new record. ReadMind uses its own target on
+its next release. A retry of an already recorded tag leaves both targets alone.
 
 MindSuiteDesktop (the Electron shell in `Desktop/`) is part of the suite from its first signed release. `mindsuite.json` carries it
 at `MindSuiteDesktop/0.3.0`, the unsigned local build that was never tagged, so that the first signed release is recorded as an

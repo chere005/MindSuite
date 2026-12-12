@@ -3,7 +3,7 @@
 //   builds report) and package-lock.json (its root and the two workspace entries, so npm never rewrites it on the next install).
 //
 //   node tools/version.mjs check     exit 1 naming every file that disagrees with package.json; prints the version
-//   node tools/version.mjs bump      the next minor (x.Y.0) into every file above, plus ios.buildNumber + 1 and android.versionCode
+//   node tools/version.mjs bump [--major]   next minor or requested major, plus ios.buildNumber + 1 and android.versionCode
 //                                    raised past both its old value and the Tauri shell's code for the new version; prints it
 //
 // android.versionCode: the APK must update the installed Tauri shell (same package, same release key), whose code Tauri derived as
@@ -45,11 +45,11 @@ export function problems() {
   return { version: want, bad };
 }
 
-export function bump() {
+export function bump({ majorRelease = false } = {}) {
   const { version, bad } = problems();
   if (bad.length) throw new Error(`the version files disagree; nothing was bumped:\n  ${bad.join('\n  ')}`);
   const [, major, minor] = SEMVER.exec(version).map(Number);
-  const next = `${major}.${minor + 1}.0`;
+  const next = majorRelease ? `${major + 1}.0.0` : `${major}.${minor + 1}.0`;
   for (const rel of PKGS) { const j = read(rel); j.version = next; write(rel, j); }
   // app.json is edited in place (its hand layout kept); each value is replaced exactly once and read back below.
   const app = read(APP_JSON).expo;
@@ -79,10 +79,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const { version, bad } = problems();
       if (bad.length) { console.error(`version: the files disagree:\n  ${bad.join('\n  ')}`); process.exitCode = 1; }
       else console.log(version);
-    } else if (cmd === 'bump') {
-      console.log(bump());
+    } else if (cmd === 'bump' && (process.argv.length === 3 || (process.argv.length === 4 && process.argv[3] === '--major'))) {
+      console.log(bump({ majorRelease: process.argv[3] === '--major' }));
     } else {
-      console.error('usage: node tools/version.mjs check|bump'); process.exitCode = 2;
+      console.error('usage: node tools/version.mjs check|bump [--major]'); process.exitCode = 2;
     }
   } catch (e) { console.error(`version: ${e.message}`); process.exitCode = 1; }
 }

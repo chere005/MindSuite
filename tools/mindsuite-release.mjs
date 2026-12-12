@@ -7,8 +7,8 @@
 // docs/MINDSUITE-RELEASES.md one entry per MindSuite release, newest first.
 // MindSuite/<x.y.z>         the annotated tag on the commit that wrote that version.
 //
-// Every app lane calls `record` right after its own release tag is on origin; the MindSuite minor
-// goes up by one and the entry names the app tag it matches, with the whole suite listed beside it.
+// Each app lane records its own published tag. A pending nextVersion selects a one-time major
+// for the suite or a tag-only app. Ordinary releases keep their independent minor increments.
 // The commit is built from origin/main with Git plumbing in a private index, so no checkout (and no
 // one else's uncommitted work) is touched; afterwards each checkout of main whose index is clean is
 // fast-forwarded. A lost push race (someone else moved main) is retried from the new tip.
@@ -16,6 +16,7 @@
 //   node tools/mindsuite-release.mjs record <App> <tag> [--platform windows|macos|linux] [--app-repo DIR] [--date YYYY-MM-DD]
 //   node tools/mindsuite-release.mjs init <x.y.z> <App>=<repo>:<tag>... [--date YYYY-MM-DD]
 //   node tools/mindsuite-release.mjs check
+//   node tools/mindsuite-release.mjs next <App> <last-tag-version> [--major]
 // Options: --repo DIR (the MindSuite checkout; default this script's), --no-push (commit and tag
 // locally only), --dry-run (print the entry, change nothing).
 import { spawnSync } from 'node:child_process';
@@ -80,9 +81,31 @@ export function nextMinor(version, taken = new Set()) {
   return next;
 }
 
+function validateNext(label, current, target) {
+  if (target === undefined) return;
+  if (typeof target !== 'string' || !/^[1-9]\d*\.0\.0$/.test(target) ||
+      !Number.isSafeInteger(parseVersion(target)[0]) || compareVersions(target, current) <= 0) {
+    throw new Error(`${label} nextVersion must be a major newer than ${current}`);
+  }
+}
+
+// A tag-only app may have pushed its tag before the ledger update succeeded.
+// Never offer the pending version again if the app already reached it.
+export function nextAppVersion(state, app, current, major = false) {
+  validateState(state);
+  if (!Object.hasOwn(state.apps, app)) throw new Error(`unknown app ${app}`);
+  const entry = state.apps[app];
+  if (compareVersions(current, tagVersion(entry.tag)) < 0) {
+    throw new Error(`${app} local version ${current} is behind ${entry.tag}`);
+  }
+  if (entry.nextVersion && compareVersions(entry.nextVersion, current) > 0) return entry.nextVersion;
+  return major ? `${parseVersion(current)[0] + 1}.0.0` : nextMinor(current);
+}
+
 export function validateState(state) {
   if (!state || typeof state !== 'object') throw new Error(`${STATE} is not an object`);
   parseVersion(state.version);
+  validateNext('MindSuite', state.version, state.nextVersion);
   if (!state.apps || typeof state.apps !== 'object' || !Object.keys(state.apps).length) {
     throw new Error(`${STATE} lists no apps`);
   }
@@ -91,7 +114,8 @@ export function validateState(state) {
     if (!entry || typeof entry.repo !== 'string' || !/^[A-Za-z][A-Za-z-]*$/.test(entry.repo)) {
       throw new Error(`${app} has no repo`);
     }
-    checkTag(app, entry, entry.tag);
+    const current = checkTag(app, entry, entry.tag);
+    validateNext(app, current, entry.nextVersion);
     if (entry.platforms !== undefined) {
       if (!entry.platforms || typeof entry.platforms !== 'object' || Array.isArray(entry.platforms)) {
         throw new Error(`${app} platforms must be an object`);
@@ -160,11 +184,13 @@ export function minorEntry(state, app, date, platform) {
 export const NOTES_HEAD = [
   '# MindSuite releases',
   '',
-  'MindSuite has a version of its own, kept in `mindsuite.json` with the tag of every app at that',
-  'version. MindSuite 1.0.0 is the set of every app\'s first major release; from then on each app',
-  'release bumps the MindSuite minor and adds an entry here naming the app tag it matches. Each',
-  'version is tagged `MindSuite/<x.y.z>` in this repo. `tools/mindsuite-release.mjs` writes both',
-  'files; the app release lanes call it after their own tag is pushed.',
+  'MindSuite and its apps version independently. After each app pushes its tag,',
+  '`tools/mindsuite-release.mjs record` updates `mindsuite.json`, adds an entry here and',
+  'tags the suite as `MindSuite/<x.y.z>`. Each new record normally advances the suite minor.',
+  '',
+  'An optional `nextVersion` reserves a one-time major for the suite or a tag-only app.',
+  'The suite uses its target on the next new record. ReadMind uses its own target on',
+  'its next release. A retry of an already recorded tag leaves both targets alone.',
   '',
   MARK,
   '',
@@ -197,8 +223,14 @@ export function record(state, notes, { app, tag, date, platform, taken = new Set
   }
   const nextEntry = platform === undefined ? { ...entry, tag }
     : { ...entry, platforms: { ...entry.platforms, [platform]: { tag } } };
+  if (platform === undefined && entry.nextVersion && compareVersions(version, entry.nextVersion) >= 0) {
+    delete nextEntry.nextVersion;
+  }
+  if (state.nextVersion && taken.has(state.nextVersion)) {
+    throw new Error(`pending MindSuite tag ${TAG_PREFIX}${state.nextVersion} already exists`);
+  }
   const next = {
-    version: nextMinor(state.version, taken),
+    version: state.nextVersion ?? nextMinor(state.version, taken),
     apps: { ...state.apps, [app]: nextEntry },
   };
   return {
@@ -434,6 +466,7 @@ function parseArgs(argv) {
     }
     else if (a === '--date') opts.date = argv[++i];
     else if (a === '--intro') opts.intro = argv[++i];
+    else if (a === '--major') opts.major = true;
     else if (a === '--no-push') opts.push = false;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
@@ -450,6 +483,15 @@ export function main(argv = process.argv.slice(2), { env = process.env, log = co
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad --date ${date}`);
   const [cmd, ...rest] = opts.positional;
   if (opts.platform !== undefined && cmd !== 'record') throw new Error('--platform is only used with record');
+  if (opts.major && cmd !== 'next') throw new Error('--major is only used with next');
+  if (cmd === 'next') {
+    if (rest.length !== 2) throw new Error('usage: next <App> <last-tag-version> [--major]');
+    const text = readAt(makeGit(repo, env), 'HEAD', STATE);
+    if (!text) throw new Error(`missing ${STATE} at HEAD`);
+    const version = nextAppVersion(JSON.parse(text), rest[0], rest[1], opts.major);
+    log(version);
+    return version;
+  }
   if (cmd === 'record') {
     const [app, tag] = rest;
     if (!app || !tag || rest.length !== 2) throw new Error('usage: record <App> <tag> [--platform windows|macos|linux]');
@@ -490,9 +532,13 @@ export function main(argv = process.argv.slice(2), { env = process.env, log = co
     const notes = readAt(git, 'HEAD', NOTES) || '';
     if (!notes.includes(`## MindSuite ${state.version} (`)) throw new Error(`${NOTES} has no entry for ${state.version}`);
     log(`MindSuite ${state.version}: ${suiteLine(state)}`);
+    if (state.nextVersion) log(`Next MindSuite release: ${state.nextVersion}`);
+    for (const [app, entry] of Object.entries(state.apps)) {
+      if (entry.nextVersion) log(`Next ${app} release: ${entry.nextVersion}`);
+    }
     return state;
   }
-  throw new Error('usage: mindsuite-release.mjs record <App> <tag> | init <x.y.z> <App>=<repo>:<tag>... | check');
+  throw new Error('usage: mindsuite-release.mjs record <App> <tag> | init <x.y.z> <App>=<repo>:<tag>... | next <App> <last-tag-version> [--major] | check');
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {

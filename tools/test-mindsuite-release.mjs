@@ -2,7 +2,7 @@
 // a temp folder, git with no user or system config, no network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -119,6 +119,110 @@ test('the next minor skips versions whose tag already exists', () => {
   assert.equal(nextMinor('1.4.0', new Set(['1.5.0', '1.6.0'])), '1.7.0');
   assert.equal(nextMinor('1.9.2'), '1.10.0');
 });
+
+test('major targets are consumed independently, only by successful records', (t) => {
+  const state = { version: '1.192.0', nextVersion: '3.0.0', apps: {
+    ...APPS, ReadMind: { repo: 'MindSuite', tag: 'ReadMind/1.5.0', nextVersion: '2.0.0' },
+  } };
+  const notes = insertEntry(null, '## MindSuite 1.192.0 (2026-11-22)\n');
+  const { work, origin } = fixture(t, { [STATE]: JSON.stringify(state), [NOTES]: notes });
+  const latest = () => JSON.parse(readFileSync(join(work, STATE), 'utf8'));
+  const plan = () => run(work, ['next', 'ReadMind', '1.5.0']);
+  const before = git(work, 'show-ref');
+  assert.equal(plan(), '2.0.0');
+  assert.equal(run(work, ['next', 'ReadMind', '2.0.0']), '2.1.0');
+  assert.equal(run(work, ['next', 'ReadMind', '2.0.0', '--major']), '3.0.0');
+  assert.throws(() => run(work, ['next', 'ReadMind', '1.4.0']), /behind/);
+  assert.throws(() => run(work, ['next', 'UnknownMind', '1.0.0']), /unknown app/);
+  assert.throws(() => run(work, ['record', 'ReadMind', 'ReadMind\/2.0.0']), /not on/);
+  assert.equal(before, git(work, 'show-ref'));
+  assert.equal(git(work, 'status', '--porcelain'), '');
+  assert.deepEqual(latest(), state);
+  assert.equal(record(state, notes, { app: 'CalMind', tag: 'CalMind/2.0.0', date: DATE }), null);
+  assert.throws(() => record(state, notes, { app: 'CalMind', tag: 'CalMind/3.0.0', date: DATE,
+    taken: new Set(['3.0.0']) }), /already exists/);
+  for (const tag of ['CalMind/3.0.0', 'ReadMind/2.0.0']) git(origin, 'tag', tag, 'main');
+  run(work, ['record', 'CalMind', 'CalMind/3.0.0']);
+  assert.equal(latest().version, '3.0.0');
+  assert.equal(latest().nextVersion, undefined);
+  assert.equal(plan(), '2.0.0');
+  run(work, ['record', 'ReadMind', 'ReadMind/2.0.0']);
+  assert.equal(latest().version, '3.1.0');
+  assert.deepEqual(latest().apps.ReadMind, { repo: 'MindSuite', tag: 'ReadMind/2.0.0' });
+  assert.equal(run(work, ['next', 'ReadMind', '2.0.0']), '2.1.0');
+  assert.deepEqual(latest().apps.DisplayMind, APPS.DisplayMind);
+  assert.equal(run(work, ['record', 'ReadMind', 'ReadMind/2.0.0']), null);
+  assert.equal(git(origin, 'tag', '--list', 'MindSuite/*'), 'MindSuite/3.0.0\nMindSuite/3.1.0');
+});
+
+test('reject malformed, non-major or stale next versions before recording', () => {
+  for (const nextVersion of ['2', '2.1.0', '2.0.1', '1.0.0', '0.0.0', '02.0.0', null, 2]) {
+    assert.throws(() => validateState({ ...STATE_1, nextVersion }), /MindSuite nextVersion/);
+    assert.throws(() => validateState({ ...STATE_1, apps: { CalMind: { ...APPS.CalMind, nextVersion } } }),
+      /CalMind nextVersion/);
+  }
+});
+
+test('ReadMind lane uses the queued major then its own minor with a fixture deploy', { skip: process.platform === 'win32' }, t => {
+  const state = { version: '1.192.0', nextVersion: '3.0.0', apps: {
+    ReadMind: { repo: 'MindSuite', tag: 'ReadMind/1.5.0', nextVersion: '2.0.0' },
+  } };
+  const { work, origin } = fixture(t, {
+    [STATE]: JSON.stringify(state),
+    [NOTES]: insertEntry(null, '## MindSuite 1.192.0 (2026-11-22)\n'),
+    'tools/mindsuite-release.mjs': readFileSync(SCRIPT),
+    'tools/fixture.mjs': "import {main} from './mindsuite-release.mjs'; main(process.argv.slice(2), { lanes: () => [] });",
+    'tools/noisy.mjs': "console.log('Choosing a release'); console.log('2.0.0');",
+    'ReadMind/tools/dtp.sh': readFileSync(join(dirname(SCRIPT), '../ReadMind/tools/dtp.sh')),
+    'ReadMind/deploy.sh': '#!/bin/sh\n[ "$1" = all ] && echo deployed >> ../calls\n',
+  });
+  git(work, 'tag', 'ReadMind/1.5.0');
+  chmodSync(join(work, 'ReadMind/deploy.sh'), 0o755);
+  const release = tool => spawnSync('sh', ['ReadMind/tools/dtp.sh'], {
+    cwd: work, encoding: 'utf8', env: { ...ENV, GIT_ALLOW_PROTOCOL: 'file', MINDSUITE_RELEASE_TOOL: '../tools/' + tool },
+  });
+  for (const version of ['2.0.0', '2.1.0']) {
+    put(work, 'ReadMind/change', version);
+    git(work, 'add', 'ReadMind');
+    git(work, 'commit', '-qm', 'fixture change');
+    const rejected = release('noisy.mjs');
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, /no valid ReadMind version/);
+    const result = release('fixture.mjs');
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const { apps } = JSON.parse(git(origin, 'show', 'main:' + STATE));
+    assert.equal(apps.ReadMind.tag, 'ReadMind/' + version);
+  }
+  assert.equal(readFileSync(join(work, 'calls'), 'utf8'), 'deployed\ndeployed\n');
+});
+
+for (const app of ['PlanMind', 'TaskMind']) {
+  test(`${app} major and minor bumps keep mobile counters and npm workspaces in sync`, t => {
+    const dir = mkdtempSync(join(tmpdir(), 'app-version-test-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const version = '1.24.0';
+    const keys = ['', 'apps/app', 'packages/core'];
+    for (const key of keys) put(dir, join(key, 'package.json'), JSON.stringify({ version }));
+    put(dir, 'apps/app/app.json', JSON.stringify({ expo: {
+      version, ios: { buildNumber: '18' }, android: { versionCode: 1024000 },
+    } }));
+    put(dir, 'package-lock.json', JSON.stringify({ version, packages: Object.fromEntries(keys.map(k => [k, { version }])) }));
+    const tool = join(dirname(SCRIPT), '..', app, 'tools/version.mjs');
+    const invoke = (...args) => spawnSync(process.execPath, [tool, ...args], {
+      cwd: dir, encoding: 'utf8', env: { ...ENV, [app.toUpperCase() + '_VERSION_ROOT']: dir },
+    });
+    assert.notEqual(invoke('bump', '--typo').status, 0);
+    assert.equal(invoke('check').stdout.trim(), version);
+    for (const [flags, target, build, code] of [[['--major'], '2.0.0', '19', 2000000], [[], '2.1.0', '20', 2001000]]) {
+      const result = invoke('bump', ...flags);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(invoke('check').stdout.trim(), target);
+      const { expo } = JSON.parse(readFileSync(join(dir, 'apps/app/app.json'), 'utf8'));
+      assert.equal(expo.ios.buildNumber, build);
+      assert.equal(expo.android.versionCode, code);
+    }
+  });
+}
 
 test('record bumps the minor, names the matching tag and lists the suite', () => {
   const first = init(null, null, { version: '1.0.0', apps: APPS, date: DATE, intro: 'First.' });

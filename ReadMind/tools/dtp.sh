@@ -66,9 +66,14 @@ if [ -n "$CUR_TAG" ] && git diff --quiet "$CUR_TAG" HEAD -- .; then
   echo "refusing: ReadMind has no changes since $CUR_TAG" >&2
   exit 1
 fi
-MAJ=${CUR%%.*}; REST=${CUR#*.}; MIN=${REST%%.*}
-# --major: the next MAJOR instead (x+1.0.0), for a suite-wide major release (MindSuite 1.0.0, 2026-11-22).
-if [ "$MAJOR" = 1 ]; then NEW="$((MAJ + 1)).0.0"; else NEW="$MAJ.$((MIN + 1)).0"; fi
+# Honor a queued major once, then resume minor bumps from ReadMind's own tag.
+set -- next ReadMind "$CUR"
+if [ "$MAJOR" = 1 ]; then set -- "$@" --major; fi
+NEW=$(node "${MINDSUITE_RELEASE_TOOL:-../tools/mindsuite-release.mjs}" "$@")
+node -e 'process.exit(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.0$/.test(process.argv[1]) ? 0 : 1)' -- "$NEW" || {
+  echo "refusing: no valid ReadMind version from the suite tool" >&2
+  exit 1
+}
 
 # ----------------------------------------------------------------- the deploy
 ./deploy.sh all
@@ -82,7 +87,7 @@ git push --atomic origin main "refs/tags/$TAG" || {
   exit 1
 }
 
-# MindSuite's minor follows every app release, with a note naming this tag. Not
+# MindSuite records each app release, with a note naming this tag. Not
 # fatal: the site is live and tagged; a missed record is reported, ending non-zero.
 if ! node "${MINDSUITE_RELEASE_TOOL:-../tools/mindsuite-release.mjs}" record ReadMind "$TAG"; then
   echo "$NEW IS LIVE AND TAGGED, BUT MindSuite does not name $TAG yet; from the suite root: node tools/mindsuite-release.mjs record ReadMind $TAG" >&2
