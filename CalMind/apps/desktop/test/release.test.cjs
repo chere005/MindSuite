@@ -45,7 +45,7 @@ test('the packaged feed file, the app and the release lane agree on one fixed fe
   lib.checkAppFeedFile(read('app-update.yml'), 'chere005/MindSuite');
   assert.match(read('main.cjs'), new RegExp(lib.feedUrl('chere005/MindSuite').replace(/[.]/g, '\\.')));
   assert.ok(pkg.build.extraResources.some(entry => entry.from === 'app-update.yml' && entry.to === 'app-update.yml'), 'every platform carries the feed file');
-  assert.deepEqual(pkg.build.extraResources, ['THIRD-PARTY-NOTICES.txt', { from: 'app-update.yml', to: 'app-update.yml' }]);
+  assert.deepEqual(pkg.build.extraResources, [{ from: 'licenses/LICENSE.txt', to: 'LICENSE.txt' }, 'THIRD-PARTY-NOTICES.txt', { from: 'app-update.yml', to: 'app-update.yml' }]);
   assert.equal(pkg.build.mac.extraResources, undefined);
   assert.equal(pkg.dependencies['electron-updater'], '6.8.12', 'the updater hand-off the guard overrides is pinned exactly');
   assert.equal(pkg.build.mac.identity, '-', 'electron-builder only builds; tools/mac-sign-install.sh signs');
@@ -78,6 +78,25 @@ test('a release names CalMind\'s own tag, page and feed, and runs nothing outsid
   }
   assert.match(read('tools/release-mac.cjs'), /\.\.\/\.\.\/tools\/heavy-lock\.sh/);
   assert.match(read('tools/release-mac.cjs'), /com\.seancheren\.calmind\.desktop/);
+});
+
+test('installers and the installed app use the full BSD license alongside third-party notices', () => {
+  const { build } = pkg;
+  const license = read('licenses/LICENSE.txt');
+  assert.equal(pkg.license, 'BSD-3-Clause');
+  assert.equal(license, read('../../LICENSE'));
+  assert.ok(read('THIRD-PARTY-NOTICES.txt').includes(license.trim()));
+  assert.ok(build.extraResources.includes('THIRD-PARTY-NOTICES.txt'));
+  assert.equal(build.nsis.license, 'licenses/LICENSE.txt');
+  assert.equal(build.appImage.license, build.nsis.license);
+  assert.deepEqual(build.extraResources.find(entry => entry.to === 'LICENSE.txt'), { from: build.nsis.license, to: 'LICENSE.txt' });
+  assert.deepEqual(build.deb.fpm, [`THIRD-PARTY-NOTICES.txt=/usr/share/doc/${pkg.name}/copyright`]);
+  const { dmgLicensePlist } = require('../tools/installer-license.cjs');
+  const plist = dmgLicensePlist(license);
+  assert.ok(plist.includes(`<data>${Buffer.from(license).toString('base64')}</data>`));
+  for (const key of ['LPic', 'STR#', 'TEXT']) assert.ok(plist.includes(`<key>${key}</key>`));
+  assert.throws(() => dmgLicensePlist(''), /nonempty/);
+  assert.throws(() => dmgLicensePlist('©'), /ASCII/);
 });
 
 test('Windows and Linux are x64 installers named as the release tools expect, unsigned, with a per-user NSIS', () => {

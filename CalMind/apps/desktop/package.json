@@ -101,6 +101,10 @@
       "syncDesktopName": true
     },
     "extraResources": [
+      {
+        "from": "licenses/LICENSE.txt",
+        "to": "LICENSE.txt"
+      },
       "THIRD-PARTY-NOTICES.txt",
       {
         "from": "app-update.yml",
@@ -108,6 +112,7 @@
       }
     ],
     "nsis": {
+      "license": "licenses/LICENSE.txt",
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
@@ -116,10 +121,14 @@
       "differentialPackage": false
     },
     "appImage": {
+      "license": "licenses/LICENSE.txt",
       "artifactName": "CalMind-${version}-x86_64.${ext}"
     },
     "deb": {
-      "artifactName": "CalMind-${version}-amd64.${ext}"
+      "artifactName": "CalMind-${version}-amd64.${ext}",
+      "fpm": [
+        "THIRD-PARTY-NOTICES.txt=/usr/share/doc/calmind-desktop/copyright"
+      ]
     }
   },
   "license": "BSD-3-Clause",

@@ -16,6 +16,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const lib = require('./release-lib.cjs');
+const { checkPackagedLicense, createLicensedDmg } = require('./installer-license.cjs');
 
 const root = path.resolve(__dirname, '..');
 const suite = path.resolve(root, '..');
@@ -58,6 +59,7 @@ run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release
 // 2. what was built must be what the lane promises
 const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(unsigned, 'Contents/Info.plist')], { capture: true }).trim();
 if (plist('CFBundleShortVersionString') !== version) die('the built app version does not match package.json');
+checkPackagedLicense(path.join(unsigned, 'Contents/Resources'));
 lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
 const staged = JSON.parse(fs.readFileSync(path.join(unsigned, 'Contents/Resources/mindsuite-local/MANIFEST.json'), 'utf8'));
 if (!scratch && (!staged.release || !staged.calmind?.notarized)) die('the hosted apps are not release builds');
@@ -108,12 +110,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   let dmg = null;
   if (!noDmg) {
     dmg = path.join(out, lib.dmgName(version));
-    const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mindsuite-dmg-'));
-    try {
-      run('ditto', [app, path.join(folder, 'MindSuite.app')]);
-      fs.symlinkSync('/Applications', path.join(folder, 'Applications'));
-      run('hdiutil', ['create', '-quiet', '-volname', 'MindSuite', '-srcfolder', folder, '-fs', 'HFS+', '-format', 'UDZO', '-ov', dmg]);
-    } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+    createLicensedDmg(app, dmg);
     // the dmg is signed by the same identity that signed the app (its leaf Authority line)
     const identity = /^Authority=(Developer ID Application: .*)$/m.exec(`${shown.stderr}${shown.stdout}`)?.[1];
     if (!identity) die('could not read the signing identity for the dmg');

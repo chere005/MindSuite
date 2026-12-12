@@ -447,6 +447,13 @@ Tests: `npm run check` (guard, eligibility, flows, feed, publisher with a fake `
 copy and a loopback feed on 127.0.0.1, `node test/update-e2e.cjs --app <signed MindSuite.app> --feed <dir> --to <x.y.z>`
 (`--reject` for a refused update; `--unnotarized-ok` is honoured only with the smoke root and a loopback feed).
 
+### Installer licenses
+
+MindSuite Desktop and CalMind use the [BSD 3-Clause License](../LICENSE). The Mac disk image presents it before mounting,
+Windows Setup shows it on a fresh install, and AppImage shows it on first launch when a supported dialog tool is available.
+The Debian package includes the license and dependency notices in `/usr/share/doc/<package>/copyright`.
+The app keeps the terms in `Software Licenses` after installation. Mac update ZIPs carry the license inside the app.
+
 ### Windows and Linux
 
 Decided by the owner on 2026-11-29: MindSuite Desktop ships on Windows and Linux as well as macOS. x64 only (arm64 Windows and Linux are not built). Installers are NOT Authenticode signed, as for every suite

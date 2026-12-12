@@ -521,6 +521,17 @@
       "note": "The macOS update check before Squirrel.Mac, per app identity."
     },
     {
+      "id": "desktop-license-text",
+      "origin": "LICENSE",
+      "copies": ["Desktop/licenses/LICENSE.txt", "CalMind/apps/desktop/licenses/LICENSE.txt"],
+      "note": "Each desktop build carries the same plain text for installer dialogs and the installed app."
+    },
+    {
+      "id": "desktop-installer-license",
+      "origin": "Desktop/tools/installer-license.cjs",
+      "copies": ["CalMind/apps/desktop/tools/installer-license.cjs"]
+    },
+    {
       "id": "desktop-mac-sign-install-sh",
       "origin": "Desktop/tools/mac-sign-install.sh",
       "copies": ["CalMind/apps/desktop/tools/mac-sign-install.sh"],

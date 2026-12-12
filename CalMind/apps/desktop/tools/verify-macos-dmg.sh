@@ -38,10 +38,14 @@ out=$(spctl --assess --type open --context context:primary-signature --verbose=4
 accepted_notarized "$out" || fail "spctl does not call the dmg Notarized Developer ID: $out"
 
 # --- the app inside
-hdiutil attach "$dmg" -nobrowse -readonly -quiet -mountpoint "$mount"
+sla=$(hdiutil imageinfo -plist "$dmg" | plutil -extract 'Properties.Software License Agreement' raw -o - -)
+[[ "$sla" = true ]] || fail "no license agreement in the dmg"
+# Only this local release check supplies an answer. -quiet refuses licensed images.
+hdiutil attach "$dmg" -nobrowse -noautoopen -readonly -mountpoint "$mount" <<< Y >/dev/null
 attached=1
 app="$mount/$name.app"
 test -d "$app" || fail "no $name.app in the dmg"
+test -s "$mount/LICENSE.txt" && cmp -s "$mount/LICENSE.txt" "$app/Contents/Resources/LICENSE.txt" || fail "missing or inconsistent app license"
 codesign --verify --deep --strict "$app" || fail "the app signature does not verify"
 info=$(check_identity "$app" "app")
 grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' <<<"$info" || fail "app: the hardened runtime is not on"
