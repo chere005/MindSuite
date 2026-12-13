@@ -20,6 +20,7 @@ function built(platform, { manifest = {}, feed = `provider: generic\nurl: ${lib.
   const dist = fs.mkdtempSync(join(tmpdir(), 'release-ci-'));
   const resources = join(dist, platform === 'win32' ? 'win-unpacked' : 'linux-unpacked', 'resources');
   fs.mkdirSync(join(resources, 'mindsuite-local'), { recursive: true });
+  fs.copyFileSync(join(__dirname, '../licenses/LICENSE.txt'), join(resources, 'LICENSE.txt'));
   fs.writeFileSync(join(resources, 'app-update.yml'), feed);
   fs.writeFileSync(join(resources, 'mindsuite-local/MANIFEST.json'), JSON.stringify({ release: true, source: 'git', platform, ...hosted, ...manifest }));
   for (const name of lib.ciPlatform(platform).files(V)) {
@@ -27,6 +28,20 @@ function built(platform, { manifest = {}, feed = `provider: generic\nurl: ${lib.
   }
   return dist;
 }
+
+test('assembly rejects a missing or substituted app license before copying installers', t => {
+  for (const platform of ['win32', 'linux']) {
+    const dist = built(platform);
+    t.after(() => fs.rmSync(dist, { recursive: true, force: true }));
+    const file = join(dist, platform === 'win32' ? 'win-unpacked' : 'linux-unpacked', 'resources', 'LICENSE.txt');
+    const assembleRelease = () => assemble({ platform, dist, out: join(dist, 'out'), version: V, repo: REPO });
+    fs.writeFileSync(file, 'unrelated notice');
+    assert.throws(assembleRelease, /license differs/);
+    fs.unlinkSync(file);
+    assert.throws(assembleRelease, /LICENSE.txt/);
+    assert.equal(fs.existsSync(join(dist, 'out')), false);
+  }
+});
 
 function assembled(platform, extra) {
   const dist = built(platform);

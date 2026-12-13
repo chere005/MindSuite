@@ -71,6 +71,25 @@ test('the hosted apps are pinned, and a release stages only notarized builds', (
   assert.match(read('tools/release-mac.cjs'), /'--release'/);
 });
 
+test('installers and the installed app use the full BSD license alongside third-party notices', () => {
+  const { build } = pkg;
+  const license = read('licenses/LICENSE.txt');
+  assert.equal(pkg.license, 'BSD-3-Clause');
+  assert.equal(license, read('../LICENSE'));
+  assert.ok(read('THIRD-PARTY-NOTICES.txt').includes(license.trim()));
+  assert.ok(build.extraResources.includes('THIRD-PARTY-NOTICES.txt'));
+  assert.equal(build.nsis.license, 'licenses/LICENSE.txt');
+  assert.equal(build.appImage.license, build.nsis.license);
+  assert.deepEqual(build.extraResources.find(entry => entry.to === 'LICENSE.txt'), { from: build.nsis.license, to: 'LICENSE.txt' });
+  assert.deepEqual(build.deb.fpm, [`THIRD-PARTY-NOTICES.txt=/usr/share/doc/${pkg.name}/copyright`]);
+  const { dmgLicensePlist } = require('../tools/installer-license.cjs');
+  const plist = dmgLicensePlist(license);
+  assert.ok(plist.includes(`<data>${Buffer.from(license).toString('base64')}</data>`));
+  for (const key of ['LPic', 'STR#', 'TEXT']) assert.ok(plist.includes(`<key>${key}</key>`));
+  assert.throws(() => dmgLicensePlist(''), /nonempty/);
+  assert.throws(() => dmgLicensePlist('©'), /ASCII/);
+});
+
 test('Windows and Linux are x64 installers named as the release tools expect, unsigned, with a per-user NSIS', () => {
   const v = '9.8.7';
   const name = (template, arch) => template.replaceAll('${version}', v).replaceAll('${ext}', template.includes('setup') ? 'exe' : arch);

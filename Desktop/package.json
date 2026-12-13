@@ -106,6 +106,10 @@
 			"syncDesktopName": true
 		},
 		"extraResources": [
+			{
+				"from": "licenses/LICENSE.txt",
+				"to": "LICENSE.txt"
+			},
 			"THIRD-PARTY-NOTICES.txt",
 			{
 				"from": "runtime",
@@ -117,6 +121,7 @@
 			}
 		],
 		"nsis": {
+			"license": "licenses/LICENSE.txt",
 			"oneClick": true,
 			"perMachine": false,
 			"runAfterFinish": true,
@@ -125,10 +130,14 @@
 			"differentialPackage": false
 		},
 		"appImage": {
+			"license": "licenses/LICENSE.txt",
 			"artifactName": "MindSuite-${version}-x86_64.${ext}"
 		},
 		"deb": {
-			"artifactName": "MindSuite-${version}-amd64.${ext}"
+			"artifactName": "MindSuite-${version}-amd64.${ext}",
+			"fpm": [
+				"THIRD-PARTY-NOTICES.txt=/usr/share/doc/mindsuite-desktop/copyright"
+			]
 		}
 	},
 	"license": "BSD-3-Clause",

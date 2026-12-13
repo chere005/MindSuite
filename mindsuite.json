@@ -1,10 +1,10 @@
 {
-  "version": "1.192.0",
+  "version": "1.195.0",
   "nextVersion": "3.0.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
-      "tag": "CalMind/2.34.0"
+      "tag": "CalMind/2.35.0"
     },
     "MealMind": {
       "repo": "MindSuite",
@@ -24,7 +24,7 @@
     },
     "MindSuiteDesktop": {
       "repo": "MindSuite",
-      "tag": "MindSuiteDesktop/0.28.0"
+      "tag": "MindSuiteDesktop/0.29.0"
     },
     "ReadMind": {
       "repo": "MindSuite",
@@ -33,7 +33,7 @@
     },
     "DisplayMind": {
       "repo": "DisplayMind",
-      "tag": "v1.9.0",
+      "tag": "v1.10.0",
       "platforms": {
         "windows": {
           "tag": "windows-v0.3.0"

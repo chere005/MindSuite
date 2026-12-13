@@ -18,6 +18,7 @@ function built(platform, { asar = ['index.html', 'calmind.cjs', 'appsignin.cjs',
   const dist = fs.mkdtempSync(join(tmpdir(), 'release-ci-'));
   const resources = join(dist, platform === 'win32' ? 'win-unpacked' : 'linux-unpacked', 'resources');
   fs.mkdirSync(resources, { recursive: true });
+  fs.copyFileSync(join(__dirname, '../licenses/LICENSE.txt'), join(resources, 'LICENSE.txt'));
   fs.writeFileSync(join(resources, 'app-update.yml'), feed);
   // an asar's header names its files as JSON keys
   if (asar) fs.writeFileSync(join(resources, 'app.asar'), JSON.stringify({ files: Object.fromEntries(asar.map(name => [name, {}])) }));
@@ -26,6 +27,20 @@ function built(platform, { asar = ['index.html', 'calmind.cjs', 'appsignin.cjs',
   }
   return dist;
 }
+
+test('assembly rejects a missing or substituted app license before copying installers', t => {
+  for (const platform of ['win32', 'linux']) {
+    const dist = built(platform);
+    t.after(() => fs.rmSync(dist, { recursive: true, force: true }));
+    const file = join(dist, platform === 'win32' ? 'win-unpacked' : 'linux-unpacked', 'resources', 'LICENSE.txt');
+    const assembleRelease = () => assemble({ platform, dist, out: join(dist, 'out'), version: V, repo: REPO });
+    fs.writeFileSync(file, 'unrelated notice');
+    assert.throws(assembleRelease, /license differs/);
+    fs.unlinkSync(file);
+    assert.throws(assembleRelease, /LICENSE.txt/);
+    assert.equal(fs.existsSync(join(dist, 'out')), false);
+  }
+});
 
 function assembled(platform, extra) {
   const dist = built(platform);

@@ -17,6 +17,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const lib = require('./release-lib.cjs');
+const { checkPackagedLicense, createLicensedDmg } = require('./installer-license.cjs');
 
 const root = path.resolve(__dirname, '..');
 const calmind = path.resolve(root, '../..');
@@ -60,6 +61,7 @@ run('sh', ['-c', `. ../../tools/heavy-lock.sh && heavy_lock "CalMind desktop rel
 // 2. what was built must be what the lane promises
 const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(unsigned, 'Contents/Info.plist')], { capture: true }).trim();
 if (plist('CFBundleShortVersionString') !== version) die('the built app version does not match package.json');
+checkPackagedLicense(path.join(unsigned, 'Contents/Resources'));
 lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
 if (plist('CFBundleIdentifier') !== 'com.seancheren.calmind.desktop') die('the built app is not com.seancheren.calmind.desktop');
 const dockTile = plist('NSDockTilePlugIn');
@@ -115,12 +117,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   let dmg = null;
   if (!noDmg) {
     dmg = path.join(out, lib.dmgName(version));
-    const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'calmind-dmg-'));
-    try {
-      run('ditto', [app, path.join(folder, 'CalMind.app')]);
-      fs.symlinkSync('/Applications', path.join(folder, 'Applications'));
-      run('hdiutil', ['create', '-quiet', '-volname', 'CalMind', '-srcfolder', folder, '-fs', 'HFS+', '-format', 'UDZO', '-ov', dmg]);
-    } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+    createLicensedDmg(app, dmg);
     // the dmg is signed by the same identity that signed the app (its leaf Authority line)
     const identity = /^Authority=(Developer ID Application: .*)$/m.exec(`${shown.stderr}${shown.stdout}`)?.[1];
     if (!identity) die('could not read the signing identity for the dmg');

@@ -30,8 +30,17 @@ grep -q '^MINDSUITE_SIGNING_KEYCHAIN=' "$GITHUB_ENV"
 if TEST_NOTARY=fail bash tools/ci/macos-signing.sh > "$tmp/out" 2>&1; then echo 'rejected notarization credentials were accepted' >&2; exit 1; fi
 cat > "$tmp/bin/hdiutil" <<'SH'
 #!/bin/sh
-if [ "$1" = attach ]; then while [ "$1" != -mountpoint ]; do shift; done; mkdir -p "$2/Example.app/Contents/MacOS"; cp /bin/ls "$2/Example.app/Contents/MacOS/example"; fi
-if [ "$1" = detach ]; then rm -rf "$2/Example.app"; fi
+if [ "$1" = imageinfo ]; then echo "${TEST_DMG_SLA:-true}"; fi
+if [ "$1" = attach ]; then
+  read -r answer && [ "$answer" = Y ] || exit 1
+  case " $* " in *" -quiet "*) exit 1 ;; esac
+  while [ "$1" != -mountpoint ]; do shift; done
+  mkdir -p "$2/Example.app/Contents/MacOS" "$2/Example.app/Contents/Resources"
+  cp /bin/ls "$2/Example.app/Contents/MacOS/example"
+  echo license > "$2/LICENSE.txt"
+  echo "${TEST_APP_LICENSE:-license}" > "$2/Example.app/Contents/Resources/LICENSE.txt"
+fi
+if [ "$1" = detach ]; then rm -rf "$2/Example.app" "$2/LICENSE.txt"; fi
 SH
 # codesign stub: the dmg and the app answer from knobs; every case starts from "good"
 cat > "$tmp/bin/codesign" <<'SH'
@@ -83,6 +92,7 @@ esac
 SH
 cat > "$tmp/bin/plutil" <<'SH'
 #!/bin/sh
+if [ "$2" = 'Properties.Software License Agreement' ]; then cat; exit; fi
 node -e 'const o = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8")); if (!(process.argv[1] in o)) process.exit(1); console.log(o[process.argv[1]]);' "$2" "$6"
 SH
 chmod +x "$tmp/bin/"*
@@ -90,6 +100,8 @@ verify() { bash tools/ci/verify-macos-dmg.sh "$tmp/example.dmg" Example >/dev/nu
 must_pass() { verify || { echo "good dmg rejected: $1" >&2; exit 1; }; }
 must_fail() { if env "$@" bash tools/ci/verify-macos-dmg.sh "$tmp/example.dmg" Example >/dev/null 2>&1; then echo "accepted: $*" >&2; exit 1; fi; }
 must_pass baseline
+must_fail TEST_DMG_SLA=false
+must_fail TEST_APP_LICENSE=wrong
 must_fail TEST_TEAM=OTHERTEAM0
 must_fail TEST_STAPLE=fail                # app not stapled
 must_fail TEST_DMG_STAPLE=fail            # dmg wrapper not stapled

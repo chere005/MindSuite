@@ -49,6 +49,7 @@ function checkManifest(manifest, platform, { scratch }) {
 function assemble({ platform, dist, out, version, repo, scratch = false, commit = null }) {
   const spec = lib.ciPlatform(platform);
   const unpacked = path.join(dist, platform === 'win32' ? 'win-unpacked' : 'linux-unpacked', 'resources');
+  require('./installer-license.cjs').checkPackagedLicense(unpacked);
   lib.checkAppFeedFile(fs.readFileSync(path.join(unpacked, 'app-update.yml'), 'utf8'), repo);
   const manifest = JSON.parse(fs.readFileSync(path.join(unpacked, 'mindsuite-local', 'MANIFEST.json'), 'utf8'));
   checkManifest(manifest, platform, { scratch });
