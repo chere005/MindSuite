@@ -1,9 +1,9 @@
 {
-  "version": "3.0.0",
+  "version": "3.1.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
-      "tag": "CalMind/2.35.0"
+      "tag": "CalMind/3.0.0"
     },
     "MealMind": {
       "repo": "MindSuite",
