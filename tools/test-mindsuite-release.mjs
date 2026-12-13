@@ -155,6 +155,29 @@ test('major targets are consumed independently, only by successful records', (t)
   assert.equal(git(origin, 'tag', '--list', 'MindSuite/*'), 'MindSuite/3.0.0\nMindSuite/3.1.0');
 });
 
+test('an outside-repo or platform record takes the suite target and leaves app targets queued', () => {
+  const state = { version: '1.195.0', nextVersion: '3.0.0', apps: {
+    ...APPS,
+    DisplayMind: { ...APPS.DisplayMind, platforms: { windows: { tag: 'windows-v0.3.0' } } },
+    ReadMind: { repo: 'MindSuite', tag: 'ReadMind/1.5.0', nextVersion: '2.0.0' },
+  } };
+  const notes = insertEntry(null, '## MindSuite 1.195.0 (2026-11-22)\n');
+  const mac = record(state, notes, { app: 'DisplayMind', tag: 'v2.0.0', date: DATE });
+  assert.equal(mac.state.version, '3.0.0');
+  assert.equal(mac.state.nextVersion, undefined);
+  assert.equal(mac.state.apps.ReadMind.nextVersion, '2.0.0');
+  assert.deepEqual(mac.state.apps.DisplayMind.platforms, { windows: { tag: 'windows-v0.3.0' } });
+  assert.match(mac.message, /^MindSuite 3\.0\.0: v2\.0\.0 \(DisplayMind\)$/);
+  assert.equal(record(mac.state, mac.notes, { app: 'DisplayMind', tag: 'v2.0.0', date: DATE }), null);
+  const win = record(mac.state, mac.notes, { app: 'DisplayMind', tag: 'windows-v1.10.0', platform: 'windows', date: DATE });
+  assert.equal(win.state.version, '3.1.0');
+  assert.equal(win.state.apps.DisplayMind.tag, 'v2.0.0');
+  assert.equal(win.state.apps.ReadMind.nextVersion, '2.0.0');
+  const winFirst = record(state, notes, { app: 'DisplayMind', tag: 'windows-v1.10.0', platform: 'windows', date: DATE });
+  assert.equal(winFirst.state.version, '3.0.0');
+  assert.equal(winFirst.state.apps.ReadMind.nextVersion, '2.0.0');
+});
+
 test('reject malformed, non-major or stale next versions before recording', () => {
   for (const nextVersion of ['2', '2.1.0', '2.0.1', '1.0.0', '0.0.0', '02.0.0', null, 2]) {
     assert.throws(() => validateState({ ...STATE_1, nextVersion }), /MindSuite nextVersion/);
