@@ -73,6 +73,12 @@ function pm_store(): \PlanMind\Store {
     if ($user === null) { throw new \PlanMind\RequestError('Access denied.', 403, 'forbidden'); }
     return \PlanMind\pm_store_for($planDir, $user);
 }
+/** Where this request's household keeps its marks on CalMind reminders: beside its planner store. */
+function pm_calmind_marks_dir(): string {
+    global $planDir;
+    pm_store(); // creates a solo household's directory, and refuses an account without one
+    return \PlanMind\pm_is_solo() ? $planDir . '/solo/' . \PlanMind\pm_solo_account() : $planDir;
+}
 function pm_csrf(): void {
     pm_gate();
     $given = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf'] ?? '';

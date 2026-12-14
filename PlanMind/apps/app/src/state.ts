@@ -1,4 +1,4 @@
-import { DEFAULT_SIDEBAR, mutationKeys, periodStart, predict, predictable, type CalmindAllDay, type CalmindEvent, type CalmindReply, type SetCalmindReply, type SetBothColorReply, type ColorKey, personalSettings, type Settings, periodWindow, resolveSelection, shiftPeriod, todayIn, type ApiErrorCode, type Mutation, type Selection, type Session, type SetThemeReply, type SidebarState, type Snapshot, type View } from '@planmind/core';
+import { DEFAULT_SIDEBAR, mutationKeys, periodStart, predict, predictable, type CalmindAllDay, type CalmindEvent, applyCalmindMark, type CalmindMark, type CalmindReminder, type MarkCalmindReply, type CalmindReply, type SetCalmindReply, type SetBothColorReply, type ColorKey, personalSettings, type Settings, periodWindow, resolveSelection, shiftPeriod, todayIn, type ApiErrorCode, type Mutation, type Selection, type Session, type SetThemeReply, type SidebarState, type Snapshot, type View } from '@planmind/core';
 import { shiftDate } from '@planmind/core';
 import { ApiFailure, type Loaded } from './api';
 import type { Place } from './place';
@@ -18,6 +18,8 @@ export type StateIo = {
   calmind?(from: string, to: string): Promise<CalmindReply>;
   /** Whether the Day shows CalMind's events; resolves with what the server stored. */
   setCalmind?(hidden: boolean): Promise<SetCalmindReply>;
+  /** Ticks, unticks or deletes a CalMind reminder in the planner only. */
+  markCalmind?(id: string, mark: CalmindMark, date: string): Promise<MarkCalmindReply>;
   /** This person's own color for Both (an account preference); resolves with the color the server stored. */
   setBothColor?(color: ColorKey): Promise<SetBothColorReply>;
   hidden(): boolean;
@@ -95,6 +97,8 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
   let calmindHidden = initial.calmind === 'hidden';
   let calmindEvents: CalmindEvent[] = [], calmindAllDay: CalmindAllDay[] = [], calmindRange: { from: string; to: string } | null = null;
   let calmindFetching = false, calmindTicks = 0, calmindTry = 0;
+  // The reminders on CalMind's calendar, drawn as to-dos. Marks go one at a time in the order made; a read that overlapped one is dropped.
+  let calmindReminders: CalmindReminder[] = [], calmindMarks = 0, calmindMarking = 0, calmindLine: Promise<void> = Promise.resolve();
   // A sync asked for while a read is out (a jump to other days, CalMind shown again): run once that read settles, never dropped.
   let calmindQueued: { again: boolean } | null = null;
   // This person's own color for Both: the one the server last confirmed, and a pick on screen while it saves (null: the household default).
@@ -149,13 +153,17 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
     if (held && !again) { return; }
     const from = held ? calmindRange!.from : shiftDate(date, -CALMIND_BEFORE, 'day'), to = held ? calmindRange!.to : shiftDate(date, CALMIND_AFTER, 'day');
     calmindFetching = true;
+    const marksBefore = calmindMarks;
     try {
       const reply = await io.calmind(from, to);
       if (!alive || !Array.isArray(reply?.events)) { return; }
       // An older server sends no all-day list: none.
+      // Read while a mark was made or on its way: it may not have it yet, and the mark asks again when it is done.
+      if (marksBefore !== calmindMarks || calmindMarking) { return; }
       const allDay = Array.isArray(reply.allDay) ? reply.allDay : [];
-      const changed = JSON.stringify(reply.events) !== JSON.stringify(calmindEvents) || JSON.stringify(allDay) !== JSON.stringify(calmindAllDay);
-      calmindEvents = reply.events; calmindAllDay = allDay; calmindRange = { from, to };
+      const reminders = Array.isArray(reply.reminders) ? reply.reminders : [];
+      const changed = JSON.stringify(reply.events) !== JSON.stringify(calmindEvents) || JSON.stringify(allDay) !== JSON.stringify(calmindAllDay) || JSON.stringify(reminders) !== JSON.stringify(calmindReminders);
+      calmindEvents = reply.events; calmindAllDay = allDay; calmindReminders = reminders; calmindRange = { from, to };
       if (changed && !calmindHidden) { epoch++; emit('data'); }
     } catch { /* kept as it was; the next poll asks again */ }
     finally {
@@ -327,6 +335,33 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
     get calmindEvents(): readonly CalmindEvent[] { return calmindHidden ? [] : calmindEvents; },
     /** CalMind's all-day events the Day's strip draws: none while this account hides CalMind. */
     get calmindAllDay(): readonly CalmindAllDay[] { return calmindHidden ? [] : calmindAllDay; },
+    /** CalMind's reminders the Day's To-do draws: none while this account hides CalMind. */
+    get calmindReminders(): readonly CalmindReminder[] { return calmindHidden ? [] : calmindReminders; },
+    /**
+     * Ticks, unticks or deletes a CalMind reminder in the planner only: at once on the screen, then saved. CalMind is not written.
+     * When the save fails the banner says so and the list is read again.
+     */
+    markCalmind(id: string, mark: CalmindMark, on: string): Promise<void> {
+      if (!io.markCalmind) { return Promise.resolve(); }
+      const before = calmindReminders;
+      calmindReminders = applyCalmindMark(calmindReminders, id, mark);
+      calmindMarks++; calmindMarking++; quietWrites++;
+      changed();
+      return calmindLine = calmindLine.then(async () => {
+        try {
+          const reply = await io.markCalmind!(id, mark, on);
+          if (reply?.id !== id || reply.mark !== mark) { throw new ApiFailure('That could not be saved.', 200, 'unavailable'); }
+        } catch (e) {
+          if (alive) {
+            if (calmindMarking === 1) { calmindReminders = before; changed(); }
+            setError(e instanceof ApiFailure && !e.uncertain ? e.message : 'Could not save that change.', 'panel');
+          }
+        } finally {
+          calmindMarking--; quietWriteEnded();
+          if (alive && !calmindMarking) { void syncCalmind(true); }
+        }
+      });
+    },
     /** Whether this account hides CalMind's events on the Day. */
     get calmindHidden() { return calmindHidden; },
     get error() { return error?.message ?? ''; },

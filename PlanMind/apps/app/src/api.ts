@@ -1,4 +1,4 @@
-import type { ApiError, ApiErrorCode, CalmindReply, CapName, Mutation, Session, SetBothColorReply, SetBothColorRequest, ColorKey, SetCalmindReply, SetCalmindRequest, SetThemeReply, SetThemeRequest, Snapshot, SnapshotUnchanged } from '@planmind/core';
+import type { ApiError, ApiErrorCode, CalmindReply, CapName, Mutation, Session, SetBothColorReply, SetBothColorRequest, ColorKey, SetCalmindReply, SetCalmindRequest, CalmindMark, MarkCalmindReply, MarkCalmindRequest, SetThemeReply, SetThemeRequest, Snapshot, SnapshotUnchanged } from '@planmind/core';
 import { RELEASE_HEADER } from './release';
 import { appUrl, isWeb } from './config';
 
@@ -45,7 +45,7 @@ function timeout(ms: number): AbortSignal {
 /** The one place that talks to api.php. Never touches the DOM or any browser storage. */
 export function createApi({ csrf, signedOut, release, cookie }: Deps) {
   const base = appUrl();
-  async function call(mutation?: Mutation | SetThemeRequest | SetCalmindRequest | SetBothColorRequest, since?: number, query?: string): Promise<unknown> {
+  async function call(mutation?: Mutation | SetThemeRequest | SetCalmindRequest | MarkCalmindRequest | SetBothColorRequest, since?: number, query?: string): Promise<unknown> {
     const write = mutation !== undefined;
     let response: Response;
     try {
@@ -83,6 +83,8 @@ export function createApi({ csrf, signedOut, release, cookie }: Deps) {
     calmind: (from: string, to: string) => call(undefined, undefined, `calmind=1&from=${from}&to=${to}`) as Promise<CalmindReply>,
     /** POST whether the Day shows CalMind's events (an account preference beside the theme); the reply names what the server stored. */
     setCalmind: (hidden: boolean) => call({ action: 'setCalmind', hidden }) as Promise<SetCalmindReply>,
+    /** POST a tick, untick or delete of a CalMind reminder, kept by the planner only; `date` is the day it was made on. */
+    markCalmind: (id: string, mark: CalmindMark, date: string) => call({ action: 'markCalmind', id, mark, date }) as Promise<MarkCalmindReply>,
     /** POST this person's own color for Both (an account preference, not planner data); the reply names the color the server stored. */
     setBothColor: (bothColor: ColorKey | null) => call({ action: 'setBothColor', bothColor }) as Promise<SetBothColorReply>,
   };

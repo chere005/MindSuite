@@ -3,7 +3,7 @@ declare(strict_types=1);
 // CalMind's events on the Day schedule: the read-only reader of CalMind's store (planner_calmind.php). Decryption the way CalMind
 // writes, fail-closed reads, repeats as CalMind's spec has them, the 7a-to-7a planner day, and the share rules (own calendars
 // whole, the other person's shared calendars only while both name each other).
-use function PlanMind\{calmind_allday_pieces, calmind_both_calendar, calmind_events, calmind_pieces, calmind_records, calmind_repeat_step, op_set_calmind};
+use function PlanMind\{calmind_allday_pieces, calmind_both_calendar, calmind_events, calmind_marks, calmind_pieces, calmind_records, calmind_reminder_pieces, calmind_repeat_step, op_mark_calmind, op_set_calmind};
 
 /** A CalMind data dir written as CalMind's store_write does: ENC1, a random IV, AES-256-CBC under SHA-256 of .datakey. */
 $cm_write = function (string $dir, string $user, array $recs): void {
@@ -158,3 +158,50 @@ check($adIds('sam') === ['sam:private', 'sam:shared', 'alex:mine'], 'Sam sees he
 check(calmind_events($dir, 'alex', '2026-11-10', '2026-11-10')['events'] === [], 'and the grid\'s list has none of them');
 $cm_write($dir, 'sam', $cal('k1', '#aa0000') + $ad('shared', '2026-11-10', ['calendarId' => 'k1']) + $share([], ['k1']));
 check($adIds('alex') === ['alex:mine', 'alex:secret'] && $adIds('sam') === ['sam:shared'], 'no partnership on her side: nothing crosses');
+
+// ---- Reminders: the to-dos of a day, as CalMind's calendar has them (the owner, 2026-12-14) ----
+$folder = fn(string $id, array $more = []) => [$id => ['id' => $id, 'type' => 'folder', 'updated' => 1, 'payload' => $more + ['name' => $id, 'color' => '#111111', 'ord' => 'a']]];
+$rem = fn(string $id, ?string $due, array $more = []) => [$id => ['id' => $id, 'type' => 'reminder', 'updated' => 1,
+    'payload' => $more + ['text' => "R $id", 'due' => $due, 'time' => null, 'done' => false, 'repeat' => null, 'folderId' => 'f1', 'ord' => 'a']]];
+$rows = fn(array $recs, array $marks = [], array $modes = [], ?array $folders = null, string $today = '2026-11-10') => array_map(
+    fn($r) => [$r['date'], explode(':', $r['id'])[1], $r['done']],
+    calmind_reminder_pieces($recs, 'alex', $folders, $modes, $marks, '2026-11-08', '2026-11-14', $today));
+$f = $folder('f1') + $folder('ride', ['rideAlong' => true]) + $folder('n', ['app' => 'notes']);
+check($rows($f + $rem('a', '2026-11-12')) === [['2026-11-12', 'a', false]], 'a dated reminder is on its day');
+check($rows($f + $rem('a', '2026-11-09')) === [['2026-11-09', 'a', false], ['2026-11-10', 'a', false]], 'a late one is on today too');
+check($rows($f + $rem('a', '2026-10-01')) === [['2026-11-10', 'a', false]], 'and one late from before the window');
+check(calmind_reminder_pieces($f + $rem('a', '2026-11-09'), 'alex', null, [], [], '2026-11-10', '2026-11-10', '2026-11-10')[0]['from'] === '2026-11-09', 'the late row says from when');
+check($rows($f + $rem('a', '2026-11-09', ['done' => true])) === [['2026-11-09', 'a', true]], 'a done one stays on its own day');
+check($rows($f + $rem('a', null) + $rem('b', null, ['folderId' => 'ride']) + $rem('c', null, ['folderId' => 'ride', 'done' => true])) === [['2026-11-10', 'b', false]], 'an undated one rides on today only from a riding folder');
+check($rows($f + $rem('a', '2026-11-12'), [], ['f1' => 'none']) === [] && $rows($f + $rem('a', null), [], ['f1' => 'all']) === [['2026-11-10', 'a', false]], 'CalMind\'s folder modes are obeyed');
+check($rows($f + $rem('a', '2026-11-12'), [], [], ['other']) === [], 'only the folders asked for');
+check($rows($f + $rem('a', '2026-11-08', ['repeat' => ['n' => 2, 'unit' => 'day']])) === [['2026-11-08', 'a', false], ['2026-11-10', 'a', false], ['2026-11-12', 'a', false], ['2026-11-14', 'a', false]], 'a repeat falls on each of its days, once');
+check($rows($f + $rem('a', '2026-11-12', ['time' => '15:30'])) === [['2026-11-12', 'a', false]]
+    && calmind_reminder_pieces($f + $rem('a', '2026-11-12', ['time' => '15:30']), 'alex', null, [], [], '2026-11-12', '2026-11-12', '2026-11-10')[0]['time'] === 930, 'its time is in minutes');
+check($rows($f + $rem('a', '2026-11-09'), ['alex:a:2026-11-09' => ['hidden' => true]]) === [], 'deleted in the planner: gone from its day and from today');
+check($rows($f + $rem('a', '2026-11-08', ['repeat' => ['n' => 2, 'unit' => 'day']]), ['alex:a:2026-11-12' => ['hidden' => true]]) === [['2026-11-08', 'a', false], ['2026-11-10', 'a', false], ['2026-11-14', 'a', false]], 'a delete takes that one occurrence');
+check($rows($f + $rem('a', '2026-11-09'), ['alex:a:2026-11-09' => ['done' => true, 'on' => '2026-11-10']], [], null, '2026-11-11') === [['2026-11-09', 'a', true], ['2026-11-10', 'a', true]], 'a late one ticked in the planner is done on the day it was ticked, and stops being carried');
+check($rows($f + $rem('b', null, ['folderId' => 'ride']), ['alex:b:' => ['done' => true, 'on' => '2026-11-09']]) === [['2026-11-09', 'b', true]], 'a riding one ticked stays on that day');
+check($rows($f + $rem('a', '2026-11-12', ['done' => true]), ['alex:a:2026-11-12' => ['done' => false]]) === [['2026-11-12', 'a', false]], 'an untick in the planner wins over CalMind');
+
+$marksDir = harness_dir();
+check(calmind_marks($marksDir) === [], 'no marks file is no marks');
+$mark = fn(array $in) => op_mark_calmind($in, 'alex', $marksDir);
+$mark(['id' => 'alex:a:2026-11-12', 'mark' => 'done', 'date' => '2026-11-12']);
+$mark(['id' => 'sam:b:', 'mark' => 'hidden', 'date' => '2026-11-10']);
+check(calmind_marks($marksDir) === ['alex:a:2026-11-12' => ['done' => true, 'on' => '2026-11-12'], 'sam:b:' => ['hidden' => true]], 'marks are kept');
+fails(fn() => $mark(['id' => 'outsider:a:', 'mark' => 'done', 'date' => '2026-11-12']), 'Invalid');
+fails(fn() => $mark(['id' => 'alex:a:', 'mark' => 'gone', 'date' => '2026-11-12']), 'Invalid');
+fails(fn() => $mark(['id' => 'alex:a', 'mark' => 'done', 'date' => '2026-11-12']), 'Invalid');
+fails(fn() => op_mark_calmind(['id' => 'alex:a:', 'mark' => 'done', 'date' => '2026-11-12'], 'outsider', $marksDir), 'denied');
+file_put_contents("$marksDir/calmind-reminders.json", '{');
+fails(fn() => calmind_marks($marksDir), 'unreadable');
+
+$cm_write($dir, 'alex', $f + $rem('mine', '2026-11-10') + $share(['sam'], []));
+$theirs = $folder('s1') + $folder('s2') + $rem('open', '2026-11-10', ['folderId' => 's1']) + $rem('kept', '2026-11-10', ['folderId' => 's2']) + $share(['alex'], []);
+$theirs['share']['payload']['folders'] = ['s1'];
+$cm_write($dir, 'sam', $theirs);
+$seen = fn(array $marks = []) => array_map(fn($r) => $r['owner'] . ':' . explode(':', $r['id'])[1], calmind_events($dir, 'alex', '2026-11-10', '2026-11-10', null, $marks, '2026-11-10')['reminders']);
+$bytes = [file_get_contents("$dir/records-alex.json"), file_get_contents("$dir/records-sam.json")];
+check($seen() === ['alex:mine', 'sam:open'], 'the partner\'s reminders only from shared folders: ' . json_encode($seen()));
+check($seen(['alex:mine:2026-11-10' => ['hidden' => true]]) === ['sam:open'] && $bytes === [file_get_contents("$dir/records-alex.json"), file_get_contents("$dir/records-sam.json")], 'a planner delete never writes CalMind');

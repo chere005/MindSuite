@@ -14,8 +14,25 @@ export type CalmindEvent = { id: string; owner: Person; date: string; start: num
  * multi-day event is on each day from D through its end date. Read-only, like the pieces, and no part of anything the schedule decides.
  */
 export type CalmindAllDay = { id: string; owner: Person; date: string; text: string; color: string; both?: true };
-/** GET ?calmind=1&from=&to= (`allDay` is absent from an older server: none). */
-export type CalmindReply = { events: CalmindEvent[]; allDay?: CalmindAllDay[] };
+/**
+ * A reminder on CalMind's calendar as a to-do of one day (the owner, 2026-12-14). `id` is the reminder's occurrence (owner:record:date),
+ * the same on every day it is listed on; `time` is in minutes from midnight; `from` is the date a late one was due. A tick or delete
+ * made here (CalmindMark) is the planner's own and never reaches CalMind; a delete in CalMind takes it from both.
+ */
+export type CalmindReminder = { id: string; owner: Person; date: string; text: string; done: boolean; time?: number; from?: string };
+export type CalmindMark = 'done' | 'open' | 'hidden';
+export type MarkCalmindRequest = { action: 'markCalmind'; id: string; mark: CalmindMark; date: string };
+export type MarkCalmindReply = { id: string; mark: CalmindMark };
+/** The reminders of `date` for the people whose lanes are on the page, open and done apart, in the server's order. */
+export function calmindTodos(reminders: readonly CalmindReminder[], date: string, lanes: readonly Lane[]): { open: CalmindReminder[]; done: CalmindReminder[] } {
+  const mine = reminders.filter(r => r.date === date && lanes.some(l => l.listId === r.owner));
+  return { open: mine.filter(r => !r.done), done: mine.filter(r => r.done) };
+}
+/** The list as a mark leaves it, for the screen before the server answers. */
+export const applyCalmindMark = (reminders: readonly CalmindReminder[], id: string, mark: CalmindMark): CalmindReminder[] =>
+  mark === 'hidden' ? reminders.filter(r => r.id !== id) : reminders.map(r => r.id === id ? { ...r, done: mark === 'done' } : r);
+/** GET ?calmind=1&from=&to= (`allDay` and `reminders` are absent from an older server: none). */
+export type CalmindReply = { events: CalmindEvent[]; allDay?: CalmindAllDay[]; reminders?: CalmindReminder[] };
 /** Whether the Day schedule shows CalMind's events: an account preference (the account library's prefs file, beside the theme). */
 export type CalmindVisibility = 'shown' | 'hidden';
 export type SetCalmindRequest = { action: 'setCalmind'; hidden: boolean };

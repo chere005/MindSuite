@@ -2,8 +2,8 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, type ViewStyle } from 'react-native';
 import {
-  CAPS, counter, dayLabel, fullOwnerOnEdit, newOwners, rowDone, textLimit, todoBefore, todoBucket, todoCounter, todoSlots, todoStep,
-  type BlankAim, type ColorKey, type Task, type TodoRow,
+  CAPS, calmindTodos, counter, dayLabel, fullOwnerOnEdit, newOwners, rowDone, textLimit, timeLabel, todoBefore, todoBucket, todoCounter, todoSlots, todoStep,
+  type BlankAim, type CalmindReminder, type ColorKey, type Task, type TodoRow,
 } from '@planmind/core';
 import { tone } from '../../colors';
 import { InCount, InDelete, InError, InField, RESTORED, badColor, cancel, commit, fieldName, press, redraw, unpress, useLiveHost, usePaint, useRow, type Host, type Plan } from '../../inplace/Inline';
@@ -11,6 +11,7 @@ import { createCarry } from '../../inplace/carry';
 import { unsentRest, type Session } from '../../inplace/session';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
+import { Icon } from '../../icons';
 import { Box, Btn, Dom, FONT, Txt, isWeb } from '../../ui';
 import { cls, data } from '../../web';
 import { shellStyles } from '../../shell/Shell';
@@ -27,6 +28,8 @@ import { todoAway, type TodoAway } from './todoDrop';
  * not fit the 13 slots are behind "+N more". A click on a blank line starts a to-do there for whoever its third is for (BlankSlots); a row
  * is edited where it stands (its words, its day, the two-press Delete, Alt+Up and Alt+Down) and dragged by its words to another place (#135),
  * or out of the list onto the schedule, which time-blocks it (an open to-do, carried-over ones too; day/todoDrop.ts).
+ * The reminders on CalMind's calendar for the day are rows too (after the planner's own, outside its cap): ticked or deleted here, in the
+ * planner only; their words and day are CalMind's to change.
  */
 type DaySession = Session<DayFields, DayMeta>;
 
@@ -57,8 +60,16 @@ let shown: Shown = 'open', shownDate = '';
 function listing(view: Kit['view'], ctx: PanelContext) {
   if (shownDate !== ctx.date) { shown = 'open'; shownDate = ctx.date; }
   const { filled, more, done, empty } = todoSlots(view.todosOpen, view.todosDone);
-  if (shown === 'more' && !more.length) { shown = 'open'; }
-  return { mode: shown, rows: shown === 'more' ? more : filled, done: shown === 'more' ? [] : done, free: shown === 'open' ? empty : 0, more };
+  const cal = calmindTodos(ctx.state.calmindReminders, ctx.date, view.lanes);
+  const fit = cal.open.slice(0, Math.max(0, CAPS.dayTodosPerList - filled.length));
+  const over = cal.open.slice(fit.length);
+  const hidden = more.length + over.length;
+  if (shown === 'more' && !hidden) { shown = 'open'; }
+  const first = shown === 'more';
+  return {
+    mode: shown, rows: first ? more : filled, done: first ? [] : done, calRows: first ? over : fit, calDone: first ? [] : cal.done,
+    free: first ? 0 : Math.max(0, empty - fit.length - cal.done.length), more: hidden,
+  };
 }
 
 const LIST_NAME: Record<Shown, string> = { open: 'To do', more: 'More to do' };
@@ -77,7 +88,7 @@ export const keys = (view: Kit['view']) => [...view.todosOpen, ...view.todosDone
 export function TodoSection({ kit }: { kit: Kit }) {
   const ctx = useCtx();
   const { view, phone } = kit;
-  const { mode, rows, done, free, more } = listing(view, ctx);
+  const { mode, rows, done, calRows, calDone, free, more } = listing(view, ctx);
   const open = edits.current;
   const add = addState(ctx);
   const canAdd = mode === 'open' && !add.full;
@@ -88,7 +99,8 @@ export function TodoSection({ kit }: { kit: Kit }) {
   // while neither list is full, the add field is one more line under the open rows. A new to-do being written takes the blank line it was started on.
   const creating = mode === 'open' && open?.meta.kind === 'todo' && !open.meta.stored ? open : null;
   const count = Math.max(free, canAdd ? 1 : 0, creating ? 1 : 0);
-  const at = creating ? Math.min(Math.max(creating.meta.line - rows.length - 1, 0), count - 1) : -1;
+  const taken = rows.length + calRows.length;
+  const at = creating ? Math.min(Math.max(creating.meta.line - taken - 1, 0), count - 1) : -1;
 
   const typed = () => todoAdd.title.trim() !== '';
   const focusAdd = () => title.current?.focus();
@@ -179,12 +191,13 @@ export function TodoSection({ kit }: { kit: Kit }) {
     </BlankLine>
   );
   const slots = Array.from({ length: count }, (_, i) => {
-    const line = rows.length + 1 + i;
-    if (i === at) { return <NewRow key={`new:${creating!.key}`} kit={kit} s={creating!} line={line} nearEnd={rows.length + i >= rows.length + count + done.length - 2} />; }
+    const line = taken + 1 + i;
+    if (i === at) { return <NewRow key={`new:${creating!.key}`} kit={kit} s={creating!} line={line} nearEnd={taken + i >= taken + count + calDone.length + done.length - 2} />; }
     if (canAdd && i === 0) { return addLine(line); }
     return <BlankLine key={`free:${line}`} blanks={blanks} slot={line} add={false} hidden className="day-free" data={{ row: 'free' }} style={[ts.line, phone ? ts.linePhone : ts.lineWide]}><Ghost color={null} /></BlankLine>;
   });
-  const total = rows.length + count + done.length;
+  const total = taken + count + calDone.length + done.length;
+  const calEl = (r: CalmindReminder, index: number) => <CalRow key={`cal:${r.id}`} kit={kit} row={r} nearEnd={index >= total - 2} />;
   const rowEl = (r: TodoRow, index: number) => (open?.key === keyOf(r.item.id)
     ? <EditRow key={r.item.id} kit={kit} row={r} s={open} drag={drag} places={movers} nearEnd={index >= total - 2} />
     : <PlainRow key={r.item.id} kit={kit} row={r} drag={drag} places={movers} onOpen={openRow} />);
@@ -196,13 +209,14 @@ export function TodoSection({ kit }: { kit: Kit }) {
       </Box>
       <Txt className="day-msg" aria-live="polite" style={[ts.msg, { color: badColor() }, phone && ts.msgPhone, !message && ks.gone]}>{message}</Txt>
       <Box role="list" aria-label={LIST_NAME[mode]} className="day-tasks" ref={drag.frame} style={[ts.tasks, phone ? ts.tasksPhone : ts.tasksWide]}>
-        {rows.map((r, i) => rowEl(r, i))}{slots}{done.map((r, i) => rowEl(r, rows.length + count + i))}{drag.line}
+        {rows.map((r, i) => rowEl(r, i))}{calRows.map((r, i) => calEl(r, rows.length + i))}{slots}
+        {calDone.map((r, i) => calEl(r, taken + count + i))}{done.map((r, i) => rowEl(r, taken + count + calDone.length + i))}{drag.line}
       </Box>
-      {mode !== 'open' || more.length > 0 ? (
+      {mode !== 'open' || more > 0 ? (
         <Box className="day-more-row" style={[ts.moreRow, phone && ts.moreRowPhone]}>
           <Btn className="day-more" data={{ list: mode !== 'open' ? 'open' : 'more' }} style={[ts.more, phone && ts.morePhone]}
             onPress={() => { carry.drop(); shown = mode !== 'open' ? 'open' : 'more'; kit.rerender(); }}>
-            <Txt style={ts.moreText}>{mode !== 'open' ? 'Back to to-do' : `+${more.length} more`}</Txt>
+            <Txt style={ts.moreText}>{mode !== 'open' ? 'Back to to-do' : `+${more} more`}</Txt>
           </Btn>
         </Box>
       ) : null}
@@ -225,7 +239,6 @@ function Circle({ row }: { row: TodoRow }) {
   const { item, color, wentTo } = row;
   const live = ctx.session.tasks.find(t => t.id === item.id) ?? item;
   const checked = !wentTo && live.done;
-  const t = tone(color);
   const label = wentTo ? `Done on ${dayLabel(wentTo, { weekday: 'short', month: 'short', day: 'numeric' })}: ${item.title}` : `${rowDone(row) ? 'Reopen' : 'Complete'} ${item.title}`;
   const toggle = () => {
     if (wentTo) { return; }
@@ -233,20 +246,25 @@ function Circle({ row }: { row: TodoRow }) {
     if (!task) { return; }
     void ctx.send({ action: 'complete', id: task.id, revision: task.revision, done: !task.done, ...(task.done ? {} : { doneOn: ctx.date }) }, { optimistic: true });
   };
+  return <Check color={color} checked={checked} label={label} inert={!!wentTo} onToggle={toggle} />;
+}
+
+function Check({ color, checked, label, inert, onToggle }: { color: ColorKey; checked: boolean; label: string; inert: boolean; onToggle(): void }) {
+  const t = tone(color);
+  // Every draw puts the box back to what the record says (a box ticked that the data does not agree with is untouched by React's own diff).
+  const box = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => { if (box.current && box.current.checked !== checked) { box.current.checked = checked; } });
   if (!isWeb) {
-    return <Pressable role="checkbox" aria-checked={checked} aria-label={label} aria-disabled={!!wentTo} onPress={toggle}
+    return <Pressable role="checkbox" aria-checked={checked} aria-label={label} aria-disabled={inert} onPress={onToggle}
       style={[ts.circle, { borderColor: t.line }, checked && { backgroundColor: t.bg }]} hitSlop={{ top: 5, bottom: 5, left: 13, right: 13 }}>
       {checked ? <Txt style={[ts.tick, { color: t.fg }]}>✓</Txt> : null}
     </Pressable>;
   }
   // aria-disabled is set by hand: react-native-web would turn it into a disabled input, which takes no click and leaves the reading order.
-  const mark = (el: HTMLInputElement | null) => { if (el) { if (wentTo) { el.setAttribute('aria-disabled', 'true'); } else { el.removeAttribute('aria-disabled'); } } box.current = el; };
-  // Every draw puts the box back to what the record says (a box ticked that the data does not agree with is untouched by React's own diff).
-  const box = useRef<HTMLInputElement | null>(null);
-  useLayoutEffect(() => { if (box.current && box.current.checked !== checked) { box.current.checked = checked; } });
+  const mark = (el: HTMLInputElement | null) => { if (el) { if (inert) { el.setAttribute('aria-disabled', 'true'); } else { el.removeAttribute('aria-disabled'); } } box.current = el; };
   return <Dom tag="input" type="checkbox" ref={mark} data-c={color} aria-label={label} checked={checked}
-    onChange={toggle} onClick={(e: { preventDefault(): void }) => { if (wentTo) { e.preventDefault(); } }}
-    style={[cls('day-circle'), { borderColor: t.line, backgroundColor: checked ? t.bg : 'transparent', '--circle-fg': t.fg, cursor: wentTo ? 'default' : 'pointer' }]} />;
+    onChange={onToggle} onClick={(e: { preventDefault(): void }) => { if (inert) { e.preventDefault(); } }}
+    style={[cls('day-circle'), { borderColor: t.line, backgroundColor: checked ? t.bg : 'transparent', '--circle-fg': t.fg, cursor: inert ? 'default' : 'pointer' }]} />;
 }
 
 /** The li of a to-do (plain or being edited). */
@@ -280,6 +298,41 @@ function PlainRow({ kit, row, drag, places, onOpen }: { kit: Kit; row: TodoRow; 
   );
 }
 const noSelect = Platform.select({ web: { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as object, default: {} });
+
+/** The CalMind row whose Delete is showing. */
+let picked: { id: string; date: string; confirm: boolean } | null = null;
+
+/** A reminder of CalMind's calendar: its circle ticks it and a press on its words offers Delete, both in the planner only. */
+function CalRow({ kit, row, nearEnd }: { kit: Kit; row: CalmindReminder; nearEnd: boolean }) {
+  const ctx = useCtx();
+  const color = ownerColor(ctx, [row.owner]);
+  const armed = picked?.id === row.id && picked.date === ctx.date ? picked : null;
+  const pick = (next: typeof picked) => { picked = next; kit.rerender(); };
+  const pressing = useRef(false);
+  const chip = row.from ? `from ${dayLabel(row.from, { weekday: 'short' })} ${dayLabel(row.from, { month: 'short', day: 'numeric' })}` : row.time === undefined ? '' : timeLabel(row.time);
+  const web = !isWeb ? {} : {
+    onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Escape' && armed) { e.stopPropagation(); pick(null); } },
+    onPointerDown: () => { pressing.current = true; },
+    onPointerUp: () => { setTimeout(() => { pressing.current = false; }, 0); },
+    onBlur: (e: { relatedTarget: Node | null; currentTarget: Node }) => { if (armed && !pressing.current && !(e.relatedTarget && e.currentTarget.contains(e.relatedTarget))) { pick(null); } },
+  };
+  return (
+    <Box role="listitem" className={`day-task day-calrem${row.done ? ' day-done' : ''}`} data={{ id: row.id, row: 'calmind' }}
+      style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, armed && ts.editing, armed?.confirm && kit.phone && ts.noted]} {...web as object}>
+      <Check color={color} checked={row.done} label={`${row.done ? 'Reopen' : 'Complete'} ${row.text}`} inert={false}
+        onToggle={() => void ctx.state.markCalmind(row.id, row.done ? 'open' : 'done', ctx.date)} />
+      <Btn className="day-task-title" label={`${row.text}, from CalMind`} onPress={() => pick(armed ? null : { id: row.id, date: ctx.date, confirm: false })} style={[ts.titleBtn, noSelect]}>
+        <Txt numberOfLines={1} style={[ts.title, row.done && ts.titleDone]}>{row.text}</Txt>
+      </Btn>
+      {chip ? <Txt numberOfLines={1} className="day-from" style={[ts.from, noSelect]}>{chip}</Txt> : null}
+      <Box aria-hidden style={ts.source}><Icon name="calmind" color={T.dim} /></Box>
+      <Txt className="day-who sr-only" data={{ c: color }} style={shellStyles.srOnly}>{kit.nameOf(row.owner)}</Txt>
+      {armed ? <InDelete what="task" text={row.text} confirm={armed.confirm}
+        onPress={() => { if (!armed.confirm) { pick({ ...armed, confirm: true }); return; } picked = null; void ctx.state.markCalmind(row.id, 'hidden', ctx.date); }} /> : null}
+      {armed?.confirm ? <InError message="Deletes it from PlanMind only." style={kit.phone ? ts.errorPad : [ts.errorWide, nearEnd && ts.errorAbove]} /> : null}
+    </Box>
+  );
+}
 
 /** This day's own open to-dos in their order (no carried or done row): what Alt+Up and Alt+Down step through. */
 const ownOpen = (kit: Kit) => kit.view.todosOpen.filter(movable).map(r => r.item.id);
@@ -460,6 +513,9 @@ const ts = themed(() => StyleSheet.create({
   errorWide: { ...wideErr, backgroundColor: T.surface, borderColor: T.line, fontSize: 11, lineHeight: 14 },
   errorAbove: { top: 'auto' as unknown as number, bottom: '100%', marginTop: 0, marginBottom: 2 },
   errorPad: { paddingLeft: 30 },
+  source: { flexShrink: 0, opacity: 0.8 },
+  // On a phone the note under an armed Delete takes a line of its own, so the row grows for it.
+  noted: { flexBasis: 'auto', flexShrink: 0, maxHeight: 'none' as never, paddingBottom: 2 },
   moreRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
   moreRowPhone: { flexShrink: 0, marginTop: 3 },
   more: { minHeight: 28, paddingVertical: 2, paddingHorizontal: 10, borderWidth: 1, borderColor: T.line, borderRadius: 8, justifyContent: 'center' },

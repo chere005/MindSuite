@@ -3,7 +3,8 @@ declare(strict_types=1);
 namespace PlanMind;
 
 /**
- * CalMind's events on the Day schedule (the owner, 2026-11-09: "pull events from CalMind onto our daily planner"). READ-ONLY: nothing
+ * CalMind's events on the Day schedule (the owner, 2026-11-09: "pull events from CalMind onto our daily planner") and the reminders on
+ * CalMind's calendar as that day's to-dos (the owner, 2026-12-14). READ-ONLY: nothing
  * here writes to CalMind, and nothing of CalMind is copied into the planner store. CalMind runs on this same host as the same web
  * user, so its store is read where it lies: `records-<user>.json` in its data dir, an `ENC1:` file (AES-256-CBC, the IV first,
  * the key the SHA-256 of the trimmed `.datakey`), exactly CalMind's server/lib/store.php. The accounts are the same names (the two
@@ -25,6 +26,10 @@ namespace PlanMind;
 
 const CALMIND_REPEAT_MAX = 400;
 const CALMIND_TEXT_MAX = 500;
+/** The household's ticks and deletes of CalMind reminders, in its own data directory: CalMind never learns of them. */
+const CALMIND_MARKS_FILE = 'calmind-reminders.json';
+/** The most marks kept; the oldest go first. */
+const CALMIND_MARKS_MAX = 4000;
 /** The widest window one request may ask for, in days. */
 const CALMIND_RANGE_MAX = 62;
 /** The most days one all-day occurrence covers (a typo for an end date must not flood the strip). */
@@ -73,7 +78,8 @@ function calmind_share(array $recs, string $viewer): array {
     $p = is_array($rec) && empty($rec['deleted']) && is_array($rec['payload'] ?? null) ? $rec['payload'] : [];
     $names = fn(mixed $v) => array_values(array_filter(is_array($v) ? $v : [], 'is_string'));
     $sel = is_array($p['sel'] ?? null) && is_array($p['sel'][$viewer] ?? null) ? $p['sel'][$viewer] : null;
-    return ['partners' => $names($p['partners'] ?? null), 'calendars' => $names($sel !== null ? ($sel['calendars'] ?? null) : ($p['calendars'] ?? null))];
+    $pick = fn(string $key) => $names($sel !== null ? ($sel[$key] ?? null) : ($p[$key] ?? null));
+    return ['partners' => $names($p['partners'] ?? null), 'calendars' => $pick('calendars'), 'folders' => $pick('folders')];
 }
 
 /** The occurrence `i` steps after `start` (CalMind repeats.ts repeatStep: month and year steps keep the day, clamped). */
@@ -236,11 +242,111 @@ function calmind_pieces(array $recs, string $owner, ?array $calendars, string $f
     return $out;
 }
 
+/** CalMind's calendar preference: which reminder folders reach the calendar ('all', 'dated' or 'none', by folder id). */
+function calmind_folder_modes(array $recs): array {
+    $rec = $recs['prefs_calendar'] ?? null;
+    $modes = is_array($rec) && empty($rec['deleted']) ? ($rec['payload']['folderModes'] ?? null) : null;
+    return is_array($modes) ? $modes : [];
+}
+
+/**
+ * The reminders of `$owner` on CalMind's calendar for the days `from` to `to`, one row per reminder and day, by CalMind's rule
+ * (core day.ts dayItems): a dated reminder on each day it falls on; an open late one on `today` too; an undated open one of a folder
+ * that rides (`all`) on `today`; a folder switched to `none` nowhere. `$folders` limits them to those folder ids (null: every
+ * folder); `$modes` is the VIEWER's preference, as CalMind draws a partner's rows with it too. A done one stays on its own day only.
+ * `$marks` are the planner's own ticks and deletes by id (owner:record:occurrence date), laid over CalMind's state.
+ *
+ * @return list<array{id: string, owner: string, date: string, text: string, done: bool, time?: int, from?: string}>
+ */
+function calmind_reminder_pieces(array $recs, string $owner, ?array $folders, array $modes, array $marks, string $from, string $to, string $today): array {
+    $rides = [];
+    foreach ($recs as $id => $r) {
+        if (is_array($r) && ($r['type'] ?? '') === 'folder' && empty($r['deleted']) && ($r['payload']['app'] ?? 'reminders') === 'reminders') {
+            $rides[(string)$id] = !empty($r['payload']['rideAlong']);
+        }
+    }
+    $allowed = $folders === null ? null : array_flip($folders);
+    $out = [];
+    foreach ($recs as $id => $r) {
+        if (!is_array($r) || ($r['type'] ?? '') !== 'reminder' || !empty($r['deleted']) || !is_array($r['payload'] ?? null)) { continue; }
+        $p = $r['payload'];
+        $folder = is_string($p['folderId'] ?? null) ? $p['folderId'] : '';
+        if ($allowed !== null && !isset($allowed[$folder])) { continue; }
+        $mode = $modes[$folder] ?? (($rides[$folder] ?? false) ? 'all' : 'dated');
+        if ($mode === 'none') { continue; }
+        $due = $p['due'] ?? null;
+        if ($due === '') { $due = null; }
+        if ($due !== null && (!is_string($due) || !valid_date($due))) { continue; }
+        if ($due === null && $mode !== 'all') { continue; }
+        $text = trim(is_string($p['text'] ?? null) ? $p['text'] : '');
+        $text = mb_substr($text === '' ? 'Reminder' : $text, 0, CALMIND_TEXT_MAX, 'UTF-8');
+        $time = calmind_minutes($p['time'] ?? null);
+        $calDone = !empty($p['done']);
+        $order = [(string)($p['time'] ?? ''), is_string($p['ord'] ?? null) ? $p['ord'] : '', (string)$id];
+        $add = function (string $key, ?string $own, string $day, bool $done) use (&$out, $owner, $text, $time, $order, $due, $from, $to): void {
+            if ($day < $from || $day > $to) { return; }
+            $out[] = [[$day, $due ?? '', ...$order], ['id' => $key, 'owner' => $owner, 'date' => $day, 'text' => $text, 'done' => $done]
+                + ($time === null ? [] : ['time' => $time]) + ($own !== null && $own < $day ? ['from' => $own] : [])];
+        };
+        $days = $due === null ? [] : calmind_repeat_dates($due, $p['repeat'] ?? null, $from, $to);
+        // The occurrence that can be late: the stored due date itself, inside the window or not.
+        if ($due !== null && !in_array($due, $days, true)) { $days[] = $due; }
+        $onToday = in_array($today, $days, true);
+        foreach ($due === null ? [null] : $days as $day) {
+            $key = "$owner:$id:" . ($day ?? '');
+            $mark = is_array($marks[$key] ?? null) ? $marks[$key] : [];
+            if (!empty($mark['hidden'])) { continue; }
+            $done = is_bool($mark['done'] ?? null) ? $mark['done'] : $calDone;
+            if ($day !== null) { $add($key, null, $day, $done); }
+            // A tick made on a later day (today's late or riding row) shows as done there as well.
+            $on = $done && is_string($mark['on'] ?? null) && valid_date($mark['on']) ? $mark['on'] : null;
+            if ($on !== null && $on !== $day) { $add($key, $day, $on, true); }
+            elseif (!$done && ($day === null || ($day === $due && $due < $today && !$onToday))) { $add($key, $day, $today, false); }
+        }
+    }
+    usort($out, fn($x, $y) => $x[0] <=> $y[0]);
+    return array_column($out, 1);
+}
+
+/** The household's marks. No file is no marks; a file that will not read throws, so a deleted reminder cannot silently come back. */
+function calmind_marks(string $dir): array {
+    $file = $dir . '/' . CALMIND_MARKS_FILE;
+    if (!is_file($file)) { return []; }
+    $raw = @file_get_contents($file);
+    $marks = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($marks)) { throw new \RuntimeException('calmind: marks unreadable'); }
+    return $marks;
+}
+
+/**
+ * The markCalmind action: the household ticks, unticks or deletes a CalMind reminder in the planner only. CalMind's store is not
+ * written. A reminder deleted in CalMind is gone here too, mark or no mark.
+ *
+ * @return array{id: string, mark: 'done'|'open'|'hidden'}
+ */
+function op_mark_calmind(array $input, string $user, string $dir): array {
+    if (!in_array($user, pm_person_lists(), true)) { throw new RequestError('Access denied.', 403, 'forbidden'); }
+    $id = $input['id'] ?? null; $mark = $input['mark'] ?? null; $date = $input['date'] ?? null;
+    $parts = is_string($id) && preg_match('/^([a-z][a-z0-9_-]{0,31}):[^:\x00-\x20]{1,128}:(?:\d{4}-\d\d-\d\d)?$/D', $id, $m) ? $m : null;
+    if ($parts === null || !in_array($parts[1], pm_person_lists(), true) || !in_array($mark, ['done', 'open', 'hidden'], true) || !is_string($date) || !valid_date($date)) {
+        throw new RequestError('Invalid request.', 400, 'invalid');
+    }
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) { throw new \RuntimeException('Cannot create the planner storage.'); }
+    $file = $dir . '/' . CALMIND_MARKS_FILE;
+    \MindSuite\Files\with_file_lock($file . '.lock', function () use ($dir, $file, $id, $mark, $date): void {
+        $marks = calmind_marks($dir);
+        unset($marks[$id]);
+        $marks[$id] = match ($mark) { 'done' => ['done' => true, 'on' => $date], 'open' => ['done' => false], 'hidden' => ['hidden' => true] };
+        \MindSuite\Files\atomic_write($file, json_encode(array_slice($marks, -CALMIND_MARKS_MAX, null, true), JSON_THROW_ON_ERROR));
+    });
+    return ['id' => $id, 'mark' => $mark];
+}
+
 /**
  * GET ?calmind=1&from=&to=: the CalMind pieces `$viewer` may see on those planner days (at most CALMIND_RANGE_MAX of them). The
  * viewer's own calendars whole; the other person's only what they share with the viewer, while both name each other as partners.
  */
-function calmind_events(string $dir, string $viewer, mixed $from, mixed $to, ?array $bothCalendar = null): array {
+function calmind_events(string $dir, string $viewer, mixed $from, mixed $to, ?array $bothCalendar = null, array $marks = [], ?string $today = null): array {
     if (!in_array($viewer, pm_person_lists(), true)) { throw new RequestError('Access denied.', 403, 'forbidden'); }
     if (!is_string($from) || !is_string($to) || !valid_date($from) || !valid_date($to) || $to < $from || calmind_days($from, $to) >= CALMIND_RANGE_MAX) {
         throw new RequestError('Invalid date range.', 400, 'invalid');
@@ -248,6 +354,9 @@ function calmind_events(string $dir, string $viewer, mixed $from, mixed $to, ?ar
     $mine = calmind_records($dir, $viewer);
     $events = calmind_pieces($mine, $viewer, null, $from, $to, $bothCalendar);
     $allDay = calmind_allday_pieces($mine, $viewer, null, $from, $to, $bothCalendar);
+    $today ??= gmdate('Y-m-d');
+    $modes = calmind_folder_modes($mine);
+    $reminders = calmind_reminder_pieces($mine, $viewer, null, $modes, $marks, $from, $to, $today);
     foreach (pm_person_lists() as $other) {
         if ($other === $viewer) { continue; }
         $theirs = calmind_records($dir, $other);
@@ -255,8 +364,9 @@ function calmind_events(string $dir, string $viewer, mixed $from, mixed $to, ?ar
         if (!in_array($viewer, $share['partners'], true) || !in_array($other, calmind_share($mine, $other)['partners'], true)) { continue; }
         $events = [...$events, ...calmind_pieces($theirs, $other, $share['calendars'], $from, $to, $bothCalendar)];
         $allDay = [...$allDay, ...calmind_allday_pieces($theirs, $other, $share['calendars'], $from, $to, $bothCalendar)];
+        $reminders = [...$reminders, ...calmind_reminder_pieces($theirs, $other, $share['folders'], $modes, $marks, $from, $to, $today)];
     }
-    return ['events' => $events, 'allDay' => $allDay];
+    return ['events' => $events, 'allDay' => $allDay, 'reminders' => $reminders];
 }
 
 /**

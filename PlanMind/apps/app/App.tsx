@@ -52,7 +52,7 @@ export default function App() {
       const place = takePlace();
       if (place?.tab) { ui.setTab(place.view, place.tab); }
       state = createState(first, {
-        load: api.load, send: api.send, setTheme: api.setTheme, calmind: api.calmind, setCalmind: api.setCalmind, setBothColor: api.setBothColor,
+        load: api.load, send: api.send, setTheme: api.setTheme, calmind: api.calmind, setCalmind: api.setCalmind, markCalmind: api.markCalmind, setBothColor: api.setBothColor,
         hidden: appHidden, release, lifecycle,
       }, place ?? undefined);
       const st = state;

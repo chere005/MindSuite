@@ -23,7 +23,8 @@ try {
         // CalMind's events for a run of planner days: read from CalMind's own store, read-only (planner_calmind.php).
         session_write_close();
         $bothCalendar = \PlanMind\calmind_both_calendar($planDir);
-        echo json_encode(\PlanMind\calmind_events($calmindDir, $user, $_GET['from'] ?? null, $_GET['to'] ?? null, $bothCalendar), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        $marks = \PlanMind\calmind_marks(pm_calmind_marks_dir());
+        echo json_encode(\PlanMind\calmind_events($calmindDir, $user, $_GET['from'] ?? null, $_GET['to'] ?? null, $bothCalendar, $marks, pm_today()), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     } elseif ($method === 'GET') {
         $csrf = $_SESSION['csrf']; $theme = theme_get(); $calmind = pm_calmind_hidden() ? 'hidden' : 'shown'; $bothColor = \PlanMind\both_color_get(); session_write_close();
         $data = pm_store()->transaction('tasks', fn($db) => $db);
@@ -61,6 +62,11 @@ try {
         if (($input['action'] ?? null) === 'setCalmind') {
             // Whether the Day shows CalMind's events: an account preference beside the theme, not planner data.
             echo json_encode(\PlanMind\op_set_calmind($input, $user, 'pm_calmind_set', 'pm_calmind_hidden'), JSON_THROW_ON_ERROR);
+            exit;
+        }
+        if (($input['action'] ?? null) === 'markCalmind') {
+            // A CalMind reminder ticked, unticked or deleted in the planner: kept beside the planner store, never written to CalMind.
+            echo json_encode(\PlanMind\op_mark_calmind($input, $user, pm_calmind_marks_dir()), JSON_THROW_ON_ERROR);
             exit;
         }
         $today = pm_today();
