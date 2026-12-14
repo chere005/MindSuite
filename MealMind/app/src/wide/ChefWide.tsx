@@ -24,7 +24,7 @@
  * username pill with Account, Settings, Search, Undo last delete and Sign out.
  * The sidebar holds navigation only.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { byRecOrd, duplicateItem, newId, ordBetween, defaultNoteTitle, searchRecords, type Rec } from '@calmind/core';
 import { useStore } from '../store';
@@ -34,7 +34,7 @@ import { Field, Scroll } from '../ui';
 import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame, useWide } from '../components/WideFrame';
 import { AccountMenu, type AccountMenuItem } from '../components/SuiteTopBar';
 import { PieDot } from '../components/PieDot';
-import { FolderManager } from '../components/FolderManager';
+import { RecipeFolderManager } from '../components/RecipeFolderManager';
 import { useToast } from '../components/Toast';
 import { ShoppingReview } from '../components/ShoppingReview';
 import { DoneShopping } from '../components/DoneShopping';
@@ -49,7 +49,7 @@ import { TopBar } from '../chrome';
 import { pantryTexts } from '../addToShopping';
 import { listOf } from '../chefflows';
 import { addToCook, dropFromCook, newCook, newReview, useChefSession } from '../session';
-import { NO_SELECTION, closeRecipePane, hitSection, isTextTarget, recipeFacts, recipeFolders, recipeGroups, selectOnly, shownRecipe, tapRecipe, tickRecipe, type RecipeSel } from '../wideflows';
+import { NO_SELECTION, closeRecipePane, filingSection, hitSection, isTextTarget, narrowGroups, recipeFacts, recipeFolders, recipeGroups, selectOnly, shownRecipe, tapRecipe, tickRecipe, type RecipeSel } from '../wideflows';
 import { wideColors } from './parts';
 import { WideRecipes } from './WideRecipes';
 import { RecipeDetail } from './RecipeDetail';
@@ -67,6 +67,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
 
   const [query, setQuery] = useState('');
   const [folderId, setFolderId] = useState<string | null>(null);
+  const [sectionId, setSectionId] = useState<string | null>(null);
   // Picks, Review and Cook are the session's, shared with the phone layout.
   const { picked, setPicked, review, setReview, cook, setCook, setCookState } = useChefSession();
   const [view, setView] = useState<View_>('list');
@@ -87,7 +88,10 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   const facts = useMemo(() => recipeFacts(allNotes, pantry, cache.current), [allNotes, pantry]);
   const folders = useMemo(() => recipeFolders(recs), [recs]);
   const folderName = useCallback((id: string) => folders.find((f) => f.id === id)?.payload.name ?? '', [folders]);
-  const groups = useMemo(() => recipeGroups(recs, { folderId }), [recs, folderId]);
+  const tree = useMemo(() => recipeGroups(recs, { folderId: null }), [recs]);
+  // A section narrowed to carries its folder with it, wherever that now is.
+  const { groups, section } = useMemo(() => narrowGroups(tree, folderId, sectionId), [tree, folderId, sectionId]);
+  const shownFolderId = section?.payload.folderId ?? folderId;
   const noteById = (id: string | null) => (id ? allNotes.find((n) => n.id === id) : undefined);
   const shopCount = listOf(recs, 'shopping')?.rows.length ?? 0;
   const pantryCount = listOf(recs, 'pantry')?.rows.length ?? 0;
@@ -106,10 +110,10 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   );
 
   /* ── Moves ── */
-  const go = (t: Tab, fid: string | null = null) => {
-    setQuery(''); setView('list'); setReview(null); setFolderId(fid); onTab(t);
+  const go = (t: Tab, fid: string | null = null, sid: string | null = null) => {
+    setQuery(''); setView('list'); setReview(null); setFolderId(fid); setSectionId(sid); onTab(t);
   };
-  const openRecipe = (id: string) => { setQuery(''); setView('list'); setFolderId(null); setSel(selectOnly(id)); onTab('notes'); };
+  const openRecipe = (id: string) => { setQuery(''); setView('list'); setFolderId(null); setSectionId(null); setSel(selectOnly(id)); onTab('notes'); };
   // ONE recipe; a second is added from inside Cook ("+ Add a recipe").
   const startCook = (id: string, variantId: string | null) => { setView('list'); setCook(newCook([id], id, variantId)); };
   const duplicate = (id: string) => {
@@ -131,9 +135,9 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
     setReview(next.length === 0 ? null : newReview(recs, next));
   };
   const newRecipe = () => {
-    const fid = folderId ?? folders[0]?.id;
-    const sec = recs.filter((r): r is Rec<'section'> => r.type === 'section' && !r.deleted && r.payload.folderId === fid).sort(byRecOrd)[0];
-    if (!fid || !sec) { toast('Make a recipe folder first.'); return; }
+    const sec = filingSection(recs, shownFolderId, section);
+    if (!sec) { toast('Make a recipe folder first.'); return; }
+    const fid = sec.payload.folderId;
     const id = newId();
     const first = allNotes.filter((n) => n.payload.sectionId === sec.id).sort(byRecOrd)[0];
     mutate((e) => e.put({
@@ -146,9 +150,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   /** A reviewed photo import, saved as a recipe and shown in the pane. With
    *  no section to hold it the review stays open and says so. */
   const saveImported = (got: { title: string; body: string }): string | null => {
-    const fid = folderId ?? folders[0]?.id;
-    const sec = recs.filter((r): r is Rec<'section'> => r.type === 'section' && !r.deleted && r.payload.folderId === fid).sort(byRecOrd)[0];
-    const rec = importedRecord(recs, fid ? sec : undefined, got, newId());
+    const rec = importedRecord(recs, filingSection(recs, shownFolderId, section), got, newId());
     if (!rec) return NO_SECTION;
     mutate((e) => e.put(rec));
     setImportOpen(false);
@@ -294,8 +296,9 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   } else {
     main = (
       <WideRecipes
-        title={folderId ? folderName(folderId) : 'All recipes'}
+        title={section ? `${folderName(section.payload.folderId)} · ${section.payload.name}` : folderId ? folderName(folderId) : 'All recipes'}
         groups={groups}
+        pinned={section !== null}
         facts={facts}
         picked={picked}
         shownId={shownId}
@@ -353,28 +356,41 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
       <SidebarTitle title={APP_NAME} colors={colors} />
       <Field testID="wide-search-field" {...({ ref: (el: TextInput | null) => { searchField.current = el; } } as object)}
         value={query} onChangeText={setQuery} placeholder="Search" style={s.search} />
-      <SidebarItem testID="side-recipes" label="Recipes" count={allNotes.length} active={onRecipes && folderId === null} onPress={() => go('notes')} colors={colors} />
+      <SidebarItem testID="side-recipes" label="Recipes" count={allNotes.length} active={onRecipes && shownFolderId === null} onPress={() => go('notes')} colors={colors} />
       <SidebarItem testID="side-shopping" label="Shopping" count={shopCount} active={query.trim() === '' && tab === 'shopping'} onPress={() => go('shopping')} colors={colors} />
       <SidebarItem testID="side-pantry" label="Pantry" count={pantryCount} active={query.trim() === '' && tab === 'pantry'} onPress={() => go('pantry')} colors={colors} />
       {folders.length > 0 && <SidebarLabel label="Folders" colors={colors} />}
-      {folders.map((f) => (
-        <SidebarItem
-          key={f.id}
-          testID={`side-folder-${f.payload.name}`}
-          label={f.payload.name}
-          count={allNotes.filter((n) => n.payload.folderId === f.id).length}
-          active={onRecipes && folderId === f.id}
-          onPress={() => go('notes', f.id)}
-          colors={colors}
-          leading={<View style={[s.dot, { backgroundColor: f.payload.color }]} />}
-        />
+      {tree.map(({ folder: f, sections }) => (
+        <Fragment key={f.id}>
+          <SidebarItem
+            testID={`side-folder-${f.payload.name}`}
+            label={f.payload.name}
+            count={allNotes.filter((n) => n.payload.folderId === f.id).length}
+            active={onRecipes && section === null && folderId === f.id}
+            onPress={() => go('notes', f.id)}
+            colors={colors}
+            leading={<View style={[s.dot, { backgroundColor: f.payload.color }]} />}
+          />
+          {sections.map((x) => (
+            <SidebarItem
+              key={x.section.id}
+              testID={`side-section-${f.payload.name}-${x.section.payload.name}`}
+              label={x.section.payload.name}
+              count={x.notes.length}
+              active={onRecipes && section?.id === x.section.id}
+              onPress={() => go('notes', f.id, x.section.id)}
+              colors={colors}
+              leading={<View style={s.indent} />}
+            />
+          ))}
+        </Fragment>
       ))}
     </>
   );
 
   /* ── The bar over the main pane: the phone's title, the folder pie, the username pill ── */
   const barTitle = query.trim() !== '' ? 'Search' : tab === 'shopping' ? 'Shopping' : tab === 'pantry' ? 'Pantry' : 'Recipes';
-  const shownFolder = folderId ? folders.find((f) => f.id === folderId) : undefined;
+  const shownFolder = shownFolderId ? folders.find((f) => f.id === shownFolderId) : undefined;
   const folderItems: AccountMenuItem[] = [
     { key: 'all', label: 'All recipes', testID: 'wide-folder-all', leading: <PieDot rainbow colors={[]} size={14} />,
       trailing: !shownFolder ? <Text style={s.tick}>✓</Text> : undefined, onPress: () => go('notes') },
@@ -401,7 +417,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
     <NavCtx.Provider value={nav}>
       <WideFrame sidebar={sidebar} main={<View style={s.fill}><TopBar title={barTitle} controls={picker} />{main}</View>}
         detail={detail} onCloseDetail={closeDetail} colors={colors} />
-      {manageFolders && <FolderManager app="notes" onClose={() => setManageFolders(false)} />}
+      {manageFolders && <RecipeFolderManager app="notes" onClose={() => setManageFolders(false)} />}
       {importOpen && <RecipeImport onClose={() => setImportOpen(false)} onSave={saveImported} />}
     </NavCtx.Provider>
   );
@@ -414,6 +430,8 @@ const s = themed(() => StyleSheet.create({
   finishPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: 380, backgroundColor: T.surface, borderLeftWidth: 1, borderLeftColor: T.line },
   search: { marginHorizontal: 4, marginBottom: 10, fontSize: 14, paddingVertical: 8 },
   dot: { width: 10, height: 10, borderRadius: 5 },
+  // A section sits in from its folder's name.
+  indent: { width: 22 },
   tick: { color: T.accent, fontSize: 14, fontWeight: '700' },
   // The Review's back row and its column are one block, centred in the pane.
   backRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 760, alignSelf: 'center' },

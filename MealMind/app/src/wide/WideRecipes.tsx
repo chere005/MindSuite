@@ -9,7 +9,7 @@
  * "selections are more for the grocery lists"). Tapping the only selected row
  * again, Clear or Esc deselects. What the bar offers is `recipeBarActions`.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, Text, View } from 'react-native';
 import { useFolds } from '../folds';
 import { Chevron } from '../components/Chevron';
@@ -18,7 +18,7 @@ import { Pill, Scroll } from '../ui';
 import { TickBox, okColor } from '../components/chefui';
 import { toBuyLabel } from '../chefflows';
 import {
-  RECIPE_TABLE, groupedNotes, pickedNames, readRecipeColumnWidths, recipeBarActions, recipeColumnLayout, selectedLabel,
+  RECIPE_TABLE, groupedNotes, pickedNames, readRecipeColumnWidths, recipeBarActions, recipeColumnLayout, selectedLabel, tableRows,
   type RecipeColumn, type RecipeColumnWidths, type RecipeFact, type RecipeGroup,
 } from '../wideflows';
 import { ColumnGrip } from './ColumnGrip';
@@ -27,6 +27,8 @@ import { PaneHead } from './parts';
 export type WideRecipesProps = {
   title: string;
   groups: RecipeGroup[];
+  /** Narrowed to one section: its headers do not fold. */
+  pinned: boolean;
   facts: ReadonlyMap<string, RecipeFact>;
   picked: readonly string[];
   /** The recipe the detail pane shows (`shownRecipe`). */
@@ -75,9 +77,31 @@ export function WideRecipes(p: WideRecipesProps) {
       lineColor={T.muted} activeColor={T.accent} onChange={(width) => resize(key, width)} />
   );
   const pickedSet = new Set(p.picked);
-  // The phone's folder fold state, same key: what is shut there is shut here.
-  const folds = useFolds('calmind.foldedFolders.notes');
+  // The phone's fold state, same keys: what is shut there is shut here.
+  const folderFolds = useFolds('calmind.foldedFolders.notes');
+  const sectionFolds = useFolds('calmind.folded.notes');
+  const rows = tableRows(p.groups, { folders: folderFolds.shut, sections: sectionFolds.shut }, p.pinned);
   const total = groupedNotes(p.groups).length;
+  const folderIds = p.groups.map((g) => g.folder.id);
+  const sectionIds = p.groups.flatMap((g) => g.sections.map((x) => x.section.id));
+  /** A folder's or a section's heading row: a tap folds it, a hold folds its whole level. */
+  const head = (folds: typeof folderFolds, level: string[], id: string, name: string, open: boolean, testID: string, style: object, children: ReactNode) => (
+    <Pressable
+      key={id}
+      testID={testID}
+      disabled={p.pinned}
+      {...(p.pinned ? {} : {
+        accessibilityRole: 'button' as const,
+        accessibilityLabel: `${name}, ${open ? 'collapse' : 'expand'}`,
+        accessibilityState: { expanded: open },
+      })}
+      onPress={() => folds.toggle(id)}
+      onLongPress={() => folds.foldAll(level, open)}
+      style={style}
+    >
+      {children}
+    </Pressable>
+  );
   return (
     <View style={s.root} testID="wide-recipes">
       <View>
@@ -108,46 +132,47 @@ export function WideRecipes(p: WideRecipesProps) {
       <Scroll style={s.list} contentContainerStyle={s.listIn}>
         <View>
           {total === 0 && p.groups.length === 0 && <Text style={s.empty}>No recipes here yet.</Text>}
-          {p.groups.map((g) => {
-            const open = folds.isOpen(g.folder.id);
+          {rows.map((row) => {
+            if (row.kind === 'folder') {
+              const { id, payload: { name, color } } = row.folder;
+              return head(folderFolds, folderIds, id, name, row.open, `wide-fold-${name}`, s.head, (
+                <>
+                  <View style={s.chev}>{!p.pinned && <Chevron open={row.open} color={T.text} />}</View>
+                  <View style={[s.dot, { backgroundColor: color }]} />
+                  <Text style={s.headName} numberOfLines={1}>{name}</Text>
+                  <Text style={s.headCount}>{row.count}</Text>
+                </>
+              ));
+            }
+            if (row.kind === 'section') {
+              const { id, payload: { name } } = row.section;
+              return head(sectionFolds, sectionIds, id, name, row.open, `wide-secfold-${name}`, s.subHead, (
+                <>
+                  <View style={s.chev}>{!p.pinned && <Chevron open={row.open} />}</View>
+                  <Text style={s.subName} numberOfLines={1}>{name}</Text>
+                  <Text style={s.headCount}>{row.count}</Text>
+                </>
+              ));
+            }
+            const n = row.note;
+            const f = p.facts.get(n.id);
+            const on = pickedSet.has(n.id);
             return (
-              <View key={g.folder.id}>
-                <Pressable
-                  testID={`wide-fold-${g.folder.payload.name}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${g.folder.payload.name}, ${open ? 'collapse' : 'expand'}`}
-                  accessibilityState={{ expanded: open }}
-                  onPress={() => folds.toggle(g.folder.id)}
-                  onLongPress={() => folds.foldAll(p.groups.map((x) => x.folder.id), open)}
-                  style={s.head}
-                >
-                  <View style={s.chev}><Chevron open={open} color={T.text} /></View>
-                  <View style={[s.dot, { backgroundColor: g.folder.payload.color }]} />
-                  <Text style={s.headName} numberOfLines={1}>{g.folder.payload.name}</Text>
-                  <Text style={s.headCount}>{g.notes.length}</Text>
-                </Pressable>
-                {open && g.notes.map((n) => {
-                  const f = p.facts.get(n.id);
-                  const on = pickedSet.has(n.id);
-                  return (
-                    <Pressable
-                      key={n.id}
-                      testID="recipe-row"
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                      onPress={() => p.onTap(n.id)}
-                      style={(st: PressableStateCallbackType) => [s.row, (st as { hovered?: boolean }).hovered && s.rowHover, on && s.rowPicked, p.shownId === n.id && s.rowShown]}
-                    >
-                      <View style={s.cPick}>
-                        <TickBox testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
-                      </View>
-                      <Text testID="recipe-cell-name" style={[s.td, size.recipe, s.cName, s.name]} numberOfLines={1}>{n.payload.title}</Text>
-                      <Text testID="recipe-cell-ingredients" style={[s.td, size.ingredients, s.countCell, s.alignNum, s.num]}>{f && f.buy !== null ? f.ingredients : '–'}</Text>
-                      <Text testID="recipe-cell-buy" style={[s.td, size.buy, s.countCell, s.alignNum, f?.buy === 0 && s.have]} numberOfLines={1}>{f && f.buy !== null ? toBuyLabel(f.buy) : '–'}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Pressable
+                key={n.id}
+                testID="recipe-row"
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => p.onTap(n.id)}
+                style={(st: PressableStateCallbackType) => [s.row, (st as { hovered?: boolean }).hovered && s.rowHover, on && s.rowPicked, p.shownId === n.id && s.rowShown]}
+              >
+                <View style={s.cPick}>
+                  <TickBox testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
+                </View>
+                <Text testID="recipe-cell-name" style={[s.td, size.recipe, s.cName, s.name, row.inSection && s.nameInSection]} numberOfLines={1}>{n.payload.title}</Text>
+                <Text testID="recipe-cell-ingredients" style={[s.td, size.ingredients, s.countCell, s.alignNum, s.num]}>{f && f.buy !== null ? f.ingredients : '–'}</Text>
+                <Text testID="recipe-cell-buy" style={[s.td, size.buy, s.countCell, s.alignNum, f?.buy === 0 && s.have]} numberOfLines={1}>{f && f.buy !== null ? toBuyLabel(f.buy) : '–'}</Text>
+              </Pressable>
             );
           })}
         </View>
@@ -193,6 +218,10 @@ const s = themed(() => StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   headName: { color: T.text, fontSize: 15, fontWeight: '700', flexShrink: 1 },
   headCount: { color: T.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
+  // A section under its folder: in from the folder's chevron, its recipes' names in line with its own.
+  subHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: RECIPE_TABLE.padding + 16, paddingRight: RECIPE_TABLE.padding, minHeight: 34, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
+  subName: { color: T.gold, fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  nameInSection: { paddingLeft: 8 },
   cPick: { width: RECIPE_TABLE.pickWidth },
   fillName: { flex: 1, minWidth: 0 },
   cName: { paddingRight: 12 },

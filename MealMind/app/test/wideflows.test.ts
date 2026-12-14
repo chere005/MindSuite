@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { shoppingPlan, type AnyRec, type Rec } from '@calmind/core';
-import { aisleRuns, buyCount, closeRecipePane, cookPickGroups, filterRows, hitSection, ingredientStates, isTextTarget, NO_SELECTION, pantryGridWidth, pantrySummary, pickedNames, recipeBarActions, readRecipeColumnWidths, recipeColumnLayout, recipeFacts, recipeGroups, groupedNotes, selectOnly, shownRecipe, shownRecipes, rowSave, selectedLabel, shoppingSummary, stillToBuyHeading, tapRecipe, tickRecipe, whereWent } from '../src/wideflows';
+import { aisleRuns, buyCount, closeRecipePane, cookPickGroups, filterRows, hitSection, ingredientStates, isTextTarget, NO_SELECTION, pantryGridWidth, pantrySummary, pickedNames, recipeBarActions, readRecipeColumnWidths, recipeColumnLayout, recipeFacts, recipeGroups, groupedNotes, narrowGroups, tableRows, filingSection, selectOnly, shownRecipe, rowSave, selectedLabel, shoppingSummary, stillToBuyHeading, tapRecipe, tickRecipe, whereWent } from '../src/wideflows';
 
 const note = (id: string, title: string, sec: string, fol: string, ord: string, ing: string[], recipe = true): Rec<'note'> => ({
   id, type: 'note', updated: 1,
@@ -43,8 +43,10 @@ describe('recipe table', () => {
     const stray = note('z', 'Stray', 'sx', 'fx', 'a', ['1 egg']);
     const g = recipeGroups([...recs, stray], { folderId: null });
     expect(groupedNotes(g).map((n) => n.id)).not.toContain('z');
-    expect(shownRecipes(g, new Set(['f1'])).map((n) => n.id)).toEqual(['b', 'c']);
-    expect(shownRecipes(g, new Set()).map((n) => n.id)).toEqual(['a', 'b', 'c']);
+    const shown = (folders: string[]) => tableRows(g, { folders: new Set(folders), sections: new Set() })
+      .flatMap((r) => (r.kind === 'recipe' ? [r.note.id] : []));
+    expect(shown(['f1'])).toEqual(['b', 'c']);
+    expect(shown([])).toEqual(['a', 'b', 'c']);
   });
   test('tags are per line; the pane count is the table count (one function)', () => {
     const lines = ['1 tsp kosher salt', '2 tsp kosher salt', '2 eggs', 'For the sauce:'];
@@ -58,6 +60,65 @@ describe('recipe table', () => {
     expect(buyCount(lines, ['eggs'])).toBe(table!.buy);
     expect(stillToBuyHeading(table!.buy!, 3)).toBe('Ingredients · 1 still to buy');
     expect(stillToBuyHeading(0, 3)).toBe('Ingredients · 3, all in your pantry');
+  });
+});
+
+describe('sections under a folder', () => {
+  const named = (id: string, name: string, fol: string, ord: string): AnyRec => ({ id, type: 'section', updated: 1, payload: { name, folderId: fol, ord } } as unknown as AnyRec);
+  // Stored out of order, so the order asserted is the records' `ord`, not the array's.
+  const recs: AnyRec[] = [
+    folder('f1', 'a'), folder('f2', 'b'), folder('f3', 'c'),
+    named('mains', 'Mains', 'f1', 'b'), named('gen1', 'General', 'f1', 'a'), named('empty', 'Desserts', 'f1', 'c'),
+    named('gen2', 'General', 'f2', 'a'), named('only', 'Breads', 'f3', 'a'),
+    note('m2', 'Stew', 'mains', 'f1', 'b', []), note('m1', 'Roast', 'mains', 'f1', 'a', []),
+    note('g1', 'Stock', 'gen1', 'f1', 'a', []), note('t', 'Toast', 'gen2', 'f2', 'a', []), note('r', 'Rye', 'only', 'f3', 'a', []),
+  ];
+  const groups = recipeGroups(recs, { folderId: null });
+  const none = { folders: new Set<string>(), sections: new Set<string>() };
+  const lines = (rows: ReturnType<typeof tableRows>) => rows.map((r) => (
+    r.kind === 'folder' ? `F ${r.folder.id} ${r.count}` : r.kind === 'section' ? `S ${r.section.id} ${r.count}` : `  ${r.note.id}`));
+
+  test('sections keep their order and empty ones stay; a sole General is no sub-level', () => {
+    expect(groups.map((g) => [g.folder.id, g.sections.map((x) => x.section.id), g.notes.map((n) => n.id)])).toEqual([
+      ['f1', ['gen1', 'mains', 'empty'], ['g1', 'm1', 'm2']],
+      ['f2', [], ['t']],
+      // A lone section with a name of its own is still shown.
+      ['f3', ['only'], ['r']],
+    ]);
+    expect(lines(tableRows(groups, none))).toEqual([
+      'F f1 3', 'S gen1 1', '  g1', 'S mains 2', '  m1', '  m2', 'S empty 0',
+      'F f2 1', '  t',
+      'F f3 1', 'S only 1', '  r',
+    ]);
+  });
+  test('a shut section hides its recipes; a hidden General cannot hide any', () => {
+    const shut = { folders: new Set(['f3']), sections: new Set(['mains', 'gen2']) };
+    expect(lines(tableRows(groups, shut))).toEqual([
+      'F f1 3', 'S gen1 1', '  g1', 'S mains 2', 'S empty 0',
+      'F f2 1', '  t',
+      'F f3 1',
+    ]);
+  });
+  test('narrowing to a section shows it alone, open whatever was shut', () => {
+    const got = narrowGroups(groups, 'f1', 'mains');
+    expect(got.section?.id).toBe('mains');
+    const shut = { folders: new Set(['f1']), sections: new Set(['mains']) };
+    expect(lines(tableRows(got.groups, shut, true))).toEqual(['F f1 2', 'S mains 2', '  m1', '  m2']);
+  });
+  test('a section that is gone, or hidden, narrows to the folder instead', () => {
+    for (const sid of ['deleted', 'gen2']) {
+      const got = narrowGroups(groups, 'f2', sid);
+      expect(got.section).toBeNull();
+      expect(got.groups.map((g) => g.folder.id)).toEqual(['f2']);
+    }
+    expect(narrowGroups(groups, null, null).groups).toHaveLength(3);
+  });
+  test('a new recipe is filed in the section narrowed to, else the folder\'s first', () => {
+    expect(filingSection(recs, 'f1', narrowGroups(groups, 'f1', 'empty').section)?.id).toBe('empty');
+    expect(filingSection(recs, 'f1', null)?.id).toBe('gen1');
+    expect(filingSection(recs, 'f3', null)?.id).toBe('only');
+    expect(filingSection(recs, null, null)?.id).toBe('gen1');
+    expect(filingSection([], null, null)).toBeUndefined();
   });
 });
 

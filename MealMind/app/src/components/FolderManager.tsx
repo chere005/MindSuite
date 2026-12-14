@@ -7,7 +7,7 @@
  * folders refuse through core, and the refusal shows). Below, "Default for new
  * items" as folder·section pills. All rules come from core/manage.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   byRecOrd,
@@ -27,7 +27,12 @@ import { CircleBtn, ConfirmDelete, Field, Pill, Scroll, WebHitSlop } from '../ui
 import { Dropdown } from './Dropdown';
 import { ordForMove, useRowDrag } from './rowdrag';
 
-export function FolderManager({ app, onClose }: { app: 'reminders' | 'notes'; onClose: () => void }) {
+export function FolderManager({ app, onClose, under }: {
+  app: 'reminders' | 'notes';
+  onClose: () => void;
+  /** Drawn under each folder's row, for an app that manages what a folder holds here. */
+  under?: (folder: Rec<'folder'>) => ReactNode;
+}) {
   const { recs, mutate, sharedRecs, sharedPartner, sharedPartnerLabel } = useStore();
   // The suite's shared recolour: a read-only row per shared folder whose
   // swatch cycles the LIGHTER shared palette — the override is mine, stored
@@ -144,6 +149,7 @@ export function FolderManager({ app, onClose }: { app: 'reminders' | 'notes'; on
                   </>
                 )}
                 </View>
+                {under?.(f)}
               </View>
             ))}
             {drag.slot === folders.length && <View style={s.dropLine} />}

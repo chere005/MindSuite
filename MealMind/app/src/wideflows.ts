@@ -12,6 +12,7 @@ import {
 } from '@calmind/core';
 import { ingredientsOf } from './addToShopping';
 import type { Plan } from './chefflows';
+import { hasSubLevel } from './sectionflows';
 import { fitColumnWidths } from './wide/fitColumnWidths';
 
 export const RECIPE_TABLE = {
@@ -90,27 +91,45 @@ export function recipeFolders(recs: readonly AnyRec[]): Rec<'folder'>[] {
     .sort(byRecOrd);
 }
 
-/** One folder's block in the recipe table: its recipes in reading order. */
-export type RecipeGroup = { folder: Rec<'folder'>; notes: Rec<'note'>[] };
+/** One section of a folder's block, with its recipes in stored order. */
+export type RecipeSection = { section: Rec<'section'>; notes: Rec<'note'>[] };
+
+/**
+ * One folder's block in the recipe table: its recipes in reading order, and the
+ * sections that sit under it. `sections` is empty when there is no sub-level to
+ * show: a folder whose only section is the seeded "General".
+ */
+export type RecipeGroup = { folder: Rec<'folder'>; notes: Rec<'note'>[]; sections: RecipeSection[] };
 
 /**
  * The table's folder blocks, in the phone's order (stored folder order; each
  * folder's notes section by section, in stored order). `folderId` narrows to
- * one folder. Empty folders keep their block, as on the phone; a note that is
- * in no recipe folder's section is not listed, as on the phone.
+ * one folder. Empty folders and sections keep their place, as on the phone; a
+ * note that is in no recipe folder's section is not listed, as on the phone.
  */
 export function recipeGroups(recs: readonly AnyRec[], opts: { folderId: string | null }): RecipeGroup[] {
   const folders = recipeFolders(recs).filter((f) => opts.folderId === null || f.id === opts.folderId);
   const sections = recs.filter((r): r is Rec<'section'> => r.type === 'section' && !r.deleted).sort(byRecOrd);
   const notes = recs.filter((r): r is Rec<'note'> => r.type === 'note' && !r.deleted).sort(byRecOrd);
   return folders.map((folder) => {
-    const out: Rec<'note'>[] = [];
-    for (const sec of sections) {
-      if (sec.payload.folderId !== folder.id) continue;
-      for (const n of notes) if (n.payload.sectionId === sec.id) out.push(n);
-    }
-    return { folder, notes: out };
+    const subs = sections
+      .filter((section) => section.payload.folderId === folder.id)
+      .map((section) => ({ section, notes: notes.filter((n) => n.payload.sectionId === section.id) }));
+    return { folder, notes: subs.flatMap((x) => x.notes), sections: hasSubLevel(subs.map((x) => x.section)) ? subs : [] };
   });
+}
+
+/**
+ * The blocks the table is narrowed to: one section (under its folder), else one
+ * folder, else all of them. `section` is the one narrowed to; a section that is
+ * gone, or no longer shown as a sub-level, narrows to `folderId` instead.
+ */
+export function narrowGroups(groups: readonly RecipeGroup[], folderId: string | null, sectionId: string | null): { groups: RecipeGroup[]; section: Rec<'section'> | null } {
+  for (const g of groups) {
+    const hit = g.sections.find((x) => x.section.id === sectionId);
+    if (hit) return { groups: [{ folder: g.folder, notes: hit.notes, sections: [hit] }], section: hit.section };
+  }
+  return { groups: groups.filter((g) => folderId === null || g.folder.id === folderId), section: null };
 }
 
 /** The notes the groups hold, flat, in table order. */
@@ -118,9 +137,42 @@ export function groupedNotes(groups: readonly RecipeGroup[]): Rec<'note'>[] {
   return groups.flatMap((g) => g.notes);
 }
 
-/** The recipes a table shows: every folder's, minus the folders that are shut. */
-export function shownRecipes(groups: readonly RecipeGroup[], shut: ReadonlySet<string>): Rec<'note'>[] {
-  return groups.filter((g) => !shut.has(g.folder.id)).flatMap((g) => g.notes);
+export type TableRow =
+  | { kind: 'folder'; folder: Rec<'folder'>; count: number; open: boolean }
+  | { kind: 'section'; section: Rec<'section'>; count: number; open: boolean }
+  | { kind: 'recipe'; note: Rec<'note'>; inSection: boolean };
+
+/**
+ * The table, top to bottom. A shut folder hides everything under it and a shut
+ * section its recipes. A folder with no sub-level lists its recipes directly,
+ * whatever was shut on its hidden section. `pinned` (narrowed to one section)
+ * draws everything open: what was asked for is never folded away.
+ */
+export function tableRows(groups: readonly RecipeGroup[], shut: { folders: ReadonlySet<string>; sections: ReadonlySet<string> }, pinned = false): TableRow[] {
+  const out: TableRow[] = [];
+  for (const { folder, notes, sections } of groups) {
+    const folderOpen = pinned || !shut.folders.has(folder.id);
+    out.push({ kind: 'folder', folder, count: notes.length, open: folderOpen });
+    if (!folderOpen) continue;
+    if (sections.length === 0) {
+      for (const note of notes) out.push({ kind: 'recipe', note, inSection: false });
+      continue;
+    }
+    for (const { section, notes: inside } of sections) {
+      const open = pinned || !shut.sections.has(section.id);
+      out.push({ kind: 'section', section, count: inside.length, open });
+      if (open) for (const note of inside) out.push({ kind: 'recipe', note, inSection: true });
+    }
+  }
+  return out;
+}
+
+/** Where a recipe made now is filed: the section narrowed to, else the first
+ *  section of the folder shown (the first folder's when all are shown). */
+export function filingSection(recs: readonly AnyRec[], folderId: string | null, narrowed: Rec<'section'> | null): Rec<'section'> | undefined {
+  if (narrowed) return narrowed;
+  const fid = folderId ?? recipeFolders(recs)[0]?.id;
+  return recs.filter((r): r is Rec<'section'> => r.type === 'section' && !r.deleted && r.payload.folderId === fid).sort(byRecOrd)[0];
 }
 
 /** "To buy" / "In pantry" for one ingredient line; a subheader is neither. */
@@ -327,7 +379,7 @@ export function selectedLabel(count: number): string {
  * ones already on the stove, narrowed by a case-insensitive title search.
  * Folders left with nothing are dropped.
  */
-export function cookPickGroups(groups: readonly RecipeGroup[], query: string, cooking: readonly string[]): RecipeGroup[] {
+export function cookPickGroups(groups: readonly RecipeGroup[], query: string, cooking: readonly string[]): Pick<RecipeGroup, 'folder' | 'notes'>[] {
   const q = query.trim().toLowerCase();
   const on = new Set(cooking);
   return groups

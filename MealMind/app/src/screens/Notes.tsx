@@ -12,7 +12,7 @@
  */
 import React, { memo, useEffect, useMemo, useState, useRef } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View, type PanResponderInstance } from 'react-native';
-import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, sectionNameTaken, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant , recipeStillToBuy } from '@calmind/core';
+import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant , recipeStillToBuy } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
 import { UnitBadge } from '../components/IngredientBadge';
@@ -38,6 +38,7 @@ import { stillToBuyCounts, toBuyLabel } from '../chefflows';
 import { recipeBarActions } from '../wideflows';
 import { okColor } from '../components/chefui';
 import { newCook, newReview, useChefSession } from '../session';
+import { newSection } from '../sectionflows';
 import { EditExit } from '../components/EditExit';
 import { RecipeEditor } from './RecipeEditor';
 import { RecipeImport } from '../components/RecipeImport';
@@ -800,17 +801,8 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
     setAddingSection(null);
     setNewSecName('');
     if (!name) return;
-    const secs = sectionsOf(folder.id);
-    if (sectionNameTaken(recs, folder.id, name)) return;
-    mutate((e) => {
-      // Prepend, as on the web: a new section lands at the top of its folder.
-      e.put({
-        id: newId(),
-        type: 'section',
-        updated: 0,
-        payload: { name, folderId: folder.id, ord: ordBetween(null, secs[0]?.payload.ord ?? null) },
-      });
-    });
+    const made = newSection(recs, folder.id, name, newId());
+    if (made && !('error' in made)) mutate((e) => e.put(made));
   };
 
   /**

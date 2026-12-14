@@ -12,7 +12,7 @@ import { byRecOrd, prefsOf, prefsPut, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { pickHit, Scroll, WebHitSlop } from '../ui';
-import { FolderManager } from './FolderManager';
+import { RecipeFolderManager } from './RecipeFolderManager';
 import { PieDot } from './PieDot';
 
 export type FolderView = {
@@ -187,7 +187,7 @@ export function FolderPick({ app, open: openProp, onClose, button = true }: {
         </Modal>
       )}
 
-      {manage && <FolderManager app={app} onClose={() => setManage(false)} />}
+      {manage && <RecipeFolderManager app={app} onClose={() => setManage(false)} />}
     </>
   );
 }
