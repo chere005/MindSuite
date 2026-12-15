@@ -49,7 +49,7 @@ import { TopBar } from '../chrome';
 import { pantryTexts } from '../addToShopping';
 import { listOf } from '../chefflows';
 import { addToCook, dropFromCook, newCook, newReview, useChefSession } from '../session';
-import { NO_SELECTION, closeRecipePane, filingSection, hitSection, isTextTarget, narrowGroups, recipeFacts, recipeFolders, recipeGroups, selectOnly, shownRecipe, tapRecipe, tickRecipe, type RecipeSel } from '../wideflows';
+import { NO_SELECTION, closeRecipePane, filingSection, hitSection, isTextTarget, narrowGroups, recipeFacts, recipeFolders, recipeGroups, selectOnly, shownRecipe, tapRecipe, tickRecipe, type FactCache, type RecipeSel } from '../wideflows';
 import { wideColors } from './parts';
 import { WideRecipes } from './WideRecipes';
 import { RecipeDetail } from './RecipeDetail';
@@ -83,7 +83,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
 
   /* ── Data ── */
   const pantry = useMemo(() => pantryTexts(recs), [recs]);
-  const cache = useRef(new Map<string, { body: string; key: string; fact: { ingredients: number; buy: number | null } }>());
+  const cache = useRef<FactCache>(new Map());
   const allNotes = useMemo(() => recs.filter((r): r is Rec<'note'> => r.type === 'note' && !r.deleted), [recs]);
   const facts = useMemo(() => recipeFacts(allNotes, pantry, cache.current), [allNotes, pantry]);
   const folders = useMemo(() => recipeFolders(recs), [recs]);

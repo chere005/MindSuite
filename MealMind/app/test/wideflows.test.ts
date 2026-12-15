@@ -33,6 +33,12 @@ describe('recipe table', () => {
     expect(facts.get('a')).toEqual({ ingredients: 2, buy: 1 });
     expect(facts.get('c')).toEqual({ ingredients: 0, buy: null });
   });
+  test('a note that becomes a recipe without a body change is counted again', () => {
+    const cache = new Map();
+    const plain = { ...a, payload: { ...a.payload, recipe: undefined } } as Rec<'note'>;
+    expect(recipeFacts([plain], [], cache).get('a')).toEqual({ ingredients: 0, buy: null });
+    expect(recipeFacts([a], [], cache).get('a')).toEqual({ ingredients: 2, buy: 2 });
+  });
   test('groups run folder by folder, narrow to one folder, keep empty folders', () => {
     const g = recipeGroups([...recs, folder('f3', 'c')], { folderId: null });
     expect(g.map((x) => [x.folder.id, x.notes.map((n) => n.id)])).toEqual([['f1', ['a']], ['f2', ['b', 'c']], ['f3', []]]);

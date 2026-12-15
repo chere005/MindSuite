@@ -54,13 +54,13 @@ export function recipeColumnLayout(paneWidth: number, saved: RecipeColumnWidths)
 /** What the recipe table shows per recipe. `buy` is null for a note that is
  *  not a recipe (it has no ingredients to count). */
 export type RecipeFact = { ingredients: number; buy: number | null };
-type FactCache = Map<string, { body: string; key: string; fact: RecipeFact }>;
+export type FactCache = Map<string, { body: string; flags: string; key: string; fact: RecipeFact }>;
 
 /**
  * The ingredient count and the still-to-buy count for every recipe, cached by
- * (body, pantry) exactly as `stillToBuyCounts` does for the phone list: the
- * table re-renders on every edit of every record and must not re-parse the
- * cookbook for it.
+ * (body, recipe flags, pantry): the table re-renders on every edit of every
+ * record and must not re-parse the cookbook for it. The flags are in the key
+ * because a note can become a recipe without its body changing.
  */
 export function recipeFacts(notes: readonly Rec<'note'>[], pantry: readonly string[], cache: FactCache): Map<string, RecipeFact> {
   const key = pantry.join('\u0001');
@@ -68,8 +68,9 @@ export function recipeFacts(notes: readonly Rec<'note'>[], pantry: readonly stri
   const live = new Set<string>();
   for (const n of notes) {
     live.add(n.id);
+    const flags = `${n.payload.recipe} ${n.payload.noteType}`;
     const hit = cache.get(n.id);
-    if (hit && hit.body === n.payload.body && hit.key === key) { out.set(n.id, hit.fact); continue; }
+    if (hit && hit.body === n.payload.body && hit.flags === flags && hit.key === key) { out.set(n.id, hit.fact); continue; }
     let fact: RecipeFact;
     if (isRecipeNote(n.payload)) {
       const lines = ingredientsOf(n);
@@ -77,7 +78,7 @@ export function recipeFacts(notes: readonly Rec<'note'>[], pantry: readonly stri
     } else {
       fact = { ingredients: 0, buy: null };
     }
-    cache.set(n.id, { body: n.payload.body, key, fact });
+    cache.set(n.id, { body: n.payload.body, flags, key, fact });
     out.set(n.id, fact);
   }
   for (const id of [...cache.keys()]) if (!live.has(id)) cache.delete(id);
