@@ -321,3 +321,37 @@ test('the wide sidebar is dragged wider, kept across a reload, and reset by a do
   await grip.dblclick();
   await expect.poll(async () => Math.round((await sidebar.boundingBox())!.width)).toBe(232);
 });
+
+test('the wide quick-add card picks where an item is filed: a reminder lands in the chosen list, not the default', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize(WIDE);
+  await signup(page);
+  await page.getByTestId('tab-reminders').click();
+  await page.getByTestId('quick-kind-reminder').click();
+
+  const dest = page.getByTestId('quick-dest');
+  await expect(dest).toBeVisible();
+  await dest.click();
+  const options = page.getByRole('button', { name: / · / });
+  expect(await options.count(), 'a fresh account has more than one list to choose from').toBeGreaterThan(1);
+  const last = options.last();
+  const label = (await last.getAttribute('aria-label'))!;
+  await last.click();
+  await expect(dest).toContainText(label);
+
+  await page.getByTestId('quick-add').fill('Filed by choice');
+  await page.getByTestId('quick-add').press('Enter');
+  await expect(page.getByTestId('rem-row').filter({ hasText: 'Filed by choice' }).first()).toBeVisible({ timeout: 10_000 });
+
+  // Only that list holds it.
+  const listName = label.split(' · ')[0]!;
+  await page.getByTestId(`side-list-${listName}`).click();
+  await expect(page.getByTestId('rem-row').filter({ hasText: 'Filed by choice' })).toHaveCount(1);
+  const first = (await page.getByTestId('side-list-all').locator('xpath=following-sibling::*[1]').getAttribute('data-testid'))!;
+  if (first !== `side-list-${listName}`) {
+    await page.getByTestId(first).click();
+    await expect(page.getByTestId('rem-row').filter({ hasText: 'Filed by choice' })).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
