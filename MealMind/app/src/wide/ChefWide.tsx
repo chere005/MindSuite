@@ -31,7 +31,7 @@ import { useStore } from '../store';
 import { APP_NAME } from '../brand';
 import { themed, T } from '../theme';
 import { Field, Scroll } from '../ui';
-import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame, useWide } from '../components/WideFrame';
+import { SidebarItem, SidebarLabel, SidebarTitle, WideDetailPane, WideFrame, useWide } from '../components/WideFrame';
 import { AccountMenu, type AccountMenuItem } from '../components/SuiteTopBar';
 import { PieDot } from '../components/PieDot';
 import { RecipeFolderManager } from '../components/RecipeFolderManager';
@@ -211,13 +211,13 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
             wrapFinish={(panel, close) => (
               <View style={StyleSheet.absoluteFill}>
                 <Pressable testID="cook-finish-backdrop" accessibilityLabel="Close" onPress={close} style={[StyleSheet.absoluteFill, s.backdrop]} />
-                <View testID="cook-finish-panel" style={s.finishPanel}>{panel}</View>
+                <WideDetailPane testID="cook-finish-panel" colors={colors}>{panel}</WideDetailPane>
               </View>
             )}
             wrapAdd={(panel, close) => (
               <View style={StyleSheet.absoluteFill}>
                 <Pressable testID="cook-add-backdrop" accessibilityLabel="Close" onPress={close} style={[StyleSheet.absoluteFill, s.backdrop]} />
-                <View testID="cook-add-panel" style={s.finishPanel}>{panel}</View>
+                <WideDetailPane testID="cook-add-panel" colors={colors}>{panel}</WideDetailPane>
               </View>
             )}
           />
@@ -427,7 +427,6 @@ const s = themed(() => StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   cookRoot: { flex: 1 },
   backdrop: { backgroundColor: 'rgba(0,0,0,0.25)' },
-  finishPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: 380, backgroundColor: T.surface, borderLeftWidth: 1, borderLeftColor: T.line },
   search: { marginHorizontal: 4, marginBottom: 10, fontSize: 14, paddingVertical: 8 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   // A section sits in from its folder's name.

@@ -317,7 +317,9 @@ function useQuickAddState() {
   const [err, setErr] = useState('');
   // The kind picked by hand, and the section it was picked on.
   const [picked, setPicked] = useState<{ kind: AddKind; tab: Section } | null>(null);
-  return { text, setText, err, setErr, picked, setPicked };
+  // Keep the selection with the draft when the card moves below the top bar.
+  const [dest, setDest] = useState<{ kind: AddKind; id: string } | null>(null);
+  return { text, setText, err, setErr, picked, setPicked, dest, setDest };
 }
 
 /**
@@ -334,16 +336,13 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
   const toast = useToast();
   const { text, setText, err, setErr, picked, setPicked } = state;
   const kind: AddKind = picked && picked.tab === tab ? picked.kind : tab === 'reminders' ? 'reminder' : tab === 'notes' ? 'note' : 'event';
-  const { file, calendars, sectionChoices } = useAddLine(kind);
-  // The destination picked by hand, for the kind it was picked on: a calendar
-  // for an event, a list · section for a reminder or note. Null = the app's
-  // default, which is what the field filed into before there was a picker.
-  const [dest, setDest] = useState<{ kind: AddKind; id: string } | null>(null);
-  const destId = dest && dest.kind === kind ? dest.id : null;
+  const { file, calendars, sectionChoices, defaultId } = useAddLine(kind);
+  const { dest, setDest } = state;
   const destOptions = kind === 'event'
     ? calendars.map((c) => ({ id: c.cal.id, label: c.label, color: c.cal.payload.color }))
     : sectionChoices.map((c) => ({ id: c.sec.id, label: c.label, color: c.color }));
-  const destValue = destOptions.some((o) => o.id === destId) ? destId : destOptions[0]?.id ?? null;
+  const destId = destOptions.find((o) => dest?.kind === kind && o.id === dest.id)?.id
+    ?? destOptions.find((o) => o.id === defaultId)?.id ?? destOptions[0]?.id ?? null;
   const submit = () => {
     const res = file({ kind, text, destId, date0: tab === 'calendar' ? calSelectedDay() : null });
     if (!res.ok) { if (res.err) setErr(res.err); return; }
@@ -391,7 +390,7 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
         {/* Beside the kind buttons, not under them: the Add card's height is budgeted (panecards.ts). */}
         {destOptions.length > 0 && (
           <View style={s.destWrap}>
-            <Dropdown testID="quick-dest" value={destValue} options={destOptions} onPick={(id) => setDest({ kind, id })} />
+            <Dropdown testID="quick-dest" value={destId} options={destOptions} onPick={(id) => setDest({ kind, id })} />
           </View>
         )}
         <Pill testID="quick-add-go" compact primary label="Add" onPress={submit} />
@@ -435,7 +434,7 @@ const s = themed(() => StyleSheet.create({
   kindBtn: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
   kindBtnOn: { backgroundColor: T.accentSoft },
   kindDivider: { width: 1, backgroundColor: T.line },
-  destWrap: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 80, alignItems: 'flex-start' },
+  destWrap: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 80, maxWidth: 220 },
   err: { color: T.danger, fontSize: 12 },
   search: { fontSize: 14, paddingVertical: 7, marginBottom: 8, backgroundColor: T.bg },
   swatch: { width: 12, height: 12, borderRadius: 3, borderWidth: 2 },

@@ -28,8 +28,14 @@ export const SIDEBAR_MAX_WIDTH = 440;
 export const SIDEBAR_MAX_SHARE = 0.4;
 /** A view preference of this browser: the width the sidebar was dragged to (absent = SIDEBAR_WIDTH). */
 const SIDEBAR_KEY = 'mindsuite.wideSidebarWidth';
-const SIDEBAR_STEP = 16;
+const RESIZE_STEP = 16;
 export const DETAIL_WIDTH = 380;
+
+// Keep room for the editor controls and a usable centre even at 1180px with a 440px sidebar.
+const MAIN_MIN_WIDTH = 400;
+const SIDEBAR = { key: SIDEBAR_KEY, initial: SIDEBAR_WIDTH, min: SIDEBAR_MIN_WIDTH, max: SIDEBAR_MAX_WIDTH };
+const DETAIL = { key: 'mindsuite.wideDetailWidth', initial: DETAIL_WIDTH, min: 340, max: 720 };
+type Pane = typeof SIDEBAR;
 
 export function useWide(): { wide: boolean; detailBeside: boolean; width: number } {
   const { width } = useWindowDimensions();
@@ -44,23 +50,18 @@ export function WideFrame({ sidebar, main, detail, detailResting = false, onClos
   detailResting?: boolean;
 }) {
   const { detailBeside, width: windowWidth } = useWide();
-  const [stored, setStored] = useSidebarWidth();
-  const max = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, Math.floor(windowWidth * SIDEBAR_MAX_SHARE)));
-  // While a drag is under way the sidebar follows the pointer; the width is kept when it ends.
-  const [live, setLive] = useState<number | null>(null);
-  const sidebarWidth = live ?? Math.min(max, stored);
+  const sidebarSize = usePaneWidth(SIDEBAR, Math.floor(windowWidth * SIDEBAR_MAX_SHARE));
   const hasDetail = detail != null && detail !== false;
   // The pane keeps ONE place in the tree whether it sits beside the main pane
   // or over it: only its style changes, so crossing 1180 px never remounts
   // the form inside it and never loses what was typed there.
   return (
     <View testID={testID} style={[s.row, { backgroundColor: colors.background }]}>
-      <View testID="wide-sidebar" style={[s.sidebar, { width: sidebarWidth, backgroundColor: colors.sidebar, borderRightColor: colors.line }]}>
+      <View testID="wide-sidebar" style={[s.sidebar, { width: sidebarSize.width, backgroundColor: colors.sidebar, borderRightColor: colors.line }]}>
         <ScrollView contentContainerStyle={s.sidebarInner}
           showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{sidebar}</ScrollView>
         {Platform.OS === 'web' && (
-          <SidebarGrip width={Math.min(max, stored)} max={max} lineColor={colors.line} activeColor={colors.accent}
-            onLive={setLive} onChange={setStored} />
+          <PaneGrip {...sidebarSize} colors={colors} />
         )}
       </View>
       <View testID="wide-main" style={s.main}>{main}</View>
@@ -69,70 +70,81 @@ export function WideFrame({ sidebar, main, detail, detailResting = false, onClos
           style={[StyleSheet.absoluteFill, s.backdrop]} />
       )}
       {hasDetail && (
-        <View key="detail" testID={detailResting ? 'wide-rest' : 'wide-detail'}
-          style={[s.detail, !detailBeside && s.detailOver, { backgroundColor: colors.surface, borderLeftColor: colors.line }]}>
+        <WideDetailPane key="detail" testID={detailResting ? 'wide-rest' : 'wide-detail'} colors={colors}
+          beside={detailBeside} sidebarWidth={sidebarSize.width}>
           {detail}
-        </View>
+        </WideDetailPane>
       )}
     </View>
   );
 }
 
-function readSidebarWidth(): number {
-  if (Platform.OS !== 'web') return SIDEBAR_WIDTH;
-  try {
-    const value = Number(window.localStorage.getItem(SIDEBAR_KEY));
-    return Number.isFinite(value) && value >= SIDEBAR_MIN_WIDTH && value <= SIDEBAR_MAX_WIDTH ? Math.round(value) : SIDEBAR_WIDTH;
-  } catch { return SIDEBAR_WIDTH; }
+/** Reused by standalone detail overlays. A temporary width cap never overwrites the saved preference. */
+export function WideDetailPane({ children, testID, colors, beside = false, sidebarWidth = 0 }: {
+  children: React.ReactNode; testID: string; colors: WideColors; beside?: boolean; sidebarWidth?: number;
+}) {
+  const { width } = useWide();
+  const size = usePaneWidth(DETAIL, beside ? width - sidebarWidth - MAIN_MIN_WIDTH : width - 200);
+  return (
+    <View testID={testID} style={[s.detail, !beside && s.detailOver,
+      { width: size.width, backgroundColor: colors.surface, borderLeftColor: colors.line }]}>
+      {children}
+      {Platform.OS === 'web' && <PaneGrip {...size} colors={colors} />}
+    </View>
+  );
 }
 
-/** The sidebar's width, kept by this browser; `null` puts it back to SIDEBAR_WIDTH. */
-function useSidebarWidth(): [number, (next: number | null) => void] {
-  const [width, setWidth] = useState(readSidebarWidth);
-  const set = useCallback((next: number | null) => {
-    const value = next == null ? SIDEBAR_WIDTH : Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, Math.round(next)));
-    setWidth(value);
+function usePaneWidth(pane: Pane, available: number) {
+  const [stored, setStored] = useState(() => {
+    if (Platform.OS === 'web') {
+      try {
+        const value = Number(window.localStorage.getItem(pane.key));
+        if (Number.isFinite(value) && value >= pane.min && value <= pane.max) return Math.round(value);
+      } catch { /* View preferences may be unavailable. */ }
+    }
+    return pane.initial;
+  });
+  const max = Math.max(pane.min, Math.min(pane.max, Math.floor(available)));
+  const [live, onLive] = useState<number | null>(null);
+  const onChange = useCallback((next: number | null) => {
+    setStored(next ?? pane.initial);
     try {
-      if (next == null) window.localStorage.removeItem(SIDEBAR_KEY);
-      else window.localStorage.setItem(SIDEBAR_KEY, String(value));
+      if (next == null) window.localStorage.removeItem(pane.key);
+      else window.localStorage.setItem(pane.key, String(next));
     } catch { /* View preferences may be unavailable. */ }
-  }, []);
-  return [width, set];
+  }, [pane]);
+  return { pane, width: Math.min(max, live ?? stored), max, live, onLive, onChange };
 }
 
 type GripEvent = { pointerId: number; clientX: number; button: number; currentTarget: any; preventDefault: () => void };
 
-/**
- * Web only: the sidebar's right edge, dragged (or arrowed) to widen it; a double-click or Enter
- * puts it back. The width follows the pointer live and is kept when the drag ends.
- */
-function SidebarGrip({ width, max, lineColor, activeColor, onLive, onChange }: {
-  width: number; max: number; lineColor: string; activeColor: string;
-  onLive: (value: number | null) => void; onChange: (next: number | null) => void;
-}) {
+/** On the right, moving the divider left makes the pane wider. Arrow keys follow the divider. */
+function PaneGrip({ pane, width, max, live, onLive, onChange, colors }: ReturnType<typeof usePaneWidth> & { colors: WideColors }) {
+  const detail = pane === DETAIL;
+  const direction = detail ? -1 : 1;
+  const label = detail ? 'detail pane' : 'sidebar';
   const drag = useRef<{ id: number; x: number; width: number } | null>(null);
-  const [live, setLiveHere] = useState<number | null>(null);
-  const setLive = (value: number | null) => { setLiveHere(value); onLive(value); };
   const [hot, setHot] = useState(false);
-  const clamp = (value: number) => Math.max(SIDEBAR_MIN_WIDTH, Math.min(max, Math.round(value)));
+  const clamp = (value: number) => Math.max(pane.min, Math.min(max, Math.round(value)));
   const at = (event: GripEvent) => {
     const start = drag.current;
-    return start?.id === event.pointerId ? clamp(start.width + event.clientX - start.x) : null;
+    return start?.id === event.pointerId ? clamp(start.width + direction * (event.clientX - start.x)) : null;
   };
   const end = (event: GripEvent, keep: boolean) => {
     const next = keep ? at(event) : null;
     if (drag.current?.id !== event.pointerId) return;
+    if (next !== null && next !== drag.current.width) onChange(next);
     drag.current = null;
-    setLive(null);
-    if (next !== null && next !== width) onChange(next);
+    onLive(null);
   };
   const shown = hot || live !== null;
   return React.createElement('div', {
-    role: 'separator', 'aria-label': 'Resize sidebar', 'aria-orientation': 'vertical',
-    'aria-valuemin': SIDEBAR_MIN_WIDTH, 'aria-valuemax': max, 'aria-valuenow': live ?? width,
-    title: 'Drag to resize the sidebar. Double-click to reset.', tabIndex: 0, 'data-testid': 'wide-sidebar-grip',
-    style: { position: 'absolute', top: 0, bottom: 0, right: 0, width: 8, cursor: 'col-resize',
-      touchAction: 'none', userSelect: 'none', display: 'flex', justifyContent: 'flex-end', outline: 'none' },
+    role: 'separator', 'aria-label': `Resize ${label}`, 'aria-orientation': 'vertical',
+    'aria-valuemin': pane.min, 'aria-valuemax': max, 'aria-valuenow': width,
+    title: `Drag to resize the ${label}. Double-click to reset.`, tabIndex: 0,
+    ...(detail ? { 'data-testid': 'wide-detail-grip' } : { 'data-testid': 'wide-sidebar-grip' }),
+    style: { position: 'absolute', top: 0, bottom: 0, [detail ? 'left' : 'right']: 0, width: 8, cursor: 'col-resize',
+      touchAction: 'none', userSelect: 'none', display: 'flex', justifyContent: detail ? 'flex-start' : 'flex-end', outline: 'none' },
     onPointerEnter: () => setHot(true), onPointerLeave: () => setHot(false),
     onFocus: () => setHot(true), onBlur: () => setHot(false),
     onPointerDown: (event: GripEvent) => {
@@ -142,18 +154,19 @@ function SidebarGrip({ width, max, lineColor, activeColor, onLive, onChange }: {
       event.currentTarget.focus({ preventScroll: true });
       event.currentTarget.setPointerCapture(event.pointerId);
       drag.current = { id: event.pointerId, x: event.clientX, width };
-      setLive(width);
+      onLive(width);
     },
-    onPointerMove: (event: GripEvent) => { const next = at(event); if (next !== null) setLive(next); },
+    onPointerMove: (event: GripEvent) => { const next = at(event); if (next !== null) onLive(next); },
     onPointerUp: (event: GripEvent) => end(event, true),
     onPointerCancel: (event: GripEvent) => end(event, false),
+    onLostPointerCapture: (event: GripEvent) => end(event, false),
     onDoubleClick: () => onChange(null),
     onKeyDown: (event: { key: string; preventDefault: () => void }) => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Enter') return;
       event.preventDefault();
-      onChange(event.key === 'Enter' ? null : clamp(width + (event.key === 'ArrowRight' ? SIDEBAR_STEP : -SIDEBAR_STEP)));
+      onChange(event.key === 'Enter' ? null : clamp(width + direction * (event.key === 'ArrowRight' ? RESIZE_STEP : -RESIZE_STEP)));
     },
-  }, React.createElement('span', { 'aria-hidden': true, style: { width: shown ? 2 : 0, height: '100%', background: shown ? activeColor : lineColor } }));
+  }, React.createElement('span', { 'aria-hidden': true, style: { width: shown ? 2 : 0, height: '100%', background: shown ? colors.accent : colors.line } }));
 }
 
 /** The app's name at the top of the sidebar. */
@@ -192,7 +205,7 @@ const s = StyleSheet.create({
   sidebar: { width: SIDEBAR_WIDTH, borderRightWidth: StyleSheet.hairlineWidth },
   sidebarInner: { paddingHorizontal: 10, paddingVertical: 12, gap: 2 },
   main: { flex: 1, minWidth: 0 },
-  detail: { width: DETAIL_WIDTH, borderLeftWidth: StyleSheet.hairlineWidth },
+  detail: { borderLeftWidth: StyleSheet.hairlineWidth },
   detailOver: { position: 'absolute', top: 0, right: 0, bottom: 0 },
   backdrop: { backgroundColor: 'rgba(0,0,0,0.25)' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingTop: 2, paddingBottom: 10 },

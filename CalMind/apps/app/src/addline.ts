@@ -85,6 +85,10 @@ export function useAddLine(kind: AddKind) {
     };
   }, [recs, sharedRecs, sharedPartner, sharedPartnerLabel, kind]);
 
+  // The default shown by Quick Add is the same one used when a choice disappears.
+  const defaultId = kind === 'event' ? prefsOf(recs, 'calendar').defaultCalendarId
+    : prefsOf(recs, kind === 'note' ? 'notes' : 'reminders').defaultSectionId;
+
   const file = (input: AddLineInput): AddLineResult => {
     const { kind, destId = null, datePicked = null, endDatePicked = null, timeField = '', endField = '', repeat = null, date0 = null } = input;
     const today = todayStr();
@@ -143,7 +147,7 @@ export function useAddLine(kind: AddKind) {
     if (kind === 'event') {
       const cal =
         calendars.find((c) => c.cal.id === destId)?.cal ??
-        calendars.find((c) => c.cal.id === prefsOf(recs, 'calendar').defaultCalendarId)?.cal ??
+        calendars.find((c) => c.cal.id === defaultId)?.cal ??
         calendars[0]!.cal;
       toShared = sharedIds.has(cal.id);
       // Never an event that overlaps its own next occurrence: core reads that
@@ -156,10 +160,9 @@ export function useAddLine(kind: AddKind) {
         if (widen) mutate((e) => e.put(widen));
       }
     } else {
-      const app = kind === 'note' ? ('notes' as const) : ('reminders' as const);
       const pick =
         sectionChoices.find((c) => c.sec.id === destId) ??
-        sectionChoices.find((c) => c.sec.id === prefsOf(recs, app).defaultSectionId) ??
+        sectionChoices.find((c) => c.sec.id === defaultId) ??
         sectionChoices[0]!;
       const { folderId } = pick.sec.payload;
       toShared = sharedIds.has(pick.sec.id);
@@ -186,5 +189,5 @@ export function useAddLine(kind: AddKind) {
     return { ok: true, noteId: createdNoteId };
   };
 
-  return { calendars, sectionChoices, sharedIds, file };
+  return { calendars, sectionChoices, sharedIds, defaultId, file };
 }

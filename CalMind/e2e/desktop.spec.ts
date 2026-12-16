@@ -341,6 +341,10 @@ test('the wide quick-add card picks where an item is filed: a reminder lands in 
   await expect(dest).toContainText(label);
 
   await page.getByTestId('quick-add').fill('Filed by choice');
+  await page.setViewportSize(NARROW_WIDE);
+  await expect(page.getByTestId('quick-add-bar').getByTestId('quick-dest')).toContainText(label);
+  await page.setViewportSize(WIDE);
+  await expect(page.getByTestId('wide-rest').getByTestId('quick-dest')).toContainText(label);
   await page.getByTestId('quick-add').press('Enter');
   await expect(page.getByTestId('rem-row').filter({ hasText: 'Filed by choice' }).first()).toBeVisible({ timeout: 10_000 });
 
@@ -354,4 +358,59 @@ test('the wide quick-add card picks where an item is filed: a reminder lands in 
     await expect(page.getByTestId('rem-row').filter({ hasText: 'Filed by choice' })).toHaveCount(0);
   }
   expect(errors).toEqual([]);
+});
+
+test('the right divider resizes independently, preserves the draft and remembers an unclipped preference', async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await signup(page);
+  const grip = page.getByRole('separator', { name: 'Resize detail pane' });
+  const pane = page.getByTestId('wide-rest');
+  const draft = page.getByTestId('quick-add');
+  const width = async (view: Locator) => Math.round((await view.boundingBox())!.width);
+  const drag = async (dx: number) => {
+    const box = (await grip.boundingBox())!;
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, box.y + 100, { steps: 4 });
+  };
+
+  await expect(grip).toHaveAttribute('aria-valuenow', '380');
+  await draft.fill('Review the quarterly forecast with the design team');
+  await drag(-100);
+  await expect.poll(() => width(pane)).toBe(480);
+  await page.mouse.up();
+  await expect(draft).toHaveValue('Review the quarterly forecast with the design team');
+  expect(await width(page.getByTestId('wide-sidebar'))).toBe(232);
+  await grip.press('ArrowLeft');
+  await expect.poll(() => width(pane)).toBe(496);
+  await grip.press('ArrowRight');
+  await expect.poll(() => width(pane)).toBe(480);
+
+  await drag(-60);
+  await expect.poll(() => width(pane)).toBe(540);
+  await grip.evaluate((el) => el.releasePointerCapture(1));
+  await page.mouse.move(300, 120);
+  await page.mouse.up();
+  await expect.poll(() => width(pane)).toBe(480);
+  await page.reload();
+  await expect(grip).toHaveAttribute('aria-valuenow', '480');
+  await page.getByTestId('tab-reminders').click();
+  await expect(pane.getByTestId('quick-dest')).toBeVisible();
+  expect(await width(pane)).toBe(480);
+  await drag(-450);
+  await page.mouse.up();
+  await expect.poll(() => width(page.getByTestId('wide-main'))).toBe(400);
+  await page.setViewportSize({ width: 1180, height: 800 });
+  await expect.poll(() => width(pane)).toBe(548);
+  await page.setViewportSize(WIDE);
+  await expect.poll(() => width(pane)).toBe(648);
+  await drag(400);
+  await page.mouse.up();
+  await expect.poll(() => width(pane)).toBe(340);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await grip.dblclick();
+  await expect.poll(() => width(pane)).toBe(380);
+  await page.getByTestId('tab-notes').click();
+  await expect(grip).toHaveCount(0);
 });
