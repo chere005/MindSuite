@@ -1,0 +1,30 @@
+{
+  "format": "agentsuite-palette",
+  "version": 1,
+  "roles": {
+    "background":            { "light": "#fefae0", "dark": "#111111", "forest": "#040303", "olive": "#241e2d" },
+    "surface":               { "light": "#faedcd", "dark": "#1a1a1a", "forest": "#16201d", "olive": "#332a3e" },
+    "border":                { "light": "#ccd5ae", "dark": "#333333", "forest": "#3a4e48", "olive": "#564a62" },
+    "text":                  { "light": "#3f3a2e", "dark": "#eeeeee", "forest": "#e4ddd6", "olive": "#eaf0ce" },
+    "text-muted":            { "light": "#5c5545", "dark": "#cccccc", "forest": "#beb0a7", "olive": "#c0c5c1" },
+    "heading-1":             { "light": "#3f3a2e", "dark": "#eeeeee", "forest": "#e4ddd6", "olive": "#eaf0ce" },
+    "heading-2":             { "light": "#8a5a12", "dark": "#f0b429", "forest": "#c9a227", "olive": "#d8c46a" },
+    "heading-3":             { "light": "#3f3a2e", "dark": "#eeeeee", "forest": "#e4ddd6", "olive": "#eaf0ce" },
+    "link":                  { "light": "#184aab", "dark": "#60a5fa" },
+    "accent":                { "light": "#96632f", "dark": "#34d399", "forest": "#8b9d83", "olive": "#bbbe64" },
+    "code-text":             { "light": "#3f3a2e", "dark": "#eeeeee", "forest": "#e4ddd6", "olive": "#eaf0ce" },
+    "code-background":       { "light": "#e9edc9", "dark": "#2a2a2a", "forest": "#3a4e48", "olive": "#443850" },
+    "highlight-background":  { "light": "#efe2c2", "dark": "#14332a", "forest": "#1c2a25", "olive": "#3a3448" },
+    "selection-background":  { "light": "#efe2c2", "dark": "#14332a", "forest": "#1c2a25", "olive": "#3a3448" }
+  },
+  "colors": {
+    "black":                 { "light": "#3f3a2e", "dark": "#eeeeee" },
+    "gray":                  { "light": "#5c5545", "dark": "#cccccc" },
+    "red":                   { "light": "#a03739", "dark": "#e9818a" },
+    "orange":                { "light": "#954010", "dark": "#f39849" },
+    "amber":                 { "light": "#8a5a12", "dark": "#f0b429" },
+    "green":                 { "light": "#1c643e", "dark": "#66d695" },
+    "blue":                  { "light": "#184aab", "dark": "#60a5fa" },
+    "purple":                { "light": "#693d9a", "dark": "#a088e2" }
+  }
+}

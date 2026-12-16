@@ -75,12 +75,15 @@ node tools/suite/check-sibling-copies.mjs
 node tools/check-app-ids.mjs
 node tools/store/gen-notices.mjs --check
 node tools/check-icons.mjs
+for APP in CalMind MealMind AcctMind; do
+  $MIND_PYTHON "$AGENTSUITE_DIR/tools/check-palette.py" "$APP"
+done
 # the sibling checkouts keep the same full set in a plain layout (skipped when a checkout is absent)
 for SIBLING in DisplayMind; do
   [ -f "$ROOT/../$SIBLING/assets/logo.svg" ] && node tools/check-icons.mjs --root "$ROOT/../$SIBLING"
 done
 # one node --test runs the files in parallel processes (each works in its own temp dir)
-node --test tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs tools/test-fast-preflight.mjs tools/test-try.mjs tools/store/test-gen-notices.mjs
+node --test tools/test-wide-palette.mjs tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs tools/test-fast-preflight.mjs tools/test-try.mjs tools/store/test-gen-notices.mjs
 node tools/mindsuite-release.mjs check --repo "$ROOT"
 # @mind/core has no install of its own; it borrows the tsc and vitest installed in tools/suite.
 [ -f tools/suite/node_modules/vitest/vitest.mjs ] ||

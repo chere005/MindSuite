@@ -1,0 +1,30 @@
+{
+  "format": "agentsuite-palette",
+  "version": 1,
+  "roles": {
+    "background":            { "light": "#ffffff", "dark": "#111111" },
+    "surface":               { "light": "#f2f2f7", "dark": "#1c1c1e" },
+    "border":                { "light": "#c6c6c8", "dark": "#2c2c2e" },
+    "text":                  { "light": "#1c1c1e", "dark": "#f2f2f7" },
+    "text-muted":            { "light": "#59595e", "dark": "#8e8e93" },
+    "heading-1":             { "light": "#1c1c1e", "dark": "#f2f2f7" },
+    "heading-2":             { "light": "#8a5a12", "dark": "#f0b429" },
+    "heading-3":             { "light": "#1c1c1e", "dark": "#f2f2f7" },
+    "link":                  { "light": "#0059b2", "dark": "#60a5fa" },
+    "accent":                { "light": "#006ad4", "dark": "#0a84ff" },
+    "code-text":             { "light": "#1c1c1e", "dark": "#f2f2f7" },
+    "code-background":       { "light": "#f2f2f7", "dark": "#000000" },
+    "highlight-background":  { "light": "#fff1a8", "dark": "#342908" },
+    "selection-background":  { "light": "#e6effc", "dark": "#183554" }
+  },
+  "colors": {
+    "black":                 { "light": "#1c1c1e", "dark": "#f2f2f7" },
+    "gray":                  { "light": "#59595e", "dark": "#aeaeb2" },
+    "red":                   { "light": "#b6261e", "dark": "#ff8a80" },
+    "orange":                { "light": "#954010", "dark": "#f39849" },
+    "amber":                 { "light": "#8a5a12", "dark": "#f0b429" },
+    "green":                 { "light": "#1c643e", "dark": "#30d158" },
+    "blue":                  { "light": "#0059b2", "dark": "#60a5fa" },
+    "purple":                { "light": "#693d9a", "dark": "#c9a2f0" }
+  }
+}
