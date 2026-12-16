@@ -10,6 +10,7 @@
  *   npm run export:web with EXPO_PUBLIC_API_URL=http://127.0.0.1:<port>/calmind/api/index.php
  *   node tools/patch-web-html.mjs app/dist/index.html
  *   node tools/perf/bench.mjs [--port 8920] [--runs 5] [--throttle 4] [--only shopping,recipes] [--json out.json]
+ *   MIND_PANE_SHOTS=/some/dir node tools/perf/bench.mjs --only detail --runs 1 --size 24 --throttle 1
  *
  * Needs `playwright-core` (or @playwright/test) and a browser: resolved from this
  * checkout, else from $PERF_PLAYWRIGHT (a node_modules dir), else a sibling
@@ -26,7 +27,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,6 +63,17 @@ const p95 = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s
 const ITEMS = ['2 cups flour', 'milk', '3 eggs', 'butter, softened', '1 lb chicken thighs', 'olive oil', 'yellow onion', 'garlic', 'canned tomatoes', 'basmati rice', 'cheddar', 'spinach', 'bananas', 'dish soap', 'black pepper', 'lemons', 'pasta', 'ground beef', 'yogurt', 'carrots'];
 let idn = 0;
 const rid = (p) => `${p}${String(++idn).padStart(10, '0')}`;
+// Structured cards for the recipe reader and Cook panels. The benchmark's
+// other notes are plain text so the editor scenario can import them.
+function recipeFixture(file) {
+  const [title, ...lines] = readFileSync(join(root, 'app/test/fixtures/ocr', file), 'utf8')
+    .trim().split(/\r?\n/).filter((line) => line !== 'Ingredients' && line !== 'Method');
+  const start = lines.findIndex((line) => /^1\./.test(line));
+  const body = ['**Ingredients**', ...lines.slice(0, start).map((l) => `- ${l}`), '', '**Directions**', ...lines.slice(start)].join('\n');
+  return { title, recipe: true, body };
+}
+const card = recipeFixture('recipe-hand-marker.txt');
+const otherCard = recipeFixture('recipe-hand-noteworthy.txt');
 function fixture(snapshot) {
   const now = Date.now();
   const recs = [];
@@ -84,6 +96,12 @@ function fixture(snapshot) {
     for (let si = 0; si < 4; si++) {
       const sec = { id: rid('ns'), type: 'section', updated: now, payload: { name: `Course ${fi}${si}`, folderId: folder.id, ord: 'a' + si } };
       recs.push(sec);
+      if (fi === 0 && si === 0) {
+        for (const [i, recipe] of [card, otherCard].entries()) {
+          recs.push({ id: rid('nn'), type: 'note', updated: now, payload: {
+            ...recipe, date: null, folderId: folder.id, sectionId: sec.id, ord: 'Z' + i } });
+        }
+      }
       for (let ni = 0; ni < perSec; ni++) {
         recs.push({ id: rid('nn'), type: 'note', updated: now, payload: {
           title: `Dish ${fi}-${si}-${ni}`, body, date: null, folderId: folder.id, sectionId: sec.id, ord: 'a' + String(ni).padStart(4, '0') } });
@@ -269,7 +287,7 @@ async function timedClick(page, loc) {
 }
 
 /** pointer down on a grip, 20 moves of `step` px, up. Returns per-move latencies, the drop latency and long tasks. */
-async function timedDrag(page, grip, step, label = 'drag') {
+async function timedDrag(page, grip, step, label = 'drag', axis = 'y') {
   const { x, y } = await center(grip);
   const cdp = PROFILE ? await page.context().newCDPSession(page) : null;
   if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); }
@@ -280,7 +298,8 @@ async function timedDrag(page, grip, step, label = 'drag') {
   if (cdp) await cdp.send('Profiler.start');
   const moves = [];
   for (let i = 1; i <= 20; i++) {
-    await page.mouse.move(x, y + i * step);
+    if (axis === 'x') await page.mouse.move(x + i * step, y);
+    else await page.mouse.move(x, y + i * step);
     moves.push(await page.evaluate(() => window.__perf.settle()));
   }
   await page.mouse.up();
@@ -310,6 +329,60 @@ function nextEditorTitle() {
 }
 
 const SCENARIOS = {
+  async detail(ctx, vp, rec, skip) {
+    if (vp.width < 900) return skip('detail.drag', 'no detail pane on phones');
+    const { page, cdp } = await openPage(ctx, 'notes', vp);
+    const byId = (id) => page.getByTestId(id);
+    const grip = byId('wide-detail-grip');
+    const check = async (id, width) => {
+      await page.evaluate(() => window.__perf.settle());
+      const actual = (await byId(id).boundingBox())?.width;
+      if (actual !== width) throw new Error(`${id}: expected width ${width}, got ${actual}`);
+    };
+    const shots = process.env.MIND_PANE_SHOTS;
+    const switchTheme = async (theme) => {
+      await byId('topbar-sync').click();
+      await page.getByText('Settings', { exact: true }).click();
+      const choice = byId(`theme-${theme}`);
+      await choice.click();
+      await choice.waitFor({ state: 'hidden' });
+      await byId('side-recipes').click();
+    };
+    try {
+      for (const theme of shots ? ['midnight', 'sage'] : ['midnight']) {
+        if (theme === 'sage') await switchTheme(theme);
+        const shot = async (name) => {
+          if (shots) await page.screenshot({ path: join(shots, `mealmind-${name}-${theme}.png`) });
+        };
+        await byId('recipe-row').filter({ hasText: card.title }).click();
+        await grip.waitFor();
+        await check('wide-detail', 380);
+        rec('detail.drag', await timedDrag(page, grip, -4, 'detail.drag', 'x'));
+        await check('wide-detail', 460);
+        if ((await byId('detail-title').innerText()) !== card.title) throw new Error('recipe selection changed during drag');
+        await shot('recipe');
+        await byId('detail-cook').click();
+        await byId('cook-add-open').click();
+        await check('cook-add-panel', 460);
+        await byId('cook-add-search').fill(otherCard.title);
+        await grip.press('ArrowLeft');
+        await check('cook-add-panel', 476);
+        if (await byId('cook-add-search').inputValue() !== otherCard.title) throw new Error('recipe search lost during resize');
+        await byId(`cook-add-${otherCard.title}`).waitFor();
+        await shot('cook-add');
+        await byId('cook-add-close').click();
+        await byId('cook-finish-open').click();
+        await check('cook-finish-panel', 476);
+        await shot('cook-finish');
+        await grip.press('Enter');
+        await check('cook-finish-panel', 380);
+        await byId('cook-finish-cancel').click();
+        await byId('cook-close').click();
+        await page.keyboard.press('Escape');
+      }
+      if (shots) await switchTheme('midnight');
+    } finally { await cdp.detach(); await page.close(); }
+  },
   async shopping(ctx, vp, rec, skip) { await listScenario('shopping', ctx, vp, rec, skip); },
   async pantry(ctx, vp, rec, skip) { await listScenario('pantry', ctx, vp, rec, skip); },
   async recipes(ctx, vp, rec, skip) {

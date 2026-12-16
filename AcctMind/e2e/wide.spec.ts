@@ -8,6 +8,7 @@
  * stand-in the harness is a plain browser on 127.0.0.1 with its own local
  * ledger, which stays editable (every older spec relies on that).
  */
+import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { CK_FIELD, CK_RECORD_NAME } from '@acctmind/core';
@@ -251,6 +252,41 @@ test.describe('1280x820, editable', () => {
     await page.getByTestId('delete-button').click();
     await expect(page.getByTestId('wide-row-name').filter({ hasText: 'Salary' })).toHaveCount(0);
     expect((await storedTxns(page)).length).toBe(before);   // tombstoned, not removed
+  });
+
+  test('resizing the detail pane keeps an unsaved transaction and fits the table beside it', async ({ page }) => {
+    await offline(page);
+    await withStore(page, wideLedger());
+    await page.getByTestId('wide-account-a-chk').click();
+    await page.getByTestId('wide-row-name').filter({ hasText: 'Riverside Community' }).click();
+    const pane = page.getByTestId('wide-detail');
+    const grip = pane.getByTestId('wide-detail-grip');
+    const name = pane.getByTestId('name-input');
+    await expect(grip).toHaveRole('separator');
+    const draft = (await name.inputValue()) + ' (annual payment)';
+    await name.fill(draft);
+    const width = async () => (await pane.boundingBox())!.width;
+    expect(await width()).toBe(380);
+    await dragGrip(page, grip, -80);
+    await expect.poll(width).toBe(460);
+    await sameEdges(page, 'wide-main', 'wide-table');
+    await noOverflow(page);
+    await expect(name).toHaveValue(draft);
+    const shots = process.env.MIND_PANE_SHOTS;
+    if (shots) {
+      // AcctMind uses the same dark palette under either system appearance.
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: join(shots, `acctmind-detail-${colorScheme}.png`) });
+      }
+    }
+    await grip.press('ArrowRight');
+    await expect.poll(width).toBe(444);
+    await grip.press('Enter');
+    await expect.poll(width).toBe(380);
+    await expect(name).toHaveValue(draft);
+    await pane.getByTestId('save-button').click();
+    await expect(page.getByTestId('wide-row-name').filter({ hasText: draft })).toHaveCount(1);
   });
 
   test('make rule starts with the reusable transaction name and destination', async ({ page }) => {
