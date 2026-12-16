@@ -22,11 +22,11 @@ const FIRST_CHECK_MS = 20_000;
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
 
 /**
- * Can this copy replace itself? macOS: only a Developer ID signed, packaged arm64 install in a place it can be swapped.
+ * Can this copy replace itself? macOS: only a Developer ID signed, packaged install on a supported architecture in a place it can be swapped.
  * Windows: the packaged x64 install the NSIS installer made. Linux: a packaged x64 AppImage or .deb (`kind`, from
  * platform.updaterKind); an unpacked folder does not update.
  */
-function updateEligibility({ platform, arch = 'arm64', packaged, testing, feedOverride, hasFeedFile, bundle, signature, kind = null, name = 'MindSuite' }) {
+function updateEligibility({ platform, arch = 'arm64', universalMac = false, packaged, testing, feedOverride, hasFeedFile, bundle, signature, kind = null, name = 'MindSuite' }) {
   const signed = Boolean(signature?.developerId && !signature.adhoc && signature.team && signature.hardened);
   if (testing && !feedOverride) return { ok: false, why: 'Updates are off while testing.' };
   if (!packaged) return { ok: false, why: 'Updates are off in development builds.' };
@@ -38,7 +38,7 @@ function updateEligibility({ platform, arch = 'arm64', packaged, testing, feedOv
     return { ok: true };
   }
   if (platform !== 'darwin') return { ok: false, why: `${name} does not update itself on this system.` };
-  if (arch !== 'arm64') return { ok: false, why: `${name} updates itself on Apple silicon only.` };
+  if (arch !== 'arm64' && !(universalMac && arch === 'x64')) return { ok: false, why: `${name} cannot update this Mac architecture.` };
   if (!feedOverride && !hasFeedFile) return { ok: false, why: 'This copy has no update feed.' };
   if (typeof bundle !== 'string' || !bundle.endsWith('.app') || bundle.startsWith('/Volumes/') || bundle.includes('/AppTranslocation/')) {
     return { ok: false, why: `Move ${name} to the Applications folder to update it.` };

@@ -18,11 +18,11 @@ const FEED_TAG = 'CalMindDesktop-updates';
 const feedUrl = repo => `https://github.com/${repo}/releases/download/${FEED_TAG}`;
 /** The release page of one version: CalMind's own tag (never flagged Latest). */
 const releaseTag = version => `CalMind/${version}`;
-const zipName = version => `CalMind-${version}-arm64-mac.zip`;
-const dmgName = version => `CalMind-${version}-arm64.dmg`;
+const zipName = version => `CalMind-${version}-universal-mac.zip`;
+const dmgName = version => `CalMind-${version}-universal.dmg`;
 /** The page's title and, when CalMind/apps/desktop/docs/releases/<version>.md is absent, its plain notes. */
 const pageTitle = version => `CalMind ${version} (desktop)`;
-const defaultNotes = version => `CalMind ${version} for macOS (Apple silicon), Windows (x64) and Linux (x64). The installed app updates itself from here; CalMind on the web, iPhone and Android is the same release.`;
+const defaultNotes = version => `CalMind ${version} for macOS (Apple silicon and Intel), Windows (x64) and Linux (x64). The installed app updates itself from here; CalMind on the web, iPhone and Android is the same release.`;
 /** gh's notes arguments: the notes file when there is one, else the plain notes. */
 const notesArgs = (notesFile, version, exists) => (notesFile && exists(notesFile) ? ['--notes-file', notesFile] : ['--notes', defaultNotes(version)]);
 

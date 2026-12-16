@@ -13,13 +13,13 @@
     "stage": "node tools/stage-web.cjs",
     "start": "npm run stage && electron .",
     "check": "node --test test/*.test.cjs",
-    "build:mac": "npm run stage && electron-builder --mac dir --arm64 --publish never",
+    "build:mac": "npm run stage && electron-builder --mac dir --universal --publish never",
     "build:windows": "npm run stage && electron-builder --win nsis --x64 --publish never",
     "build:linux": "npm run stage && electron-builder --linux AppImage deb --x64 --publish never",
     "test:smoke": "node test/smoke.cjs",
     "release:mac": "node tools/release-mac.cjs",
     "publish:mac": "node tools/publish-desktop.cjs",
-    "install:mac": "sh tools/mac-sign-install.sh --install-prebuilt dist/release/signed/CalMind.app",
+    "install:mac": "sh tools/mac-sign-install.sh --universal --install-prebuilt dist/release/signed/CalMind.app",
     "release:ci": "node tools/release-ci.cjs"
   },
   "dependencies": {

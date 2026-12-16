@@ -598,7 +598,7 @@ desktop_version() {
 
 if [ "$WANT_MAC" = 1 ]; then
   echo "==> CalMind desktop for macOS"
-  [ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || { echo "the CalMind desktop app for macOS is Apple Silicon only: build it on an Apple Silicon Mac" >&2; exit 1; }
+  [ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || { echo "build the universal CalMind desktop app on an Apple Silicon Mac" >&2; exit 1; }
   DESKTOP_VERSION=$(desktop_version) || exit 1
   heavy_lock "CalMind web export (desktop)" || exit 1
   npm run -s export:web || { echo "the web export failed" >&2; exit 1; }

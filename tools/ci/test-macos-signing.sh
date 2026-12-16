@@ -96,10 +96,12 @@ if [ "$2" = 'Properties.Software License Agreement' ]; then cat; exit; fi
 node -e 'const o = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8")); if (!(process.argv[1] in o)) process.exit(1); console.log(o[process.argv[1]]);' "$2" "$6"
 SH
 chmod +x "$tmp/bin/"*
-verify() { bash tools/ci/verify-macos-dmg.sh "$tmp/example.dmg" Example >/dev/null 2>&1; }
+verify() { bash tools/ci/verify-macos-dmg.sh "$tmp/example.dmg" Example "$@" >/dev/null 2>&1; }
 must_pass() { verify || { echo "good dmg rejected: $1" >&2; exit 1; }; }
 must_fail() { if env "$@" bash tools/ci/verify-macos-dmg.sh "$tmp/example.dmg" Example >/dev/null 2>&1; then echo "accepted: $*" >&2; exit 1; fi; }
 must_pass baseline
+TEST_ARCHS='arm64 x86_64' verify --universal || { echo 'universal app rejected' >&2; exit 1; }
+if verify --universal; then echo 'universal dmg accepted an arm64-only app' >&2; exit 1; fi
 must_fail TEST_DMG_SLA=false
 must_fail TEST_APP_LICENSE=wrong
 must_fail TEST_TEAM=OTHERTEAM0

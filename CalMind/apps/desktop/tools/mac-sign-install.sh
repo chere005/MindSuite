@@ -13,13 +13,14 @@
 #   --notary-timeout 30m        how long to wait for Apple
 #   --no-relaunch               do not reopen the app when it was running
 #   --no-kill                   retained for callers; install always waits for a normal quit
-#   --verify-only               assert an existing app (signed, notarized, stapled, arm64) and exit
+#   --universal                 require both arm64 and x86_64 in each Mach-O (default: arm64 only)
+#   --verify-only               assert an existing app (signature, notarization, staple and architecture) and exit
 #   --install-prebuilt          the app is ALREADY signed, notarized and stapled (a release's own artifact): verify it as
 #                               it is and install exactly those bytes; nothing is re-signed or sent to Apple
 #   --already-signed            alias for --install-prebuilt
 #
 # WHAT IT GUARANTEES. The installed copy is Developer ID signed with the hardened runtime and a secure
-# timestamp, notarized, stapled, arm64 only. Anything less stops the script BEFORE the install directory is
+# timestamp, notarized, stapled, with every requested architecture. Anything less stops the script BEFORE the install directory is
 # touched, and the copy that was installed stays. There is no flag that installs an ad hoc or unnotarized app.
 #
 # THE IDENTITY is always a FULL name ("Developer ID Application: Name (TEAMID)"), never a hash and never found
@@ -53,6 +54,7 @@ NOTARY_TIMEOUT=30m
 RELAUNCH=1
 VERIFY_ONLY=0
 INSTALL_PREBUILT=0
+ARCHS=arm64
 APP_IN=
 
 die() { echo "mac-sign-install: $*" >&2; exit 1; }
@@ -71,6 +73,7 @@ while [ $# -gt 0 ]; do
     --notary-timeout) NOTARY_TIMEOUT=${2:?}; shift 2 ;;
     --no-relaunch) RELAUNCH=0; shift ;;
     --no-kill) shift ;;
+    --universal) ARCHS=universal; shift ;;
     --verify-only) VERIFY_ONLY=1; shift ;;
     --install-prebuilt|--already-signed) INSTALL_PREBUILT=1; shift ;;
     -h|--help) usage ;;
@@ -142,16 +145,19 @@ nested_bundles() {
 # deepest first
 by_depth() { awk -F/ '{ print NF "\t" $0 }' | sort -rn | cut -f2-; }
 
-assert_arm64() { # app  -> every Mach-O is exactly arm64
-  _bad=0
+assert_architectures() {
+  local found=0 archs f
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     archs=$(lipo -archs "$f" 2>/dev/null || echo unknown)
-    if [ "$archs" != arm64 ]; then say "not arm64-only: ${f#"$1"/} ($archs)"; _bad=1; fi
+    case "$ARCHS:$archs" in
+      arm64:arm64|universal:"x86_64 arm64"|universal:"arm64 x86_64") found=1 ;;
+      *) say "expected $ARCHS: ${f#"$1"/} ($archs)"; return 1 ;;
+    esac
   done <<EOF
 $(macho_files "$1")
 EOF
-  [ "$_bad" = 0 ]
+  [ "$found" = 1 ] || { say "no Mach-O files in $1"; return 1; }
 }
 
 # The full verification: what the install and the release both promise.
@@ -167,14 +173,14 @@ verify_app() { # app
   xcrun stapler validate "$_app" >/dev/null 2>&1 || { say "stapler validate failed (not notarized/stapled): $_app"; return 1; }
   _spctl=$(spctl --assess --type execute --verbose=4 "$_app" 2>&1) || { say "spctl rejected: $_spctl"; return 1; }
   case "$_spctl" in *"Notarized Developer ID"*) ;; *) say "spctl does not say Notarized Developer ID: $_spctl"; return 1 ;; esac
-  assert_arm64 "$_app" || return 1
+  assert_architectures "$_app" || return 1
   return 0
 }
 
 # ---------------------------------------------------------------------------------------------------------
 if [ "$VERIFY_ONLY" = 1 ]; then
   verify_app "$APP_IN" || die "verification failed: $APP_IN"
-  say "verified (Developer ID, hardened runtime, timestamp, notarized, stapled, arm64): $APP_IN"
+  say "verified (Developer ID, hardened runtime, timestamp, notarized, stapled, $ARCHS): $APP_IN"
   exit 0
 fi
 
@@ -213,9 +219,9 @@ if [ "$INSTALL_PREBUILT" = 1 ]; then
   # (the signing branch below is the else of this if; it is not re-indented so the diff of the shared script stays small)
   [ -z "$ENTITLEMENTS$NESTED_ENTITLEMENTS" ] || die '--install-prebuilt re-signs nothing; entitlements do not apply'
   APP=$APP_IN
-  verify_app "$APP" || die "the app is not a signed, notarized, stapled arm64 build; nothing was installed (build it with the signing run first)"
+  verify_app "$APP" || die "the app is not a signed, notarized, stapled $ARCHS build; nothing was installed (build it with the signing run first)"
   VERSION=$(plist "$APP" CFBundleShortVersionString || true)
-  say "verified as it is (not re-signed): Developer ID, hardened runtime, timestamp, notarized, stapled, arm64${VERSION:+ ($NAME $VERSION)}"
+  say "verified as it is (not re-signed): Developer ID, hardened runtime, timestamp, notarized, stapled, $ARCHS${VERSION:+ ($NAME $VERSION)}"
 else
 say "copying $NAME for signing (the build output stays untouched)"
 ditto "$APP_IN" "$APP"
@@ -227,8 +233,8 @@ EXEC=$(plist "$APP" CFBundleExecutable) || die 'Info.plist has no CFBundleExecut
 BUNDLE_ID=$(plist "$APP" CFBundleIdentifier) || die 'Info.plist has no CFBundleIdentifier'
 VERSION=$(plist "$APP" CFBundleShortVersionString || true)
 
-# arm64-only, before anything is signed: an x86_64 or universal slice never ships.
-assert_arm64 "$APP" || die 'the app is not arm64 only; macOS builds here are Apple Silicon only'
+# Check the whole bundle before signing any part of it.
+assert_architectures "$APP" || die "the app does not match the $ARCHS target"
 
 sign_one() { # path  [entitlements]
   _out=$(if [ -n "${2:-}" ]; then
@@ -297,7 +303,7 @@ until xcrun stapler staple "$APP" >/dev/null 2>&1; do
 done
 
 verify_app "$APP" || die 'the finished app fails verification; nothing was installed'
-say "verified: Developer ID, hardened runtime, timestamp, notarized, stapled, arm64${VERSION:+ ($NAME $VERSION)}"
+say "verified: Developer ID, hardened runtime, timestamp, notarized, stapled, $ARCHS${VERSION:+ ($NAME $VERSION)}"
 fi
 
 if [ -n "$OUT_DIR" ]; then

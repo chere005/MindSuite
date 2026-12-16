@@ -13,13 +13,28 @@ const SHA = 'A'.repeat(86) + '==';
 
 test('the feed document names one zip with its version, hash and size', () => {
   const text = lib.feedYaml({ version: '0.4.0', file: lib.zipName('0.4.0'), sha512: SHA, size: 5, releaseDate: '2026-11-23T00:00:00.000Z' });
-  assert.deepEqual(lib.parseFeed(text), { version: '0.4.0', file: 'CalMind-0.4.0-arm64-mac.zip', sha512: SHA, size: 5 });
+  assert.deepEqual(lib.parseFeed(text), { version: '0.4.0', file: 'CalMind-0.4.0-universal-mac.zip', sha512: SHA, size: 5 });
   assert.throws(() => lib.feedYaml({ version: '0.4', file: 'a.zip', sha512: SHA, size: 5, releaseDate: 'x' }), /x\.y\.z/);
   assert.throws(() => lib.feedYaml({ version: '0.4.0', file: '../CalMind-0.4.0-.zip', sha512: SHA, size: 5, releaseDate: 'x' }), /plain/);
-  assert.throws(() => lib.feedYaml({ version: '0.4.0', file: 'CalMind-0.5.0-arm64-mac.zip', sha512: SHA, size: 5, releaseDate: 'x' }), /version/);
+  assert.throws(() => lib.feedYaml({ version: '0.4.0', file: 'CalMind-0.5.0-universal-mac.zip', sha512: SHA, size: 5, releaseDate: 'x' }), /version/);
   assert.throws(() => lib.feedYaml({ version: '0.4.0', file: lib.zipName('0.4.0'), sha512: 'short', size: 5, releaseDate: 'x' }), /SHA-512/);
   assert.throws(() => lib.feedYaml({ version: '0.4.0', file: lib.zipName('0.4.0'), sha512: SHA, size: 0, releaseDate: 'x' }), /empty/);
-  assert.throws(() => lib.parseFeed(text.replace('path: CalMind-0.4.0-arm64-mac.zip', 'path: other.zip')), /two different/);
+  assert.throws(() => lib.parseFeed(text.replace('path: CalMind-0.4.0-universal-mac.zip', 'path: other.zip')), /two different/);
+});
+
+test('both Mac architectures update from one universal release', () => {
+  assert.equal(lib.dmgName('0.4.0'), 'CalMind-0.4.0-universal.dmg');
+  assert.match(pkg.scripts['build:mac'], /--mac dir --universal/);
+  assert.match(pkg.scripts['install:mac'], /--universal/);
+  assert.match(read('main.cjs'), /universalMac: true/);
+  const { updateEligibility } = require('../updater.cjs');
+  const mac = { platform: 'darwin', packaged: true, hasFeedFile: true, universalMac: true, name: 'CalMind',
+    bundle: '/Applications/CalMind.app', signature: { developerId: true, team: 'TEAMID0000', hardened: true } };
+  for (const arch of ['arm64', 'x64']) {
+    assert.equal(updateEligibility({ ...mac, arch }).ok, true, arch);
+    assert.equal(updateEligibility({ ...mac, arch, signature: null }).ok, false, arch);
+  }
+  assert.equal(updateEligibility({ ...mac, arch: 'ia32' }).ok, false);
 });
 
 test('a feed must describe exactly the zip it ships with', async () => {

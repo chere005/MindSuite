@@ -4,8 +4,9 @@ const { execFileSync } = require('node:child_process');
 const { copyFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 
-module.exports = function afterPack({ appOutDir, electronPlatformName, packager }) {
-  if (electronPlatformName !== 'darwin') return;
+module.exports = function afterPack({ arch, appOutDir, electronPlatformName, packager }) {
+  // electron-builder invokes afterPack on each thin staging bundle and again after merging them.
+  if (electronPlatformName !== 'darwin' || arch !== require('electron-builder').Arch.universal) return;
 
   const appContents = join(appOutDir, packager.appInfo.productFilename + '.app', 'Contents');
   const bundleName = packager.platformSpecificBuildOptions.extendInfo.NSDockTilePlugIn;
@@ -20,7 +21,7 @@ module.exports = function afterPack({ appOutDir, electronPlatformName, packager 
   mkdirSync(join(contents, 'MacOS'), { recursive: true });
   copyFileSync(join(source, 'DockTile-Info.plist'), join(contents, 'Info.plist'));
   execFileSync('xcrun', [
-    '--sdk', 'macosx', 'clang', '-arch', 'arm64', '-mmacosx-version-min=' + minimum, '-fobjc-arc',
+    '--sdk', 'macosx', 'clang', '-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=' + minimum, '-fobjc-arc',
     '-bundle', '-framework', 'AppKit', '-framework', 'CoreText', join(source, 'CalMindDockTile.m'), '-o', executable,
   ], { stdio: 'inherit' });
   // electron-builder skips Contents/PlugIns. The release signer replaces this signature.

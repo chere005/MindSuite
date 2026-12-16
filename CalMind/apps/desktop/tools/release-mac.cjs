@@ -39,7 +39,7 @@ function run(file, fileArgs, { cwd = root, env = process.env, capture = false } 
   return result.stdout;
 }
 
-if (process.platform !== 'darwin' || process.arch !== 'arm64') die('macOS releases are Apple silicon only: run this with an arm64 node on an Apple silicon Mac.');
+if (process.platform !== 'darwin' || process.arch !== 'arm64') die('build the universal macOS release with an arm64 node on an Apple silicon Mac.');
 if (!scratch) {
   if (noDmg) die('a release always includes the notarized dmg; --no-dmg is for --scratch only');
   const dirty = run('git', ['status', '--porcelain', '--untracked-files=no', '--', '.'], { cwd: calmind, capture: true }).trim();
@@ -49,14 +49,14 @@ if (!fs.existsSync(path.join(root, 'node_modules/.bin/electron-builder'))) die('
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
-const unsigned = path.join(root, 'dist/mac-arm64/CalMind.app');
+const unsigned = path.join(root, 'dist/mac-universal/CalMind.app');
 
 // 1. stage the web export and build the unsigned app, holding the heavy-build lock (CalMind's own tools/heavy-lock.sh)
 say(`staging and building ${scratch ? 'a SCRATCH ' : ''}CalMind ${version}`);
 const appVersion = JSON.parse(fs.readFileSync(path.join(calmind, 'apps/app/app.json'), 'utf8')).expo.version;
 if (appVersion !== version) die(`apps/desktop/package.json says ${version} but CalMind is ${appVersion}; the lane keeps them equal`);
-fs.rmSync(path.join(root, 'dist/mac-arm64'), { recursive: true, force: true });
-run('sh', ['-c', `. ../../tools/heavy-lock.sh && heavy_lock "CalMind desktop release build" && node tools/stage-web.cjs && node_modules/.bin/electron-builder --mac dir --arm64 --publish never`]);
+fs.rmSync(path.join(root, 'dist/mac-universal'), { recursive: true, force: true });
+run('sh', ['-c', `. ../../tools/heavy-lock.sh && heavy_lock "CalMind desktop release build" && npm run -s build:mac`]);
 
 // 2. what was built must be what the lane promises
 const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(unsigned, 'Contents/Info.plist')], { capture: true }).trim();
@@ -86,7 +86,7 @@ say(`notarizing with the keychain profile '${profile}'`);
 // 3. sign (hardened runtime, every nested Mach-O), notarize, staple, verify
 run('plutil', ['-lint', path.join(root, 'entitlements.mac.plist')], { capture: true });
 const signedDir = path.join(out, 'signed');
-run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--no-install', '--notary-profile', profile, '--out', signedDir,
+run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--universal', '--no-install', '--notary-profile', profile, '--out', signedDir,
   '--entitlements', path.join(root, 'entitlements.mac.plist'), '--nested-entitlements', path.join(root, 'entitlements.mac.plist'), unsigned], { env: signEnv });
 const app = path.join(signedDir, 'CalMind.app');
 const shown = spawnSync('/usr/bin/codesign', ['-dvv', app], { encoding: 'utf8' });
@@ -109,7 +109,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   const probe = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'calmind-zip-'));
   try {
     run('ditto', ['-x', '-k', zip, probe]);
-    run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--verify-only', path.join(probe, 'CalMind.app')], { env: signEnv, capture: true });
+    run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--universal', '--verify-only', path.join(probe, 'CalMind.app')], { env: signEnv, capture: true });
   } finally { fs.rmSync(probe, { recursive: true, force: true }); }
 
   // 5. the dmg, notarized and stapled, then the shared gate over it and the app inside
@@ -122,7 +122,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
     const identity = /^Authority=(Developer ID Application: .*)$/m.exec(`${shown.stderr}${shown.stdout}`)?.[1];
     if (!identity) die('could not read the signing identity for the dmg');
     run('bash', [path.join(__dirname, 'notarize-dmg.sh'), '--profile', profile, dmg], { env: { ...process.env, APPLE_SIGNING_IDENTITY: identity } });
-    run('bash', [path.join(__dirname, 'verify-macos-dmg.sh'), dmg, 'CalMind'], { env: { ...process.env, APPLE_TEAM_ID: team } });
+    run('bash', [path.join(__dirname, 'verify-macos-dmg.sh'), dmg, 'CalMind', '--universal'], { env: { ...process.env, APPLE_TEAM_ID: team } });
     files.unshift(path.basename(dmg));
   }
 

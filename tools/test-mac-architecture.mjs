@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // MealMind and AcctMind build no desktop app (MindSuite Desktop shows them): their lanes refuse --mac outright. CalMind
-// ships its own desktop app (CalMind/apps/desktop), Apple Silicon only on the Mac.
+// ships its own desktop app (CalMind/apps/desktop), a universal app built on an Apple Silicon host.
 const RETIRED = ['MealMind', 'AcctMind'];
 
 test('Mac release lanes reject an Intel host before building; iOS plans remain available', { skip: process.platform === 'win32' }, () => {

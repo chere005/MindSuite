@@ -97,7 +97,7 @@ async function publish({ dir, repo = 'chere005/MindSuite', keep = 2, dryRun = fa
   if (!dryRun) {
     if (!(await lib.readsBack(fetchText, `${lib.feedUrl(repo)}/latest-mac.yml`, feedText, { wait: deps.wait }))) fail('the live feed does not read back as what was uploaded; run this again (an existing release page with these files is resumed, not refused)');
     const listed = JSON.parse(doGh(['release', 'view', lib.FEED_TAG, '--repo', repo, '--json', 'assets'], 'listing the feed').stdout || '{"assets":[]}').assets
-      .map(asset => ({ name: asset.name, version: /^CalMind-(\d+\.\d+\.\d+)-arm64-mac\.zip$/.exec(asset.name)?.[1] })).filter(asset => asset.version)
+      .map(asset => ({ name: asset.name, version: /^CalMind-(\d+\.\d+\.\d+)-(?:arm64|universal)-mac\.zip$/.exec(asset.name)?.[1] })).filter(asset => asset.version)
       .sort((a, b) => compare(b.version, a.version));
     for (const old of listed.slice(Math.max(1, keep))) doGh(['release', 'delete-asset', lib.FEED_TAG, old.name, '--repo', repo, '--yes'], 'pruning');
   }
@@ -122,7 +122,7 @@ if (require.main === module) {
     fetchText: async url => { const response = await fetch(url, { redirect: 'follow' }); return response.status === 404 ? null : response.ok ? response.text() : (() => { throw new Error(`${url}: HTTP ${response.status}`); })(); },
     hasTag: tag => run('git', ['ls-remote', '--exit-code', '--tags', 'origin', `refs/tags/${tag}`]).status === 0,
     verifyDmg: (dmg, team) => {
-      const result = run('bash', [path.join(__dirname, 'verify-macos-dmg.sh'), dmg, 'CalMind'], { env: { ...process.env, APPLE_TEAM_ID: team } });
+      const result = run('bash', [path.join(__dirname, 'verify-macos-dmg.sh'), dmg, 'CalMind', '--universal'], { env: { ...process.env, APPLE_TEAM_ID: team } });
       if (result.status !== 0) throw new Error(`the dmg fails verification: ${result.stderr.trim()}`);
     },
     log: console.log,

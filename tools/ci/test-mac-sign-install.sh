@@ -66,7 +66,10 @@ echo "source=${TEST_SPCTL_SOURCE:-Notarized Developer ID}" >&2
 SH
 cat > "$tmp/bin/lipo" <<'SH'
 #!/bin/bash
-echo "${TEST_ARCHS:-arm64}"
+case "$2" in
+  */MacOS/date) echo "${TEST_DOCK_ARCHS:-${TEST_ARCHS:-arm64}}" ;;
+  *) echo "${TEST_ARCHS:-arm64}" ;;
+esac
 SH
 cat > "$tmp/bin/security" <<'SH'
 #!/bin/bash
@@ -180,6 +183,12 @@ refuse 'staple failure' TEST_STAPLE=fail
 refuse 'not notarized per spctl' TEST_SPCTL_SOURCE='Developer ID'
 refuse 'x86_64 slice' TEST_ARCHS='x86_64 arm64'
 grep -q -- '--sign' "$CALLS" && fail 'an x86_64 app was signed'
+# A universal build requires both architectures in every binary, including the Dock plug-in.
+reset
+TEST_ARCHS='x86_64 arm64' run --universal > "$tmp/out" 2>&1 || { cat "$tmp/out" >&2; fail 'universal install failed'; }
+reset
+if TEST_ARCHS='arm64 x86_64' TEST_DOCK_ARCHS=arm64 run --universal > "$tmp/out" 2>&1; then fail 'thin Dock plug-in accepted'; fi
+grep -q -- '--sign' "$CALLS" && fail 'a mixed app was signed'
 # a failure AFTER the swap rolls back
 reset; make_app "$tmp/install" 1.0.0; echo old > "$tmp/install/Example.app/Contents/OLDMARK"
 if TEST_FAIL_DEST=1 bash "$SCRIPT" --install-dir "$tmp/install" "$tmp/in/Example.app" > "$tmp/out" 2>&1; then fail 'post-swap failure accepted'; fi

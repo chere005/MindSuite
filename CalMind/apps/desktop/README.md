@@ -1,6 +1,6 @@
 # CalMind desktop
 
-The canonical CalMind desktop app for macOS (Apple silicon), Windows (x64) and Linux (x64): one window around CalMind's own
+The canonical CalMind desktop app for macOS (Apple silicon and Intel), Windows (x64) and Linux (x64): one window around CalMind's own
 web export, bundled in the app and served at `https://seancheren.com/calmind/` (the path its bundle is built for) under the
 page policy the retired Tauri shell enforced. It syncs through the site's CalMind API and signs in through the system browser
 (the suite's `/account/app/` PKCE sign-in, a one-shot loopback return on 127.0.0.1, the commands `appsignin-browser.ts` calls on
@@ -34,7 +34,7 @@ npm ci                                # this app's own dependencies (not a works
 npm run check                         # unit tests, no Electron needed
 npm start                             # stage and run
 npm run test:smoke                    # hidden smoke against the dev app; or node test/smoke.cjs <packaged executable>
-npm run build:mac                     # ad hoc-signed dist/mac-arm64/CalMind.app (run under the heavy-build lock)
+npm run build:mac                     # ad hoc-signed dist/mac-universal/CalMind.app (run under the heavy-build lock)
 ```
 
 Releases run from CalMind's lane after the tag is pushed: `tools/build-platforms.sh --mac` (export, `release:mac`,

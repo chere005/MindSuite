@@ -1,6 +1,6 @@
 'use strict';
 
-// CalMind for macOS (Apple silicon), Windows and Linux: one window around CalMind's own web export, bundled in the app and
+// CalMind for macOS (Apple silicon and Intel), Windows and Linux: one window around CalMind's own web export, bundled in the app and
 // served at the path the site serves it from (shell/calmind.cjs), syncing through the site's CalMind API and signing in
 // through the system browser (shell/appsignin.cjs). This is the canonical CalMind desktop app; MindSuite Desktop shows the
 // same export, shell and sign-in from the installed copy of this app (Desktop/stage-local.cjs).
@@ -116,7 +116,7 @@ function start() {
     const signature = isMac && app.isPackaged ? updater.readSignature(bundle) : null;
     const kind = platform.updaterKind(process.platform, { exists: existsSync });
     const eligible = updater.updateEligibility({
-      platform: process.platform, arch: process.arch, packaged: app.isPackaged, testing, feedOverride: false, name: NAME,
+      platform: process.platform, arch: process.arch, universalMac: true, packaged: app.isPackaged, testing, feedOverride: false, name: NAME,
       hasFeedFile: app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')), bundle, signature, kind,
     });
     if (!eligible.ok) { updatesOffReason = eligible.why; return; }
