@@ -169,6 +169,8 @@ export const LONG_REMINDERS = [
  * days. `many` adds a busy spread: more late and today, and seven more dates.
  */
 export async function seedReminders(page: Page, many = false) {
+  // A new account cannot file its first reminder until its lists have arrived.
+  await expect(page.getByTestId('quick-dest')).toBeVisible({ timeout: 15_000 });
   const field = page.getByTestId('quick-add');
   const add = async (line: string) => {
     await field.fill(line);

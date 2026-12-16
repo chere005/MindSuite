@@ -382,8 +382,11 @@ test('the right divider resizes independently, preserves the draft and remembers
   await page.mouse.up();
   await expect(draft).toHaveValue('Review the quarterly forecast with the design team');
   expect(await width(page.getByTestId('wide-sidebar'))).toBe(232);
+  const month = page.getByTestId('cal-ym');
+  const before = await month.innerText();
   await grip.press('ArrowLeft');
   await expect.poll(() => width(pane)).toBe(496);
+  await expect(month).toHaveText(before);
   await grip.press('ArrowRight');
   await expect.poll(() => width(pane)).toBe(480);
 

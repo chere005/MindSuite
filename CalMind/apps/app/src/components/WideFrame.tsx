@@ -161,9 +161,11 @@ function PaneGrip({ pane, width, max, live, onLive, onChange, colors }: ReturnTy
     onPointerCancel: (event: GripEvent) => end(event, false),
     onLostPointerCapture: (event: GripEvent) => end(event, false),
     onDoubleClick: () => onChange(null),
-    onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+    onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Enter') return;
       event.preventDefault();
+      // A divider arrow must not also page the calendar or move a selected row.
+      event.stopPropagation();
       onChange(event.key === 'Enter' ? null : clamp(width + direction * (event.key === 'ArrowRight' ? RESIZE_STEP : -RESIZE_STEP)));
     },
   }, React.createElement('span', { 'aria-hidden': true, style: { width: shown ? 2 : 0, height: '100%', background: shown ? colors.accent : colors.line } }));
