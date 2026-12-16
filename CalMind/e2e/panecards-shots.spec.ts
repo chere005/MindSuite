@@ -40,6 +40,13 @@ test('pane screenshots, both themes, three sizes, resting and editing, and a rea
       await settle(page);
       await paneOf(page).screenshot({ path: join(dir!, `pane-${tag}-editing.png`) });
       await page.screenshot({ path: join(dir!, `window-${tag}-editing.png`) });
+      if (size.width === 1280) {
+        const divider = page.getByTestId('wide-detail-grip');
+        for (let i = 0; i < 6; i++) await divider.press('ArrowLeft');
+        await settle(page);
+        await page.screenshot({ path: join(dir!, `window-${tag}-widened.png`) });
+        await divider.press('Enter');
+      }
       await page.keyboard.press('Escape');
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await settle(page);

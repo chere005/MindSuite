@@ -36,7 +36,7 @@ test('reminders pane screenshots, both themes, three sizes, resting and editing'
     }
     for (const size of SIZES) {
       await page.setViewportSize(size);
-      const tag = `${size.width}x${size.height}-${theme}`;
+      const tag = `reminders-${size.width}x${size.height}-${theme}`;
       const beside = size.width >= 1180;
       await page.waitForTimeout(300);
       if (beside) {

@@ -387,9 +387,13 @@ test('the right divider resizes independently, preserves the draft and remembers
   await grip.press('ArrowRight');
   await expect.poll(() => width(pane)).toBe(480);
 
+  // Simulate a system interruption using the browser's actual pointer ID.
+  await grip.evaluate(el => el.addEventListener('gotpointercapture', e => {
+    el.setAttribute('data-pointer', String((e as PointerEvent).pointerId));
+  }, { once: true }));
   await drag(-60);
   await expect.poll(() => width(pane)).toBe(540);
-  await grip.evaluate((el) => el.releasePointerCapture(1));
+  await grip.evaluate(el => el.releasePointerCapture(Number(el.getAttribute('data-pointer'))));
   await page.mouse.move(300, 120);
   await page.mouse.up();
   await expect.poll(() => width(pane)).toBe(480);
@@ -408,6 +412,9 @@ test('the right divider resizes independently, preserves the draft and remembers
   await drag(400);
   await page.mouse.up();
   await expect.poll(() => width(pane)).toBe(340);
+  const row = (await pane.getByTestId('quick-kind').boundingBox())!;
+  const submit = (await pane.getByTestId('quick-add-go').boundingBox())!;
+  expect(Math.abs(row.y - submit.y), 'destination and Add still fit beside the kind picker').toBeLessThan(8);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await grip.dblclick();
   await expect.poll(() => width(pane)).toBe(380);
