@@ -81,9 +81,9 @@ screenshots under `/tmp/calmind-card-dots/screenshots/`. Use
 `ONLY_ACTIVE_ARCH=YES ARCHS=arm64` for simulator builds; the unnecessary
 universal archive ran out of internal disk space before the ARM build passed.
 
-Shared source is pushed on main: CoreMind `6233765`, MyCalMind `c2f2ca6`,
+Shared source is pushed on main: CoreMind `6233765`,
 MealMind `3745f78`. MealMind source preflight `40783325248` passed; no
-MealMind or MyCalMind app release was made. All consumer drift checks pass.
+MealMind app release was made. All consumer drift checks pass.
 The fixture API is stopped, the disposable simulator deleted, and SPACE
 unmounted.
 
@@ -116,9 +116,9 @@ the successful full result is
 `full-native-input-final-20261028-164017.xcresult`. The fixture API is stopped,
 the disposable simulator deleted, and SPACE unmounted.
 
-Source copies are pushed on main: CoreMind `552caf4`, MyCalMind `53c69e6`,
+Source copies are pushed on main: CoreMind `552caf4`,
 MealMind `f732752`. All consumer drift checks pass. MealMind's source-only
-preflight `40772053063` passed; no MealMind or MyCalMind app release was made.
+preflight `40772053063` passed; no MealMind app release was made.
 A follow-up to preserve the native regression runner in the repo is queued
 in the owner's ticket Inbox.
 
@@ -145,8 +145,8 @@ reading and folding still write nothing to MealMind's records.
 The shared dropdown now exposes individual accessible choices. The note-type
 picker waits for iOS dismissal before opening RecipeEditor. CoreMind carries
 these exact changes and manifests for the new module/spec/test; source copies
-in MyCalMind and the compatible MealMind core are updated. CoreMind is pushed
-at `c31dd5e`; MyCalMind at `d16ad93`.
+in the compatible MealMind core are updated. CoreMind is pushed
+at `c31dd5e`.
 
 ## Earlier verification
 
@@ -174,7 +174,7 @@ Person B's and Person C's phones were not updated in this run. The signed bundle
 is at `apps/app/ios/derived-platforms/Build/Products/Release-iphoneos/CalMind.app`.
 Device output: `/tmp/calmind-dailylog-phone.log`. Release output:
 `/tmp/calmind-dailylog-release3.log`. The installed local desktop and Android
-apps were not rebuilt, and no MyCalMind app release was performed.
+apps were not rebuilt.
 
 MealMind's compatible source is pushed on main at `1f2bd27`, prepared as
 untagged 1.31.0 because its preflight refuses an already published version.
