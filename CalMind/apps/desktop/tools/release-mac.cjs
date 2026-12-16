@@ -56,7 +56,10 @@ say(`staging and building ${scratch ? 'a SCRATCH ' : ''}CalMind ${version}`);
 const appVersion = JSON.parse(fs.readFileSync(path.join(calmind, 'apps/app/app.json'), 'utf8')).expo.version;
 if (appVersion !== version) die(`apps/desktop/package.json says ${version} but CalMind is ${appVersion}; the lane keeps them equal`);
 fs.rmSync(path.join(root, 'dist/mac-universal'), { recursive: true, force: true });
-run('sh', ['-c', `. ../../tools/heavy-lock.sh && heavy_lock "CalMind desktop release build" && npm run -s build:mac`]);
+// Use the same build-volume cache as Electron's install script for both CPU downloads.
+const cache = process.env.electron_config_cache;
+run('sh', ['-c', '. ../../tools/heavy-lock.sh && heavy_lock "CalMind desktop release build" && npm run -s build:mac -- "$@"',
+  'sh', ...(cache ? [`--config.electronDownload.cache=${cache}`] : [])]);
 
 // 2. what was built must be what the lane promises
 const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(unsigned, 'Contents/Info.plist')], { capture: true }).trim();
