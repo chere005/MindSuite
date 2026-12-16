@@ -51,6 +51,13 @@ test('pane screenshots, both themes, three sizes, resting and editing, and a rea
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await settle(page);
     }
+    await page.setViewportSize(SIZES[0]!);
+    await page.getByTestId('tab-notes').click();
+    await page.getByTestId('quick-dest').waitFor();
+    await page.getByTestId('quick-add').fill('Quarterly planning review with the whole regional leadership team');
+    await page.screenshot({ path: join(dir!, `notes-${theme}.png`) });
+    await page.getByTestId('quick-add').fill('');
+    await page.getByTestId('tab-calendar').click();
   }
 
   // A read-only event: subscribe to a stubbed feed, and open its event.
