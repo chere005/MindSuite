@@ -57,13 +57,13 @@ const publishArgs = (built, extra = {}) => ({ dir: built.dir, repo: REPO, versio
 test('publishes the release page first, the feed zip next and latest-mac.yml last, then prunes', async () => {
   const built = release();
   const { calls, deps: fakes } = deps({ assets: ['MindSuite-0.2.0-arm64-mac.zip', 'MindSuite-0.3.0-arm64-mac.zip', lib.zipName('0.4.0'), 'latest-mac.yml'] });
-  const live = fs.readFileSync(join(built.dir, 'latest-mac.yml'), 'utf8').replace(/0\.4\.0/g, '0.3.0');
+  const live = fs.readFileSync(join(built.dir, 'latest-mac.yml'), 'utf8').replace(/0\.4\.0/g, '0.3.0').replaceAll('universal-mac', 'arm64-mac');
   fakes.fetchText = (original => async url => (calls.some(call => call.includes('upload') && call.includes('latest-mac.yml')) ? original(url) : live))(fakes.fetchText);
   await publish(publishArgs(built), fakes);
   const writes = calls.filter(call => /release (create|upload|delete-asset)/.test(call));
   assert.match(writes[0], /release create MindSuiteDesktop\/0\.4\.0 .*--verify-tag.*--latest=false/);
   assert.match(writes[1], /release create MindSuiteDesktop-updates .*--prerelease --latest=false/);
-  assert.match(writes[2], /release upload MindSuiteDesktop-updates .*arm64-mac\.zip --repo o\/MindSuite --clobber/);
+  assert.match(writes[2], /release upload MindSuiteDesktop-updates .*universal-mac\.zip --repo o\/MindSuite --clobber/);
   assert.match(writes[3], /release upload MindSuiteDesktop-updates .*latest-mac\.yml/);
   assert.match(writes[4], /delete-asset MindSuiteDesktop-updates MindSuite-0\.2\.0-arm64-mac\.zip/);
   assert.equal(writes.length, 5);
@@ -108,7 +108,7 @@ test('an earlier run that died after the release page is resumed at the feed, an
   await publish(publishArgs(built), fakes);
   const writes = calls.filter(call => /release (create|upload|delete-asset)/.test(call));
   assert.equal(writes.some(call => call.includes('release create MindSuiteDesktop/0.4.0')), false, 'the page was not created again');
-  assert.match(writes[0], /release upload MindSuiteDesktop-updates .*arm64-mac\.zip .*--clobber/);
+  assert.match(writes[0], /release upload MindSuiteDesktop-updates .*universal-mac\.zip .*--clobber/);
   assert.match(writes[1], /release upload MindSuiteDesktop-updates .*latest-mac\.yml/);
   // a page that lacks a file gets it added (never replaced), then the feed follows
   const half = deps({ existing: ['MindSuiteDesktop/0.4.0', 'MindSuiteDesktop-updates'], pageAssets: page.slice(0, 2), assets: [lib.zipName('0.4.0')] });

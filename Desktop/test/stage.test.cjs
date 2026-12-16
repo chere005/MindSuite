@@ -115,6 +115,7 @@ test('MindSuite takes only the CalMind app\'s shell and export, and never a CalM
     assert.equal(manifest.calmind.source, 'dev');
     assert.ok(fs.existsSync(join(f.target, 'calmind/shell/calmind.cjs')));
     await assert.rejects(stage({ platform: 'linux', env, argv: ['--release'], run: pinned(f), target: f.target, pins }), /MINDSUITE_CALMIND_DEV is for development/);
+    await assert.rejects(stage({ platform: 'darwin', env: { ...env, MINDSUITE_STAGE_RELEASE: '1' }, argv: [], target: f.target, pins }), /MINDSUITE_CALMIND_DEV is for development/);
     fs.rmSync(join(dev, 'web'), { recursive: true });
     await assert.rejects(stage({ platform: 'linux', env, argv: [], run: pinned(f), target: f.target, pins }), /lacks web\/index\.html/);
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }

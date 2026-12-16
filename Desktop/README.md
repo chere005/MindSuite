@@ -1,6 +1,6 @@
 # MindSuite Desktop
 
-One app for macOS (Apple silicon), Windows (x64) and Linux (x64).
+One app for macOS (Apple silicon and Intel), Windows (x64) and Linux (x64).
 
 MindSuite opens every app of the suite inside one workspace window: CalMind, MealMind, PlanMind, TaskMind and AcctMind. It replaces the standalone desktop apps of MealMind, AcctMind, PlanMind and TaskMind, whose last releases point here. CalMind keeps its own desktop app (`CalMind/apps/desktop`, the canonical one); MindSuite's CalMind pane is a viewer of it: the page, its policy, its preload and its sign-in commands are copied out of the installed CalMind app this release pins (`runtime-pins.json`, `stage-local.cjs`) and loaded by `calmind-host.cjs`, and MindSuite adds only the pane and its session. In split view, the labelled tabs select the left pane and the top-bar icons select the right. App picker options let you choose apps, add spacers, and reorder both pickers. Drag the divider to resize the panes and move the right app picker with it. Double-click the divider to return to an even split. Arrow keys resize the focused divider and Enter resets it. On narrower windows the panes stack. Option+1 through Option+5 (Alt on Windows and Linux) select the app tabs. View › Split View is Option+Command+S on the Mac and `Ctrl+\` on Windows and Linux, where Ctrl+Alt is AltGr and types a letter.
 
@@ -10,10 +10,9 @@ One sign-in covers every account app (`suite-signin.cjs`): the first CalMind, Me
 
 ## Build on Apple Silicon
 
-Use Node 22.12 or newer, fresh CalMind, MealMind and AcctMind web exports, and the macOS installation of the pinned CalMind build (`runtime-pins.json`; it must be signed by a Developer ID).
+Use Node 22.12 or newer, fresh MealMind and AcctMind web exports, and the Developer ID signed CalMind app pinned in `runtime-pins.json`.
 
 ```sh
-npm --prefix CalMind run export:web
 npm --prefix MealMind run export:web
 npm --prefix AcctMind run export:web
 npm --prefix Desktop ci
@@ -21,7 +20,7 @@ npm --prefix Desktop run check
 npm --prefix Desktop run build:mac
 ```
 
-`build:mac` makes the local, ad hoc-signed app at `Desktop/dist/mac-arm64/MindSuite.app` for development. The staging script takes the web exports from `MealMind/app/dist` and `AcctMind/apps/app/dist`, CalMind (its `shell/`, `web/` and `package.json`) from `/Applications/CalMind.app`. Set `MINDSUITE_MEALMIND_DIST`, `MINDSUITE_ACCTMIND_DIST` or `MINDSUITE_CALMIND_APP` to use another checked build; `MINDSUITE_CALMIND_DEV=<CalMind/apps/desktop>` stages an unpackaged CalMind app (its `npm run stage` first) for a development build and is refused by `--release`. The app icon is generated from the site's `mindsuite_logo_svg()`.
+`build:mac` makes the ad hoc-signed universal app at `Desktop/dist/mac-universal/MindSuite.app` for development. The staging script takes the web exports from `MealMind/app/dist` and `AcctMind/apps/app/dist`, CalMind (its `shell/`, `web/` and `package.json`) from `/Applications/CalMind.app`. Set `MINDSUITE_MEALMIND_DIST`, `MINDSUITE_ACCTMIND_DIST` or `MINDSUITE_CALMIND_APP` to use another checked build; `MINDSUITE_CALMIND_DEV=<CalMind/apps/desktop>` stages an unpackaged CalMind app (its `npm run stage` first) for a development build and is refused by `--release`. The app icon is generated from the site's `mindsuite_logo_svg()`.
 
 `npm run check` exercises the layout state, local asset routing, the platform choices (menus, updater per platform), staging from the pinned checkouts, the updater and its guard, the feeds and both publishers. The hidden integration smoke uses disposable app data on any platform, and opens the local apps (AcctMind's bridge and handoff included). Run `npm run test:smoke` after staging the local runtimes (or `node test/smoke.cjs <packaged MindSuite executable>` against a built app). `npm run test:layout` needs no staged runtime: it runs the workspace window hidden with stub apps and checks that the panes fill the window as the menu bar comes and goes (full screen on Windows and Linux), that the keyboard never stays in a hidden pane, the narrow tab strip, the spacers and the menus.
 
@@ -39,4 +38,4 @@ Each runs only on its own system: the hosted app's native parts are the host's, 
 
 ## Signed release (local only)
 
-`npm run release:mac` signs with the Developer ID, the hardened runtime and `entitlements.mac.plist`, notarizes and staples the app, then builds the zip, `latest-mac.yml`, the notarized dmg, `SHA256SUMS` and `release.json` in `dist/release`; `--scratch` builds the same into `dist/scratch` and cannot be published. `npm run publish:mac` publishes a release build. The app updates itself on every platform from one fixed feed release (one feed document per platform). This lane runs only on a Mac that has the hosted apps installed; see `docs/PUBLISH.md`, "MindSuite Desktop", for the pins, the feeds and the Windows and Linux half.
+`npm run release:mac` signs with the Developer ID, the hardened runtime and `entitlements.mac.plist`, notarizes and staples the app, then builds the zip, `latest-mac.yml`, the notarized dmg, `SHA256SUMS` and `release.json` in `dist/release`. Use `--scratch` for an unpublished build in `dist/scratch`. `npm run publish:mac` publishes a release build. The app updates itself on every platform from one fixed feed release (one feed document per platform). The Mac installer and update ZIP each include both architectures. Build on an Apple silicon Mac with the pinned CalMind installed. [MindSuite Desktop publishing](../docs/PUBLISH.md#mindsuite-desktop-the-electron-shell) covers the pins, feeds and Windows and Linux releases.

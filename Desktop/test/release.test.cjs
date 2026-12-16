@@ -13,13 +13,27 @@ const SHA = 'A'.repeat(86) + '==';
 
 test('the feed document names one zip with its version, hash and size', () => {
   const text = lib.feedYaml({ version: '0.4.0', file: lib.zipName('0.4.0'), sha512: SHA, size: 5, releaseDate: '2026-11-23T00:00:00.000Z' });
-  assert.deepEqual(lib.parseFeed(text), { version: '0.4.0', file: 'MindSuite-0.4.0-arm64-mac.zip', sha512: SHA, size: 5 });
+  assert.deepEqual(lib.parseFeed(text), { version: '0.4.0', file: 'MindSuite-0.4.0-universal-mac.zip', sha512: SHA, size: 5 });
   assert.throws(() => lib.feedYaml({ version: '0.4', file: 'a.zip', sha512: SHA, size: 5, releaseDate: 'x' }), /x\.y\.z/);
   assert.throws(() => lib.feedYaml({ version: '0.4.0', file: '../MindSuite-0.4.0-.zip', sha512: SHA, size: 5, releaseDate: 'x' }), /plain/);
-  assert.throws(() => lib.feedYaml({ version: '0.4.0', file: 'MindSuite-0.5.0-arm64-mac.zip', sha512: SHA, size: 5, releaseDate: 'x' }), /version/);
+  assert.throws(() => lib.feedYaml({ version: '0.4.0', file: 'MindSuite-0.5.0-universal-mac.zip', sha512: SHA, size: 5, releaseDate: 'x' }), /version/);
   assert.throws(() => lib.feedYaml({ version: '0.4.0', file: lib.zipName('0.4.0'), sha512: 'short', size: 5, releaseDate: 'x' }), /SHA-512/);
   assert.throws(() => lib.feedYaml({ version: '0.4.0', file: lib.zipName('0.4.0'), sha512: SHA, size: 0, releaseDate: 'x' }), /empty/);
-  assert.throws(() => lib.parseFeed(text.replace('path: MindSuite-0.4.0-arm64-mac.zip', 'path: other.zip')), /two different/);
+  assert.throws(() => lib.parseFeed(text.replace('path: MindSuite-0.4.0-universal-mac.zip', 'path: other.zip')), /two different/);
+});
+
+test('one universal app ships in both the Mac installer and the update', () => {
+  assert.equal(lib.dmgName('0.4.0'), 'MindSuite-0.4.0-universal.dmg');
+  assert.match(pkg.scripts['build:mac'], /--mac dir --universal/);
+  assert.match(pkg.scripts['install:mac'], /--universal --install-prebuilt/);
+  assert.match(read('main.cjs'), /universalMac: true/);
+  const release = read('tools/release-mac.cjs');
+  assert.match(release, /electron-builder --mac dir --universal --publish never/);
+  assert.match(release, /'--universal', '--no-install'/);
+  assert.match(release, /'--universal', '--verify-only'/);
+  for (const tool of [release, read('tools/publish-desktop.cjs')]) {
+    assert.match(tool, /'tools\/ci\/verify-macos-dmg\.sh'\), dmg, 'MindSuite', '--universal'/);
+  }
 });
 
 test('a feed must describe exactly the zip it ships with', async () => {

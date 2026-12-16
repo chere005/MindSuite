@@ -15,7 +15,16 @@ const TEAM = 'ABCDE12345';
 const signed = { developerId: true, adhoc: false, team: TEAM, hardened: true, timestamp: true, identifier: 'com.seancheren.mindsuite' };
 const base = { platform: 'darwin', arch: 'arm64', packaged: true, testing: false, feedOverride: false, hasFeedFile: true, bundle: '/Applications/MindSuite.app', signature: signed };
 
-test('only a Developer ID signed, packaged, replaceable arm64 Mac install updates itself', () => {
+test('universal Mac installs update on Apple silicon and Intel', () => {
+  for (const arch of ['arm64', 'x64']) {
+    const mac = { ...base, arch, universalMac: true };
+    assert.equal(updateEligibility(mac).ok, true, arch);
+    assert.equal(updateEligibility({ ...mac, signature: null }).ok, false, arch);
+  }
+  assert.equal(updateEligibility({ ...base, universalMac: true, arch: 'ia32' }).ok, false);
+});
+
+test('only a Developer ID signed, packaged, replaceable arm64 Mac install updates itself by default', () => {
   assert.equal(updateEligibility(base).ok, true);
   for (const change of [
     { packaged: false }, { hasFeedFile: false }, { platform: 'win32' }, { platform: 'linux' }, { arch: 'x64' },

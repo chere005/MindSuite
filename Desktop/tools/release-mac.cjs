@@ -39,7 +39,7 @@ function run(file, fileArgs, { cwd = root, env = process.env, capture = false } 
   return result.stdout;
 }
 
-if (process.platform !== 'darwin' || process.arch !== 'arm64') die('macOS releases are Apple silicon only: run this with an arm64 node on an Apple silicon Mac.');
+if (process.platform !== 'darwin' || process.arch !== 'arm64') die('build the universal macOS release with an arm64 node on an Apple silicon Mac.');
 if (!scratch) {
   if (noDmg) die('a release always includes the notarized dmg; --no-dmg is for --scratch only');
   const dirty = run('git', ['status', '--porcelain', '--untracked-files=no', '--', '.'], { capture: true }).trim();
@@ -49,16 +49,18 @@ if (!fs.existsSync(path.join(root, 'node_modules/.bin/electron-builder'))) die('
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
-const unsigned = path.join(root, 'dist/mac-arm64/MindSuite.app');
+const unsigned = path.join(root, 'dist/mac-universal/MindSuite.app');
 
 // 1. stage the hosted apps, run CalMind's carry-over gate on the staged CalMind (tools/calmind-carryover-gate.cjs: CalMind's
-// most critical feature; no flag skips it), then build the unsigned app, all holding the heavy-build lock. A red gate stops
-// here: nothing is built, signed, notarized or published.
+// most critical feature; no flag skips it), then build the unsigned universal app, all holding the heavy-build lock. A red gate
+// stops here: nothing is built, signed, notarized or published. Both architectures use Electron's configured download cache.
 say(`staging, gating and building ${scratch ? 'a SCRATCH ' : ''}MindSuite ${version}`);
 const stage = ['node', 'stage-local.cjs', ...(scratch ? [] : ['--release'])].join(' ');
 const gateFile = path.join(out, 'carryover-gate.json');
-fs.rmSync(path.join(root, 'dist/mac-arm64'), { recursive: true, force: true });
-run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release build" && ${stage} && node tools/calmind-carryover-gate.cjs runtime/calmind --out "$1" && node_modules/.bin/electron-builder --mac dir --arm64 --publish never`, 'sh', gateFile]);
+fs.rmSync(path.join(root, 'dist/mac-universal'), { recursive: true, force: true });
+const cache = process.env.electron_config_cache;
+run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release build" && ${stage} && node tools/calmind-carryover-gate.cjs runtime/calmind --out "$1" && node_modules/.bin/electron-builder --mac dir --universal --publish never \${2:+"$2"}`,
+  'sh', gateFile, ...(cache ? [`--config.electronDownload.cache=${cache}`] : [])]);
 const gates = JSON.parse(fs.readFileSync(gateFile, 'utf8'));
 fs.rmSync(gateFile);
 
@@ -85,7 +87,7 @@ say(`notarizing with the keychain profile '${profile}'`);
 // 3. sign (hardened runtime, every nested Mach-O), notarize, staple, verify
 run('plutil', ['-lint', path.join(root, 'entitlements.mac.plist')], { capture: true });
 const signedDir = path.join(out, 'signed');
-run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--no-install', '--notary-profile', profile, '--out', signedDir,
+run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--universal', '--no-install', '--notary-profile', profile, '--out', signedDir,
   '--entitlements', path.join(root, 'entitlements.mac.plist'), '--nested-entitlements', path.join(root, 'entitlements.mac.plist'), unsigned]);
 const app = path.join(signedDir, 'MindSuite.app');
 const shown = spawnSync('/usr/bin/codesign', ['-dvv', app], { encoding: 'utf8' });
@@ -109,7 +111,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   const probe = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mindsuite-zip-'));
   try {
     run('ditto', ['-x', '-k', zip, probe]);
-    run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--verify-only', path.join(probe, 'MindSuite.app')], { capture: true });
+    run('sh', [path.join(root, 'tools/mac-sign-install.sh'), '--universal', '--verify-only', path.join(probe, 'MindSuite.app')], { capture: true });
   } finally { fs.rmSync(probe, { recursive: true, force: true }); }
 
   // 5. the dmg, notarized and stapled, then the shared gate over it and the app inside
@@ -122,7 +124,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
     const identity = /^Authority=(Developer ID Application: .*)$/m.exec(`${shown.stderr}${shown.stdout}`)?.[1];
     if (!identity) die('could not read the signing identity for the dmg');
     run('bash', [path.join(suite, 'tools/ci/notarize-dmg.sh'), '--profile', profile, dmg], { env: { ...process.env, APPLE_SIGNING_IDENTITY: identity } });
-    run('bash', [path.join(suite, 'tools/ci/verify-macos-dmg.sh'), dmg, 'MindSuite'], { env: { ...process.env, APPLE_TEAM_ID: team } });
+    run('bash', [path.join(suite, 'tools/ci/verify-macos-dmg.sh'), dmg, 'MindSuite', '--universal'], { env: { ...process.env, APPLE_TEAM_ID: team } });
     files.unshift(path.basename(dmg));
   }
 

@@ -15,8 +15,8 @@ const FEED_TAG = 'MindSuiteDesktop-updates';
 const feedUrl = repo => `https://github.com/${repo}/releases/download/${FEED_TAG}`;
 /** The release page of one version (its own tag; never flagged Latest). */
 const releaseTag = version => `MindSuiteDesktop/${version}`;
-const zipName = version => `MindSuite-${version}-arm64-mac.zip`;
-const dmgName = version => `MindSuite-${version}-arm64.dmg`;
+const zipName = version => `MindSuite-${version}-universal-mac.zip`;
+const dmgName = version => `MindSuite-${version}-universal.dmg`;
 
 /**
  * Windows and Linux (x64 only): the files of one platform on the release page and in the feed, the feed document

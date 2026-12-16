@@ -302,7 +302,7 @@ function start() {
     const signature = isMac && app.isPackaged ? updater.readSignature(bundle) : null;
     const kind = platform.updaterKind(process.platform, { exists: existsSync });
     const eligible = updater.updateEligibility({
-      platform: process.platform, arch: process.arch, packaged: app.isPackaged, testing, feedOverride: Boolean(feed),
+      platform: process.platform, arch: process.arch, universalMac: true, packaged: app.isPackaged, testing, feedOverride: Boolean(feed),
       hasFeedFile: app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')), bundle, signature, kind,
     });
     if (!eligible.ok) { updatesOffReason = eligible.why; return; }

@@ -278,15 +278,15 @@ into the suite root (2026-11-29), `COREMIND_DIR` must name a directory directly 
 
 The shared signing pieces MindSuite Desktop uses (`mac-sign-install.sh`, `notarize-dmg.sh`, `verify-macos-dmg.sh`). Every app's
 own Tauri desktop shell consumed them until it was folded into MindSuite Desktop (CalMind, MealMind and AcctMind on 2026-11-29,
-then PlanMind and TaskMind). macOS is Apple Silicon only. Windows installers are NOT Authenticode signed (decision).
+then PlanMind and TaskMind). Both current Mac apps support Apple silicon and Intel. Windows installers are NOT Authenticode signed (decision).
 
 ### The Mac build users run (local and release)
 
 | Piece | What it does | Tested by |
 | --- | --- | --- |
-| `Desktop/tools/mac-sign-install.sh <built .app>` | Works on a COPY of the app: signs inside-out with the FULL Developer ID name, hardened runtime, secure timestamp and optional entitlements (`--entitlements`, `--nested-entitlements`); refuses ad hoc, non-arm64, wrong team; notarizes with the `DisplayMind` keychain profile; staples; verifies (`codesign --verify --deep --strict`, `spctl` says Notarized Developer ID, `stapler validate`, `lipo` arm64 for every Mach-O); only then installs: staged beside the target, quit the running copy, atomic `renamex_np` swap, verify again, delete the old copy. Any failure keeps the old copy (and reopens it). `--no-install --out DIR` keeps the result without installing; `--verify-only APP` checks an existing app. | `bash tools/ci/test-mac-sign-install.sh` (stubs), plus one real run |
+| `Desktop/tools/mac-sign-install.sh --universal <built .app>` | Signs a copy inside out with a Developer ID, hardened runtime, secure timestamp and optional entitlements. It requires the configured team and both arm64 and x86_64 in every Mach-O. It notarizes, staples and verifies before installing. The installer stages the copy beside the target, quits the running copy, swaps them atomically and verifies again. It rolls back on failure. Use `--no-install --out DIR` to keep the result without installing or `--verify-only APP` to check an existing app. | `bash tools/ci/test-mac-sign-install.sh` (stubs), plus one real run |
 | `tools/ci/notarize-dmg.sh <dmg>` | Notarizes and staples the dmg wrapper (the app inside is notarized on its own). CI: `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`; local: `--profile DisplayMind`. | `bash tools/ci/test-macos-signing.sh` |
-| `tools/ci/verify-macos-dmg.sh <dmg> <App>` | The release gate: dmg signed by the team, notarized and stapled itself; app Developer ID, hardened runtime, timestamp, notarized, stapled, every Mach-O arm64. No Windows gate. | same |
+| `tools/ci/verify-macos-dmg.sh <dmg> <App> --universal` | Checks the team signature, notarization and staple on the disk image and its app, along with the app’s Developer ID, hardened runtime, timestamp and both architectures in every Mach-O. | same |
 
 The identity is never in a tracked file. `.local/machine.env` (shape: `tools/machine.env.sample`) may hold
 `MAC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)"` and `NOTARY_PROFILE`; without `MAC_SIGN_IDENTITY` the script takes the
@@ -316,8 +316,7 @@ Desktop's own feed is below ("The update feed").
 
 ## MindSuite Desktop (the Electron shell)
 
-`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind from the installed, pinned CalMind desktop app (a viewer of it: see "The CalMind desktop app"), MealMind and AcctMind from their bundled web exports, PlanMind and TaskMind as the live site (each in a session of its own). Besides it, only CalMind has a desktop app of its own (the other Tauri desktop apps were folded into it; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon), Windows
-(x64) and Linux (x64): the owner's decision of 2026-11-29. A release `MindSuiteDesktop/<x.y.z>` has two halves on one release page
+`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind from the installed, pinned CalMind desktop app (a viewer of it: see "The CalMind desktop app"), MealMind and AcctMind from their bundled web exports, PlanMind and TaskMind as the live site (each in a session of its own). Besides it, only CalMind has a desktop app of its own (the other Tauri desktop apps were folded into it; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon and Intel), Windows (x64) and Linux (x64). A release `MindSuiteDesktop/<x.y.z>` has two halves on one release page
 and one feed release: the Mac half is signed, notarized, packaged and published by the local lane (`Desktop/tools/release-mac.cjs`,
 `publish-desktop.cjs`); the Windows and Linux half is built, smoked and published by `.github/workflows/desktop-release.yml`, which
 the tag push starts (below, "Windows and Linux").
@@ -332,8 +331,8 @@ so it installs over one; version = `CalMind/apps/app/app.json`'s; release page =
 "CalMind x.y.z (desktop)"; update feed = the fixed release `CalMindDesktop-updates` (never the Tauri `CalMind-updates`, whose
 copies must not be offered an Electron update).
 
-- Mac (Apple silicon): CalMind's lane, `tools/build-platforms.sh --mac` after the push: `npm run export:web`, then in
-  `apps/desktop` `npm ci`, the unit tests, `release:mac` (stage, build under the heavy-build lock, Developer ID + hardened
+- CalMind ships a universal Mac app for Apple silicon and Intel. After the push, `tools/build-platforms.sh --mac` runs
+  `npm run export:web` and then, in `apps/desktop`, `npm ci`, the unit tests, `release:mac` (stage, build under the heavy-build lock, Developer ID + hardened
   runtime with `allow-jit` only, notarize, staple, zip + `latest-mac.yml`, notarized dmg, `SHA256SUMS`, `release.json`),
   `publish:mac` and `install:mac` (`/Applications/CalMind.app`).
 - Windows (NSIS) and Linux (AppImage + deb), x64: `.github/workflows/calmind-desktop-release.yml`, dispatched by the lane's
@@ -358,11 +357,11 @@ Release preflight) left with them.
 
 ### What a release is
 
-`npm run release:mac` (from `Desktop/`, Apple silicon only, under the heavy-build lock) builds, in this order: the staged hosted
-apps and the unsigned app, then `tools/mac-sign-install.sh --no-install` (Developer ID, hardened runtime, secure timestamp, every
-nested Mach-O re-signed inside-out, notarized, stapled, arm64 only), then
-`MindSuite-<v>-arm64-mac.zip` and its `latest-mac.yml`, then `MindSuite-<v>-arm64.dmg`, notarized and stapled by
-`tools/ci/notarize-dmg.sh` and gated by `tools/ci/verify-macos-dmg.sh`, then `SHA256SUMS` and `release.json`. A release needs a
+Run `npm run release:mac` in `Desktop/` on an Apple silicon Mac. Under the heavy-build lock the lane stages the hosted apps and
+builds one universal app. Then `tools/mac-sign-install.sh --universal --no-install` signs, notarizes and staples it, checking
+that every Mach-O contains both arm64 and x86_64. Both architectures use the same
+`MindSuite-<v>-universal-mac.zip`, `latest-mac.yml` and `MindSuite-<v>-universal.dmg`. The disk image is notarized and stapled by
+`tools/ci/notarize-dmg.sh` and checked by `tools/ci/verify-macos-dmg.sh`. The lane then writes `SHA256SUMS` and `release.json`. A release needs a
 clean tracked tree under `Desktop/`. `--scratch` runs the same steps but marks the result as not releasable (and `--no-dmg`, with
 `--scratch` only, skips the dmg and its Apple submission); `publish-desktop.cjs` refuses a scratch build. The signing identity,
 team and notary profile (`DisplayMind`) resolve exactly as for the Tauri apps (the profile once, then used for the app and the dmg), from `Desktop/.local/machine.env`
@@ -417,10 +416,9 @@ page that already holds exactly these files is resumed, so a run that died after
 exist, the zip, `latest-mac.yml` LAST, a read-back of the live feed, and pruning to the newest two zips. `--dry-run` prints the
 plan and writes nothing.
 
-Installing it: `npm run install:mac` (= `sh tools/mac-sign-install.sh --install-prebuilt dist/release/signed/MindSuite.app`) verifies
-the already signed, notarized, stapled app AS IT IS and swaps exactly those bytes into `/Applications` (no re-signing, no second Apple
-submission, so the installed copy is byte-identical to the one in the published zip and dmg). The ad hoc MindSuite.app that may be there
-now never updates itself (updates need a Developer ID signature), so this install is what starts the update line.
+`npm run install:mac` runs `sh tools/mac-sign-install.sh --universal --install-prebuilt dist/release/signed/MindSuite.app`.
+It verifies both architectures and the signature, notarization and staple before swapping that exact copy into `/Applications`.
+The installed app matches the app in the published ZIP and disk image.
 
 Before the FIRST release: the real Apple acceptance of the hosted binaries (Electron's helpers and
 Squirrel's ShipIt) is only proven by a real submission, and the earlier scratch run did not make one (the `DisplayMind` notary
@@ -433,8 +431,7 @@ Every platform (`Desktop/platform.cjs` picks the updater: Squirrel.Mac, NSIS, Ap
 `Desktop/updater.cjs`: a look 20 s after launch and every 12 hours, a `Check for Updates…` item in the MindSuite menu (Help on
 Windows and Linux), one prompt
 per version, download only after Download, restart only after Restart to Update (the workspaces are flushed first;
-`autoInstallOnAppQuit` is off). On macOS it is off unless the running copy is packaged, arm64, in a place it can be replaced (not a
-dmg, not translocated) and signed by a Developer ID with the hardened runtime. On Windows and Linux it is off unless the copy is
+`autoInstallOnAppQuit` is off). On both Apple silicon and Intel, updates require a packaged app signed with a Developer ID and the hardened runtime. The copy must be in a replaceable location, outside disk images and App Translocation. On Windows and Linux it is off unless the copy is
 packaged, x64, and the NSIS install (its `Uninstall MindSuite.exe` beside the exe), an AppImage (`$APPIMAGE`) or the dpkg-owned
 `/opt/MindSuite` copy (`updater.updateEligibility`, `platform.updaterKind`). `update-guard.cjs` runs BEFORE the zip is handed to
 Squirrel.Mac (`GuardedMacUpdater.updateDownloaded`, a method of the pinned electron-updater 6.8.12): the zip holds only
