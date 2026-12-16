@@ -25,6 +25,9 @@ test('the feed document names one zip with its version, hash and size', () => {
 test('both Mac architectures update from one universal release', () => {
   assert.equal(lib.dmgName('0.4.0'), 'CalMind-0.4.0-universal.dmg');
   assert.match(pkg.scripts['build:mac'], /--mac dir --universal/);
+  assert.equal(pkg.build.mac.mergeASARs, false, 'preserve the identical JS archive across both CPUs');
+  const lane = read('tools/release-mac.cjs');
+  assert.match(lane, /checkMacArchive\(resources, pkg, headerHash,[\s\S]*checkWebBundle\([\s\S]*'--universal', '--no-install'/);
   assert.match(pkg.scripts['install:mac'], /--universal/);
   assert.match(read('main.cjs'), /universalMac: true/);
   const { updateEligibility } = require('../updater.cjs');

@@ -25,6 +25,9 @@ test('the feed document names one zip with its version, hash and size', () => {
 test('one universal app ships in both the Mac installer and the update', () => {
   assert.equal(lib.dmgName('0.4.0'), 'MindSuite-0.4.0-universal.dmg');
   assert.match(pkg.scripts['build:mac'], /--mac dir --universal/);
+  assert.equal(pkg.build.mac.mergeASARs, false, 'preserve the identical JS archive across both CPUs');
+  const lane = read('tools/release-mac.cjs');
+  assert.match(lane, /checkMacArchive\(resources, pkg, headerHash,[\s\S]*checkWebBundle\([\s\S]*'--universal', '--no-install'/);
   assert.match(pkg.scripts['install:mac'], /--universal --install-prebuilt/);
   assert.match(read('main.cjs'), /universalMac: true/);
   const release = read('tools/release-mac.cjs');
@@ -34,6 +37,41 @@ test('one universal app ships in both the Mac installer and the update', () => {
   for (const tool of [release, read('tools/publish-desktop.cjs')]) {
     assert.match(tool, /'tools\/ci\/verify-macos-dmg\.sh'\), dmg, 'MindSuite', '--universal'/);
   }
+});
+
+test('the Mac release rejects an empty, incomplete or damaged app.asar even with a matching header hash', async t => {
+  const asar = require('@electron/asar');
+  const { createHash } = require('node:crypto');
+  const { Readable } = require('node:stream');
+  const { finished } = require('node:stream/promises');
+  const { checkMacArchive, checkWebBundle } = require('../tools/check-mac-archive.cjs');
+  const resources = mkdtempSync(join(tmpdir(), 'mac-archive-'));
+  const archive = join(resources, 'app.asar');
+  t.after(() => { asar.uncache(archive); rmSync(resources, { recursive: true, force: true }); });
+  const pack = async files => {
+    const streams = Object.entries(files).map(([path, text]) => ({
+      type: 'file', path, unpacked: false, stat: { size: Buffer.byteLength(text), mode: 0o644 },
+      streamGenerator: () => Readable.from([Buffer.from(text)]),
+    }));
+    await finished(await asar.createPackageFromStreams(archive, streams));
+    return createHash('sha256').update(asar.getRawHeader(archive).headerString).digest('hex');
+  };
+  const check = hash => checkMacArchive(resources, pkg, hash, ['shell.js']);
+  const empty = await pack({});
+  assert.throws(() => check(empty), /app.asar is empty/);
+  const missing = await pack({ 'package.json': JSON.stringify(pkg) });
+  assert.throws(() => check(missing), /main\.cjs/);
+  const files = {
+    'package.json': JSON.stringify(pkg), 'main.cjs': 'require("./shell.js")', 'shell.js': 'ready()',
+    'node_modules/electron-updater/out/main.js': 'start()', 'web/index.html': '<script src="/calmind/app.js"></script>',
+  };
+  const read = check(await pack(files));
+  assert.throws(() => checkWebBundle(read, 'web', '/calmind/'), /app\.js/);
+  const valid = await pack({ ...files, 'web/app.js': 'render()' });
+  checkWebBundle(check(valid), 'web', '/calmind/');
+  assert.throws(() => check(empty), /ElectronAsarIntegrity/);
+  writeFileSync(archive, readFileSync(archive).subarray(0, -1));
+  assert.throws(() => checkWebBundle(check(valid), 'web', '/calmind/'), /integrity check failed/);
 });
 
 test('a feed must describe exactly the zip it ships with', async () => {

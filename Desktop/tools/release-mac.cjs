@@ -16,6 +16,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const lib = require('./release-lib.cjs');
+const { checkMacArchive, checkWebBundle } = require('./check-mac-archive.cjs');
 const { checkPackagedLicense, createLicensedDmg } = require('./installer-license.cjs');
 const { checkGate } = require('./calmind-carryover-gate.cjs');
 
@@ -67,9 +68,20 @@ fs.rmSync(gateFile);
 // 2. what was built must be what the lane promises
 const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(unsigned, 'Contents/Info.plist')], { capture: true }).trim();
 if (plist('CFBundleShortVersionString') !== version) die('the built app version does not match package.json');
-checkPackagedLicense(path.join(unsigned, 'Contents/Resources'));
-lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
-const staged = JSON.parse(fs.readFileSync(path.join(unsigned, 'Contents/Resources/mindsuite-local/MANIFEST.json'), 'utf8'));
+const resources = path.join(unsigned, 'Contents/Resources');
+const headerHash = plist('ElectronAsarIntegrity:Resources/app.asar:hash');
+checkMacArchive(resources, pkg, headerHash, [
+  'shell.html', 'shell.js', 'shell-preload.cjs', 'apps.json', 'picker.js', 'calmind-host.cjs',
+  'local-apps.cjs', 'mealmind-preload.cjs', 'acctmind-preload.cjs', 'updater.cjs', 'update-guard.cjs',
+]);
+const runtime = path.join(resources, 'mindsuite-local');
+const readHosted = file => fs.readFileSync(path.join(runtime, file));
+checkWebBundle(readHosted, 'calmind/web', '/calmind/');
+checkWebBundle(readHosted, 'mealmind', '/MealMind/');
+checkWebBundle(readHosted, 'acctmind', '/AcctMind/');
+checkPackagedLicense(resources);
+lib.checkAppFeedFile(fs.readFileSync(path.join(resources, 'app-update.yml'), 'utf8'), repo);
+const staged = JSON.parse(readHosted('MANIFEST.json'));
 if (!scratch && (!staged.release || !staged.calmind?.notarized)) die('the hosted apps are not release builds');
 try { checkGate(gates, staged); } catch (error) { die(error.message); }
 

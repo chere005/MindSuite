@@ -26,6 +26,7 @@
     "electron-updater": "6.8.12"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
     "electron": "44.11.3",
     "electron-builder": "26.18.1"
   },
@@ -48,6 +49,7 @@
       "onlyLoadAppFromAsar": true
     },
     "mac": {
+      "mergeASARs": false,
       "category": "public.app-category.productivity",
       "extendInfo": {
         "NSDockTilePlugIn": "CalMindDockTile.docktileplugin"

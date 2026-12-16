@@ -527,6 +527,12 @@
       "note": "Each desktop build carries the same plain text for installer dialogs and the installed app."
     },
     {
+      "id": "desktop-mac-archive",
+      "origin": "Desktop/tools/check-mac-archive.cjs",
+      "copies": ["CalMind/apps/desktop/tools/check-mac-archive.cjs"],
+      "note": "Check the packaged Electron runtime and web bundles before signing and notarization."
+    },
+    {
       "id": "desktop-installer-license",
       "origin": "Desktop/tools/installer-license.cjs",
       "copies": ["CalMind/apps/desktop/tools/installer-license.cjs"]

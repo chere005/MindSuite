@@ -17,6 +17,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const lib = require('./release-lib.cjs');
+const { checkMacArchive, checkWebBundle } = require('./check-mac-archive.cjs');
 const { checkPackagedLicense, createLicensedDmg } = require('./installer-license.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -72,8 +73,15 @@ run('sh', ['-c', '. ../../tools/heavy-lock.sh && heavy_lock "CalMind desktop rel
 if (JSON.parse(fs.readFileSync(path.join(root, 'web/.staged.json'), 'utf8')).index !== gates.calmindIndex) die('the staged web export is not the one the carry-over gate passed');
 const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(unsigned, 'Contents/Info.plist')], { capture: true }).trim();
 if (plist('CFBundleShortVersionString') !== version) die('the built app version does not match package.json');
-checkPackagedLicense(path.join(unsigned, 'Contents/Resources'));
-lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
+const resources = path.join(unsigned, 'Contents/Resources');
+const headerHash = plist('ElectronAsarIntegrity:Resources/app.asar:hash');
+const readArchive = checkMacArchive(resources, pkg, headerHash, [
+  'dock-icon.cjs', 'platform.cjs', 'updater.cjs', 'update-guard.cjs',
+  'shell/calmind.cjs', 'shell/local-app.cjs', 'shell/preload.cjs', 'shell/appsignin.cjs', 'shell/signin-loopback.cjs', 'shell/window.cjs',
+]);
+checkWebBundle(readArchive, 'web', '/calmind/');
+checkPackagedLicense(resources);
+lib.checkAppFeedFile(fs.readFileSync(path.join(resources, 'app-update.yml'), 'utf8'), repo);
 if (plist('CFBundleIdentifier') !== 'com.seancheren.calmind.desktop') die('the built app is not com.seancheren.calmind.desktop');
 const dockTile = plist('NSDockTilePlugIn');
 if (dockTile !== pkg.build.mac.extendInfo.NSDockTilePlugIn) die('the built app registers the wrong Dock tile plug-in');
