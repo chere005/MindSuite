@@ -9,7 +9,8 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'mind-preflight-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const trace = join(root, 'trace');
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  // NODE_TEST_CONTEXT would make preflight's own `node --test` skip its files, as a test run nested in this one.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_') && key !== 'NODE_TEST_CONTEXT'));
   Object.assign(env, {
     GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : devNull,
     GIT_CONFIG_NOSYSTEM: '1',
@@ -30,6 +31,7 @@ function fixture(t) {
   write('tools/suite/check-names.sh', 'printf "names:%s\\n" "$1" >> "$TRACE"\n');
   write('tools/suite/check-personal-data.sh', 'printf "personal-data\\n" >> "$TRACE"\n');
   write('tools/check-shared.mjs', 'console.log("Full preflight reached shared checks"); process.exit(27);\n');
+  write('tools/test-carryover-gate-wiring.mjs', 'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.TRACE, "carryover-wiring\\n");\n');
   write('bin/npm', '#!/bin/sh\n[ "$*" = "run --silent test:core" ] || exit 91\nprintf "core:%s\\n" "$(basename "$PWD")" >> "$TRACE"\n', 0o755);
   for (const app of ['CalMind', 'MealMind', 'PlanMind', 'TaskMind', 'ReadMind', 'AcctMind']) {
     write(`${app}/AGENTS.md`, 'Fixture\n');
@@ -49,7 +51,7 @@ function fixture(t) {
   return { git, run, write };
 }
 
-const guards = ['workflows', 'personal-data', 'names:tree', 'names:literals', 'names:staged'];
+const guards = ['workflows', 'personal-data', 'names:tree', 'names:literals', 'names:staged', 'carryover-wiring'];
 
 test('fast preflight always runs its guards and selects changed pilot apps', (t) => {
   const { git, run, write } = fixture(t);

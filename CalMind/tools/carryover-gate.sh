@@ -78,6 +78,8 @@ case "$MODE" in
   SUBJECT=$DIR/packages/mind-core/src/index.ts
   [ -f "$SUBJECT" ] || fail "$SUBJECT is missing"
   ROOT=$(cd .. && pwd)/packages/mind-core
+  # Git Bash on Windows: node needs C:/... paths in the config it reads, not /c/...
+  if command -v cygpath >/dev/null 2>&1; then ROOT=$(cygpath -m "$ROOT"); SUBJECT=$(cygpath -m "$SUBJECT"); fi
   # This checkout's vectors and replayer; only the rule under test comes from DIR.
   cat > "$TMP/vitest.config.mjs" <<EOF
 process.env.TZ = 'America/Chicago';

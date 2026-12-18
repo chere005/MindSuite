@@ -142,6 +142,20 @@ npm run deploy -- --only MealMind    # that one alone, cascade suppressed
 npm run deploy -- all --plan         # resolve the order and stop
 ```
 
+### Carry-over gate
+
+CalMind's most critical feature is that reminders are part of the calendar and open ones from earlier days carry over to today. `CalMind/tools/carryover-gate.sh` replays `packages/mind-core/spec/carryover.json` through the rule every surface draws from (`--core`), drives the exported bundle in a browser (`--dist [DIR]`), checks the widget and watch seams (`--native`), or replays the vectors against a pinned tree (`--core-of DIR`). It has no skip flag and reads no skip variable; a missing tool or file fails it.
+
+It runs before anything uploads:
+
+- `tools/suite/dtp.sh` and `tools/suite/deploy.sh`: `--core`, after the pre-flight and before the first app lane, for every plan (`--only PlanMind`, `--dry-run`, `--quick` and `--full` too). A missing gate refuses.
+- CalMind's own lanes: `server/deploy.sh` and `server/deploy-test.sh` (`--core`, then `--dist` on the exported bundle), `tools/dtp.sh` (`--core` before the version bump), `tools/build-platforms.sh` (`--core`; `--native` before iOS; `--dist` before the Mac desktop build), `calmind-desktop-release.yml` (`--core`).
+- MindSuite Desktop, which hosts the pinned CalMind: `release-mac.cjs` runs `Desktop/tools/calmind-carryover-gate.cjs` on the staged CalMind (`--core`, then `--dist` on its `web/`) between staging and electron-builder and records the result in `release.json`; `publish-desktop.cjs` refuses a release without it or for another bundle. `desktop-release.yml` runs `--core` and `--core-of` the pinned tree; `release-ci.cjs` records it and refuses to publish without it.
+
+Checks: `node --test tools/test-carryover-gate-wiring.mjs` (preflight, `--fast` too: every call is there, before the first upload, not behind a lane flag), `sh tools/suite/check-carryover-gate.sh` (a red or missing gate stops both suite lanes before any lane runs), `Desktop/test/calmind-gate.test.cjs`, CalMind's `tools/check-deploy-guards.sh`, and `npm run test:carryover`.
+
+PlanMind only reads CalMind's data; its own `npm test` (in every PlanMind deploy) replays the same vectors through its PHP copy of the rule and proves it never writes CalMind's store (`PlanMind/TESTING.md`, "CalMind consumer boundary").
+
 ### The dependency graph, and why it cascades
 
 ```

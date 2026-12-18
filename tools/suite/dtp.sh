@@ -89,6 +89,16 @@ for T in $PLAN; do
   printf '  \033[32m✓\033[0m %-10s main, clean, has an origin\n' "$T"
 done
 
+# ------------------------------------------------- CalMind's carry-over gate
+# CalMind's most critical feature (AGENTS.md): reminders on the calendar, open
+# ones from earlier days on today. Every plan runs it before anything ships
+# (--only PlanMind too: PlanMind consumes CalMind's rule). No flag skips it; a
+# missing gate is a failure. CalMind's own lane runs it again on what it ships.
+echo ""
+echo "==> CalMind carry-over gate"
+GATE="$PARENT/CalMind/tools/carryover-gate.sh"
+[ -f "$GATE" ] || { echo "  $GATE is missing — the carry-over gate could not run, nothing has shipped" >&2; exit 1; }
+sh "$GATE" --core || { echo "  the CalMind carry-over gate failed — nothing has shipped" >&2; exit 1; }
 
 trap 'trap - INT; kill -s INT $$; exit 130' INT
 trap 'trap - TERM; kill -s TERM $$; exit 143' TERM

@@ -45,6 +45,14 @@ echo "==> plan:$PLAN"
 [ "$PLANONLY" = 0 ] || exit 0
 echo ""
 
+# CalMind's carry-over gate (AGENTS.md), before any app deploys: every plan,
+# --dry-run and --quick too. No flag skips it; a missing gate is a failure.
+echo "==> CalMind carry-over gate"
+GATE="$PARENT/CalMind/tools/carryover-gate.sh"
+[ -f "$GATE" ] || { echo "$GATE is missing — the carry-over gate could not run, nothing has deployed" >&2; exit 1; }
+sh "$GATE" --core || { echo "the CalMind carry-over gate failed — nothing has deployed" >&2; exit 1; }
+echo ""
+
 repo_at() {
   R="$PARENT/$1"
   [ -d "$R" ] || { echo "no checkout at $R" >&2; exit 1; }

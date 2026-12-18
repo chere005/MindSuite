@@ -52,6 +52,10 @@ case "$OUT" in *SecretApp*) bad "usage lists a private name" ;; *) ok "usage nev
 
 PRIVATE_TARGETS_FILE="$TMP/bad" sh tools/suite/deploy.sh all --plan >/dev/null 2>&1 && bad "a path-like name was accepted" || ok "a name that is not a bare directory name is refused"
 
+# The lanes below run after CalMind's carry-over gate (check-carryover-gate.sh proves it stops them); here a passing stub.
+mkdir -p "$TMP/CalMind/tools"
+printf 'exit 0\n' > "$TMP/CalMind/tools/carryover-gate.sh"
+
 # The lane: deploy.sh runs the target's own tools/deploy.sh, with the flags.
 mkdir -p "$TMP/SecretApp/tools"
 printf 'echo "lane args: $*"\n' > "$TMP/SecretApp/tools/deploy.sh"

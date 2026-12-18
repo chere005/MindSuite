@@ -53,6 +53,8 @@ if [ "$FAST" = 1 ]; then
   sh tools/suite/check-personal-data.sh
   check_names
   sh tools/suite/check-names.sh staged
+  # CalMind's carry-over gate is still wired into every lane that ships CalMind (static, a second)
+  node --test tools/test-carryover-gate-wiring.mjs
   for APP in PlanMind TaskMind; do
     if [ -n "$TARGET" ]; then
       [ "$TARGET" = "$APP" ] || continue
@@ -83,7 +85,7 @@ for SIBLING in DisplayMind; do
   [ -f "$ROOT/../$SIBLING/assets/logo.svg" ] && node tools/check-icons.mjs --root "$ROOT/../$SIBLING"
 done
 # one node --test runs the files in parallel processes (each works in its own temp dir)
-node --test tools/test-wide-palette.mjs tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs tools/test-fast-preflight.mjs tools/test-try.mjs tools/store/test-gen-notices.mjs
+node --test tools/test-carryover-gate-wiring.mjs tools/test-wide-palette.mjs tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs tools/test-fast-preflight.mjs tools/test-try.mjs tools/store/test-gen-notices.mjs
 node tools/mindsuite-release.mjs check --repo "$ROOT"
 # @mind/core has no install of its own; it borrows the tsc and vitest installed in tools/suite.
 [ -f tools/suite/node_modules/vitest/vitest.mjs ] ||
@@ -93,12 +95,13 @@ bash tools/ci/test-macos-signing.sh
 bash tools/ci/test-mac-sign-install.sh
 # MindSuite Desktop (Electron shell): updater, guard, feed, publishers (Mac and Windows/Linux), platform choices, staging from
 # the pinned checkouts, entitlement and sign-in tests (one MindSuite sign-in, iCloud sharing) need no install; the release tools are syntax-checked
-node --test Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs Desktop/test/pagereader.test.cjs \
+node --test Desktop/test/calmind-gate.test.cjs Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs Desktop/test/pagereader.test.cjs \
   Desktop/test/web-contents.test.cjs Desktop/test/calmind-host.test.cjs Desktop/test/native-signin.test.cjs Desktop/test/suite-signin.test.cjs
 node --check Desktop/tools/release-lib.cjs
 node --check Desktop/tools/release-ci.cjs
 node --check Desktop/tools/release-mac.cjs
 node --check Desktop/tools/publish-desktop.cjs
+node --check Desktop/tools/calmind-carryover-gate.cjs
 bash -n Desktop/tools/mac-sign-install.sh
 # The standalone CalMind desktop app (CalMind/apps/desktop): its unit tests (identity, handler, window, sign-in, release
 # tools, and the guard that it needs nothing of Desktop/) need no install; the release tools are syntax-checked
@@ -106,6 +109,10 @@ bash -n Desktop/tools/mac-sign-install.sh
 for f in CalMind/apps/desktop/tools/*.cjs; do node --check "$f"; done
 for f in CalMind/apps/desktop/tools/*.sh; do bash -n "$f"; done
 sh tools/suite/check-plan.sh
+# the suite lanes stop at CalMind's carry-over gate before any app ships (stub lanes, a scratch checkout)
+sh tools/suite/check-carryover-gate.sh
+# CalMind's carry-over gate itself: its spec vectors through the rule every surface draws from
+npm run -s test:carryover
 sh tools/suite/check-personal-data.sh --self-test
 sh tools/suite/check-personal-data.sh
 sh tools/suite/check-names.sh --self-test
