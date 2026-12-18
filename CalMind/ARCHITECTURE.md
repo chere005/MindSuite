@@ -33,7 +33,7 @@ and widget feeds — all proven by the harnesses in `TESTING.md`, which is the
 map of which one watches what. `PARITY.md` is the build ledger and `TODO.md` is
 what is still owed, including the current test counts.
 
-The most critical feature is carry-over: reminders are part of the calendar, and open ones from earlier days are on today (`../packages/mind-core/src/day.ts`, header; `TESTING.md`, Carry-over; `tools/carryover-gate.sh` gates every deploy).
+The most critical feature is carry-over: reminders are part of the calendar, and open ones from earlier days are MOVED to today: on today only, on no earlier day, their due date included (the owner, 2026-12-18; `../packages/mind-core/src/day.ts`, header; `TESTING.md`, Carry-over; `tools/carryover-gate.sh` gates every deploy).
 
 ## The map
 

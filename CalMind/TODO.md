@@ -30,7 +30,7 @@ file, and run this as part of ANY future compression.
 
 ## Suite counts, as of this commit
 
-core **2191** · app **326** · gesture **401** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **82** ·
+core **2204** · app **326** · gesture **401** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **82** ·
 live **19** with the API · deploy guards **23** · plus the four
 native seam checkers no browser can reach: `npm run test:watch`,
 `npm run test:widget`, `npm run test:deploy`.
@@ -86,6 +86,12 @@ Each is blocked on his word, not on work.
   address-independent site-wide and per-account caps beside them. The pending-requests badge is
   drawn (`meetreqBadgeCount`, account button and Requests row, web and native); the owner's
   notice is mailed to the configured owner's account address (only that account) (slot only) under the create caps. No OS app-icon badge.
+
+- **APNs wake-up push is off in device builds** (2026-12-18): the profile
+  lacks Push Notifications, so `aps-environment` is opt-in
+  (`apps/app/app.config.js`). Add the capability to the App ID, regenerate
+  the profile, then build with `CALMIND_APNS=1`. Until then the widget and
+  watch follow at iOS's refresh pace.
 
 ## 2 · Open bugs
 

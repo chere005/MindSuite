@@ -31,4 +31,4 @@ PlanMind reads CalMind's records straight from CalMind's data dir (`PlanMind/ser
 
 ## The rule a consumer must reproduce
 
-Carry-over (`packages/mind-core/src/day.ts`, header): a dated reminder is on each of its occurrences; an open reminder with due before today is also on today, overdue; undated ones ride on today only in a folder whose mode is `all`; mode `none` is on no day. `packages/mind-core/spec/carryover.json` is the vector set; PlanMind replays it in `server/tools/cases/calmind-parity.php`.
+Carry-over (`packages/mind-core/src/day.ts`, header): a dated reminder is on each of its occurrences, but an open one is on no day before today; an open reminder with due before today is moved onto today, overdue (not on its due date or a past occurrence; the owner, 2026-12-18); undated ones ride on today only in a folder whose mode is `all`; mode `none` is on no day. `packages/mind-core/spec/carryover.json` is the vector set; PlanMind replays it in `server/tools/cases/calmind-parity.php`.

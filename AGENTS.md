@@ -9,7 +9,7 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 
 
 - Follow the project directory's AGENTS.md. Install and run each app's commands there; the apps have separate dependencies and lockfiles.
-- **CalMind's reminder and calendar integration is the suite's most critical feature:** reminders show on the calendar and open ones from earlier days carry over to today. `CalMind/tools/carryover-gate.sh` must pass before any CalMind deploy, suite lane (`tools/suite/dtp.sh`, `tools/suite/deploy.sh`) or MindSuite Desktop release uploads anything; never skip or weaken it.
+- **CalMind's reminder and calendar integration is the suite's most critical feature:** reminders show on the calendar and open ones from earlier days move to today (on today only, not on their due date; the owner, 2026-12-18). `CalMind/tools/carryover-gate.sh` must pass before any CalMind deploy, suite lane (`tools/suite/dtp.sh`, `tools/suite/deploy.sh`) or MindSuite Desktop release uploads anything; never skip or weaken it.
 - **PlanMind is only a consumer of CalMind data:** it reads, never writes or reshapes it, and must never break CalMind.
 - Use one MindSuite worktree and scope commits to reviewed paths; releases use `AppName/x.y.0` tags and the root workflows.
 - Apps version independently. After pushing its tag, each app lane (including DisplayMind) calls `tools/mindsuite-release.mjs record <App> <tag>` to advance MindSuite by one minor or use a pending `nextVersion` from `mindsuite.json`.
