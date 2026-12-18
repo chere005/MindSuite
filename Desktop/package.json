@@ -30,8 +30,8 @@
 		"electron-updater": "6.8.12"
 	},
 	"devDependencies": {
-		"electron": "44.11.3",
-		"electron-builder": "26.18.0",
+		"electron": "44.11.6",
+		"electron-builder": "26.18.1",
 		"@electron/asar": "3.4.1"
 	},
 	"build": {
