@@ -728,7 +728,7 @@ struct HomeWidgetView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Calendar").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
                 Spacer()
-                Text(headerDate(Date()))
+                Text(headerDate(entry.date))
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(DATE_LABEL)
             }

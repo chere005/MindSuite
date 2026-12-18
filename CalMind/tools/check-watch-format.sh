@@ -20,6 +20,13 @@ fmt = open('apps/app/targets/watch/WatchFormat.swift').read()
 comp = open('apps/app/targets/watchwidget/ComplicationWidget.swift').read()
 home = open('apps/app/targets/appwidget/HomeWidget.swift').read()
 
+# The widget pre-renders future entries (leave moments, midnight). A header
+# formatted from Date() is the render moment, so the midnight entry would
+# head Dec 19's rows "Fri Dec 18". It must be the entry's own date.
+calls = re.findall(r'(?<!func )headerDate\(([^()]*(?:\(\))?)\)', home)
+if calls != ['entry.date']:
+    sys.exit('home widget: the header must be headerDate(entry.date), found %r' % calls)
+
 def grab(src, name):
     i = src.index('func %s(' % name)
     depth, k = 0, src.index('{', i)
