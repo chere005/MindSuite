@@ -1,5 +1,5 @@
 {
-  "version": "3.32.0",
+  "version": "3.33.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
@@ -23,7 +23,7 @@
     },
     "MindSuiteDesktop": {
       "repo": "MindSuite",
-      "tag": "MindSuiteDesktop/1.5.0"
+      "tag": "MindSuiteDesktop/1.6.0"
     },
     "ReadMind": {
       "repo": "MindSuite",
