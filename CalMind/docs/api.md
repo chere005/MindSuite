@@ -316,6 +316,22 @@ moves exactly when a commit lands, never on an echo or a no-op. Clients probe on
 4 s focused, 15 s visible, 60 s hidden) and sync only when a head is past their cursor, with a full sync every 30 s
 while shown (the partner's shared records and anything the probe cannot see). Not written to `usage.log`.
 
+### Push registration
+
+```
+{ "action": "push_register", "token": "<hex APNs device token>", "env": "sandbox"|"production" }  →  { "ok": true, "push": bool }
+{ "action": "push_unregister", "token": "<hex>" }  →  { "ok": true }
+```
+
+Bearer. The iOS app registers its APNs token at launch (and daily; core `pushreg.ts`), and unregisters on sign-out.
+`env` is the APNs environment its provisioning profile names. `push` says whether this server sends pushes at all
+(an `apns` config, `lib/config.sample.php`); without one the device is still recorded. A `sync` that commits a change to
+the caller's own store (not an echo, a pull or another space) then sends every other registered device of the account
+one background push (`content-available`, priority 5, collapse id `calmind-fresh`), paced to one per account per 30 s
+with a trailing push for changes inside the gap (`lib/push.php`). The phone wakes, runs its ordinary sync and feeds the
+widget and the watch. An own-store `sync` may carry `"push": "<its own token>"` so the writing device is not woken.
+A device that APNs answers 410 or `BadDeviceToken` for, or that has not re-registered in 60 days, is dropped.
+
 ### A record
 
 ```

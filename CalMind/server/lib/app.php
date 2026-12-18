@@ -22,6 +22,7 @@ require_once __DIR__ . '/mail.php';
 // fetched at all.
 require_once __DIR__ . '/fetchurl.php';
 require_once __DIR__ . '/caldav.php';
+require_once __DIR__ . '/push.php';
 
 const USERNAME_RE   = '/^[A-Za-z0-9_-]{2,20}$/';
 const REC_ID_RE     = '/^[A-Za-z0-9_-]{1,64}$/';
@@ -732,6 +733,11 @@ function purge_account_data(array $cfg, string $user, string $email): void
     foreach (array_merge([''], SYNC_SPACES) as $space) {
         rs_drop($cfg, $user, $space);
     }
+    // The account's registered phones (lib/push.php).
+    with_lock($cfg, 'push-' . $user, function () use ($cfg, $user) {
+        $f = push_file($cfg, $user);
+        if (is_file($f) && !unlink($f)) { throw new RuntimeException('could not delete push devices'); }
+    });
 
     // Remove the deleted username from the other account's share settings.
     rs_each_with_type($cfg, 'share', $user, function (RecordSet $rs) use ($user) {
@@ -927,6 +933,7 @@ function handle_sync(array $cfg, array $in): never
     // The note part lock is taken FIRST and held through the commit (lock order: parts, then records): part GC runs only
     // under it, so it can never collect a part between note_document_ready's check and the record that names it.
     $tx = fn() => rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents) {
+        $seqBefore = $rs->seq();
         if (pa_is_owner($user)) {
             pa_require_active(pa_owner_state($cfg, $user));
         } elseif (!account_exists($cfg, $user)) {
@@ -1033,7 +1040,7 @@ function handle_sync(array $cfg, array $in): never
         // Only the rows past the client's cursor: in the database that is an
         // index range, not a walk of the whole store.
         $tail = $rs->since($cursor);
-        return ['cursor' => $rs->seq(), 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped, 'docWrites' => $docWrites,
+        return ['cursor' => $rs->seq(), 'moved' => $rs->seq() > $seqBefore, 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped, 'docWrites' => $docWrites,
             'changes' => array_map(function ($r) use ($cfg, $user, $space, $documents) {
                 unset($r['seq']);
                 return $space === '' ? note_wire_record($cfg, $user, $r, $documents) : $r;
@@ -1042,6 +1049,9 @@ function handle_sync(array $cfg, array $in): never
     $out = $space === '' ? note_parts_lock($cfg, $user, $tx) : $tx();
     if ($out['docWrites'] ?? false) { note_parts_gc($cfg, $user); }
     unset($out['docWrites']);
+    // A change to the own store wakes this account's other phones (lib/push.php), so their widget and watch follow.
+    // MealMind's space feeds neither, so it pushes nothing. `push`: the writer's own device token, which has it already.
+    if ($space === '' && $out['moved']) { push_after_commit($cfg, $user, push_token_of($in['push'] ?? null)); }
     usage_log($cfg, 'sync', $user);
     // `rejectedWhy` is an OBJECT even when empty: json_encode([]) is `[]`, and
     // a client indexing it by id should never meet an array.

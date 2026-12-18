@@ -20,6 +20,10 @@ return [
     // 'calmind_site_lib' => '/home/protected/lib-test',  // the site lib whose shared sign-in this instance follows.
                                    // Unset: derived from where server/lib is deployed (test, dev, prod each their own);
                                    // '' switches sign-in off for this instance (every account action answers 503; docs/api.md).
+    // 'apns' => ['key_file' => '/home/private/AuthKey_XXXXXXXXXX.p8', 'key_id' => 'XXXXXXXXXX',
+    //            'team_id' => 'XXXXXXXXXX', 'topic' => 'com.seancheren.calmind'],
+                                   // the wake-up push (lib/push.php): an APNs auth key (.p8) from the Apple developer
+                                   // account. Unset: phones still register, nothing is sent. Uses the php_bin worker.
     // 'timezone'  => 'America/Chicago',  // the server's day. Without it PHP keeps
                                    // UTC and the feed's "today" turns over at 7pm
                                    // Chicago — the widget calls tomorrow today.

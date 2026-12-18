@@ -83,6 +83,9 @@ match ((string) ($in['action'] ?? '')) {
     // The cheap "has anything changed?" heartbeat of an open client (handle_probe): heads only; no record store is
     // decrypted or locked (the sign-in check still reads the site's auth store, as every action does).
     'probe'           => handle_probe($cfg, $in),
+    // The phone's APNs token, so a change made elsewhere wakes it (lib/push.php); unregister on sign-out.
+    'push_register'   => handle_push_register($cfg, $in),
+    'push_unregister' => handle_push_unregister($cfg, $in),
     'note_part_put'   => handle_note_part_put($cfg, $in),
     'note_part_get'   => handle_note_part_get($cfg, $in),
     // Public, and deliberately: the MealMind deploy asks this before it ships,

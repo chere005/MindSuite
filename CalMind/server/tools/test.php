@@ -44,12 +44,14 @@ $srv = proc_open(
     // the owner's alone, so the harness has to be able to BE the owner; the
     // scratch dir is new every run, so a fixed name never collides.
     [1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $scratch . '/server.log', 'w']],
-    $pipes, null, array_merge(getenv(), ['CALMIND_DATA_DIR' => $scratch, 'CALMIND_MEETREQ_USER' => 'mrowner'], $fx['env'])
+    // Pushes (lib/push.php) go to an outbox file instead of APNs, with a 2 s pacing gap instead of 30.
+    $pipes, null, array_merge(getenv(), ['CALMIND_DATA_DIR' => $scratch, 'CALMIND_MEETREQ_USER' => 'mrowner',
+        'CALMIND_PUSH_OUTBOX' => $scratch . '-push', 'CALMIND_PUSH_GAP' => '2'], $fx['env'])
 );
 register_shutdown_function(function () use (&$srv, $scratch) {
     if (is_resource($srv)) { proc_terminate($srv); proc_close($srv); }
     rs_pdo_close(); gc_collect_cycles();   // Windows will not delete an SQLite file that is still open
-    tools_rmtree($scratch, $scratch . '-site');
+    tools_rmtree($scratch, $scratch . '-site', $scratch . '-push', $scratch . '-apns');
 });
 for ($i = 0; $i < 100; $i++) {
     $c = @fsockopen('127.0.0.1', $port, $x, $y, 0.2);
@@ -407,6 +409,157 @@ t('logout revokes exactly that token', function () {
     api(['action' => 'logout'], $t1);
     eq(401, api(['action' => 'whoami'], $t1)['status'], 'the logged-out token is dead');
     eq(200, api(['action' => 'whoami'], $t2)['status'], 'the other device stays signed in');
+});
+
+echo "\n\033[1msilent push (lib/push.php)\033[0m\n";
+require_once $root . '/lib/push.php';
+/** The outbox's pushes so far, optionally waiting until there are at least $n (the worker is detached). */
+function pushes(int $n = 0, float $wait = 6.0): array
+{
+    global $scratch;
+    $until = microtime(true) + $wait;
+    do {
+        $lines = @file($scratch . '-push/outbox.jsonl', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        $all = array_map(fn($l) => json_decode($l, true), $lines);
+        if (count($all) >= $n) { return $all; }
+        usleep(100000);
+    } while (microtime(true) < $until);
+    return $all;
+}
+function push_tok(string $c): string { return str_repeat($c, 64); }
+t('a change made on one device wakes the account\'s other phones, once, and never the writer', function () use ($rec, $scratch) {
+    $tok = signup('pusher', 'pusher@example.com', 'pusherpass')['body']['token'];
+    eq(400, api(['action' => 'push_register', 'token' => 'nothex'], $tok)['status'], 'a malformed token is refused');
+    eq(401, api(['action' => 'push_register', 'token' => push_tok('a')])['status'], 'auth required');
+    $r = api(['action' => 'push_register', 'token' => push_tok('a'), 'env' => 'sandbox'], $tok);
+    eq([200, true], [$r['status'], $r['body']['push'] ?? null], 'phone A registers, and the server says it pushes');
+    api(['action' => 'push_register', 'token' => strtoupper(push_tok('b'))], $tok);
+    // Phone A edits: phone B is woken, A is not.
+    api(['action' => 'sync', 'cursor' => 0, 'push' => push_tok('a'), 'changes' => [$rec('pu1', 1000, 'one')]], $tok);
+    $p = pushes(1);
+    eq([push_tok('b')], array_column($p, 'token'), 'only the other phone');
+    eq('production', $p[0]['env'], 'its environment as registered (default production)');
+    eq(['aps' => ['content-available' => 1]], $p[0]['payload'], 'a background push: nothing shown');
+    eq(['background', '5', 'calmind-fresh'], [$p[0]['headers']['apns-push-type'], $p[0]['headers']['apns-priority'], $p[0]['headers']['apns-collapse-id']], 'background, low priority, collapsed');
+    sleep(3); // past the gap
+    // Nothing committed: a pull, an echo, MealMind's space. No push.
+    $c = api(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tok)['body']['cursor'];
+    api(['action' => 'sync', 'cursor' => $c, 'changes' => [$rec('pu1', 1000, 'one')]], $tok);
+    api(['action' => 'sync', 'space' => 'chef', 'cursor' => 0, 'changes' => [$rec('pc1', 1000, 'recipe')]], $tok);
+    usleep(1500000);
+    eq(1, count(pushes()), 'a pull, an echo and a recipe push nothing');
+    // The web (MindSuite) edits: no token, so both phones.
+    api(['action' => 'sync', 'cursor' => $c, 'changes' => [$rec('pu2', 1000, 'from the web')]], $tok);
+    $both = array_slice(array_column(pushes(3), 'token'), 1);
+    sort($both);
+    eq([push_tok('a'), push_tok('b')], $both, 'a change from the web wakes every phone');
+    // An account that never registered a phone costs nothing: not even a lock file.
+    $tok2 = signup('nopush', 'nopush@example.com', 'nopushpass')['body']['token'];
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('np1', 1000, 'x')]], $tok2);
+    ok(!is_file($scratch . '/.push-nopush.lock') && !is_file($scratch . '/push-nopush.json'), 'no phone, no push state');
+});
+t('a burst of edits is paced: one push at once, one trailing push for the rest, none in between', function () use ($rec) {
+    $tok = signup('burster', 'burster@example.com', 'bursterpass')['body']['token'];
+    api(['action' => 'push_register', 'token' => push_tok('c')], $tok);
+    $n0 = count(pushes());
+    $t0 = microtime(true);
+    $c = 0;
+    for ($i = 0; $i < 4; $i++) {
+        $c = api(['action' => 'sync', 'cursor' => $c, 'changes' => [$rec("bu$i", 1000 + $i, "edit $i")]], $tok)['body']['cursor'];
+        usleep(300000);
+    }
+    $mine = fn() => array_values(array_filter(array_slice(pushes(), $n0), fn($p) => $p['token'] === push_tok('c')));
+    pushes($n0 + 2, 8.0);
+    usleep(2500000); // long enough for a wrong third to show
+    $got = $mine();
+    eq(2, count($got), 'four edits, two pushes');
+    ok($got[0]['at'] - $t0 < 1.5, 'the first goes at once');
+    ok($got[1]['at'] - $got[0]['at'] >= 1.9, 'the second waits out the gap');
+    ok($got[1]['at'] > $t0 + 0.9, 'and comes after the last edit, so the last edit is covered');
+});
+t('a phone that signs out is not woken again', function () use ($rec) {
+    $tok = signup('leaver', 'leaver@example.com', 'leaverpass')['body']['token'];
+    api(['action' => 'push_register', 'token' => push_tok('d')], $tok);
+    eq(200, api(['action' => 'push_unregister', 'token' => push_tok('d')], $tok)['status'], 'unregister');
+    $n0 = count(pushes());
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('lv1', 1000, 'x')]], $tok);
+    usleep(1500000);
+    eq($n0, count(pushes()), 'no push');
+});
+t('pure pacing and device rules', function () {
+    $d = push_with_device([], push_tok('a'), 'sandbox', 1000);
+    $d = push_with_device($d, push_tok('b'), 'production', 1001);
+    $d = push_with_device($d, push_tok('a'), 'sandbox', 1002);
+    eq([push_tok('a'), push_tok('b')], array_column($d, 't'), 'a re-registration moves to the front, never twice');
+    eq([push_tok('a')], array_column(push_with_device($d, push_tok('a'), 'sandbox', 1000 + PUSH_DEVICE_TTL + 5), 't'), 'a device silent for the TTL is dropped');
+    $many = [];
+    for ($i = 0; $i < 12; $i++) { $many = push_with_device($many, str_repeat(dechex($i), 64), 'production', 2000 + $i); }
+    eq(PUSH_MAX_DEVICES, count($many), 'capped');
+    [$st, $spawn] = push_schedule(['devices' => $d, 'last' => 990], '', 1000, 30);
+    eq([true, 1020], [$spawn, $st['wake']], 'inside the gap: scheduled for its end');
+    [$st2, $spawn] = push_schedule($st, '', 1005, 30);
+    eq(false, $spawn, 'already scheduled: no second worker');
+    [$st3, $spawn] = push_schedule(['devices' => $d, 'wake' => 1000, 'except' => push_tok('a')], push_tok('b'), 1001, 30);
+    eq([false, ''], [$spawn, $st3['except']], 'a second writer widens the scheduled push to every phone');
+    [, $spawn] = push_schedule(['devices' => [['t' => push_tok('a')]]], push_tok('a'), 1000, 30);
+    eq(false, $spawn, 'the only phone wrote it: nobody to wake');
+    [, $spawn] = push_schedule(['devices' => $d, 'wake' => 100], '', 1000, 30);
+    eq(true, $spawn, 'a schedule whose worker died long ago is not trusted');
+});
+t('APNs: an ES256 provider token that verifies, sent over cURL with the right headers; a dead token is dropped', function () use ($scratch) {
+    $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+    openssl_pkey_export($k, $pem);
+    $dir = $scratch . '-apns';
+    @mkdir($dir, 0700, true);
+    file_put_contents($dir . '/AuthKey_TEST.p8', $pem);
+    $jwt = apns_jwt($pem, 'KEYID12345', 'TEAMID1234', 1700000000);
+    [$h, $c, $sig] = explode('.', $jwt);
+    eq(['alg' => 'ES256', 'kid' => 'KEYID12345'], json_decode(base64_decode(strtr($h, '-_', '+/')), true), 'header');
+    eq(['iss' => 'TEAMID1234', 'iat' => 1700000000], json_decode(base64_decode(strtr($c, '-_', '+/')), true), 'claims');
+    $raw = base64_decode(strtr($sig, '-_', '+/') . str_repeat('=', (4 - strlen($sig) % 4) % 4));
+    eq(64, strlen($raw), 'JOSE raw r||s, not DER');
+    // Back to DER to check it with openssl: the signature is over header.claims with the key's public half.
+    $int = fn($b) => (ord(ltrim($b, "\0")[0] ?? "\0") & 0x80 ? "\0" : '') . ltrim($b, "\0");
+    [$r, $s] = [$int(substr($raw, 0, 32)), $int(substr($raw, 32))];
+    $seq = "\x02" . chr(strlen($r)) . $r . "\x02" . chr(strlen($s)) . $s;
+    $der = "\x30" . chr(strlen($seq)) . $seq;
+    eq(1, openssl_verify("$h.$c", $der, openssl_pkey_get_details($k)['key'], OPENSSL_ALGO_SHA256), 'the signature verifies');
+
+    // A stub APNs on its own port: records each request, answers 410 Unregistered for the dead token.
+    file_put_contents($dir . '/stub.php', '<?php $d = __DIR__; file_put_contents("$d/seen.jsonl", json_encode(["path" => $_SERVER["REQUEST_URI"], "h" => getallheaders(), "body" => file_get_contents("php://input")]) . "\n", FILE_APPEND); if (str_contains($_SERVER["REQUEST_URI"], str_repeat("e", 64))) { http_response_code(410); echo json_encode(["reason" => "Unregistered"]); } else { http_response_code(200); }');
+    $sock = stream_socket_server('tcp://127.0.0.1:0');
+    $sp = (int) explode(':', stream_socket_get_name($sock, false))[1];
+    fclose($sock);
+    $stub = proc_open([PHP_BINARY, '-S', "127.0.0.1:$sp", $dir . '/stub.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pp);
+    try {
+        for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $sp, $x, $y, 0.2); $i++) { usleep(100000); }
+        putenv("CALMIND_APNS_URL=http://127.0.0.1:$sp");
+        $cfg = ['data_dir' => $dir . '/data', 'apns' => ['key_file' => $dir . '/AuthKey_TEST.p8', 'key_id' => 'KEYID12345', 'team_id' => 'TEAMID1234', 'topic' => 'com.seancheren.calmind']];
+        @mkdir($cfg['data_dir'], 0700, true);
+        eq('apns', push_transport($cfg)['kind'] ?? null, 'configured: APNs');
+        eq(null, push_transport(['data_dir' => $dir, 'apns' => ['key_id' => 'x']]), 'half a config sends nothing');
+        push_tx($cfg, 'apnsuser', function (array &$st) {
+            $st['devices'] = [['t' => push_tok('f'), 'env' => 'sandbox', 'at' => time()], ['t' => push_tok('e'), 'env' => 'production', 'at' => time()]];
+            $st['wake'] = time();
+        });
+        push_run($cfg, 'apnsuser');
+        $seen = array_map(fn($l) => json_decode($l, true), file($dir . '/seen.jsonl', FILE_IGNORE_NEW_LINES));
+        eq(['/3/device/' . push_tok('f'), '/3/device/' . push_tok('e')], array_column($seen, 'path'), 'one POST per device');
+        $hd = array_change_key_case($seen[0]['h']);
+        eq(['background', '5', 'com.seancheren.calmind'], [$hd['apns-push-type'] ?? null, $hd['apns-priority'] ?? null, $hd['apns-topic'] ?? null], 'APNs headers');
+        ok(str_starts_with($hd['authorization'] ?? '', 'bearer ') && count(explode('.', substr($hd['authorization'], 7))) === 3, 'the provider token');
+        eq('{"aps":{"content-available":1}}', $seen[0]['body'], 'the body');
+        eq([push_tok('f')], array_column(push_tx($cfg, 'apnsuser', fn(array &$st) => $st['devices']), 't'), 'the 410 device is dropped');
+        $first = $hd['authorization'];
+        push_tx($cfg, 'apnsuser', function (array &$st) { $st['wake'] = time(); });
+        push_run($cfg, 'apnsuser');
+        $seen = array_map(fn($l) => json_decode($l, true), file($dir . '/seen.jsonl', FILE_IGNORE_NEW_LINES));
+        eq($first, array_change_key_case(end($seen)['h'])['authorization'] ?? null, 'the provider token is reused, not minted per push');
+    } finally {
+        putenv('CALMIND_APNS_URL');
+        proc_terminate($stub);
+        proc_close($stub);
+    }
 });
 
 echo "\n\033[1mpasswords\033[0m\n";
