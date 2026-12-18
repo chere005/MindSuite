@@ -381,6 +381,44 @@ t('probe: the head is the cursor the next sync answers; it moves exactly when a 
     eq(401, api(['action' => 'probe'], str_repeat('0', 64))['status'], 'a dead token is 401, as for sync');
     eq(401, api(['action' => 'probe'])['status'], 'no token is 401');
 });
+t('carry-over: an old open reminder survives sync, later writes and the ENC1 store byte for byte (read-time only, I4)', function () use ($tokenA, $rec) {
+    // CalMind's most critical rule (packages/mind-core/src/day.ts, CARRY-OVER):
+    // an open reminder from an earlier day is on today because the CLIENT
+    // reads it there. The server must never prune, re-date, finish or reorder
+    // such a row, however old — its stored due/done/repeat are the rule's input.
+    $old = date('Y-m-d', strtotime('-5 years'));
+    $late = ['id' => 'carry_old', 'type' => 'reminder', 'updated' => 8000, 'deleted' => false,
+             'payload' => ['text' => 'carried for years', 'due' => $old, 'time' => '09:15', 'done' => false,
+                           'repeat' => ['n' => 1, 'unit' => 'week', 'until' => null], 'folderId' => 'f', 'sectionId' => 's', 'indent' => 0, 'ord' => 'a0V']];
+    $yday = ['id' => 'carry_yday', 'type' => 'reminder', 'updated' => 8001, 'deleted' => false,
+             'payload' => ['text' => 'due yesterday', 'due' => date('Y-m-d', strtotime('-1 day')), 'time' => null, 'done' => false,
+                           'repeat' => null, 'folderId' => 'f', 'sectionId' => 's', 'indent' => 0, 'ord' => 'b0V']];
+    eq(200, api(['action' => 'sync', 'cursor' => 0, 'changes' => [$late, $yday]], $tokenA)['status'], 'push');
+    $pulled = function (string $token) {
+        $byId = [];
+        foreach (api(['action' => 'sync', 'cursor' => 0, 'changes' => []], $token)['body']['changes'] as $c) { $byId[$c['id']] = $c; }
+        return $byId;
+    };
+    // A fresh session (a new device) from cursor 0.
+    $fresh = api(['action' => 'login', 'username' => 'alice', 'password' => 'alicepass'])['body']['token'];
+    $byId = $pulled($fresh);
+    eq($late['payload'], $byId['carry_old']['payload'] ?? null, 'a fresh device gets the old reminder exactly');
+    eq($yday['payload'], $byId['carry_yday']['payload'] ?? null, 'and yesterday\'s');
+    eq(false, $byId['carry_old']['deleted'] ?? null, 'not tombstoned');
+    // An unrelated later write.
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('carry_other', 9000, 'something else')]], $fresh);
+    $byId = $pulled($tokenA);
+    eq($late['payload'], $byId['carry_old']['payload'] ?? null, 'still exact after another write');
+    eq(8000, $byId['carry_old']['updated'] ?? null, 'and its stamp untouched');
+    // Straight from the encrypted file, through the store's own read path.
+    global $scratch;
+    $stored = rs_view(['data_dir' => $scratch], 'alice', '')->get('carry_old');
+    eq($late['payload'], $stored['payload'] ?? null, 'the store on disk holds it exactly');
+    $file = records_file(['data_dir' => $scratch], 'alice');
+    if (getenv('CALMIND_STORAGE') !== 'sql') {
+        ok(str_starts_with((string) file_get_contents($file), 'ENC1:'), 'the store is encrypted at rest');
+    }
+});
 t('an oversized batch is refused whole; an oversized payload drops alone', function () use ($tokenA, $rec) {
     $batch = array_map(fn($i) => $rec("b$i", 1000, 'x'), range(0, 500));
     eq(400, api(['action' => 'sync', 'cursor' => 0, 'changes' => $batch], $tokenA)['status'], '501 rows is too many');
