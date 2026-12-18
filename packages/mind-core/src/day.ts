@@ -6,15 +6,17 @@
  * whatever window is drawn; there is only ever the one stored row.
  *
  * CARRY-OVER — CalMind's most critical rule. Reminders are part of the
- * calendar, and an open reminder from an earlier day is on TODAY until it is
- * ticked. `reminderOnDay` below is the one implementation; dayItems and
+ * calendar, and an open reminder from an earlier day is MOVED to TODAY until it
+ * is ticked: on today, and on no earlier day. `reminderOnDay` below is the one implementation; dayItems and
  * dayItemsRange both call it, and every surface (day panel, month grid, list,
  * beside pane, widget, watch, PlanMind's copy) draws from them. Pinned by
  * spec/carryover.json; CalMind/tools/carryover-gate.sh replays it before every
  * CalMind deploy and release. Change it vector-first, on the owner's word only.
- *   I1 a dated reminder is on each of its occurrences (due, then repeat steps to until), done or not.
+ *   I1 a dated reminder is on each of its occurrences (due, then repeat steps to until), done or not, but see I3.
  *   I2 an open reminder with due < today is on today, overdue, however old; late = today is not an occurrence.
- *   I3 carried onto today only, never another day; it stays on its own due date too (a copy, not a move).
+ *   I3 a MOVE, not a copy: an open reminder is on no day before today (not its due date, not a past occurrence
+ *      of a repeat, not a day between); carried onto today only; its occurrences after today stay. The owner,
+ *      2026-12-18: "it should be carried over to only show on today's day". A done one keeps its own days.
  *   I4 read-time only: nothing rewrites `due`, `done` or `repeat` to carry it; only a tick or an edit does.
  *   I5 a done reminder with due < today is still returned on today (late, not overdue) for the tick grace;
  *      dayReminderVisible shows it only while held; marks and legend never count it.
@@ -112,6 +114,11 @@ export type DayItems = { events: Rec<'event'>[]; reminders: DayReminder[]; notes
  * LATE are separate: a late reminder is collected onto today whether or not it
  * is ticked, so the grace has a row to hold, while `overdue` — what paints it
  * late — means late AND open.
+ *
+ * An OPEN reminder is on no day before today (I3): carry-over MOVES it, and its
+ * due date and past occurrences no longer list it or mark it. That is the one
+ * place `done` does decide belonging, and only for past days: a done one stays
+ * on its own days as history (Completed), and a late one on today for the grace.
  */
 export function reminderOnDay(
   p: { due: string | null; done: boolean },
@@ -121,6 +128,9 @@ export function reminderOnDay(
   onDate: boolean,
 ): { overdue: boolean; rider: boolean; late: boolean } | null {
   if (mode === 'none') return null;
+  // I3, a MOVE: an open reminder is on no day before today. Its past days are
+  // today's now; only a done one is history there.
+  if (!p.done && date < today) return null;
   const rider = !p.due && mode === 'all' && date === today;
   const late = !!p.due && p.due < today && date === today;
   if (!rider && !onDate && !late) return null;
@@ -151,7 +161,8 @@ export function folderMode(f: { rideAlong?: boolean }, id: string, modes?: Recor
 /**
  * Everything on `date`, in the panel's order: events and reminders together.
  * `today` decides carry-over: on today, every late open reminder is added
- * (overdue) beside today's own, and the undated riders (see the header).
+ * (overdue) beside today's own, and the undated riders; on an earlier day, no
+ * open reminder is (moved, I3; see the header).
  */
 export function dayItems(recs: AnyRec[], date: string, today: string, modes?: Record<string, FolderMode>): DayItems {
   // An event lands on `date` when a repeat occurrence's SPAN covers it — a
@@ -179,7 +190,7 @@ export function dayItems(recs: AnyRec[], date: string, today: string, modes?: Re
     const { due, repeat, folderId } = r.payload;
     const mode = modeById.get(folderId) ?? 'dated';
     if (mode === 'none') continue;
-    // CARRY-OVER: on its occurrences, and on today when late (reminderOnDay).
+    // CARRY-OVER: on its occurrences, and on today when late; open, never before today (reminderOnDay).
     const onDate = !!due && repeatDates(due, repeat, date, date).length > 0;
     const on = reminderOnDay(r.payload, mode, date, today, onDate);
     if (on) reminders.push({ rec: r, ...on });
