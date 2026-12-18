@@ -9,10 +9,10 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, recLabel, refusalSummary, remoteTick, shareOf, sharedRecolored, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
+import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, widgetOwed, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, recLabel, refusalSummary, remoteTick, shareOf, sharedRecolored, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads, setOwnPushToken } from './api';
 import { useOnDayChange } from './today';
-import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold, setFeedOwed, shareSessionWithWidget } from './watch';
+import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold, setFeedState, shareSessionWithWidget } from './watch';
 
 // The phone's own APNs token rides on its own-store syncs, so the server's wake-up push skips the device that wrote.
 setOwnPushToken(() => pushToken()?.token);
@@ -95,6 +95,8 @@ const chefSnapKey = (user: string) => `calmind.snapshot.chef.${user}@${instanceT
  *  climbing is a refusal that will not go away (an Android row too big for
  *  its CursorWindow), and is logged as such. Reset by a read that works. */
 const snapRefusedKey = (user: string) => `calmind.snapRefused.${user}@${instanceTag()}`;
+/** When this account's last own-store sync landed (epoch seconds): the widget push's `at` (feedpush.ts FeedState). */
+const syncedAtKey = (user: string) => `calmind.syncedAt.${user}@${instanceTag()}`;
 
 /** What the keys were before they were per-instance. */
 const LEGACY_SESSION_KEY = 'calmind.session';
@@ -599,6 +601,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const lastChefOk = useRef(true);
   /** The freshness loop (core freshness.ts), told of every finished sync so its full-sync floor restarts from it. */
   const freshRef = useRef<FreshnessLoop | null>(null);
+  /** When the last own-store sync landed (epoch seconds; null: never, for this account): the widget push's `at`. */
+  const syncedAtRef = useRef<number | null>(null);
 
   const syncNow = useCallback(async () => {
     const s = sessionRef.current;
@@ -622,6 +626,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (sessionRef.current !== s) return;
       lastSyncOk.current = true;
+      // Its END: everything this sync sent is on the server by now, so a widget pull begun later holds it.
+      syncedAtRef.current = Date.now() / 1000;
+      void AsyncStorage.setItem(syncedAtKey(snapshotOwner(s)), String(syncedAtRef.current)).catch(() => {});
       setHydratedBoth(true); // the server has spoken — seeding is safe now
       // Signed in from local mode: only now does this device know every
       // starter the account already had, so fold the adopted ones into them
@@ -908,6 +915,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     engineRef.current = SyncEngine.fromSnapshot(mine.snap as never);
     chefRef.current = SyncEngine.fromSnapshot(chef.snap as never);
+    // The cache is as fresh as the sync that last landed for this account, in any earlier launch.
+    syncedAtRef.current = Number(await AsyncStorage.getItem(syncedAtKey(owner)).catch(() => null)) || null;
   }, []);
 
   /**
@@ -1280,11 +1289,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     shareSessionWithWidget(session && !localMode ? { serverUrl: session.serverUrl, token: session.token, user: session.username } : null);
   }, [ready, session, localMode]);
 
-  // The push tells the widget when it carries edits the server has not had (refused ones excepted: they never will).
+  // The push's stamps and the edits the widget lays over its own pull (feedpush.ts FeedState): refused ones excepted,
+  // they never will reach the server. Signed out or in local mode the widget pulls nothing, so nothing is handed over.
   useEffect(() => {
-    setFeedOwed(() => {
+    setFeedState(() => {
       const e = engineRef.current;
-      return owedLocally([{ dirty: e.toSnapshot().dirty, refused: e.rejected() }]);
+      const snap = e.toSnapshot();
+      const refused = e.rejected();
+      const s = sessionRef.current;
+      const user = s && !localRef.current ? s.username : null;
+      return {
+        dirty: owedLocally([{ dirty: snap.dirty, refused }]),
+        owed: user ? widgetOwed(snap.recs, snap.dirty, refused) : [],
+        syncedAt: user ? syncedAtRef.current : null,
+        user,
+      };
     });
   }, []);
 

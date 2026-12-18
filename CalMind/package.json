@@ -22,7 +22,7 @@
     "test:webkit": "playwright test -c playwright.webkit.config.ts",
     "test:e2e:shared": "npm run export:web && playwright test -c playwright.shared.config.ts",
     "test:watch": "sh tools/check-watch-format.sh && sh tools/check-watch-feed.sh",
-    "test:widget": "sh tools/check-widget-feed.sh && sh tools/check-widget-core.sh && sh tools/check-appgroup.sh && sh tools/check-push-env.sh",
+    "test:widget": "sh tools/check-widget-feed.sh && sh tools/check-widget-core.sh && sh tools/check-widget-fetch.sh && sh tools/check-appgroup.sh && sh tools/check-push-env.sh",
     "gen:widget-core": "node tools/gen-widget-core.mjs",
     "test:counts": "sh tools/check-suite-counts.sh",
     "test:carryover": "sh tools/carryover-gate.sh --core",

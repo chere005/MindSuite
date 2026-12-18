@@ -142,9 +142,12 @@ longer depends on it: each timeline (every ~15 min, as WidgetKit's budget allows
 the session the app shares through the App Group keychain (`modules/watch-bridge/ios/WidgetSession.swift`),
 keeps the records in the App Group container and runs core itself, in JavaScriptCore: mind-core's
 `widgetFeedFrom` bundled by `tools/gen-widget-core.mjs` (`targets/appwidget/WidgetFetch.swift`). So there is
-still one rule and no Swift or PHP copy of it. `pickSource` draws the fresher of that and the app's push (a
-push with edits not yet synced wins for 12 h). Every event's leave moment and the next midnight are
-pre-rendered entries; the midnight one draws the feed's `roll`, core's own tomorrow. The watch complication
+still one rule and no Swift or PHP copy of it. The app hands over its unsynced edits (`widgetOwed`), which
+core lays over the pull (`withOwed`), and `pickSource` draws whichever view of the server is newer: the push's
+`at` is the end of the app's last sync that landed, the pull's its request start. Only a JSON 401 stops the
+pull (a 403 is a host challenge, not the token); any `share()` lifts the back-off. Every event's leave moment
+and the next calendar midnight (DST-safe) are pre-rendered entries; the midnight one draws the feed's `roll`,
+core's own tomorrow. The watch complication
 stays on the phone's pushes (watchOS has no JavaScriptCore); the wrist's first page uses the same `roll`.
 
 ## Running it

@@ -105,6 +105,27 @@ same('stored files cleared on sign-out', ','.join(written), ','.join(cleared))
 fetch_keys = sorted(fc[k] for k in ('FETCH_AT', 'FETCH_BACKOFF', 'FETCH_REJECTED') if k in fc)
 cleared_keys = sorted(re.findall(r'"(widgetFetch\w+)"', sess))
 same('fetch state cleared on sign-out', ','.join(fetch_keys), ','.join(cleared_keys))
+same('install nonce', fc.get('SESSION_INSTALL'), sc.get('installKey'))
+same("the app's owed edits", fc.get('OWED'), sc.get('owedKey'))
+# Every share() lifts the widget's back-off and refusal BEFORE it can return early for an unchanged session: a 403
+# challenge or a pre-widget_pull server once latched the widget off until sign-out, because an unchanged share wrote
+# nothing (review 2026-12-18).
+body = sess[sess.index('static func share('):]
+body = body[:body.index('\n  }\n')]
+first_return = body.find('return')
+lifts = [body.find('removeObject(forKey: %s)' % k) for k in ('fetchBackoff', 'fetchRejected')]
+if first_return > 0 and all(0 <= i < first_return for i in lifts):
+    print('  ok   share() lifts the back-off and the refusal before any return')
+else:
+    print('  FAIL share() must remove fetchBackoff and fetchRejected before its first return')
+    bad += 1
+# clear() takes the owed edits too: they are this account's.
+clear = sess[sess.index('static func clear('):]
+if 'owedKey' in clear[:clear.index('\n  }\n')]:
+    print("  ok   sign-out clears the app's owed edits")
+else:
+    print("  FAIL clear() leaves the owed edits behind")
+    bad += 1
 
 print()
 print('app group: every key that is read has a writer on its own device' if bad == 0

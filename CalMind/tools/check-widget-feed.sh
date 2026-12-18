@@ -621,7 +621,9 @@ swift "$TMP/decode.swift"
 #   · a feed with NO roll (an older phone build), a day stale: carriedOver must
 #     equal core's widgetDays for T..T+12, ORDER INCLUDED. Past dates are never
 #     compared, so this holds under the copy rule and the move rule alike.
-# Plus the source table (pickSource) and the leave moments (every one of them).
+#   · the ROLL ALONE: the same feed with tomorrow taken out of its days, so only `roll` can bring tomorrow's own
+#     events and reminders; at T+1 the widget must still draw core's day (carriedOver over the rest cannot).
+# Plus the source table (pickSource), the leave moments (every one of them) and midnight on DST days.
 cat > "$TMP/stale.mjs" <<'JS'
 import { addDays } from '__MC__/src/day.ts';
 import { sharedForWatch, watchFeed, widgetDays } from '__MC__/src/watch.ts';
@@ -668,7 +670,8 @@ def block(start):
 types = '\n'.join(block('struct %s' % n) for n in ['WRow', 'WEvent', 'WFolder', 'WCalendar', 'WDay', 'WLine', 'Feed'])
 types = types.replace(', Identifiable, Hashable', '').replace(', Identifiable', '')
 logic = '\n'.join(block(s).replace('static func', 'func') for s in [
-    'static func carriedOver(', 'static func rolled(', 'static func pickSource(', 'static func leaveMoments('])
+    'static func carriedOver(', 'static func rolled(', 'static func pickSource(', 'static func leaveMoments(',
+    'static func nextMidnight('])
 logic += '\n' + block('struct Stamp') + '\n' + block('enum Source')
 open(sys.argv[1], 'w').write('''
 import Foundation
@@ -684,7 +687,7 @@ func sig(_ days: [WDay], _ from: String, _ to: String) -> String {
 var bad = 0
 func check(_ ok: Bool, _ why: @autoclosure () -> String) { if !ok { bad += 1; if bad <= 12 { print("widget feed: " + why()) } } }
 let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: URL(fileURLWithPath: "%s")))
-var rolls = 0
+var rolls = 0, rollOnly = 0
 for c in cases {
     // No roll, a day stale: carriedOver alone, against core for the real today.
     let stale = sig(carriedOver(rolled(c.prev.days ?? [], roll: c.prev.roll, today: c.T), today: c.T), c.T, c.T12)
@@ -698,20 +701,26 @@ for c in cases {
     // Two midnights with no new feed: the roll, then carry-over.
     let r2 = sig(carriedOver(rolled(c.cur.days ?? [], roll: c.cur.roll, today: c.T2), today: c.T2), c.T2, c.T13)
     check(r2 == c.roll2Want, "\\(c.name): two days on the widget draws \\(r2)\\n    core draws           \\(c.roll2Want)")
+    // The roll alone: tomorrow's own lines exist only in `roll`. Without the roll, carriedOver over the remaining days
+    // could not draw them, so a rolled() that ignores `roll` fails here even where the two rules agree.
+    let bare = (c.cur.days ?? []).filter { $0.date != c.T1 }
+    let r1Bare = sig(carriedOver(rolled(bare, roll: c.cur.roll, today: c.T1), today: c.T1), c.T1, c.T13)
+    check(r1Bare == c.rollWant, "\\(c.name): with tomorrow only in its roll the widget draws \\(r1Bare)\\n    core draws        \\(c.rollWant)")
+    if (c.cur.days ?? []).contains(where: { $0.date == c.T1 && $0.lines.contains { l in !l.isReminder } }) { rollOnly += 1 }
 }
 check(rolls > 20, "only \\(rolls) cases had anything on the rolled day — the roll checks prove too little")
+check(rollOnly > 20, "only \\(rollOnly) cases had an event of tomorrow's own for the roll alone to bring — that check proves too little")
 
 // The source table (HomeWidget.pickSource).
 let H = 3600.0, now = 1_800_000_000.0
-check(pickSource(app: nil, serverAt: nil, now: now) == nil, "nothing at all draws nothing")
-check(pickSource(app: Stamp(at: now - H, dirty: false), serverAt: nil, now: now) == .app, "no pull: the push")
-check(pickSource(app: nil, serverAt: now - H, now: now) == .server, "no push: the pull")
-check(pickSource(app: Stamp(at: now - 2 * H, dirty: false), serverAt: now - H, now: now) == .server, "a newer pull wins")
-check(pickSource(app: Stamp(at: now - H, dirty: false), serverAt: now - 2 * H, now: now) == .app, "a newer push wins")
-check(pickSource(app: Stamp(at: now - H, dirty: false), serverAt: now - H, now: now) == .app, "a tie is the push")
-check(pickSource(app: Stamp(at: now - 2 * H, dirty: true), serverAt: now - H, now: now) == .app, "a dirty push under 12 h beats a newer pull")
-check(pickSource(app: Stamp(at: now - 13 * H, dirty: true), serverAt: now - H, now: now) == .server, "a dirty push over 12 h old does not")
-check(pickSource(app: Stamp(at: nil, dirty: false), serverAt: now - 30 * 24 * H, now: now) == .server, "a push from before stamps loses to any pull")
+check(pickSource(app: nil, serverAt: nil) == nil, "nothing at all draws nothing")
+check(pickSource(app: Stamp(at: now - H), serverAt: nil) == .app, "no pull: the push")
+check(pickSource(app: nil, serverAt: now - H) == .server, "no push: the pull")
+check(pickSource(app: Stamp(at: now - 2 * H), serverAt: now - H) == .server, "a pull begun after the app's last sync wins")
+check(pickSource(app: Stamp(at: now - H), serverAt: now - 2 * H) == .app, "a sync after the pull wins")
+check(pickSource(app: Stamp(at: now - H), serverAt: now - H) == .app, "a tie is the push")
+check(pickSource(app: Stamp(at: now - H + 0.4), serverAt: now - H + 0.2) == .app, "fractions count: a sync that ended after the pull began wins within the same second")
+check(pickSource(app: Stamp(at: nil), serverAt: now - 30 * 24 * H) == .server, "a push with no sync behind it loses to any pull")
 
 // Every leave moment of today, not the first four.
 let lines = (0..<7).map { i in WLine(id: "e\\(i)", text: "e", time: String(format: "%%02d:00", 13 + i), isReminder: false, overdue: false,
@@ -722,6 +731,21 @@ cal.timeZone = TimeZone(identifier: "America/Chicago")!
 let noon = cal.date(from: DateComponents(year: 2026, month: 8, day: 10, hour: 12))!
 check(leaveMoments(feed: leaveFeed, today: "2026-08-10", now: noon, calendar: cal).count == 7, "every one of seven leave moments is an entry")
 check(leaveMoments(feed: leaveFeed, today: "2026-08-11", now: noon, calendar: cal).isEmpty, "another day's ends are not today's")
+
+// Midnight is a calendar day on, not 86 400 s: on DST days the new day's entry must land at 00:00 local.
+for (zone, y, m, d) in [("America/Chicago", 2026, 11, 1), ("America/Chicago", 2026, 3, 8), ("Europe/London", 2026, 10, 25),
+                        ("Europe/London", 2026, 3, 29), ("America/Chicago", 2026, 8, 10)] {
+    var z = Calendar(identifier: .gregorian)
+    z.timeZone = TimeZone(identifier: zone)!
+    let afternoon = z.date(from: DateComponents(year: y, month: m, day: d, hour: 15))!
+    let late = z.date(from: DateComponents(year: y, month: m, day: d, hour: 23, minute: 30))!
+    for at in [afternoon, late] {
+        let mid = nextMidnight(after: at, calendar: z)
+        let c = z.dateComponents([.year, .month, .day, .hour, .minute, .second], from: mid)
+        check(c.hour == 0 && c.minute == 0 && c.second == 0 && c.day != d && mid > at,
+              "\\(zone) \\(y)-\\(m)-\\(d): the next midnight is \\(c.year!)-\\(c.month!)-\\(c.day!) \\(c.hour!):\\(c.minute!), not 00:00 of the next day")
+    }
+}
 
 print(bad == 0 ? "widget feed: \\(cases.count) stale and rolled feeds draw what core draws; source table and leave moments hold"
                : "widget feed: \\(bad) MISMATCHES in the stale/roll checks")

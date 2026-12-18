@@ -133,8 +133,9 @@ struct Feed: Codable {
     let clock24: Bool?
     /// Tomorrow as core will draw it once it is today (rolled). Optional: an older phone build sends none.
     var roll: WDay? = nil
-    /// The app's stamps on its push (src/watch.ts): edits not yet on the server, and when it built the feed (epoch
-    /// seconds). pickSource weighs them against the widget's own pull. Absent from a feed the widget computed.
+    /// The app's stamps on its push (src/watch.ts): edits not yet on the server, and `at`, when the app's view of the
+    /// server was last current (the end of its last sync that landed, epoch seconds; absent before its first). pickSource
+    /// weighs `at` against the widget's own pull. Absent from a feed the widget computed.
     var dirty: Bool? = nil
     var at: Double? = nil
 }
@@ -150,15 +151,17 @@ enum Load {
 }
 
 /// What this render draws: the app's push or the widget's own pull, as pickSource decides. The server side is core run
-/// for `today` in JavaScriptCore (WidgetCore.guarded); any failure there falls back to the app's push.
+/// for `today` in JavaScriptCore over the pulled records with the app's unsent edits laid over them
+/// (WidgetCore.guarded); any failure there falls back to the app's push.
 private func loadFeed(now: Date = Date()) -> Load {
     let app = loadAppFeed()
     let session = SharedSession.read()
     let srvAt = WidgetFetch.serverAt(session: session)
     var stamp: Provider.Stamp? = nil
-    if case let .ok(f) = app { stamp = Provider.Stamp(at: f.at, dirty: f.dirty ?? false) }
-    guard Provider.pickSource(app: stamp, serverAt: srvAt, now: now.timeIntervalSince1970) == .server,
-          let feed = WidgetCore.guarded(today: todayStr(now), now: now.timeIntervalSince1970) else { return app }
+    if case let .ok(f) = app { stamp = Provider.Stamp(at: f.at) }
+    guard Provider.pickSource(app: stamp, serverAt: srvAt) == .server,
+          let feed = WidgetCore.guarded(today: todayStr(now), owed: WidgetFetch.owed(session: session),
+                                        now: now.timeIntervalSince1970) else { return app }
     return .ok(feed)
 }
 
@@ -402,7 +405,7 @@ struct Provider: AppIntentTimelineProvider {
         let session = SharedSession.read()
         let cal = Calendar(identifier: .gregorian)
         // Midnight changes what "today" and "overdue" mean even when no data changes.
-        let midnight = cal.startOfDay(for: now).addingTimeInterval(86_400)
+        let midnight = Provider.nextMidnight(after: now, calendar: cal)
         let state = loadFeed(now: now)
 
         // A queued tick has to STOP being drawn two seconds after it happened,
@@ -442,6 +445,13 @@ struct Provider: AppIntentTimelineProvider {
         return Timeline(entries: entries, policy: .after(min(next, midnight.addingTimeInterval(60))))
     }
 
+    /// The next local midnight: a calendar day on, never 24 hours on — on a daylight-saving day that is 23:00 or 01:00,
+    /// and the new day's entry would come an hour early or late. Pure, for check-widget-feed.sh.
+    static func nextMidnight(after now: Date, calendar cal: Calendar) -> Date {
+        let start = cal.startOfDay(for: now)
+        return cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+    }
+
     /// Today's leave moments still ahead of `now` — every one. Pure, for check-widget-feed.sh.
     static func leaveMoments(feed: Feed, today: String, now: Date, calendar cal: Calendar) -> [Date] {
         var out: [Date] = []
@@ -457,19 +467,20 @@ struct Provider: AppIntentTimelineProvider {
         return out
     }
 
-    /// Which feed to draw. The app's push carries `at` (when it was built) and `dirty` (edits the server has not had
-    /// yet); the widget's own pull carries when the server last answered. Pure, so check-widget-feed.sh runs the table.
+    /// Which feed to draw: the one whose view of the server is newer. The app's push carries `at`, the end of its last
+    /// sync that landed (a push made at launch, before the first sync, carries the last one's); the widget's pull
+    /// carries when its request STARTED, so a pull counts as newer only when it began after that sync had finished,
+    /// and so holds everything that sync sent. Edits the app has not sent are not a reason to prefer its push: the app
+    /// hands them to the widget (WidgetFetch.owed) and core lays them over the pull, so the newer view wins either way.
+    /// Pure, so check-widget-feed.sh runs the table.
     ///  - no pull for this account: the app's push;
     ///  - no push: the pull;
-    ///  - a dirty push under 12 hours old: the push, because the pull cannot know those edits yet — and an app push
-    ///    reloading the widget must not be overdrawn by the server's pre-sync state;
-    ///  - otherwise the newer wins (the push on a tie).
-    struct Stamp { let at: Double?; let dirty: Bool }
+    ///  - otherwise the newer wins (the push on a tie; a push with no `at` loses to any pull).
+    struct Stamp { let at: Double? }
     enum Source: Equatable { case app, server }
-    static func pickSource(app: Stamp?, serverAt: Double?, now: Double) -> Source? {
+    static func pickSource(app: Stamp?, serverAt: Double?) -> Source? {
         guard let srv = serverAt else { return app == nil ? nil : .app }
         guard let a = app else { return .server }
-        if a.dirty, now - (a.at ?? 0) < 12 * 3600 { return .app }
         return (a.at ?? 0) >= srv ? .app : .server
     }
 

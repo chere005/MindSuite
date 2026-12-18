@@ -1,7 +1,7 @@
 /** The watch/widget push dedupe and the complication gate (src/watchpush.ts), over core's real watchFeed. */
 import { describe, it, expect } from 'vitest';
 import { normalize, watchFeed, type AnyRec } from '../src';
-import { planWatchPush, watchPushKey } from '../src/watchpush';
+import { owedTag, planWatchPush, watchPushKey } from '../src/watchpush';
 
 function store(): AnyRec[] {
   const recs: AnyRec[] = [];
@@ -57,12 +57,31 @@ describe('the stamps the widget chooses by (HomeWidget.swift pickSource)', () =>
     expect(planWatchPush(stamped(false, 1000), stamped(false, 2000))).toEqual({ send: false, complication: false });
   });
 
-  it('dirty to clean (the sync landed) is a push, so the widget stops preferring the dirty one', () => {
+  it('dirty to clean (the sync landed) is a push, so the widget weighs the fresh `at`', () => {
     expect(planWatchPush(stamped(true, 1000), stamped(false, 2000))).toEqual({ send: true, complication: false });
     expect(planWatchPush(stamped(false, 1000), stamped(true, 2000)).send).toBe(true);
   });
 
   it('what is sent still carries `at`', () => {
     expect(JSON.parse(stamped(false, 1234).json).at).toBe(1234);
+  });
+});
+
+describe('owedTag: which edits are owed is part of the push', () => {
+  const base = store();
+  const today = '2026-12-18';
+  const pushed = (owed: { id: string; updated: number }[]) =>
+    watchPushKey({ ...watchFeed(base, today), dirty: owed.length > 0, owed: owedTag(owed), at: 1 } as never);
+  const x = { id: 'x', updated: 5 };
+  const y = { id: 'y', updated: 7 };
+
+  it('one of two owed edits landing is a push, though `dirty` stays true and the drawn feed is the same', () => {
+    expect(planWatchPush(pushed([x, y]), pushed([y]))).toEqual({ send: true, complication: false });
+  });
+
+  it('a newer stamp on the same record is a new tag; the order of the list is not', () => {
+    expect(owedTag([x])).not.toBe(owedTag([{ id: 'x', updated: 6 }]));
+    expect(owedTag([x, y])).toBe(owedTag([y, x]));
+    expect(planWatchPush(pushed([x, y]), pushed([y, x])).send).toBe(false);
   });
 });

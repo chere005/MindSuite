@@ -70,6 +70,11 @@ public class WatchBridgeModule: Module {
       WidgetSession.clear()
     }
 
+    /// The edits not yet on the server, {user, recs} ("" for none), for the widget to lay over its own pull.
+    Function("setWidgetOwed") { (json: String) in
+      WidgetOwed.set(json)
+    }
+
     /// The widget's queued check-offs, handed to JS to apply through the
     /// same toggle as everything else. Returns and clears in one step.
     Function("drainWidgetTicks") { () -> [String] in

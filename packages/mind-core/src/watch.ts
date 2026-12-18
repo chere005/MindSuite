@@ -141,9 +141,45 @@ export function sharedForWatch(
 export function widgetFeedFrom(
   pulled: { recs: AnyRec[]; shared: { partner: string; recs: AnyRec[] } | null },
   today: string,
+  owed: readonly AnyRec[] = [],
 ): WatchFeed {
-  const shared = pulled.shared ? sharedForWatch(pulled.recs, pulled.shared.partner, pulled.shared.recs) : null;
-  return watchFeed(pulled.recs, today, shared);
+  const recs = withOwed(pulled.recs, owed);
+  const shared = pulled.shared ? sharedForWatch(recs, pulled.shared.partner, pulled.shared.recs) : null;
+  return watchFeed(recs, today, shared);
+}
+
+/** The record types the widget's feed reads from my store (server/lib/widgetpull.php WIDGET_PULL_MINE). */
+export const WIDGET_REC_TYPES: readonly string[] = ['reminder', 'event', 'folder', 'section', 'calendar', 'pref', 'share'];
+
+/**
+ * The phone's edits the server has not had yet, as the widget needs them: every dirty, unrefused record of a type the
+ * feed reads, tombstones and ticked reminders included (they REMOVE the server's copy). The app hands these to the
+ * widget beside its push (apps/app/src/watch.ts), so the widget's own pull still shows them.
+ */
+export function widgetOwed(recs: readonly AnyRec[], dirty: readonly string[], refused: Iterable<string> = []): AnyRec[] {
+  const no = new Set(refused);
+  const want = new Set(dirty.filter((id) => !no.has(id)));
+  return recs.filter((r) => want.has(r.id) && WIDGET_REC_TYPES.includes(r.type));
+}
+
+/**
+ * The pulled records with the phone's unsent edits laid over them: an owed record replaces the server's copy unless
+ * the server's is strictly newer (another device wrote it since — the sync engine keeps theirs too), a tombstone
+ * removes it, and a record the server never had is added. Order: the server's, then the new ones.
+ */
+export function withOwed(recs: readonly AnyRec[], owed: readonly AnyRec[]): AnyRec[] {
+  if (owed.length === 0) return recs as AnyRec[];
+  const mine = new Map(owed.map((r) => [r.id, r]));
+  const out: AnyRec[] = [];
+  for (const r of recs) {
+    const o = mine.get(r.id);
+    if (!o) { out.push(r); continue; }
+    mine.delete(r.id);
+    if (r.updated > o.updated) out.push(r);
+    else if (!o.deleted) out.push(o);
+  }
+  for (const o of mine.values()) if (!o.deleted) out.push(o);
+  return out;
 }
 
 /**

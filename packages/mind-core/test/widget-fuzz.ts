@@ -116,3 +116,60 @@ export function widgetStore(seed: number): WidgetStore {
   }
   return { today, recs, shared };
 }
+
+/**
+ * The phone's unsent edits over a fuzzed store, for the widget's overlay (watch.ts withOwed): `server` is what
+ * widget_pull sends before the edits reach it (no tombstones, no done reminders), `owed` the phone's dirty records,
+ * `after` the store the app itself draws once its sync engine has met the server (newer stamp wins). Edits: ticks and
+ * un-ticks, moved due dates and event dates, deletes, new reminders and events, and owed copies another device has
+ * since outdated on the server.
+ */
+export function owedEdits(s: WidgetStore, seed: number): { server: AnyRec[]; owed: AnyRec[]; after: AnyRec[] } {
+  const r = rng(seed * 104729 + 3);
+  const server: AnyRec[] = [];
+  const owed: AnyRec[] = [];
+  const after: AnyRec[] = [];
+  const sent = (rec: AnyRec) => !rec.deleted && !(rec.type === 'reminder' && (rec.payload as { done?: unknown }).done === true);
+  for (const rec of s.recs) {
+    const editable = rec.type === 'reminder' || rec.type === 'event';
+    const roll = r();
+    if (!editable || roll >= 0.45) {
+      if (sent(rec)) server.push(rec);
+      after.push(rec);
+      continue;
+    }
+    const p = { ...(rec.payload as Record<string, unknown>) };
+    let mine: AnyRec;
+    if (roll < 0.1) {
+      mine = { ...rec, updated: rec.updated + 10, deleted: true } as AnyRec;
+    } else if (rec.type === 'reminder') {
+      if (roll < 0.25) p.done = !p.done;
+      else p.due = r() < 0.2 ? null : addDays(s.today, Math.floor(r() * 10) - 5);
+      mine = { ...rec, updated: rec.updated + 10, payload: p } as AnyRec;
+    } else {
+      p.date = addDays(s.today, Math.floor(r() * 6) - 2);
+      mine = { ...rec, updated: rec.updated + 10, payload: p } as AnyRec;
+    }
+    if (roll >= 0.38 && sent(rec)) {
+      // Another device wrote it after my unsent edit: the server's copy is newer, and the engine keeps it.
+      const theirs = { ...rec, updated: rec.updated + 20, payload: { ...(rec.payload as object), text: 'written elsewhere' } } as AnyRec;
+      server.push(theirs);
+      owed.push(mine);
+      after.push(theirs);
+      continue;
+    }
+    if (sent(rec)) server.push(rec);
+    owed.push(mine);
+    after.push(mine);
+  }
+  const folder = s.recs.find((x) => x.type === 'folder' && !x.deleted)?.id ?? 'gone';
+  const fresh = Math.floor(r() * 3);
+  for (let i = 0; i < fresh; i++) {
+    const rec = (r() < 0.5
+      ? { id: `new${i}`, type: 'reminder', updated: 50, payload: { text: `new ${i}`, due: r() < 0.3 ? null : addDays(s.today, Math.floor(r() * 4) - 1), time: null, done: false, repeat: null, folderId: folder, sectionId: 's0', indent: 0, ord: `n${i}` } }
+      : { id: `new${i}`, type: 'event', updated: 50, payload: { text: `new ${i}`, date: addDays(s.today, Math.floor(r() * 4) - 1), time: '10:00', repeat: null, calendarId: 'c0', ord: `n${i}` } }) as AnyRec;
+    owed.push(rec);
+    after.push(rec);
+  }
+  return { server, owed, after };
+}

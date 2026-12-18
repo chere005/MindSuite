@@ -8,7 +8,12 @@
 #   2. an ENGINE difference: the widget's JavaScriptCore must give exactly what node gives. WidgetCore.feedJSON is
 #      lifted out of WidgetFetch.swift (the widget's own host code, not a copy), run under macOS JavaScriptCore on
 #      every carry-over vector and 300 fuzzed accounts for today and tomorrow, and compared with node's watchFeed;
-#      every result must also decode with the widget's own Feed structs.
+#      every result must also decode with the widget's own Feed structs. 150 more carry the phone's unsent edits
+#      (test/widget-fuzz.ts owedEdits): JavaScriptCore over the pull with them laid over must equal node over the
+#      store the app itself draws.
+#   3. the RUN GUARD: WidgetCore.guarded, lifted whole, called from many threads at once (snapshot, each timeline
+#      and the configuration picker do exactly that) must give every caller the feed and never mistake a live run
+#      for a killed one; and the run-marker table (a killed run, another live process, an old build's marker).
 #
 #   sh tools/check-widget-core.sh
 set -e
@@ -34,7 +39,7 @@ import { writeFileSync } from 'node:fs';
 import { addDays } from '__MC__/src/day.ts';
 import { widgetFeedFrom } from '__MC__/src/watch.ts';
 import { carrySpec, caseRecs } from '__MC__/test/carryover-vectors.ts';
-import { widgetStore } from '__MC__/test/widget-fuzz.ts';
+import { owedEdits, widgetStore } from '__MC__/test/widget-fuzz.ts';
 const inputs = [];
 for (const c of carrySpec().cases) inputs.push({ today: c.today, pulled: { recs: caseRecs(c), shared: null } });
 for (let i = 0; i < 300; i++) {
@@ -42,10 +47,18 @@ for (let i = 0; i < 300; i++) {
   // The server's reply shape, extra keys and all: the widget hands JavaScriptCore the reply as it came.
   inputs.push({ today: s.today, pulled: { ok: true, user: 'u', tag: 't', recs: s.recs, shared: s.shared } });
 }
+for (let i = 0; i < 150; i++) {
+  // The phone's unsent edits, as the app hands them over ({user, recs}), against the store the app draws.
+  const s = widgetStore(7000 + i);
+  const e = owedEdits(s, 7000 + i);
+  inputs.push({ today: s.today, pulled: { ok: true, user: 'u', tag: 't', recs: e.server, shared: s.shared },
+    owed: { user: 'u', recs: e.owed }, app: { recs: e.after, shared: s.shared } });
+}
 const cases = [];
-for (const { today, pulled } of inputs) {
+for (const { today, pulled, owed, app } of inputs) {
   for (const day of [today, addDays(today, 1)]) {
-    cases.push({ today: day, pulled: JSON.stringify(pulled), want: JSON.stringify(widgetFeedFrom(JSON.parse(JSON.stringify(pulled)), day)) });
+    cases.push({ today: day, pulled: JSON.stringify(pulled), owed: owed ? JSON.stringify(owed) : '',
+      want: JSON.stringify(widgetFeedFrom(JSON.parse(JSON.stringify(app ?? pulled)), day)) });
   }
 }
 writeFileSync(process.argv[2], JSON.stringify(cases));
@@ -78,11 +91,12 @@ import JavaScriptCore
 %s
 %s
 %s
-struct Case: Codable { let today: String; let pulled: String; let want: String }
+struct Case: Codable { let today: String; let pulled: String; let owed: String; let want: String }
 let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: URL(fileURLWithPath: "%s")))
-var bad = 0, days = 0
+var bad = 0, days = 0, owedCases = 0
 for (i, c) in cases.enumerated() {
-    switch WidgetCore.feedJSON(pulled: Data(c.pulled.utf8), today: c.today) {
+    if !c.owed.isEmpty { owedCases += 1 }
+    switch WidgetCore.feedJSON(pulled: Data(c.pulled.utf8), today: c.today, owed: c.owed.isEmpty ? nil : Data(c.owed.utf8)) {
     case let .failure(f):
         bad += 1; if bad <= 5 { print("case \\(i) (\\(c.today)): JavaScriptCore failed: \\(f)") }
     case let .success(out):
@@ -95,8 +109,94 @@ for (i, c) in cases.enumerated() {
     }
 }
 if days == 0 { print("no case produced a single day — the comparison proved nothing"); bad += 1 }
-print(bad == 0 ? "widget core: JavaScriptCore equals node on \\(cases.count) feeds (\\(days) days drawn)" : "widget core: \\(bad) failures")
+if owedCases < 200 { print("only \\(owedCases) cases carried owed edits"); bad += 1 }
+print(bad == 0 ? "widget core: JavaScriptCore equals node on \\(cases.count) feeds (\\(days) days drawn, \\(owedCases) with owed edits)" : "widget core: \\(bad) failures")
 exit(bad == 0 ? 0 : 1)
 ''' % (gen, host, types, sys.argv[2]))
 PY
 swift "$TMP/run.swift" || fail "the bundled core under JavaScriptCore does not match node"
+
+# 3. The run guard, lifted whole: WidgetCore as it ships, over a stub WidgetFetch and a scratch defaults suite.
+STORE=$(node -e '
+  const fs = require("fs");
+  const c = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).find((x) => x.owed === "" && x.pulled.includes("\"ok\":true"));
+  fs.writeFileSync(process.argv[2], c.pulled); console.log(c.today);
+' "$TMP/cases.json" "$TMP/pulled.json") || fail "no store for the run-guard check"
+python3 - "$TMP/guard.swift" "$TMP/pulled.json" "$STORE" "calmind-widgetcore-check-$$" <<'PY'
+import sys
+fetch = open('apps/app/targets/appwidget/WidgetFetch.swift').read()
+widget = open('apps/app/targets/appwidget/HomeWidget.swift').read()
+def block(src, start):
+    i = src.index(start)
+    depth, k = 0, src.index('{', i)
+    while True:
+        if src[k] == '{': depth += 1
+        elif src[k] == '}':
+            depth -= 1
+            if depth == 0: break
+        k += 1
+    return src[i:k+1]
+core = block(fetch, 'enum WidgetCore {')
+consts = '\n'.join(l for l in fetch.splitlines() if l.startswith('private let CORE_'))
+types = '\n'.join(block(widget, 'struct %s' % n) for n in ['WRow', 'WEvent', 'WFolder', 'WCalendar', 'WDay', 'WLine', 'Feed'])
+types = types.replace(', Identifiable, Hashable', '').replace(', Identifiable', '')
+gen = open('apps/app/targets/appwidget/WidgetCore.generated.swift').read().replace('import Foundation', '')
+open(sys.argv[1], 'w').write('''
+import CryptoKit
+import Foundation
+import JavaScriptCore
+let GROUP_ID = "%(suite)s"
+%(consts)s
+struct ServerMeta { let user: String; let tag: String; var serverUrl: String? = nil }
+let PULLED = try! Data(contentsOf: URL(fileURLWithPath: "%(pulled)s"))
+enum WidgetFetch {
+    static func records() -> Data? { PULLED }
+    static func meta() -> ServerMeta? { ServerMeta(user: "u", tag: "t") }
+}
+%(gen)s
+%(types)s
+%(core)s
+let today = "%(today)s"
+let d = UserDefaults(suiteName: GROUP_ID)!
+var bad = 0
+func check(_ ok: Bool, _ why: String) { if !ok { bad += 1; print("run guard: " + why) } }
+// Many callers at once, round after round, the memo forgotten between rounds so every round runs core.
+var nils = 0
+let tally = NSLock()
+for _ in 0..<12 {
+    WidgetCore.forget()
+    DispatchQueue.concurrentPerform(iterations: 6) { _ in
+        let f = WidgetCore.guarded(today: today)
+        if f == nil { tally.lock(); nils += 1; tally.unlock() }
+    }
+}
+check(nils == 0, "\\(nils) of 72 overlapping calls got no feed")
+check(d.object(forKey: CORE_SKIP) == nil, "overlapping calls were taken for a killed run: JavaScriptCore switched off for 6 h")
+check(d.object(forKey: CORE_RUNNING) == nil, "the run marker was left behind by a run that finished")
+// The marker table.
+let now = 1_800_000_000.0
+let me = "42:abc"
+check(WidgetCore.marker(nil, me: me, now: now, alive: { _ in true }) == .none, "no marker: no run")
+check(WidgetCore.marker("42:abc|\\(now - 1)", me: me, now: now, alive: { _ in false }) == .mine, "this process's own marker")
+check(WidgetCore.marker("77:zz|\\(now - 1)", me: me, now: now, alive: { _ in true }) == .busy, "another live process, just started")
+check(WidgetCore.marker("77:zz|\\(now - 1)", me: me, now: now, alive: { _ in false }) == .killed, "a process that is gone")
+check(WidgetCore.marker("77:zz|\\(now - 600)", me: me, now: now, alive: { _ in true }) == .killed, "a run 10 minutes old is not running")
+check(WidgetCore.marker(now - 1, me: me, now: now, alive: { _ in true }) == .killed, "an older build's bare-time marker")
+check(WidgetCore.marker("junk", me: me, now: now, alive: { _ in true }) == .killed, "an unreadable marker")
+check(WidgetCore.alive(getpid()) && WidgetCore.alive(1), "this process and launchd are alive")
+// A killed run's marker, then a live process's, through guarded() itself.
+WidgetCore.forget()
+d.set("999999:gone|\\(Date().timeIntervalSince1970 - 5)", forKey: CORE_RUNNING)
+check(WidgetCore.guarded(today: today) == nil && d.object(forKey: CORE_SKIP) != nil, "a killed run's marker switches core off for 6 h")
+d.removeObject(forKey: CORE_SKIP)
+WidgetCore.forget()
+d.set("1:launchd|\\(Date().timeIntervalSince1970 - 5)", forKey: CORE_RUNNING)
+check(WidgetCore.guarded(today: today) == nil && d.object(forKey: CORE_SKIP) == nil, "another live process's run draws the app's feed this once, nothing switched off")
+d.removeObject(forKey: CORE_RUNNING)
+check(WidgetCore.guarded(today: today) != nil, "with the marker gone core runs again")
+UserDefaults.standard.removePersistentDomain(forName: GROUP_ID)
+print(bad == 0 ? "widget core: 72 overlapping runs all drew, and the run-marker table holds" : "widget core: \\(bad) run-guard failures")
+exit(bad == 0 ? 0 : 1)
+''' % dict(suite=sys.argv[4], consts=consts, pulled=sys.argv[2], gen=gen, types=types, core=core, today=sys.argv[3]))
+PY
+swift "$TMP/guard.swift" 2>"$TMP/guard.log" || { cat "$TMP/guard.log" >&2; fail "the run guard mistakes overlapping runs for a killed one, or its marker table is wrong"; }

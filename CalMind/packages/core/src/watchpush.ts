@@ -27,3 +27,19 @@ export function planWatchPush(prev: WatchPushKey | null, next: WatchPushKey): { 
   if (prev && (prev.same ?? prev.json) === (next.same ?? next.json)) return { send: false, complication: false };
   return { send: true, complication: !prev || prev.face !== next.face };
 }
+
+/**
+ * A short tag of the unsent edits the app hands the widget beside its push (apps/app/src/watch.ts): each record's id
+ * and stamp, order-free. The push carries it so that a change in WHICH edits are owed — one of two landing while the
+ * other is still owed — is a push too, with a fresh `at`; otherwise the widget could weigh a stale `at` against its
+ * own pull and lay too few edits over it (HomeWidget.swift pickSource).
+ */
+export function owedTag(owed: readonly { id: string; updated: number }[]): string {
+  const s = owed.map((r) => `${r.id}:${r.updated}`).sort().join(',');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${owed.length}-${h.toString(16)}`;
+}

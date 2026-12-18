@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { eventLeave, sharedForWatch, sharedRecolored, watchFeed, widgetDays, widgetFeedFrom, WIDGET_DAYS } from '../src/watch';
+import { eventLeave, sharedForWatch, sharedRecolored, watchFeed, widgetDays, widgetFeedFrom, widgetOwed, withOwed, WIDGET_DAYS } from '../src/watch';
 import { addDays } from '../src/day';
 import type { AnyRec } from '../src/index';
-import { widgetStore } from './widget-fuzz';
+import { owedEdits, widgetStore } from './widget-fuzz';
 
 describe("an event's leave time — the owner, 2026-08-19: gone after the end, or an hour past a bare start", () => {
   it('resolves the four shapes', () => {
@@ -97,5 +97,37 @@ describe('sharedForWatch / widgetFeedFrom: the partner as the widget sees them',
     const f = widgetFeedFrom({ recs: mine, shared: { partner: 'sam', recs: theirs } }, '2026-12-18');
     expect(f.calendars.find((c) => c.id === 'pc')).toEqual({ id: 'pc', name: 'Theirs', color: '#00aa55', sharedFrom: 'Sammy' });
     expect(f.days[0]!.lines.find((l) => l.id === 'pe')!.color).toBe('#00aa55');
+  });
+});
+
+describe('withOwed / widgetOwed: the phone\'s unsent edits over the widget\'s own pull', () => {
+  const rec = (id: string, updated: number, extra: Record<string, unknown> = {}) =>
+    ({ id, type: 'reminder', updated, payload: { text: id }, ...extra }) as unknown as AnyRec;
+
+  it('an owed copy replaces the server\'s, unless the server\'s is strictly newer; a tombstone removes; new ones append', () => {
+    const server = [rec('a', 1), rec('b', 9), rec('c', 1), rec('d', 1)];
+    const owed = [rec('a', 5), rec('b', 5), rec('c', 3, { deleted: true }), rec('n', 2), rec('gone', 2, { deleted: true })];
+    expect(withOwed(server, owed).map((r) => `${r.id}${r.updated}`)).toEqual(['a5', 'b9', 'd1', 'n2']);
+    const tie = rec('a', 1);
+    expect(withOwed(server, [tie])[0]).toBe(tie); // a tie is mine: it is about to be sent
+    expect(withOwed(server, [])).toBe(server);
+  });
+
+  it('widgetOwed: dirty, unrefused, and only the types the feed reads', () => {
+    const recs = [rec('a', 1), rec('b', 1), { id: 'n', type: 'note', updated: 1, payload: {} } as unknown as AnyRec, rec('z', 1)];
+    expect(widgetOwed(recs, ['a', 'b', 'n'], ['b']).map((r) => r.id)).toEqual(['a']);
+  });
+
+  it('the widget\'s pull with the owed edits laid over draws what the app draws, for every fuzzed store, today and tomorrow', () => {
+    let edits = 0;
+    for (let i = 0; i < 150; i++) {
+      const s = widgetStore(3000 + i);
+      const { server, owed, after } = owedEdits(s, i);
+      edits += owed.length;
+      for (const day of [s.today, addDays(s.today, 1)]) {
+        expect(widgetFeedFrom({ recs: server, shared: s.shared }, day, owed)).toEqual(widgetFeedFrom({ recs: after, shared: s.shared }, day));
+      }
+    }
+    expect(edits).toBeGreaterThan(150);
   });
 });

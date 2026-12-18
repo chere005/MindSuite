@@ -5,8 +5,8 @@
  * shared code never branches on it.
  */
 import { Platform } from 'react-native';
-import { planWatchPush, todayStr, watchFeed, watchPushKey, type AnyRec, type PushEnv, type WatchPushKey } from '@calmind/core';
-import { feedStale } from './feedpush';
+import { owedTag, planWatchPush, todayStr, watchFeed, watchPushKey, type AnyRec, type PushEnv, type WatchPushKey } from '@calmind/core';
+import { feedStale, NO_FEED_STATE, stampFeed, type FeedState } from './feedpush';
 import { cookieUserOf } from './api';
 
 type Bridge = {
@@ -19,6 +19,7 @@ type Bridge = {
   pushToken?: () => { token: string; env: string } | null;
   shareWidgetSession?: (serverUrl: string, token: string, user: string) => boolean;
   clearWidgetSession?: () => void;
+  setWidgetOwed?: (json: string) => void;
   addListener?: (event: string, cb: (payload: { id?: string; hold?: number; why?: string; token?: string }) => void) => { remove(): void };
 };
 let bridge: Bridge | null = null;
@@ -130,13 +131,22 @@ export function shareSessionWithWidget(s: { serverUrl: string; token: string; us
   }
 }
 
-/**
- * Edits the server has not had yet (store.tsx sets this): the push says so, and the widget then prefers the push over
- * its own pull, which cannot know them (HomeWidget.swift pickSource).
- */
-let owed: () => boolean = () => false;
-export function setFeedOwed(fn: () => boolean): void {
-  owed = fn;
+let feedState: () => FeedState = () => NO_FEED_STATE;
+/** The push's stamps and the widget's owed edits, read on every push (store.tsx sets this; feedpush.ts FeedState). */
+export function setFeedState(fn: () => FeedState): void {
+  feedState = fn;
+}
+
+/** The owed edits last handed to the widget in this process (null: none yet), so an unchanged set is not rewritten. */
+let lastOwed: string | null = null;
+function handOwed(json: string): void {
+  if (json === lastOwed) return;
+  try {
+    bridge?.setWidgetOwed?.(json);
+    lastOwed = json;
+  } catch {
+    // An older native module: the widget draws the app's push while it is the newer, as before.
+  }
 }
 
 /** What the last push carried as the widget's selection — the memory that
@@ -171,11 +181,14 @@ export function pushWatchList(recs: AnyRec[], shared: { recs: AnyRec[]; partner:
     lastPushedCals = JSON.stringify(cals);
     const today = todayStr();
     lastPushedToday = today;
-    let dirty = false;
-    try { dirty = owed(); } catch { /* treat as clean: the widget then picks by age */ }
-    // `at` (epoch seconds) and `dirty` let the widget choose between this feed and its own pull; `at` alone never
-    // counts as a change (core watchpush.ts).
-    const next = watchPushKey({ ...watchFeed(recs, today, shared, cals), dirty, at: Math.floor(Date.now() / 1000) });
+    let state = NO_FEED_STATE;
+    try { state = feedState(); } catch { /* no stamps: the widget then prefers any pull of its own */ }
+    // `at`, `dirty` and the owed tag let the widget choose between this feed and its own pull; `at` alone never counts
+    // as a change (core watchpush.ts), the owed tag does.
+    const stamped = stampFeed(watchFeed(recs, today, shared, cals), state, owedTag);
+    // Before the push: the push reloads the widget, which must find the edits that go with it.
+    handOwed(stamped.owedJSON);
+    const next = watchPushKey(stamped.feed);
     // Only a feed that changed: every refresh calls this (each poll, each keystroke), and each push reloads the
     // widgets and messages the watch. The face is woken only when what it draws changed. A feed built for a new
     // today differs from yesterday's whenever the day roll moves anything, so carry-over still reaches the wrist.
