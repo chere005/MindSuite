@@ -71,7 +71,9 @@ try {
             exit;
         }
         if (($input['action'] ?? null) === 'markCalmind') {
-            // A CalMind reminder ticked, unticked or deleted in the planner: kept beside the planner store, never written to CalMind.
+            // A CalMind reminder ticked, unticked or deleted in the planner: kept beside the planner store. The one write into CalMind: a
+            // tick of the person's own reminder is also made in CalMind (planner_calmind_tick.php); unticks and deletes never are.
+            \PlanMind\op_tick_calmind($input, $user, $calmindDir);
             echo json_encode(\PlanMind\op_mark_calmind($input, $user, pm_calmind_marks_dir()), JSON_THROW_ON_ERROR);
             exit;
         }

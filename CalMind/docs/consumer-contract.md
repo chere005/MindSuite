@@ -1,6 +1,6 @@
 # CalMind store: the read-only consumer contract
 
-PlanMind reads CalMind's records straight from CalMind's data dir (`PlanMind/server/lib/planner_calmind.php`). It is a consumer only: it never writes, renames, deletes, chmods or re-encrypts anything there, and CalMind never depends on it. This page is what such a consumer may rely on. `server/tools/consumer-contract-test.php` pins it against the frozen store in `server/tools/fixtures/consumer-store/` and against a store written by CalMind's real write path; a red run means a consumer-breaking change.
+PlanMind reads CalMind's records straight from CalMind's data dir (`PlanMind/server/lib/planner_calmind.php`). It is a consumer only: it never writes, renames, deletes, chmods or re-encrypts anything there, except one case (the owner, 2026-12-18): a tick of a person's own reminder in PlanMind also completes it here, committed as a client edit (newer `updated`, `seq` and the `.seq` sidecar bumped, `.records-<user>.lock`, the encrypted store renamed whole) by `PlanMind/server/lib/planner_calmind_tick.php`, pinned by `PlanMind/server/tools/cases/calmind-tick.php`. CalMind never depends on it. This page is what such a consumer may rely on. `server/tools/consumer-contract-test.php` pins it against the frozen store in `server/tools/fixtures/consumer-store/` and against a store written by CalMind's real write path; a red run means a consumer-breaking change.
 
 ## File
 

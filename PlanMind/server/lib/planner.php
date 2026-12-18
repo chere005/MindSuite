@@ -11,6 +11,7 @@ require_once __DIR__ . '/planner_chores.php';
 require_once __DIR__ . '/planner_migrate.php';
 require_once __DIR__ . '/theme.php';
 require_once __DIR__ . '/planner_calmind.php';
+require_once __DIR__ . '/planner_calmind_tick.php';
 use function MindSuite\Files\atomic_write;
 use function MindSuite\Files\with_file_lock;
 

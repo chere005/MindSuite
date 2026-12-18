@@ -1,13 +1,15 @@
 <?php
 declare(strict_types=1);
-// CalMind consumer boundary: PlanMind only READS CalMind's data dir (AGENTS.md, "CalMind consumer only").
+// CalMind consumer boundary: PlanMind only READS CalMind's data dir (AGENTS.md, "CalMind consumer only"), except the one tick
+// write in planner_calmind_tick.php (calmind-tick.php).
 // 1. Every read path, run against a CalMind dir made read-only, leaves its listing, bytes and modes exactly as they were; the
 //    planner's own writes (ticks and deletes of CalMind reminders, the show/hide preference) land in its own dirs.
 // 2. The planner's data dir (where the marks file lives) is never CalMind's data dir or inside it, for every instance.
 // 3. planner_calmind.php: no function but op_mark_calmind (the planner's own marks file) and op_set_calmind (a callback the
 //    API hands it) names a filesystem write; the scan is proven to catch one.
 // 4. planner_calmind.php calls no PlanMind function outside a short list of pure helpers (a write could hide in one).
-// 5. api.php and bootstrap.php hand op_mark_calmind and calmind_marks the planner's dir, and CalMind's dir only to calmind_events.
+// 5. api.php and bootstrap.php hand op_mark_calmind and calmind_marks the planner's dir, and CalMind's dir only to calmind_events,
+//    calmind_tag and op_tick_calmind (the one write into CalMind: a tick of the person's own reminder, pinned by calmind-tick.php).
 use function PlanMind\{calmind_dir, calmind_events, calmind_folder_modes, calmind_marks, calmind_records, calmind_reminder_pieces, calmind_share, op_mark_calmind, op_set_calmind};
 
 $people = harness_people();
@@ -201,7 +203,7 @@ $wiring = function (array $files): array {
         }
         $uses = preg_match_all('~\$calmindDir\b~', $src);
         // calmind_events and calmind_tag only read it (calmind_tag stats the stores and reads the .seq sidecars; sections 3 and 4 scan both).
-        $reads = preg_match_all('~\b(?:calmind_events|calmind_tag)\s*\(\s*\$calmindDir\s*,~', $src) + preg_match_all('~^\$calmindDir = \\\\PlanMind\\\\calmind_dir\(\$instance\);$~m', $src);
+        $reads = preg_match_all('~\b(?:calmind_events|calmind_tag)\s*\(\s*\$calmindDir\s*,~', $src) + preg_match_all('~\bop_tick_calmind\s*\(\s*\$input\s*,\s*\$user\s*,\s*\$calmindDir\s*\)~', $src) + preg_match_all('~^\$calmindDir = \\\\PlanMind\\\\calmind_dir\(\$instance\);$~m', $src);
         if ($uses !== $reads) { $bad[] = "$path: \$calmindDir is used other than as the reader's store (calmind_events, calmind_tag)"; }
         if (preg_match('~function pm_calmind_marks_dir\(\)[^{]*\{(.*?)\n\}~s', $src, $m) === 1
             && (!str_contains($m[1], '$planDir') || preg_match('~calmind_?dir~i', $m[1]) === 1)) {
