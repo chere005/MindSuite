@@ -286,6 +286,37 @@
       "expect": { "2026-12-18": [["a", true, true, false]] }
     },
     {
+      "name": "a stale 'none' for a deleted folder is ignored: 'dated', its late reminder still carried",
+      "today": "2026-12-18",
+      "folders": [["g", false, null, true]],
+      "modes": { "g": "none" },
+      "reminders": [["l", "2026-12-10", null, false, "g", "m"], ["u", null, null, false, "g", "n"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "expect": { "2026-12-10": [["l", false, false, false]], "2026-12-18": [["l", true, true, false]] }
+    },
+    {
+      "name": "a stale 'all' for an unknown folder is ignored: 'dated', its undated does not ride",
+      "today": "2026-12-18",
+      "folders": [],
+      "modes": { "gone": "all" },
+      "reminders": [["l", "2026-12-10", null, false, "gone", "m"], ["u", null, null, false, "gone", "n"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "expect": { "2026-12-10": [["l", false, false, false]], "2026-12-18": [["l", true, true, false]] }
+    },
+    {
+      "name": "a mode for a notes folder is ignored: 'all' does not ride, 'none' does not hide",
+      "today": "2026-12-18",
+      "folders": [["n1", false, "notes"], ["n2", false, "notes"]],
+      "modes": { "n1": "all", "n2": "none" },
+      "reminders": [["a", "2026-12-10", null, false, "n1", "m"], ["u", null, null, false, "n1", "n"], ["b", "2026-12-11", null, false, "n2", "o"]],
+      "dates": ["2026-12-10", "2026-12-11", "2026-12-18"],
+      "expect": {
+        "2026-12-10": [["a", false, false, false]],
+        "2026-12-11": [["b", false, false, false]],
+        "2026-12-18": [["a", true, true, false], ["b", true, true, false]]
+      }
+    },
+    {
       "name": "deleted reminders are on no day, late or not",
       "today": "2026-12-18",
       "folders": [["f", false], ["ride", true]],

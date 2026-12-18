@@ -279,7 +279,8 @@ function calmind_reminder_pieces(array $recs, string $owner, ?array $folders, ar
         $p = $r['payload'];
         $folder = is_string($p['folderId'] ?? null) ? $p['folderId'] : '';
         if ($allowed !== null && !isset($allowed[$folder])) { continue; }
-        $mode = $modes[$folder] ?? (($rides[$folder] ?? false) ? 'all' : 'dated');
+        // As CalMind's dayItems: a mode applies only to a live reminders folder; any other folder id is 'dated'.
+        $mode = array_key_exists($folder, $rides) ? ($modes[$folder] ?? ($rides[$folder] ? 'all' : 'dated')) : 'dated';
         if ($mode === 'none') { continue; }
         $due = $p['due'] ?? null;
         if ($due === '') { $due = null; }
