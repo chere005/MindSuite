@@ -1,6 +1,7 @@
 #!/bin/sh
 # CARRY-OVER GATE — CalMind's most critical feature: reminders are part of the
-# calendar, and an open reminder from an earlier day is on today until ticked
+# calendar, and an open reminder from an earlier day is MOVED to today until
+# ticked: on today only, never on its due date or any earlier day
 # (packages/mind-core/src/day.ts, header; vectors in
 # packages/mind-core/spec/carryover.json).
 #
@@ -16,7 +17,8 @@
 #                                            exported bundle in DIR (absolute or relative to the caller)
 #   sh tools/carryover-gate.sh --native      the widget and watch feed seams (real Swift)
 #   sh tools/carryover-gate.sh --core-of DIR the same vectors and replayer against DIR's
-#                                            packages/mind-core/src (a pinned tree)
+#                                            packages/mind-core/src (a pinned tree); a pin
+#                                            older than the rule fails: repin, never relax
 set -e
 CALLER=$(pwd)
 cd "$(dirname "$0")/.."
