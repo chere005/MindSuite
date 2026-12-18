@@ -7,7 +7,8 @@
 #   prepare  (ubuntu)   the tag equals Desktop/package.json's version; a release needs Desktop/docs/releases/<version>.md;
 #                       a platform whose live feed document already announces this version is not built again.
 #   build    (windows-latest, ubuntu-latest)  the pinned CalMind desktop app (Desktop/runtime-pins.json: a worktree of this
-#                       repository at its CalMind/<version> commit, its export staged); the MealMind and AcctMind web exports; Desktop's unit
+#                       repository at its CalMind/<version> commit, its export staged); CalMind's carry-over gate on this
+#                       checkout and on the pinned CalMind (a red gate builds nothing); the MealMind and AcctMind web exports; Desktop's unit
 #                       tests; the stage (stage-local.cjs --release, from the checkouts); electron-builder; the hidden
 #                       integration smoke against the packaged app (test/smoke.cjs); tools/release-ci.cjs assemble, then
 #                       publish (release page files, installers, the feed document LAST, pruning).
@@ -239,6 +240,17 @@ jobs:
           test -f "$RUNNER_TEMP/CalMindPin/CalMind/apps/desktop/web/index.html"
           echo "CalMind ${tag} at ${commit}"
 
+      # CalMind's carry-over gate (CalMind's most critical feature: reminders on the calendar, open ones from earlier days on
+      # today) before anything is staged, built or published: this checkout's rule, then the pinned CalMind's rule through
+      # this checkout's vectors. No input skips it; a red gate builds nothing. assemble records the result and publish
+      # refuses a release without it.
+      - name: Carry-over gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd CalMind && npm ci)
+          node Desktop/tools/calmind-carryover-gate.cjs --core-only --core-of "$RUNNER_TEMP/CalMindPin" --out "$RUNNER_TEMP/carryover-gate.json"
+
       # Desktop itself builds and tests with Node 24.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -278,7 +290,7 @@ jobs:
 
       - name: Assemble the release files
         working-directory: Desktop
-        run: node tools/release-ci.cjs assemble --platform "$PLATFORM" --repo "$GH_REPO" ${{ inputs.preflight == true && '--scratch' || '' }}
+        run: node tools/release-ci.cjs assemble --platform "$PLATFORM" --repo "$GH_REPO" --gate "$RUNNER_TEMP/carryover-gate.json" ${{ inputs.preflight == true && '--scratch' || '' }}
 
       - name: Publish (release page, installers, then the feed document)
         if: env.PREFLIGHT != 'true'

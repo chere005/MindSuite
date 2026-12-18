@@ -7,6 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, sep } = require('node:path');
@@ -64,7 +65,8 @@ test('Windows and Linux stage the pinned checkouts into the same runtime layout 
       assert.equal(manifest.platform, platform);
       assert.equal(manifest.release, true);
       for (const key of ['mealmind', 'acctmind']) assert.match(manifest[key].files, /^[0-9a-f]{64}$/, key);
-      assert.deepEqual({ ...manifest.calmind, sha256: 'x' }, { source: 'git', version: pins.calmind.version, commit: pins.calmind.commit, tag: pins.calmind.tag, sha256: 'x' });
+      assert.deepEqual({ ...manifest.calmind, sha256: 'x' }, { source: 'git', version: pins.calmind.version, commit: pins.calmind.commit, tag: pins.calmind.tag, sha256: 'x',
+        index: createHash('sha256').update(fs.readFileSync(join(f.target, 'calmind/web/index.html'))).digest('hex') });
       assert.equal(manifest.team, undefined, 'no Developer ID off the Mac');
       const has = file => fs.existsSync(join(f.target, file));
       for (const file of ['calmind/web/index.html', 'calmind/web/_expo/a.js', 'calmind/shell/calmind.cjs', 'calmind/shell/preload.cjs', 'calmind/package.json', 'mealmind/_expo/m.js', 'acctmind/index.html', 'acctmind/_expo/c.js', 'MANIFEST.json']) assert.ok(has(file), file);

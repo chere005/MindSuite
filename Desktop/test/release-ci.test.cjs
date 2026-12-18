@@ -15,6 +15,8 @@ const REPO = 'o/MindSuite';
 const V = '0.5.0';
 const MAGIC = { exe: 'MZ', AppImage: '\x7fELF', deb: '!<arch>\n' };
 const hosted = Object.fromEntries(['calmind'].map(name => [name, { version: pins[name].version, commit: pins[name].commit }]));
+/** CalMind's carry-over gate as tools/calmind-carryover-gate.cjs --core-only records it for the pinned CalMind. */
+const GATE = { carryover: 'passed', scope: 'core', calmindCommit: pins.calmind.commit, at: '2026-12-18T00:00:00.000Z' };
 
 function built(platform, { manifest = {}, feed = `provider: generic\nurl: ${lib.feedUrl(REPO)}\n`, skip = [] } = {}) {
   const dist = fs.mkdtempSync(join(tmpdir(), 'release-ci-'));
@@ -34,7 +36,7 @@ test('assembly rejects a missing or substituted app license before copying insta
     const dist = built(platform);
     t.after(() => fs.rmSync(dist, { recursive: true, force: true }));
     const file = join(dist, platform === 'win32' ? 'win-unpacked' : 'linux-unpacked', 'resources', 'LICENSE.txt');
-    const assembleRelease = () => assemble({ platform, dist, out: join(dist, 'out'), version: V, repo: REPO });
+    const assembleRelease = () => assemble({ platform, dist, out: join(dist, 'out'), version: V, repo: REPO, gate: GATE });
     fs.writeFileSync(file, 'unrelated notice');
     assert.throws(assembleRelease, /license differs/);
     fs.unlinkSync(file);
@@ -46,7 +48,7 @@ test('assembly rejects a missing or substituted app license before copying insta
 function assembled(platform, extra) {
   const dist = built(platform);
   const out = join(dist, 'out');
-  assemble({ platform, dist, out, version: V, repo: REPO, commit: 'c'.repeat(40), ...extra });
+  assemble({ platform, dist, out, version: V, repo: REPO, commit: 'c'.repeat(40), gate: GATE, ...extra });
   const notes = join(dist, 'notes.md');
   fs.writeFileSync(notes, 'notes');
   return { dir: out, notes };
@@ -108,10 +110,10 @@ test('assemble refuses a wrong installer, feed address or hosted app', () => {
   ];
   for (const [make, platform, message] of cases) {
     const dist = make();
-    assert.throws(() => assemble({ platform, dist, out: join(dist, 'out'), version: V, repo: REPO }), message);
+    assert.throws(() => assemble({ platform, dist, out: join(dist, 'out'), version: V, repo: REPO, gate: GATE }), message);
   }
   const dist = built('win32', { manifest: { release: false } });
-  assert.equal(assemble({ platform: 'win32', dist, out: join(dist, 'out'), version: V, repo: REPO, scratch: true }).release, false);
+  assert.equal(assemble({ platform: 'win32', dist, out: join(dist, 'out'), version: V, repo: REPO, scratch: true, gate: GATE }).release, false);
 });
 
 test('publish: the page, the feed release, the installers, the feed document last, then pruning of that platform only', async () => {
@@ -213,4 +215,29 @@ test('the release workflow builds both platforms with these tools, smokes the pa
   const pkg = JSON.parse(fs.readFileSync(join(__dirname, '../package.json'), 'utf8'));
   assert.equal(pkg.build.productName ?? pkg.productName, 'MindSuite');
   assert.equal(pkg.build.linux.executableName, 'mindsuite');
+});
+
+test('assemble and publish refuse a release without CalMind\'s passed carry-over gate for the hosted CalMind commit', async () => {
+  for (const [gate, message] of [
+    [null, /no passed carry-over gate/],
+    [{ ...GATE, carryover: 'failed' }, /no passed carry-over gate/],
+    [{ ...GATE, calmindCommit: 'f'.repeat(40) }, /another CalMind commit/],
+    [{ carryover: 'passed', scope: 'core' }, /another CalMind commit/],
+  ]) {
+    const dist = built('linux');
+    assert.throws(() => assemble({ platform: 'linux', dist, out: join(dist, 'out'), version: V, repo: REPO, gate }), message);
+    assert.equal(fs.existsSync(join(dist, 'out')), false, 'nothing was assembled');
+  }
+  const spec = lib.ciPlatform('linux');
+  const release = assembled('linux');
+  const record = JSON.parse(fs.readFileSync(join(release.dir, spec.record), 'utf8'));
+  assert.deepEqual(record.gates, GATE);
+  for (const change of [r => { delete r.gates; return r; }, r => ({ ...r, gates: { ...r.gates, calmindCommit: 'e'.repeat(40) } })]) {
+    const copy = assembled('linux');
+    const file = join(copy.dir, spec.record);
+    fs.writeFileSync(file, JSON.stringify(change(JSON.parse(fs.readFileSync(file, 'utf8')))));
+    const { calls, deps } = fakes();
+    await assert.rejects(publish(args('linux', copy), deps), /carry-over gate|another CalMind commit/);
+    assert.deepEqual(writes(calls), []);
+  }
 });

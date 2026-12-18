@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Build the MindSuite Desktop Mac release locally: staged hosted apps -> unsigned app -> Developer ID, hardened runtime,
+// Build the MindSuite Desktop Mac release locally: staged hosted apps -> CalMind's carry-over gate on the staged CalMind -> unsigned app -> Developer ID, hardened runtime,
 // notarized and stapled app (tools/mac-sign-install.sh) -> zip + latest-mac.yml (the update feed document) -> dmg, notarized
 // and stapled -> SHA256SUMS and release.json. Nothing is uploaded or installed; tools/publish-desktop.cjs publishes.
 //
@@ -17,6 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const lib = require('./release-lib.cjs');
 const { checkPackagedLicense, createLicensedDmg } = require('./installer-license.cjs');
+const { checkGate } = require('./calmind-carryover-gate.cjs');
 
 const root = path.resolve(__dirname, '..');
 const suite = path.resolve(root, '..');
@@ -50,11 +51,16 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const unsigned = path.join(root, 'dist/mac-arm64/MindSuite.app');
 
-// 1. stage the hosted apps and build the unsigned app, holding the heavy-build lock
-say(`staging and building ${scratch ? 'a SCRATCH ' : ''}MindSuite ${version}`);
+// 1. stage the hosted apps, run CalMind's carry-over gate on the staged CalMind (tools/calmind-carryover-gate.cjs: CalMind's
+// most critical feature; no flag skips it), then build the unsigned app, all holding the heavy-build lock. A red gate stops
+// here: nothing is built, signed, notarized or published.
+say(`staging, gating and building ${scratch ? 'a SCRATCH ' : ''}MindSuite ${version}`);
 const stage = ['node', 'stage-local.cjs', ...(scratch ? [] : ['--release'])].join(' ');
+const gateFile = path.join(out, 'carryover-gate.json');
 fs.rmSync(path.join(root, 'dist/mac-arm64'), { recursive: true, force: true });
-run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release build" && ${stage} && node_modules/.bin/electron-builder --mac dir --arm64 --publish never`]);
+run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release build" && ${stage} && node tools/calmind-carryover-gate.cjs runtime/calmind --out "$1" && node_modules/.bin/electron-builder --mac dir --arm64 --publish never`, 'sh', gateFile]);
+const gates = JSON.parse(fs.readFileSync(gateFile, 'utf8'));
+fs.rmSync(gateFile);
 
 // 2. what was built must be what the lane promises
 const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(unsigned, 'Contents/Info.plist')], { capture: true }).trim();
@@ -63,6 +69,7 @@ checkPackagedLicense(path.join(unsigned, 'Contents/Resources'));
 lib.checkAppFeedFile(fs.readFileSync(path.join(unsigned, 'Contents/Resources/app-update.yml'), 'utf8'), repo);
 const staged = JSON.parse(fs.readFileSync(path.join(unsigned, 'Contents/Resources/mindsuite-local/MANIFEST.json'), 'utf8'));
 if (!scratch && (!staged.release || !staged.calmind?.notarized)) die('the hosted apps are not release builds');
+try { checkGate(gates, staged); } catch (error) { die(error.message); }
 
 // The notary profile is resolved ONCE and handed to both submissions (the app and the dmg), in the order
 // mac-sign-install.sh uses: MIND_NOTARY_PROFILE, NOTARY_PROFILE in .local/machine.env, then DisplayMind.
@@ -124,7 +131,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   const commit = run('git', ['rev-parse', 'HEAD'], { capture: true }).trim();
   fs.writeFileSync(path.join(out, 'release.json'), `${JSON.stringify({
     app: 'MindSuite', version, repo, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team, commit,
-    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], hosted: { calmind: staged.calmind },
+    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], hosted: { calmind: staged.calmind }, gates,
   }, null, 2)}\n`);
   say(`${scratch ? 'scratch ' : ''}release ready in ${out}: ${files.join(', ')}`);
 })().catch(error => die(error.message));

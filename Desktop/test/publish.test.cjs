@@ -9,6 +9,10 @@ const lib = require('../tools/release-lib.cjs');
 const { publish } = require('../tools/publish-desktop.cjs');
 
 const REPO = 'o/MindSuite';
+/** The staged CalMind and CalMind's carry-over gate on it, as tools/release-mac.cjs records them. */
+const INDEX = 'a'.repeat(64);
+const HOSTED = { calmind: { source: 'installed', version: '3.0.0', index: INDEX } };
+const GATES = { carryover: 'passed', calmindIndex: INDEX, at: '2026-12-18T00:00:00.000Z' };
 
 function release({ version = '0.4.0', releaseFlag = true, mutate = () => {} } = {}) {
   const dir = fs.mkdtempSync(join(tmpdir(), 'publish-test-'));
@@ -17,7 +21,7 @@ function release({ version = '0.4.0', releaseFlag = true, mutate = () => {} } = 
   const zipBytes = Buffer.from('zip');
   fs.writeFileSync(join(dir, 'latest-mac.yml'), lib.feedYaml({ version, file: lib.zipName(version), sha512: lib.sha512Base64(zipBytes), size: zipBytes.length, releaseDate: 'now' }));
   fs.writeFileSync(join(dir, 'SHA256SUMS'), [lib.dmgName(version), lib.zipName(version), 'latest-mac.yml'].map(name => lib.sha256Line(lib.sha256Hex(fs.readFileSync(join(dir, name))), name)).join(''));
-  fs.writeFileSync(join(dir, 'release.json'), JSON.stringify({ version, repo: REPO, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team: 'ABCDE12345', release: releaseFlag, files: [lib.dmgName(version), lib.zipName(version), 'latest-mac.yml', 'SHA256SUMS'] }));
+  fs.writeFileSync(join(dir, 'release.json'), JSON.stringify({ version, repo: REPO, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team: 'ABCDE12345', release: releaseFlag, files: [lib.dmgName(version), lib.zipName(version), 'latest-mac.yml', 'SHA256SUMS'], hosted: HOSTED, gates: GATES }));
   mutate(dir);
   const notes = join(dir, 'notes.md');
   fs.writeFileSync(notes, 'notes');
@@ -126,4 +130,26 @@ test('an earlier run that died after the release page is resumed at the feed, an
   assert.match(order[0], /^release upload MindSuiteDesktop\/0\.4\.0 .*SHA256SUMS/);
   assert.equal(order[1], 'release edit MindSuiteDesktop/0.4.0 --repo o/MindSuite --draft=false --latest=false');
   assert.match(order[2], /^release upload MindSuiteDesktop-updates /);
+});
+
+test('refuses a release without CalMind\'s passed carry-over gate on the CalMind bundle it hosts', async () => {
+  const edit = change => dir => {
+    const file = join(dir, 'release.json');
+    fs.writeFileSync(file, JSON.stringify(change(JSON.parse(fs.readFileSync(file, 'utf8')))));
+  };
+  for (const [change, message] of [
+    [r => { delete r.gates; return r; }, /no passed carry-over gate; rebuild with npm run release:mac/],
+    [r => ({ ...r, gates: { ...r.gates, carryover: 'failed' } }), /no passed carry-over gate/],
+    [r => ({ ...r, gates: { ...r.gates, calmindIndex: 'b'.repeat(64) } }), /another CalMind bundle/],
+    [r => ({ ...r, hosted: { calmind: { ...r.hosted.calmind, index: 'c'.repeat(64) } } }), /another CalMind bundle/],
+    [r => { delete r.hosted; return r; }, /another CalMind bundle/],
+  ]) {
+    const built = release({ mutate: edit(change) });
+    const { calls, deps: d } = deps();
+    await assert.rejects(publish(publishArgs(built), d), message);
+    assert.equal(calls.length, 0, 'nothing was asked of GitHub');
+  }
+  const { calls, deps: d } = deps();
+  await publish(publishArgs(release(), { dryRun: true }), d);
+  assert.ok(calls.length > 0, 'a release with a passed gate goes on');
 });

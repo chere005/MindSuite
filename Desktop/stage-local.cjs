@@ -160,7 +160,7 @@ async function stageInstalled(build, { env, release, calmindDev }) {
     const calArchive = join(calApp, 'Contents/Resources/app.asar');
     checkCalMindPackage(JSON.parse(asar.extractFile(calArchive, 'package.json')));
     const calDir = await copyCalMind(archiveFiles(asar, calArchive), async file => asar.extractFile(calArchive, file.split('/').join(sep)), build);
-    calFacts = { source: 'installed', ...calFacts, sha256: await digestTree(calDir) };
+    calFacts = { source: 'installed', ...calFacts, sha256: await digestTree(calDir), index: await digestFile(join(calDir, 'web', 'index.html')) };
   }
   return { source: 'installed', ...(calFacts && { team: calFacts.team, calmind: calFacts }) };
 }
@@ -179,7 +179,7 @@ async function stageCheckouts(build, { env, run = git, calmindDev }) {
     checkCalMindPackage(pkg);
     const files = await desktopFiles(desktop);
     const calDir = await copyCalMind(files, file => readFile(join(desktop, ...file.split('/'))), build);
-    calFacts = { source: 'git', version: pkg.version, ...facts, sha256: await digestTree(calDir) };
+    calFacts = { source: 'git', version: pkg.version, ...facts, sha256: await digestTree(calDir), index: await digestFile(join(calDir, 'web', 'index.html')) };
   }
   return { source: 'git', ...(calFacts && { calmind: calFacts }) };
 }
@@ -218,11 +218,13 @@ async function stageWith({ platform, env, argv, run, target }) {
       checkCalMindPackage(pkg, { dev: true });
       const files = await desktopFiles(calmindDev);
       const calDir = await copyCalMind(files, file => readFile(join(calmindDev, ...file.split('/'))), build);
-      calDev = { source: 'dev', version: pkg.version, sha256: await digestTree(calDir) };
+      calDev = { source: 'dev', version: pkg.version, sha256: await digestTree(calDir), index: await digestFile(join(calDir, 'web', 'index.html')) };
     }
     const hosted = fromSource ? await stageCheckouts(build, { env, run, calmindDev }) : await stageInstalled(build, { env, release, calmindDev });
     if (calDev) hosted.calmind = calDev;
     // What went into this build, kept inside the app (resources/mindsuite-local/MANIFEST.json) and read by the release tools.
+    // calmind.index is the SHA-256 of the hosted CalMind's web/index.html: the bundle CalMind's carry-over gate ran on
+    // (tools/calmind-carryover-gate.cjs) must be this one before a release is published.
     const manifest = { release, platform, ...hosted, ...web };
     await writeFile(join(build, 'MANIFEST.json'), JSON.stringify(manifest, null, 2) + '\n');
     await rm(target, { recursive: true, force: true });
