@@ -6,6 +6,8 @@ declare(strict_types=1);
 // 2. The planner's data dir (where the marks file lives) is never CalMind's data dir or inside it, for every instance.
 // 3. planner_calmind.php: no function but op_mark_calmind (the planner's own marks file) and op_set_calmind (a callback the
 //    API hands it) names a filesystem write; the scan is proven to catch one.
+// 4. planner_calmind.php calls no PlanMind function outside a short list of pure helpers (a write could hide in one).
+// 5. api.php and bootstrap.php hand op_mark_calmind and calmind_marks the planner's dir, and CalMind's dir only to calmind_events.
 use function PlanMind\{calmind_dir, calmind_events, calmind_folder_modes, calmind_marks, calmind_records, calmind_reminder_pieces, calmind_share, op_mark_calmind, op_set_calmind};
 
 $people = harness_people();
@@ -133,3 +135,96 @@ $tampered = $reader . "\nfunction calmind_sneak(string \$dir): void { \\MindSuit
 check(($writes($tampered)['calmind_sneak'] ?? []) === ['atomic_write', 'unlink'], 'the scan catches a write added to the reader');
 $tampered = str_replace('function calmind_records(string $dir, string $user): array {', "function calmind_records(string \$dir, string \$user): array {\n    file_put_contents(\$dir . '/x', '');", $reader);
 check(isset($writes($tampered)['calmind_records']), 'the scan catches a write inside an existing reader');
+
+// ---- 4. The reader calls no PlanMind helper that could write ----
+// Section 3 sees only calls made in planner_calmind.php. A reader that reached a write through another PlanMind function
+// (pm_store_for, a store helper) would pass it, so every call to a function that is neither PHP's own nor defined in the
+// reader must be on this list of pure helpers. Add to it only a function that touches no file.
+$pure = ['pm_is_solo', 'pm_person_lists', 'today_in', 'valid_date'];
+/** Per function of `$src`: calls to functions that are not PHP built-ins and are not defined in `$src`. */
+$externals = function (string $src): array {
+    $internal = array_flip(get_defined_functions()['internal']);
+    $tokens = token_get_all($src);
+    $local = [];
+    foreach ($tokens as $i => $t) {
+        if (!is_array($t) || $t[0] !== T_FUNCTION) { continue; }
+        $j = $i + 1;
+        while (isset($tokens[$j]) && is_array($tokens[$j]) && $tokens[$j][0] === T_WHITESPACE) { ++$j; }
+        if (is_array($tokens[$j] ?? null) && $tokens[$j][0] === T_STRING) { $local[strtolower($tokens[$j][1])] = true; }
+    }
+    $found = []; $fn = '(top level)'; $depth = 0; $fnDepth = null; $pending = false; $named = false;
+    foreach ($tokens as $i => $t) {
+        if (is_array($t)) {
+            if ($t[0] === T_FUNCTION && $fnDepth === null) { $pending = true; $named = false; continue; }
+            if ($pending && !$named && $t[0] === T_STRING) { $fn = $t[1]; $named = true; continue; }
+            if (in_array($t[0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true)) { ++$depth; continue; }
+            if (in_array($t[0], [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
+                $j = $i + 1;
+                while (isset($tokens[$j]) && is_array($tokens[$j]) && $tokens[$j][0] === T_WHITESPACE) { ++$j; }
+                if (($tokens[$j] ?? null) !== '(') { continue; }
+                $k = $i - 1;
+                while (isset($tokens[$k]) && is_array($tokens[$k]) && $tokens[$k][0] === T_WHITESPACE) { --$k; }
+                $prev = $tokens[$k] ?? null;
+                if (is_array($prev) && in_array($prev[0], [T_NEW, T_FUNCTION, T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON], true)) { continue; }
+                $name = strtolower(substr(strrchr('\\' . $t[1], '\\'), 1));
+                if (!isset($internal[$name]) && !isset($local[$name])) { $found[$fn][] = $name; }
+            }
+            continue;
+        }
+        if ($t === '{') { if ($pending) { $fnDepth = $depth; $pending = false; } ++$depth; }
+        elseif ($t === '}') { --$depth; if ($fnDepth !== null && $depth === $fnDepth) { $fnDepth = null; $fn = '(top level)'; } }
+        elseif ($t === ';' && $pending) { $pending = false; }
+    }
+    return $found;
+};
+$outside = [];
+foreach (array_diff_key($externals($reader), $allowed) as $fn => $names) {
+    foreach (array_diff($names, $pure) as $n) { $outside[] = "$fn -> $n"; }
+}
+check($outside === [], 'planner_calmind.php calls PlanMind helpers outside the pure list: ' . json_encode(array_values(array_unique($outside))));
+$tampered = str_replace('function calmind_records(string $dir, string $user): array {', "function calmind_records(string \$dir, string \$user): array {\n    \\PlanMind\\pm_store_for(\$dir, \$user);", $reader);
+check(in_array('pm_store_for', $externals($tampered)['calmind_records'] ?? [], true), 'the scan catches a reader that calls a store helper');
+
+// ---- 5. The API hands the planner's dir to every write, and CalMind's dir only to the reader ----
+// Section 1 calls op_mark_calmind with a dir the test picks; this pins what the API passes it on the host.
+/** Problems in the wiring of `$files` (path => source). */
+$wiring = function (array $files): array {
+    $bad = [];
+    foreach ($files as $path => $src) {
+        foreach (['op_mark_calmind' => '~op_mark_calmind\s*\(\s*\$input\s*,\s*\$user\s*,\s*pm_calmind_marks_dir\(\)\s*\)~',
+                  'calmind_marks' => '~calmind_marks\s*\(\s*pm_calmind_marks_dir\(\)\s*\)~'] as $fn => $ok) {
+            $all = preg_match_all('~\b' . $fn . '\s*\(~', $src);
+            $good = preg_match_all($ok, $src);
+            if ($all !== $good) { $bad[] = "$path: $fn is handed a dir other than pm_calmind_marks_dir()"; }
+        }
+        $uses = preg_match_all('~\$calmindDir\b~', $src);
+        $reads = preg_match_all('~\bcalmind_events\s*\(\s*\$calmindDir\s*,~', $src) + preg_match_all('~^\$calmindDir = \\\\PlanMind\\\\calmind_dir\(\$instance\);$~m', $src);
+        if ($uses !== $reads) { $bad[] = "$path: \$calmindDir is used other than as calmind_events' store"; }
+        if (preg_match('~function pm_calmind_marks_dir\(\)[^{]*\{(.*?)\n\}~s', $src, $m) === 1
+            && (!str_contains($m[1], '$planDir') || preg_match('~calmind_?dir~i', $m[1]) === 1)) {
+            $bad[] = "$path: pm_calmind_marks_dir() is not the planner's dir";
+        }
+    }
+    return $bad;
+};
+$server = realpath(__DIR__ . '/../..');
+$sources = [];
+$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($server, FilesystemIterator::SKIP_DOTS));
+foreach ($it as $f) {
+    $p = str_replace('\\', '/', substr((string)$f, strlen($server) + 1));
+    if (!str_ends_with($p, '.php') || str_starts_with($p, 'tools/') || $p === 'lib/planner_calmind.php') { continue; }
+    $sources[$p] = (string)file_get_contents((string)$f);
+}
+check(isset($sources['public/PlanMind/api.php'], $sources['lib/bootstrap.php']), 'the wiring scan reads api.php and bootstrap.php');
+check(str_contains($sources['lib/bootstrap.php'], 'function pm_calmind_marks_dir()'), 'bootstrap.php defines pm_calmind_marks_dir()');
+check($wiring($sources) === [], 'CalMind wiring: ' . json_encode($wiring($sources)));
+$api = $sources['public/PlanMind/api.php'];
+foreach ([
+    'a mark into CalMind\'s dir' => str_replace('op_mark_calmind($input, $user, pm_calmind_marks_dir())', 'op_mark_calmind($input, $user, $calmindDir)', $api),
+    'marks read from CalMind\'s dir' => str_replace('calmind_marks(pm_calmind_marks_dir())', 'calmind_marks($calmindDir)', $api),
+    'CalMind\'s dir handed to another call' => $api . "\n\\PlanMind\\op_set_calmind(\$input, \$user, fn() => file_put_contents(\$calmindDir . '/x', ''), 'x');\n",
+] as $what => $tamperedApi) {
+    check($tamperedApi !== $api && $wiring(['public/PlanMind/api.php' => $tamperedApi]) !== [], "the wiring scan catches $what");
+}
+$tamperedBoot = str_replace("? \$planDir . '/solo/' . \\PlanMind\\pm_solo_account() : \$planDir;", "? \$calmindDir : \$calmindDir;", $sources['lib/bootstrap.php']);
+check($tamperedBoot !== $sources['lib/bootstrap.php'] && $wiring(['lib/bootstrap.php' => $tamperedBoot]) !== [], 'the wiring scan catches a marks dir that is CalMind\'s');

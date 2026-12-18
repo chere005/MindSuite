@@ -41,10 +41,15 @@ $enc = (string)file_get_contents("$fixture/records-sample.json");
 fails(fn() => calmind_records($dirWith($owner, substr($enc, 0, 30)), $owner), 'calmind: store');
 fails(fn() => calmind_records($dirWith($owner, substr($enc, 0, 5 + 64)), $owner), 'decrypt');
 fails(fn() => calmind_records($dirWith($owner, 'ENC1:abc'), $owner), 'truncated');
-fails(fn() => calmind_records($dirWith($owner, null, bin2hex(random_bytes(32))), $owner), 'decrypt');
+// A fixed wrong key: a random one passes the PKCS7 padding check about 1 run in 250 and reads as 'not JSON'.
+$wrongKey = str_repeat('0', 64);
+$encBin = (string)base64_decode(substr($enc, 5), true);
+check(openssl_decrypt(substr($encBin, 16), 'aes-256-cbc', hash('sha256', $wrongKey, true), OPENSSL_RAW_DATA, substr($encBin, 0, 16)) === false,
+    'the fixed wrong key fails padding on the frozen store');
+fails(fn() => calmind_records($dirWith($owner, null, $wrongKey), $owner), 'decrypt');
 fails(fn() => calmind_records($dirWith($owner, null, "\n"), $owner), 'data key missing');
 fails(fn() => calmind_records($dirWith($owner, '{"recs": '), $owner), 'not JSON');
-fails(fn() => calmind_events($dirWith($owner, null, bin2hex(random_bytes(32))), $owner, '2026-12-18', '2026-12-18', null, [], '2026-12-18'), 'decrypt');
+fails(fn() => calmind_events($dirWith($owner, null, $wrongKey), $owner, '2026-12-18', '2026-12-18', null, [], '2026-12-18'), 'decrypt');
 check(calmind_records(harness_dir(), $owner) === [], 'no store file is no records');
 
 // The default today is CalMind's (America/Chicago), not UTC: a caller that passes none gets the day CalMind's server has.
