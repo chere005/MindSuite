@@ -163,6 +163,16 @@ while True:
         if _depth == 0: break
     _k += 1
 widget_logic += '\n' + _bridge_src[_i:_k+1]
+# The complication budget gate, from the same file the same way.
+_i = _bridge_src.index('func shouldTransferComplication(')
+_depth, _k = 0, _bridge_src.index('{', _i)
+while True:
+    if _bridge_src[_k] == '{': _depth += 1
+    elif _bridge_src[_k] == '}':
+        _depth -= 1
+        if _depth == 0: break
+    _k += 1
+widget_logic += '\n' + _bridge_src[_i:_k+1]
 # The header is not part of packed() — it is subtracted in the view — so the
 # only way to keep it charged is to read the view. The owner's card sliced its own
 # "Calendar" title through the middle because the day list was handed the FULL
@@ -484,6 +494,13 @@ check(unionWidgetSelections([:], legacy: ["old"], now: NOW) == ["old"],
       "no fresh entries falls back to the legacy key, so an update mirrors yesterday, not nothing")
 check(unionWidgetSelections([:], legacy: nil, now: NOW) == [],
       "nothing anywhere reads as all calendars, the rule an empty selection has always meant")
+
+// The watch face's ~50 complication transfers a day (2026-12-18): spent only while a CalMind complication is on the face,
+// only while some are left, and never while the watch app is open (the live message already reloaded the face).
+check(shouldTransferComplication(enabled: true, remaining: 50, reachable: false), "a face to wake, budget left, app closed: transfer")
+check(!shouldTransferComplication(enabled: false, remaining: 50, reachable: false), "no CalMind complication on the face: none spent")
+check(!shouldTransferComplication(enabled: true, remaining: 0, reachable: false), "the day's budget spent: the context waits for the app")
+check(!shouldTransferComplication(enabled: true, remaining: 50, reachable: true), "the watch app open: the live message did it")
 
 // The card's real costs, in points, as HomeWidget.swift measures them:
 // a row is 20 (12pt text = 15pt line + 5 padding), a heading 20 (10pt bold =

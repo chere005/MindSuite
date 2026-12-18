@@ -35,3 +35,4 @@ export * from './chefdate';
 export * from './dailylog';
 export * from './refusals';
 export * from './freshness';
+export * from './watchpush';

@@ -19,6 +19,14 @@
           "group.com.seancheren.calmind"
         ]
       },
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "fetch"
+        ],
+        "BGTaskSchedulerPermittedIdentifiers": [
+          "com.seancheren.calmind.refresh"
+        ]
+      },
       "buildNumber": "56"
     },
     "android": {

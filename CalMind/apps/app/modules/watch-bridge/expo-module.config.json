@@ -1,6 +1,13 @@
 {
-  "platforms": ["apple"],
+  "platforms": [
+    "apple"
+  ],
   "apple": {
-    "modules": ["WatchBridgeModule"]
+    "modules": [
+      "WatchBridgeModule"
+    ],
+    "appDelegateSubscribers": [
+      "WatchBridgeAppDelegate"
+    ]
   }
 }

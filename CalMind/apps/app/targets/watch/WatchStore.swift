@@ -83,6 +83,8 @@ struct WatchLine: Codable, Identifiable {
 /// list in UserDefaults, so a cold launch shows yesterday's list instead of a
 /// blank screen while the session warms up.
 final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
+    /// The one store, and the one WCSession delegate (CalMindWatchApp creates it at launch).
+    static let shared = WatchStore()
     @Published var items: [WatchItem] = []
     @Published var events: [WatchEvent] = []
     @Published var folders: [WatchFolder] = []
@@ -119,7 +121,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     // fallback so a cache written before this change still shows.
     private let shared = UserDefaults(suiteName: "group.com.seancheren.calmind")
 
-    override init() {
+    private override init() {
         super.init()
         if let data = shared?.data(forKey: cacheKey) ?? UserDefaults.standard.data(forKey: cacheKey) {
             decode(data, source: "cache")
@@ -228,8 +230,27 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         if message["list"] != nil { take(message) }
     }
 
+    /// The phone's complication transfer (transferCurrentComplicationUserInfo) lands here, also with this app in the
+    /// background. Anything else that arrives as user info is not a list and is left alone.
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if userInfo["list"] != nil { take(userInfo) }
+    }
+
     func sessionReachabilityDidChange(_ session: WCSession) {
         if session.isReachable { requestFresh() }
+    }
+
+    /// For .backgroundTask(.watchConnectivity): activate if this launch has not yet, then wait while deliveries are
+    /// pending (each lands in the delegate methods above). Bounded, so a session that never settles cannot hold the
+    /// background launch open.
+    func drainConnectivity() async {
+        guard WCSession.isSupported() else { return }
+        let s = WCSession.default
+        if s.activationState != .activated { s.activate() }
+        for _ in 0..<40 {
+            if s.activationState == .activated && !s.hasContentPending { break }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
     }
 
     /// Ask the phone for its newest list. Called when this app comes forward:

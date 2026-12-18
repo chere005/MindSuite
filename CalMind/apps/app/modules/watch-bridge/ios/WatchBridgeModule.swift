@@ -1,4 +1,6 @@
+import BackgroundTasks
 import ExpoModulesCore
+import UIKit
 import WatchConnectivity
 import WidgetKit
 
@@ -18,17 +20,35 @@ public class WatchBridgeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("WatchBridge")
 
-    Events("onTick")
+    Events("onTick", "onWantFresh")
 
     OnCreate {
       WatchSession.shared.activate()
       WatchSession.shared.onTick = { [weak self] id in
         self?.sendEvent("onTick", ["id": id])
       }
+      // The wrist or the system asking for a server-fresh list while this app is suspended (see WatchSession.wantFresh
+      // and BackgroundRefresh): JS runs its ordinary sync, whose push answers the watch and reloads the widgets, then
+      // releases `hold`. A cold launch for the same reason needs no event: the store's boot sync does exactly that.
+      WatchSession.shared.onWantFresh = { [weak self] hold, why in
+        self?.sendEvent("onWantFresh", ["hold": hold, "why": why])
+      }
     }
 
-    Function("push") { (json: String) in
-      WatchSession.shared.push(json: json)
+    /// `complication`: the feed's complication slice changed (core watchpush.ts), so the watch face is worth one of the
+    /// day's complication transfers, which wake the watch to redraw it; otherwise the context waits for the watch app.
+    Function("push") { (json: String, complication: Bool) in
+      WatchSession.shared.push(json: json, complication: complication)
+    }
+
+    /// Keep this app running for up to `seconds` after it leaves the screen (an edit's push still in flight, a wrist
+    /// waiting on a sync). Returns the hold to release; it also ends on its own when the time is up.
+    Function("holdAwake") { (name: String, seconds: Double) -> Int in
+      Awake.hold(name, seconds: seconds)
+    }
+
+    Function("release") { (hold: Int) in
+      Awake.release(hold)
     }
 
     /// The widget's queued check-offs, handed to JS to apply through the
@@ -96,16 +116,36 @@ func unionWidgetSelections(_ sets: [String: [String: Any]], legacy: [String]?, n
 final class WatchSession: NSObject, WCSessionDelegate {
   static let shared = WatchSession()
   private var pending: String?
+  private var pendingComplication = false
+  private var activated = false
   var onTick: ((String) -> Void)?
+  /// (hold, why): JS should sync now and release the hold when done. Nil until JS has loaded the module.
+  var onWantFresh: ((Int, String) -> Void)?
 
+  /// Idempotent: called at launch by WatchBridgeAppDelegate (so a watch message that woke this app finds a delegate
+  /// before JS loads) and again when JS loads the module.
   func activate() {
-    guard WCSession.isSupported() else { return }
+    guard WCSession.isSupported(), !activated else { return }
+    activated = true
     WCSession.default.delegate = self
     WCSession.default.activate()
   }
 
-  func push(json: String) {
+  /// Ask JS for a sync now, holding the app awake for it. A process woken in the background (a watch message, a
+  /// background refresh) runs only while something holds it; 25 s is inside the system's budget for both.
+  func wantFresh(_ why: String, done: ((Bool) -> Void)? = nil) {
+    DispatchQueue.main.async {
+      let hold = Awake.hold("CalMind \(why)", seconds: 25, ended: done)
+      if let send = self.onWantFresh {
+        send(hold, why)
+      }
+      // No JS yet: this is a cold launch, and the store's boot sync is the sync. The hold keeps it alive meanwhile.
+    }
+  }
+
+  func push(json: String, complication: Bool = false) {
     pending = json
+    if complication { pendingComplication = true }
     // The PHONE's home-screen widget reads this, and until now nothing wrote
     // it. HomeWidget.swift reads "watchlist.json" out of the App Group, and
     // the only writer of that key was WatchStore.swift — which runs on the
@@ -157,6 +197,17 @@ final class WatchSession: NSObject, WCSessionDelegate {
         NSLog("[WatchBridge] live send failed (context still queued): %@", String(describing: error))
       }
     }
+    // The watch FACE: a complication transfer is the one WatchConnectivity delivery that wakes the watch app in the
+    // background (its .backgroundTask(.watchConnectivity) takes it and reloads the complication), and there are about
+    // 50 a day. Spent only when what the face draws changed (core watchpush.ts decides that) and only while a CalMind
+    // complication is on the face; otherwise the context below reaches it when the watch app next runs.
+    if pendingComplication && shouldTransferComplication(enabled: s.isComplicationEnabled,
+                                                         remaining: s.remainingComplicationUserInfoTransfers,
+                                                         reachable: s.isReachable) {
+      s.transferCurrentComplicationUserInfo(["list": json])
+      NSLog("[WatchBridge] complication transfer queued (%d left today)", s.remainingComplicationUserInfoTransfers)
+    }
+    pendingComplication = false
     do {
       try s.updateApplicationContext(["list": json])
       pending = nil
@@ -204,6 +255,10 @@ final class WatchSession: NSObject, WCSessionDelegate {
       } else {
         replyHandler([:])
       }
+      // …and then made SERVER-fresh: the cache is only as new as this phone's last sync, which with the app suspended
+      // can be hours old while the change was made in MindSuite a minute ago. This message woke the app; sync now, and
+      // the push that follows reaches the open watch app live (it is reachable: it just asked) and reloads the widgets.
+      wantFresh("watch")
       return
     }
     receiveTick(message)
@@ -299,5 +354,101 @@ extension WatchSession {
     }
     d.set(Data(json.utf8), forKey: "watchlist.json")
     WidgetCenter.shared.reloadAllTimelines()
+  }
+}
+
+/// The complication budget rule, pure so tools/check-widget-feed.sh can run it: spend a transfer only while a CalMind
+/// complication is on the face and the day's budget is not spent. When the watch app is open (reachable) the live
+/// message has already delivered the list and its take() reloaded the face, so a transfer would waste one of the 50.
+func shouldTransferComplication(enabled: Bool, remaining: Int, reachable: Bool) -> Bool {
+  enabled && remaining > 0 && !reachable
+}
+
+/**
+ Background holds: UIApplication background tasks with an id JS can name. A hold ends when released, when its time is
+ up, or when the system expires it, whichever is first, and `ended` (if any) hears whether it was released in time.
+ begin/end run on the main queue; hold() itself returns at once from any thread (never main.sync from the JS thread).
+ */
+enum Awake {
+  private static let lock = NSLock()
+  private static var next = 0
+  private static var tasks: [Int: UIBackgroundTaskIdentifier] = [:]
+  private static var done: [Int: (Bool) -> Void] = [:]
+  private static var gone = Set<Int>()
+
+  @discardableResult
+  static func hold(_ name: String, seconds: Double, ended: ((Bool) -> Void)? = nil) -> Int {
+    lock.lock(); next += 1; let id = next; if let ended { done[id] = ended }; lock.unlock()
+    DispatchQueue.main.async {
+      lock.lock(); let already = gone.contains(id); lock.unlock()
+      if already { return }
+      let task = UIApplication.shared.beginBackgroundTask(withName: name) { finish(id, ok: false) }
+      lock.lock(); tasks[id] = task; lock.unlock()
+      DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { finish(id, ok: true) }
+    }
+    return id
+  }
+
+  static func release(_ id: Int) { finish(id, ok: true) }
+
+  private static func finish(_ id: Int, ok: Bool) {
+    DispatchQueue.main.async {
+      lock.lock()
+      if gone.contains(id) { lock.unlock(); return }
+      gone.insert(id)
+      let task = tasks.removeValue(forKey: id)
+      let cb = done.removeValue(forKey: id)
+      lock.unlock()
+      cb?(ok)
+      if let task, task != .invalid { UIApplication.shared.endBackgroundTask(task) }
+    }
+  }
+}
+
+/**
+ The floor for a phone that is never opened: a BGAppRefreshTask (identifier in Info.plist BGTaskSchedulerPermittedIdentifiers,
+ UIBackgroundModes fetch) asked for every 15 minutes, at the system's discretion. It runs the same sync JS runs in the
+ foreground, so a change made in MindSuite reaches the home-screen widget and the watch's cache without the app opened.
+ */
+enum BackgroundRefresh {
+  static let id = "com.seancheren.calmind.refresh"
+
+  static func register() {
+    BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
+      guard let task = task as? BGAppRefreshTask else { task.setTaskCompleted(success: false); return }
+      schedule()
+      var completed = false
+      let complete = { (ok: Bool) in
+        DispatchQueue.main.async {
+          if completed { return }
+          completed = true
+          task.setTaskCompleted(success: ok)
+        }
+      }
+      task.expirationHandler = { complete(false) }
+      WatchSession.shared.wantFresh("refresh", done: complete)
+    }
+  }
+
+  static func schedule() {
+    let req = BGAppRefreshTaskRequest(identifier: id)
+    req.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+    do { try BGTaskScheduler.shared.submit(req) }
+    catch { NSLog("[WatchBridge] background refresh not scheduled: %@", String(describing: error)) }
+  }
+}
+
+/// Launch-time wiring: WatchConnectivity before JS (a watch's message can be what launched this process) and the
+/// background refresh, whose registration must happen before launch finishes.
+public class WatchBridgeAppDelegate: ExpoAppDelegateSubscriber {
+  public func application(_ application: UIApplication,
+                          didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    WatchSession.shared.activate()
+    BackgroundRefresh.register()
+    return true
+  }
+
+  public func applicationDidEnterBackground(_ application: UIApplication) {
+    BackgroundRefresh.schedule()
   }
 }

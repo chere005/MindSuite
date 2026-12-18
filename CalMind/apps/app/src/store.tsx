@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
 import { SyncEngine, freshnessLoop, presenceOf, type FreshnessLoop, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads } from './api';
-import { drainWatchTicks, drainWidgetTicks, onWatchTick, pushWatchIfWidgetMoved, pushWatchList } from './watch';
+import { drainWatchTicks, drainWidgetTicks, holdAwake, onWantFresh, onWatchTick, pushWatchIfWidgetMoved, pushWatchList, releaseHold } from './watch';
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
 import { SharedWrites, type SharedTrouble } from './sharedwrites';
@@ -1200,6 +1200,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (freshRef.current === loop) freshRef.current = null;
     };
   }, [localMode, signedIn]);
+
+  /** Resolves once no sync is running (or after `ms`): a hold must outlast the sync it was taken for. */
+  const syncSettled = useCallback(async (ms: number) => {
+    const until = Date.now() + ms;
+    while (syncing.current && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+  }, []);
+
+  // iOS, woken while suspended so the watch and widgets are server-fresh (the watch app opened and asked, or a
+  // background refresh ran): the ordinary sync, whose refresh pushes the feed — live to the open watch, and a widget
+  // reload. The same syncNow as the foreground, so carry-over and every rule run exactly as they always do.
+  useEffect(() => onWantFresh((hold) => {
+    void (async () => {
+      try {
+        if (sessionRef.current) {
+          await syncNowRef.current();
+          await syncSettled(20_000);
+        } else {
+          pushWatchList(engineRef.current.all(), sharedForWatch.current);
+        }
+      } finally {
+        releaseHold(hold);
+      }
+    })();
+  }), [syncSettled]);
+
+  // iOS: leaving the screen with an edit still owed (the 800 ms debounce not yet run, or its request in flight) used
+  // to wait for the next time the app was opened, because JS is suspended seconds after backgrounding. Push it now,
+  // under a hold, so the change leaves the phone before it sleeps.
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'background' || !sessionRef.current) return;
+      const refused = new Set(engineRef.current.rejected());
+      const owed = engineRef.current.toSnapshot().dirty.some((id) => !refused.has(id));
+      if (!owed && !syncing.current) return;
+      const hold = holdAwake('CalMind push', 25);
+      clearTimeout(timers.current.sync);
+      void (async () => {
+        try {
+          await syncNowRef.current();
+          await syncSettled(20_000);
+        } finally {
+          releaseHold(hold);
+        }
+      })();
+    });
+    return () => sub.remove();
+  }, [syncSettled]);
 
   // ...and the web edition of the same rule, for the page itself rather than
   // the data. An installed home-screen app is resumed, not reloaded, so it can

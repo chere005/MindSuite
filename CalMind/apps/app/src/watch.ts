@@ -5,14 +5,16 @@
  * shared code never branches on it.
  */
 import { Platform } from 'react-native';
-import { todayStr, watchFeed, type AnyRec } from '@calmind/core';
+import { planWatchPush, todayStr, watchFeed, watchPushKey, type AnyRec, type WatchPushKey } from '@calmind/core';
 
 type Bridge = {
-  push: (json: string) => void;
+  push: (json: string, complication: boolean) => void;
+  holdAwake?: (name: string, seconds: number) => number;
+  release?: (hold: number) => void;
   drainWidgetTicks?: () => string[];
   drainWatchTicks?: () => string[];
   widgetCalendars?: () => string[];
-  addListener?: (event: string, cb: (payload: { id: string }) => void) => { remove(): void };
+  addListener?: (event: string, cb: (payload: { id?: string; hold?: number; why?: string }) => void) => { remove(): void };
 };
 let bridge: Bridge | null = null;
 if (Platform.OS === 'ios') {
@@ -31,8 +33,32 @@ if (Platform.OS === 'ios') {
  * so a tick that lands before the store has loaded is not lost.
  */
 export function onWatchTick(cb: (id: string) => void): () => void {
-  const sub = bridge?.addListener?.('onTick', ({ id }) => cb(id));
+  const sub = bridge?.addListener?.('onTick', ({ id }) => cb(id ?? ''));
   return () => sub?.remove();
+}
+
+/**
+ * The phone app woken while suspended to make the watch and widgets server-fresh: the watch app opened and asked for
+ * its list, or a background refresh ran (WatchBridgeModule.swift wantFresh). `hold` keeps the app running; release it
+ * when the sync and its push are done. A no-op off iOS.
+ */
+export function onWantFresh(cb: (hold: number, why: string) => void): () => void {
+  const sub = bridge?.addListener?.('onWantFresh', ({ hold, why }) => cb(hold ?? 0, why ?? ''));
+  return () => sub?.remove();
+}
+
+/** Keep the app running for up to `seconds` after it leaves the screen; returns the hold to release (null: no bridge). */
+export function holdAwake(name: string, seconds: number): number | null {
+  try {
+    return bridge?.holdAwake?.(name, seconds) ?? null;
+  } catch {
+    return null; // an older native module: the app simply suspends as it always did
+  }
+}
+
+export function releaseHold(hold: number | null): void {
+  if (hold === null || hold === 0) return;
+  try { bridge?.release?.(hold); } catch { /* it ends on its own when its time is up */ }
 }
 
 /** The watch's queued check-offs, read and cleared in one step. */
@@ -64,6 +90,8 @@ export function drainWidgetTicks(): string[] {
 /** What the last push carried as the widget's selection — the memory that
  *  lets a foreground check tell "moved" from "same". */
 let lastPushedCals: string | null = null;
+/** The last feed pushed in this process (core watchpush.ts): an identical one is not pushed again. */
+let lastPush: WatchPushKey | null = null;
 
 export function pushWatchList(recs: AnyRec[], shared: { recs: AnyRec[]; partner: string } | null = null): void {
   if (!bridge) return;
@@ -87,7 +115,13 @@ export function pushWatchList(recs: AnyRec[], shared: { recs: AnyRec[]; partner:
       // before this existed — a worse page, never a broken one.
     }
     lastPushedCals = JSON.stringify(cals);
-    bridge.push(JSON.stringify(watchFeed(recs, todayStr(), shared, cals)));
+    const next = watchPushKey(watchFeed(recs, todayStr(), shared, cals));
+    // Only a feed that changed: every refresh calls this (each poll, each keystroke), and each push reloads the
+    // widgets and messages the watch. The face is woken only when what it draws changed.
+    const plan = planWatchPush(lastPush, next);
+    if (!plan.send) return;
+    bridge.push(next.json, plan.complication);
+    lastPush = next;
   } catch {
     // The watch being unreachable must never cost the phone anything.
   }
