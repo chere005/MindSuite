@@ -1,5 +1,5 @@
 {
-  "version": "3.20.0",
+  "version": "3.21.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
@@ -11,7 +11,7 @@
     },
     "PlanMind": {
       "repo": "MindSuite",
-      "tag": "PlanMind/2.1.0"
+      "tag": "PlanMind/2.2.0"
     },
     "TaskMind": {
       "repo": "MindSuite",
