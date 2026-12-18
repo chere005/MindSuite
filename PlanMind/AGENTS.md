@@ -11,6 +11,8 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 Private daily planner: shared by the owner and the partner, solo for every other signed-in account. Read `README.md` for architecture and commands.
 
 - Behavior lives in `packages/core` and `server/lib`, with disposable regression fixtures. Views contain plumbing.
+- **CalMind consumer only:** PlanMind reads CalMind's store read-only (`server/lib/planner_calmind.php`). Never write, move, re-encrypt or reshape CalMind data, config or code paths; ticks and deletes of CalMind reminders stay in PlanMind's own marks file; CalMind never depends on PlanMind.
+- **CalMind's reminder and calendar integration and carry-over is the suite's most critical feature.** PlanMind's copy of the rule replays `../packages/mind-core/spec/carryover.json`; no PlanMind change may fail or weaken CalMind's carry-over gate (`../CalMind/tools/carryover-gate.sh`).
 - The parser uses `@mind/core`; other shared files are copied byte for byte; `tools/shared-files.json` is the contract.
 - Reuse seancheren-site's configured accounts and session. Every data request must independently resolve its household from the gate's account before any store opens (owner/partner shared, anyone else solo); a missing `people` config is a 503 for everyone. Never add signup, public sharing, or a client-side-only access gate.
 - The owner and partner share one encrypted store; every other account has its own solo store in `<data dir>/solo/<account>/` (one person, no Both, no chore seed, never migrated). The person filter changes the view only. Writes hold a lock and compare record revisions.

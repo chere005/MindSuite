@@ -11,6 +11,9 @@ Calendar/reminders/notes/habits/recipes app. Docs: `ARCHITECTURE.md` (map), `TES
 
 ## Rules
 
+- **Most critical feature:** reminders are part of the calendar, and open reminders from earlier days carry over to today, on every surface. The rule is `dayItems` (`../packages/mind-core/src/day.ts`), pinned by `../packages/mind-core/spec/carryover.json`; every surface draws from it, never a copy. Change it vector-first, on the owner's word only.
+- **Carry-over gate:** `tools/carryover-gate.sh` runs in every deploy and release path (`dtp`, `tdtp`, `--quick`, `server/deploy.sh`, `server/deploy-test.sh`, `tools/build-platforms.sh`) before any upload; a failure ends the run non-zero. No flag skips it; never skip, weaken or remove it or its tests.
+- **PlanMind is only a consumer** of CalMind data (read-only); CalMind never depends on PlanMind, and no PlanMind change may write, reshape or break CalMind data.
 - The parser and selected utilities use the monorepo's `@mind/core` package.
 
 - **Core:** behavior lives in `packages/core`, with a test; screens hold plumbing only. **Spec:** `spec/*.json` vectors are the contract — amend a vector first, never edit a test to match new code.
