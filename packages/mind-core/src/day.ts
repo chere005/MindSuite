@@ -4,6 +4,25 @@
  * then time), then notes. Today additionally collects every overdue open
  * reminder and the undated riders from rideAlong folders. Repeats expand over
  * whatever window is drawn; there is only ever the one stored row.
+ *
+ * CARRY-OVER — CalMind's most critical rule. Reminders are part of the
+ * calendar, and an open reminder from an earlier day is on TODAY until it is
+ * ticked. `reminderOnDay` below is the one implementation; dayItems and
+ * dayItemsRange both call it, and every surface (day panel, month grid, list,
+ * beside pane, widget, watch, PlanMind's copy) draws from them. Pinned by
+ * spec/carryover.json; CalMind/tools/carryover-gate.sh replays it before every
+ * CalMind deploy and release. Change it vector-first, on the owner's word only.
+ *   I1 a dated reminder is on each of its occurrences (due, then repeat steps to until), done or not.
+ *   I2 an open reminder with due < today is on today, overdue, however old; late = today is not an occurrence.
+ *   I3 carried onto today only, never another day; it stays on its own due date too (a copy, not a move).
+ *   I4 read-time only: nothing rewrites `due`, `done` or `repeat` to carry it; only a tick or an edit does.
+ *   I5 a done reminder with due < today is still returned on today (late, not overdue) for the tick grace;
+ *      dayReminderVisible shows it only while held; marks and legend never count it.
+ *   I6 undated: on today only, only in a folder whose mode is 'all' (rider), never overdue or late.
+ *   I7 folder mode 'none': on no day; 'dated' still carries its late dated reminders. Unknown folder = 'dated'.
+ *   I8 one row per reminder per day: a late repeat whose occurrence is today is one row, overdue, not late.
+ *   I9 a day's order: due ('' first: riders, then carried oldest first, then today's), time ('' first), ord.
+ *   I10 dayItemsRange equals dayItems per date; widgetDays draws dayItems' open rows.
  */
 import type { FolderMode, AnyRec, Rec } from './types';
 import { folderApp } from './types';
@@ -73,13 +92,67 @@ export type DayReminder = {
 };
 export type DayItems = { events: Rec<'event'>[]; reminders: DayReminder[]; notes: Rec<'note'>[] };
 
-/** Everything on `date`, in the panel's order. `today` decides overdue/riders. */
+/**
+ * CARRY-OVER: whether one reminder is on `date`, and how — the three tests
+ * both dayItems and dayItemsRange make. Null when it is not on that day.
+ *
+ * `onDate` is whether `date` is one of its occurrences (repeatDates); `mode` is
+ * its folder's calendar mode, already 'none'-filtered by the caller or not.
+ *
+ * `done` is NOT part of whether a row belongs to this day — that is the
+ * screen's business (dayReminderVisible). It used to be part of `rider` and
+ * `overdue`, and that asymmetry was a bug the owner hit: ticking a reminder
+ * that "always appears on today" made it vanish instantly, with no two-second
+ * grace to take the tap back. The grace is a FILTER over the day's rows, and a
+ * filter can only keep a row that is still in the list.
+ *
+ * Today gathers what's late as well as what's due — an overdue reminder stays
+ * in sight until ticked. It is never flagged as a rider (it isn't riding, it's
+ * late) and a rider is never overdue (it was never due). BELONGING and BEING
+ * LATE are separate: a late reminder is collected onto today whether or not it
+ * is ticked, so the grace has a row to hold, while `overdue` — what paints it
+ * late — means late AND open.
+ */
+export function reminderOnDay(
+  p: { due: string | null; done: boolean },
+  mode: FolderMode,
+  date: string,
+  today: string,
+  onDate: boolean,
+): { overdue: boolean; rider: boolean; late: boolean } | null {
+  if (mode === 'none') return null;
+  const rider = !p.due && mode === 'all' && date === today;
+  const late = !!p.due && p.due < today && date === today;
+  if (!rider && !onDate && !late) return null;
+  return { overdue: late && !p.done, rider, late: late && !onDate };
+}
+
+/**
+ * Does a screen draw this row? An open row always; a done one while the tick
+ * grace holds it, or when Completed is on and the row is on its own day — never
+ * on today merely because it is late (the owner, 2026-08-20: "show completed
+ * only shows completed reminders from the day being selected").
+ */
+export function dayReminderVisible(row: Pick<DayReminder, 'rec' | 'late'>, o: { showDone: boolean; held: boolean }): boolean {
+  if (!row.rec.payload.done) return true;
+  if (o.held) return true;
+  return o.showDone && !row.late;
+}
+
+/** A done-late row: on today only so the tick grace can hold it. Never a mark or a legend chip (I5). */
+const doneLate = (r: DayReminder) => r.late && r.rec.payload.done;
+
 /** The calendar's per-folder gate. Absent modes keep the old behaviour:
  *  a rideAlong folder rides, everyone else contributes dated rows only. */
 export function folderMode(f: { rideAlong?: boolean }, id: string, modes?: Record<string, FolderMode>): FolderMode {
   return modes?.[id] ?? (f.rideAlong ? 'all' : 'dated');
 }
 
+/**
+ * Everything on `date`, in the panel's order: events and reminders together.
+ * `today` decides carry-over: on today, every late open reminder is added
+ * (overdue) beside today's own, and the undated riders (see the header).
+ */
 export function dayItems(recs: AnyRec[], date: string, today: string, modes?: Record<string, FolderMode>): DayItems {
   // An event lands on `date` when a repeat occurrence's SPAN covers it — a
   // multi-day event (endDate after date) shows on every day it runs, not only
@@ -103,33 +176,13 @@ export function dayItems(recs: AnyRec[], date: string, today: string, modes?: Re
 
   const reminders: DayReminder[] = [];
   for (const r of of(recs, 'reminder')) {
-    const { due, done, repeat, folderId } = r.payload;
+    const { due, repeat, folderId } = r.payload;
     const mode = modeById.get(folderId) ?? 'dated';
     if (mode === 'none') continue;
-    // `done` is NOT part of whether a row belongs to this day — that is the
-    // screen's business, and `onDate` below has always worked that way.
-    //
-    // It used to be part of `rider` and `overdue`, and that asymmetry was a
-    // bug the owner hit: ticking a reminder that "always appears on today" made it
-    // vanish instantly, with no two-second grace to take the tap back. The
-    // grace is a FILTER over the day's rows — `showDone || !done ||
-    // grace.held` — and a filter can only keep a row that is still in the
-    // list. Core had already removed it, so there was nothing to hold.
-    //
-    // A dated reminder never had the problem because `onDate` does not ask.
-    const rider = !due && mode === 'all' && date === today;
+    // CARRY-OVER: on its occurrences, and on today when late (reminderOnDay).
     const onDate = !!due && repeatDates(due, repeat, date, date).length > 0;
-    // Today gathers what's late as well as what's due — an overdue reminder
-    // stays in sight until ticked. It is never flagged as a rider (it isn't
-    // riding, it's late) and a rider is never overdue (it was never due).
-    // BELONGING and BEING LATE are separated here, and that is the fix: a
-    // late reminder is collected onto today whether or not it is ticked, so
-    // the grace has a row to hold, while the `overdue` FLAG — which is what
-    // paints it late — still means late AND open. A ticked one sits there
-    // struck through for its two seconds rather than wearing the late colour.
-    const late = !!due && due < today && date === today;
-    const overdue = late && !done;
-    if (rider || onDate || late) reminders.push({ rec: r, overdue, rider, late: late && !onDate });
+    const on = reminderOnDay(r.payload, mode, date, today, onDate);
+    if (on) reminders.push({ rec: r, ...on });
   }
   reminders.sort((a, b) => {
     const ka = `${a.rec.payload.due ?? ''}\u0000${a.rec.payload.time ?? ''}`;
@@ -155,8 +208,8 @@ export type DayWindow = Map<string, DayItems>;
  * over the window and files it under the days it lands on.
  *
  * It returns exactly what `dayItems` returns for each date — same members,
- * same order, same flags (test/dayrange.test.ts compares the two on a fuzzed
- * record set) — so a caller can swap one for the other. `dates` may hold nulls
+ * same order, same flags (test/windowindex.test.ts compares the two on a fuzzed
+ * record set, test/carryover.*.test.ts on the carry-over vectors) — so a caller can swap one for the other. `dates` may hold nulls
  * (the month grid's leading blanks), repeats and any order; each real date
  * gets an entry, empty or not. Not for a window of years: the work is a
  * walk over every day an event spans.
@@ -200,17 +253,17 @@ export function dayItemsRange(
   );
   const todayBucket = buckets.get(today);
   for (const r of of(recs, 'reminder')) {
-    const { due, done, repeat, folderId } = r.payload;
+    const { due, repeat, folderId } = r.payload;
     const mode = modeById.get(folderId) ?? 'dated';
     if (mode === 'none') continue;
-    // The same three tests dayItems makes for one date, here for the dates this
-    // reminder can land on: its occurrences in the window, and today.
+    // CARRY-OVER: the same test dayItems makes for one date (reminderOnDay),
+    // here for the dates this reminder can land on: its occurrences in the
+    // window, and today.
     const emit = (date: string, onDate: boolean) => {
-      const rider = !due && mode === 'all' && date === today;
-      const late = !!due && due < today && date === today;
-      if (rider || onDate || late) {
+      const on = reminderOnDay(r.payload, mode, date, today, onDate);
+      if (on) {
         const list = buckets.get(date)!.reminders;
-        if (list[list.length - 1]?.rec !== r) list.push({ rec: r, overdue: late && !done, rider, late: late && !onDate });
+        if (list[list.length - 1]?.rec !== r) list.push({ rec: r, ...on });
       }
     };
     let onToday = false;
@@ -264,6 +317,8 @@ function marksOf(items: DayItems, { calById, folderById }: ColorMaps): CellMark[
   }
   const byColor = new Map<string, DayReminder[]>();
   for (const r of items.reminders) {
+    // A done-late row is on today only for the tick grace; it is not today's.
+    if (doneLate(r)) continue;
     const color = folderById.get(r.rec.payload.folderId) ?? '#4c8bf0';
     (byColor.get(color) ?? byColor.set(color, []).get(color)!).push(r);
   }
@@ -326,7 +381,9 @@ export function monthLegend(
     // Same rule the cell draws by: a finished reminder is HIDDEN unless
     // Completed is showing, so a folder whose every item in the window is
     // ticked draws no mark and must not earn a chip either.
+    // A done-late row is no chip either: the panel never shows it on today.
     for (const r of items.reminders) {
+      if (doneLate(r)) continue;
       if (showDone || !r.rec.payload.done) remFolders.add(r.rec.payload.folderId);
     }
     for (const n of items.notes) noteFolders.add(n.payload.folderId);

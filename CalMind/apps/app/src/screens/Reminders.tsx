@@ -912,6 +912,8 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
   const chip = (() => {
     const { due, time, repeat, done } = r.payload;
     if (!due && !time && !repeat) return null;
+    // The list's late chip: open and due before today, the same test that
+    // carries the row onto the calendar's today (mind-core day.ts, CARRY-OVER).
     const overdue = !done && due !== null && due < today;
     // The same words as the wide pane's rows (reminderrows.ts).
     return <Text testID="rem-due" style={[s.chip, overdue && s.chipOverdue, rolled && s.chipRolled]}>{dueChip(r.payload, clock24)}</Text>;
@@ -1177,7 +1179,7 @@ function SharedReminders({ viewKey, partner }: { viewKey: string; partner: strin
 
 function dueChipStatic(r: ReminderRec, today: string, clock24: boolean) {
   if (!r.payload.due) return null;
-  const overdue = r.payload.due < today && !r.payload.done;
+  const overdue = r.payload.due < today && !r.payload.done; // CARRY-OVER's late test (mind-core day.ts)
   return <Text style={[s.chip, overdue && s.chipOverdue]}>{r.payload.due}{r.payload.time ? ` ${timeLabel(r.payload.time, clock24)}` : ''}</Text>;
 }
 

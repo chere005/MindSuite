@@ -8,6 +8,10 @@
  * and its second is Coming up, the next `days` dates after today with an open
  * reminder due on them.
  *
+ * CARRY-OVER: `overdue` here is the calendar's carried rows of today (mind-core
+ * day.ts) for the folders given; CalMind's carry-over gate
+ * (test/carryover.gate.test.ts) holds the two equal on spec/carryover.json.
+ *
  * Rules, pinned by spec/remindersahead.json:
  *   - Only OPEN, DATED, live reminders. A ticked one has nothing coming; an
  *     undated one has no day to sit on (it is the list's business).

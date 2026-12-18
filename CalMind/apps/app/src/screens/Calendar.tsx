@@ -19,6 +19,7 @@ import {
   dayHeading,
   dayItems,
   dayItemsRange,
+  dayReminderVisible,
   duplicateItem,
   eventLine,
   monthGridFilled,
@@ -278,20 +279,12 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   const shTick = useSharedTick();
   const myReminders = useMemo(
     () =>
-      items.reminders.filter(({ rec: r, late }) => {
-        if (!r.payload.done) return true;
-        // Held by the tick grace: it stays for its two seconds wherever it
-        // is, so the tap can be taken back. This is why core collects a late
-        // row whether or not it is done — a filter cannot hold a row that is
-        // not in the list.
-        if (grace.held(r.id)) return true;
-        // Completed, and Completed is on. Show it on the day it BELONGS to,
-        // never on today merely because it is late (the owner, 2026-08-20: "show
-        // completed only shows completed reminders from the day being
-        // selected"). A finished reminder has nothing left to be late for,
-        // and rolling it forward put every past completion on today.
-        return showDone && !late;
-      }),
+      // Held by the tick grace: it stays for its two seconds wherever it is,
+      // so the tap can be taken back — this is why core collects a late row
+      // whether or not it is done (a filter cannot hold a row that is not in
+      // the list). Completed shows a done row on the day it BELONGS to, never
+      // on today merely because it is late (dayReminderVisible).
+      items.reminders.filter((row) => dayReminderVisible(row, { showDone, held: grace.held(row.rec.id) })),
     [items, showDone, grace.version],
   );
   // shTick.version for the same reason as grace.version above: a memo filtered
@@ -355,7 +348,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     const win = dayItemsRange(drawn, days, today, folderModes); // one pass, not ninety-two
     for (const d of days) {
       const it = win.get(d)!;
-      const shown = it.reminders.filter(({ rec: r, late }) => !r.payload.done || (showDone && !late));
+      const shown = it.reminders.filter((row) => dayReminderVisible(row, { showDone, held: false }));
       // A day that holds nothing but a planned recipe is still a day with
       // something on it — the list would otherwise disagree with the grid,
       // which is drawing a hat on it.
@@ -640,7 +633,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       for (const { rec: r, overdue, late } of mine.reminders) {
         // The tick grace holds a just-ticked row for its two seconds, so it
         // can be unticked — the day panel's own rule.
-        if (r.payload.done && !(showDone && !late) && !grace.held(r.id)) continue;
+        if (!dayReminderVisible({ rec: r, late }, { showDone, held: grace.held(r.id) })) continue;
         out.push({
           key: `r${r.id}`, kind: 'reminder', text: r.payload.text, time: r.payload.time ? timeLabel(r.payload.time, clock24) : null,
           color: folderColor.get(r.payload.folderId) ?? T.dim, done: r.payload.done, overdue,
@@ -1072,7 +1065,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     for (const d of days) {
       if (out.length >= 5) break;
       const it = win.get(d)!;
-      const shown = it.reminders.filter(({ rec: r, late }) => !r.payload.done || (showDone && !late));
+      const shown = it.reminders.filter((row) => dayReminderVisible(row, { showDone, held: false }));
       const chef = chefDatesOn(recs, chefRecs, d);
       if (it.events.length + shown.length + it.notes.length + chef.length > 0) out.push({ date: d, items: { ...it, reminders: shown }, chef });
     }
