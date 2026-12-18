@@ -86,12 +86,16 @@ export function useTickGrace<V = never>(ms: number = GRACE_MS) {
    *  has not fired yet must not keep a stale row alive after a re-render. */
   const held = useCallback((id: string) => (until.current.get(id) ?? 0) > Date.now(), []);
 
+  /** What hold() was given, while it still holds; nothing is dropped. For a
+   *  screen that must DRAW from the held value (untickhold.ts), not take it back. */
+  const peek = useCallback((id: string): V | undefined => (held(id) ? before.current.get(id) : undefined), [held]);
+
   // Anything that MEMOISES a list filtered with `held` must recompute when a
   // hold starts or ends, and `held` is deliberately a stable callback — so the
   // memo needs something that changes. Reminders' flatRows is one: it decides
   // drag indices, and if it disagreed with what is drawn, a drag during the
   // grace would land the row in the wrong place.
-  return { hold, release, held, version };
+  return { hold, release, held, peek, version };
 }
 
 /**

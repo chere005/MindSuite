@@ -35,6 +35,7 @@ import {
   todayStr,
   twoWeeksFrom,
   type Rec,
+  type Reminder,
   viewMarkdown,
 } from '@calmind/core';
 import { useStore } from '../store';
@@ -56,6 +57,7 @@ import { useSwipeLeft } from '../components/swiperow';
 import { BalancedRow } from '../components/BalancedRow';
 import { Chevron } from '../components/Chevron';
 import { useSharedTick, useTickGrace } from '../components/tickgrace';
+import { dayRemindersHeld } from '../components/untickhold';
 import { EditExit } from '../components/EditExit';
 import { useToast } from '../components/Toast';
 import { CircleBtn, ConfirmDelete, Pill, Rule, Scroll, WebHitSlop } from '../ui';
@@ -276,6 +278,11 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   // …|| grace.held: the owner's two seconds. A row that has just gone done stays
   // on the day panel long enough to untick a mis-tap.
   const grace = useTickGrace();
+  // The same two seconds for a row UNTICKED on a past day: carry-over is a
+  // move, so core no longer lists it there once it is open. It holds the
+  // pre-untick payload, and dayRemindersHeld draws the row back in its place
+  // (open) until the grace ends; then it is on today, overdue.
+  const untick = useTickGrace<Reminder>();
   const shTick = useSharedTick();
   const myReminders = useMemo(
     () =>
@@ -284,8 +291,9 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       // whether or not it is done (a filter cannot hold a row that is not in
       // the list). Completed shows a done row on the day it BELONGS to, never
       // on today merely because it is late (dayReminderVisible).
-      items.reminders.filter((row) => dayReminderVisible(row, { showDone, held: grace.held(row.rec.id) })),
-    [items, showDone, grace.version],
+      dayRemindersHeld(items.reminders, drawn, day, today, folderModes, untick.peek)
+        .filter((row) => dayReminderVisible(row, { showDone, held: grace.held(row.rec.id) })),
+    [items, drawn, day, today, folderModes, showDone, grace.version, untick.version],
   );
   // shTick.version for the same reason as grace.version above: a memo filtered
   // by a held row has to recompute when the hold starts and when it ends.
@@ -526,10 +534,24 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   const [rolledId, setRolledId] = useState<string | null>(null);
   const rollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tick = (r: Rec<'reminder'>, on?: string) => {
+    if (untick.held(r.id)) {
+      // Second tap inside the untick grace: put it back exactly as it was,
+      // never re-toggle (a re-tick would stamp a new date on it).
+      const back = untick.release(r.id);
+      if (back) {
+        mutate((e) => e.put({ ...r, payload: back }));
+        grace.hold(r.id);
+        return;
+      }
+    }
     const next = reminderToggle(r.payload, todayStr(), on);
     mutate((e) => e.put({ ...r, payload: next }));
     if (next.done) grace.hold(r.id);
-    else grace.release(r.id);
+    else {
+      grace.release(r.id);
+      // Unticked on a past day, the row would leave it at once (I3, a move).
+      if (r.payload.done && on && on < today) untick.hold(r.id, r.payload);
+    }
     if (r.payload.repeat && !r.payload.done) {
       setRolledId(r.id);
       clearTimeout(rollTimer.current);
@@ -630,7 +652,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           color: o.color, onPress: () => openSub(d, o),
         });
       }
-      for (const { rec: r, overdue, late } of mine.reminders) {
+      for (const { rec: r, overdue, late } of dayRemindersHeld(mine.reminders, drawn, d, today, folderModes, untick.peek)) {
         // The tick grace holds a just-ticked row for its two seconds, so it
         // can be unticked — the day panel's own rule.
         if (!dayReminderVisible({ rec: r, late }, { showDone, held: grace.held(r.id) })) continue;
@@ -1047,8 +1069,10 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             </Pressable>
           </View>
         ))}
-        {items.events.length + items.reminders.length + items.notes.length +
-          sharedItems.events.length + sharedItems.reminders.length + sharedItems.notes.length +
+        {/* What is DRAWN, not what core returned: a day of done reminders with
+            Completed off draws no row, and must still say it is empty. */}
+        {items.events.length + myReminders.length + items.notes.length + subDay.length +
+          sharedItems.events.length + theirReminders.length + sharedItems.notes.length +
           chefDay.length === 0 && (
           <Text style={s.empty}>Nothing on this day</Text>
         )}

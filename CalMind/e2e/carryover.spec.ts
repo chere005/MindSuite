@@ -77,6 +77,50 @@ test('ticking a carried reminder ends the carry: gone from today after the grace
   await expect(reminderRow(page, 'renew the permit'), 'on its own day under Completed').toBeVisible();
 });
 
+test('unticking a done reminder on its past day: held there, open, for the grace (a second tap puts it back), then moved to today', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.clock.install({ time: new Date(2026, 5, 15, 10, 0, 0) });
+  await signup(page);
+  await addReminder(page, 'pay rent yesterday');
+  await expect(reminderRow(page, 'pay rent')).toContainText(chip(new Date(2026, 5, 14, 12)), { timeout: 10_000 });
+  await reminderRow(page, 'pay rent').getByTestId('day-tick').click();
+  await page.clock.runFor(5_000);
+  await expect(reminderRow(page, 'pay rent')).toHaveCount(0);
+
+  // Completed off: today and its own day draw no row, and each says so rather than standing blank.
+  await expect(page.getByText('Nothing on this day', { exact: true }), 'today, its done-late row hidden').toBeVisible();
+  await cell(page, 14).click();
+  await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(new Date(2026, 5, 14, 12)));
+  await expect(page.getByText('Nothing on this day', { exact: true }), 'its own day, only a hidden done row').toBeVisible();
+
+  await page.getByTestId('topbar-sync').click();
+  await page.getByTestId('menu-completed').click();
+  const row = reminderRow(page, 'pay rent');
+  await expect(row, 'done, on its own day under Completed').toBeVisible();
+  await expect(page.getByText('Nothing on this day', { exact: true })).toHaveCount(0);
+
+  // The untick: open now, which moves it to today — but the row stays here for the grace, unticked.
+  await row.getByTestId('day-tick').click();
+  await expect(row, 'held in place by the untick grace').toBeVisible();
+  await expect(row.getByText('✓'), 'drawn open').toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(row, 'still held at one second').toBeVisible();
+  // A second tap inside the grace takes it back: done again, on its own day.
+  await row.getByTestId('day-tick').click();
+  await page.clock.runFor(5_000);
+  await expect(row, 'back, done, on its own day').toBeVisible();
+  await expect(row.getByText('✓')).toHaveCount(1);
+
+  // Untick again and let the grace run out: it leaves its past day and is on today, overdue.
+  await row.getByTestId('day-tick').click();
+  await expect(row).toBeVisible();
+  await page.clock.runFor(5_000);
+  await expect(row, 'moved off its past day once the grace ends').toHaveCount(0);
+  await cell(page, 15).click();
+  await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(new Date(2026, 5, 15, 12)));
+  await expect(reminderRow(page, 'pay rent'), 'on today, overdue').toContainText(chip(new Date(2026, 5, 14, 12)));
+});
+
 test('the list view leads with today, carried reminders on it, and puts them on no other day', async ({ page }) => {
   test.setTimeout(90_000);
   await page.clock.install({ time: new Date(2026, 5, 15, 10, 0, 0) });
