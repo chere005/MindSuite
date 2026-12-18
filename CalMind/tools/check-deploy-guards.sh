@@ -217,6 +217,8 @@ else
     bad "deploy.sh RAN with its carry-over gate script missing"
   elif grep -q '\[guardcheck\] would' "$TMP/nogate"; then
     bad "deploy.sh with no gate script stopped only after an ssh/rsync — check $TMP/nogate"
+  elif ! grep -q 'carry-over gate failed' "$TMP/nogate"; then
+    bad "deploy.sh with no gate script stopped, but not at the carry-over gate (no server/deploy.conf?) — check $TMP/nogate"
   else
     ok "deploy.sh refuses when the gate script is missing"
   fi

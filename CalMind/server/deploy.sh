@@ -30,6 +30,9 @@
 
 set -e
 cd "$(dirname "$0")/.."
+# The e2e harness serves CALMIND_E2E_DIST instead of apps/app/dist and skips its
+# freshness check; a deploy tests the export it ships, never a stray one.
+unset CALMIND_E2E_DIST
 
 DRY=""; WEB=1; GESTURES=1; QUICK=0; YES_PROD=0; TARGETS=""
 for a in "$@"; do
@@ -325,8 +328,9 @@ if [ "$WEB" = 1 ]; then
 
   # TESTING.md's rule — all three suites green before a deploy — was a human
   # one, and humans in a hurry are exactly who it exists for. It runs AFTER the
-  # export because the specs drive dist, not the source. --no-gestures is the
-  # way out if the harness itself is the thing that's broken.
+  # export because the specs drive dist, not the source. --no-gestures skips
+  # these suites when the harness itself is broken; the carry-over gate above
+  # still needs the harness (php, the site lib), and still runs.
   if [ "$GESTURES" = 1 ] && [ "$QUICK" = 1 ]; then
     # The spot test, not no test: the two specs that prove the exported
     # bundle boots, makes an account against the real API, and writes a
