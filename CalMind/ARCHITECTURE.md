@@ -129,8 +129,11 @@ visibility and a MindSuite shell frame drawn again (IntersectionObserver) probe 
 widget and watch are fed only by the phone app's push, so the app is also woken to sync: when the watch
 app asks for its list, by a ~15 min `BGAppRefreshTask`, and on leaving the screen with an edit owed; pushes
 are deduped by feed (`watchpush.ts`) and a changed face spends one complication transfer. With the phone
-app suspended and no push channel, a change made elsewhere reaches the widget at the system's refresh
-discretion; silent push (APNs) is the step that would make it seconds.
+app suspended, a change made elsewhere (MindSuite, the web, another phone) wakes it through a background
+APNs push the server sends after the commit (`server/lib/push.php`, paced to one per account per 30 s plus
+a trailing one; docs/api.md "Push registration"), and the woken app's sync feeds the widget and the watch.
+iOS still decides delivery: it throttles background pushes and never wakes a force-quit app, so the
+background refresh stays as the floor.
 
 ## Running it
 

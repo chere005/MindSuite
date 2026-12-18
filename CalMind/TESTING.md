@@ -1412,9 +1412,32 @@ reload, the time until the row is drawn. Measured on the same harness, pre-chang
 | network back | 27.9 s | 27 ms |
 | MindSuite web shell pane shown (display:none iframe) | 23.0 s | 28 ms |
 
-`CALMIND_LIVESYNC_MEASURE=1` only measures (45 s bounds), for recording an older build. The iOS wake paths
-(watch asks, background refresh, background push) are native and are not reached by any harness here; the
-complication budget gate is pinned in `tools/check-widget-feed.sh` and the push dedupe in `watchpush.test.ts`.
+`CALMIND_LIVESYNC_MEASURE=1` only measures (45 s bounds), for recording an older build. The complication budget gate
+is pinned in `tools/check-widget-feed.sh` and the push dedupe in `watchpush.test.ts`.
+
+**Wake-up push** (`server/lib/push.php`; `server/tools/test.php` "silent push", core `pushreg.test.ts`,
+`tools/check-push-env.sh`). The server spec runs the push worker against an outbox (`CALMIND_PUSH_OUTBOX`, a 2 s gap
+via `CALMIND_PUSH_GAP`; both honoured off the host only): only the other phones are woken, a pull, an echo and a recipe
+push nothing, a burst is one push plus one trailing, an unregistered phone is left alone; and the APNs leg against a
+stub over cURL (ES256 provider token verified with openssl, headers, a 410 token dropped, the token reused).
+
+**The iOS paths on a simulator**, 2026-12-18: a Release simulator build with `EXPO_PUBLIC_API_URL` at a local API (the
+shared sign-in fixture, an account's session written into the app's AsyncStorage), iPhone 17 + Apple Watch Series 11
+simulators paired. The phone app was suspended (Settings in front) and another client wrote an event through the
+sync API. `xcrun simctl push` delivers a background push to a simulator as a background-fetch launch, so the run goes
+through `performFetchWithCompletionHandler`, which shares `wantFresh` with the push handler; the APNs leg and
+`didReceiveRemoteNotification` itself need an APNs key and a device. Measured to the widget's App Group feed
+(`watchlist.json`):
+
+| Phone app suspended, change made elsewhere | Before | After |
+| --- | --- | --- |
+| widget feed holds it | not in 92 s (the app made no request at all) | 0.9-1.0 s after the write (0.08 s after delivery; the server queued the push 0.6-0.7 s after the write) |
+| watch cache holds it, neither app open | not until the watch app is opened | 2.4 s after delivery: the context woke the watch app in the background (`.backgroundTask(.watchConnectivity)`) |
+| watch app opened | the phone's cached list | the server-fresh list 1.3 s after the watch asked (the watch simulator's cold launch took 13 s before it asked) |
+
+`BGTaskScheduler.register` runs at launch without complaint; `submit` answers `Unavailable` on a simulator, so the
+background refresh floor only runs on a device. `isComplicationEnabled` is false without a complication on the face,
+so the complication transfer was not spent in this run.
 
 ## What only an eye can check
 

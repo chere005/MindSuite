@@ -5,7 +5,7 @@
  * shared code never branches on it.
  */
 import { Platform } from 'react-native';
-import { planWatchPush, todayStr, watchFeed, watchPushKey, type AnyRec, type WatchPushKey } from '@calmind/core';
+import { planWatchPush, todayStr, watchFeed, watchPushKey, type AnyRec, type PushEnv, type WatchPushKey } from '@calmind/core';
 
 type Bridge = {
   push: (json: string, complication: boolean) => void;
@@ -14,7 +14,8 @@ type Bridge = {
   drainWidgetTicks?: () => string[];
   drainWatchTicks?: () => string[];
   widgetCalendars?: () => string[];
-  addListener?: (event: string, cb: (payload: { id?: string; hold?: number; why?: string }) => void) => { remove(): void };
+  pushToken?: () => { token: string; env: string } | null;
+  addListener?: (event: string, cb: (payload: { id?: string; hold?: number; why?: string; token?: string }) => void) => { remove(): void };
 };
 let bridge: Bridge | null = null;
 if (Platform.OS === 'ios') {
@@ -44,6 +45,27 @@ export function onWatchTick(cb: (id: string) => void): () => void {
  */
 export function onWantFresh(cb: (hold: number, why: string) => void): () => void {
   const sub = bridge?.addListener?.('onWantFresh', ({ hold, why }) => cb(hold ?? 0, why ?? ''));
+  return () => sub?.remove();
+}
+
+/**
+ * This install's APNs device token and the environment its provisioning profile names (WatchBridgeModule.swift
+ * PushToken), once iOS has handed it over; null before then, off iOS, or with an older native module. The server
+ * wakes this app with a background push when another device changes the store (server/lib/push.php).
+ */
+export function pushToken(): { token: string; env: PushEnv } | null {
+  try {
+    const t = bridge?.pushToken?.() ?? null;
+    if (!t || typeof t.token !== 'string' || !/^[0-9a-f]{64,200}$/.test(t.token)) return null;
+    return { token: t.token, env: t.env === 'sandbox' ? 'sandbox' : 'production' };
+  } catch {
+    return null;
+  }
+}
+
+/** iOS handed this app a (new) APNs token. */
+export function onPushToken(cb: () => void): () => void {
+  const sub = bridge?.addListener?.('onPushToken', () => cb());
   return () => sub?.remove();
 }
 

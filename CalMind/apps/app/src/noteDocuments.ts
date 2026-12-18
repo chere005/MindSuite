@@ -3,7 +3,7 @@ import {
   notePartHash, protocolFault, readNoteContent,
   type AnyRec, type NoteAttachment, type NoteContent, type RejectReason, type Snapshot, type SyncResponse,
 } from '@calmind/core';
-import { ApiError, apiPost, apiProbe, type Session } from './api';
+import { ApiError, apiPost, apiProbe, ownPushField, type Session } from './api';
 import { collectUnnamedParts, isNotePartHash, notePartsWrittenSince, readNotePart, writeNotePart } from './notePartCache';
 
 /**
@@ -440,7 +440,7 @@ export function documentSyncTransport(scope: string, session: Session): (req: { 
       return out;
     };
     const post = async (cursor: number, changes: AnyRec[]) => apiPost<SyncResponse>(session.serverUrl, {
-      action: 'sync', note_documents: 1, cursor, changes,
+      action: 'sync', note_documents: 1, ...ownPushField(), cursor, changes,
     }, session.token);
     const sent = await prepare(req.changes, false);
     let response = await post(req.cursor, sent);

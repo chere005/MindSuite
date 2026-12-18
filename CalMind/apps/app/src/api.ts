@@ -404,10 +404,26 @@ async function cookiePost<T>(serverUrl: string, body: Record<string, unknown>, u
  * be drawn here. Named on the request, never sanitised: the server whitelists
  * it and answers 400 to a space it does not know.
  */
+/**
+ * This phone's own APNs token, sent on its own-store syncs so the server's wake-up push (server/lib/push.php) skips the
+ * device that made the change. Set by the store from the native bridge (watch.ts pushToken); undefined everywhere else
+ * and on a phone that has no token yet. A setter, not an import: this file is loaded by node tests that cannot load
+ * react-native.
+ */
+let ownPushToken: () => string | undefined = () => undefined;
+export function setOwnPushToken(fn: () => string | undefined): void {
+  ownPushToken = fn;
+}
+/** `{ push }` for an own-store sync request body, or nothing. */
+export function ownPushField(): { push?: string } {
+  const push = ownPushToken();
+  return push ? { push } : {};
+}
+
 export const syncTransport = (s: Session, space = ''): Transport => async (req: SyncRequest) => {
   const r = await apiPost<SyncResponse>(
     s.serverUrl,
-    { action: 'sync', ...(space ? { space } : {}), cursor: req.cursor, changes: req.changes },
+    { action: 'sync', ...(space ? { space } : {}), ...(space === '' ? ownPushField() : {}), cursor: req.cursor, changes: req.changes },
     s.token,
   );
   return { cursor: r.cursor, changes: r.changes, rejected: r.rejected };

@@ -20,7 +20,7 @@ public class WatchBridgeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("WatchBridge")
 
-    Events("onTick", "onWantFresh")
+    Events("onTick", "onWantFresh", "onPushToken")
 
     OnCreate {
       WatchSession.shared.activate()
@@ -33,6 +33,16 @@ public class WatchBridgeModule: Module {
       WatchSession.shared.onWantFresh = { [weak self] hold, why in
         self?.sendEvent("onWantFresh", ["hold": hold, "why": why])
       }
+      PushToken.onChange = { [weak self] in
+        self?.sendEvent("onPushToken", [:])
+      }
+    }
+
+    /// This install's APNs token and the environment its provisioning profile names, for push_register (JS store.tsx);
+    /// nil until iOS has handed one over (registration starts at launch: WatchBridgeAppDelegate).
+    Function("pushToken") { () -> [String: String]? in
+      guard let token = PushToken.current else { return nil }
+      return ["token": token, "env": PushToken.environment]
     }
 
     /// `complication`: the feed's complication slice changed (core watchpush.ts), so the watch face is worth one of the
@@ -115,6 +125,10 @@ func unionWidgetSelections(_ sets: [String: [String: Any]], legacy: [String]?, n
 /// (re)activation so a push made while the session was cold still arrives.
 final class WatchSession: NSObject, WCSessionDelegate {
   static let shared = WatchSession()
+  /// `pending` and `pendingComplication` are touched only on this queue. push() is called from the Expo module's JS
+  /// queue and from WCSession's delegate queue (reachability, activation); unserialized, one thread could clear the
+  /// other's newer list or reset the complication flag while the other was deciding a transfer.
+  private let queue = DispatchQueue(label: "com.seancheren.calmind.watchsession")
   private var pending: String?
   private var pendingComplication = false
   private var activated = false
@@ -143,7 +157,18 @@ final class WatchSession: NSObject, WCSessionDelegate {
     }
   }
 
+  /// From any thread: queued in order onto `queue`, so pushes land in the order JS made them.
   func push(json: String, complication: Bool = false) {
+    queue.async { self.pushOnQueue(json: json, complication: complication) }
+  }
+
+  /// The list being held for a retry, if any, re-pushed: from the delegate's callbacks.
+  private func retryPending() {
+    queue.async { if let json = self.pending { self.pushOnQueue(json: json, complication: false) } }
+  }
+
+  private func pushOnQueue(json: String, complication: Bool) {
+    dispatchPrecondition(condition: .onQueue(queue))
     pending = json
     if complication { pendingComplication = true }
     // The PHONE's home-screen widget reads this, and until now nothing wrote
@@ -224,12 +249,12 @@ final class WatchSession: NSObject, WCSessionDelegate {
   /// The watch coming into range is the moment a failed push becomes
   /// possible again — retry the one we are holding.
   func sessionReachabilityDidChange(_ session: WCSession) {
-    if let json = pending { push(json: json) }
+    retryPending()
   }
 
   func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
     if let error { NSLog("[WatchBridge] activation failed: %@", String(describing: error)) }
-    if let json = pending { push(json: json) }
+    retryPending()
   }
 
   /// The watch's queued ticks arrive here — including a batch at once if the
@@ -438,17 +463,91 @@ enum BackgroundRefresh {
   }
 }
 
-/// Launch-time wiring: WatchConnectivity before JS (a watch's message can be what launched this process) and the
-/// background refresh, whose registration must happen before launch finishes.
+/**
+ The APNs device token for the server's wake-up push (server/lib/push.php). A background push (content-available, no
+ alert) needs no permission prompt, only the aps-environment entitlement and the remote-notification background mode
+ (app.json). Kept in memory and in UserDefaults, so JS can read it whenever it loads.
+ */
+enum PushToken {
+  private static let key = "apnsDeviceToken"
+  private static let lock = NSLock()
+  nonisolated(unsafe) static var onChange: (() -> Void)?
+
+  static var current: String? {
+    UserDefaults.standard.string(forKey: key)
+  }
+
+  static func store(_ data: Data) {
+    let hex = data.map { String(format: "%02x", $0) }.joined()
+    lock.lock(); let changed = UserDefaults.standard.string(forKey: key) != hex; lock.unlock()
+    UserDefaults.standard.set(hex, forKey: key)
+    NSLog("[WatchBridge] APNs token %@ (%@)", changed ? "new" : "unchanged", environment)
+    if changed { DispatchQueue.main.async { onChange?() } }
+  }
+
+  /// Which APNs the server must use for this token: what the embedded provisioning profile's aps-environment names
+  /// (development = sandbox). No profile (the simulator) is sandbox; an unreadable one is production, the App Store's.
+  static let environment: String = {
+    guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") else { return "sandbox" }
+    return apsEnvironment(profile: (try? Data(contentsOf: url)) ?? Data()) == "development" ? "sandbox" : "production"
+  }()
+}
+
+/// The aps-environment entitlement out of a provisioning profile: a CMS envelope around a plain XML plist, so the plist
+/// is cut out by its markers rather than by verifying the signature (iOS already did that to install the app).
+func apsEnvironment(profile: Data) -> String? {
+  guard let start = profile.range(of: Data("<?xml".utf8)),
+        let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound..<profile.endIndex) else { return nil }
+  let plist = profile.subdata(in: start.lowerBound..<end.upperBound)
+  guard let dict = try? PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any],
+        let ents = dict["Entitlements"] as? [String: Any] else { return nil }
+  return ents["aps-environment"] as? String
+}
+
+/// Launch-time wiring: WatchConnectivity before JS (a watch's message can be what launched this process), the
+/// background refresh, whose registration must happen before launch finishes, and APNs registration for the server's
+/// wake-up push.
 public class WatchBridgeAppDelegate: ExpoAppDelegateSubscriber {
   public func application(_ application: UIApplication,
                           didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     WatchSession.shared.activate()
     BackgroundRefresh.register()
+    application.registerForRemoteNotifications()
     return true
   }
 
   public func applicationDidEnterBackground(_ application: UIApplication) {
     BackgroundRefresh.schedule()
+  }
+
+  public func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    PushToken.store(deviceToken)
+  }
+
+  public func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    NSLog("[WatchBridge] APNs registration failed: %@", String(describing: error))
+  }
+
+  /// A background fetch launch: the legacy UIBackgroundModes `fetch` entry point. iOS calls BGAppRefreshTask instead
+  /// once that is registered (BackgroundRefresh), but the simulator delivers `simctl push` of a background push this
+  /// way, so it takes the same path as the push itself and the simulator run exercises it.
+  public func application(_ application: UIApplication,
+                          performFetchWithCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+    NSLog("[WatchBridge] background fetch launch (state=%d)", application.applicationState.rawValue)
+    WatchSession.shared.wantFresh("fetch") { ok in
+      NSLog("[WatchBridge] background fetch answered: %@", ok ? "synced" : "timed out")
+      completionHandler(ok ? .newData : .failed)
+    }
+  }
+
+  /// The server's wake-up push: another device changed the store. Sync (JS, the same syncNow as the foreground) so the
+  /// push that follows feeds the widget and the watch, then tell iOS how it went, inside its ~30 s budget.
+  public func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                          fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+    NSLog("[WatchBridge] wake-up push received (state=%d)", application.applicationState.rawValue)
+    WatchSession.shared.wantFresh("push") { ok in
+      NSLog("[WatchBridge] wake-up push answered: %@", ok ? "synced" : "timed out")
+      completionHandler(ok ? .newData : .failed)
+    }
   }
 }

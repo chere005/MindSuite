@@ -36,3 +36,4 @@ export * from './dailylog';
 export * from './refusals';
 export * from './freshness';
 export * from './watchpush';
+export * from './pushreg';

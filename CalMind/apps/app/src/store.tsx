@@ -9,9 +9,12 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, freshnessLoop, owedLocally, presenceOf, type FreshnessLoop, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
-import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads } from './api';
-import { drainWatchTicks, drainWidgetTicks, holdAwake, onWantFresh, onWatchTick, pushWatchIfWidgetMoved, pushWatchList, releaseHold } from './watch';
+import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
+import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads, setOwnPushToken } from './api';
+import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold } from './watch';
+
+// The phone's own APNs token rides on its own-store syncs, so the server's wake-up push skips the device that wrote.
+setOwnPushToken(() => pushToken()?.token);
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
 import { SharedWrites, type SharedTrouble } from './sharedwrites';
@@ -44,6 +47,8 @@ const instanceTag = (): string => {
 };
 
 const SESSION_KEY = `calmind.session@${instanceTag()}`;
+/** The last APNs registration this install made (core pushreg.ts), so it is re-sent only when due. */
+const PUSH_REG_KEY = `calmind.pushreg@${instanceTag()}`;
 const snapKey = (user: string) => snapshotKey('calmind', user, instanceTag());
 
 /**
@@ -1028,6 +1033,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     setSessionEnded(false);
+    // This phone stops being woken for the account it is leaving. Best effort and not awaited past a moment: the
+    // server also drops a device it has not heard from in 60 days, and a dead token on its first push.
+    const leaving = sessionRef.current, push = pushToken();
+    if (leaving && push) {
+      await Promise.race([
+        apiPost(leaving.serverUrl, { action: 'push_unregister', token: push.token }, leaving.token).catch(() => {}),
+        new Promise((r) => setTimeout(r, 3_000)),
+      ]);
+      await AsyncStorage.removeItem(PUSH_REG_KEY).catch(() => {});
+    }
     // Same rule as the 401 path, and this one matters more because it is the
     // deliberate act: pressing Sign out with storage refusing used to throw
     // before clearSession, so nothing happened and you stayed signed in with
@@ -1236,6 +1251,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     })();
   }), [syncSettled]);
+
+  // iOS: tell the server this phone's APNs token (server/lib/push.php), so a change made on another device (MindSuite,
+  // the web, another phone) wakes this app in the background to sync, and its push feeds the widget and the watch.
+  // Sent when core's pushRegistrationDue says so: a new account, server, token or environment, and daily.
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !session) return;
+    const s = session;
+    let live = true;
+    const register = async () => {
+      const t = pushToken();
+      if (!t || !live) return;
+      const cur = { user: s.username, server: s.serverUrl, token: t.token, env: t.env };
+      let last: PushRegistration | null = null;
+      try { last = JSON.parse((await AsyncStorage.getItem(PUSH_REG_KEY)) ?? 'null'); } catch { /* none */ }
+      if (!live || !pushRegistrationDue(last, cur, Date.now())) return;
+      try {
+        await apiPost(s.serverUrl, { action: 'push_register', token: t.token, env: t.env }, s.token);
+        if (live) await AsyncStorage.setItem(PUSH_REG_KEY, JSON.stringify({ ...cur, at: Date.now() }));
+      } catch {
+        // An older server (unknown action), offline: the next launch or token tries again.
+      }
+    };
+    void register();
+    const off = onPushToken(() => void register());
+    return () => { live = false; off(); };
+  }, [session]);
 
   // iOS: leaving the screen with an edit still owed (the 800 ms debounce not yet run, or its request in flight) used
   // to wait for the next time the app was opened, because JS is suspended seconds after backgrounding. Push it now,

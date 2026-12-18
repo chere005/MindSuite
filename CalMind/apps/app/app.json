@@ -17,11 +17,13 @@
       "entitlements": {
         "com.apple.security.application-groups": [
           "group.com.seancheren.calmind"
-        ]
+        ],
+        "aps-environment": "development"
       },
       "infoPlist": {
         "UIBackgroundModes": [
-          "fetch"
+          "fetch",
+          "remote-notification"
         ],
         "BGTaskSchedulerPermittedIdentifiers": [
           "com.seancheren.calmind.refresh"
