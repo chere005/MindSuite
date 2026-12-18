@@ -81,6 +81,31 @@ for label, roots in (('phone', PHONE), ('watch', WATCH)):
             print(f"       but nothing on the {label} writes it — a shared App Group is not shared across devices")
             bad += 1
 
+# The widget's own pull (targets/appwidget/WidgetFetch.swift) reads a KEYCHAIN item the app writes
+# (modules/watch-bridge/ios/WidgetSession.swift), and sign-out must take away every file the widget stored with it.
+# Neither is a UserDefaults key, so they are checked by name: the same service and access group on both sides, and the
+# files and fetch keys the app clears are exactly the ones the widget writes.
+print('--- widget session (phone) ---')
+fetch = open('apps/app/targets/appwidget/WidgetFetch.swift').read()
+sess = open('apps/app/modules/watch-bridge/ios/WidgetSession.swift').read()
+fc = dict(CONST.findall(fetch))
+sc = dict(CONST.findall(sess))
+def same(what, a, b):
+    global bad
+    if a and a == b:
+        print(f"  ok   {what}: '{a}' on both sides")
+    else:
+        print(f"  FAIL {what}: the widget reads {a!r}, the app writes {b!r}")
+        bad += 1
+same('keychain service', fc.get('WIDGET_SESSION_SERVICE'), sc.get('service'))
+same('keychain access group', fc.get('GROUP_ID'), sc.get('group'))
+written = sorted(v for k, v in fc.items() if k in ('SRV_RECS', 'SRV_META'))
+cleared = sorted(re.findall(r'"(widget-srv[^"]*)"', sess))
+same('stored files cleared on sign-out', ','.join(written), ','.join(cleared))
+fetch_keys = sorted(fc[k] for k in ('FETCH_AT', 'FETCH_BACKOFF', 'FETCH_REJECTED') if k in fc)
+cleared_keys = sorted(re.findall(r'"(widgetFetch\w+)"', sess))
+same('fetch state cleared on sign-out', ','.join(fetch_keys), ','.join(cleared_keys))
+
 print()
 print('app group: every key that is read has a writer on its own device' if bad == 0
       else f'app group: {bad} key(s) with no writer')

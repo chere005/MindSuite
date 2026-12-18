@@ -12,8 +12,11 @@ import AppIntents
  event, the label one line, the time right-aligned in grey, a hairline under
  each date and a heavier rule between days.
 
- It is its own process, so it reads the App Group cache WatchBridge writes on
- every store change — the same feed the watch and the complication read.
+ It is its own process. It draws one of two feeds, whichever is fresher
+ (pickSource): the App Group cache WatchBridge writes on every store change —
+ the same feed the watch and the complication read — or the feed it computes
+ ITSELF from records it pulled from the server (WidgetFetch.swift), so it keeps
+ up with changes made elsewhere while the app is suspended or force-quit.
  */
 private let GROUP = "group.com.seancheren.calmind"
 private let CACHE = "watchlist.json"
@@ -128,6 +131,12 @@ struct Feed: Codable {
     /// The owner's Settings choice. Optional, so a cache written before the
     /// setting existed still decodes as the 12-hour it always was.
     let clock24: Bool?
+    /// Tomorrow as core will draw it once it is today (rolled). Optional: an older phone build sends none.
+    var roll: WDay? = nil
+    /// The app's stamps on its push (src/watch.ts): edits not yet on the server, and when it built the feed (epoch
+    /// seconds). pickSource weighs them against the widget's own pull. Absent from a feed the widget computed.
+    var dirty: Bool? = nil
+    var at: Double? = nil
 }
 
 /// What the widget knows. Three states, never collapsed into one: a widget
@@ -140,7 +149,20 @@ enum Load {
     case failed
 }
 
-private func loadFeed() -> Load {
+/// What this render draws: the app's push or the widget's own pull, as pickSource decides. The server side is core run
+/// for `today` in JavaScriptCore (WidgetCore.guarded); any failure there falls back to the app's push.
+private func loadFeed(now: Date = Date()) -> Load {
+    let app = loadAppFeed()
+    let session = SharedSession.read()
+    let srvAt = WidgetFetch.serverAt(session: session)
+    var stamp: Provider.Stamp? = nil
+    if case let .ok(f) = app { stamp = Provider.Stamp(at: f.at, dirty: f.dirty ?? false) }
+    guard Provider.pickSource(app: stamp, serverAt: srvAt, now: now.timeIntervalSince1970) == .server,
+          let feed = WidgetCore.guarded(today: todayStr(now), now: now.timeIntervalSince1970) else { return app }
+    return .ok(feed)
+}
+
+private func loadAppFeed() -> Load {
     guard let raw = UserDefaults(suiteName: GROUP)?.data(forKey: CACHE) else { return .waiting }
     // do/catch rather than try?, which was the last `try?` left in the three
     // native targets — and the two beside it both rejected it in writing.
@@ -161,9 +183,9 @@ private func loadFeed() -> Load {
     }
 }
 
-private func todayStr() -> String {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-    return f.string(from: Date())
+private func todayStr(_ at: Date = Date()) -> String {
+    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"
+    return f.string(from: at)
 }
 
 /// "2026-08-12" -> "WED · AUG 12", today -> "TODAY · AUG 10".
@@ -173,7 +195,7 @@ private func todayStr() -> String {
 /// rather than a comma, and there is no TOMORROW case — the reference has
 /// only the two forms and the owner asked to match it.
 private func dayHeading(_ ymd: String, today: String) -> String {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"
     guard let d = f.date(from: ymd) else { return ymd.uppercased() }
     let md = DateFormatter(); md.dateFormat = "MMM d"
     let day = md.string(from: d).uppercased()
@@ -368,14 +390,20 @@ struct Provider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: SelectFolders, in context: Context) async -> Entry {
-        build(configuration, family: String(describing: context.family))
+        let now = Date()
+        return build(configuration, family: String(describing: context.family), state: loadFeed(now: now), now: now)
     }
 
     func timeline(for configuration: SelectFolders, in context: Context) async -> Timeline<Entry> {
-        // Midnight changes what "today" and "overdue" mean even when no data
-        // changes; data changes reload through WidgetCenter.
-        let next = Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400)
+        // The widget's own pull first (WidgetFetch): what changed elsewhere reaches the card with the app suspended or
+        // force-quit. Throttled, backed off and never blanking: a failure draws what was there.
+        await WidgetFetch.refreshIfDue()
         let now = Date()
+        let session = SharedSession.read()
+        let cal = Calendar(identifier: .gregorian)
+        // Midnight changes what "today" and "overdue" mean even when no data changes.
+        let midnight = cal.startOfDay(for: now).addingTimeInterval(86_400)
+        let state = loadFeed(now: now)
 
         // A queued tick has to STOP being drawn two seconds after it happened,
         // and a widget cannot wait — it has no run loop of its own. What it
@@ -388,59 +416,87 @@ struct Provider: AppIntentTimelineProvider {
             .map { Date(timeIntervalSince1970: $0 + TICK_GRACE) }
             .filter { $0 > now }
         // An event LEAVES the card at its resolved end (the owner, 2026-08-19) —
-        // each of today's remaining ends is such a moment.
-        if case let .ok(feed) = loadFeed() {
-            let today = todayStr()
-            let cal = Calendar.current
-            for day in feed.days ?? [] where day.date == today {
-                for l in day.lines {
-                    guard let leave = l.end, leave.count == 5,
-                          let h = Int(leave.prefix(2)), let m = Int(leave.suffix(2)),
-                          let d = cal.date(bySettingHour: h, minute: m, second: 0, of: now), d > now
-                    else { continue }
-                    deadlines.append(d)
-                }
-            }
+        // EVERY one of today's remaining ends is such a moment. Pre-rendered
+        // entries cost no reload budget, so there is no cap (there was a cap of
+        // four, and the fifth event of a day stayed on the card until midnight).
+        if case let .ok(feed) = state {
+            deadlines += Provider.leaveMoments(feed: feed, today: todayStr(now), now: now, calendar: cal)
         }
-        let first = build(configuration, family: String(describing: context.family))
-        // A handful of boundaries is plenty — the day rolls the whole
-        // timeline at midnight anyway, and WidgetKit budgets entries.
-        let due = Array(Set(deadlines)).sorted().prefix(4)
+        let first = build(configuration, family: String(describing: context.family), state: state, now: now)
         var entries = [first]
-        for d in due {
+        for d in Array(Set(deadlines)).sorted() where d < midnight {
             // Each entry is built AT its deadline — `now:` is that moment,
             // not this one — so the card it draws is the card without the
             // line whose moment passed.
             entries.append(Entry(date: d,
-                                 days: buildDays(configuration, now: d.timeIntervalSince1970),
+                                 days: buildDays(configuration, state: state, at: d),
                                  clock24: first.clock24,
-                                 state: loadFeed()))
+                                 state: state))
         }
-        return Timeline(entries: entries, policy: .after(next))
+        // THE NEW DAY, already drawn: at midnight the card is tomorrow's, built from the feed's `roll` (core's own
+        // tomorrow, carry-over applied) with no app and no network.
+        entries.append(Entry(date: midnight, days: buildDays(configuration, state: state, at: midnight),
+                             clock24: first.clock24, state: state))
+        // As often as WidgetKit's budget sensibly allows (~40-70 reloads a day; iOS stretches this when it must).
+        let next = now.addingTimeInterval(WidgetFetch.policySeconds(session: session))
+        return Timeline(entries: entries, policy: .after(min(next, midnight.addingTimeInterval(60))))
+    }
+
+    /// Today's leave moments still ahead of `now` — every one. Pure, for check-widget-feed.sh.
+    static func leaveMoments(feed: Feed, today: String, now: Date, calendar cal: Calendar) -> [Date] {
+        var out: [Date] = []
+        for day in rolled(feed.days ?? [], roll: feed.roll, today: today) where day.date == today {
+            for l in day.lines {
+                guard let leave = l.end, leave.count == 5,
+                      let h = Int(leave.prefix(2)), let m = Int(leave.suffix(2)),
+                      let d = cal.date(bySettingHour: h, minute: m, second: 0, of: now), d > now
+                else { continue }
+                out.append(d)
+            }
+        }
+        return out
+    }
+
+    /// Which feed to draw. The app's push carries `at` (when it was built) and `dirty` (edits the server has not had
+    /// yet); the widget's own pull carries when the server last answered. Pure, so check-widget-feed.sh runs the table.
+    ///  - no pull for this account: the app's push;
+    ///  - no push: the pull;
+    ///  - a dirty push under 12 hours old: the push, because the pull cannot know those edits yet — and an app push
+    ///    reloading the widget must not be overdrawn by the server's pre-sync state;
+    ///  - otherwise the newer wins (the push on a tie).
+    struct Stamp { let at: Double?; let dirty: Bool }
+    enum Source: Equatable { case app, server }
+    static func pickSource(app: Stamp?, serverAt: Double?, now: Double) -> Source? {
+        guard let srv = serverAt else { return app == nil ? nil : .app }
+        guard let a = app else { return .server }
+        if a.dirty, now - (a.at ?? 0) < 12 * 3600 { return .app }
+        return (a.at ?? 0) >= srv ? .app : .server
     }
 
     /// The day sections as they would be drawn at `now`. Split out so the
     /// timeline can render the after-the-grace entry without pretending the
     /// clock has moved.
-    private func buildDays(_ configuration: SelectFolders, now: Double) -> [DaySection] {
-        guard case let .ok(feed) = loadFeed() else { return [] }
+    private func buildDays(_ configuration: SelectFolders, state: Load, at: Date) -> [DaySection] {
+        guard case let .ok(feed) = state else { return [] }
         let ticked = Set(UserDefaults(suiteName: GROUP)?.stringArray(forKey: TICKS) ?? [])
         let tickedAt = (UserDefaults(suiteName: GROUP)?.dictionary(forKey: TICK_TIMES) as? [String: Double]) ?? [:]
         let wanted = Set((configuration.folders ?? []).map(\.id))
-        return Provider.drawnDays(feed: feed, ticked: ticked, wanted: wanted, today: todayStr(),
+        let now = at.timeIntervalSince1970
+        return Provider.drawnDays(feed: feed, ticked: ticked, wanted: wanted, today: todayStr(at),
                                   tickedAt: tickedAt, now: now, nowHM: Provider.hm(now))
     }
 
     /// The clock the expiry compares against — 'HH:mm' of a moment, local.
     static func hm(_ epoch: Double) -> String {
         let f = DateFormatter()
+        // POSIX and Gregorian: a 12-hour or non-Gregorian phone must still read 24-hour digits and today's real date.
+        f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian); 
         f.dateFormat = "HH:mm"
         return f.string(from: Date(timeIntervalSince1970: epoch))
     }
 
-    private func build(_ configuration: SelectFolders, family: String) -> Entry {
-        let state = loadFeed()
-        guard case let .ok(feed) = state else { return Entry(date: Date(), days: [], state: state) }
+    private func build(_ configuration: SelectFolders, family: String, state: Load, now: Date) -> Entry {
+        guard case let .ok(feed) = state else { return Entry(date: now, days: [], state: state) }
         let ticked = Set(UserDefaults(suiteName: GROUP)?.stringArray(forKey: TICKS) ?? [])
         let tickedAt = (UserDefaults(suiteName: GROUP)?.dictionary(forKey: TICK_TIMES) as? [String: Double]) ?? [:]
         // No selection means everything — an empty picker must not mean an
@@ -466,9 +522,9 @@ struct Provider: AppIntentTimelineProvider {
         var sets = (store?.dictionary(forKey: WIDGET_CAL_SETS) as? [String: [String: Any]]) ?? [:]
         sets[family] = ["cals": Array(wanted), "at": Date().timeIntervalSince1970]
         store?.set(sets, forKey: WIDGET_CAL_SETS)
-        let nowEpoch = Date().timeIntervalSince1970
-        return Entry(date: Date(),
-                     days: Provider.drawnDays(feed: feed, ticked: ticked, wanted: wanted, today: todayStr(),
+        let nowEpoch = now.timeIntervalSince1970
+        return Entry(date: now,
+                     days: Provider.drawnDays(feed: feed, ticked: ticked, wanted: wanted, today: todayStr(now),
                                               tickedAt: tickedAt, now: nowEpoch, nowHM: Provider.hm(nowEpoch)),
                      clock24: feed.clock24 ?? false,
                      state: state)
@@ -481,8 +537,8 @@ struct Provider: AppIntentTimelineProvider {
     /// undated rider not (`due` tells them apart; a cache from before `due`
     /// keeps its own flag). A past day keeps only its events, which the caller
     /// drops. One row per reminder: a repeat already on today keeps its row,
-    /// flagged overdue when a past copy was. Moved rows lead today's own, then
-    /// everything sorts by time, untimed first — core's order for the new day.
+    /// flagged overdue when a past copy was. Today's events, then the moved rows, then
+    /// today's own reminders, then a stable sort by time — core's order for the new day.
     /// Keep identical to the copy in WatchTabs.swift: tools/check-watch-feed.sh compares them and runs both.
     static func carriedOver(_ days: [WDay], today: String) -> [WDay] {
         var moved: [WLine] = []
@@ -503,11 +559,11 @@ struct Provider: AppIntentTimelineProvider {
         if moved.isEmpty { return days }
         let at = kept.firstIndex { $0.date >= today } ?? kept.count
         let own = at < kept.count && kept[at].date == today ? kept[at].lines : []
-        var lines = moved.filter { m in !own.contains { $0.id == m.id } }
-        lines += own.map { l in
-            guard l.isReminder, !l.overdue, moved.contains(where: { $0.id == l.id && $0.overdue }) else { return l }
-            return WLine(id: l.id, text: l.text, time: l.time, isReminder: true, overdue: true, color: l.color, calendarId: l.calendarId, end: l.end, due: l.due)
-        }
+        // Core's order before its time sort: the day's events, then its reminders by due date. Every moved one is due
+        // before today (or an undated rider), so they lead today's own; a repeat already on today keeps the moved row.
+        var lines = own.filter { !$0.isReminder }
+        lines += moved
+        lines += own.filter { l in l.isReminder && !moved.contains { $0.id == l.id } }
         let sorted = lines.enumerated().sorted { a, b in
             let ta = a.element.time ?? "", tb = b.element.time ?? ""
             return ta != tb ? ta < tb : a.offset < b.offset
@@ -515,6 +571,16 @@ struct Provider: AppIntentTimelineProvider {
         let todayDay = WDay(date: today, lines: sorted)
         if at < kept.count && kept[at].date == today { kept[at] = todayDay } else { kept.insert(todayDay, at: at) }
         return kept
+    }
+
+    /// THE MIDNIGHT ROLL. A feed carries `roll`: the day after the one it was built for, computed by core with that
+    /// day as today (mind-core watch.ts) — carry-over, riders, repeats landing, all core's own answer. Once that day
+    /// has come, it replaces the feed's past days: [roll] + the feed's days after it. A feed older than one roll still
+    /// starts from it, and carriedOver moves what is left onto today. No roll (an older phone build): the days as sent.
+    /// Keep identical to the copy in WatchTabs.swift: tools/check-watch-feed.sh compares them.
+    static func rolled(_ days: [WDay], roll: WDay?, today: String) -> [WDay] {
+        guard let r = roll, r.date <= today else { return days }
+        return (r.lines.isEmpty ? [] : [r]) + days.filter { $0.date > r.date }
     }
 
     /// Pure and static so something can actually RUN it — the same reason
@@ -533,8 +599,8 @@ struct Provider: AppIntentTimelineProvider {
     static func drawnDays(feed: Feed, ticked: Set<String>, wanted: Set<String>, today: String,
                           tickedAt: [String: Double] = [:], now: Double = Date().timeIntervalSince1970,
                           nowHM: String? = nil) -> [DaySection] {
-        // CARRY-OVER first: a past day's reminders onto today (carriedOver).
-        let days: [DaySection] = carriedOver(feed.days ?? [], today: today).compactMap { day in
+        // The midnight roll first (core's own new day), then CARRY-OVER for a feed older than that (carriedOver).
+        let days: [DaySection] = carriedOver(rolled(feed.days ?? [], roll: feed.roll, today: today), today: today).compactMap { day in
             let lines = day.lines.compactMap { l -> Line? in
                 // An EVENT on a finished day is over however a stale cache
                 // remembers it (the owner, 2026-08-20) — the feed may be hours

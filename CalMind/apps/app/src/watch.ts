@@ -7,6 +7,7 @@
 import { Platform } from 'react-native';
 import { planWatchPush, todayStr, watchFeed, watchPushKey, type AnyRec, type PushEnv, type WatchPushKey } from '@calmind/core';
 import { feedStale } from './feedpush';
+import { cookieUserOf } from './api';
 
 type Bridge = {
   push: (json: string, complication: boolean) => void;
@@ -16,6 +17,8 @@ type Bridge = {
   drainWatchTicks?: () => string[];
   widgetCalendars?: () => string[];
   pushToken?: () => { token: string; env: string } | null;
+  shareWidgetSession?: (serverUrl: string, token: string, user: string) => boolean;
+  clearWidgetSession?: () => void;
   addListener?: (event: string, cb: (payload: { id?: string; hold?: number; why?: string; token?: string }) => void) => { remove(): void };
 };
 let bridge: Bridge | null = null;
@@ -110,6 +113,32 @@ export function drainWidgetTicks(): string[] {
   }
 }
 
+/**
+ * Hand the home-screen widget the signed-in session, or take it away (null: signed out, a 401, account deleted, local
+ * mode). The widget pulls its own records with it (server action widget_pull) and runs core over them, so it keeps up
+ * with changes made elsewhere while this app is suspended or force-quit. Stored in the keychain, shared with the widget
+ * through the App Group (modules/watch-bridge/ios/WidgetSession.swift). Clearing also deletes what the widget pulled.
+ * A web-only cookie session never travels: the widget cannot use it.
+ */
+export function shareSessionWithWidget(s: { serverUrl: string; token: string; user: string } | null): void {
+  if (!bridge) return;
+  try {
+    if (s && s.token && s.serverUrl && cookieUserOf(s.token) === null) bridge.shareWidgetSession?.(s.serverUrl, s.token, s.user);
+    else bridge.clearWidgetSession?.();
+  } catch {
+    // An older native module: the widget keeps drawing the app's pushes, as it always did.
+  }
+}
+
+/**
+ * Edits the server has not had yet (store.tsx sets this): the push says so, and the widget then prefers the push over
+ * its own pull, which cannot know them (HomeWidget.swift pickSource).
+ */
+let owed: () => boolean = () => false;
+export function setFeedOwed(fn: () => boolean): void {
+  owed = fn;
+}
+
 /** What the last push carried as the widget's selection — the memory that
  *  lets a foreground check tell "moved" from "same". */
 let lastPushedCals: string | null = null;
@@ -142,7 +171,11 @@ export function pushWatchList(recs: AnyRec[], shared: { recs: AnyRec[]; partner:
     lastPushedCals = JSON.stringify(cals);
     const today = todayStr();
     lastPushedToday = today;
-    const next = watchPushKey(watchFeed(recs, today, shared, cals));
+    let dirty = false;
+    try { dirty = owed(); } catch { /* treat as clean: the widget then picks by age */ }
+    // `at` (epoch seconds) and `dirty` let the widget choose between this feed and its own pull; `at` alone never
+    // counts as a change (core watchpush.ts).
+    const next = watchPushKey({ ...watchFeed(recs, today, shared, cals), dirty, at: Math.floor(Date.now() / 1000) });
     // Only a feed that changed: every refresh calls this (each poll, each keystroke), and each push reloads the
     // widgets and messages the watch. The face is woken only when what it draws changed. A feed built for a new
     // today differs from yesterday's whenever the day roll moves anything, so carry-over still reaches the wrist.

@@ -66,8 +66,8 @@ struct SummaryView: View {
     /// undated rider not (`due` tells them apart; a cache from before `due`
     /// keeps its own flag). A past day keeps only its events, which the caller
     /// drops. One row per reminder: a repeat already on today keeps its row,
-    /// flagged overdue when a past copy was. Moved rows lead today's own, then
-    /// everything sorts by time, untimed first — core's order for the new day.
+    /// flagged overdue when a past copy was. Today's events, then the moved rows, then
+    /// today's own reminders, then a stable sort by time — core's order for the new day.
     /// Keep identical to the copy in HomeWidget.swift: tools/check-watch-feed.sh compares them and runs both.
     static func carriedOver(_ days: [WatchDay], today: String) -> [WatchDay] {
         var moved: [WatchLine] = []
@@ -88,11 +88,11 @@ struct SummaryView: View {
         if moved.isEmpty { return days }
         let at = kept.firstIndex { $0.date >= today } ?? kept.count
         let own = at < kept.count && kept[at].date == today ? kept[at].lines : []
-        var lines = moved.filter { m in !own.contains { $0.id == m.id } }
-        lines += own.map { l in
-            guard l.isReminder, !l.overdue, moved.contains(where: { $0.id == l.id && $0.overdue }) else { return l }
-            return WatchLine(id: l.id, text: l.text, time: l.time, isReminder: true, overdue: true, color: l.color, calendarId: l.calendarId, end: l.end, due: l.due)
-        }
+        // Core's order before its time sort: the day's events, then its reminders by due date. Every moved one is due
+        // before today (or an undated rider), so they lead today's own; a repeat already on today keeps the moved row.
+        var lines = own.filter { !$0.isReminder }
+        lines += moved
+        lines += own.filter { l in l.isReminder && !moved.contains { $0.id == l.id } }
         let sorted = lines.enumerated().sorted { a, b in
             let ta = a.element.time ?? "", tb = b.element.time ?? ""
             return ta != tb ? ta < tb : a.offset < b.offset
@@ -100,6 +100,16 @@ struct SummaryView: View {
         let todayDay = WatchDay(date: today, lines: sorted)
         if at < kept.count && kept[at].date == today { kept[at] = todayDay } else { kept.insert(todayDay, at: at) }
         return kept
+    }
+
+    /// THE MIDNIGHT ROLL. A feed carries `roll`: the day after the one it was built for, computed by core with that
+    /// day as today (mind-core watch.ts) — carry-over, riders, repeats landing, all core's own answer. Once that day
+    /// has come, it replaces the feed's past days: [roll] + the feed's days after it. A feed older than one roll still
+    /// starts from it, and carriedOver moves what is left onto today. No roll (an older phone build): the days as sent.
+    /// Keep identical to the copy in HomeWidget.swift: tools/check-watch-feed.sh compares them.
+    static func rolled(_ days: [WatchDay], roll: WatchDay?, today: String) -> [WatchDay] {
+        guard let r = roll, r.date <= today else { return days }
+        return (r.lines.isEmpty ? [] : [r]) + days.filter { $0.date > r.date }
     }
 
     /// The widget's filter, in the watch's copy — pure and static so
@@ -113,9 +123,9 @@ struct SummaryView: View {
     /// empty selection means everything. A day left with no lines disappears
     /// rather than drawing a bare heading.
     static func drawnWidgetDays(days: [WatchDay], wanted: Set<String>,
-                                today: String? = nil, nowHM: String? = nil) -> [WatchDay] {
-        // CARRY-OVER first: a past day's reminders onto today (carriedOver).
-        (today.map { carriedOver(days, today: $0) } ?? days).compactMap { day in
+                                today: String? = nil, nowHM: String? = nil, roll: WatchDay? = nil) -> [WatchDay] {
+        // The midnight roll first (core's own tomorrow), then CARRY-OVER for a feed older than that (carriedOver).
+        (today.map { carriedOver(rolled(days, roll: roll, today: $0), today: $0) } ?? days).compactMap { day in
             let lines = day.lines.filter { l in
                 // An EVENT on a finished day is over however a stale cache
                 // remembers it (the owner, 2026-08-20) — the watch may not have
@@ -184,7 +194,8 @@ struct SummaryView: View {
     @ViewBuilder
     private func summary(now: Date) -> some View {
         let mirrored = Self.capped(Self.drawnWidgetDays(days: store.days, wanted: Set(store.widgetCalendars),
-                                                        today: WatchFormat.todayStr(), nowHM: WatchFormat.hm(now)))
+                                                        today: WatchFormat.todayStr(), nowHM: WatchFormat.hm(now),
+                                                        roll: store.roll))
         // An older phone build sends no `days` at all. Falling back to the old
         // summary would mean keeping two pages alive forever; saying what is
         // actually true costs one line and ages out on its own.

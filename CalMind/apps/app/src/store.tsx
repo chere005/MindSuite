@@ -9,10 +9,10 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
+import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, recLabel, refusalSummary, remoteTick, shareOf, sharedRecolored, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads, setOwnPushToken } from './api';
 import { useOnDayChange } from './today';
-import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold } from './watch';
+import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold, setFeedOwed, shareSessionWithWidget } from './watch';
 
 // The phone's own APNs token rides on its own-store syncs, so the server's wake-up push skips the device that wrote.
 setOwnPushToken(() => pushToken()?.token);
@@ -1012,21 +1012,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [recs, sharedPartner],
   );
 
-  const sharedRecs = React.useMemo(() => {
-    if (!sharedPartner || sharedRaw.length === 0) return sharedRaw;
-    const key = (id: string) => `@${sharedPartner}:${id}`;
-    return sharedRaw.map((r) => {
-      if (r.type === 'folder') {
-        const over = prefsOf(recs, folderApp((r as Rec<'folder'>).payload))?.sharedColors?.[key(r.id)];
-        return over ? { ...r, payload: { ...r.payload, color: over } } : r;
-      }
-      if (r.type === 'calendar') {
-        const over = prefsOf(recs, 'calendar').sharedColors?.[key(r.id)];
-        return over ? { ...r, payload: { ...r.payload, color: over } } : r;
-      }
-      return r;
-    }) as AnyRec[];
-  }, [sharedRaw, sharedPartner, recs]);
+  // Core's sharedRecolored: the home-screen widget applies the same overrides to the records it pulls itself.
+  const sharedRecs = React.useMemo(() => sharedRecolored(recs, sharedPartner, sharedRaw), [sharedRaw, sharedPartner, recs]);
 
   useEffect(() => {
     // Always, even with no saved preference: applyTheme is what writes
@@ -1283,6 +1270,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const off = onPushToken(() => void register());
     return () => { live = false; off(); };
   }, [session]);
+
+  // iOS: the home-screen widget pulls its own records with this session (watch.ts shareSessionWithWidget), so it keeps
+  // up while this app is suspended or force-quit. setSessionState is the one place a session changes: boot restore,
+  // sign-in, a refreshed token, sign-out, the 401 path and account deletion all land here. Local mode and signed out
+  // take it away, and with it every record the widget pulled. Not before boot has settled who is signed in.
+  useEffect(() => {
+    if (!ready) return;
+    shareSessionWithWidget(session && !localMode ? { serverUrl: session.serverUrl, token: session.token, user: session.username } : null);
+  }, [ready, session, localMode]);
+
+  // The push tells the widget when it carries edits the server has not had (refused ones excepted: they never will).
+  useEffect(() => {
+    setFeedOwed(() => {
+      const e = engineRef.current;
+      return owedLocally([{ dirty: e.toSnapshot().dirty, refused: e.rejected() }]);
+    });
+  }, []);
 
   // iOS: leaving the screen with an edit still owed (the 800 ms debounce not yet run, or its request in flight) used
   // to wait for the next time the app was opened, because JS is suspended seconds after backgrounding. Push it now,

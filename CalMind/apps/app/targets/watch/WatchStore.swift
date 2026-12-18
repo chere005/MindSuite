@@ -96,6 +96,9 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     /// applied at draw time by drawnWidgetDays, not here, so the rule sits in
     /// one testable place instead of in the store and the view both.
     @Published var days: [WatchDay] = []
+    /// The day after the feed's, as core computed it for that day (mind-core watchFeed `roll`): what the first page
+    /// draws once midnight has passed and no new feed has arrived (WatchTabs.rolled). Nil from an older phone build.
+    @Published var roll: WatchDay? = nil
     /// The calendars the phone's home-screen widget is configured for, mirrored
     /// so this watch shows the same events. Empty means all of them.
     @Published var widgetCalendars: [String] = []
@@ -147,6 +150,8 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             /// still decode. The first page then falls back to its own
             /// summary rather than showing an empty widget mirror.
             let days: [WatchDay]?
+            /// Tomorrow as core will draw it (watchFeed `roll`); absent from an older phone build.
+            let roll: WatchDay?
             let widgetCalendars: [String]?
             /// Optional so a cache written before the setting existed still
             /// decodes — it simply reads as 12-hour, which is what it was.
@@ -174,6 +179,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
             self.sections = list.sections ?? []
             self.groups = list.groups ?? []
             self.days = list.days ?? []
+            self.roll = list.roll
             self.widgetCalendars = list.widgetCalendars ?? []
             // Set before the views read it: every formatter on this device
             // asks WatchFormat, so one assignment moves the whole watch.

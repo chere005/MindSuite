@@ -147,7 +147,7 @@ def grab_priv(name):
 # disagree about how long the grace is.
 _src_all = open('apps/app/targets/appwidget/HomeWidget.swift').read()
 _grace = next(l for l in _src_all.splitlines() if l.startswith('let TICK_GRACE'))
-widget_logic = (_grace + '\n' + grab_func('carriedOver') + '\n' + grab_func('drawnDays') + '\n' + grab_func('packed') + '\n' + grab_top('toggledTicks') + '\n' + grab_func('drawnHeight') + '\n' + grab_priv('dayHeading') + '\n' + grab_priv('clock12'))
+widget_logic = (_grace + '\n' + grab_func('carriedOver') + '\n' + grab_func('rolled') + '\n' + grab_func('drawnDays') + '\n' + grab_func('packed') + '\n' + grab_top('toggledTicks') + '\n' + grab_func('drawnHeight') + '\n' + grab_priv('dayHeading') + '\n' + grab_priv('clock12'))
 
 # The union rule lives one file over, in the BRIDGE (the reader of what the
 # widgets write) — grabbed the same way, run against the same generated file,
@@ -610,3 +610,122 @@ exit(bad == 0 ? 0 : 1)
 PY
 
 swift "$TMP/decode.swift"
+
+# ---------------------------------------------------------------------------
+# THE WIDGET WITHOUT ITS APP. After midnight the widget draws a feed built for
+# an earlier day. Two paths, both run here against core over the carry-over
+# vectors and 150 fuzzed accounts (packages/mind-core/test/widget-fuzz.ts):
+#   · the ROLL: a feed carries `roll`, core's own tomorrow; at T+1 the widget
+#     draws [roll] + the feed's later days, and at T+2 carry-over moves what is
+#     left — both must equal core's widgetDays for that day;
+#   · a feed with NO roll (an older phone build), a day stale: carriedOver must
+#     equal core's widgetDays for T..T+12, ORDER INCLUDED. Past dates are never
+#     compared, so this holds under the copy rule and the move rule alike.
+# Plus the source table (pickSource) and the leave moments (every one of them).
+cat > "$TMP/stale.mjs" <<'JS'
+import { addDays } from '__MC__/src/day.ts';
+import { sharedForWatch, watchFeed, widgetDays } from '__MC__/src/watch.ts';
+import { carrySpec, caseRecs } from '__MC__/test/carryover-vectors.ts';
+import { widgetStore } from '__MC__/test/widget-fuzz.ts';
+const sig = (days, from, to) => days.filter((d) => d.date >= from && d.date <= to)
+  .map((d) => d.date + '=' + d.lines.map((l) => l.id + (l.isReminder ? 'R' : 'E') + (l.overdue ? '!' : '')).join(',')).join('|');
+const stores = carrySpec().cases.map((c) => ({ name: c.name, today: c.today, recs: caseRecs(c), shared: null }));
+for (let i = 0; i < 150; i++) {
+  const s = widgetStore(1000 + i);
+  stores.push({ name: `fuzz ${i}`, today: s.today, recs: s.recs, shared: s.shared ? sharedForWatch(s.recs, s.shared.partner, s.shared.recs) : null });
+}
+const out = stores.map(({ name, today: T, recs, shared }) => {
+  const core = (t) => widgetDays(recs, t, { sharedRecs: shared?.recs });
+  const prev = watchFeed(recs, addDays(T, -1), shared);
+  delete prev.roll;
+  return {
+    name, T, T1: addDays(T, 1), T2: addDays(T, 2), T12: addDays(T, 12), T13: addDays(T, 13),
+    prev, cur: watchFeed(recs, T, shared),
+    staleWant: sig(core(T), T, addDays(T, 12)),
+    rollWant: sig(core(addDays(T, 1)), addDays(T, 1), addDays(T, 13)),
+    roll2Want: sig(core(addDays(T, 2)), addDays(T, 2), addDays(T, 13)),
+  };
+});
+process.stdout.write(JSON.stringify(out));
+JS
+sed -e "s#__MC__#$MIND_CORE#g" "$TMP/stale.mjs" > "$TMP/stale.mjs.new" && mv "$TMP/stale.mjs.new" "$TMP/stale.mjs"
+npx tsx "$TMP/stale.mjs" > "$TMP/stale.json"
+[ -s "$TMP/stale.json" ] || { echo "the stale-feed fixture came out empty" >&2; exit 1; }
+
+python3 - "$TMP/stale.swift" "$TMP/stale.json" <<'PY'
+import sys
+src = open('apps/app/targets/appwidget/HomeWidget.swift').read()
+def block(start):
+    i = src.index(start)
+    depth, k = 0, src.index('{', i)
+    while True:
+        if src[k] == '{': depth += 1
+        elif src[k] == '}':
+            depth -= 1
+            if depth == 0: break
+        k += 1
+    return src[i:k+1]
+types = '\n'.join(block('struct %s' % n) for n in ['WRow', 'WEvent', 'WFolder', 'WCalendar', 'WDay', 'WLine', 'Feed'])
+types = types.replace(', Identifiable, Hashable', '').replace(', Identifiable', '')
+logic = '\n'.join(block(s).replace('static func', 'func') for s in [
+    'static func carriedOver(', 'static func rolled(', 'static func pickSource(', 'static func leaveMoments('])
+logic += '\n' + block('struct Stamp') + '\n' + block('enum Source')
+open(sys.argv[1], 'w').write('''
+import Foundation
+%s
+%s
+struct Case: Codable { let name: String; let T: String; let T1: String; let T2: String; let T12: String; let T13: String
+    let prev: Feed; let cur: Feed; let staleWant: String; let rollWant: String; let roll2Want: String }
+func sig(_ days: [WDay], _ from: String, _ to: String) -> String {
+    days.filter { $0.date >= from && $0.date <= to }
+        .map { d in d.date + "=" + d.lines.map { $0.id + ($0.isReminder ? "R" : "E") + ($0.overdue ? "!" : "") }.joined(separator: ",") }
+        .joined(separator: "|")
+}
+var bad = 0
+func check(_ ok: Bool, _ why: @autoclosure () -> String) { if !ok { bad += 1; if bad <= 12 { print("widget feed: " + why()) } } }
+let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: URL(fileURLWithPath: "%s")))
+var rolls = 0
+for c in cases {
+    // No roll, a day stale: carriedOver alone, against core for the real today.
+    let stale = sig(carriedOver(rolled(c.prev.days ?? [], roll: c.prev.roll, today: c.T), today: c.T), c.T, c.T12)
+    check(c.prev.roll == nil, "\\(c.name): the no-roll fixture carries a roll")
+    check(stale == c.staleWant, "\\(c.name): a day-stale feed draws \\(stale)\\n    core draws        \\(c.staleWant)")
+    // The roll at midnight.
+    check(c.cur.roll?.date == c.T1, "\\(c.name): roll is for \\(c.cur.roll?.date ?? "nil"), not \\(c.T1)")
+    let r1 = sig(carriedOver(rolled(c.cur.days ?? [], roll: c.cur.roll, today: c.T1), today: c.T1), c.T1, c.T13)
+    check(r1 == c.rollWant, "\\(c.name): at midnight the widget draws \\(r1)\\n    core draws          \\(c.rollWant)")
+    if !(c.cur.roll?.lines.isEmpty ?? true) { rolls += 1 }
+    // Two midnights with no new feed: the roll, then carry-over.
+    let r2 = sig(carriedOver(rolled(c.cur.days ?? [], roll: c.cur.roll, today: c.T2), today: c.T2), c.T2, c.T13)
+    check(r2 == c.roll2Want, "\\(c.name): two days on the widget draws \\(r2)\\n    core draws           \\(c.roll2Want)")
+}
+check(rolls > 20, "only \\(rolls) cases had anything on the rolled day — the roll checks prove too little")
+
+// The source table (HomeWidget.pickSource).
+let H = 3600.0, now = 1_800_000_000.0
+check(pickSource(app: nil, serverAt: nil, now: now) == nil, "nothing at all draws nothing")
+check(pickSource(app: Stamp(at: now - H, dirty: false), serverAt: nil, now: now) == .app, "no pull: the push")
+check(pickSource(app: nil, serverAt: now - H, now: now) == .server, "no push: the pull")
+check(pickSource(app: Stamp(at: now - 2 * H, dirty: false), serverAt: now - H, now: now) == .server, "a newer pull wins")
+check(pickSource(app: Stamp(at: now - H, dirty: false), serverAt: now - 2 * H, now: now) == .app, "a newer push wins")
+check(pickSource(app: Stamp(at: now - H, dirty: false), serverAt: now - H, now: now) == .app, "a tie is the push")
+check(pickSource(app: Stamp(at: now - 2 * H, dirty: true), serverAt: now - H, now: now) == .app, "a dirty push under 12 h beats a newer pull")
+check(pickSource(app: Stamp(at: now - 13 * H, dirty: true), serverAt: now - H, now: now) == .server, "a dirty push over 12 h old does not")
+check(pickSource(app: Stamp(at: nil, dirty: false), serverAt: now - 30 * 24 * H, now: now) == .server, "a push from before stamps loses to any pull")
+
+// Every leave moment of today, not the first four.
+let lines = (0..<7).map { i in WLine(id: "e\\(i)", text: "e", time: String(format: "%%02d:00", 13 + i), isReminder: false, overdue: false,
+                                    color: nil, calendarId: nil, end: String(format: "%%02d:30", 13 + i)) }
+let leaveFeed = Feed(items: [], events: nil, folders: nil, calendars: nil, days: [WDay(date: "2026-08-10", lines: lines)], clock24: nil)
+var cal = Calendar(identifier: .gregorian)
+cal.timeZone = TimeZone(identifier: "America/Chicago")!
+let noon = cal.date(from: DateComponents(year: 2026, month: 8, day: 10, hour: 12))!
+check(leaveMoments(feed: leaveFeed, today: "2026-08-10", now: noon, calendar: cal).count == 7, "every one of seven leave moments is an entry")
+check(leaveMoments(feed: leaveFeed, today: "2026-08-11", now: noon, calendar: cal).isEmpty, "another day's ends are not today's")
+
+print(bad == 0 ? "widget feed: \\(cases.count) stale and rolled feeds draw what core draws; source table and leave moments hold"
+               : "widget feed: \\(bad) MISMATCHES in the stale/roll checks")
+exit(bad == 0 ? 0 : 1)
+''' % (types, logic, sys.argv[2]))
+PY
+swift "$TMP/stale.swift"

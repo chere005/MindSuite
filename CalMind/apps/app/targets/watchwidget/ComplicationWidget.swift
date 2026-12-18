@@ -65,7 +65,7 @@ func stillOn(_ e: Ev, today: String, nowHM: String) -> Bool {
 }
 
 private let hmFmt: DateFormatter = {
-    let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
+    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "HH:mm"; return f
 }()
 
 /// The next two AS OF a moment — the timeline below pre-renders one entry
@@ -90,7 +90,7 @@ func showing(_ evs: [Ev], at d: Date) -> [Ev] {
  — they are the same words on the same wrist.
  */
 private let ymdFmt: DateFormatter = {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f
+    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"; return f
 }()
 
 func todayStr() -> String { ymdFmt.string(from: Date()) }

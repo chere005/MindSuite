@@ -61,6 +61,15 @@ public class WatchBridgeModule: Module {
       Awake.release(hold)
     }
 
+    /// The session the home-screen widget pulls its own records with (WidgetSession.swift); clear on sign-out.
+    Function("shareWidgetSession") { (serverUrl: String, token: String, user: String) -> Bool in
+      WidgetSession.share(serverUrl: serverUrl, token: token, user: user)
+    }
+
+    Function("clearWidgetSession") { () in
+      WidgetSession.clear()
+    }
+
     /// The widget's queued check-offs, handed to JS to apply through the
     /// same toggle as everything else. Returns and clears in one step.
     Function("drainWidgetTicks") { () -> [String] in

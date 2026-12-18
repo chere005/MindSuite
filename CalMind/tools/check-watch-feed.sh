@@ -140,6 +140,13 @@ if _wcarry.replace('WatchDay', 'WDay').replace('WatchLine', 'WLine') != _hcarry:
     print("WatchTabs.carriedOver and HomeWidget.carriedOver have drifted apart — keep the two copies identical")
     raise SystemExit(1)
 fallback += '\n' + _wcarry.replace('static func', 'func')
+# The midnight roll (core's own tomorrow, drawn instead of guessing) is held identical the same way.
+_wroll = lift(tabs, 'rolled')
+_hroll = lift(open('apps/app/targets/appwidget/HomeWidget.swift').read(), 'rolled')
+if _wroll.replace('WatchDay', 'WDay').replace('WatchLine', 'WLine') != _hroll:
+    print("WatchTabs.rolled and HomeWidget.rolled have drifted apart — keep the two copies identical")
+    raise SystemExit(1)
+fallback += '\n' + _wroll.replace('static func', 'func')
 
 # The COMPLICATION's half of the same seam: its own Ev decoder (a separate
 # binary's deliberate copy) and the stillOn filter that finally taught the

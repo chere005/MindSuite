@@ -25,7 +25,7 @@ import Foundation
  */
 enum WatchFormat {
     private static let ymd: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"; return f
     }()
 
     /// From this hour on, a time carries its "pm". 20 = 8pm, the owner's line.
@@ -128,6 +128,8 @@ enum WatchFormat {
     /// point: both sides are zero-padded 24-hour, so '<' is 'earlier'.
     static func hm(_ d: Date) -> String {
         let f = DateFormatter()
+        // POSIX and Gregorian: a 12-hour or non-Gregorian phone must still read 24-hour digits and today's real date.
+        f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian); 
         f.dateFormat = "HH:mm"
         return f.string(from: d)
     }
