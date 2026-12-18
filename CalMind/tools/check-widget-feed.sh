@@ -147,7 +147,7 @@ def grab_priv(name):
 # disagree about how long the grace is.
 _src_all = open('apps/app/targets/appwidget/HomeWidget.swift').read()
 _grace = next(l for l in _src_all.splitlines() if l.startswith('let TICK_GRACE'))
-widget_logic = (_grace + '\n' + grab_func('drawnDays') + '\n' + grab_func('packed') + '\n' + grab_top('toggledTicks') + '\n' + grab_func('drawnHeight') + '\n' + grab_priv('dayHeading') + '\n' + grab_priv('clock12'))
+widget_logic = (_grace + '\n' + grab_func('carriedOver') + '\n' + grab_func('drawnDays') + '\n' + grab_func('packed') + '\n' + grab_top('toggledTicks') + '\n' + grab_func('drawnHeight') + '\n' + grab_priv('dayHeading') + '\n' + grab_priv('clock12'))
 
 # The union rule lives one file over, in the BRIDGE (the reader of what the
 # widgets write) — grabbed the same way, run against the same generated file,
@@ -340,6 +340,38 @@ let nextIds = nextDay.flatMap { $0.lines }.map { $0.id }
 check(!nextIds.contains("e1"), "yesterday's EVENT is over however the stale cache remembers it")
 check(nextIds.contains("late"), "…but yesterday's reminder stays — overdue, not done")
 check(nextIds.contains("e2"), "…and a coming day's event is untouched")
+// CARRY-OVER on that stale feed (mind-core day.ts): yesterday's reminders are
+// not left under yesterday's heading — they are on TODAY, the dated ones
+// overdue, the rider not, each exactly once, and yesterday has no section.
+let staleToday = nextDay.first
+check(staleToday?.isToday == true, "the stale feed's first section is TODAY — got '\(staleToday?.heading ?? "nil")'")
+check(staleToday?.heading.hasPrefix("TODAY · AUG 10") == true, "…headed with the new date — got '\(staleToday?.heading ?? "nil")'")
+let staleFlags = Dictionary(uniqueKeysWithValues: (staleToday?.lines ?? []).map { ($0.id, $0.overdue) })
+check(staleFlags["shown"] == true, "yesterday's own reminder is carried onto today, overdue — got \(staleFlags)")
+check(staleFlags["late"] == true, "an older late reminder is on today, overdue — got \(staleFlags)")
+check(staleFlags["rider"] == false, "the rider rides on today, never overdue — got \(staleFlags)")
+check(nextIds.filter { $0 == "late" }.count == 1 && nextIds.filter { $0 == "shown" }.count == 1, "each carried reminder is drawn once — got \(nextIds)")
+check(!nextDay.contains { $0.heading.hasPrefix("SUN · AUG 9") }, "no section is left for yesterday")
+check(nextDay.dropFirst().first?.lines.contains { $0.id == "e2" } == true, "the coming day follows today")
+// A feed from before `due` existed: a past day's reminder still moves to
+// today (never hidden) and keeps its own flag.
+let oldCache = Feed(items: feed.items, events: feed.events, folders: feed.folders, calendars: feed.calendars, days: [
+    WDay(date: "2026-08-09", lines: [WLine(id: "old", text: "from an old cache", time: nil, isReminder: true, overdue: false, color: nil, calendarId: nil, end: nil)]),
+], clock24: nil)
+let oldDrawn = drawnDays(feed: oldCache, ticked: [], wanted: [], today: "2026-08-10")
+check(oldDrawn.first?.isToday == true && oldDrawn.first?.lines.map { $0.id } == ["old"], "an old cache's reminder is on today, not hidden — got \(oldDrawn.map { $0.heading })")
+// Two days stale, a daily repeat on both past days and on today: one row, overdue.
+let twoStale = Feed(items: feed.items, events: feed.events, folders: feed.folders, calendars: feed.calendars, days: [
+    WDay(date: "2026-08-08", lines: [WLine(id: "daily", text: "d", time: "07:00", isReminder: true, overdue: false, color: nil, calendarId: nil, end: nil, due: "2026-08-08")]),
+    WDay(date: "2026-08-09", lines: [WLine(id: "daily", text: "d", time: "07:00", isReminder: true, overdue: false, color: nil, calendarId: nil, end: nil, due: "2026-08-08")]),
+    WDay(date: "2026-08-10", lines: [WLine(id: "daily", text: "d", time: "07:00", isReminder: true, overdue: false, color: nil, calendarId: nil, end: nil, due: "2026-08-08"),
+                                     WLine(id: "mine", text: "m", time: nil, isReminder: true, overdue: false, color: nil, calendarId: nil, end: nil, due: "2026-08-10")]),
+], clock24: nil)
+let twoDrawn = drawnDays(feed: twoStale, ticked: [], wanted: [], today: "2026-08-10")
+check(twoDrawn.count == 1, "two stale days fold into today — got \(twoDrawn.map { $0.heading })")
+check(twoDrawn.first?.lines.map { $0.id } == ["mine", "daily"], "one row per reminder, untimed first — got \(twoDrawn.first?.lines.map { $0.id } ?? [])")
+check(twoDrawn.first?.lines.first { $0.id == "daily" }?.overdue == true, "the repeat already on today is flagged overdue")
+check(twoDrawn.first?.lines.first { $0.id == "mine" }?.overdue == false, "today's own reminder is not")
 
 // A queued tick STAYS, drawn done, until the app drains it. This asserted the
 // opposite until 2026-08-11 — the row vanished the instant it was tapped, and

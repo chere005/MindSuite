@@ -59,6 +59,49 @@ private func dayLabel(_ date: String) -> String {
 struct SummaryView: View {
     @EnvironmentObject var store: WatchStore
 
+    /// CARRY-OVER on a stale feed (mind-core day.ts, CalMind's most critical
+    /// rule). The feed is built for the day it was written; after midnight its
+    /// first days are past, and a reminder on a past day is still open (the
+    /// feed carries no done rows). It belongs on TODAY: dated ones overdue, an
+    /// undated rider not (`due` tells them apart; a cache from before `due`
+    /// keeps its own flag). A past day keeps only its events, which the caller
+    /// drops. One row per reminder: a repeat already on today keeps its row,
+    /// flagged overdue when a past copy was. Moved rows lead today's own, then
+    /// everything sorts by time, untimed first — core's order for the new day.
+    /// Keep identical to the copy in HomeWidget.swift: tools/check-watch-feed.sh compares them and runs both.
+    static func carriedOver(_ days: [WatchDay], today: String) -> [WatchDay] {
+        var moved: [WatchLine] = []
+        var kept: [WatchDay] = []
+        for day in days {
+            guard day.date < today else { kept.append(day); continue }
+            for l in day.lines where l.isReminder {
+                let late = l.overdue || l.due != nil
+                if let i = moved.firstIndex(where: { $0.id == l.id }) {
+                    if late && !moved[i].overdue { moved[i] = WatchLine(id: l.id, text: l.text, time: l.time, isReminder: true, overdue: true, color: l.color, calendarId: l.calendarId, end: l.end, due: l.due) }
+                } else {
+                    moved.append(WatchLine(id: l.id, text: l.text, time: l.time, isReminder: true, overdue: late, color: l.color, calendarId: l.calendarId, end: l.end, due: l.due))
+                }
+            }
+            let events = day.lines.filter { !$0.isReminder }
+            if !events.isEmpty { kept.append(WatchDay(date: day.date, lines: events)) }
+        }
+        if moved.isEmpty { return days }
+        let at = kept.firstIndex { $0.date >= today } ?? kept.count
+        let own = at < kept.count && kept[at].date == today ? kept[at].lines : []
+        var lines = moved.filter { m in !own.contains { $0.id == m.id } }
+        lines += own.map { l in
+            guard l.isReminder, !l.overdue, moved.contains(where: { $0.id == l.id && $0.overdue }) else { return l }
+            return WatchLine(id: l.id, text: l.text, time: l.time, isReminder: true, overdue: true, color: l.color, calendarId: l.calendarId, end: l.end, due: l.due)
+        }
+        let sorted = lines.enumerated().sorted { a, b in
+            let ta = a.element.time ?? "", tb = b.element.time ?? ""
+            return ta != tb ? ta < tb : a.offset < b.offset
+        }.map { $0.element }
+        let todayDay = WatchDay(date: today, lines: sorted)
+        if at < kept.count && kept[at].date == today { kept[at] = todayDay } else { kept.insert(todayDay, at: at) }
+        return kept
+    }
+
     /// The widget's filter, in the watch's copy — pure and static so
     /// tools/check-watch-feed.sh can run it against the same core feed it
     /// runs HomeWidget's copy against. Keep the two identical; a checker,
@@ -71,7 +114,8 @@ struct SummaryView: View {
     /// rather than drawing a bare heading.
     static func drawnWidgetDays(days: [WatchDay], wanted: Set<String>,
                                 today: String? = nil, nowHM: String? = nil) -> [WatchDay] {
-        days.compactMap { day in
+        // CARRY-OVER first: a past day's reminders onto today (carriedOver).
+        (today.map { carriedOver(days, today: $0) } ?? days).compactMap { day in
             let lines = day.lines.filter { l in
                 // An EVENT on a finished day is over however a stale cache
                 // remembers it (the owner, 2026-08-20) — the watch may not have

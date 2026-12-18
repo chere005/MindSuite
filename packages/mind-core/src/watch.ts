@@ -296,6 +296,14 @@ export type WidgetLine = {
    *  event's end, or an hour past a bare start. Null for a reminder and for
    *  a timeless event: neither expires. */
   end: string | null;
+  /**
+   * A reminder's due date (null: undated, or an event). CARRY-OVER on a stale
+   * feed: after midnight the widget and the watch move a past day's reminder
+   * lines onto TODAY themselves, overdue when dated and not when a rider —
+   * which only this tells apart. Absent in caches written before it; the
+   * Swift side reads it as optional.
+   */
+  due: string | null;
 };
 
 export type WidgetDay = { date: string; lines: WidgetLine[] };
@@ -335,6 +343,7 @@ export function widgetDays(
   // the calendar shows.
   //
   // dayItems() is that rule, and calling it per day is the only way the two
+  // (CARRY-OVER included: yesterday's open reminders land in days[0], overdue)
   // cannot drift — it also brings the pieces the flat list could not know
   // about: a repeat that lands on a date, an overdue reminder still showing
   // on today, and the rider flag.
@@ -376,6 +385,7 @@ export function widgetDays(
         color: calColor.get(e.payload.calendarId) ?? '#60a5fa',
         calendarId: e.payload.calendarId,
         end: eventLeave(e.payload.time, e.payload.end),
+        due: null,
       });
     }
     for (const { rec: r, overdue } of reminders) {
@@ -386,7 +396,7 @@ export function widgetDays(
         // Null when the folder has gone: the widget falls back rather than
         // drawing a box in no colour at all.
         color: folderColor.get(r.payload.folderId) ?? null,
-        calendarId: null, end: null,
+        calendarId: null, end: null, due: r.payload.due || null,
       });
     }
     // A day with nothing on it is not a heading — the widget has room for a

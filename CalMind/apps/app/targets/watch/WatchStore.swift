@@ -77,6 +77,8 @@ struct WatchLine: Codable, Identifiable {
     let calendarId: String?
     /// The leave time, as on WatchEvent above — core's eventLeave answer.
     let end: String?
+    /// A reminder's due date, as on HomeWidget's WLine (carriedOver).
+    var due: String? = nil
 }
 
 /// Receives the phone's application context ({"list": json}) and keeps the last

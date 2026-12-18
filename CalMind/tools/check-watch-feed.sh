@@ -121,6 +121,26 @@ while True:
     k += 1
 fallback += '\n' + tabs[i:k+1].replace('static func', 'func')
 
+# CARRY-OVER on a stale feed: the wrist's carriedOver, lifted the same way, and
+# held IDENTICAL to the widget's copy (only the type names differ). Two copies
+# of CalMind's most critical rule that drift apart are the bug this prevents.
+def lift(text, name):
+    i = text.index('static func %s(' % name)
+    depth, k = 0, text.index('{', i)
+    while True:
+        if text[k] == '{': depth += 1
+        elif text[k] == '}':
+            depth -= 1
+            if depth == 0: break
+        k += 1
+    return text[i:k+1]
+_wcarry = lift(tabs, 'carriedOver')
+_hcarry = lift(open('apps/app/targets/appwidget/HomeWidget.swift').read(), 'carriedOver')
+if _wcarry.replace('WatchDay', 'WDay').replace('WatchLine', 'WLine') != _hcarry:
+    print("WatchTabs.carriedOver and HomeWidget.carriedOver have drifted apart — keep the two copies identical")
+    raise SystemExit(1)
+fallback += '\n' + _wcarry.replace('static func', 'func')
+
 # The COMPLICATION's half of the same seam: its own Ev decoder (a separate
 # binary's deliberate copy) and the stillOn filter that finally taught the
 # face the leave rule (the owner, 2026-08-20 — "still seeing events in watch past
@@ -321,6 +341,19 @@ let staleIds = staleMirror.flatMap { $0.lines }.map { $0.id }
 check(!staleIds.contains("e1"), "yesterday's EVENT is over however the stale cache remembers it")
 check(staleIds.contains("r1"), "…but yesterday's reminder stays — overdue, not done")
 check(staleIds.contains("e2"), "…and a coming day's event is untouched")
+// CARRY-OVER on that stale cache (mind-core day.ts): yesterday's reminder is
+// on the wrist's TODAY, overdue, once — not under yesterday.
+check(staleMirror.first?.date == "2026-08-10", "the stale mirror's first day is today — got \(staleMirror.map { $0.date })")
+check(staleMirror.first?.lines.first { $0.id == "r1" }?.overdue == true, "yesterday's reminder is on today, overdue")
+check(staleIds.filter { $0 == "r1" }.count == 1, "…drawn once — got \(staleIds)")
+check(!staleMirror.contains { $0.date == "2026-08-09" }, "no day is left for yesterday")
+let riderStale = drawnWidgetDays(days: [WatchDay(date: "2026-08-09", lines: [
+    WatchLine(id: "rider", text: "r", time: nil, isReminder: true, overdue: false, color: nil, calendarId: nil, end: nil, due: nil),
+    WatchLine(id: "dated", text: "d", time: nil, isReminder: true, overdue: false, color: nil, calendarId: nil, end: nil, due: "2026-08-09"),
+])], wanted: [], today: "2026-08-10")
+check(riderStale.first?.date == "2026-08-10", "a stale rider and dated reminder land on today")
+check(riderStale.first?.lines.first { $0.id == "rider" }?.overdue == false, "the rider is not overdue")
+check(riderStale.first?.lines.first { $0.id == "dated" }?.overdue == true, "the dated one is")
 let staleEvents = upcoming(list.events ?? [], today: "2026-08-10", nowHM: "08:00")
 check(!staleEvents.contains { $0.id == "e1" }, "the Events page drops yesterday's event from a stale cache")
 check(staleEvents.contains { $0.id == "e2" }, "…without touching tomorrow's")
