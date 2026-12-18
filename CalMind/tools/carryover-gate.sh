@@ -22,7 +22,8 @@ CALLER=$(pwd)
 cd "$(dirname "$0")/.."
 
 fail() { echo "carry-over gate: $*" >&2; exit 1; }
-abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$CALLER" "$1" ;; esac; }
+# A Windows runner passes D:\a\... or D:/a/...: absolute too, never joined to the caller's directory.
+abs() { case "$1" in /*|[A-Za-z]:[\\/]*) printf '%s' "$1" ;; *) printf '%s/%s' "$CALLER" "$1" ;; esac; }
 
 MODE=${1:---core}
 DIR=

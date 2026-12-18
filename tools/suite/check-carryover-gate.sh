@@ -80,6 +80,10 @@ G=CalMind/tools/carryover-gate.sh
 if [ -f "$G" ] && ! grep -v '^[[:space:]]*#' "$G" | grep -Eq '\$\{?[A-Z_]*(SKIP|QUICK|GESTURES|NO_GATE|FORCE)'; then ok "$G reads no skip variable"
 else bad "$G is missing or reads a skip variable"; fi
 OUT=$(sh "$G" --skip 2>&1) && bad "$G --skip was accepted" || case "$OUT" in *"unknown argument"*) ok "$G refuses an unknown flag" ;; *) bad "$G --skip: $OUT" ;; esac
+# desktop-release.yml's Windows job passes the pinned tree as D:\a\_temp\CalMindPin: a drive path is absolute.
+for P in 'Z:\nowhere\CalMindPin' 'Z:/nowhere/CalMindPin'; do
+  OUT=$(sh "$G" --core-of "$P" 2>&1) && bad "$G --core-of $P passed" || case "$OUT" in */Z:*) bad "$G --core-of $P was joined to the caller's directory: $OUT" ;; *) ok "$G --core-of $P stays absolute" ;; esac
+done
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
