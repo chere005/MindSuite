@@ -9,7 +9,7 @@
  * desktop shell sign in through the suite's page /account/app/ (appsignin.ts) when the
  * API says it takes that, and keep the bearer login otherwise. See "Shared sign-in" below.
  */
-import type { SyncRequest, SyncResponse, Transport } from '@calmind/core';
+import type { ProbeResult, SyncRequest, SyncResponse, Transport } from '@calmind/core';
 import { isPublicAccountId } from './accountmode';
 
 export type Session = {
@@ -95,10 +95,11 @@ export async function apiPost<T = Record<string, unknown>>(
   serverUrl: string,
   body: Record<string, unknown>,
   token?: string,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<T> {
   const asUser = cookieUserOf(token);
-  if (asUser !== null) return cookiePost<T>(serverUrl, body, asUser);
-  return answer<T>(await rawPost(serverUrl, body, token ? { Authorization: `Bearer ${token}` } : {}));
+  if (asUser !== null) return cookiePost<T>(serverUrl, body, asUser, timeoutMs);
+  return answer<T>(await rawPost(serverUrl, body, token ? { Authorization: `Bearer ${token}` } : {}, timeoutMs));
 }
 
 export class ApiError extends Error {
@@ -378,12 +379,12 @@ async function csrfFor(serverUrl: string, user: string): Promise<string> {
 }
 
 /** A call made as the cookie session of `user`: no Authorization header, the CSRF secret on every write. */
-async function cookiePost<T>(serverUrl: string, body: Record<string, unknown>, user: string): Promise<T> {
+async function cookiePost<T>(serverUrl: string, body: Record<string, unknown>, user: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
   if (!cookieApi(serverUrl)) throw new ApiError('sign-in required', 401, true);   // a cookie session where the cookie cannot go
   const read = body.action === 'whoami';
   for (let attempt = 0; ; attempt++) {
     const csrf = read ? null : await csrfFor(serverUrl, user);
-    const r = await rawPost(serverUrl, body, csrf ? { 'X-CSRF-Token': csrf } : {});
+    const r = await rawPost(serverUrl, body, csrf ? { 'X-CSRF-Token': csrf } : {}, timeoutMs);
     // The secret is per session: a sign-in in another tab replaced it. Learn it again once (csrfFor also checks WHO is signed in).
     if (!read && attempt === 0 && r.status === 403 && r.data?.shared === true && r.data.error === 'csrf') {
       learned = null;
@@ -411,3 +412,28 @@ export const syncTransport = (s: Session, space = ''): Transport => async (req: 
   );
   return { cursor: r.cursor, changes: r.changes, rejected: r.rejected };
 };
+
+/** A probe that hangs is a failed one: the next is due in seconds. */
+const PROBE_HEADS_TIMEOUT_MS = 10_000;
+
+/**
+ * The server's sequence heads, for core's freshness loop (spec/protocol.json probeRule): the own store's and each of
+ * `spaces`. Never throws. A server without the action (older than the probe) is `unsupported` and the loop falls back
+ * to its 30 s full syncs; a dead token is `signedout`, which the loop answers with the full sync that signs out.
+ * A short timeout: a probe that hangs is a failed one, and the next is due in seconds.
+ */
+export async function probeHeads(s: Session, spaces: string[]): Promise<ProbeResult> {
+  try {
+    const r = await apiPost<{ cursor?: unknown; spaces?: unknown }>(s.serverUrl, { action: 'probe', spaces }, s.token, PROBE_HEADS_TIMEOUT_MS);
+    if (typeof r.cursor !== 'number') return { kind: 'failed' };
+    const heads: Record<string, number> = {};
+    if (r.spaces && typeof r.spaces === 'object') {
+      for (const [k, v] of Object.entries(r.spaces as Record<string, unknown>)) if (typeof v === 'number') heads[k] = v;
+    }
+    return { kind: 'heads', heads: { cursor: r.cursor, spaces: heads } };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 400 && /unknown action/.test(e.message)) return { kind: 'unsupported' };
+    if (e instanceof ApiError && e.status === 401) return { kind: 'signedout' };
+    return { kind: 'failed' };
+  }
+}

@@ -34,3 +34,4 @@ export * from './folds';
 export * from './chefdate';
 export * from './dailylog';
 export * from './refusals';
+export * from './freshness';

@@ -6,11 +6,11 @@
  * only wires them to React, storage, the app lifecycle and the watch.
  */
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
-import { apiPost, type Session, syncTransport, ApiError, restoreWebSession } from './api';
+import { SyncEngine, freshnessLoop, presenceOf, type FreshnessLoop, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
+import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads } from './api';
 import { drainWatchTicks, drainWidgetTicks, onWatchTick, pushWatchIfWidgetMoved, pushWatchList } from './watch';
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
@@ -586,6 +586,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    *  called from the boot, signIn and a finished sync. A ref because those
    *  are defined before mutate exists. */
   const flushTicksRef = useRef<(afterSync: boolean) => void>(() => {});
+  /** Did the last sync reach the server? Read by the freshness loop, which backs off while it does not. */
+  const lastSyncOk = useRef(true);
+  /** The freshness loop (core freshness.ts), told of every finished sync so its full-sync floor restarts from it. */
+  const freshRef = useRef<FreshnessLoop | null>(null);
 
   const syncNow = useCallback(async () => {
     const s = sessionRef.current;
@@ -608,6 +612,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await engine.sync(syncTransport(s), checkInlineNote);
       }
       if (sessionRef.current !== s) return;
+      lastSyncOk.current = true;
       setHydratedBoth(true); // the server has spoken — seeding is safe now
       // Signed in from local mode: only now does this device know every
       // starter the account already had, so fold the adopted ones into them
@@ -657,6 +662,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (e) {
       if (sessionRef.current !== s) return;
+      lastSyncOk.current = false;
       // Offline is normal for a local-first app; a dead token is not.
       setSyncState('offline');
       if (e instanceof ApiError && e.status === 401) {
@@ -679,6 +685,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     persistNow(snapshotOwner(s));
     } finally {
       syncing.current = false;
+      freshRef.current?.synced();
       // Only if there is still a session: the 401 path above clears it and
       // returns through here, and syncing after a sign-out is both useless and
       // a way to resurrect a dead token's error.
@@ -1119,18 +1126,80 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [refresh, syncNow, adoptLocal, enterLocal, openAccountCache]);
 
-  // The revive rule, native edition: sync when the app comes back, and every 30s.
+  // The revive rule: core's freshness loop (freshness.ts) instead of a fixed 30 s poll. It probes the server's heads
+  // (no decrypt there) on a cadence set by how present this surface is and runs the ordinary syncNow only when a head
+  // moved, an edit is owed, or the 30 s floor is due; being shown, focused, resumed or back online probes at once. Every
+  // sync is still syncNow, so carry-over, normalize, ticks and the watch/widget feed run exactly as before.
+  const syncNowRef = useRef(syncNow);
+  syncNowRef.current = syncNow;
+  const signedIn = session !== null;
   useEffect(() => {
-    if (localMode) return; // local mode has nothing to sync: no timer at all
-    const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') void syncNow();
+    if (localMode || !signedIn) return; // local mode has nothing to sync: no timer at all
+    const web = Platform.OS === 'web' && typeof document !== 'undefined' && typeof window !== 'undefined';
+    // Framed (the MindSuite web shell's panes), whether this frame is drawn at all: display:none leaves visibilityState
+    // 'visible' and fires nothing else, but the root stops intersecting (Chromium and WebKit, measured).
+    let rendered = true;
+    const presence = (): Presence => web
+      ? presenceOf({ visible: document.visibilityState !== 'hidden', focused: document.hasFocus(), rendered })
+      : AppState.currentState === 'active' ? 'focused' : 'hidden';
+    const loop = freshnessLoop({
+      now: () => Date.now(),
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      presence,
+      local: () => {
+        // Refused records stay dirty by design (refusals.ts); they are not owed to a retry.
+        const mine = engineRef.current.toSnapshot(), chef = chefRef.current.toSnapshot();
+        const refused = new Set([...engineRef.current.rejected(), ...chefRef.current.rejected()]);
+        return { cursor: mine.cursor, spaces: { [CHEF_SPACE]: chef.cursor }, dirty: [...mine.dirty, ...chef.dirty].some((id) => !refused.has(id)) };
+      },
+      probe: () => {
+        const s = sessionRef.current;
+        return s ? probeHeads(s, [CHEF_SPACE]) : Promise.resolve({ kind: 'failed' as const });
+      },
+      sync: async () => {
+        await syncNowRef.current();
+        return lastSyncOk.current;
+      },
     });
-    const iv = setInterval(() => void syncNow(), 30000);
+    freshRef.current = loop;
+    // Native: the app coming forward is a resume (a full sync, as it always was).
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') loop.nudge(web ? 'shown' : 'resume');
+    });
+    let stopWeb = () => {};
+    if (web) {
+      // Focus without a visibility change (another window was in front), a bfcache restore, the network back, and a
+      // display:none frame drawn again (the MindSuite web shell's tab switch) are each a moment someone is about to look.
+      const onFocus = () => loop.nudge('focus');
+      const onShown = () => { if (document.visibilityState !== 'hidden') loop.nudge('shown'); };
+      const onOnline = () => loop.nudge('online');
+      window.addEventListener('focus', onFocus);
+      window.addEventListener('pageshow', onShown);
+      window.addEventListener('online', onOnline);
+      let io: IntersectionObserver | null = null;
+      if (window.parent !== window && typeof IntersectionObserver === 'function') {
+        io = new IntersectionObserver((entries) => {
+          const now = entries.some((e) => e.isIntersecting);
+          if (now && !rendered) { rendered = true; loop.nudge('shown'); }
+          rendered = now;
+        });
+        io.observe(document.documentElement);
+      }
+      stopWeb = () => {
+        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('pageshow', onShown);
+        window.removeEventListener('online', onOnline);
+        io?.disconnect();
+      };
+    }
     return () => {
       sub.remove();
-      clearInterval(iv);
+      stopWeb();
+      loop.stop();
+      if (freshRef.current === loop) freshRef.current = null;
     };
-  }, [syncNow, localMode]);
+  }, [localMode, signedIn]);
 
   // ...and the web edition of the same rule, for the page itself rather than
   // the data. An installed home-screen app is resumed, not reloaded, so it can
