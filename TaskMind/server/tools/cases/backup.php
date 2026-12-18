@@ -30,14 +30,14 @@ function bk_site(): string {
     $d = harness_dir() . '/site-data';
     mkdir($d, 0700);
     file_put_contents($d . '/taskmind-shared.json', 'ENC1:' . base64_encode(random_bytes(200)));
-    file_put_contents($d . '/taskmind-me-sean.json', 'ENC1:' . base64_encode(random_bytes(50)));
+    file_put_contents($d . '/taskmind-me-alex.json', 'ENC1:' . base64_encode(random_bytes(50)));
     file_put_contents($d . '/taskmind-teams-index.json', 'ENC1:' . base64_encode(random_bytes(20)));
-    foreach (['taskmind-shared.json.lock', 'taskmind-shared.json.0123456789abcdef.tmp', 'caps.json', 'prefs-sean.json', 'mail.log', 'usage.log', 'taskmind.txt'] as $other) { file_put_contents($d . '/' . $other, 'not a TaskMind board file'); }
+    foreach (['taskmind-shared.json.lock', 'taskmind-shared.json.0123456789abcdef.tmp', 'caps.json', 'prefs-alex.json', 'mail.log', 'usage.log', 'taskmind.txt'] as $other) { file_put_contents($d . '/' . $other, 'not a TaskMind board file'); }
     mkdir($d . '/mindsuite-auth');
     file_put_contents($d . '/mindsuite-auth/auth.json', 'accounts');
     return $d;
 }
-const BK_SITE_FILES = ['interim/taskmind-me-sean.json', 'interim/taskmind-shared.json', 'interim/taskmind-teams-index.json'];
+const BK_SITE_FILES = ['interim/taskmind-me-alex.json', 'interim/taskmind-shared.json', 'interim/taskmind-teams-index.json'];
 function bk_out(): string { $o = harness_dir() . '/backup'; mkdir($o, 02770); return $o; }
 /** name => bytes of a zip, read by ZipArchive (an independent reader); null when this PHP has none. */
 function bk_unzip(string $bytes): ?array {
@@ -143,7 +143,7 @@ B\make(harness_dir() . '/never', $o2, BK_NOW, '2.1.0', false, B\KEEP, [$web], $s
 check(microtime(true) - $t > 0.8, 'the backup waited for the board write in progress');
 proc_close($holder);
 check(($e = bk_unzip((string)file_get_contents($o2 . '/' . B\name_for(BK_NOW)))) === null || $e['interim/taskmind-shared.json'] === 'ENC1:written-under-lock', 'and copied what it wrote');
-check(!file_exists($site . '/taskmind-me-sean.json.lock'), 'a board file without a lock file gets none from the job');
+check(!file_exists($site . '/taskmind-me-alex.json.lock'), 'a board file without a lock file gets none from the job');
 
 // ---- 3. The same day again; replace; refusals ----
 file_put_contents($data . '/workspace.enc', 'TM1:changed');

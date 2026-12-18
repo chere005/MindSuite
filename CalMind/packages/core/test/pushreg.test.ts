@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { PUSH_REREGISTER_MS, pushRegistrationDue, type PushRegistration } from '../src/pushreg';
 
 const tok = 'a'.repeat(64);
-const cur = { user: 'sean', server: 'https://example.test/calmind/api/index.php', token: tok, env: 'sandbox' as const };
+const cur = { user: 'alex', server: 'https://example.test/calmind/api/index.php', token: tok, env: 'sandbox' as const };
 
 describe('push registration', () => {
   it('registers when nothing was, or when the account, server, token or environment changed', () => {

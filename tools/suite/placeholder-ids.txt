@@ -66,6 +66,11 @@ mailer     # SMTP login of the fake mail server in the abuse tests
 guestp     # guest address in the meet-request mail tests
 guestb     # second guest address in the meet-request mail tests
 rory       # placeholder account the shared sign-in e2e recovers and resets
+prober     @ CalMind/server/tools/test.php  # throwaway account the server probe action tests sign up
+pusher     @ CalMind/server/tools/test.php  # throwaway account the server wake-up push tests sign up
+nopush     @ CalMind/server/tools/test.php  # throwaway account with no push registration in the wake-up tests
+burster    @ CalMind/server/tools/test.php  # throwaway account the wake-up push burst-limit test signs up
+leaver     @ CalMind/server/tools/test.php  # throwaway account the wake-up push account-removal test signs up
 #
 # --- calendar and folder ids under a person key in CalMind's frozen consumer store and its PlanMind copy (scoped; not people)
 c_main     @ */consumer-store/* */calmind-store/*  # calendar id in the partner's share selection of the frozen store
