@@ -4,11 +4,40 @@
 # plist): "development" is the sandbox APNs, anything else production. A wrong answer is a push the phone never gets
 # and no error anywhere, so the real function is lifted and run against profile-shaped bytes.
 #
+# The entitlement itself is OPT-IN (apps/app/app.config.js): app.json declares none, so a device build signed with a
+# profile that lacks Push Notifications still builds, and the app's APNs registration fails quietly (no token, no
+# wake-up push; the widget and watch follow at iOS's refresh pace). CALMIND_APNS=1 adds aps-environment=development for
+# a profile that has the capability. Checked first, on the real config files.
+#
 #   sh tools/check-push-env.sh
 set -e
 cd "$(dirname "$0")/.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/pushenv.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
+
+node - <<'JS'
+const fs = require('fs'), path = require('path');
+const base = JSON.parse(fs.readFileSync('apps/app/app.json', 'utf8')).expo;
+const make = require(path.resolve('apps/app/app.config.js'));
+const run = (env) => {
+  const keep = { APPLE_TEAM_ID: process.env.APPLE_TEAM_ID, CALMIND_APNS: process.env.CALMIND_APNS };
+  delete process.env.APPLE_TEAM_ID; delete process.env.CALMIND_APNS;
+  Object.assign(process.env, env);
+  try { return make({ config: JSON.parse(JSON.stringify(base)) }); }
+  finally { for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+};
+let bad = 0;
+const check = (ok, what) => { console.log(`  ${ok ? 'ok ' : 'BAD'} ${what}`); if (!ok) bad++; };
+const aps = (c) => c.ios?.entitlements?.['aps-environment'];
+const group = (c) => JSON.stringify(c.ios?.entitlements?.['com.apple.security.application-groups']) === '["group.com.seancheren.calmind"]';
+check(aps(base) === undefined, 'app.json declares no aps-environment (a profile without Push Notifications must still sign)');
+check(aps(run({})) === undefined && group(run({})), 'default build: no push entitlement, the App Group kept');
+check(aps(run({ CALMIND_APNS: '0' })) === undefined, 'CALMIND_APNS=0: still off');
+const on = run({ CALMIND_APNS: '1', APPLE_TEAM_ID: 'TEAMID0000' });
+check(aps(on) === 'development' && group(on) && on.ios.appleTeamId === 'TEAMID0000', 'CALMIND_APNS=1: aps-environment development, beside the App Group and the team');
+check(base.ios?.infoPlist?.UIBackgroundModes?.includes('remote-notification'), 'remote-notification stays a background mode (harmless without the entitlement)');
+process.exit(bad ? 1 : 0);
+JS
 
 python3 - "$TMP/main.swift" <<'PY'
 import sys

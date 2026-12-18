@@ -6,6 +6,7 @@
 #   sh tools/check-ios-generated.sh
 set -u
 cd "$(dirname "$0")/.."
+unset CALMIND_APNS
 . tools/ios-generated.sh
 
 T=$(mktemp -d "${TMPDIR:-/tmp}/calmind-iosgen.XXXXXX")
@@ -46,6 +47,10 @@ fresh_app; sed -i '' 's/1.0.0/1.1.0/; s/"buildNumber":"1"/"buildNumber":"2"/' "$
           sed -i '' 's/"version":"1.0.0"/"version":"1.1.0"/' "$A/package.json"
           expect fresh "a version bump alone does not regenerate (the lane syncs it)"
 fresh_app; printf 'struct W { let x = 1 }' > "$A/targets/watch/W.swift"; expect fresh "a Swift edit alone does not regenerate (compiled in place)"
+fresh_app; printf 'module.exports = ({ config }) => config;' > "$A/app.config.js"; expect stale "app.config.js changed"
+fresh_app; CALMIND_APNS=1; export CALMIND_APNS; expect stale "generated with push off, built with CALMIND_APNS=1"
+          ios_inputs_key "$A" > "$A/ios/.prebuild-inputs"; expect fresh "regenerated with push on, built with it on"
+          unset CALMIND_APNS; expect stale "and back off"
 
 echo
 echo "$PASS passed, $FAIL failed"

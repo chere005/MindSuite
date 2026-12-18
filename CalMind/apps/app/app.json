@@ -17,8 +17,7 @@
       "entitlements": {
         "com.apple.security.application-groups": [
           "group.com.seancheren.calmind"
-        ],
-        "aps-environment": "development"
+        ]
       },
       "infoPlist": {
         "UIBackgroundModes": [
