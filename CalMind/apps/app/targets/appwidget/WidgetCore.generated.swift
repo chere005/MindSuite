@@ -3,7 +3,7 @@
 // tools/check-widget-core.sh fails while this differs from a fresh build of current core.
 import Foundation
 
-let WIDGET_CORE_DIGEST = "6146e108d65622b1007ca678eb12902c8e2f86e2eef8dd4354bd6d7c99179c0a"
+let WIDGET_CORE_DIGEST = "c24098e42ad9a5e1c14f5fc8a6a75515b0ab02a66165fbbf10fdd9de21d6acb0"
 
 let WIDGET_CORE_JS = #"""
 var CalMindCore = (function(exports) {
@@ -261,9 +261,15 @@ var CalMindCore = (function(exports) {
 	* LATE are separate: a late reminder is collected onto today whether or not it
 	* is ticked, so the grace has a row to hold, while `overdue` — what paints it
 	* late — means late AND open.
+	*
+	* An OPEN reminder is on no day before today (I3): carry-over MOVES it, and its
+	* due date and past occurrences no longer list it or mark it. That is the one
+	* place `done` does decide belonging, and only for past days: a done one stays
+	* on its own days as history (Completed), and a late one on today for the grace.
 	*/
 	function reminderOnDay(p, mode, date, today, onDate) {
 		if (mode === "none") return null;
+		if (!p.done && date < today) return null;
 		const rider = !p.due && mode === "all" && date === today;
 		const late = !!p.due && p.due < today && date === today;
 		if (!rider && !onDate && !late) return null;
@@ -281,7 +287,8 @@ var CalMindCore = (function(exports) {
 	/**
 	* Everything on `date`, in the panel's order: events and reminders together.
 	* `today` decides carry-over: on today, every late open reminder is added
-	* (overdue) beside today's own, and the undated riders (see the header).
+	* (overdue) beside today's own, and the undated riders; on an earlier day, no
+	* open reminder is (moved, I3; see the header).
 	*/
 	function dayItems(recs, date, today, modes) {
 		const events = of(recs, "event").filter((e) => {
