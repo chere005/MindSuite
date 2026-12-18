@@ -343,6 +343,31 @@ function op_mark_calmind(array $input, string $user, string $dir): array {
 }
 
 /**
+ * What the CalMind reply for `$viewer` on [from, to] depends on, as one opaque tag, read without decrypting anything: each person's
+ * CalMind store as it lies (inode, size and mtime: CalMind writes by rename, so every commit is a new inode) and its clear sequence
+ * sidecar (`records-<user>.json.seq`, CalMind's records.php rs_seq_note: the exact head), the household's marks file, the Both
+ * calendar config, the planner day, this file, and the request itself. The client sends back the tag it holds and is answered
+ * `unchanged` when nothing moved, so the Day view can ask every poll (12 s) and decrypt only when CalMind actually changed.
+ */
+function calmind_tag(string $dir, string $viewer, mixed $from, mixed $to, string $marksDir, string $planDir, string $today): string {
+    if (!in_array($viewer, pm_person_lists(), true)) { throw new RequestError('Access denied.', 403, 'forbidden'); }
+    $stat = static function (string $file): array {
+        clearstatcache(true, $file);
+        $st = @stat($file);
+        return $st === false ? [] : [$st['ino'], $st['size'], $st['mtime']];
+    };
+    $parts = [__FILE__ => $stat(__FILE__), 'req' => [$viewer, $from, $to, $today]];
+    foreach (pm_person_lists() as $person) {
+        $file = $dir . '/records-' . $person . '.json';
+        $seq = @file_get_contents($file . '.seq', false, null, 0, 32);
+        $parts[$person] = [$stat($file), is_string($seq) ? $seq : null];
+    }
+    $parts['marks'] = $stat($marksDir . '/' . CALMIND_MARKS_FILE);
+    $parts['both'] = $stat($planDir . '/calmind-both-calendar.json');
+    return substr(hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR)), 0, 32);
+}
+
+/**
  * GET ?calmind=1&from=&to=: the CalMind pieces `$viewer` may see on those planner days (at most CALMIND_RANGE_MAX of them). The
  * viewer's own calendars whole; the other person's only what they share with the viewer, while both name each other as partners.
  */

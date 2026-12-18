@@ -1,4 +1,4 @@
-import type { ApiError, ApiErrorCode, CalmindReply, CapName, Mutation, Session, SetBothColorReply, SetBothColorRequest, ColorKey, SetCalmindReply, SetCalmindRequest, CalmindMark, MarkCalmindReply, MarkCalmindRequest, SetThemeReply, SetThemeRequest, Snapshot, SnapshotUnchanged } from '@planmind/core';
+import type { ApiError, ApiErrorCode, CalmindReply, CalmindUnchanged, CapName, Mutation, Session, SetBothColorReply, SetBothColorRequest, ColorKey, SetCalmindReply, SetCalmindRequest, CalmindMark, MarkCalmindReply, MarkCalmindRequest, SetThemeReply, SetThemeRequest, Snapshot, SnapshotUnchanged } from '@planmind/core';
 import { RELEASE_HEADER } from './release';
 import { appUrl, isWeb } from './config';
 
@@ -79,8 +79,9 @@ export function createApi({ csrf, signedOut, release, cookie }: Deps) {
     send: (mutation: Mutation) => call(mutation) as Promise<Snapshot>,
     /** POST the person's color theme (an account preference, not planner data); the reply names the theme the server stored. */
     setTheme: (theme: string) => call({ action: 'setTheme', theme }) as Promise<SetThemeReply>,
-    /** GET CalMind's events on the planner days `from` to `to` (read from CalMind's store by the server, read-only). */
-    calmind: (from: string, to: string) => call(undefined, undefined, `calmind=1&from=${from}&to=${to}`) as Promise<CalmindReply>,
+    /** GET CalMind's events on the planner days `from` to `to` (read from CalMind's store by the server, read-only); `tag` is the reply held. */
+    calmind: (from: string, to: string, tag?: string) =>
+      call(undefined, undefined, `calmind=1&from=${from}&to=${to}${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`) as Promise<CalmindReply | CalmindUnchanged>,
     /** POST whether the Day shows CalMind's events (an account preference beside the theme); the reply names what the server stored. */
     setCalmind: (hidden: boolean) => call({ action: 'setCalmind', hidden }) as Promise<SetCalmindReply>,
     /** POST a tick, untick or delete of a CalMind reminder, kept by the planner only; `date` is the day it was made on. */

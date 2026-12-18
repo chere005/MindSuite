@@ -3,7 +3,7 @@ import { ApiFailure, type Loaded } from '../src/api';
 import { makeContext, setPhoneWidth } from '../src/store';
 import { webLifecycle } from '../src/lifecycle';
 import { createReleaseWatch } from '../src/release';
-import { createState, type StateIo } from '../src/state';
+import { createState, POLL_MS, type StateIo } from '../src/state';
 import { choreMark, choreTurns, dayChores, type ChoreMark, type ChoreRule, type ListRecord, type Mutation, type Session, type Snapshot } from '@planmind/core';
 
 // Runs in `npm run test:core` (vitest.config.ts includes app/**/*.test.ts) on a fake clock, with no DOM.
@@ -881,6 +881,45 @@ describe("CalMind's all-day events (#171)", () => {
     release();
     await vi.advanceTimersByTimeAsync(0);
     expect(calmind).toHaveBeenCalledTimes(1);
+    stop(); made.close();
+  });
+  it('a CalMind change reaches the open Day within one poll (12 s), where it used to wait for every fifth (60 s)', async () => {
+    const reply = { events: [], allDay: [] as unknown[] };
+    const { made } = withCalmind(reply);
+    const stop = made.start();
+    await vi.advanceTimersByTimeAsync(0);
+    reply.allDay = [item];
+    await vi.advanceTimersByTimeAsync(POLL_MS + 100);
+    expect(made.calmindAllDay).toEqual([item]);
+    stop(); made.close();
+  });
+  it('sends back the tag it holds, keeps what it holds on unchanged, and takes the next tagged reply whole', async () => {
+    const tags: (string | undefined)[] = [];
+    let next: unknown = { events: [], allDay: [], tag: 't1' };
+    const calmind = vi.fn(async (_from: string, _to: string, tag?: string) => { tags.push(tag); return next as never; });
+    const made = createState(session(5), { ...io, calmind });
+    const changes: string[] = [];
+    made.subscribe(c => changes.push(c));
+    const stop = made.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tags).toEqual([undefined]);
+    next = { unchanged: true, tag: 't1' };
+    const before = changes.filter(c => c === 'data').length;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2 + 100);
+    expect(tags.slice(1)).toEqual(['t1', 't1']);
+    expect(made.calmindAllDay).toEqual([]);
+    expect(changes.filter(c => c === 'data').length, 'unchanged redraws nothing').toBe(before);
+    next = { events: [], allDay: [item], tag: 't2' };
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(made.calmindAllDay).toEqual([item]);
+    next = { unchanged: true, tag: 't2' };
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(tags.at(-1)).toBe('t2');
+    expect(made.calmindAllDay).toEqual([item]);
+    // A jump outside the held days asks for the new range whole, without the old tag.
+    made.go('2027-03-15');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tags.at(-1)).toBeUndefined();
     stop(); made.close();
   });
   it('a change in the all-day list alone redraws the page', async () => {

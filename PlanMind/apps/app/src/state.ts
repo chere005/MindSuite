@@ -1,4 +1,4 @@
-import { DEFAULT_SIDEBAR, mutationKeys, periodStart, predict, predictable, type CalmindAllDay, type CalmindEvent, applyCalmindMark, type CalmindMark, type CalmindReminder, type MarkCalmindReply, type CalmindReply, type SetCalmindReply, type SetBothColorReply, type ColorKey, personalSettings, type Settings, periodWindow, resolveSelection, shiftPeriod, todayIn, type ApiErrorCode, type Mutation, type Selection, type Session, type SetThemeReply, type SidebarState, type Snapshot, type View } from '@planmind/core';
+import { DEFAULT_SIDEBAR, mutationKeys, periodStart, predict, predictable, type CalmindAllDay, type CalmindEvent, applyCalmindMark, type CalmindMark, type CalmindReminder, type MarkCalmindReply, type CalmindReply, type CalmindUnchanged, type SetCalmindReply, type SetBothColorReply, type ColorKey, personalSettings, type Settings, periodWindow, resolveSelection, shiftPeriod, todayIn, type ApiErrorCode, type Mutation, type Selection, type Session, type SetThemeReply, type SidebarState, type Snapshot, type View } from '@planmind/core';
 import { shiftDate } from '@planmind/core';
 import { ApiFailure, type Loaded } from './api';
 import type { Place } from './place';
@@ -14,8 +14,8 @@ export type StateIo = {
   send(mutation: Mutation): Promise<Snapshot>;
   /** The account's color theme; resolves with the theme the server stored. */
   setTheme(theme: string): Promise<SetThemeReply>;
-  /** CalMind's events on the planner days `from` to `to` (left out: none are drawn). */
-  calmind?(from: string, to: string): Promise<CalmindReply>;
+  /** CalMind's events on the planner days `from` to `to` (left out: none are drawn); `tag` is the reply held, answered `unchanged` when still current. */
+  calmind?(from: string, to: string, tag?: string): Promise<CalmindReply | CalmindUnchanged>;
   /** Whether the Day shows CalMind's events; resolves with what the server stored. */
   setCalmind?(hidden: boolean): Promise<SetCalmindReply>;
   /** Ticks, unticks or deletes a CalMind reminder in the planner only. */
@@ -35,8 +35,13 @@ export type ThemeResult = { ok: true } | { ok: false; message: string };
 
 export const POLL_MS = 12000;
 export const PREFS_DEBOUNCE_MS = 400;
-/** CalMind's events are asked for again every this many polls (a minute), and for the days around the open one. */
-export const CALMIND_EVERY = 5;
+/**
+ * CalMind's events are asked for again every this many polls, and for the days around the open one. Every poll (12 s) since the
+ * reply carries a tag (planner_calmind.php calmind_tag): an unchanged CalMind costs the server a stat, not a decrypt, so a reminder
+ * added in CalMind reaches the open Day within a poll instead of a minute (the owner, 2026-12-18: "make sure things are auto updating
+ * and quickly").
+ */
+export const CALMIND_EVERY = 1;
 export const CALMIND_BEFORE = 3, CALMIND_AFTER = 27;
 const UNCERTAIN = 'The connection was interrupted. Your change may have saved. Refresh before retrying; your draft is still here.';
 const sameSelection = (a: Selection, b: Selection) => a.base === b.base && a.overlays.length === b.overlays.length && a.overlays.every((id, i) => id === b.overlays[i]);
@@ -101,6 +106,8 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
   let calmindReminders: CalmindReminder[] = [], calmindMarks = 0, calmindMarking = 0, calmindLine: Promise<void> = Promise.resolve();
   // A sync asked for while a read is out (a jump to other days, CalMind shown again): run once that read settles, never dropped.
   let calmindQueued: { again: boolean } | null = null;
+  /** The tag of the reply held (calmindEvents and the rest, over calmindRange); undefined from an older server or before the first. */
+  let calmindTag: string | undefined;
   // This person's own color for Both: the one the server last confirmed, and a pick on screen while it saves (null: the household default).
   let bothColor: ColorKey | null = initial.bothColor ?? null, bothTry = 0, bothSaving = false;
   let bothConfirmed: ColorKey | null = bothColor, bothQueue: Promise<void> | null = null;
@@ -155,8 +162,11 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
     calmindFetching = true;
     const marksBefore = calmindMarks;
     try {
-      const reply = await io.calmind(from, to);
-      if (!alive || !Array.isArray(reply?.events)) { return; }
+      // The tag only for the range it names: a new range is read whole.
+      const reply = await io.calmind(from, to, held ? calmindTag : undefined);
+      if (!alive || !reply) { return; }
+      if ('unchanged' in reply) { return; } // what is held is still what CalMind holds
+      if (!Array.isArray(reply.events)) { return; }
       // An older server sends no all-day list: none.
       // Read while a mark was made or on its way: it may not have it yet, and the mark asks again when it is done.
       if (marksBefore !== calmindMarks || calmindMarking) { return; }
@@ -164,6 +174,7 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
       const reminders = Array.isArray(reply.reminders) ? reply.reminders : [];
       const changed = JSON.stringify(reply.events) !== JSON.stringify(calmindEvents) || JSON.stringify(allDay) !== JSON.stringify(calmindAllDay) || JSON.stringify(reminders) !== JSON.stringify(calmindReminders);
       calmindEvents = reply.events; calmindAllDay = allDay; calmindReminders = reminders; calmindRange = { from, to };
+      calmindTag = typeof reply.tag === 'string' ? reply.tag : undefined;
       if (changed && !calmindHidden) { epoch++; emit('data'); }
     } catch { /* kept as it was; the next poll asks again */ }
     finally {

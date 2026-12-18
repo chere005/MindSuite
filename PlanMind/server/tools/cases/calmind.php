@@ -3,7 +3,7 @@ declare(strict_types=1);
 // CalMind's events on the Day schedule: the read-only reader of CalMind's store (planner_calmind.php). Decryption the way CalMind
 // writes, fail-closed reads, repeats as CalMind's spec has them, the 7a-to-7a planner day, and the share rules (own calendars
 // whole, the other person's shared calendars only while both name each other).
-use function PlanMind\{calmind_allday_pieces, calmind_both_calendar, calmind_events, calmind_marks, calmind_pieces, calmind_records, calmind_reminder_pieces, calmind_repeat_step, op_mark_calmind, op_set_calmind};
+use function PlanMind\{calmind_allday_pieces, calmind_both_calendar, calmind_events, calmind_tag, calmind_marks, calmind_pieces, calmind_records, calmind_reminder_pieces, calmind_repeat_step, op_mark_calmind, op_set_calmind};
 
 /** A CalMind data dir written as CalMind's store_write does: ENC1, a random IV, AES-256-CBC under SHA-256 of .datakey. */
 $cm_write = function (string $dir, string $user, array $recs): void {
@@ -205,3 +205,33 @@ $seen = fn(array $marks = []) => array_map(fn($r) => $r['owner'] . ':' . explode
 $bytes = [file_get_contents("$dir/records-alex.json"), file_get_contents("$dir/records-sam.json")];
 check($seen() === ['alex:mine', 'sam:open'], 'the partner\'s reminders only from shared folders: ' . json_encode($seen()));
 check($seen(['alex:mine:2026-11-10' => ['hidden' => true]]) === ['sam:open'] && $bytes === [file_get_contents("$dir/records-alex.json"), file_get_contents("$dir/records-sam.json")], 'a planner delete never writes CalMind');
+
+// ---- The reply tag: the Day view asks every poll, and only a CalMind change costs a decrypt ----
+$tagDir = harness_dir(); $tagPlan = harness_dir(); $tagMarks = harness_dir();
+file_put_contents("$tagDir/.datakey", bin2hex(random_bytes(32)) . "\n");
+$tag = fn(string $viewer = 'alex', string $from = '2026-11-10', string $to = '2026-11-12', string $today = '2026-11-10')
+    => calmind_tag($tagDir, $viewer, $from, $to, $tagMarks, $tagPlan, $today);
+$t0 = $tag();
+check($t0 === $tag() && strlen($t0) === 32, 'nothing moved: the same tag');
+$cm_write($tagDir, 'alex', $ev('a', '2026-11-10', '09:00'));
+$t1 = $tag();
+check($t1 !== $t0, 'a CalMind store appearing moves it');
+// CalMind commits by rename (a new inode) and writes its sequence sidecar after: either one alone moves the tag.
+$tmp = "$tagDir/records-alex.json.tmp";
+copy("$tagDir/records-alex.json", $tmp);
+rename($tmp, "$tagDir/records-alex.json");
+$t2 = $tag();
+check($t2 !== $t1, 'a commit (the store renamed into place) moves it');
+file_put_contents("$tagDir/records-sam.json.seq", '7');
+$t3 = $tag();
+check($t3 !== $t2, 'the partner\'s sequence head moving moves it');
+check($tag() === $t3, 'and then it holds');
+file_put_contents("$tagMarks/calmind-reminders.json", '{}');
+check($tag() !== $t3, 'a planner mark moves it');
+$t4 = $tag();
+file_put_contents("$tagPlan/calmind-both-calendar.json", '{}');
+check($tag() !== $t4, 'the Both calendar config moves it');
+$t5 = $tag();
+check($tag('sam') !== $t5 && $tag('alex', '2026-11-11') !== $t5 && $tag('alex', '2026-11-10', '2026-11-12', '2026-11-11') !== $t5,
+    'another viewer, range or planner day is another tag');
+refuses(fn() => calmind_tag($tagDir, 'outsider', '2026-11-10', '2026-11-10', $tagMarks, $tagPlan, '2026-11-10'), 403, 'forbidden');

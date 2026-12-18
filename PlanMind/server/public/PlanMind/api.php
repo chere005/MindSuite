@@ -22,9 +22,15 @@ try {
     if ($method === 'GET' && isset($_GET['calmind'])) {
         // CalMind's events for a run of planner days: read from CalMind's own store, read-only (planner_calmind.php).
         session_write_close();
+        // ?tag= is the reply the client holds: nothing moved (calmind_tag, no decrypt) is answered `unchanged`.
+        $tag = \PlanMind\calmind_tag($calmindDir, $user, $_GET['from'] ?? null, $_GET['to'] ?? null, pm_calmind_marks_dir(), $planDir, pm_today());
+        if (($_GET['tag'] ?? null) === $tag) {
+            echo json_encode(['unchanged' => true, 'tag' => $tag], JSON_THROW_ON_ERROR);
+            exit;
+        }
         $bothCalendar = \PlanMind\calmind_both_calendar($planDir);
         $marks = \PlanMind\calmind_marks(pm_calmind_marks_dir());
-        echo json_encode(\PlanMind\calmind_events($calmindDir, $user, $_GET['from'] ?? null, $_GET['to'] ?? null, $bothCalendar, $marks, pm_today()), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        echo json_encode(\PlanMind\calmind_events($calmindDir, $user, $_GET['from'] ?? null, $_GET['to'] ?? null, $bothCalendar, $marks, pm_today()) + ['tag' => $tag], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     } elseif ($method === 'GET') {
         $csrf = $_SESSION['csrf']; $theme = theme_get(); $calmind = pm_calmind_hidden() ? 'hidden' : 'shown'; $bothColor = \PlanMind\both_color_get(); session_write_close();
         $data = pm_store()->transaction('tasks', fn($db) => $db);

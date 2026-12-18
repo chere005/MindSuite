@@ -31,8 +31,13 @@ export function calmindTodos(reminders: readonly CalmindReminder[], date: string
 /** The list as a mark leaves it, for the screen before the server answers. */
 export const applyCalmindMark = (reminders: readonly CalmindReminder[], id: string, mark: CalmindMark): CalmindReminder[] =>
   mark === 'hidden' ? reminders.filter(r => r.id !== id) : reminders.map(r => r.id === id ? { ...r, done: mark === 'done' } : r);
-/** GET ?calmind=1&from=&to= (`allDay` and `reminders` are absent from an older server: none). */
-export type CalmindReply = { events: CalmindEvent[]; allDay?: CalmindAllDay[]; reminders?: CalmindReminder[] };
+/**
+ * GET ?calmind=1&from=&to=[&tag=] (`allDay` and `reminders` are absent from an older server: none). `tag` names this reply; sent
+ * back, the server answers `{unchanged: true}` when nothing it is built from has moved (planner_calmind.php calmind_tag), so the
+ * Day view asks every poll and CalMind is decrypted only when it changed. An older server sends no tag and is asked in full.
+ */
+export type CalmindReply = { events: CalmindEvent[]; allDay?: CalmindAllDay[]; reminders?: CalmindReminder[]; tag?: string };
+export type CalmindUnchanged = { unchanged: true; tag: string };
 /** Whether the Day schedule shows CalMind's events: an account preference (the account library's prefs file, beside the theme). */
 export type CalmindVisibility = 'shown' | 'hidden';
 export type SetCalmindRequest = { action: 'setCalmind'; hidden: boolean };
