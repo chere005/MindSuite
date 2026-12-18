@@ -125,7 +125,51 @@ function rs_drop(array $cfg, string $user, string $space): void
     $file = records_file($cfg, $user, $space);
     with_lock($cfg, rs_json_lock($user, $space), function () use ($file) {
         if (is_file($file) && !unlink($file)) { throw new RuntimeException('could not delete account records'); }
+        @unlink(rs_seq_file($file));
     });
+}
+
+/**
+ * The store's sequence head, cheaply: what the `probe` action answers, so an open client can ask "has anything changed?"
+ * every few seconds without the cost of a sync. No record body is read, nothing is decrypted, no lock is taken.
+ *
+ *  - sql: the head row (rs_heads), one indexed SELECT.
+ *  - json: the clear sidecar `<store>.seq` that every commit writes after the store itself (JsonRecordSet::commit). The
+ *    sidecar is a hint, never the truth: it is written after the store's rename, so it can lag one commit for a moment
+ *    (the next probe sees it) and never runs ahead. A sidecar that is missing or not a number (a store from before the
+ *    probe, a failed write) is rebuilt once, under the store's lock, from the store itself.
+ */
+function rs_head(array $cfg, string $user, string $space): int
+{
+    if (rs_driver($cfg) === 'sql') {
+        return (new SqlRecordSet(rs_pdo($cfg), rs_cipher($cfg), $space, $user, false))->seq();
+    }
+    $file = records_file($cfg, $user, $space);
+    $hint = @file_get_contents(rs_seq_file($file));
+    if (is_string($hint) && preg_match('/\A\d{1,18}\z/', $hint)) { return (int) $hint; }
+    return (int) with_lock($cfg, rs_json_lock($user, $space), function () use ($cfg, $file) {
+        if (!is_file($file)) { return 0; }
+        $seq = JsonRecordSet::open($cfg, $file)->seq();
+        rs_seq_note($file, $seq);
+        return $seq;
+    });
+}
+
+/** Where a JSON store's sequence sidecar lives: beside it, never matching `records-*.json` (rs_each_with_type's walk). */
+function rs_seq_file(string $file): string
+{
+    return $file . '.seq';
+}
+
+/** Write the sidecar; on failure remove it, so the next probe rebuilds it from the store rather than read a stale one. */
+function rs_seq_note(string $file, int $seq): void
+{
+    try {
+        \MindSuite\Files\atomic_write(rs_seq_file($file), (string) $seq);
+    } catch (Throwable $e) {
+        error_log('calmind records: sequence sidecar not written: ' . $e->getMessage());
+        @unlink(rs_seq_file($file));
+    }
 }
 
 /**
@@ -178,6 +222,7 @@ function rs_import(array $cfg, string $user, string $space, array $db): void
     }
     with_lock($cfg, rs_json_lock($user, $space), function () use ($cfg, $user, $space, $seq, $recs) {
         store_write($cfg, records_file($cfg, $user, $space), ['seq' => $seq, 'recs' => $recs]);
+        rs_seq_note(records_file($cfg, $user, $space), $seq);
     });
 }
 
@@ -252,6 +297,8 @@ final class JsonRecordSet implements RecordSet
     {
         if (!$this->dirty && !$this->plain) { return; }
         store_write($this->cfg, $this->file, ['seq' => $this->seq, 'recs' => $this->recs]);
+        // After the store, so the probe's hint can lag a commit but never announce one that did not land.
+        rs_seq_note($this->file, $this->seq);
         $this->dirty = $this->plain = false;
         $this->exists = true;
     }

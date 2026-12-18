@@ -171,6 +171,7 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 | `passkey_login_begin` / `_finish` | — | Sign in with a passkey → `{ token }`. |
 | `passkey_list` / `passkey_remove` | Bearer | Manage passkeys. |
 | `sync` | Bearer | The record round-trip — see below. |
+| `probe` | Bearer | `{ cursor, spaces: {space: head} }`: the sequence heads only, for an open client's "anything new?" check — see Probe below. |
 | `shared_pull` / `shared_put` | Bearer | Read/write the caller's share record. |
 | `spaces` | — | `{ spaces: [...] }` — the sync spaces this server knows. |
 | `health` | — | `{ mailWorker: "ok"\|"missing" }` — `missing` only when mail is enabled and no usable worker binary exists (set `php_bin` with `tools/server-config.sh`); no paths or config values. |
@@ -297,6 +298,21 @@ POST <base>/api/index.php    Authorization: Bearer <token>
 - **`space`** omitted is the default CalMind store; `"chef"` is MealMind's,
   a separate store (`records-chef-<user>.json`) under the same login. Unknown
   space → `400`.
+
+### Probe
+
+```
+{ "action": "probe", "spaces": ["chef"]? }  →  { "ok": true, "cursor": N, "spaces": { "chef": M } }
+```
+
+The heads alone ([`spec/protocol.json`](../../packages/mind-core/spec/protocol.json) `probeRule`): `cursor` is the
+caller's own store's sequence head, the value the next `sync` would answer as its cursor, and `spaces` has the head of
+each named space the server knows (an unknown one is left out; `spaces` is `{}` when none). No record is read or
+decrypted and no lock is taken: the SQL driver reads its `rs_heads` row, the JSON driver a clear sidecar
+`records-<user>.json.seq` that every commit writes after the store (rebuilt once from the store when missing). A head
+moves exactly when a commit lands, never on an echo or a no-op. Clients probe on core's `freshness.ts` cadence (every
+4 s focused, 15 s visible, 60 s hidden) and sync only when a head is past their cursor, with a full sync every 30 s
+while shown (the partner's shared records and anything the probe cannot see). Not written to `usage.log`.
 
 ### A record
 

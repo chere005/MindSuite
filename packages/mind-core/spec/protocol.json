@@ -29,5 +29,20 @@
   "rejectReasonsSource": "app.php handle_sync — `rejectedWhy` maps each rejected id to one of these, so a client can say WHY a record stayed on the device (too long is the user's to fix; the rest are the app's bug)",
   "droppedResponse": "a row that carries no string id cannot be named, so the reply COUNTS it in `dropped` instead of losing it without a word; clients check id, type and updated against this contract before sending, so their own rows never land there",
   "maxBatch": 500,
-  "maxBatchSource": "app.php MAX_BATCH — the most changes the server takes in one push; core's SYNC_MAX_BATCH must equal it, or a full batch is either refused whole or silently truncated"
+  "maxBatchSource": "app.php MAX_BATCH — the most changes the server takes in one push; core's SYNC_MAX_BATCH must equal it, or a full batch is either refused whole or silently truncated",
+  "probeRequest": {
+    "action": "probe",
+    "spaces": [
+      "chef"
+    ]
+  },
+  "probeResponse": {
+    "ok": true,
+    "cursor": 0,
+    "spaces": {
+      "chef": 0
+    }
+  },
+  "probeRule": "Bearer. `cursor` is the caller's own store's sequence head and `spaces` the head of each space named in the request (a space the server does not know is left out, never a 400). A head equals the `cursor` the next sync of that store would answer: it moves exactly when a sync, shared write or import commits a change, never on an echo or a no-op, and may lag a commit by a moment but never runs ahead of one. No record is read or decrypted and no lock is taken. A client syncs that store when a head is past its cursor; a dead token is 401 as for sync.",
+  "probeSource": "app.php handle_probe and records.php rs_head; the client's cadence is CalMind packages/core freshness.ts"
 }

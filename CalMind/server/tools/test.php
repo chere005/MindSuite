@@ -328,6 +328,48 @@ t('the cursor only ever advances', function () use ($tokenA, $rec) {
     ok($c2 > $c1, "a push advances it ($c1 -> $c2)");
     eq($c2, api(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tokenA)['body']['cursor'], 'a pull leaves it');
 });
+t('probe: the head is the cursor the next sync answers; it moves exactly when a commit lands (spec/protocol.json probeRule)', function () use ($rec, $scratch, $driver) {
+    global $root;
+    $spec = json_decode((string) file_get_contents($root . '/../../packages/mind-core/spec/protocol.json'), true);
+    $tok = signup('prober', 'prober@example.com', 'proberpass')['body']['token'];
+    $p = api($spec['probeRequest'], $tok);
+    eq(200, $p['status'], 'the spec request is answered');
+    eq(array_keys($spec['probeResponse']), array_keys($p['body']), 'the reply has the spec keys, in order');
+    eq([0, ['chef' => 0]], [$p['body']['cursor'], $p['body']['spaces']], 'an account with no store is at 0 everywhere');
+    ok(str_contains(api(['action' => 'probe'], $tok)['raw'], '"spaces":{}'), 'no spaces asked: an object, never a list');
+    $r = api(['action' => 'probe', 'spaces' => ['nope', 7, '../x']], $tok);
+    ok($r['status'] === 200 && str_contains($r['raw'], '"spaces":{}'), 'an unknown space is left out, not a 400');
+    $s1 = api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('p1', 1000, 'one'), $rec('p2', 1000, 'two')]], $tok)['body']['cursor'];
+    eq($s1, api(['action' => 'probe'], $tok)['body']['cursor'], 'after a push the probe says what the sync said');
+    api(['action' => 'sync', 'cursor' => $s1, 'changes' => [$rec('p1', 1000, 'one')]], $tok);
+    api(['action' => 'sync', 'cursor' => $s1, 'changes' => [$rec('p2', 900, 'older')]], $tok);
+    api(['action' => 'sync', 'cursor' => $s1, 'changes' => []], $tok);
+    eq($s1, api(['action' => 'probe'], $tok)['body']['cursor'], 'an echo, a stale write and a pull do not move it');
+    $s2 = api(['action' => 'sync', 'cursor' => $s1, 'changes' => [$rec('p1', 2000, 'edited')]], $tok)['body']['cursor'];
+    ok($s2 > $s1, 'the edit advanced the store');
+    eq($s2, api(['action' => 'probe'], $tok)['body']['cursor'], 'and the probe with it');
+    $c = api(['action' => 'sync', 'space' => 'chef', 'cursor' => 0, 'changes' => [$rec('pc', 1000, 'recipe')]], $tok)['body']['cursor'];
+    $p = api(['action' => 'probe', 'spaces' => ['chef']], $tok)['body'];
+    eq([$s2, ['chef' => $c]], [$p['cursor'], $p['spaces']], 'each space has its own head');
+    if ($driver === 'json') {
+        // A store from before the probe has no sidecar: it is rebuilt from the store, once, and then read as the hint.
+        $side = $scratch . '/records-prober.json.seq';
+        ok(is_file($side), 'every commit writes the sidecar');
+        ok(!str_contains((string) file_get_contents($side), 'edited'), 'the sidecar is a number, no content');
+        @unlink($side);
+        file_put_contents($scratch . '/records-chef-prober.json.seq', 'garbage');
+        $p = api(['action' => 'probe', 'spaces' => ['chef']], $tok)['body'];
+        eq([$s2, ['chef' => $c]], [$p['cursor'], $p['spaces']], 'a missing or damaged sidecar is rebuilt from the store');
+        eq((string) $s2, (string) file_get_contents($side), 'and written back');
+        // Break the guarded thing: a stale hint would be believed (it is a hint), which is why only commits write it.
+        file_put_contents($side, '1');
+        eq(1, api(['action' => 'probe'], $tok)['body']['cursor'], 'the hint is what is read (no decrypt)');
+        $s3 = api(['action' => 'sync', 'cursor' => $s2, 'changes' => [$rec('p3', 3000, 'three')]], $tok)['body']['cursor'];
+        eq($s3, api(['action' => 'probe'], $tok)['body']['cursor'], 'the next commit puts it right');
+    }
+    eq(401, api(['action' => 'probe'], str_repeat('0', 64))['status'], 'a dead token is 401, as for sync');
+    eq(401, api(['action' => 'probe'])['status'], 'no token is 401');
+});
 t('an oversized batch is refused whole; an oversized payload drops alone', function () use ($tokenA, $rec) {
     $batch = array_map(fn($i) => $rec("b$i", 1000, 'x'), range(0, 500));
     eq(400, api(['action' => 'sync', 'cursor' => 0, 'changes' => $batch], $tokenA)['status'], '501 rows is too many');

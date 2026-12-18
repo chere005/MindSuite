@@ -1049,6 +1049,25 @@ function handle_sync(array $cfg, array $in): never
         'rejectedWhy' => (object) $out['why'], 'dropped' => $out['dropped'], 'changes' => $out['changes']]);
 }
 
+/**
+ * "Has anything changed?" without a sync: the sequence heads of the caller's own store and of each space it names
+ * (spec/protocol.json `probe`). An open client asks every few seconds and syncs only when a head has moved past its
+ * cursor, so live freshness costs a stat, not a decrypt of the whole store under its lock (rs_head). Not logged in
+ * usage.log: it is a heartbeat, and the sync it leads to is logged.
+ */
+function handle_probe(array $cfg, array $in): never
+{
+    $user = require_auth($cfg);
+    $asked = is_array($in['spaces'] ?? null) ? $in['spaces'] : [];
+    $spaces = [];
+    foreach ($asked as $s) {
+        // A space this server does not know is left out, never a 400: the probe must not fail a client because it is
+        // newer than the server (its sync of that space already answers 400 and is quiet about it).
+        if (is_string($s) && in_array($s, SYNC_SPACES, true)) { $spaces[$s] = rs_head($cfg, $user, $s); }
+    }
+    reply(200, ['ok' => true, 'cursor' => rs_head($cfg, $user, ''), 'spaces' => (object) $spaces]);
+}
+
 // ---------------------------------------------------------------- sharing
 
 /** The user's share record out of their own store — partners, the three

@@ -80,6 +80,8 @@ match ((string) ($in['action'] ?? '')) {
     'shared_pull'     => handle_shared_pull($cfg, $in),
     'shared_put'      => handle_shared_put($cfg, $in),
     'sync'            => handle_sync($cfg, $in),
+    // The cheap "has anything changed?" heartbeat of an open client (handle_probe): heads only, no lock, no decrypt.
+    'probe'           => handle_probe($cfg, $in),
     'note_part_put'   => handle_note_part_put($cfg, $in),
     'note_part_get'   => handle_note_part_get($cfg, $in),
     // Public, and deliberately: the MealMind deploy asks this before it ships,
