@@ -376,8 +376,8 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHE
 graceful-fs@4.2.12 (BlueOak-1.0.0)
 Source: npm package graceful-fs@4.2.12
 
-sax@1.6.1 (BlueOak-1.0.0)
-Source: npm package sax@1.6.1
+sax@1.8.1 (BlueOak-1.0.0)
+Source: npm package sax@1.8.1
 
 # Blue Oak Model License
 
@@ -437,8 +437,8 @@ software or this license, under any kind of legal claim.***
 
 ---
 
-js-yaml@4.3.2 (MIT)
-Source: npm package js-yaml@4.3.2
+js-yaml@4.3.3 (MIT)
+Source: npm package js-yaml@4.3.3
 
 (The MIT License)
 
