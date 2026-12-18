@@ -100,6 +100,11 @@ read the note-focus flake's twelve-occurrence history first
 (`git show 7eefa6c:TODO.md`, §2) — it died of a design decision on
 2026-08-18, and two rate claims about it were made and retracted on the way.
 
+- **Widget ticks after a force-quit.** The widget now pulls and draws changes made elsewhere on its own, but a
+  box ticked ON the widget still waits in the App Group for the app (opened, background refresh or a push) before
+  other devices hear of it. Closing that needs a widget write path that rolls repeats on the server, which is a
+  second copy of the rule; the owner's word first.
+
 ## 3 · Deliberate non-fixes, recorded so nobody reopens them as gaps
 
 - **Nothing PRUNES the store.** A deleted record keeps its payload as a

@@ -137,6 +137,16 @@ a trailing one; docs/api.md "Push registration"), and the woken app's sync feeds
 iOS still decides delivery: it throttles background pushes and never wakes a force-quit app, so the
 background refresh stays as the floor.
 
+**The widget feeds itself** (2026-12-18). Because a force-quit app gets neither, the home-screen widget no
+longer depends on it: each timeline (every ~15 min, as WidgetKit's budget allows) pulls `widget_pull` with
+the session the app shares through the App Group keychain (`modules/watch-bridge/ios/WidgetSession.swift`),
+keeps the records in the App Group container and runs core itself, in JavaScriptCore: mind-core's
+`widgetFeedFrom` bundled by `tools/gen-widget-core.mjs` (`targets/appwidget/WidgetFetch.swift`). So there is
+still one rule and no Swift or PHP copy of it. `pickSource` draws the fresher of that and the app's push (a
+push with edits not yet synced wins for 12 h). Every event's leave moment and the next midnight are
+pre-rendered entries; the midnight one draws the feed's `roll`, core's own tomorrow. The watch complication
+stays on the phone's pushes (watchOS has no JavaScriptCore); the wrist's first page uses the same `roll`.
+
 ## Running it
 
 ```sh

@@ -172,6 +172,7 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 | `passkey_list` / `passkey_remove` | Bearer | Manage passkeys. |
 | `sync` | Bearer | The record round-trip — see below. |
 | `probe` | Bearer | `{ cursor, spaces: {space: head} }`: the sequence heads only, for an open client's "anything new?" check — see Probe below. |
+| `widget_pull` | Bearer | The iPhone widget's own records, read-only — see Widget pull below. |
 | `shared_pull` / `shared_put` | Bearer | Read/write the caller's share record. |
 | `spaces` | — | `{ spaces: [...] }` — the sync spaces this server knows. |
 | `health` | — | `{ mailWorker: "ok"\|"missing" }` — `missing` only when mail is enabled and no usable worker binary exists (set `php_bin` with `tools/server-config.sh`); no paths or config values. |
@@ -315,6 +316,28 @@ the shared sign-in it reads the site's encrypted auth store (twice, under its sh
 moves exactly when a commit lands, never on an echo or a no-op. Clients probe on core's `freshness.ts` cadence (every
 4 s focused, 15 s visible, 60 s hidden) and sync only when a head is past their cursor, with a full sync every 30 s
 while shown (the partner's shared records and anything the probe cannot see). Not written to `usage.log`.
+
+### Widget pull
+
+```
+{ "action": "widget_pull", "tag": "…"? }
+  →  { "ok": true, "unchanged": true, "tag": "…" }                                     nothing moved since `tag`
+  →  { "ok": true, "user": "…", "tag": "…", "recs": [rec…], "shared": null | { "partner": "…", "recs": [rec…] } }
+```
+
+What the home-screen widget pulls for itself, so it keeps up while the phone app is suspended or force-quit
+(`server/lib/widgetpull.php`). It never writes and never takes a store lock. `recs` is the caller's CalMind store, live
+rows of the types the widget's core reads: open reminders, events, folders, sections, calendars, prefs and the share
+record; no notes, habits or done reminders, and no one-off event that ended more than 3 days before the server's today.
+`shared` is the first mutual partner, chosen and scoped exactly as `shared_pull` does, narrowed to calendars and events.
+No calendar rule runs on the server: the widget evaluates core's `watchFeed` over these records in JavaScriptCore
+(`apps/app/targets/appwidget/WidgetCore.generated.swift`). `sh tools/carryover-gate.sh --server` proves core over the
+selection equals core over the whole store, before every server deploy.
+
+`tag` is the sequence heads the answer was built from (the caller's, and every partner the share record names), signed
+with a key derived from the data key: a request whose heads all still match is answered `unchanged` from the sidecars
+alone (no decrypt). A forged, foreign or malformed tag is ignored and the records are sent. Usage is logged only for a
+computed answer.
 
 ### Push registration
 
