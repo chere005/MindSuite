@@ -5,7 +5,7 @@
 # packages/mind-core/spec/carryover.json).
 #
 # Every CalMind deploy and release path runs this before it uploads anything
-# (server/deploy.sh, server/deploy-test.sh, tools/dtp.sh, tools/build-platforms.sh,
+# (server/deploy.sh, server/deploy-test.sh, tools/dtp.sh, tools/build-platforms.sh, apps/desktop release:mac,
 # the desktop release workflow, MindSuite's suite lane and Desktop release) and
 # stops on a non-zero exit. There is no skip flag and no skip variable; a
 # missing tool, file or dependency is a failure, never a pass. Never weaken it.

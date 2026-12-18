@@ -157,6 +157,17 @@ test('MindSuite Desktop runs the gate before building, and its publishers refuse
   assert.match(tool, /step\(exec, gate, \['--core'\]\);\n\s*step\(exec, gate, \['--core-of', tree\]\);/);
 });
 
+test('CalMind\'s own desktop release runs the gate before building, and its publisher refuses a release without it', () => {
+  const mac = read('CalMind/apps/desktop/tools/release-mac.cjs');
+  const core = mac.indexOf("run('sh', [gateScript, '--core']"), dist = mac.indexOf("run('sh', [gateScript, '--dist']");
+  assert.ok(core > 0 && dist > core && dist < mac.indexOf('build:mac'), 'release-mac: --core and --dist before the build');
+  assert.ok(mac.indexOf('the one the carry-over gate passed') < mac.indexOf("'--no-install'"), 'release-mac: the packed export is the gated one, checked before signing');
+  const pub = read('CalMind/apps/desktop/tools/publish-desktop.cjs');
+  const fn = pub.slice(pub.indexOf('async function publish('));
+  const refuse = fn.indexOf("gate.carryover !== 'passed'");
+  assert.ok(refuse > 0 && refuse < fn.indexOf('gh(['), 'publish-desktop refuses a release with no passed gate before GitHub');
+});
+
 /** The run lines of a workflow step, and whether it can be skipped or ignored. */
 function step(yaml, name) {
   const lines = yaml.split('\n');

@@ -12,7 +12,7 @@
 // release page must already be on origin (the release lane pushes it with main). The feed release is created by this
 // script through `gh release create`, a pre-release, so it is never Latest and no tag is pushed.
 //
-// Refused: a scratch build, an artifact set that does not match release.json or SHA256SUMS, a feed that does not describe
+// Refused: a scratch build, a build with no passed carry-over gate (release-mac.cjs runs CalMind/tools/carryover-gate.sh), an artifact set that does not match release.json or SHA256SUMS, a feed that does not describe
 // the zip, a version that is not newer than the live feed's, a missing notes file.
 
 const { spawnSync } = require('node:child_process');
@@ -38,6 +38,8 @@ async function publish({ dir, repo = 'chere005/MindSuite', keep = 2, dryRun = fa
   const fail = message => { throw new Error(message); };
   const record = JSON.parse(fs.readFileSync(path.join(dir, 'release.json'), 'utf8'));
   if (record.release !== true) fail('this is a scratch build (release.json says release: false); build a release with npm run release:mac');
+  const gate = record.gates || {};
+  if (gate.carryover !== 'passed' || !/^[0-9a-f]{64}$/.test(String(gate.calmindIndex))) fail('release.json has no passed carry-over gate; rebuild with npm run release:mac');
   if (record.version !== version) fail(`the build is version ${record.version}, package.json is ${version}`);
   if (record.tag !== lib.releaseTag(version) || record.feedTag !== lib.FEED_TAG || record.repo !== repo) fail('release.json names another tag, feed or repository');
   const zip = lib.zipName(version), dmg = lib.dmgName(version);

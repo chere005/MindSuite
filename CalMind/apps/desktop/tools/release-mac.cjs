@@ -51,6 +51,13 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const unsigned = path.join(root, 'dist/mac-universal/CalMind.app');
 
+// 0. the carry-over gate (CalMind's most critical feature): the rule, then the web export this build packs. No way around it.
+say('carry-over gate');
+const gateScript = path.join(calmind, 'tools/carryover-gate.sh');
+run('sh', [gateScript, '--core'], { cwd: calmind });
+run('sh', [gateScript, '--dist'], { cwd: calmind });
+const gates = { carryover: 'passed', calmindIndex: lib.sha256Hex(fs.readFileSync(path.join(calmind, 'apps/app/dist/index.html'))), at: new Date().toISOString() };
+
 // 1. stage the web export and build the unsigned app, holding the heavy-build lock (CalMind's own tools/heavy-lock.sh)
 say(`staging and building ${scratch ? 'a SCRATCH ' : ''}CalMind ${version}`);
 const appVersion = JSON.parse(fs.readFileSync(path.join(calmind, 'apps/app/app.json'), 'utf8')).expo.version;
@@ -61,7 +68,8 @@ const cache = process.env.electron_config_cache;
 run('sh', ['-c', '. ../../tools/heavy-lock.sh && heavy_lock "CalMind desktop release build" && npm run -s build:mac -- "$@"',
   'sh', ...(cache ? [`--config.electronDownload.cache=${cache}`] : [])]);
 
-// 2. what was built must be what the lane promises
+// 2. what was built must be what the lane promises, and the export it packs the one the gate passed
+if (JSON.parse(fs.readFileSync(path.join(root, 'web/.staged.json'), 'utf8')).index !== gates.calmindIndex) die('the staged web export is not the one the carry-over gate passed');
 const plist = key => run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, path.join(unsigned, 'Contents/Info.plist')], { capture: true }).trim();
 if (plist('CFBundleShortVersionString') !== version) die('the built app version does not match package.json');
 checkPackagedLicense(path.join(unsigned, 'Contents/Resources'));
@@ -134,7 +142,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   const commit = run('git', ['rev-parse', 'HEAD'], { cwd: calmind, capture: true }).trim();
   fs.writeFileSync(path.join(out, 'release.json'), `${JSON.stringify({
     app: 'CalMind', version, repo, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team, commit,
-    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'],
+    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], gates,
   }, null, 2)}\n`);
   say(`${scratch ? 'scratch ' : ''}release ready in ${out}: ${files.join(', ')}`);
 })().catch(error => die(error.message));

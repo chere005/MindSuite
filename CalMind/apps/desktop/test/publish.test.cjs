@@ -17,11 +17,18 @@ function release({ version = '0.4.0', releaseFlag = true, mutate = () => {} } = 
   const zipBytes = Buffer.from('zip');
   fs.writeFileSync(join(dir, 'latest-mac.yml'), lib.feedYaml({ version, file: lib.zipName(version), sha512: lib.sha512Base64(zipBytes), size: zipBytes.length, releaseDate: 'now' }));
   fs.writeFileSync(join(dir, 'SHA256SUMS'), [lib.dmgName(version), lib.zipName(version), 'latest-mac.yml'].map(name => lib.sha256Line(lib.sha256Hex(fs.readFileSync(join(dir, name))), name)).join(''));
-  fs.writeFileSync(join(dir, 'release.json'), JSON.stringify({ version, repo: REPO, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team: 'ABCDE12345', release: releaseFlag, files: [lib.dmgName(version), lib.zipName(version), 'latest-mac.yml', 'SHA256SUMS'] }));
+  fs.writeFileSync(join(dir, 'release.json'), JSON.stringify({ version, repo: REPO, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team: 'ABCDE12345', release: releaseFlag, files: [lib.dmgName(version), lib.zipName(version), 'latest-mac.yml', 'SHA256SUMS'], gates: { carryover: 'passed', calmindIndex: 'a'.repeat(64), at: 'now' } }));
   mutate(dir);
   const notes = join(dir, 'notes.md');
   fs.writeFileSync(notes, 'notes');
   return { dir, notes };
+}
+
+/** Edit the built release.json in place. */
+function rewrite(dir, edit) {
+  const r = JSON.parse(fs.readFileSync(join(dir, 'release.json'), 'utf8'));
+  edit(r);
+  fs.writeFileSync(join(dir, 'release.json'), JSON.stringify(r));
 }
 
 function deps({ live = null, tag = true, existing = [], assets = [], pageAssets = [], draft = false } = {}) {
@@ -66,9 +73,12 @@ test('publishes the release page first, the feed zip next and latest-mac.yml las
   assert.equal(calls.some(call => /releases\/latest|--latest(?!=false)/.test(call)), false);
 });
 
-test('refuses a scratch build, a mismatch, a stale version, a missing tag and an existing release page', async () => {
+test('refuses a scratch build, no passed carry-over gate, a mismatch, a stale version, a missing tag and an existing release page', async () => {
   const cases = [
     [release({ releaseFlag: false }), {}, /scratch build/],
+    [release({ mutate: dir => rewrite(dir, r => { delete r.gates; }) }), {}, /no passed carry-over gate/],
+    [release({ mutate: dir => rewrite(dir, r => { r.gates.carryover = 'failed'; }) }), {}, /no passed carry-over gate/],
+    [release({ mutate: dir => rewrite(dir, r => { r.gates.calmindIndex = ''; }) }), {}, /no passed carry-over gate/],
     [release({ mutate: dir => fs.appendFileSync(join(dir, lib.zipName('0.4.0')), 'x') }), {}, /SHA256SUMS/],
     [release({ mutate: dir => fs.writeFileSync(join(dir, 'latest-mac.yml'), fs.readFileSync(join(dir, 'latest-mac.yml'), 'utf8').replace('size: 3', 'size: 4')) }), {}, /SHA256SUMS/],
     [release(), { tag: false }, /not on origin/],

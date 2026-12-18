@@ -93,6 +93,12 @@ test('a release names CalMind\'s own tag, page and feed, and runs nothing outsid
   }
   assert.match(read('tools/release-mac.cjs'), /\.\.\/\.\.\/tools\/heavy-lock\.sh/);
   assert.match(read('tools/release-mac.cjs'), /com\.seancheren\.calmind\.desktop/);
+  // The carry-over gate runs before the build, the build packs the export it passed, and the record carries it.
+  const mac = read('tools/release-mac.cjs');
+  const gateAt = mac.indexOf("run('sh', [gateScript, '--dist']");
+  assert.ok(mac.indexOf("run('sh', [gateScript, '--core']") > 0 && gateAt > 0 && gateAt < mac.indexOf('build:mac'), 'release-mac: the gate before the build');
+  assert.ok(mac.indexOf('the one the carry-over gate passed') < mac.indexOf("'--no-install'"), 'release-mac: the staged export checked before signing');
+  assert.match(mac, /files: \[\.\.\.files, 'SHA256SUMS'\], gates,/);
 });
 
 test('installers and the installed app use the full BSD license alongside third-party notices', () => {
