@@ -150,9 +150,9 @@ foreach (['/home/public/TaskMind', '/x/20261102093000-4x', '/x/2026110209300-4',
 }
 check(instance_of('seancheren.com') === '' && instance_of('test.seancheren.com') === '-test' && instance_of('DEV.seancheren.com:8080') === '-dev'
     && instance_of('test.seancheren.com.evil.example') === '' && instance_of('evil-test.seancheren.com') === '' && instance_of('') === '', 'the instance comes from the host name');
-// index.php and api.php run before the lib is found, so each repeats the stamp pattern; they must say what the lib says.
+// index.php, api.php and backup.php run before the lib is found, so each repeats the stamp pattern; they must say what the lib says.
 $pattern = TaskMind\RELEASE_STAMP_PATTERN;
-foreach (['index.php', 'api.php'] as $entry) {
+foreach (['index.php', 'api.php', 'backup.php'] as $entry) {
     $source = (string)file_get_contents(__DIR__ . '/../../public/TaskMind/' . $entry);
     check(str_contains($source, "preg_match('/$pattern/', basename(__DIR__))"), "$entry repeats the release stamp pattern of taskmind.php");
     check(str_contains($source, "/^(test|dev)\\.seancheren\\.com(?::\\d+)?\$/i"), "$entry reads the instance from the host the way instance_of does");

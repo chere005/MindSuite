@@ -22,6 +22,8 @@ await mkdir('dist/protected', { recursive: true });
 await cp('server/lib', 'dist/protected/lib', { recursive: true, filter: (src) => !/(^|\/)\.DS_Store$/.test(src) });
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 await writeFile(path.join(pub, 'build.txt'), version + '\n');
+// The backup job names the release that made a backup (MANIFEST.json app_version); the lib has no other way to know it.
+await writeFile('dist/protected/lib/version.txt', version + '\n');
 const { STORE_VERSION } = await import(pathToFileURL(path.resolve('packages/core/src/model.ts')).href);
 if (!Number.isSafeInteger(STORE_VERSION) || STORE_VERSION < 1) throw new Error(`STORE_VERSION must be a positive integer, got ${STORE_VERSION}`);
 await writeFile('dist/protected/lib/store-version.txt', STORE_VERSION + '\n');

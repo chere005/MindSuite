@@ -435,6 +435,9 @@ t_payload_refused() {
   check 'new flat lib files (the UX build adds several) are accepted' test "$RC" -eq 0
   check 'they reach the release' test -f "$T/releases/$(live)/lib/error.php" -a -f "$T/releases/$(live)/lib/store.php" -a -f "$T/releases/$(live)/lib/limits.php"
   check 'they are linted on the host (6 + 4 PHP files)' test "$(wc -l < "$LOG/lint" | tr -d ' ')" -eq 10
+  new_case; echo '<?php // fixture' > "$REPO/dist/public/TaskMind/backup.php"; echo 1.0.0 > "$REPO/dist/protected/lib/version.txt"; deploy
+  check 'the backup door and lib/version.txt are on the allow-list' test "$RC" -eq 0
+  check 'and reach the release' test -f "$T/releases/$(live)/lib/version.txt"
   new_case; deploy
   check 'a clean payload (with .htaccess) is accepted' test "$RC" -eq 0
   for rel in public/TaskMind/_expo/other/x.js public/TaskMind/_expo/static/js/x.js public/TaskMind/_expo/static/js/web/x.php \
@@ -1410,6 +1413,7 @@ t_package() {
   check 'the export own index.html and metadata do not ship (index.php is the page)' test ! -e "$d/dist/public/TaskMind/index.html" -a ! -e "$d/dist/public/TaskMind/metadata.json"
   check 'nothing from an earlier build lingers' test ! -e "$d/dist/public/TaskMind/assets/old.js"
   check 'build.txt carries the package version' test "$(cat "$d/dist/public/TaskMind/build.txt")" = 3.2.1
+  check 'lib/version.txt carries the package version too (the backup manifest names it)' test "$(cat "$d/dist/protected/lib/version.txt")" = 3.2.1
   check '.DS_Store files are not packaged' test ! -e "$d/dist/public/TaskMind/.DS_Store" -a ! -e "$d/dist/protected/lib/.DS_Store"
   check 'lib/store-version.txt carries the model STORE_VERSION (the rollback checks read it)' test "$(cat "$d/dist/protected/lib/store-version.txt")" = 7
   check 'it is a bare number and one line' test "$(wc -l < "$d/dist/protected/lib/store-version.txt" | tr -d ' ')" -eq 1

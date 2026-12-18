@@ -10,7 +10,7 @@
 #   $PUBLIC_BASE/TaskMind -> .taskmind/<UTC stamp>-<pid>   THE ONE serving pointer: a symlink with a RELATIVE target,
 #                              flipped atomically by swap_link; on a first install it is created last
 #   $PUBLIC_BASE/.taskmind/.htaccess          exactly "Require all denied" (written by the script, not the payload)
-#   $PUBLIC_BASE/.taskmind/<stamp>/           one public release: index.php api.php icon.svg build.txt .htaccess assets/ _expo/ release.txt
+#   $PUBLIC_BASE/.taskmind/<stamp>/           one public release: index.php api.php backup.php icon.svg build.txt .htaccess assets/ _expo/ release.txt
 #   /home/protected/taskmind[-test]/releases/<stamp>/lib/   the same release's lib (only PHP reads it)
 #   /home/protected/taskmind[-test]/previous  a file holding the previous release's stamp (rollback bookkeeping)
 #   /home/protected/taskmind[-test]/.deploy.lock/            one deploy at a time (owner file inside)
@@ -18,7 +18,8 @@
 # symlink INSIDE the docroot is served; PHP then reports the REAL release directory as __DIR__. So index.php and
 # api.php bind to their own lib by that directory's name (releases/<stamp>/lib): a stale cached copy of the old
 # entrypoint still pairs with the old lib, and a flip can never mix a new page with an old lib.
-# Never touched: /home/protected/taskmind-data[-test] (web-owned, provisioned separately; checked, never created; the only
+# Never touched: /home/protected/taskmind-backup[-test] (the backups and the backup token's hash; docs/BACKUP.md),
+# /home/protected/taskmind-data[-test] (web-owned, provisioned separately; checked, never created; the only
 # thing read from it is the plaintext workspace.version marker, by a rollback), the site's own lib[-test]/ (accounts and config,
 # read only here) and the parent site's files. rsync never uses
 # --delete and only ever writes inside the two new release directories.
@@ -139,11 +140,13 @@ audit_paths() (   # stdin: one dist path per line; prints one "path: reason" lin
     case $p in
       dist/public/TaskMind/index.php|dist/public/TaskMind/api.php|dist/public/TaskMind/build.txt) ;;
       dist/public/TaskMind/icon.svg|dist/public/TaskMind/.htaccess) ;;
+      dist/public/TaskMind/backup.php) ;;
       dist/public/TaskMind/assets/*.js|dist/public/TaskMind/assets/*.css|dist/public/TaskMind/assets/*.svg) ;;
       dist/public/TaskMind/assets/*.png|dist/public/TaskMind/assets/*.jpg|dist/public/TaskMind/assets/*.woff2|dist/public/TaskMind/assets/*.ttf) ;;
       dist/public/TaskMind/_expo/static/js/web/*.js|dist/public/TaskMind/_expo/static/css/*.css) ;;
       dist/protected/lib/*.php) case ${p#dist/protected/lib/} in */*) echo "$p: nested lib path" ;; esac ;;
       dist/protected/lib/store-version.txt) ;;
+      dist/protected/lib/version.txt) ;;
       *) echo "$p: not on the TaskMind payload allow-list" ;;
     esac
   done
