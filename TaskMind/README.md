@@ -46,7 +46,7 @@ Every API request checks authentication, the site account and the team. Sign-in 
 
 Encryption is at rest, not end-to-end: the trusted server holds the key. Backups must preserve the protected data directory **and its `.key`**. Missing keys or corrupt ciphertext fail closed rather than becoming an empty team.
 
-A daily backup of the data directory (key included) is kept 30 days outside the web root, and the PC pulls it through a read-only, token-only door, `/TaskMind/backup.php`: [docs/BACKUP.md](docs/BACKUP.md).
+A daily backup of the data directory (key included) and of the interim board's encrypted files is kept 30 days outside the web root, and the PC pulls it through a read-only, token-only door, `/TaskMind/backup.php`: [docs/BACKUP.md](docs/BACKUP.md).
 
 ## Native and deployment
 

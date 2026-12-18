@@ -25,6 +25,19 @@ function bk_data(): string {
     file_put_contents($d . '/sub/inner.txt', 'not at the top level');
     return $d;
 }
+/** The interim board's data directory (seancheren.com/taskmind/, the site's data_dir) as the site leaves it: its encrypted taskmind-*.json files, their locks and temp files, and the site's other files, which are not TaskMind's. */
+function bk_site(): string {
+    $d = harness_dir() . '/site-data';
+    mkdir($d, 0700);
+    file_put_contents($d . '/taskmind-shared.json', 'ENC1:' . base64_encode(random_bytes(200)));
+    file_put_contents($d . '/taskmind-me-sean.json', 'ENC1:' . base64_encode(random_bytes(50)));
+    file_put_contents($d . '/taskmind-teams-index.json', 'ENC1:' . base64_encode(random_bytes(20)));
+    foreach (['taskmind-shared.json.lock', 'taskmind-shared.json.0123456789abcdef.tmp', 'caps.json', 'prefs-sean.json', 'mail.log', 'usage.log', 'taskmind.txt'] as $other) { file_put_contents($d . '/' . $other, 'not a TaskMind board file'); }
+    mkdir($d . '/mindsuite-auth');
+    file_put_contents($d . '/mindsuite-auth/auth.json', 'accounts');
+    return $d;
+}
+const BK_SITE_FILES = ['interim/taskmind-me-sean.json', 'interim/taskmind-shared.json', 'interim/taskmind-teams-index.json'];
 function bk_out(): string { $o = harness_dir() . '/backup'; mkdir($o, 02770); return $o; }
 /** name => bytes of a zip, read by ZipArchive (an independent reader); null when this PHP has none. */
 function bk_unzip(string $bytes): ?array {
@@ -89,6 +102,49 @@ if (is_executable('/usr/bin/unzip')) {
     check($code === 0, 'unzip -t finds no error: ' . implode(' ', $lines));
 }
 
+// ---- 2b. The interim board's data rides along, still encrypted, under interim/ ----
+$site = bk_site(); $d2 = bk_data(); $o2 = bk_out();
+$r2 = B\make($d2, $o2, BK_NOW, '2.1.0', false, B\KEEP, [$web], $site);
+$z2 = (string)file_get_contents($o2 . '/' . $r2['name']);
+if (($entries = bk_unzip($z2)) === null) { echo "skip zip read-back (this PHP has no ZipArchive)\n"; }
+else {
+    check(array_keys($entries) === [...$expected, ...BK_SITE_FILES, 'MANIFEST.json'], 'the board\'s taskmind-*.json files are under interim/, nothing else of the site\'s: ' . implode(',', array_keys($entries)));
+    foreach (BK_SITE_FILES as $n) { check($entries[$n] === file_get_contents($site . '/' . substr($n, 8)), "$n is byte for byte the site's (still encrypted)"); }
+    $m = json_decode($entries['MANIFEST.json'], true, 8, JSON_THROW_ON_ERROR);
+    check(array_column($m['files'], 'name') === [...$expected, ...BK_SITE_FILES], 'the manifest lists them by their names in the zip');
+}
+if (is_executable('/usr/bin/unzip')) {
+    $lines = [];
+    exec('/usr/bin/unzip -tq ' . escapeshellarg($o2 . '/' . $r2['name']) . ' 2>&1', $lines, $code);
+    check($code === 0, 'unzip -t finds no error in a zip with a folder: ' . implode(' ', $lines));
+}
+// The /TaskMind/ app's store may never have been opened in production: the board's data alone is a backup.
+foreach (['no app data directory' => harness_dir() . '/never-opened', 'an empty app data directory' => harness_dir()] as $why => $appDir) {
+    $o = bk_out();
+    $r2 = B\make($appDir, $o, BK_NOW, '2.1.0', false, B\KEEP, [$web], $site);
+    check($r2['status'] === 'made', "$why: the board's data is still backed up");
+    check(($e = bk_unzip((string)file_get_contents($o . '/' . $r2['name']))) === null || array_keys($e) === [...BK_SITE_FILES, 'MANIFEST.json'], "$why: only the board's files and the manifest");
+}
+$noKey2 = bk_data(); unlink($noKey2 . '/.key');
+fails(fn() => B\make($noKey2, bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web], $site), 'no .key beside it');
+$noBoard = harness_dir() . '/site-empty'; mkdir($noBoard);
+fails(fn() => B\make(harness_dir() . '/never', bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web], $noBoard), 'nothing to back up');
+fails(fn() => B\make(bk_data(), bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web], harness_dir() . '/no-site'), 'No site data directory');
+$linkedSite = bk_site();
+if (@symlink($linkedSite . '/taskmind-shared.json', $linkedSite . '/taskmind-other.json')) { fails(fn() => B\make(bk_data(), bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web], $linkedSite), 'symlink'); }
+// Each board file is copied under its own lock (the site's tm_flock takes <file>.lock exclusively), and no lock is made.
+$site = bk_site(); $o2 = bk_out();
+$ready = $site . '/../holding-site';
+$holder = proc_open([PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_EX); touch($argv[2]); usleep(1200000); file_put_contents($argv[3], "ENC1:written-under-lock"); flock($f, LOCK_UN);', '--', $site . '/taskmind-shared.json.lock', $ready, $site . '/taskmind-shared.json'], [], $pipes);
+for ($i = 0; $i < 200 && !is_file($ready); ++$i) { usleep(20000); }
+check(is_file($ready), 'the site holds the board\'s lock');
+$t = microtime(true);
+B\make(harness_dir() . '/never', $o2, BK_NOW, '2.1.0', false, B\KEEP, [$web], $site);
+check(microtime(true) - $t > 0.8, 'the backup waited for the board write in progress');
+proc_close($holder);
+check(($e = bk_unzip((string)file_get_contents($o2 . '/' . B\name_for(BK_NOW)))) === null || $e['interim/taskmind-shared.json'] === 'ENC1:written-under-lock', 'and copied what it wrote');
+check(!file_exists($site . '/taskmind-me-sean.json.lock'), 'a board file without a lock file gets none from the job');
+
 // ---- 3. The same day again; replace; refusals ----
 file_put_contents($data . '/workspace.enc', 'TM1:changed');
 $again = B\make($data, $out, BK_NOW + 60, '2.1.0', false, B\KEEP, [$web]);
@@ -102,7 +158,7 @@ $noKey = bk_data(); unlink($noKey . '/.key');
 fails(fn() => B\make($noKey, bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'no .key beside it');
 $empty = harness_dir() . '/empty'; mkdir($empty);
 fails(fn() => B\make($empty, bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'nothing to back up');
-fails(fn() => B\make(harness_dir() . '/gone', bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'No data directory');
+fails(fn() => B\make(harness_dir() . '/gone', bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'nothing to back up');
 $linked = bk_data();
 if (@symlink($linked . '/workspace.enc', $linked . '/hosts')) { fails(fn() => B\make($linked, bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'symlink'); }
 else { echo "skip the symlink refusal (this system cannot make one)\n"; }
@@ -234,19 +290,36 @@ foreach (['POST', 'PUT', 'DELETE', 'OPTIONS'] as $m) {
 }
 check(B\answer(['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '203.0.113.5'] + $auth, ['list' => '1'], harness_dir() . '/nowhere', $t0)['status'] === 503, 'a backup directory that is not there: 503, nothing said');
 
-// ---- 9. The rate limit ----
+// ---- 9. The rate limit: the token's own allowance, and one pool for every refused request ----
+// NFSN lets a client choose REMOTE_ADDR (X-Forwarded-For), so nothing is keyed on the address: a stranger, from any number of
+// addresses, uses up only the refused pool and can never lock out the PC that holds the token.
 $out = bk_out(); $token = B\mint($out); $auth = ['HTTP_AUTHORIZATION' => "Bearer $token"];
 $from = fn(string $ip, array $server = []) => $server + ['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => $ip];
-for ($i = 1; $i <= B\RATE_FAILURES; ++$i) { check(B\answer($from('198.51.100.7', ['HTTP_AUTHORIZATION' => "Bearer guess$i"]), ['list' => '1'], $out, $t0 + 1)['status'] === 401, "guess $i: 401"); }
-$after = B\answer($from('198.51.100.7', $auth), ['list' => '1'], $out, $t0 + 2);
-check($after['status'] === 429 && $after['body'] === '' && $after['headers']['Retry-After'] === (string)(B\RATE_WINDOW - 2), 'after ten wrong tokens even the right one is a 429 until the window ends');
-check(B\answer($from('198.51.100.8', $auth), ['list' => '1'], $out, $t0 + 2)['status'] === 200, 'another client is not held back');
-check(B\answer($from('198.51.100.7', $auth), ['list' => '1'], $out, $t0 + B\RATE_WINDOW)['status'] === 200, 'the next window lets it in again');
-for ($i = 1; $i <= B\RATE_REQUESTS; ++$i) { $a = B\answer($from('198.51.100.9', $auth), ['list' => '1'], $out, $t0 + 2 * B\RATE_WINDOW); }
-check($a['status'] === 200 && B\answer($from('198.51.100.9', $auth), ['list' => '1'], $out, $t0 + 2 * B\RATE_WINDOW)['status'] === 429, 'sixty requests a window per client, then 429');
+$ip = fn(int $i) => '10.' . ($i >> 16 & 255) . '.' . ($i >> 8 & 255) . '.' . ($i & 255);
+$refused = 0;
+for ($i = 1; $i <= B\RATE_REFUSED; ++$i) {
+    $a = B\answer($from($ip($i), $i % 2 ? [] : ['HTTP_AUTHORIZATION' => "Bearer guess$i"]), ['list' => '1'], $out, $t0 + 1);
+    if ($a['status'] === 401) { ++$refused; }
+}
+check($refused === B\RATE_REFUSED, 'every refused request up to the pool is a plain 401, not ' . $refused);
+$over = B\answer($from('192.0.2.1', ['HTTP_AUTHORIZATION' => 'Bearer guess']), ['list' => '1'], $out, $t0 + 2);
+check($over['status'] === 429 && $over['body'] === '' && $over['headers']['Retry-After'] === (string)(B\RATE_WINDOW - 2), 'past the pool a request without the token is a 429 until the window ends');
+check(B\answer($from('192.0.2.2'), ['list' => '1'], $out, $t0 + 2)['status'] === 429, 'from any address');
+check(B\answer($from($ip(1), $auth), ['list' => '1'], $out, $t0 + 3)['status'] === 200, 'the right token still gets in, even from an address that sent refused requests');
+check(B\answer($from('192.0.2.1', ['HTTP_AUTHORIZATION' => 'Bearer guess']), ['list' => '1'], $out, $t0 + B\RATE_WINDOW)['status'] === 401, 'the next window starts the pool again');
+check(filesize($out . '/' . B\RATE_FILE) < 200, 'the ledger stays a few bytes however many addresses ask (' . filesize($out . '/' . B\RATE_FILE) . ')');
+$w = $t0 + 2 * B\RATE_WINDOW;
+for ($i = 1; $i <= B\RATE_REQUESTS; ++$i) { $a = B\answer($from($ip($i), $auth), ['list' => '1'], $out, $w); }
+check($a['status'] === 200, 'sixty requests with the token a window');
+$a = B\answer($from('192.0.2.9', $auth), ['list' => '1'], $out, $w + 5);
+check($a['status'] === 429 && $a['headers']['Retry-After'] === (string)(B\RATE_WINDOW - 5), 'then 429 with Retry-After, from any address');
+check(B\answer($from('192.0.2.9', ['HTTP_AUTHORIZATION' => 'Bearer guess']), ['list' => '1'], $out, $w + 5)['status'] === 401, 'the token\'s allowance and the refused pool are apart');
+check(B\answer($from('192.0.2.9', $auth), ['list' => '1'], $out, $w + B\RATE_WINDOW)['status'] === 200, 'the next window lets it in again');
 $ledger = (string)file_get_contents($out . '/' . B\RATE_FILE);
-check(!str_contains($ledger, '198.51.100') && !str_contains($ledger, $token), 'the ledger keeps neither addresses nor tokens');
+check(!str_contains($ledger, '192.0.2') && !str_contains($ledger, '10.0.') && !str_contains($ledger, $token), 'the ledger keeps neither addresses nor tokens');
 check(harness_mode_is($out . '/' . B\RATE_FILE, 0600), 'the ledger is private');
+file_put_contents($out . '/' . B\RATE_FILE, '{"window":' . $w . ',"ok":"x","refused":[1]}');
+check(B\answer($from('192.0.2.9', $auth), ['list' => '1'], $out, $w + 1)['status'] === 200, 'a damaged ledger starts the window again');
 
 // ---- 10. Never the site's session, never logged, never part of the web app ----
 $pub = (string)file_get_contents(BK_PUBLIC . '/TaskMind/backup.php');
@@ -307,29 +380,53 @@ check(stream_get_contents($p[1]) === '503' && stream_get_contents($p[2]) === '',
 proc_close($missing);
 
 // ---- 12. The job on the command line ----
-$data = bk_data(); $out = bk_out();
-[$code, $stdout, $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out"]);
+$data = bk_data(); $out = bk_out(); $site = bk_site();
+[$code, $stdout, $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site"]);
 $today = B\name_for(time());
 check($code === 0 && $stdout === '' && $stderr === '', "a scheduled run is silent on success: $code $stdout $stderr");
 check(is_file("$out/$today"), 'and made today\'s backup');
 check(($e = bk_unzip((string)file_get_contents("$out/$today"))) === null || preg_match('/^\d+\.\d+\.\d+$/D', json_decode($e['MANIFEST.json'], true)['app_version']) === 1, 'naming the app version');
+check($e === null || isset($e['interim/taskmind-shared.json'], $e['workspace.enc']), '--site-data adds the board\'s files');
 $run = json_decode((string)file_get_contents("$out/" . B\LAST_RUN_FILE), true);
 check($run['result'] === 'ok' && str_contains($run['detail'], "made $today"), 'last-run.json says what the run did');
-[$code, $stdout] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", '--verbose']);
+[$code, $stdout] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site", '--verbose']);
 check($code === 0 && str_starts_with($stdout, "kept $today"), '--verbose says what was done: ' . $stdout);
 $before = file_get_contents("$out/$today");
 file_put_contents($data . '/workspace.enc', 'TM1:on-demand'); touch("$out/" . B\RUN_NOW_FILE);
-[$code] = bk_cli('backup-job.php', ["--data=$data", "--out=$out"]);
+[$code] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site"]);
 check($code === 0 && !file_exists("$out/" . B\RUN_NOW_FILE) && file_get_contents("$out/$today") !== $before, 'backup-now makes a fresh one and is taken away');
-[$code, , $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", '--replace', '--verbose']);
+[$code, , $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site", '--replace', '--verbose']);
 check($code === 0, '--replace runs: ' . $stderr);
 unlink($data . '/.key');
-[$code, $stdout, $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", '--replace']);
+[$code, $stdout, $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site", '--replace']);
 check($code === 1 && $stdout === '' && str_starts_with($stderr, 'TaskMind backup failed: ') && str_contains($stderr, '.key'), 'a failure is one line on stderr and exit 1 (the host mails it)');
 check(json_decode((string)file_get_contents("$out/" . B\LAST_RUN_FILE), true)['result'] === 'failed', 'and last-run.json records it');
 check(B\names($out) === [$today], 'a failed run keeps the last good backup');
+// An hourly task mails any output: a failure that goes on is mailed once a day, not every hour.
+[$code, $stdout, $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site", '--replace']);
+check($code === 1 && $stdout === '' && $stderr === '', 'the same failure again the same day: exit 1 and silent (no second mail): ' . $stderr);
+check(json_decode((string)file_get_contents("$out/" . B\LAST_RUN_FILE), true)['result'] === 'failed', 'last-run.json still records it');
+$run = json_decode((string)file_get_contents("$out/" . B\LAST_RUN_FILE), true);
+file_put_contents("$out/" . B\LAST_RUN_FILE, json_encode(['at' => B\iso(time() - 86400)] + $run));
+[$code, , $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site", '--replace']);
+check($code === 1 && str_starts_with($stderr, 'TaskMind backup failed: '), 'the next day it is mailed again');
+[$code, , $stderr] = bk_cli('backup-job.php', ['--data=' . bk_data(), "--out=$out", '--site-data=' . harness_dir() . '/gone', '--replace']);
+check($code === 1 && str_contains($stderr, 'No site data directory'), 'a different failure is mailed at once');
+file_put_contents($data . '/.key', random_bytes(32));
+[$code, , $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site", '--replace']);
+check($code === 0 && $stderr === '' && json_decode((string)file_get_contents("$out/" . B\LAST_RUN_FILE), true)['result'] === 'ok', 'a good run after them is silent and recorded');
+unlink($data . '/.key');
+[$code, , $stderr] = bk_cli('backup-job.php', ["--data=$data", "--out=$out", "--site-data=$site", '--replace']);
+check($code === 1 && $stderr !== '', 'and a failure after a good run is mailed');
+$o = bk_out();
+[$code, , $stderr] = bk_cli('backup-job.php', ['--data=' . bk_data(), "--out=$o", '--site-data=none']);
+check($code === 0 && (($e = bk_unzip((string)file_get_contents("$o/$today"))) === null || !preg_grep('#^interim/#', array_keys($e))), '--site-data=none leaves the board out: ' . $stderr);
+if (!is_dir('/home/protected/data')) {
+    [$code, , $stderr] = bk_cli('backup-job.php', ['--data=' . bk_data(), '--out=' . bk_out()]);
+    check($code === 1 && str_contains($stderr, 'No site data directory at /home/protected/data'), 'by default the board\'s data is production\'s, and a missing one fails the run: ' . $stderr);
+}
 foreach ([['--bogus'], ['--instance=prod'], ['--keep=0'], ['--keep=x']] as $args) {
-    check(bk_cli('backup-job.php', [...$args, "--data=$data", "--out=$out"])[0] === 2, 'usage: ' . implode(' ', $args));
+    check(bk_cli('backup-job.php', [...$args, "--data=$data", "--out=$out", "--site-data=$site"])[0] === 2, 'usage: ' . implode(' ', $args));
 }
 
 // ---- 13. The token tool ----

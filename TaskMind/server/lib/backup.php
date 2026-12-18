@@ -5,10 +5,11 @@ namespace TaskMind\Backup;
 /*
  * The daily backup and its read-only download door (dev-notes handoffs/taskmind-backup-contract.md, docs/BACKUP.md).
  *
- * Standalone on purpose: no site library, no session, no cookie, no workspace key in use. The job copies the data directory's
- * files byte for byte (workspace.enc and its .key stay together) into one zip a day with a MANIFEST.json, outside the web root,
- * and keeps the newest KEEP. The door answers only a bearer token whose sha256 matches token.sha256 in the backup directory.
- * Nothing here logs: a refused request leaves no trace beyond its status.
+ * Standalone on purpose: no site library, no session, no cookie, no workspace key in use. The job copies, byte for byte, the
+ * /TaskMind/ app's data directory (workspace.enc and its .key stay together) and the interim board's taskmind-*.json files from
+ * the site's data directory (still encrypted with the site's data_key, which is not copied; under interim/ in the zip) into one
+ * zip a day with a MANIFEST.json, outside the web root, and keeps the newest KEEP. The door answers only a bearer token whose
+ * sha256 matches token.sha256 in the backup directory. Nothing here logs: a refused request leaves no trace beyond its status.
  */
 
 const NAME_PATTERN = '/^taskmind-backup-(\d{4})-(\d{2})-(\d{2})\.zip$/D';
@@ -18,10 +19,11 @@ const RUN_NOW_FILE = 'backup-now';
 const LAST_RUN_FILE = 'last-run.json';
 const RATE_FILE = '.ratelimit.json';
 const RATE_WINDOW = 900;          // seconds
-const RATE_REQUESTS = 60;         // per client per window
-const RATE_FAILURES = 10;         // refused tokens per client per window; then every request from it is a 429 until the window ends
-const RATE_ALL = 600;             // all clients together per window
+const RATE_REQUESTS = 60;         // requests with the token per window (the PC is its one holder)
+const RATE_REFUSED = 600;         // requests without it per window, from every address together; then each is a 429 until the window ends
 const FILE_BYTES_MAX = 64 * 1024 * 1024;     // all data files together (the workspace is capped at 8 MiB of plaintext); the job holds them and the zip in memory
+const SITE_PREFIX = 'interim/';   // the interim board's files in the zip
+const SITE_PATTERN = '/^taskmind(?:-[A-Za-z0-9_-]+)?\.json$/D';   // the board's files in the site's data_dir (user_data_file(): taskmind[-base]-<user>.json)
 const TOKEN_CHARS_MAX = 512;
 
 /** True for a backup file name the door may serve: the strict pattern and a real calendar date. */
@@ -33,12 +35,14 @@ function name_for(int $now): string { return 'taskmind-backup-' . gmdate('Y-m-d'
 function iso(int $time): string { return gmdate('Y-m-d\TH:i:s\Z', $time); }
 
 /**
- * The data directory's files to keep: every regular file at its top level except the store's lock files (`.<name>.lock`) and
- * in-flight temporary files (`*.tmp`). A symlink or an unreadable file stops the backup; so does a workspace without its key.
+ * The app's data directory's files to keep: every regular file at its top level except the store's lock files (`.<name>.lock`)
+ * and in-flight temporary files (`*.tmp`). No directory is none: production's /TaskMind/ may never have been opened. A symlink
+ * or an unreadable file stops the backup; so does a workspace without its key.
  * @return array<string, string> name => path, sorted by name
  */
 function data_files(string $dataDir): array {
-    if (!is_dir($dataDir)) { throw new \RuntimeException("No data directory at $dataDir."); }
+    if (!file_exists($dataDir)) { return []; }
+    if (!is_dir($dataDir)) { throw new \RuntimeException("$dataDir is not a data directory."); }
     $names = scandir($dataDir);
     if ($names === false) { throw new \RuntimeException("Cannot list $dataDir."); }
     $out = [];
@@ -52,8 +56,58 @@ function data_files(string $dataDir): array {
         $out[$name] = $path;
     }
     ksort($out, SORT_STRING);
-    if (!isset($out['workspace.enc'])) { throw new \RuntimeException("No workspace.enc in $dataDir; nothing to back up."); }
-    if (!isset($out['.key'])) { throw new \RuntimeException("workspace.enc has no .key beside it in $dataDir."); }
+    if (isset($out['workspace.enc']) && !isset($out['.key'])) { throw new \RuntimeException("workspace.enc has no .key beside it in $dataDir."); }
+    if (isset($out[rtrim(SITE_PREFIX, '/')])) { throw new \RuntimeException("$dataDir holds a file named like the zip's interim folder."); }
+    return $out;
+}
+
+/**
+ * The interim board's files in the site's data directory: regular files named taskmind*.json (no lock, temp or other file of
+ * the site's). The directory must be there: the job's default is production's, and a wrong path must not pass unnoticed.
+ * @return array<string, string> name => path, sorted by name
+ */
+function site_files(string $siteDir): array {
+    if (!is_dir($siteDir)) { throw new \RuntimeException("No site data directory at $siteDir (--site-data=none leaves the interim board out)."); }
+    $names = scandir($siteDir);
+    if ($names === false) { throw new \RuntimeException("Cannot list $siteDir (run the job as the web user)."); }
+    $out = [];
+    foreach ($names as $name) {
+        if (preg_match(SITE_PATTERN, $name) !== 1) { continue; }
+        $path = $siteDir . '/' . $name;
+        if (is_link($path)) { throw new \RuntimeException("$path is a symlink; refusing to follow it."); }
+        if (!is_file($path)) { continue; }
+        if (!is_readable($path)) { throw new \RuntimeException("Cannot read $path (run the job as the web user)."); }
+        $out[$name] = $path;
+    }
+    ksort($out, SORT_STRING);
+    return $out;
+}
+
+/** Reads `$path` holding `$lock` shared when that lock file is there (it is never created). */
+function read_locked(string $path, string $lock): string {
+    $stream = is_file($lock) ? @fopen($lock, 'r') : false;
+    if ($stream !== false && !flock($stream, LOCK_SH)) { fclose($stream); throw new \RuntimeException("Cannot take the lock $lock."); }
+    try {
+        $bytes = @file_get_contents($path);
+        if ($bytes === false) { throw new \RuntimeException("Cannot read $path (run the job as the web user)."); }
+        return $bytes;
+    } finally {
+        if ($stream !== false) { flock($stream, LOCK_UN); fclose($stream); }
+    }
+}
+
+/**
+ * The interim board's files, each read under the site's own lock for it (tm_flock() takes `<file>.lock` exclusively), keyed by
+ * their names in the zip. `$budget` is what FILE_BYTES_MAX leaves.
+ * @return array<string, string> interim/<name> => bytes
+ */
+function read_site(string $siteDir, int $budget): array {
+    $out = []; $total = 0;
+    foreach (site_files($siteDir) as $name => $path) {
+        $bytes = read_locked($path, $path . '.lock');
+        if (($total += strlen($bytes)) > $budget) { throw new \RuntimeException('The data directories are larger than a backup may be.'); }
+        $out[SITE_PREFIX . $name] = $bytes;
+    }
     return $out;
 }
 
@@ -68,7 +122,8 @@ function zip_bytes(array $entries, int $time): string {
     $local = ''; $central = ''; $count = 0;
     foreach ($entries as $name => $bytes) {
         $name = (string)$name;
-        if ($name === '' || str_contains($name, '/') || str_contains($name, '\\') || strlen($name) > 255) { throw new \InvalidArgumentException('Bad zip entry name.'); }
+        $base = str_starts_with($name, SITE_PREFIX) ? substr($name, strlen(SITE_PREFIX)) : $name;   // one folder: interim/
+        if ($base === '' || $base[0] === '.' && trim($base, '.') === '' || str_contains($base, '/') || str_contains($base, '\\') || strlen($name) > 255) { throw new \InvalidArgumentException('Bad zip entry name.'); }
         $size = strlen($bytes);
         if ($size > 0xFFFFFFFE || strlen($local) > 0xFFFFFFFE) { throw new \RuntimeException('The backup is too large for a plain zip.'); }
         $crc = (int)hexdec(hash('crc32b', $bytes));
@@ -165,10 +220,10 @@ function prune(string $outDir, int $keep, string $spare): array {
 }
 
 /**
- * The job: today's (UTC) backup unless it is already there (`$replace` makes a new one in its place), then the newest `$keep`
+ * The job: today's (UTC) backup of the app's data directory and, given `$siteDir`, the interim board's files, unless it is already there (`$replace` makes a new one in its place), then the newest `$keep`
  * are kept. Returns ['name', 'status' => made|replaced|kept, 'bytes', 'sha256', 'pruned'].
  */
-function make(string $dataDir, string $outDir, int $now, string $appVersion, bool $replace = false, int $keep = KEEP, array $webRoots = ['/home/public']): array {
+function make(string $dataDir, string $outDir, int $now, string $appVersion, bool $replace = false, int $keep = KEEP, array $webRoots = ['/home/public'], ?string $siteDir = null): array {
     if ($keep < 1) { throw new \InvalidArgumentException('Keep at least one backup.'); }
     check_outside($outDir, $webRoots);
     $name = name_for($now);
@@ -179,6 +234,8 @@ function make(string $dataDir, string $outDir, int $now, string $appVersion, boo
         return ['name' => $name, 'status' => 'kept', 'bytes' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'pruned' => prune($outDir, $keep, $name)];
     }
     $files = read_data($dataDir);
+    if ($siteDir !== null) { $files += read_site($siteDir, FILE_BYTES_MAX - array_sum(array_map('strlen', $files))); }
+    if (!$files) { throw new \RuntimeException("No files in $dataDir" . ($siteDir !== null ? " and no taskmind*.json in $siteDir" : '') . '; nothing to back up.'); }
     $manifest = json_encode(manifest($files, $now, $appVersion), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) . "\n";
     $zip = zip_bytes($files + ['MANIFEST.json' => $manifest], $now);
     write_file($file, $zip, $now);
@@ -230,29 +287,30 @@ function token_ok(?string $presented, ?string $storedHash): bool {
 // ---------------------------------------------------------------- the rate limit
 
 /**
- * Counts this request against its client (a hash of its address) and against everyone, and returns whether it may go on.
- * `$failed` records a refused token instead of a request (its answer is already a 401; the return value is not asked).
- * The ledger is one file under an exclusive lock; one that cannot be opened refuses the request (fail closed).
+ * Counts this request and returns whether it may go on. Requests with the token and requests without it are two counts per
+ * window, neither keyed on the address: NFSN lets a client choose REMOTE_ADDR, so per-address buckets would stop nobody and
+ * grow the ledger without end. A stranger can use up only the refused pool, never the token's allowance. A request over its
+ * limit is not counted (the ledger is not rewritten). The ledger is one small file under an exclusive lock; one that cannot
+ * be opened refuses the request (fail closed); one that does not read as this window's starts the window again.
  */
-function rate(string $outDir, string $client, int $now, bool $failed = false): bool {
+function rate(string $outDir, bool $admitted, int $now): bool {
     $stream = @fopen($outDir . '/' . RATE_FILE, 'c+');
     if ($stream === false) { throw new \RuntimeException('Rate ledger unavailable.'); }
     try {
         @chmod($outDir . '/' . RATE_FILE, 0600);
         if (!flock($stream, LOCK_EX)) { throw new \RuntimeException('Rate ledger unavailable.'); }
-        $raw = stream_get_contents($stream);
-        $ledger = is_string($raw) && $raw !== '' ? json_decode($raw, true) : [];
-        if (!is_array($ledger)) { $ledger = []; }
+        $raw = stream_get_contents($stream, 4096);
+        $ledger = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
         $start = $now - $now % RATE_WINDOW;
-        if (($ledger['window'] ?? null) !== $start) { $ledger = ['window' => $start, 'all' => 0, 'clients' => []]; }
-        $key = substr(hash('sha256', 'taskmind-backup|' . $client), 0, 32);
-        $c = $ledger['clients'][$key] ?? ['n' => 0, 'f' => 0];
-        if ($failed) { ++$c['f']; } else { ++$c['n']; ++$ledger['all']; }
-        $ledger['clients'][$key] = $c;
-        $ok = $c['n'] <= RATE_REQUESTS && $c['f'] < RATE_FAILURES && $ledger['all'] <= RATE_ALL;
-        $json = json_encode($ledger, JSON_THROW_ON_ERROR);
+        if (!is_array($ledger) || ($ledger['window'] ?? null) !== $start || !is_int($ledger['ok'] ?? null) || !is_int($ledger['refused'] ?? null)) {
+            $ledger = ['window' => $start, 'ok' => 0, 'refused' => 0];
+        }
+        $key = $admitted ? 'ok' : 'refused';
+        if ($ledger[$key] >= ($admitted ? RATE_REQUESTS : RATE_REFUSED)) { return false; }
+        ++$ledger[$key];
+        $json = json_encode(['window' => $start, 'ok' => $ledger['ok'], 'refused' => $ledger['refused']], JSON_THROW_ON_ERROR);
         if (!ftruncate($stream, 0) || !rewind($stream) || fwrite($stream, $json) !== strlen($json) || !fflush($stream)) { throw new \RuntimeException('Rate ledger unavailable.'); }
-        return $ok;
+        return true;
     } finally {
         flock($stream, LOCK_UN); fclose($stream);
     }
@@ -262,19 +320,16 @@ function rate(string $outDir, string $client, int $now, bool $failed = false): b
 
 /**
  * One request: ['status', 'headers' (name => value), 'body' (string), 'stream' (an open file handle to send after the
- * headers, or null)]. Order: the rate limit, the token, the method, then what is asked. Every refusal before the token is
- * known to be right is a bare status: nothing says why.
+ * headers, or null)]. Order: the token (its hash compared in constant time), the rate limit for its kind of request, the
+ * method, then what is asked. Every refusal before the token is known to be right is a bare status: nothing says why.
  */
 function answer(array $server, array $query, string $outDir, int $now): array {
     $base = ['Cache-Control' => 'no-store, private, max-age=0', 'X-Content-Type-Options' => 'nosniff', 'X-Robots-Tag' => 'noindex, nofollow, noarchive', 'Referrer-Policy' => 'no-referrer'];
     $bare = fn(int $status, array $more = []) => ['status' => $status, 'headers' => $base + $more + ['Content-Length' => '0'], 'body' => '', 'stream' => null];
-    $client = (string)($server['REMOTE_ADDR'] ?? '');
     try {
-        if (!rate($outDir, $client, $now)) { return $bare(429, ['Retry-After' => (string)(RATE_WINDOW - $now % RATE_WINDOW)]); }
-        if (!token_ok(presented_token($server), stored_hash($outDir))) {
-            rate($outDir, $client, $now, true);
-            return $bare(401, ['WWW-Authenticate' => 'Bearer']);
-        }
+        $ok = token_ok(presented_token($server), stored_hash($outDir));
+        if (!rate($outDir, $ok, $now)) { return $bare(429, ['Retry-After' => (string)(RATE_WINDOW - $now % RATE_WINDOW)]); }
+        if (!$ok) { return $bare(401, ['WWW-Authenticate' => 'Bearer']); }
     } catch (\Throwable $e) {
         return $bare(503);
     }
