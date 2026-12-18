@@ -1891,5 +1891,146 @@ t('an instance with no usable meetreq_user serves no request page, whatever acco
     tools_rmtree($dir);
 });
 
+echo "\n\033[1mwidget_pull (the widget's own records)\033[0m\n";
+/** What a pull must never change: the store's bytes, inode, mtime and sidecar (json), or its rows and head (sql). */
+$wpStore = function (string $user) use ($scratch, $driver): array {
+    if ($driver === 'json') {
+        $f = $scratch . "/records-$user.json";
+        clearstatcache(true, $f);
+        $st = @stat($f);
+        return [is_file($f) ? md5_file($f) : null, $st['ino'] ?? null, $st['mtime'] ?? null, @file_get_contents($f . '.seq')];
+    }
+    $pdo = rs_pdo(['data_dir' => $scratch]);
+    $q = $pdo->prepare('SELECT id, type, updated, deleted, seq, payload FROM rs_records WHERE owner = ? ORDER BY id');
+    $q->execute([$user]);
+    $h = $pdo->prepare('SELECT seq FROM rs_heads WHERE owner = ?');
+    $h->execute([$user]);
+    return [md5(json_encode($q->fetchAll())), $h->fetchColumn()];
+};
+$wpRem = fn(string $id, ?string $due, bool $done = false, int $u = 1) => ['id' => $id, 'type' => 'reminder', 'updated' => $u,
+    'payload' => ['text' => "secret $id", 'due' => $due, 'time' => null, 'done' => $done, 'repeat' => null, 'folderId' => 'wf', 'sectionId' => 'ws', 'indent' => 0, 'ord' => 'a']];
+$wpEv = fn(string $id, string $date, ?array $repeat = null, string $cal = 'wc', int $u = 1, ?string $endDate = null) => ['id' => $id, 'type' => 'event', 'updated' => $u,
+    'payload' => array_merge(['text' => "event $id", 'date' => $date, 'time' => '09:00', 'repeat' => $repeat, 'calendarId' => $cal, 'ord' => 'a'], $endDate ? ['endDate' => $endDate] : [])];
+$wpDay = fn(int $n) => date('Y-m-d', strtotime("$n days"));
+$wpTokW = ''; $wpTokZ = '';
+t('widget_pull: auth, what travels and what does not', function () use ($mkUser, $shareRec, $wpRem, $wpEv, $wpDay, &$wpTokW, &$wpTokZ) {
+    eq(401, api(['action' => 'widget_pull'])['status'], 'no bearer is 401');
+    eq(401, api(['action' => 'widget_pull'], str_repeat('0', 64))['status'], 'a dead token is 401');
+    $wpTokW = $mkUser('wid');
+    $wpTokZ = $mkUser('wpart');
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [
+        ['id' => 'wf', 'type' => 'folder', 'updated' => 1, 'payload' => ['name' => 'R', 'color' => '#4c8bf0', 'ord' => 'a', 'app' => 'reminders']],
+        ['id' => 'ws', 'type' => 'section', 'updated' => 1, 'payload' => ['name' => 'General', 'folderId' => 'wf', 'ord' => 'a']],
+        ['id' => 'wc', 'type' => 'calendar', 'updated' => 1, 'payload' => ['name' => 'Personal', 'color' => '#0379f6', 'ord' => 'a']],
+        ['id' => 'prefs_calendar', 'type' => 'pref', 'updated' => 1, 'payload' => ['folderModes' => ['wf' => 'all']]],
+        $wpRem('open', $wpDay(-40)), $wpRem('done', $wpDay(0), true), $wpRem('gone', null), $wpEv('soon', $wpDay(2)),
+        $wpEv('old', $wpDay(-10)), $wpEv('oldrep', $wpDay(-400), ['n' => 1, 'unit' => 'week']), $wpEv('span', $wpDay(-10), null, 'wc', 1, $wpDay(1)),
+        ['id' => 'n1', 'type' => 'note', 'updated' => 1, 'payload' => ['text' => 'private note', 'folderId' => 'nf', 'sectionId' => 'ns', 'ord' => 'a', 'date' => null]],
+        $shareRec(['partners' => ['wpart'], 'calendars' => [], 'folders' => [], 'notefolders' => []]),
+    ]], $wpTokW);
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [['id' => 'gone', 'type' => 'reminder', 'updated' => 5, 'deleted' => true, 'payload' => null]]], $wpTokW);
+    $r = api(['action' => 'widget_pull'], $wpTokW);
+    eq(200, $r['status'], 'answered');
+    eq(['ok', 'user', 'tag', 'recs', 'shared'], array_keys($r['body']), 'the reply keys');
+    eq('wid', $r['body']['user'], 'whose records');
+    $ids = array_column($r['body']['recs'], 'id');
+    sort($ids);
+    eq(['oldrep', 'open', 'prefs_calendar', 'share', 'soon', 'span', 'wc', 'wf', 'ws'], $ids,
+        'open reminders, live events (a repeat however old, a span still running), containers, prefs and the share record; no note, no done or deleted reminder, no one-off long over');
+    ok(!str_contains($r['raw'], 'private note'), 'a note never travels');
+    eq(null, $r['body']['shared'], 'no mutual partner yet');
+    ok(!array_key_exists('seq', $r['body']['recs'][0]), 'no store bookkeeping');
+});
+t('widget_pull is read-only: the store and its head are untouched by a computed and an unchanged pull', function () use ($wpStore, &$wpTokW) {
+    $before = $wpStore('wid');
+    $a = api(['action' => 'widget_pull'], $wpTokW)['body'];
+    $b = api(['action' => 'widget_pull', 'tag' => $a['tag']], $wpTokW)['body'];
+    eq(true, $b['unchanged'] ?? null, 'the second is unchanged');
+    eq(['ok', 'unchanged', 'tag'], array_keys($b), 'and says only that');
+    eq($a['tag'], $b['tag'], 'with the same tag');
+    eq($before, $wpStore('wid'), 'bytes, inode, mtime and sidecar (rows and head) unchanged');
+});
+t('widget_pull answers `unchanged` from the heads alone: an undecryptable store still answers it', function () use ($wpStore, $scratch, $driver, &$wpTokW) {
+    $tag = api(['action' => 'widget_pull'], $wpTokW)['body']['tag'];
+    if ($driver === 'json') {
+        $f = $scratch . '/records-wid.json';
+        $keep = file_get_contents($f);
+        file_put_contents($f, 'ENC1:' . base64_encode(random_bytes(64)));
+        try {
+            $u = api(['action' => 'widget_pull', 'tag' => $tag], $wpTokW);
+            eq([200, true], [$u['status'], $u['body']['unchanged'] ?? null], 'unchanged, without reading the store');
+            ok(api(['action' => 'widget_pull'], $wpTokW)['status'] >= 500, 'while a computed answer would have had to decrypt it');
+        } finally {
+            file_put_contents($f, $keep);
+        }
+    } else {
+        $pdo = rs_pdo(['data_dir' => $scratch]);
+        $rows = $pdo->prepare("SELECT id, payload FROM rs_records WHERE owner = 'wid'");
+        $rows->execute();
+        $keep = $rows->fetchAll(PDO::FETCH_KEY_PAIR);
+        $pdo->prepare("UPDATE rs_records SET payload = 'x' WHERE owner = 'wid'")->execute();
+        try {
+            $u = api(['action' => 'widget_pull', 'tag' => $tag], $wpTokW);
+            eq([200, true], [$u['status'], $u['body']['unchanged'] ?? null], 'unchanged, without reading the rows');
+            ok(api(['action' => 'widget_pull'], $wpTokW)['status'] >= 500, 'while a computed answer would have had to decrypt them');
+        } finally {
+            $put = $pdo->prepare("UPDATE rs_records SET payload = ? WHERE owner = 'wid' AND id = ?");
+            foreach ($keep as $id => $p) { $put->execute([$p, $id]); }
+        }
+    }
+    eq(200, api(['action' => 'widget_pull'], $wpTokW)['status'], 'and the store reads again');
+});
+t('widget_pull: an own write, a partner write, a partner un-share and a forged or foreign tag each give a new feed', function () use ($shareRec, $wpEv, $wpDay, $wpStore, &$wpTokW, &$wpTokZ) {
+    $pull = fn(?string $tag, string $tok) => api(array_merge(['action' => 'widget_pull'], $tag === null ? [] : ['tag' => $tag]), $tok)['body'];
+    $t0 = $pull(null, $wpTokW)['tag'];
+    // The partner names me back and shares a calendar: the feed must move, though MY store did not.
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [
+        ['id' => 'zc', 'type' => 'calendar', 'updated' => 1, 'payload' => ['name' => 'Theirs', 'color' => '#ff00aa', 'ord' => 'a']],
+        ['id' => 'zc2', 'type' => 'calendar', 'updated' => 1, 'payload' => ['name' => 'Private', 'color' => '#ff0000', 'ord' => 'b']],
+        $wpEv('ze', $wpDay(1), null, 'zc'), $wpEv('zold', $wpDay(-30), null, 'zc'), $wpEv('zpriv', $wpDay(1), null, 'zc2'),
+        ['id' => 'zf', 'type' => 'folder', 'updated' => 1, 'payload' => ['name' => 'Shared list', 'color' => '#4c8bf0', 'ord' => 'a', 'app' => 'reminders']],
+        ['id' => 'zr', 'type' => 'reminder', 'updated' => 1, 'payload' => ['text' => 'their reminder', 'due' => null, 'time' => null, 'done' => false, 'repeat' => null, 'folderId' => 'zf', 'sectionId' => 'zs', 'indent' => 0, 'ord' => 'a']],
+        $shareRec(['partners' => ['wid'], 'calendars' => ['zc'], 'folders' => ['zf'], 'notefolders' => []]),
+    ]], $wpTokZ);
+    $zBefore = $wpStore('wpart');
+    $p1 = $pull($t0, $wpTokW);
+    ok(!isset($p1['unchanged']), 'a partner write is a new feed');
+    eq('wpart', $p1['shared']['partner'] ?? null, 'the mutual partner');
+    $sids = array_column($p1['shared']['recs'], 'id');
+    sort($sids);
+    eq(['zc', 'ze'], $sids, 'their shared calendar and its live event: not the private calendar, not their reminders, not a one-off long over');
+    // The same scope shared_pull gives, narrowed to the two types the feed reads.
+    $sp = array_values(array_filter(api(['action' => 'shared_pull'], $wpTokW)['body']['records'],
+        fn($r) => in_array($r['type'], ['calendar', 'event'], true) && $r['id'] !== 'zold'));
+    $spIds = array_column($sp, 'id');
+    sort($spIds);
+    eq($spIds, $sids, "shared_pull's scope");
+    eq($zBefore, $wpStore('wpart'), "the partner's store is untouched too");
+    eq(true, $pull($p1['tag'], $wpTokW)['unchanged'] ?? null, 'then unchanged');
+    // My own write.
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$wpEv('mine2', $wpDay(3), null, 'wc', 2)]], $wpTokW);
+    $p2 = $pull($p1['tag'], $wpTokW);
+    ok(!isset($p2['unchanged']) && in_array('mine2', array_column($p2['recs'], 'id'), true), 'an own write is a new feed, with the record');
+    // A partner write alone.
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$wpEv('ze2', $wpDay(4), null, 'zc', 2)]], $wpTokZ);
+    $p3 = $pull($p2['tag'], $wpTokW);
+    ok(!isset($p3['unchanged']) && in_array('ze2', array_column($p3['shared']['recs'], 'id'), true), 'a partner write is a new feed, with their record');
+    // The partner un-shares.
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$shareRec(['partners' => [], 'calendars' => [], 'folders' => [], 'notefolders' => []], 9)]], $wpTokZ);
+    $p4 = $pull($p3['tag'], $wpTokW);
+    ok(!isset($p4['unchanged']), 'an un-share is a new feed');
+    eq(null, $p4['shared'], 'and nothing of theirs travels');
+    // A forged tag, a foreign one, garbage: each is a full answer, never `unchanged`, never an error.
+    [$body, $sig] = explode('.', $p4['tag']);
+    $forged = $body . '.' . ($sig[0] === 'A' ? 'B' : 'A') . substr($sig, 1);
+    ok(!isset($pull($forged, $wpTokW)['unchanged']), 'a forged signature');
+    $theirs = $pull(null, $wpTokZ)['tag'];
+    ok(!isset($pull($theirs, $wpTokW)['unchanged']), "another account's tag");
+    foreach (['', 'x', str_repeat('a', 5000), '..', 7] as $bad) {
+        $r = api(['action' => 'widget_pull', 'tag' => $bad], $wpTokW);
+        ok($r['status'] === 200 && !isset($r['body']['unchanged']) && isset($r['body']['recs']), 'garbage tag ' . var_export(is_string($bad) ? substr($bad, 0, 8) : $bad, true));
+    }
+});
+
 echo "\n────────────────────────────────\n$pass passed, $fail failed" . (($skipped ?? 0) > 0 ? ", $skipped skipped" : '') . "\n";
 exit($fail === 0 ? 0 : 1);

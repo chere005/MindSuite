@@ -71,12 +71,12 @@ const SH = [
   {
     file: 'CalMind/server/deploy.sh',
     upload: /^\s*(rsync\s|ssh\s+(?!-O\b))|\bupload_to\s+"/,
-    calls: { core: /sh tools\/carryover-gate\.sh --core \|\|/, dist: /sh tools\/carryover-gate\.sh --dist \|\|/ },
+    calls: { core: /sh tools\/carryover-gate\.sh --core \|\|/, server: /sh tools\/carryover-gate\.sh --server \|\|/, dist: /sh tools\/carryover-gate\.sh --dist \|\|/ },
   },
   {
     file: 'CalMind/server/deploy-test.sh',
     upload: /^\s*(rsync\s|ssh\s+(?!-O\b))/,
-    calls: { core: /sh tools\/carryover-gate\.sh --core \|\|/, dist: /sh tools\/carryover-gate\.sh --dist \|\|/ },
+    calls: { core: /sh tools\/carryover-gate\.sh --core \|\|/, server: /sh tools\/carryover-gate\.sh --server \|\|/, dist: /sh tools\/carryover-gate\.sh --dist \|\|/ },
   },
   { file: 'CalMind/tools/dtp.sh', upload: /\bgit push\b|server\/deploy\.sh/, calls: { core: /sh tools\/carryover-gate\.sh --core \|\|/ } },
   {

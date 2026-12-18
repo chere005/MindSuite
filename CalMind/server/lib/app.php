@@ -23,6 +23,7 @@ require_once __DIR__ . '/mail.php';
 require_once __DIR__ . '/fetchurl.php';
 require_once __DIR__ . '/caldav.php';
 require_once __DIR__ . '/push.php';
+require_once __DIR__ . '/widgetpull.php';
 
 const USERNAME_RE   = '/^[A-Za-z0-9_-]{2,20}$/';
 const REC_ID_RE     = '/^[A-Za-z0-9_-]{1,64}$/';

@@ -83,6 +83,8 @@ match ((string) ($in['action'] ?? '')) {
     // The cheap "has anything changed?" heartbeat of an open client (handle_probe): heads only; no record store is
     // decrypted or locked (the sign-in check still reads the site's auth store, as every action does).
     'probe'           => handle_probe($cfg, $in),
+    // The home-screen widget's own records (lib/widgetpull.php): read-only, answered from the heads alone when nothing moved.
+    'widget_pull'     => handle_widget_pull($cfg, $in),
     // The phone's APNs token, so a change made elsewhere wakes it (lib/push.php); unregister on sign-out.
     'push_register'   => handle_push_register($cfg, $in),
     'push_unregister' => handle_push_unregister($cfg, $in),

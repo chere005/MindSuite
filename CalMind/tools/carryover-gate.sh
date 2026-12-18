@@ -15,7 +15,10 @@
 #                                            the Reminders pane and the tick (~5 s)
 #   sh tools/carryover-gate.sh --dist [DIR]  e2e/carryover-gate.spec.ts on apps/app/dist, or on the
 #                                            exported bundle in DIR (absolute or relative to the caller)
-#   sh tools/carryover-gate.sh --native      the widget and watch feed seams (real Swift)
+#   sh tools/carryover-gate.sh --native      the widget and watch feed seams (real Swift), and the widget's
+#                                            bundled core: fresh, and equal under JavaScriptCore to node
+#   sh tools/carryover-gate.sh --server      the server's widget_pull selection (lib/widgetpull.php): core over
+#                                            what it sends equals core over the whole store
 #   sh tools/carryover-gate.sh --core-of DIR the same vectors and replayer against DIR's
 #                                            packages/mind-core/src (a pinned tree); a pin
 #                                            older than the rule fails: repin, never relax
@@ -30,10 +33,10 @@ abs() { case "$1" in /*|[A-Za-z]:[\\/]*) printf '%s' "$1" ;; *) printf '%s/%s' "
 MODE=${1:---core}
 DIR=
 case "$MODE" in
-  --core|--native) [ $# -le 1 ] || fail "unexpected argument: $2" ;;
+  --server|--core|--native) [ $# -le 1 ] || fail "unexpected argument: $2" ;;
   --dist) [ $# -le 2 ] || fail "unexpected argument: $3"; [ $# -lt 2 ] || DIR=$(abs "$2") ;;
   --core-of) [ $# -eq 2 ] || fail "--core-of needs one directory"; DIR=$(abs "$2") ;;
-  *) fail "unknown argument: $MODE (use --core, --dist [DIR], --native or --core-of DIR)" ;;
+  *) fail "unknown argument: $MODE (use --core, --dist [DIR], --native, --server or --core-of DIR)" ;;
 esac
 
 SPEC=$(cd .. && pwd)/packages/mind-core/spec/carryover.json
@@ -127,6 +130,14 @@ EOF
   command -v python3 >/dev/null 2>&1 || fail "python3 is missing"
   sh tools/check-widget-feed.sh || fail "the widget feed seam failed"
   sh tools/check-watch-feed.sh || fail "the watch feed seam failed"
+  sh tools/check-widget-core.sh || fail "the widget's bundled core is stale or differs under JavaScriptCore"
   echo "carry-over gate: widget and watch seams passed"
+  ;;
+
+--server)
+  command -v php >/dev/null 2>&1 || fail "php is missing (the widget_pull selection is PHP)"
+  [ -f server/lib/widgetpull.php ] || fail "server/lib/widgetpull.php is missing"
+  npx tsx tools/widget-pull-gate.mjs || fail "the server's widget_pull selection changes what core draws"
+  echo "carry-over gate: the widget_pull selection passed"
   ;;
 esac

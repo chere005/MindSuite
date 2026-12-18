@@ -301,6 +301,8 @@ php server/tools/test.php >/dev/null || { echo "server tests failed — not depl
 # open ones from earlier days on today). Unconditional: no flag skips it.
 echo "==> carry-over gate (core)"
 sh tools/carryover-gate.sh --core || { echo "carry-over gate failed — not deploying" >&2; exit 1; }
+# The widget's own feed (widget_pull): what the server selects must draw what the whole store draws.
+sh tools/carryover-gate.sh --server || { echo "carry-over gate (widget_pull selection) failed — not deploying" >&2; exit 1; }
 # The feed's own clock formatter, which this script SHIPS. It is a fourth copy
 # of a rule the watch app, the complication and core each hold, and it was
 # found already diverged — always 12-hour while every other surface honoured
