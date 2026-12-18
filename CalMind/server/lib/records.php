@@ -131,7 +131,9 @@ function rs_drop(array $cfg, string $user, string $space): void
 
 /**
  * The store's sequence head, cheaply: what the `probe` action answers, so an open client can ask "has anything changed?"
- * every few seconds without the cost of a sync. No record body is read, nothing is decrypted, no lock is taken.
+ * every few seconds without the cost of a sync. In the usual case no record body is read, nothing is decrypted and no
+ * store lock is taken (the one exception: a sidecar missing beside an existing store, rebuilt once under its lock).
+ * The caller's authentication is NOT free: require_auth reads the site's encrypted auth store (see handle_probe).
  *
  *  - sql: the head row (rs_heads), one indexed SELECT.
  *  - json: the clear sidecar `<store>.seq` that every commit writes after the store itself (JsonRecordSet::commit). The
@@ -147,6 +149,11 @@ function rs_head(array $cfg, string $user, string $space): int
     $file = records_file($cfg, $user, $space);
     $hint = @file_get_contents(rs_seq_file($file));
     if (is_string($hint) && preg_match('/\A\d{1,18}\z/', $hint)) { return (int) $hint; }
+    // No store yet (MealMind's space for anyone who never used it): head 0, without the lock. Every probe would
+    // otherwise take the store's exclusive lock to find nothing, because a store that does not exist gets no sidecar.
+    // Unlocked is safe: a store created a moment later writes its sidecar on that commit, and the next probe reads it.
+    clearstatcache(true, $file);
+    if (!is_file($file)) { return 0; }
     return (int) with_lock($cfg, rs_json_lock($user, $space), function () use ($cfg, $file) {
         if (!is_file($file)) { return 0; }
         $seq = JsonRecordSet::open($cfg, $file)->seq();

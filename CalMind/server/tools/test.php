@@ -367,6 +367,15 @@ t('probe: the head is the cursor the next sync answers; it moves exactly when a 
         $s3 = api(['action' => 'sync', 'cursor' => $s2, 'changes' => [$rec('p3', 3000, 'three')]], $tok)['body']['cursor'];
         eq($s3, api(['action' => 'probe'], $tok)['body']['cursor'], 'the next commit puts it right');
     }
+    if ($driver === 'json') {
+        // A space with no store yet (MealMind's, for anyone who never used it) has no sidecar either. It used to be
+        // "rebuilt" under the store's exclusive lock on every probe, i.e. every 4 s of every open surface, for nothing.
+        $tok2 = signup('prober2', 'prober2@example.com', 'proberpass')['body']['token'];
+        $p = api(['action' => 'probe', 'spaces' => ['chef']], $tok2)['body'];
+        eq([0, ['chef' => 0]], [$p['cursor'], $p['spaces']], 'no store anywhere: 0 everywhere');
+        ok(!is_file($scratch . '/.records-chef-prober2.lock') && !is_file($scratch . '/.records-prober2.lock'),
+            'a store that does not exist is answered without taking its lock');
+    }
     eq(401, api(['action' => 'probe'], str_repeat('0', 64))['status'], 'a dead token is 401, as for sync');
     eq(401, api(['action' => 'probe'])['status'], 'no token is 401');
 });

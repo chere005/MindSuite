@@ -1052,7 +1052,10 @@ function handle_sync(array $cfg, array $in): never
 /**
  * "Has anything changed?" without a sync: the sequence heads of the caller's own store and of each space it names
  * (spec/protocol.json `probe`). An open client asks every few seconds and syncs only when a head has moved past its
- * cursor, so live freshness costs a stat, not a decrypt of the whole store under its lock (rs_head). Not logged in
+ * cursor. The record stores cost a sidecar read each (rs_head): no record store is decrypted or locked. What it does
+ * cost is the sign-in check every action pays: with the shared sign-in, require_auth reads the site's auth store
+ * (AES-GCM, under its shared flock) in suite_auth and again in msa_session. That is cheaper than the whole-store decrypt
+ * under the exclusive lock that a sync is, but it is not free, and a focused surface sends ~13 a minute. Not logged in
  * usage.log: it is a heartbeat, and the sync it leads to is logged.
  */
 function handle_probe(array $cfg, array $in): never
