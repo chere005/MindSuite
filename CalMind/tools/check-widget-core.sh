@@ -25,6 +25,9 @@ command -v python3 >/dev/null 2>&1 || fail "python3 is missing"
 [ -d node_modules/rolldown ] || fail "rolldown is missing (npm install at CalMind)"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/widgetcore.XXXXXX")
+# The run-guard check's scratch defaults: an absolute suite name is a plist at that path, so it goes with $TMP and
+# never reaches ~/Library/Preferences.
+SUITE="$TMP/app-group-defaults"
 trap 'rm -rf "$TMP"' EXIT
 GEN=apps/app/targets/appwidget/WidgetCore.generated.swift
 
@@ -122,7 +125,7 @@ STORE=$(node -e '
   const c = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).find((x) => x.owed === "" && x.pulled.includes("\"ok\":true"));
   fs.writeFileSync(process.argv[2], c.pulled); console.log(c.today);
 ' "$TMP/cases.json" "$TMP/pulled.json") || fail "no store for the run-guard check"
-python3 - "$TMP/guard.swift" "$TMP/pulled.json" "$STORE" "calmind-widgetcore-check-$$" <<'PY'
+python3 - "$TMP/guard.swift" "$TMP/pulled.json" "$STORE" "$SUITE" <<'PY'
 import sys
 fetch = open('apps/app/targets/appwidget/WidgetFetch.swift').read()
 widget = open('apps/app/targets/appwidget/HomeWidget.swift').read()
@@ -194,7 +197,6 @@ d.set("1:launchd|\\(Date().timeIntervalSince1970 - 5)", forKey: CORE_RUNNING)
 check(WidgetCore.guarded(today: today) == nil && d.object(forKey: CORE_SKIP) == nil, "another live process's run draws the app's feed this once, nothing switched off")
 d.removeObject(forKey: CORE_RUNNING)
 check(WidgetCore.guarded(today: today) != nil, "with the marker gone core runs again")
-UserDefaults.standard.removePersistentDomain(forName: GROUP_ID)
 print(bad == 0 ? "widget core: 72 overlapping runs all drew, and the run-marker table holds" : "widget core: \\(bad) run-guard failures")
 exit(bad == 0 ? 0 : 1)
 ''' % dict(suite=sys.argv[4], consts=consts, pulled=sys.argv[2], gen=gen, types=types, core=core, today=sys.argv[3]))

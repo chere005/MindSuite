@@ -16,6 +16,8 @@ ROOT=$(pwd)
 fail() { echo "widget pull e2e: $*" >&2; exit 1; }
 for c in php swift python3 curl; do command -v $c >/dev/null 2>&1 || fail "$c is missing"; done
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/widgetpull.XXXXXX")
+# The App Group's defaults: an absolute suite name is a plist at that path, gone with $TMP.
+SUITE="$TMP/app-group-defaults"
 API_PID=''; CH_PID=''
 cleanup() {
   for P in $API_PID $CH_PID; do kill "$P" 2>/dev/null || true; wait "$P" 2>/dev/null || true; done
@@ -49,7 +51,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do curl -s -o /dev/
 TOKEN=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"action":"login","username":"widgetproof","password":"longenough1"}' "$API" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') || fail "could not sign the fixture account in ($TMP/php.log)"
 
-python3 - "$TMP/proof.swift" "$TMP/group" "calmind-widgetpull-e2e-$$" <<'PY'
+python3 - "$TMP/proof.swift" "$TMP/group" "$SUITE" <<'PY'
 import sys
 fetch = open('apps/app/targets/appwidget/WidgetFetch.swift').read()
 widget = open('apps/app/targets/appwidget/HomeWidget.swift').read()
@@ -129,7 +131,6 @@ check(await post(["action": "logout"]) == 200, "signed out elsewhere")
 await pull()
 check(defaults.string(forKey: FETCH_REJECTED) == session.tokenHash && WidgetFetch.records() == nil && WidgetCore.guarded(today: TODAY) == nil,
       "the JSON 401 stops the pull and forgets the records: the app's push is drawn")
-UserDefaults.standard.removePersistentDomain(forName: GROUP_ID)
 print(bad == 0 ? "widget pull e2e: the widget kept itself current with no app, and handled the refusals" : "widget pull e2e: \(bad) failures")
 exit(bad == 0 ? 0 : 1)
 '''
