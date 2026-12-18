@@ -68,6 +68,7 @@ function oracleRow(g: Gen, rem: ReminderTuple, date: string): Row | null {
   const mode: FolderMode = f ? g.modes[folderId] ?? (f[1] ? 'all' : 'dated') : 'dated'; // unknown folder = 'dated'
   if (mode === 'none') return null; // I7
   if (!due) return mode === 'all' && date === g.today ? [id, false, false, true] : null; // I6
+  if (!done && date < g.today) return null; // I3: moved, on no day before today
   const occurrence = repeatDates(due, repeat ?? null, date, date).length > 0; // I1
   const carried = due < g.today && date === g.today; // I2, I3
   if (!occurrence && !carried) return null;
@@ -91,6 +92,7 @@ const rowsOf = (list: readonly { rec: { id: string }; overdue: boolean; late: bo
 describe('carry-over property: dayItems, dayItemsRange and widgetDays equal the invariants', () => {
   it('300 seeded accounts, 40-day windows around DST, leap and month/year-end todays', () => {
     let carried = 0;
+    let moved = 0;
     let checked = 0;
     for (let seed = 1; seed <= 300; seed++) {
       const g = generate(seed);
@@ -112,11 +114,15 @@ describe('carry-over property: dayItems, dayItemsRange and widgetDays equal the 
           expect(lines, `widget ${ctx}`).toEqual(byTime.map(({ x }) => [x[0], x[1]]));
         }
         if (d === g.today) carried += want.filter((w) => w[2]).length;
+        if (d < g.today) {
+          moved += g.reminders.filter(([, due, , done, , , repeat, deleted]) => !done && !deleted && due && due <= d && repeatDates(due, repeat ?? null, d, d).length > 0).length;
+        }
         checked++;
       }
     }
     expect(checked).toBe(300 * 40);
     // The generator must actually exercise the rule it is fuzzing.
     expect(carried).toBeGreaterThan(100);
+    expect(moved, 'open late rows whose past occurrence the move empties').toBeGreaterThan(100);
   });
 });
