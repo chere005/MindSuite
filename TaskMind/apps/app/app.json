@@ -3,7 +3,7 @@
     "name": "TaskMind",
     "slug": "taskmind",
     "scheme": "com.seancheren.taskmind",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,11 +12,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.seancheren.taskmind",
       "config": { "usesNonExemptEncryption": false },
-      "buildNumber": "10"
+      "buildNumber": "11"
     },
     "android": {
       "package": "com.seancheren.taskmind",
-      "versionCode": 2001000,
+      "versionCode": 2002000,
       "adaptiveIcon": {
         "backgroundColor": "#111111",
         "foregroundImage": "./assets/android-icon-foreground.png",
