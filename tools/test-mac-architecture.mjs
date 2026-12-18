@@ -29,6 +29,8 @@ test('Mac release lanes reject an Intel host before building; iOS plans remain a
       const tools = join(fixture, 'tools'); mkdirSync(tools, { recursive: true });
       if (app !== 'suite') copyFileSync(join(root, app, 'tools', 'machine-env.sh'), join(tools, 'machine-env.sh'));
       writeFileSync(join(tools, 'heavy-lock.sh'), 'heavy_lock() { echo "unexpected build" >&2; return 1; }\nheavy_unlock() { :; }\n');
+      // CalMind's carry-over gate runs first in every lane (its own tests cover it); a passing stand-in here.
+      if (app === 'CalMind') writeFileSync(join(tools, 'carryover-gate.sh'), 'exit 0\n');
       const args = app === 'suite' ? [script, 'CalMind', '--mac'] : [script, '--mac'];
       if (RETIRED.includes(app)) {
         // Their desktop app is MindSuite Desktop: --mac is refused on any host, naming it, before anything builds.
