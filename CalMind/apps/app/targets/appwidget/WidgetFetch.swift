@@ -10,9 +10,10 @@ import Security
 
  Now each timeline asks the server itself (`widget_pull`, server/lib/widgetpull.php) with the signed-in session the app
  shares through the keychain (WidgetSession.swift in the app's watch-bridge module), keeps the records in the App Group
- container, and runs CORE over them — mind-core's watchFeed, bundled into WidgetCore.generated.swift by
- tools/gen-widget-core.mjs and evaluated in JavaScriptCore. No Swift copy of the calendar rule: the widget's feed is the
- app's feed, from the same source, so it cannot disagree with the phone about carry-over or anything else.
+ container, and runs CORE over them — mind-core's widgetFeedFrom, bundled into WidgetCore.generated.swift by
+ tools/gen-widget-core.mjs and evaluated in JavaScriptCore — with the app's unsent edits (WidgetFetch.owed) laid over
+ them. No Swift copy of the calendar rule: the widget's feed is the app's feed, from the same source, so it cannot
+ disagree with the phone about carry-over or anything else.
 
  Nothing here writes to the server. Logs carry status codes, byte counts and booleans only: never the token, a body or
  a title.
