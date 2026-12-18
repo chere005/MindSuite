@@ -43,6 +43,9 @@ for APP in CalMind MealMind AcctMind PlanMind TaskMind; do
   echo "== $APP"
   D="$TMP/$APP"; mkdir -p "$D/tools" "$D/home/Library/Developer/Xcode/iOS DeviceSupport"
   cp "$PARENT/$APP/tools/"*.sh "$D/tools/"
+  # CalMind's carry-over gate runs first in its lane and reads the suite spec, which this scratch copy lacks; its own
+  # tests cover it, so a passing stand-in lets these checks reach the machine file.
+  [ "$APP" != CalMind ] || printf 'exit 0\n' > "$D/tools/carryover-gate.sh"
   run() { ( cd "$D" && HOME="$D/home" MIND_HEAVY_LOCK="$D/lock" "$@" ) ; }
   run env MIND_MACHINE_ENV="$TMP/absent.env" sh tools/build-platforms.sh --ios >"$TMP/out" 2>&1 \
     && bad "$APP --ios ran without a machine file" \
