@@ -2,7 +2,8 @@
  * CARRY-OVER, the regression set (the gate is carryover-gate.spec.ts): an open
  * reminder from an earlier day is on today on every calendar surface — the
  * day panel, the wide month's cell lines, the list view's first day, the
- * Reminders pane's OVERDUE card — and only on today; ticking it ends that;
+ * Reminders pane's OVERDUE card — and only on today, never on the day it was
+ * due (a move; the owner, 2026-12-18); ticking it ends that;
  * Completed never shows a done-late row on today; the roll at midnight holds
  * across DST nights and month and year ends.
  *
@@ -44,12 +45,18 @@ async function swipeUp(page: Page) {
   await page.waitForTimeout(400);
 }
 
-test('ticking a carried reminder ends the carry: gone from today after the grace, still on its own day', async ({ page }) => {
+test('ticking a carried reminder ends the carry: gone from today after the grace, back on its own day as done', async ({ page }) => {
   test.setTimeout(90_000);
   await page.clock.install({ time: new Date(2026, 5, 15, 10, 0, 0) });
   await signup(page);
   await addReminder(page, 'renew the permit yesterday');
   await expect(reminderRow(page, 'renew the permit')).toContainText(chip(new Date(2026, 5, 14, 12)), { timeout: 10_000 });
+  // While open it has moved: its own day does not list it.
+  await cell(page, 14).click();
+  await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(new Date(2026, 5, 14, 12)));
+  await expect(reminderRow(page, 'renew the permit'), 'open: not on its own day').toHaveCount(0);
+  await cell(page, 15).click();
+  await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(new Date(2026, 5, 15, 12)));
 
   await reminderRow(page, 'renew the permit').getByTestId('day-tick').click();
   // The grace holds it for its two seconds so the tap can be taken back…
@@ -102,9 +109,9 @@ test('wide: the carried reminder is in today\'s month cell and in the Reminders 
   await expect(todayCard.getByTestId('rem-today-head-late')).toHaveText('OVERDUE', { timeout: 10_000 });
   await expect(todayCard.getByTestId('rem-today-row').filter({ hasText: 'send the invoice' })).toHaveCount(1);
 
-  // Two cell lines on the wide month: its own day (the 14th) and today. A third would be a carry onto another day.
+  // One cell line on the wide month: today's. A second would be a copy left on its own day (the 14th) or a carry onto another day.
   await page.getByTestId('tab-calendar').click();
-  await expect(page.getByTestId('cell-line').filter({ hasText: 'send the invoice' })).toHaveCount(2, { timeout: 10_000 });
+  await expect(page.getByTestId('cell-line').filter({ hasText: 'send the invoice' }), 'today\'s line only').toHaveCount(1, { timeout: 10_000 });
 });
 
 // The roll on the nights where the clock is most likely to be wrong.

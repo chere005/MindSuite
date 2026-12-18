@@ -34,7 +34,8 @@ test('on real rows: a carried open row shows on today, a done-late one only whil
   expect(shown(false, false)).toEqual(['open']);
   expect(shown(true, false)).toEqual(['open']);
   expect(shown(false, true)).toEqual(['open', 'done']);
-  // On its own day, Completed shows it.
+  // On its own day, Completed shows the done one; the open one has MOVED to today (I3, the owner 2026-12-18).
   const own = dayItems(recs, '2026-12-17', '2026-12-18').reminders;
-  expect(own.filter((r) => dayReminderVisible(r, { showDone: true, held: false })).map((r) => r.rec.id)).toEqual(['open', 'done']);
+  expect(own.filter((r) => dayReminderVisible(r, { showDone: true, held: false })).map((r) => r.rec.id)).toEqual(['done']);
+  expect(own.filter((r) => dayReminderVisible(r, { showDone: false, held: false })).map((r) => r.rec.id)).toEqual([]);
 });

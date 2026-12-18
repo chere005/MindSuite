@@ -1,7 +1,8 @@
 /**
  * CARRY-OVER GATE on the exported bundle — CalMind's most critical feature:
  * reminders are on the calendar beside the day's events, and an open reminder
- * from an earlier day is on today, painted overdue, until ticked.
+ * from an earlier day is MOVED to today, painted overdue, until ticked: on
+ * today only, not on the day it was due (the owner, 2026-12-18).
  *
  * Run before every web deploy and Mac desktop build by
  * `sh tools/carryover-gate.sh --dist [DIR]` (DIR: a staged bundle, e.g. the
@@ -74,11 +75,12 @@ test('carry-over: today lists its event, its reminder and yesterday\'s open remi
   await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(2026, 5, 16));
   await expect(page.getByTestId('day-tick'), 'nothing carried onto tomorrow').toHaveCount(0);
 
-  // Yesterday: still on its own day (a copy, not a move), not overdue there.
+  // Yesterday: not on yesterday. A move, not a copy: its due date neither lists nor marks it.
+  await expect(cell(page, 14).locator('[data-testid="cal-mark-well"] rect[rx="3"]'), 'no reminder mark on its due date').toHaveCount(0);
   await cell(page, 14).click();
   await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(2026, 5, 14));
-  await expect(reminderRow(page, 'pay the rent'), 'still on its due date').toBeVisible();
-  await expect(page.getByTestId('day-tick')).toHaveCount(1);
+  await expect(reminderRow(page, 'pay the rent'), 'not on its due date: moved to today').toHaveCount(0);
+  await expect(page.getByTestId('day-tick'), 'nothing left on yesterday').toHaveCount(0);
 });
 
 test('carry-over at midnight: today\'s open reminder is on the new today, overdue, with no reload', async ({ page }) => {
@@ -95,4 +97,9 @@ test('carry-over at midnight: today\'s open reminder is on the new today, overdu
   await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(2026, 5, 16));
   await expect(reminderRow(page, 'water the plants'), 'carried onto the new today').toBeVisible();
   await expect(reminderRow(page, 'water the plants'), 'and overdue').toContainText(chip(2026, 5, 15));
+  // Moved, not copied: the day it was due no longer lists it.
+  await cell(page, 15).click();
+  await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(2026, 5, 15));
+  await expect(reminderRow(page, 'water the plants'), 'gone from the day it was due').toHaveCount(0);
+  await expect(page.getByTestId('day-tick')).toHaveCount(0);
 });
