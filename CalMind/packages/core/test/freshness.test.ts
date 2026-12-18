@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  FRESHNESS, freshnessLoop, headsAhead, nextDelay, presenceOf, probeInterval, sameHeads, stepFor,
+  FRESHNESS, freshnessLoop, headsAhead, nextDelay, owedLocally, presenceOf, probeInterval, sameHeads, stepFor,
   type Heads, type Presence, type ProbeResult,
 } from '../src/freshness';
 
@@ -15,14 +15,30 @@ const spec = JSON.parse(
 ) as { probeRequest: { action: string; spaces: string[] }; probeResponse: { ok: boolean; cursor: number; spaces: Record<string, number> } };
 
 /** A fake clock, timers on it, and a server: `write()` is another device committing a change. */
-function rig(opts: { presence?: Presence; probe?: 'ok' | 'unsupported' | 'down' | 'signedout'; chefStuck?: boolean } = {}) {
+function rig(opts: {
+  presence?: Presence; probe?: 'ok' | 'unsupported' | 'down' | 'signedout'; chefStuck?: boolean;
+  /** The store's own shape: a main engine whose failure sync() reports, and MealMind's chef engine whose sync failure
+   *  syncNow swallows (store.tsx). local().dirty then comes from owedLocally, as the store computes it. */
+  engines?: boolean;
+} = {}) {
   let now = 0;
   const timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 1;
   const server = { cursor: 5, chef: 2 };
   const local = { cursor: 5, chef: 2, dirty: false };
   const log: { at: number; what: 'probe' | 'sync' }[] = [];
+  const chef = { dirty: [] as string[], refused: [] as string[], syncOk: true, landed: true };
   const r = {
+    chef,
+    /** Set to hold the next probe open until released: the loop is busy while it is. */
+    probeHold: null as null | { release: () => void; wait: Promise<void> },
+    /** Hold the next probe open (a slow server); returns its release. */
+    holdProbe(): () => void {
+      let release = () => {};
+      const wait = new Promise<void>((res) => { release = res; });
+      r.probeHold = { release, wait };
+      return release;
+    },
     presence: opts.presence ?? ('focused' as Presence),
     probeMode: opts.probe ?? 'ok',
     syncOk: true,
@@ -52,13 +68,24 @@ function rig(opts: { presence?: Presence; probe?: 'ok' | 'unsupported' | 'down' 
     setTimer: (fn, ms) => { const id = nextId++; timers.push({ at: now + ms, fn, id }); return id; },
     clearTimer: (h) => { const i = timers.findIndex((t) => t.id === h); if (i >= 0) timers.splice(i, 1); },
     presence: () => r.presence,
-    local: () => ({ cursor: local.cursor, spaces: { chef: local.chef }, dirty: local.dirty }),
+    local: () => ({
+      cursor: local.cursor, spaces: { chef: local.chef },
+      dirty: opts.engines
+        ? owedLocally([
+          { dirty: local.dirty ? ['mine'] : [], refused: [] },
+          { dirty: chef.dirty, refused: chef.refused, landed: chef.landed },
+        ])
+        : local.dirty,
+    }),
     probe: async (): Promise<ProbeResult> => {
       log.push({ at: now, what: 'probe' });
+      // The heads as the server had them when it answered: a held probe answers with the heads of its own moment.
+      const heads = { cursor: server.cursor, spaces: { chef: server.chef } };
+      if (r.probeHold) { const h = r.probeHold; r.probeHold = null; await h.wait; }
       if (r.probeMode === 'unsupported') return { kind: 'unsupported' };
       if (r.probeMode === 'down') return { kind: 'failed' };
       if (r.probeMode === 'signedout') return { kind: 'signedout' };
-      return { kind: 'heads', heads: { cursor: server.cursor, spaces: { chef: server.chef } } };
+      return { kind: 'heads', heads };
     },
     sync: async () => {
       log.push({ at: now, what: 'sync' });
@@ -66,6 +93,9 @@ function rig(opts: { presence?: Presence; probe?: 'ok' | 'unsupported' | 'down' 
       local.cursor = server.cursor;
       if (!opts.chefStuck) local.chef = server.chef;
       local.dirty = false;
+      // syncNow: the chef sync runs after the main one and its failure is caught there, so sync() still says true.
+      chef.landed = chef.syncOk;
+      if (chef.syncOk) chef.dirty = [];
       return true;
     },
   });
@@ -113,6 +143,16 @@ describe('the pure rules', () => {
     expect(stepFor(s, 'focused', 30_000, false)).toBe('sync');
     expect(nextDelay({ ...s, probeOff: true }, 'focused', 0)).toBe(30_000);
     expect(nextDelay({ ...s, probeOff: true }, 'focused', 0, true)).toBe(4_000);
+  });
+
+  it('owed: dirty minus refused, and an engine whose last sync did not land is not counted (its failure is not reported)', () => {
+    expect(owedLocally([{ dirty: [], refused: [] }])).toBe(false);
+    expect(owedLocally([{ dirty: ['a'], refused: [] }])).toBe(true);
+    expect(owedLocally([{ dirty: ['a'], refused: ['a'] }])).toBe(false);
+    expect(owedLocally([{ dirty: [], refused: [] }, { dirty: ['r'], refused: [], landed: true }])).toBe(true);
+    expect(owedLocally([{ dirty: [], refused: [] }, { dirty: ['r'], refused: [], landed: false }])).toBe(false);
+    // The main engine's own failure IS reported (sync() resolves false), so its dirty always counts.
+    expect(owedLocally([{ dirty: ['a'], refused: [] }, { dirty: ['r'], refused: [], landed: false }])).toBe(true);
   });
 
   it('the probe the client sends and reads is the contract\'s', () => {
@@ -247,6 +287,73 @@ describe('the loop', () => {
     loop.nudge('online');
     await r.flush();
     expect(r.local.dirty).toBe(false);
+    loop.stop();
+  });
+
+  it('a recipe edit whose MealMind sync keeps failing (503 during a deploy, a server without the chef space) does not turn every probe into a full sync', async () => {
+    // Found 2026-12-18: chef dirty counted as owed while the chef sync failed quietly inside syncNow, so sync() said
+    // true, failures never rose, and stepFor answered 'sync' at every 4 s probe: 15 full syncs (each a whole-store
+    // decrypt under the server's exclusive lock) in one focused minute, against 2 a minute before.
+    const { r, loop } = rig({ engines: true });
+    r.chef.dirty = ['recipe'];
+    r.chef.syncOk = false;
+    await r.advance(60_000);
+    expect(r.syncs().length, 'the first try, then only the 30 s floor').toBeLessThanOrEqual(3);
+    expect(r.probes().length, 'probing carries on, so the main store stays live').toBeGreaterThanOrEqual(10);
+    // Another device's write is still seen within a probe.
+    r.write();
+    const at = r.now;
+    await r.advance(FRESHNESS.probeMs.focused);
+    expect(r.syncs().find((t) => t > at), 'the main store still follows within one probe').toBeDefined();
+    // The chef sync comes back: the next floor sync lands it, and nothing stays owed.
+    r.chef.syncOk = true;
+    await r.advance(FRESHNESS.fullMs.focused);
+    expect(r.chef.dirty).toEqual([]);
+    loop.stop();
+  });
+
+  it('a recipe edit is retried at the probe cadence while the chef sync is landing (an edit, not a failure)', async () => {
+    const { r, loop } = rig({ engines: true });
+    await r.advance(5_000);
+    r.chef.dirty = ['recipe'];
+    await r.advance(FRESHNESS.probeMs.focused);
+    expect(r.syncs().length).toBe(1);
+    expect(r.chef.dirty).toEqual([]);
+    loop.stop();
+  });
+
+  it('heads seen ahead, then a failed sync (a network blip): the next probe with the same heads syncs again, not the 30 s floor', async () => {
+    const { r, loop } = rig();
+    await r.advance(2_000);
+    r.write();
+    r.syncOk = false;
+    await r.advance(2_000); // the 4 s probe: heads ahead, the sync fails
+    expect(r.syncs()).toEqual([4_000]);
+    r.syncOk = true;
+    // One failure doubles the probe to 8 s; that probe sees the same heads and must chase them again.
+    await r.advance(8_000);
+    expect(r.syncs()).toEqual([4_000, 12_000]);
+    expect(r.local.cursor).toBe(r.server.cursor);
+    loop.stop();
+  });
+
+  it('a resume or shown nudge while a probe is in flight is not dropped: it runs as soon as the probe ends', async () => {
+    const { r, loop } = rig({ presence: 'visible' });
+    await r.advance(5_000);
+    const release = r.holdProbe();
+    loop.nudge('focus'); // starts a probe that hangs (a slow server)
+    await r.flush();
+    expect(r.probes()).toEqual([5_000]);
+    r.write();
+    loop.nudge('resume'); // the app came back: owed a full sync
+    await r.flush();
+    expect(r.syncs()).toEqual([]);
+    // Released at once: it answers with the heads from before the write, so it chases nothing. The resume's full sync
+    // must follow it now, not at the next 15 s probe.
+    release();
+    await r.flush();
+    expect(r.syncs()).toEqual([5_000]);
+    expect(r.local.cursor).toBe(r.server.cursor);
     loop.stop();
   });
 

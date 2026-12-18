@@ -6,7 +6,7 @@
  * visibility change, so a visible window was up to 30 s behind and a window refocused without a visibility change, a
  * MindSuite pane switched to, or a network coming back waited the same.
  *
- * Now a surface asks the server's cheap `probe` (spec/protocol.json probeRule: heads only, no decrypt, no lock) on a
+ * Now a surface asks the server's cheap `probe` (spec/protocol.json probeRule: heads only; no record store decrypted or locked) on a
  * cadence set by how present it is, and runs the ordinary full sync only when a head has moved past its cursor, when
  * something local is owed, or on the slow full-sync floor that still carries the partner's shared records. Being shown,
  * focused or back online probes at once. Every sync is the store's own syncNow, so carry-over, normalize and the
@@ -82,6 +82,26 @@ export interface FreshnessIO {
   sync(): Promise<boolean>;
 }
 
+/**
+ * One sync engine's share of `local().dirty`: its dirty ids, the ones the server refused, and, for an engine whose sync
+ * failure the loop's sync() does NOT report, whether its last sync landed.
+ *
+ * Why `landed`: the store's syncNow runs MealMind's chef space after its own and swallows the chef sync's failure (a
+ * 400 from a server without the space, a 503 while MealMind is held for a deploy). Counted as owed while it fails,
+ * a recipe edit turned every 4 s probe into a full sync with no backoff (sync() said true, so failures never rose).
+ * Not counted, it waits for the full-sync floor, which retries it, as the old 30 s poll did.
+ */
+export type EngineOwed = { dirty: readonly string[]; refused: Iterable<string>; landed?: boolean };
+
+/** Is anything local owed to a retry? Refused records never are (refusals.ts); see EngineOwed for `landed`. */
+export function owedLocally(engines: readonly EngineOwed[]): boolean {
+  return engines.some((e) => {
+    if (e.landed === false) return false;
+    const refused = new Set(e.refused);
+    return e.dirty.some((id) => !refused.has(id));
+  });
+}
+
 /** What the loop decides on one turn: a full sync, a probe, or nothing yet. Exported for the tests. */
 export type Step = 'sync' | 'probe' | 'wait';
 
@@ -125,8 +145,11 @@ export function freshnessLoop(io: FreshnessIO) {
   let busy = false;
   let stopped = false;
   let lastNudge = -Infinity;
-  /** The heads that last started a sync: the same heads never start another (a space whose sync keeps failing). */
+  /** The heads that last started a sync that LANDED: the same heads never start another (a space whose sync lands
+   *  and still does not catch up). A failed sync forgets them, so the next probe chases them again. */
   let chased: Heads | null = null;
+  /** A nudge's forced step that arrived while a turn was running: it runs as soon as that turn ends. */
+  let owedStep: Step | null = null;
 
   const schedule = () => {
     if (stopped) return;
@@ -134,12 +157,14 @@ export function freshnessLoop(io: FreshnessIO) {
     timer = io.setTimer(() => { timer = null; void turn(); }, nextDelay(s, io.presence(), io.now(), io.local().dirty));
   };
 
-  const full = async () => {
+  const full = async (): Promise<boolean> => {
     s.lastFull = io.now();
     s.lastProbe = s.lastFull; // a sync is a probe and more
     // A failed sync backs off like a failed probe, so an offline device with an owed edit does not retry every 4 s.
-    if (await io.sync()) s.failures = 0;
+    const ok = await io.sync();
+    if (ok) s.failures = 0;
     else s.failures++;
+    return ok;
   };
 
   const probe = async () => {
@@ -154,13 +179,19 @@ export function freshnessLoop(io: FreshnessIO) {
     const local = io.local();
     if (local.dirty || (headsAhead(r.heads, local) && !sameHeads(r.heads, chased))) {
       chased = r.heads;
-      await full();
+      if (!(await full())) chased = null;
     }
   };
 
   const turn = async (forced?: Step) => {
     if (stopped) return;
-    if (busy) { schedule(); return; }
+    if (busy) {
+      // A nudge during a probe or sync (the app resumed, a pane was shown) is kept, not dropped: the running turn
+      // started before it and cannot answer it. The stronger of two kept steps wins.
+      if (forced && forced !== 'wait') owedStep = owedStep === 'sync' || forced === 'sync' ? 'sync' : 'probe';
+      else schedule();
+      return;
+    }
     busy = true;
     try {
       const step = forced ?? stepFor(s, io.presence(), io.now(), io.local().dirty);
@@ -168,7 +199,10 @@ export function freshnessLoop(io: FreshnessIO) {
       else if (step === 'probe') await probe();
     } finally {
       busy = false;
-      schedule();
+      const next = owedStep;
+      owedStep = null;
+      if (next && !stopped) void turn(next);
+      else schedule();
     }
   };
 
@@ -194,6 +228,7 @@ export function freshnessLoop(io: FreshnessIO) {
     },
     stop() {
       stopped = true;
+      owedStep = null;
       if (timer !== null) io.clearTimer(timer);
       timer = null;
     },

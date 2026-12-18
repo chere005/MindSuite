@@ -9,7 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, freshnessLoop, presenceOf, type FreshnessLoop, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
+import { SyncEngine, freshnessLoop, owedLocally, presenceOf, type FreshnessLoop, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads } from './api';
 import { drainWatchTicks, drainWidgetTicks, holdAwake, onWantFresh, onWatchTick, pushWatchIfWidgetMoved, pushWatchList, releaseHold } from './watch';
 import { applyTheme, type ThemeName } from './theme';
@@ -588,6 +588,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const flushTicksRef = useRef<(afterSync: boolean) => void>(() => {});
   /** Did the last sync reach the server? Read by the freshness loop, which backs off while it does not. */
   const lastSyncOk = useRef(true);
+  /** Did the last chef-space sync land? Its failure is swallowed below, so the loop counts chef edits as owed only
+   *  while it does (core freshness.ts owedLocally): otherwise every probe became an unbacked-off full sync. */
+  const lastChefOk = useRef(true);
   /** The freshness loop (core freshness.ts), told of every finished sync so its full-sync floor restarts from it. */
   const freshRef = useRef<FreshnessLoop | null>(null);
 
@@ -657,8 +660,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // stands, as any local-first read does, and the next pass tries again.
       try {
         await recipes.sync(syncTransport(s, CHEF_SPACE));
+        lastChefOk.current = true;
       } catch {
         // deliberately quiet — see above
+        lastChefOk.current = false;
       }
     } catch (e) {
       if (sessionRef.current !== s) return;
@@ -1127,7 +1132,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [refresh, syncNow, adoptLocal, enterLocal, openAccountCache]);
 
   // The revive rule: core's freshness loop (freshness.ts) instead of a fixed 30 s poll. It probes the server's heads
-  // (no decrypt there) on a cadence set by how present this surface is and runs the ordinary syncNow only when a head
+  // (no store decrypt there) on a cadence set by how present this surface is and runs the ordinary syncNow only when a head
   // moved, an edit is owed, or the 30 s floor is due; being shown, focused, resumed or back online probes at once. Every
   // sync is still syncNow, so carry-over, normalize, ticks and the watch/widget feed run exactly as before.
   const syncNowRef = useRef(syncNow);
@@ -1148,10 +1153,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
       presence,
       local: () => {
-        // Refused records stay dirty by design (refusals.ts); they are not owed to a retry.
+        // Refused records stay dirty by design (refusals.ts); they are not owed to a retry. Chef edits count only while
+        // the chef sync lands: its failure is quiet, so the loop could not back off from it (owedLocally).
         const mine = engineRef.current.toSnapshot(), chef = chefRef.current.toSnapshot();
-        const refused = new Set([...engineRef.current.rejected(), ...chefRef.current.rejected()]);
-        return { cursor: mine.cursor, spaces: { [CHEF_SPACE]: chef.cursor }, dirty: [...mine.dirty, ...chef.dirty].some((id) => !refused.has(id)) };
+        return {
+          cursor: mine.cursor,
+          spaces: { [CHEF_SPACE]: chef.cursor },
+          dirty: owedLocally([
+            { dirty: mine.dirty, refused: engineRef.current.rejected() },
+            { dirty: chef.dirty, refused: chefRef.current.rejected(), landed: lastChefOk.current },
+          ]),
+        };
       },
       probe: () => {
         const s = sessionRef.current;
