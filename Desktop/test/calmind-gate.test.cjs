@@ -92,7 +92,7 @@ test('release-mac runs the gate on the staged CalMind between staging and the bu
   const [stage, gate, build] = ['${stage}', 'node tools/calmind-carryover-gate.cjs runtime/calmind', 'electron-builder --mac'].map(s => line.indexOf(s));
   assert.ok(stage > 0 && gate > stage && build > gate, 'stage, then the gate, then electron-builder, joined by &&');
   assert.match(line.slice(stage, build), /^\$\{stage\} && node tools\/calmind-carryover-gate\.cjs runtime\/calmind --out "\$1" && node_modules\/\.bin\/$/);
-  assert.ok(src.indexOf("checkGate(gates, staged)") > src.indexOf(line) && src.indexOf("checkGate(gates, staged)") < src.indexOf("mac-sign-install.sh'), '--no-install'"), 'checked before signing');
+  assert.ok(src.indexOf("checkGate(gates, staged)") > src.indexOf(line) && src.indexOf("checkGate(gates, staged)") < src.indexOf("mac-sign-install.sh'), '--universal', '--no-install'"), 'checked before signing');
   assert.match(src, /hosted: \{ calmind: staged\.calmind \}, gates,/);
   assert.doesNotMatch(read('tools/calmind-carryover-gate.cjs'), /process\.env/, 'no variable skips it');
 });
