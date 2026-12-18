@@ -168,18 +168,19 @@ $rows = fn(array $recs, array $marks = [], array $modes = [], ?array $folders = 
     calmind_reminder_pieces($recs, 'alex', $folders, $modes, $marks, '2026-11-08', '2026-11-14', $today));
 $f = $folder('f1') + $folder('ride', ['rideAlong' => true]) + $folder('n', ['app' => 'notes']);
 check($rows($f + $rem('a', '2026-11-12')) === [['2026-11-12', 'a', false]], 'a dated reminder is on its day');
-check($rows($f + $rem('a', '2026-11-09')) === [['2026-11-09', 'a', false], ['2026-11-10', 'a', false]], 'a late one is on today too');
+check($rows($f + $rem('a', '2026-11-09')) === [['2026-11-10', 'a', false]], 'a late open one is moved onto today, off its own day');
 check($rows($f + $rem('a', '2026-10-01')) === [['2026-11-10', 'a', false]], 'and one late from before the window');
 check(calmind_reminder_pieces($f + $rem('a', '2026-11-09'), 'alex', null, [], [], '2026-11-10', '2026-11-10', '2026-11-10')[0]['from'] === '2026-11-09', 'the late row says from when');
 check($rows($f + $rem('a', '2026-11-09', ['done' => true])) === [['2026-11-09', 'a', true]], 'a done one stays on its own day');
 check($rows($f + $rem('a', null) + $rem('b', null, ['folderId' => 'ride']) + $rem('c', null, ['folderId' => 'ride', 'done' => true])) === [['2026-11-10', 'b', false]], 'an undated one rides on today only from a riding folder');
 check($rows($f + $rem('a', '2026-11-12'), [], ['f1' => 'none']) === [] && $rows($f + $rem('a', null), [], ['f1' => 'all']) === [['2026-11-10', 'a', false]], 'CalMind\'s folder modes are obeyed');
 check($rows($f + $rem('a', '2026-11-12'), [], [], ['other']) === [], 'only the folders asked for');
-check($rows($f + $rem('a', '2026-11-08', ['repeat' => ['n' => 2, 'unit' => 'day']])) === [['2026-11-08', 'a', false], ['2026-11-10', 'a', false], ['2026-11-12', 'a', false], ['2026-11-14', 'a', false]], 'a repeat falls on each of its days, once');
+check($rows($f + $rem('a', '2026-11-08', ['repeat' => ['n' => 2, 'unit' => 'day']])) === [['2026-11-10', 'a', false], ['2026-11-12', 'a', false], ['2026-11-14', 'a', false]], 'a repeat falls on each of its days from today, once; its open past one is not listed');
+check($rows($f + $rem('a', '2026-11-07', ['repeat' => ['n' => 2, 'unit' => 'day']])) === [['2026-11-10', 'a', false], ['2026-11-11', 'a', false], ['2026-11-13', 'a', false]], 'a late repeat with no occurrence today: moved onto today, on no past occurrence, on the ones ahead');
 check($rows($f + $rem('a', '2026-11-12', ['time' => '15:30'])) === [['2026-11-12', 'a', false]]
     && calmind_reminder_pieces($f + $rem('a', '2026-11-12', ['time' => '15:30']), 'alex', null, [], [], '2026-11-12', '2026-11-12', '2026-11-10')[0]['time'] === 930, 'its time is in minutes');
 check($rows($f + $rem('a', '2026-11-09'), ['alex:a:2026-11-09' => ['hidden' => true]]) === [], 'deleted in the planner: gone from its day and from today');
-check($rows($f + $rem('a', '2026-11-08', ['repeat' => ['n' => 2, 'unit' => 'day']]), ['alex:a:2026-11-12' => ['hidden' => true]]) === [['2026-11-08', 'a', false], ['2026-11-10', 'a', false], ['2026-11-14', 'a', false]], 'a delete takes that one occurrence');
+check($rows($f + $rem('a', '2026-11-08', ['repeat' => ['n' => 2, 'unit' => 'day']]), ['alex:a:2026-11-12' => ['hidden' => true]]) === [['2026-11-10', 'a', false], ['2026-11-14', 'a', false]], 'a delete takes that one occurrence');
 check($rows($f + $rem('a', '2026-11-09'), ['alex:a:2026-11-09' => ['done' => true, 'on' => '2026-11-10']], [], null, '2026-11-11') === [['2026-11-09', 'a', true], ['2026-11-10', 'a', true]], 'a late one ticked in the planner is done on the day it was ticked, and stops being carried');
 check($rows($f + $rem('b', null, ['folderId' => 'ride']), ['alex:b:' => ['done' => true, 'on' => '2026-11-09']]) === [['2026-11-09', 'b', true]], 'a riding one ticked stays on that day');
 check($rows($f + $rem('a', '2026-11-12', ['done' => true]), ['alex:a:2026-11-12' => ['done' => false]]) === [['2026-11-12', 'a', false]], 'an untick in the planner wins over CalMind');

@@ -258,9 +258,11 @@ function calmind_folder_modes(array $recs): array {
 
 /**
  * The reminders of `$owner` on CalMind's calendar for the days `from` to `to`, one row per reminder and day, by CalMind's rule
- * (core day.ts dayItems): a dated reminder on each day it falls on; an open late one on `today` too; an undated open one of a folder
- * that rides (`all`) on `today`; a folder switched to `none` nowhere. `$folders` limits them to those folder ids (null: every
- * folder); `$modes` is the VIEWER's preference, as CalMind draws a partner's rows with it too. A done one stays on its own day only.
+ * (core day.ts dayItems): a dated reminder on each day it falls on, except that an OPEN one is on no day before `today`: a late one
+ * is MOVED onto `today` (carry-over is a move, the owner 2026-12-18), its due date and past occurrences list nothing; an undated open
+ * one of a folder that rides (`all`) on `today`; a folder switched to `none` nowhere. `$folders` limits them to those folder ids
+ * (null: every folder); `$modes` is the VIEWER's preference, as CalMind draws a partner's rows with it too. A done one stays on its
+ * own day only.
  * `$marks` are the planner's own ticks and deletes by id (owner:record:occurrence date), laid over CalMind's state.
  *
  * @return list<array{id: string, owner: string, date: string, text: string, done: bool, time?: int, from?: string}>
@@ -305,7 +307,8 @@ function calmind_reminder_pieces(array $recs, string $owner, ?array $folders, ar
             $mark = is_array($marks[$key] ?? null) ? $marks[$key] : [];
             if (!empty($mark['hidden'])) { continue; }
             $done = is_bool($mark['done'] ?? null) ? $mark['done'] : $calDone;
-            if ($day !== null) { $add($key, null, $day, $done); }
+            // CalMind's I3: an open one is on no day before today (moved, below, when it is the late due one).
+            if ($day !== null && ($done || $day >= $today)) { $add($key, null, $day, $done); }
             // A tick made on a later day (today's late or riding row) shows as done there as well.
             $on = $done && is_string($mark['on'] ?? null) && valid_date($mark['on']) ? $mark['on'] : null;
             if ($on !== null && $on !== $day) { $add($key, $day, $on, true); }
