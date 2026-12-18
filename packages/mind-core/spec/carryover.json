@@ -1,0 +1,447 @@
+{
+  "_doc": "CARRY-OVER, CalMind's most critical rule: reminders are part of the calendar, and an open reminder from an earlier day is on today until ticked. The rule is dayItems/dayItemsRange (src/day.ts); widgetDays draws from it. Expectations are written from the invariants (day.ts header), never copied from a run. Amend a vector first, on the owner's word only; never edit the replayer to match code. Replayed by test/carryover.gate.test.ts (the deploy gate: CalMind/tools/carryover-gate.sh), test/carryover.marks.test.ts (`marks`), CalMind/packages/core/test/carryover.gate.test.ts and PlanMind/server/tools/cases/calmind-parity.php. Shapes: folders [id, rideAlong, app?, deleted?] (app null = reminders); reminders [id, due, time, done, folderId, ord, repeat?, deleted?]; events [id, date, time, endDate?]; modes {folderId: all|dated|none} (stored in prefs_calendar.folderModes); dates = the window asked; expect {date: [[id, overdue, late, rider], ...]} in the day's order, a date absent from expect holds no reminders; expectEvents {date: [id, ...]} likewise for events when present. marks: cells {date: [[kind, color, state]]} with folder colour 'c-<id>'; legend [{showDone, dates, expect: [folderId, ...]}] (reminder chips only).",
+  "cases": [
+    {
+      "name": "due yesterday, open: carried onto today (overdue, late) and still on its own day",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-17", null, false, "f", "m"]],
+      "dates": ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"],
+      "expect": { "2026-12-17": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]] }
+    },
+    {
+      "name": "due ten years ago: still carried, no horizon",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2016-12-18", null, false, "f", "m"]],
+      "dates": ["2016-12-18", "2026-12-17", "2026-12-18", "2026-12-19"],
+      "expect": { "2016-12-18": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]] }
+    },
+    {
+      "name": "due today: on today, neither overdue nor late",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-18", null, false, "f", "m"]],
+      "dates": ["2026-12-17", "2026-12-18", "2026-12-19"],
+      "expect": { "2026-12-18": [["a", false, false, false]] }
+    },
+    {
+      "name": "due tomorrow: on tomorrow only, never pulled back onto today",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-19", null, false, "f", "m"]],
+      "dates": ["2026-12-17", "2026-12-18", "2026-12-19"],
+      "expect": { "2026-12-19": [["a", false, false, false]] }
+    },
+    {
+      "name": "carried onto today only: no later or earlier day gets the late row",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-10", null, false, "f", "m"]],
+      "dates": ["2026-12-11", "2026-12-17", "2026-12-19", "2026-12-25", "2026-12-18"],
+      "expect": { "2026-12-18": [["a", true, true, false]] }
+    },
+    {
+      "name": "a window without today carries nothing anywhere",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-10", null, false, "f", "m"]],
+      "dates": ["2026-12-10", "2026-12-11", "2026-12-19"],
+      "expect": { "2026-12-10": [["a", false, false, false]] }
+    },
+    {
+      "name": "undated in an 'all' (rideAlong) folder: a rider on today only",
+      "today": "2026-12-18",
+      "folders": [["ride", true]],
+      "reminders": [["u", null, null, false, "ride", "m"]],
+      "dates": ["2026-12-17", "2026-12-18", "2026-12-19"],
+      "expect": { "2026-12-18": [["u", false, false, true]] }
+    },
+    {
+      "name": "undated in a 'dated' folder: on no day",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["u", null, null, false, "f", "m"]],
+      "dates": ["2026-12-17", "2026-12-18", "2026-12-19"],
+      "expect": {}
+    },
+    {
+      "name": "undated in a rideAlong folder switched to 'none': on no day",
+      "today": "2026-12-18",
+      "folders": [["ride", true]],
+      "modes": { "ride": "none" },
+      "reminders": [["u", null, null, false, "ride", "m"]],
+      "dates": ["2026-12-18"],
+      "expect": {}
+    },
+    {
+      "name": "undated in a plain folder switched to 'all': rides on today",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "modes": { "f": "all" },
+      "reminders": [["u", null, null, false, "f", "m"]],
+      "dates": ["2026-12-17", "2026-12-18"],
+      "expect": { "2026-12-18": [["u", false, false, true]] }
+    },
+    {
+      "name": "mode 'none' hides a late reminder everywhere, carried or not",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "modes": { "f": "none" },
+      "reminders": [["a", "2026-12-10", null, false, "f", "m"], ["b", "2026-12-18", null, false, "f", "n"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "expect": {}
+    },
+    {
+      "name": "mode 'dated' still carries its late dated reminders; its undated ones do not ride",
+      "today": "2026-12-18",
+      "folders": [["ride", true]],
+      "modes": { "ride": "dated" },
+      "reminders": [["a", "2026-12-10", null, false, "ride", "m"], ["u", null, null, false, "ride", "n"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "expect": { "2026-12-10": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]] }
+    },
+    {
+      "name": "mode 'all' rides its undated reminders and carries its late dated ones",
+      "today": "2026-12-18",
+      "folders": [["ride", true]],
+      "reminders": [["a", "2026-12-10", null, false, "ride", "m"], ["u", null, null, false, "ride", "n"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "expect": { "2026-12-10": [["a", false, false, false]], "2026-12-18": [["u", false, false, true], ["a", true, true, false]] }
+    },
+    {
+      "name": "done and late: still returned on today (late, not overdue) for the tick grace",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-10", null, true, "f", "m"]],
+      "dates": ["2026-12-10", "2026-12-18", "2026-12-19"],
+      "expect": { "2026-12-10": [["a", false, false, false]], "2026-12-18": [["a", false, true, false]] }
+    },
+    {
+      "name": "done and due today: on today, not late",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-18", null, true, "f", "m"]],
+      "dates": ["2026-12-18"],
+      "expect": { "2026-12-18": [["a", false, false, false]] }
+    },
+    {
+      "name": "done rider: stays on today as a rider, never on another day",
+      "today": "2026-12-18",
+      "folders": [["ride", true]],
+      "reminders": [["u", null, null, true, "ride", "m"]],
+      "dates": ["2026-12-18", "2026-12-19"],
+      "expect": { "2026-12-18": [["u", false, false, true]] }
+    },
+    {
+      "name": "late weekly repeat whose occurrence is today: one row, overdue, not late",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-11", null, false, "f", "m", { "n": 1, "unit": "week" }]],
+      "dates": ["2026-12-11", "2026-12-17", "2026-12-18", "2026-12-25"],
+      "expect": { "2026-12-11": [["a", false, false, false]], "2026-12-18": [["a", true, false, false]], "2026-12-25": [["a", false, false, false]] }
+    },
+    {
+      "name": "late weekly repeat with no occurrence today: carried as late, future occurrence unflagged",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-14", null, false, "f", "m", { "n": 1, "unit": "week" }]],
+      "dates": ["2026-12-14", "2026-12-18", "2026-12-21"],
+      "expect": { "2026-12-14": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]], "2026-12-21": [["a", false, false, false]] }
+    },
+    {
+      "name": "late daily repeat: on every past occurrence, one overdue row today",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-15", null, false, "f", "m", { "n": 1, "unit": "day" }]],
+      "dates": ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19"],
+      "expect": {
+        "2026-12-15": [["a", false, false, false]],
+        "2026-12-16": [["a", false, false, false]],
+        "2026-12-17": [["a", false, false, false]],
+        "2026-12-18": [["a", true, false, false]],
+        "2026-12-19": [["a", false, false, false]]
+      }
+    },
+    {
+      "name": "fortnightly repeat late by several periods, no occurrence today",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-11-19", null, false, "f", "m", { "n": 2, "unit": "week" }]],
+      "dates": ["2026-12-03", "2026-12-17", "2026-12-18", "2026-12-31"],
+      "expect": { "2026-12-03": [["a", false, false, false]], "2026-12-17": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]], "2026-12-31": [["a", false, false, false]] }
+    },
+    {
+      "name": "repeat whose until has passed: occurrences stop, still carried as late",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-01", null, false, "f", "m", { "n": 1, "unit": "week", "until": "2026-12-10" }]],
+      "dates": ["2026-12-01", "2026-12-08", "2026-12-15", "2026-12-18"],
+      "expect": { "2026-12-01": [["a", false, false, false]], "2026-12-08": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]] }
+    },
+    {
+      "name": "repeat whose last occurrence (until) is today: one overdue row, not late",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-11", null, false, "f", "m", { "n": 1, "unit": "week", "until": "2026-12-18" }]],
+      "dates": ["2026-12-11", "2026-12-18", "2026-12-25"],
+      "expect": { "2026-12-11": [["a", false, false, false]], "2026-12-18": [["a", true, false, false]] }
+    },
+    {
+      "name": "ended repeat that is done: on its occurrences, and on today as done-late",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-01", null, true, "f", "m", { "n": 1, "unit": "week", "until": "2026-12-08" }]],
+      "dates": ["2026-12-01", "2026-12-08", "2026-12-18"],
+      "expect": { "2026-12-01": [["a", false, false, false]], "2026-12-08": [["a", false, false, false]], "2026-12-18": [["a", false, true, false]] }
+    },
+    {
+      "name": "monthly repeat from Jan 31 seen from Mar 1: clamped Feb 28, carried onto Mar 1, Mar 31 ahead",
+      "today": "2026-03-01",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-01-31", null, false, "f", "m", { "n": 1, "unit": "month" }]],
+      "dates": ["2026-01-31", "2026-02-28", "2026-03-01", "2026-03-30", "2026-03-31"],
+      "expect": { "2026-01-31": [["a", false, false, false]], "2026-02-28": [["a", false, false, false]], "2026-03-01": [["a", true, true, false]], "2026-03-31": [["a", false, false, false]] }
+    },
+    {
+      "name": "today is the spring-forward DST day (2026-03-08): yesterday's reminder carried, today's event kept",
+      "today": "2026-03-08",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-03-07", null, false, "f", "m"]],
+      "events": [["e", "2026-03-08", "10:00"]],
+      "dates": ["2026-03-07", "2026-03-08", "2026-03-09"],
+      "expect": { "2026-03-07": [["a", false, false, false]], "2026-03-08": [["a", true, true, false]] },
+      "expectEvents": { "2026-03-08": ["e"] }
+    },
+    {
+      "name": "spring-forward DST day with a late daily repeat started before it",
+      "today": "2026-03-08",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-03-01", null, false, "f", "m", { "n": 1, "unit": "day" }]],
+      "dates": ["2026-03-07", "2026-03-08", "2026-03-09"],
+      "expect": { "2026-03-07": [["a", false, false, false]], "2026-03-08": [["a", true, false, false]], "2026-03-09": [["a", false, false, false]] }
+    },
+    {
+      "name": "today is the fall-back DST day (2026-11-01): Oct 31 carried ahead of today's own",
+      "today": "2026-11-01",
+      "folders": [["f", false]],
+      "reminders": [["b", "2026-11-01", null, false, "f", "a"], ["a", "2026-10-31", null, false, "f", "z"]],
+      "dates": ["2026-10-31", "2026-11-01", "2026-11-02"],
+      "expect": { "2026-10-31": [["a", false, false, false]], "2026-11-01": [["a", true, true, false], ["b", false, false, false]] }
+    },
+    {
+      "name": "leap day today (2028-02-29): Feb 28 carried; a yearly from 2024-02-29 is on its own day",
+      "today": "2028-02-29",
+      "folders": [["f", false]],
+      "reminders": [["a", "2028-02-28", null, false, "f", "m"], ["y", "2024-02-29", null, false, "f", "n", { "n": 1, "unit": "year" }]],
+      "dates": ["2028-02-28", "2028-02-29", "2028-03-01"],
+      "expect": { "2028-02-28": [["a", false, false, false]], "2028-02-29": [["y", true, false, false], ["a", true, true, false]] }
+    },
+    {
+      "name": "year end: Jan 1 carries Dec 31",
+      "today": "2027-01-01",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-31", null, false, "f", "m"]],
+      "dates": ["2026-12-31", "2027-01-01", "2027-01-02"],
+      "expect": { "2026-12-31": [["a", false, false, false]], "2027-01-01": [["a", true, true, false]] }
+    },
+    {
+      "name": "year end the other way: Dec 31 does not pull in Jan 1",
+      "today": "2026-12-31",
+      "folders": [["f", false]],
+      "reminders": [["a", "2027-01-01", null, false, "f", "m"]],
+      "dates": ["2026-12-31", "2027-01-01"],
+      "expect": { "2027-01-01": [["a", false, false, false]] }
+    },
+    {
+      "name": "month end: Feb 1 carries Jan 31",
+      "today": "2026-02-01",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-01-31", null, false, "f", "m"]],
+      "dates": ["2026-01-31", "2026-02-01", "2026-02-02"],
+      "expect": { "2026-01-31": [["a", false, false, false]], "2026-02-01": [["a", true, true, false]] }
+    },
+    {
+      "name": "unknown folder reads as 'dated': late carried, undated nowhere",
+      "today": "2026-12-18",
+      "folders": [],
+      "reminders": [["a", "2026-12-10", null, false, "gone", "m"], ["u", null, null, false, "gone", "n"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "expect": { "2026-12-10": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]] }
+    },
+    {
+      "name": "deleted rideAlong folder: its undated stop riding, its late dated still carried",
+      "today": "2026-12-18",
+      "folders": [["ride", true, null, true]],
+      "reminders": [["a", "2026-12-10", null, false, "ride", "m"], ["u", null, null, false, "ride", "n"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "expect": { "2026-12-10": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]] }
+    },
+    {
+      "name": "a notes folder is not a reminders folder: rideAlong there does not ride",
+      "today": "2026-12-18",
+      "folders": [["n", true, "notes"]],
+      "reminders": [["u", null, null, false, "n", "m"], ["a", "2026-12-10", null, false, "n", "n"]],
+      "dates": ["2026-12-18"],
+      "expect": { "2026-12-18": [["a", true, true, false]] }
+    },
+    {
+      "name": "deleted reminders are on no day, late or not",
+      "today": "2026-12-18",
+      "folders": [["f", false], ["ride", true]],
+      "reminders": [
+        ["a", "2026-12-10", null, false, "f", "m", null, true],
+        ["b", "2026-12-18", null, false, "f", "n", null, true],
+        ["u", null, null, false, "ride", "o", null, true]
+      ],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "expect": {}
+    },
+    {
+      "name": "order within today: riders, then carried oldest first, then today's; untimed before timed; then ord",
+      "today": "2026-12-18",
+      "folders": [["f", false], ["ride", true]],
+      "reminders": [
+        ["t1", "2026-12-18", "08:00", false, "f", "a"],
+        ["c2", "2026-12-15", "09:00", false, "f", "a"],
+        ["r1", null, null, false, "ride", "b"],
+        ["t2", "2026-12-18", null, false, "f", "z"],
+        ["c1", "2026-12-01", null, false, "f", "z"],
+        ["r2", null, null, false, "ride", "a"],
+        ["c3", "2026-12-15", null, false, "f", "y"]
+      ],
+      "dates": ["2026-12-18"],
+      "expect": {
+        "2026-12-18": [
+          ["r2", false, false, true],
+          ["r1", false, false, true],
+          ["c1", true, true, false],
+          ["c3", true, true, false],
+          ["c2", true, true, false],
+          ["t2", false, false, false],
+          ["t1", false, false, false]
+        ]
+      }
+    },
+    {
+      "name": "two late reminders with the same due: ord decides",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-10", null, false, "f", "b"], ["b", "2026-12-10", null, false, "f", "a"]],
+      "dates": ["2026-12-18"],
+      "expect": { "2026-12-18": [["b", true, true, false], ["a", true, true, false]] }
+    },
+    {
+      "name": "a late timed reminder still sorts by due before today's earlier-timed one",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["b", "2026-12-18", "07:00", false, "f", "a"], ["a", "2026-12-17", "23:00", false, "f", "b"]],
+      "dates": ["2026-12-17", "2026-12-18"],
+      "expect": { "2026-12-17": [["a", false, false, false]], "2026-12-18": [["a", true, true, false], ["b", false, false, false]] }
+    },
+    {
+      "name": "a reminder and an event on the same day are both on that day",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-20", null, false, "f", "m"]],
+      "events": [["e", "2026-12-20", "10:00"]],
+      "dates": ["2026-12-19", "2026-12-20"],
+      "expect": { "2026-12-20": [["a", false, false, false]] },
+      "expectEvents": { "2026-12-20": ["e"] }
+    },
+    {
+      "name": "today holds today's event, today's reminder and yesterday's open reminder together",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["due", "2026-12-18", null, false, "f", "a"], ["late", "2026-12-17", null, false, "f", "b"]],
+      "events": [["e", "2026-12-18", "09:00"], ["y", "2026-12-17", "09:00"]],
+      "dates": ["2026-12-17", "2026-12-18", "2026-12-19"],
+      "expect": { "2026-12-17": [["late", false, false, false]], "2026-12-18": [["late", true, true, false], ["due", false, false, false]] },
+      "expectEvents": { "2026-12-17": ["y"], "2026-12-18": ["e"] }
+    },
+    {
+      "name": "a past multi-day event is not carried; a late reminder is",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-16", null, false, "f", "m"]],
+      "events": [["e", "2026-12-15", null, "2026-12-17"]],
+      "dates": ["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"],
+      "expect": { "2026-12-16": [["a", false, false, false]], "2026-12-18": [["a", true, true, false]] },
+      "expectEvents": { "2026-12-15": ["e"], "2026-12-16": ["e"], "2026-12-17": ["e"] }
+    },
+    {
+      "name": "many late reminders across years all land on today, oldest first",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [
+        ["d", "2026-12-17", null, false, "f", "a"],
+        ["a", "2019-01-01", null, false, "f", "a"],
+        ["c", "2026-01-01", null, false, "f", "a"],
+        ["b", "2023-06-15", null, false, "f", "a"]
+      ],
+      "dates": ["2026-12-18"],
+      "expect": { "2026-12-18": [["a", true, true, false], ["b", true, true, false], ["c", true, true, false], ["d", true, true, false]] }
+    }
+  ],
+  "marks": [
+    {
+      "name": "today's cell is overdue for a folder with an open carried row",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-10", null, false, "f", "m"], ["b", "2026-12-18", null, false, "f", "n"]],
+      "dates": ["2026-12-10", "2026-12-18", "2026-12-19"],
+      "cells": { "2026-12-10": [["reminder", "c-f", "open"]], "2026-12-18": [["reminder", "c-f", "overdue"]], "2026-12-19": [] },
+      "legend": [{ "showDone": false, "dates": ["2026-12-18"], "expect": ["f"] }]
+    },
+    {
+      "name": "a done-late row puts no mark and no legend chip on today; its own day keeps the done mark",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-10", null, true, "f", "m"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "cells": { "2026-12-10": [["reminder", "c-f", "done"]], "2026-12-18": [] },
+      "legend": [
+        { "showDone": true, "dates": ["2026-12-18"], "expect": [] },
+        { "showDone": true, "dates": ["2026-12-10", "2026-12-18"], "expect": ["f"] },
+        { "showDone": false, "dates": ["2026-12-10", "2026-12-18"], "expect": [] }
+      ]
+    },
+    {
+      "name": "a done-late row does not change the state of today's open mark",
+      "today": "2026-12-18",
+      "folders": [["f", false], ["g", false]],
+      "reminders": [["a", "2026-12-10", null, true, "f", "m"], ["b", "2026-12-18", null, false, "f", "n"], ["c", "2026-12-11", null, true, "g", "o"]],
+      "dates": ["2026-12-18"],
+      "cells": { "2026-12-18": [["reminder", "c-f", "open"]] },
+      "legend": [{ "showDone": true, "dates": ["2026-12-18"], "expect": ["f"] }]
+    },
+    {
+      "name": "a reminder done on its own day (today) keeps its done mark",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "reminders": [["a", "2026-12-18", null, true, "f", "m"]],
+      "dates": ["2026-12-18"],
+      "cells": { "2026-12-18": [["reminder", "c-f", "done"]] },
+      "legend": [{ "showDone": true, "dates": ["2026-12-18"], "expect": ["f"] }, { "showDone": false, "dates": ["2026-12-18"], "expect": [] }]
+    },
+    {
+      "name": "mode 'none' contributes no mark and no chip, even for a late open row",
+      "today": "2026-12-18",
+      "folders": [["f", false]],
+      "modes": { "f": "none" },
+      "reminders": [["a", "2026-12-10", null, false, "f", "m"]],
+      "dates": ["2026-12-10", "2026-12-18"],
+      "cells": { "2026-12-10": [], "2026-12-18": [] },
+      "legend": [{ "showDone": true, "dates": ["2026-12-10", "2026-12-18"], "expect": [] }]
+    },
+    {
+      "name": "a rider is an open mark on today",
+      "today": "2026-12-18",
+      "folders": [["ride", true]],
+      "reminders": [["u", null, null, false, "ride", "m"]],
+      "dates": ["2026-12-18", "2026-12-19"],
+      "cells": { "2026-12-18": [["reminder", "c-ride", "open"]], "2026-12-19": [] },
+      "legend": [{ "showDone": false, "dates": ["2026-12-18", "2026-12-19"], "expect": ["ride"] }]
+    }
+  ]
+}
