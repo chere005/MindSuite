@@ -14,7 +14,7 @@
  * replay to match code: amend the vector, on the owner's word only.
  */
 import { describe, expect, it } from 'vitest';
-import { addDays, dayItems, dayItemsRange, widgetDays } from '../src/index';
+import { addDays, dayItems, dayItemsRange, todayStr, widgetDays } from '../src/index';
 import { carrySpec, caseRecs, frozen, reminderDone, reminderTime, type CarryCase, type Row } from './carryover-vectors';
 
 const spec = carrySpec();
@@ -27,6 +27,16 @@ describe('carry-over gate: spec/carryover.json', () => {
   it('has cases (an empty vector file is a broken gate, not a pass)', () => {
     expect(spec.cases.length).toBeGreaterThanOrEqual(30);
     for (const c of spec.cases) for (const d of Object.keys(c.expect)) expect(c.dates, `${c.name}: expect names ${d}`).toContain(d);
+  });
+
+  // `today` is the device's local date (todayStr). Were it UTC, an evening in
+  // Chicago would already be tomorrow and carry today's reminders a day early.
+  it('today is the local date, not UTC: 23:30 in Chicago is still that day', () => {
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone, 'the suite runs pinned to America/Chicago').toBe('America/Chicago');
+    expect(todayStr(new Date('2026-12-19T05:30:00Z')), 'CST').toBe('2026-12-18');
+    expect(todayStr(new Date('2026-03-09T04:30:00Z')), 'CDT, the spring-forward day').toBe('2026-03-08');
+    expect(todayStr(new Date('2027-01-01T05:59:59.999Z')), 'the last instant of the year').toBe('2026-12-31');
+    expect(todayStr(new Date('2027-01-01T06:00:00Z')), 'local midnight').toBe('2027-01-01');
   });
 
   for (const c of spec.cases) {

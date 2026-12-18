@@ -12,6 +12,23 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
 
+// The browser runs in America/Chicago, and the clock instants below are Chicago
+// wall times, so the midnight test means the same on a runner set to UTC.
+test.use({ timezoneId: 'America/Chicago' });
+const chicagoParts = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Chicago', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+});
+/** The instant that reads y-m-d h:mi on a clock in America/Chicago (m from 0, as Date). */
+const chicago = (y: number, m: number, d: number, h: number, mi = 0): Date => {
+  const wall = Date.UTC(y, m, d, h, mi);
+  let t = wall;
+  for (let i = 0; i < 2; i++) {
+    const p = Object.fromEntries(chicagoParts.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    t += wall - Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  }
+  return new Date(t);
+};
+
 const title = (y: number, m: number, d: number) =>
   new Date(y, m, d, 12).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 /** The overdue chip a carried row wears: its due date (Calendar.tsx dueLabel). */
@@ -37,7 +54,7 @@ const cell = (page: Page, d: number) => page.getByTestId('cal-cell').filter({ ha
 
 test('carry-over: today lists its event, its reminder and yesterday\'s open reminder (overdue); other days do not', async ({ page }) => {
   test.setTimeout(60_000);
-  await page.clock.install({ time: new Date(2026, 5, 15, 10, 0, 0) });
+  await page.clock.install({ time: chicago(2026, 5, 15, 10) });
   await signup(page, 'a');
   await add(page, 'event', 'standup 9am');
   await add(page, 'reminder', 'call the bank');
@@ -66,14 +83,14 @@ test('carry-over: today lists its event, its reminder and yesterday\'s open remi
 
 test('carry-over at midnight: today\'s open reminder is on the new today, overdue, with no reload', async ({ page }) => {
   test.setTimeout(60_000);
-  await page.clock.install({ time: new Date(2026, 5, 15, 23, 50, 0) });
+  await page.clock.install({ time: chicago(2026, 5, 15, 23, 50) });
   await signup(page, 'b');
   await add(page, 'reminder', 'water the plants');
   await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(2026, 5, 15));
   await expect(reminderRow(page, 'water the plants')).toBeVisible({ timeout: 10_000 });
   await expect(reminderRow(page, 'water the plants'), 'due today: not overdue yet').not.toContainText(chip(2026, 5, 15));
 
-  await page.clock.pauseAt(new Date(2026, 5, 15, 23, 58, 0));
+  await page.clock.pauseAt(chicago(2026, 5, 15, 23, 58));
   await page.clock.runFor(3 * 60_000);
   await expect(page.getByTestId('cal-day-title').first()).toHaveText(title(2026, 5, 16));
   await expect(reminderRow(page, 'water the plants'), 'carried onto the new today').toBeVisible();
