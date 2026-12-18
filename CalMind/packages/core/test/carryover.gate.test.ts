@@ -13,8 +13,8 @@ import { describe, expect, it } from 'vitest';
 import * as mindDay from '@mind/core/day';
 import * as mindWatch from '@mind/core/watch';
 import * as mindRules from '@mind/core/rules';
-import { dayItems, dayItemsRange, folderMode, reminderToggle, remindersAhead, remoteTick, widgetDays, type Reminder } from '../src/index';
-import { carrySpec, caseRecs, frozen } from '../../../../packages/mind-core/test/carryover-vectors';
+import { dayItems, dayItemsRange, dayReminderVisible, folderMode, reminderToggle, remindersAhead, remoteTick, widgetDays, type Reminder } from '../src/index';
+import { carrySpec, caseRecs, frozen, reminderDone } from '../../../../packages/mind-core/test/carryover-vectors';
 
 const spec = carrySpec();
 
@@ -49,6 +49,47 @@ describe('carry-over gate (CalMind barrel)', () => {
       for (const r of open) expect(r.overdue, r.rec.id).toBe(due(r) < c.today);
     });
   }
+});
+
+// The screens' one filter over a day's rows (Calendar.tsx: day panel, list
+// view, wide cell lines, beside pane). Without it a done-late row, which
+// dayItems keeps on today for the tick grace, would draw every past completion
+// on today under Completed (I5).
+describe('carry-over gate: what the calendar draws (I5)', () => {
+  it('truth table', () => {
+    const row = (done: boolean, late: boolean) => ({ rec: { payload: { done } }, late }) as Parameters<typeof dayReminderVisible>[0];
+    const cases: [done: boolean, late: boolean, showDone: boolean, held: boolean, shown: boolean][] = [
+      [false, false, false, false, true],
+      [false, true, false, false, true],
+      [false, true, true, false, true],
+      [true, false, false, false, false],
+      [true, false, true, false, true],
+      [true, true, false, false, false],
+      [true, true, true, false, false],
+      [true, true, false, true, true],
+      [true, false, false, true, true],
+    ];
+    for (const [done, late, showDone, held, shown] of cases) {
+      expect(dayReminderVisible(row(done, late), { showDone, held }), JSON.stringify({ done, late, showDone, held })).toBe(shown);
+    }
+  });
+
+  it('every vector day: open rows always, done rows under Completed only on their own day', () => {
+    let doneLate = 0;
+    for (const c of spec.cases) {
+      const recs = frozen(caseRecs(c));
+      for (const d of c.dates) {
+        const day = dayItems(recs, d, c.today, c.modes).reminders;
+        const want = c.expect[d] ?? [];
+        doneLate += want.filter(([id, , late]) => late && reminderDone(c, id)).length;
+        const shown = (showDone: boolean) => day.filter((r) => dayReminderVisible(r, { showDone, held: false })).map((r) => r.rec.id);
+        expect(shown(false), `${c.name} ${d} Completed off`).toEqual(want.filter(([id]) => !reminderDone(c, id)).map(([id]) => id));
+        expect(shown(true), `${c.name} ${d} Completed on`).toEqual(want.filter(([id, , late]) => !(late && reminderDone(c, id))).map(([id]) => id));
+      }
+    }
+    // The vectors must hold done-late rows, or this proves nothing.
+    expect(doneLate).toBeGreaterThan(0);
+  });
 });
 
 const rem = (p: Partial<Reminder>): Reminder => ({
