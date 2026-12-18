@@ -4,7 +4,7 @@ declare(strict_types=1);
 // vectors, packages/mind-core/spec/carryover.json (the vectors CalMind's deploy gate replays through dayItems). For each case and
 // each asked date, with no planner marks:
 // - the open rows are CalMind's open rows: the same reminders, in the same order, `from` (the due date) exactly where CalMind's
-//   row is late;
+//   row is overdue (late, or a late repeat whose occurrence is today);
 // - the done rows are CalMind's done rows on their own occurrences. CalMind also returns a done row on today when it is late
 //   (for its tick grace) or a rider; its calendar hides those unless Completed is on, and the planner never shows them.
 // A difference is a PlanMind bug: fix planner_calmind.php, never the vector (CalMind's AGENTS.md: the vector changes on the
@@ -47,7 +47,8 @@ $want = function (array $c, string $date): array {
     $out = [];
     foreach ($c['expect'][$date] ?? [] as [$id, $overdue, $late, $rider]) {
         if ($done[$id] && ($late || $rider)) { continue; }
-        $out[] = [$id, $done[$id], $late ? (string)array_values(array_filter($c['reminders'], fn($r) => $r[0] === $id))[0][1] : null];
+        // `from` wherever CalMind paints the row overdue (labelled with its due date): late, or a late repeat whose occurrence is today.
+        $out[] = [$id, $done[$id], $overdue ? (string)array_values(array_filter($c['reminders'], fn($r) => $r[0] === $id))[0][1] : null];
     }
     return $out;
 };

@@ -302,13 +302,18 @@ function calmind_reminder_pieces(array $recs, string $owner, ?array $folders, ar
         // The occurrence that can be late: the stored due date itself, inside the window or not.
         if ($due !== null && !in_array($due, $days, true)) { $days[] = $due; }
         $onToday = in_array($today, $days, true);
+        // Its stored due occurrence is late and open: CalMind paints the row on today overdue, labelled with that due date, also
+        // when today is itself an occurrence (core reminderOnDay: overdue, not late) — so that row says `from` too.
+        $dueMark = $due !== null && is_array($marks["$owner:$id:$due"] ?? null) ? $marks["$owner:$id:$due"] : [];
+        $dueLate = $due !== null && $due < $today && empty($dueMark['hidden'])
+            && !(is_bool($dueMark['done'] ?? null) ? $dueMark['done'] : $calDone);
         foreach ($due === null ? [null] : $days as $day) {
             $key = "$owner:$id:" . ($day ?? '');
             $mark = is_array($marks[$key] ?? null) ? $marks[$key] : [];
             if (!empty($mark['hidden'])) { continue; }
             $done = is_bool($mark['done'] ?? null) ? $mark['done'] : $calDone;
             // CalMind's I3: an open one is on no day before today (moved, below, when it is the late due one).
-            if ($day !== null && ($done || $day >= $today)) { $add($key, null, $day, $done); }
+            if ($day !== null && ($done || $day >= $today)) { $add($key, !$done && $day === $today && $dueLate ? $due : null, $day, $done); }
             // A tick made on a later day (today's late or riding row) shows as done there as well.
             $on = $done && is_string($mark['on'] ?? null) && valid_date($mark['on']) ? $mark['on'] : null;
             if ($on !== null && $on !== $day) { $add($key, $day, $on, true); }
