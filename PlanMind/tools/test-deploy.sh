@@ -1251,6 +1251,22 @@ t_path_guard() {
   check 'the production set is accepted too' test "$rc" -eq 0 -a ! -e "$R/home/public/.planmind/99990101000004-4"
 }
 
+# CalMind consumer boundary (AGENTS.md): PlanMind reads CalMind's store where it lies and its deploy never names, writes or
+# removes a CalMind path; the remote path allow-list refuses one.
+t_calmind_boundary() {
+  new_case; host_vars_test
+  for f in "$DEPLOY_SRC" "$DTP_SRC" "$ROOT/tools/tdtp.sh"; do
+    check "$(basename "$f") names no CalMind path on the host" not grep -qiE '/home/(protected|public)(/test|/dev)?/[^[:space:]]*calmind' "$f"
+  done
+  mkdir -p "$R/home/protected/calmind/releases/99990101000005-5" "$R/home/protected/calmind-prod/data"
+  for v in PROTECTED=/home/protected/calmind PROTECTED=/home/protected/calmind-prod/data DATA=/home/protected/calmind/data DATA=/home/protected/calmind-prod/data \
+           PUBLIC=/home/public/test/calmind PUBREL=/home/public/test/calmind AUTH=/home/protected/calmind; do
+    ( eval "$v"; STAMP=99990101000005-5; remote_direct discard ) >/dev/null 2>&1; rc=$?
+    check "the remote path allow-list refuses $v" test "$rc" -eq 64
+  done
+  check 'and nothing of CalMind is touched' test -d "$R/home/protected/calmind/releases/99990101000005-5" -a -d "$R/home/protected/calmind-prod/data"
+}
+
 t_discard_guards() {
   new_case; deploy; deploy; cur=$(live); pv=$(prev)
   host_vars_test
@@ -2123,7 +2139,7 @@ t_entrypoints() {
 
 ALL_TESTS='t_host_link_commands t_dry_run t_missing_host t_host_sources t_prod_consent t_payload_refused t_deploy_test t_data_dir t_protected_perms t_php_host t_prod
   t_rollback t_lint_failure t_switch_after_lint t_verification_rolls_back t_shared_login_page t_stamp_header t_same_version t_first_install t_cas t_lock
-  t_phase_failures t_path_guard t_discard_guards t_prune t_public_guard t_activate_guards t_auth_guard t_stale_dist_and_gates
+  t_phase_failures t_path_guard t_calmind_boundary t_discard_guards t_prune t_public_guard t_activate_guards t_auth_guard t_stale_dist_and_gates
   t_upload_failure t_excludes t_package t_dtp t_static t_entrypoints t_quick_gates t_slow_answers t_lint_single t_upload_modes
   t_store_version t_platforms'
 

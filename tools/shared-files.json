@@ -548,6 +548,24 @@
       "origin": "tools/ci/verify-macos-dmg.sh",
       "copies": ["CalMind/apps/desktop/tools/verify-macos-dmg.sh"],
       "note": "A copy, so the CalMind desktop release runs nothing outside CalMind/."
+    },
+    {
+      "id": "calmind-consumer-store-records",
+      "origin": "CalMind/server/tools/fixtures/consumer-store/records-sample.json",
+      "copies": ["PlanMind/server/tools/fixtures/calmind-store/records-sample.json"],
+      "note": "CalMind's frozen store for read-only consumers (CalMind/docs/consumer-contract.md); PlanMind's calmind-contract.php reads the copy."
+    },
+    {
+      "id": "calmind-consumer-store-datakey",
+      "origin": "CalMind/server/tools/fixtures/consumer-store/.datakey",
+      "copies": ["PlanMind/server/tools/fixtures/calmind-store/.datakey"],
+      "note": "CalMind's frozen store for read-only consumers (CalMind/docs/consumer-contract.md); PlanMind's calmind-contract.php reads the copy."
+    },
+    {
+      "id": "calmind-consumer-store-expected",
+      "origin": "CalMind/server/tools/fixtures/consumer-store/expected.json",
+      "copies": ["PlanMind/server/tools/fixtures/calmind-store/expected.json"],
+      "note": "CalMind's frozen store for read-only consumers (CalMind/docs/consumer-contract.md); PlanMind's calmind-contract.php reads the copy."
     }
   ],
   "external": [

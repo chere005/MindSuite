@@ -2,6 +2,11 @@
 declare(strict_types=1);
 namespace PlanMind;
 
+/*
+ * CONSUMER ONLY (AGENTS.md): PlanMind reads CalMind's data and never writes, moves, re-encrypts or reshapes it; its own ticks and
+ * deletes live in its marks file. Pinned by server/tools/cases/calmind-readonly.php, calmind-parity.php and calmind-contract.php.
+ */
+
 /**
  * CalMind's events on the Day schedule (the owner, 2026-11-09: "pull events from CalMind onto our daily planner") and the reminders on
  * CalMind's calendar as that day's to-dos (the owner, 2026-12-14). READ-ONLY: nothing
@@ -30,6 +35,8 @@ const CALMIND_TEXT_MAX = 500;
 const CALMIND_MARKS_FILE = 'calmind-reminders.json';
 /** The most marks kept; the oldest go first. */
 const CALMIND_MARKS_MAX = 4000;
+/** The zone CalMind's server dates are in (its app_clock), for a caller that does not pass the site's today. */
+const CALMIND_TIMEZONE = 'America/Chicago';
 /** The widest window one request may ask for, in days. */
 const CALMIND_RANGE_MAX = 62;
 /** The most days one all-day occurrence covers (a typo for an end date must not flood the strip). */
@@ -379,7 +386,8 @@ function calmind_events(string $dir, string $viewer, mixed $from, mixed $to, ?ar
     $mine = calmind_records($dir, $viewer);
     $events = calmind_pieces($mine, $viewer, null, $from, $to, $bothCalendar);
     $allDay = calmind_allday_pieces($mine, $viewer, null, $from, $to, $bothCalendar);
-    $today ??= gmdate('Y-m-d');
+    // CalMind's server clock is America/Chicago (its app_clock); UTC would turn the day over at 6 or 7 pm there.
+    $today ??= today_in(CALMIND_TIMEZONE);
     $modes = calmind_folder_modes($mine);
     $reminders = calmind_reminder_pieces($mine, $viewer, null, $modes, $marks, $from, $to, $today);
     foreach (pm_person_lists() as $other) {

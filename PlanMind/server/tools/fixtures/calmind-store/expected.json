@@ -1,0 +1,262 @@
+{
+    "seq": 16,
+    "recs": {
+        "f_cal": {
+            "id": "f_cal",
+            "type": "folder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "name": "Calendar",
+                "color": "#4c8bf0",
+                "ord": "V",
+                "app": "reminders",
+                "rideAlong": true
+            },
+            "seq": 1
+        },
+        "f_home": {
+            "id": "f_home",
+            "type": "folder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "name": "Home",
+                "color": "#f0b429",
+                "ord": "W",
+                "app": "reminders"
+            },
+            "seq": 2
+        },
+        "f_off": {
+            "id": "f_off",
+            "type": "folder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "name": "Hidden",
+                "color": "#8a8a8a",
+                "ord": "X",
+                "app": "reminders"
+            },
+            "seq": 3
+        },
+        "s_f_cal": {
+            "id": "s_f_cal",
+            "type": "section",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "name": "General",
+                "folderId": "f_cal",
+                "ord": "V"
+            },
+            "seq": 4
+        },
+        "s_f_home": {
+            "id": "s_f_home",
+            "type": "section",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "name": "General",
+                "folderId": "f_home",
+                "ord": "V"
+            },
+            "seq": 5
+        },
+        "c_main": {
+            "id": "c_main",
+            "type": "calendar",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "name": "Main",
+                "color": "#60a5fa",
+                "ord": "V"
+            },
+            "seq": 6
+        },
+        "r_late": {
+            "id": "r_late",
+            "type": "reminder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "text": "reminder r_late",
+                "due": "2026-12-10",
+                "time": null,
+                "done": false,
+                "repeat": null,
+                "folderId": "f_home",
+                "sectionId": "s_f_home",
+                "indent": 0,
+                "ord": "a"
+            },
+            "seq": 7
+        },
+        "r_old": {
+            "id": "r_old",
+            "type": "reminder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "text": "reminder r_old",
+                "due": "2021-03-01",
+                "time": "09:15",
+                "done": false,
+                "repeat": {
+                    "n": 1,
+                    "unit": "week",
+                    "until": null
+                },
+                "folderId": "f_home",
+                "sectionId": "s_f_home",
+                "indent": 0,
+                "ord": "b"
+            },
+            "seq": 8
+        },
+        "r_today": {
+            "id": "r_today",
+            "type": "reminder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "text": "reminder r_today",
+                "due": "2026-12-18",
+                "time": "08:00",
+                "done": false,
+                "repeat": null,
+                "folderId": "f_home",
+                "sectionId": "s_f_home",
+                "indent": 0,
+                "ord": "c"
+            },
+            "seq": 9
+        },
+        "r_rider": {
+            "id": "r_rider",
+            "type": "reminder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "text": "reminder r_rider",
+                "due": null,
+                "time": null,
+                "done": false,
+                "repeat": null,
+                "folderId": "f_cal",
+                "sectionId": "s_f_cal",
+                "indent": 0,
+                "ord": "d"
+            },
+            "seq": 10
+        },
+        "r_done": {
+            "id": "r_done",
+            "type": "reminder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "text": "reminder r_done",
+                "due": "2026-12-11",
+                "time": null,
+                "done": true,
+                "repeat": null,
+                "folderId": "f_home",
+                "sectionId": "s_f_home",
+                "indent": 0,
+                "ord": "e"
+            },
+            "seq": 11
+        },
+        "r_hidden": {
+            "id": "r_hidden",
+            "type": "reminder",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "text": "reminder r_hidden",
+                "due": "2026-12-12",
+                "time": null,
+                "done": false,
+                "repeat": null,
+                "folderId": "f_off",
+                "sectionId": "s_f_off",
+                "indent": 0,
+                "ord": "f"
+            },
+            "seq": 12
+        },
+        "r_gone": {
+            "id": "r_gone",
+            "type": "reminder",
+            "updated": 1765000000001,
+            "deleted": true,
+            "payload": {
+                "text": "deleted"
+            },
+            "seq": 13
+        },
+        "e_meet": {
+            "id": "e_meet",
+            "type": "event",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "text": "Meeting",
+                "date": "2026-12-18",
+                "time": "10:00",
+                "end": "11:00",
+                "repeat": null,
+                "calendarId": "c_main",
+                "ord": "V"
+            },
+            "seq": 14
+        },
+        "prefs_calendar": {
+            "id": "prefs_calendar",
+            "type": "pref",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "folderModes": {
+                    "f_off": "none",
+                    "f_cal": "all"
+                }
+            },
+            "seq": 15
+        },
+        "share": {
+            "id": "share",
+            "type": "share",
+            "updated": 1765000000000,
+            "deleted": false,
+            "payload": {
+                "partners": [
+                    "partner"
+                ],
+                "calendars": [
+                    "c_main"
+                ],
+                "folders": [
+                    "f_home"
+                ],
+                "notefolders": [],
+                "sel": {
+                    "partner": {
+                        "calendars": [
+                            "c_main"
+                        ],
+                        "folders": [
+                            "f_home"
+                        ],
+                        "notefolders": []
+                    }
+                }
+            },
+            "seq": 16
+        }
+    }
+}

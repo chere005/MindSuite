@@ -1,8 +1,9 @@
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { apiLogin, farDate, login, resetPrefs } from './helpers';
+import { shiftDate } from '../packages/core/src/parse';
+import { apiLogin, farDate, login, resetPrefs, today } from './helpers';
 import { OWNER, PARTNER } from './people';
 
 // The reminders on CalMind's calendar as that day's to-dos (the owner, 2026-12-14): ticked or deleted in the planner only, and gone
@@ -71,4 +72,37 @@ test('a CalMind reminder is a to-do of its day; a tick or delete here stays in t
   const snapshot = await api.snapshot();
   for (const t of snapshot.tasks.filter((x: { date: string }) => x.date === DAY)) { await api.post({ action: 'delete', id: t.id, revision: t.revision, confirm: true }); }
   await api.dispose();
+});
+
+// CalMind's carry-over in the planner, and the consumer boundary (AGENTS.md): an open CalMind reminder from an earlier day is on
+// today's to-dos with its from date; ticking and deleting it act in the planner only, and CalMind's dir keeps every byte.
+test('a late CalMind reminder is on today with its from date; ticking and deleting it leave CalMind\'s store as it was', async ({ page }) => {
+  const due = shiftDate(today(), -3, 'day');
+  const late = (id: string, text: string) => ({ [id]: { id, type: 'reminder', updated: 1, payload: { text, due, time: null, done: false, repeat: null, folderId: 'f1', sectionId: '', indent: 0, ord: id } } });
+  store(OWNER, { ...folder('f1'), ...late('l1', 'Late CalMind errand'), ...late('l2', 'Late CalMind call'), ...share(PARTNER, []) });
+  const digest = () => readdirSync(DIR).sort().map((name) => {
+    const f = path.join(DIR, name);
+    return [name, statSync(f).mode, createHash('sha256').update(readFileSync(f)).digest('hex')].join(' ');
+  }).join('\n');
+  const before = digest();
+  try {
+    await login(page, OWNER);
+    await expect(row(page, 'Late CalMind errand')).toBeVisible();
+    await expect(row(page, 'Late CalMind errand').locator('.day-from')).toBeVisible();
+    await expect(row(page, 'Late CalMind call')).toBeVisible();
+
+    await page.getByRole('checkbox', { name: 'Complete Late CalMind errand' }).click();
+    await expect(page.getByRole('checkbox', { name: 'Reopen Late CalMind errand' })).toBeChecked();
+    await page.getByRole('button', { name: 'Late CalMind call, from CalMind' }).click();
+    await row(page, 'Late CalMind call').getByRole('button', { name: /^Delete task/ }).click();
+    await row(page, 'Late CalMind call').getByRole('button', { name: 'Confirm delete' }).click();
+    await expect(row(page, 'Late CalMind call')).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole('checkbox', { name: 'Reopen Late CalMind errand' })).toBeChecked();
+    await expect(row(page, 'Late CalMind call')).toHaveCount(0);
+    expect(digest()).toBe(before);
+  } finally {
+    rmSync(file(OWNER), { force: true });
+  }
 });
