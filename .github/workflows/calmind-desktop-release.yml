@@ -221,6 +221,12 @@ jobs:
           npm run export:web
           test -f apps/app/dist/index.html
 
+      # CalMind's most critical feature: reminders on the calendar, open ones from earlier days on today.
+      # No input skips it; a red gate builds nothing.
+      - name: Carry-over gate
+        working-directory: CalMind
+        run: sh tools/carryover-gate.sh --core
+
       - name: The app's tests
         working-directory: CalMind/apps/desktop
         run: |

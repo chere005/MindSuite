@@ -4,7 +4,7 @@ const { randomBytes } = require('node:crypto');
 const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { createConnection, createServer } = require('node:net');
 const { tmpdir } = require('node:os');
-const { basename, dirname, join, resolve } = require('node:path');
+const { basename, dirname, isAbsolute, join, resolve } = require('node:path');
 
 const channel = (id) => process.platform === 'win32'
   ? `\\\\.\\pipe\\calmind-e2e-${id}` : join(tmpdir(), `cm-e2e-${id}.sock`);
@@ -33,9 +33,23 @@ function phpRooted(p) {
   return p.slice(2).replaceAll('\\', '/');
 }
 
+/**
+ * CALMIND_E2E_DIST, when set: an exported bundle to serve instead of apps/app/dist (tools/carryover-gate.sh --dist DIR,
+ * for a staged bundle such as MindSuite Desktop's). Absolute, holding an index.html, or the run stops here.
+ */
+function distDir() {
+  const dir = process.env.CALMIND_E2E_DIST;
+  if (dir === undefined || dir === '') return null;
+  if (!isAbsolute(dir) || !existsSync(join(dir, 'index.html'))) {
+    throw new Error(`CALMIND_E2E_DIST must be an absolute directory holding index.html, got '${dir}'`);
+  }
+  return dir;
+}
+
 /** The Playwright config of one harness server. `opts.loopbackCookie`: see e2e/router.php (WebKit only). */
 function e2eServer(port, opts = {}) {
   siteLib();
+  distDir();
   const id = randomBytes(12).toString('hex');
   return {
     metadata: { calmindServerId: id },
@@ -158,4 +172,5 @@ function serve() {
 module.exports = stopServer;
 module.exports.e2eServer = e2eServer;
 module.exports.siteLib = siteLib;
+module.exports.distDir = distDir;
 if (require.main === module) serve();

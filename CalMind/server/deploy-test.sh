@@ -144,6 +144,10 @@ echo "==> tests"
 # Core is the behaviour every client runs and it takes about a second.
 npm run test:core --silent >/dev/null 2>&1 || { echo "core tests failed — not deploying" >&2; exit 1; }
 php server/tools/test.php >/dev/null || { echo "server tests failed — not deploying" >&2; exit 1; }
+# CARRY-OVER GATE: CalMind's most critical feature (reminders on the calendar,
+# open ones from earlier days on today). Unconditional: no flag skips it.
+echo "==> carry-over gate (core)"
+sh tools/carryover-gate.sh --core || { echo "carry-over gate failed — not deploying" >&2; exit 1; }
 # The feed's own clock formatter, which this script SHIPS. It is a fourth copy
 # of a rule the watch app, the complication and core each hold, and it was
 # found already diverged — always 12-hour while every other surface honoured
@@ -163,6 +167,11 @@ if [ "$WEB" = 1 ]; then
   [ -f apps/app/dist/index.html ] || { echo "the export produced no dist/index.html — not deploying" >&2; exit 1; }
   BEFORE=$(grep -o 'index-[a-zA-Z0-9]*\.js' apps/app/dist/index.html | head -1)
   [ -n "$BEFORE" ] || { echo "dist/index.html names no bundle — not deploying" >&2; exit 1; }
+
+  # CARRY-OVER GATE on the bundle that ships: before the --quick/--no-gestures
+  # branch below, so neither reaches past it.
+  echo "==> carry-over gate (the exported bundle)"
+  sh tools/carryover-gate.sh --dist || { echo "carry-over gate failed on the exported bundle — not deploying" >&2; exit 1; }
 
   # TESTING.md's rule — all three suites green before a deploy — was a human
   # one, and humans in a hurry are exactly who it exists for. It runs AFTER the

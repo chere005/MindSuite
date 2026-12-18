@@ -67,6 +67,12 @@ if [ "$DRY" = 1 ]; then
   exit 0
 fi
 
+# CARRY-OVER GATE: CalMind's most critical feature (reminders on the calendar,
+# open ones from earlier days on today). A direct device or desktop run uploads
+# without server/deploy.sh, so it gates here too, before any build. No flag skips it.
+echo "==> carry-over gate (core)"
+sh tools/carryover-gate.sh --core || { echo "carry-over gate failed — nothing built" >&2; exit 1; }
+
 # ------------------------------------------------- this machine's own values
 # The signing team and the phones this app belongs on are read from the
 # untracked .local/machine.env (tools/machine-env.sh; tools/machine.env.sample
@@ -203,6 +209,8 @@ prebuild_ios() {
 # --------------------------------------------------------------------- iOS
 if [ "$WANT_IOS" = 1 ]; then
   echo "==> iOS"
+  # The widget and the watch draw carry-over from the feed; their Swift is checked before any phone gets a build.
+  sh tools/carryover-gate.sh --native || { echo "carry-over gate failed on the widget/watch seams — nothing installed" >&2; exit 1; }
   owed_installs   # first: builds owed to phones that were away land before this run's own
   # Before the device list, not after it: a wait for the lock can be long,
   # and the phones read after it are the phones that are actually there.
@@ -603,6 +611,7 @@ if [ "$WANT_MAC" = 1 ]; then
   heavy_lock "CalMind web export (desktop)" || exit 1
   npm run -s export:web || { echo "the web export failed" >&2; exit 1; }
   heavy_unlock
+  sh tools/carryover-gate.sh --dist || { echo "carry-over gate failed — the desktop app was not built" >&2; exit 1; }
   # release:mac takes the heavy-build lock for its own build; publish and install are not heavy.
   ( cd apps/desktop && npm ci --no-audit --no-fund && node --test test/*.test.cjs && npm run -s release:mac && npm run -s publish:mac && npm run -s install:mac ) \
     || { echo "the CalMind desktop $DESKTOP_VERSION Mac release did not finish" >&2; exit 1; }

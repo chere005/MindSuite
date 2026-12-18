@@ -39,6 +39,10 @@ const BUILT = 'apps/app/dist/index.html';
 const MANIFEST = 'apps/app/dist/.sources.json';
 
 export default async function checkExportIsFresh() {
+  // A staged bundle (CALMIND_E2E_DIST, tools/carryover-gate.sh --dist DIR) has
+  // no source beside it to compare; e2e/serve.cjs has already checked it holds
+  // an index.html. This checkout's own export is always checked.
+  if (process.env.CALMIND_E2E_DIST) return;
   const { changedSince, sourceFiles } = await nativeImport(
     pathToFileURL(join(__dirname, '..', 'tools', 'source-digest.mjs')).href,
   );

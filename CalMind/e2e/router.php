@@ -13,6 +13,7 @@
  *   CALMIND_SITE_CONFIG   the scratch site config the API reads (no hold)
  *   SUITE_DATA_DIR        the site's data directory (scratch): the shared store lives under it
  *   SUITE_MINDSUITE_AUTH_TEST=1   the site's fixture switch
+ *   CALMIND_E2E_DIST      optional: an exported bundle to serve instead of apps/app/dist
  *
  * One route is the harness's own: POST /__e2e/account {"user","password"}
  * plants an account in the scratch shared store, as /account/'s enrollment
@@ -94,7 +95,10 @@ if (str_starts_with($uri, '/calmind')) {
     // The public request page is the SPA at a second path — the deployed
     // instance does the same with a RewriteRule in web.htaccess.
     if ($rel === '/request') { $rel = '/index.html'; }
-    $file = $root . '/apps/app/dist' . $rel;
+    // CALMIND_E2E_DIST: a staged bundle to serve instead of this checkout's
+    // export (tools/carryover-gate.sh --dist DIR; e2e/serve.cjs checks it).
+    $dist = getenv('CALMIND_E2E_DIST') ?: ($root . '/apps/app/dist');
+    $file = $dist . $rel;
     if (is_file($file)) {
         $types = ['html' => 'text/html', 'js' => 'text/javascript', 'ico' => 'image/x-icon', 'png' => 'image/png', 'json' => 'application/json'];
         $ext = pathinfo($file, PATHINFO_EXTENSION);

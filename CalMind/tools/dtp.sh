@@ -135,6 +135,11 @@ if git remote get-url origin >/dev/null 2>&1; then
   refuse_dirty "the pull left the tree dirty — a conflicted autostash pop exits 0, so this is the check that catches it"
 fi
 
+# CARRY-OVER GATE before the version bump is committed (server/deploy.sh runs
+# it again on the tree it ships). Unconditional: no flag skips it.
+echo "==> carry-over gate"
+sh tools/carryover-gate.sh --core || { echo "carry-over gate failed — nothing shipped" >&2; exit 1; }
+
 if [ "$FULL" = 1 ]; then
   echo "==> tdtp: the between-runs suite first (the deploy runs the browser gates itself)"
   sh tools/test-dev.sh || { echo "test:dev failed — nothing shipped" >&2; exit 1; }

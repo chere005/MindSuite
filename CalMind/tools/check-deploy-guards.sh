@@ -141,6 +141,88 @@ else
 fi
 cp "$TMP/types.ts" packages/core/src/types.ts
 
+echo "carry-over gate — a broken rule stops every deploy path"
+# CalMind's most critical feature (packages/mind-core/src/day.ts, CARRY-OVER).
+# Break the real rule — overdue reminders no longer carried onto today — and
+# require the gate, and every deploy copy on every flag that could skip a
+# browser test, to stop before any ssh or rsync. Same refusal as the types.ts
+# probe above if an earlier run left the break behind.
+DAY=../packages/mind-core/src/day.ts
+CARRY_LINE='  const late = !!p.due && p.due < today && date === today;'
+if grep -q '_guardcheckCarry' "$DAY"; then
+  echo "$DAY already carries a guardcheck probe — an earlier run did not restore it." >&2
+  echo "Remove it (git checkout -- packages/mind-core/src/day.ts) and run this again." >&2
+  exit 1
+fi
+if ! grep -qxF "$CARRY_LINE" "$DAY"; then
+  bad "the carry-over line moved in day.ts — update this probe (it must be able to break the rule)"
+else
+  cp "$DAY" "$TMP/day.ts"
+  trap 'cp "$TMP/day.ts" "$DAY"; rm -rf "$TMP" server/_guardcheck-*.sh' EXIT
+  sed "s|^$CARRY_LINE\$|  const late = false; // _guardcheckCarry|" "$TMP/day.ts" > "$DAY"
+  grep -q '_guardcheckCarry' "$DAY" || bad "the probe did not apply"
+
+  if sh tools/carryover-gate.sh --core >"$TMP/gate" 2>&1; then
+    bad "carryover-gate.sh --core PASSED with carry-over broken"
+  else
+    grep -q 'carry-over gate' "$TMP/gate" && ok "carryover-gate.sh --core fails when carry-over breaks" \
+      || bad "it failed, but not saying why — check $TMP/gate"
+  fi
+
+  # Each copy keeps the gate and drops only what proves nothing here (as the
+  # bare-run copy above): the suites, the typecheck, the transfers.
+  gate_try() { # gate_try <label> <script> <args...>
+    label="$1"; script="$2"; shift 2
+    copy="server/_guardcheck-carry-$$.sh"
+    sed -e 's|^\( *\)ssh |\1echo "   [guardcheck] would ssh: " |' \
+        -e 's|^\( *\)rsync |\1echo "   [guardcheck] would rsync: " |' \
+        -e 's|^npm run test:core .*|: # suites skipped in the guard copy|' \
+        -e 's|^php server/tools/test.php .*|: # suites skipped in the guard copy|' \
+        -e 's|if ! npx tsc --noEmit -p "\$P"|if ! true|' \
+        "server/$script" > "$copy"
+    chmod +x "$copy"
+    if "./$copy" "$@" >"$TMP/carry" 2>&1; then
+      bad "$label — it RAN (exit 0) with carry-over broken"
+    elif grep -q '\[guardcheck\] would' "$TMP/carry"; then
+      bad "$label — it stopped, but only after an ssh/rsync — check $TMP/carry"
+    elif ! grep -q 'carry-over gate failed' "$TMP/carry"; then
+      bad "$label — it stopped, but not at the carry-over gate — check $TMP/carry"
+    else
+      ok "$label"
+    fi
+    rm -f "$copy"
+  }
+  gate_try "deploy.sh --quick stops"                 deploy.sh --dry-run --quick
+  gate_try "deploy.sh --no-gestures stops"           deploy.sh --dry-run --no-gestures
+  gate_try "deploy.sh --no-web stops"                deploy.sh --dry-run --no-web --no-gestures
+  gate_try "deploy.sh prod+test --quick stops"       deploy.sh prod test --yes-prod --dry-run --quick
+  gate_try "deploy-test.sh --quick stops"            deploy-test.sh --dry-run --quick
+  gate_try "deploy-test.sh --no-web stops"           deploy-test.sh --dry-run --no-web --no-gestures
+
+  cp "$TMP/day.ts" "$DAY"
+  trap 'rm -rf "$TMP" server/_guardcheck-*.sh' EXIT
+
+  # With the rule whole but the gate script gone, the deploy refuses too: a
+  # missing gate is a failure, never a pass.
+  copy="server/_guardcheck-nogate-$$.sh"
+  sed -e 's|tools/carryover-gate\.sh|tools/_guardcheck-missing-gate.sh|g' \
+      -e 's|^\( *\)ssh |\1echo "   [guardcheck] would ssh: " |' \
+      -e 's|^\( *\)rsync |\1echo "   [guardcheck] would rsync: " |' \
+      -e 's|^npm run test:core .*|: # suites skipped in the guard copy|' \
+      -e 's|^php server/tools/test.php .*|: # suites skipped in the guard copy|' \
+      -e 's|if ! npx tsc --noEmit -p "\$P"|if ! true|' \
+      server/deploy.sh > "$copy"
+  chmod +x "$copy"
+  if "./$copy" --dry-run --no-web --no-gestures >"$TMP/nogate" 2>&1; then
+    bad "deploy.sh RAN with its carry-over gate script missing"
+  elif grep -q '\[guardcheck\] would' "$TMP/nogate"; then
+    bad "deploy.sh with no gate script stopped only after an ssh/rsync — check $TMP/nogate"
+  else
+    ok "deploy.sh refuses when the gate script is missing"
+  fi
+  rm -f "$copy"
+fi
+
 echo
 echo "────────────────────────────────"
 echo "$PASS passed, $FAIL failed"
