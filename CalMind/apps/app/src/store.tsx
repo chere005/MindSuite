@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
 import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, refusalSummary, remoteTick, shareOf, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads, setOwnPushToken } from './api';
+import { useOnDayChange } from './today';
 import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold } from './watch';
 
 // The phone's own APNs token rides on its own-store syncs, so the server's wake-up push skips the device that wrote.
@@ -825,6 +826,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     return () => sub.remove();
   }, [flushTicks]);
+
+  // CARRY-OVER on the wrist and the widget: their feed is built for one day,
+  // so when the date rolls with the app open, push a feed built for the new
+  // today — yesterday's open reminders then sit on it, flagged overdue.
+  useOnDayChange(() => pushWatchList(engineRef.current.all(), sharedForWatch.current));
 
   /**
    * The OTHER tab's writes, folded in as they land (web only — native has one

@@ -6,6 +6,7 @@
  */
 import { Platform } from 'react-native';
 import { planWatchPush, todayStr, watchFeed, watchPushKey, type AnyRec, type PushEnv, type WatchPushKey } from '@calmind/core';
+import { feedStale } from './feedpush';
 
 type Bridge = {
   push: (json: string, complication: boolean) => void;
@@ -114,6 +115,8 @@ export function drainWidgetTicks(): string[] {
 let lastPushedCals: string | null = null;
 /** The last feed pushed in this process (core watchpush.ts): an identical one is not pushed again. */
 let lastPush: WatchPushKey | null = null;
+/** The `today` the last push was built for (carry-over: see feedpush.ts). */
+let lastPushedToday: string | null = null;
 
 export function pushWatchList(recs: AnyRec[], shared: { recs: AnyRec[]; partner: string } | null = null): void {
   if (!bridge) return;
@@ -137,9 +140,12 @@ export function pushWatchList(recs: AnyRec[], shared: { recs: AnyRec[]; partner:
       // before this existed — a worse page, never a broken one.
     }
     lastPushedCals = JSON.stringify(cals);
-    const next = watchPushKey(watchFeed(recs, todayStr(), shared, cals));
+    const today = todayStr();
+    lastPushedToday = today;
+    const next = watchPushKey(watchFeed(recs, today, shared, cals));
     // Only a feed that changed: every refresh calls this (each poll, each keystroke), and each push reloads the
-    // widgets and messages the watch. The face is woken only when what it draws changed.
+    // widgets and messages the watch. The face is woken only when what it draws changed. A feed built for a new
+    // today differs from yesterday's whenever the day roll moves anything, so carry-over still reaches the wrist.
     const plan = planWatchPush(lastPush, next);
     if (!plan.send) return;
     bridge.push(next.json, plan.complication);
@@ -150,7 +156,9 @@ export function pushWatchList(recs: AnyRec[], shared: { recs: AnyRec[]; partner:
 }
 
 /**
- * Push ONLY if the widget's calendar selection moved since the last push.
+ * Push ONLY if the widget's calendar selection moved since the last push, or
+ * the day rolled since it (carry-over: yesterday's open reminders belong on
+ * the new today's page, flagged overdue — feedpush.ts).
  *
  * The one-push-behind bug (TODO §2, fixed on the owner's word 2026-08-18): the
  * widget rewrites its App Group selection when its configuration changes and
@@ -164,7 +172,7 @@ export function pushWatchIfWidgetMoved(recs: AnyRec[], shared: { recs: AnyRec[];
   if (!bridge) return;
   try {
     const cals = JSON.stringify(bridge.widgetCalendars?.() ?? []);
-    if (lastPushedCals !== null && cals === lastPushedCals) return;
+    if (!feedStale({ cals: lastPushedCals, today: lastPushedToday }, { cals, today: todayStr() })) return;
     pushWatchList(recs, shared);
   } catch {
     // Same rule as the push itself: never cost the phone anything.
