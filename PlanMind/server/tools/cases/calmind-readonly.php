@@ -135,6 +135,8 @@ $tampered = $reader . "\nfunction calmind_sneak(string \$dir): void { \\MindSuit
 check(($writes($tampered)['calmind_sneak'] ?? []) === ['atomic_write', 'unlink'], 'the scan catches a write added to the reader');
 $tampered = str_replace('function calmind_records(string $dir, string $user): array {', "function calmind_records(string \$dir, string \$user): array {\n    file_put_contents(\$dir . '/x', '');", $reader);
 check(isset($writes($tampered)['calmind_records']), 'the scan catches a write inside an existing reader');
+$tampered = str_replace('$seq = @file_get_contents($file . \'.seq\', false, null, 0, 32);', '@touch($file . \'.seq\'); $seq = @file_get_contents($file . \'.seq\', false, null, 0, 32);', $reader);
+check($tampered !== $reader && ($writes($tampered)['calmind_tag'] ?? []) === ['touch'], 'the scan catches a write inside calmind_tag (the API hands it CalMind\'s dir)');
 
 // ---- 4. The reader calls no PlanMind helper that could write ----
 // Section 3 sees only calls made in planner_calmind.php. A reader that reached a write through another PlanMind function
@@ -198,8 +200,9 @@ $wiring = function (array $files): array {
             if ($all !== $good) { $bad[] = "$path: $fn is handed a dir other than pm_calmind_marks_dir()"; }
         }
         $uses = preg_match_all('~\$calmindDir\b~', $src);
-        $reads = preg_match_all('~\bcalmind_events\s*\(\s*\$calmindDir\s*,~', $src) + preg_match_all('~^\$calmindDir = \\\\PlanMind\\\\calmind_dir\(\$instance\);$~m', $src);
-        if ($uses !== $reads) { $bad[] = "$path: \$calmindDir is used other than as calmind_events' store"; }
+        // calmind_events and calmind_tag only read it (calmind_tag stats the stores and reads the .seq sidecars; sections 3 and 4 scan both).
+        $reads = preg_match_all('~\b(?:calmind_events|calmind_tag)\s*\(\s*\$calmindDir\s*,~', $src) + preg_match_all('~^\$calmindDir = \\\\PlanMind\\\\calmind_dir\(\$instance\);$~m', $src);
+        if ($uses !== $reads) { $bad[] = "$path: \$calmindDir is used other than as the reader's store (calmind_events, calmind_tag)"; }
         if (preg_match('~function pm_calmind_marks_dir\(\)[^{]*\{(.*?)\n\}~s', $src, $m) === 1
             && (!str_contains($m[1], '$planDir') || preg_match('~calmind_?dir~i', $m[1]) === 1)) {
             $bad[] = "$path: pm_calmind_marks_dir() is not the planner's dir";
@@ -223,6 +226,7 @@ foreach ([
     'a mark into CalMind\'s dir' => str_replace('op_mark_calmind($input, $user, pm_calmind_marks_dir())', 'op_mark_calmind($input, $user, $calmindDir)', $api),
     'marks read from CalMind\'s dir' => str_replace('calmind_marks(pm_calmind_marks_dir())', 'calmind_marks($calmindDir)', $api),
     'CalMind\'s dir handed to another call' => $api . "\n\\PlanMind\\op_set_calmind(\$input, \$user, fn() => file_put_contents(\$calmindDir . '/x', ''), 'x');\n",
+    'CalMind\'s dir handed to calmind_tag as the planner\'s' => str_replace('pm_calmind_marks_dir(), $planDir, pm_today())', 'pm_calmind_marks_dir(), $calmindDir, pm_today())', $api),
 ] as $what => $tamperedApi) {
     check($tamperedApi !== $api && $wiring(['public/PlanMind/api.php' => $tamperedApi]) !== [], "the wiring scan catches $what");
 }
