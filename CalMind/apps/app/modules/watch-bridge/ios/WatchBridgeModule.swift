@@ -371,10 +371,10 @@ func shouldTransferComplication(enabled: Bool, remaining: Int, reachable: Bool) 
  */
 enum Awake {
   private static let lock = NSLock()
-  private static var next = 0
-  private static var tasks: [Int: UIBackgroundTaskIdentifier] = [:]
-  private static var done: [Int: (Bool) -> Void] = [:]
-  private static var gone = Set<Int>()
+  nonisolated(unsafe) private static var next = 0
+  nonisolated(unsafe) private static var tasks: [Int: UIBackgroundTaskIdentifier] = [:]
+  nonisolated(unsafe) private static var done: [Int: (Bool) -> Void] = [:]
+  nonisolated(unsafe) private static var gone = Set<Int>()
 
   @discardableResult
   static func hold(_ name: String, seconds: Double, ended: ((Bool) -> Void)? = nil) -> Int {

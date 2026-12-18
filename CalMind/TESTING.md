@@ -1395,6 +1395,27 @@ and from the Add sheet — because Back now returns to whichever tab you came
 from, and the Add route is where "stuck" would look most like working
 software: the editor closing to the notes list with the tab unchanged.
 
+## Live freshness (`packages/core/test/freshness.test.ts`, `e2e/livesync.spec.ts`, `server/tools/test.php` probe), 2026-12-18
+
+The cadence is core's and runs on a fake clock: how soon a focused, unfocused or hidden surface sees another device's
+write, the requests that costs, backoff, a server without `probe`, a stuck space chased once per head, owed edits.
+The server spec pins the probe's head to the next sync's cursor (no move on echo or no-op, sidecar rebuilt). The
+e2e spec writes through the sync API as another device (MindSuite Desktop's pane, the phone) and measures, with no
+reload, the time until the row is drawn. Measured on the same harness, pre-change client against this one:
+
+| Reader | Before (30 s poll) | After |
+| --- | --- | --- |
+| focused | 26.4 s | 3.3 s |
+| visible, unfocused | 29.4 s | 13.8 s |
+| hidden, then shown | 31 ms | 29 ms |
+| refocused (no visibility change) | 23.4 s | 26 ms |
+| network back | 27.9 s | 27 ms |
+| MindSuite web shell pane shown (display:none iframe) | 23.0 s | 28 ms |
+
+`CALMIND_LIVESYNC_MEASURE=1` only measures (45 s bounds), for recording an older build. The iOS wake paths
+(watch asks, background refresh, background push) are native and are not reached by any harness here; the
+complication budget gate is pinned in `tools/check-widget-feed.sh` and the push dedupe in `watchpush.test.ts`.
+
 ## What only an eye can check
 
 - **Icon-button centring** — the suite's pre-deploy rule verbatim: every

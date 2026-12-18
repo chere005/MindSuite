@@ -122,6 +122,16 @@ record shape, the merge tie-break, spaces, auth and errors — and the checked
 contract (record-id shape, max batch) is [`packages/mind-core/spec/protocol.json`](../packages/mind-core/spec/protocol.json),
 which both the server and every client core assert against.
 
+**Freshness** (2026-12-18). An open surface asks the cheap `probe` (heads only, no decrypt) on core's
+`freshness.ts` cadence — 4 s focused, 15 s visible, 60 s hidden — and runs the ordinary sync only when a
+head moved, an edit is owed, or the 30 s floor is due (the partner's records). Focus, `pageshow`, `online`,
+visibility and a MindSuite shell frame drawn again (IntersectionObserver) probe at once. On iOS the
+widget and watch are fed only by the phone app's push, so the app is also woken to sync: when the watch
+app asks for its list, by a ~15 min `BGAppRefreshTask`, and on leaving the screen with an edit owed; pushes
+are deduped by feed (`watchpush.ts`) and a changed face spends one complication transfer. With the phone
+app suspended and no push channel, a change made elsewhere reaches the widget at the system's refresh
+discretion; silent push (APNs) is the step that would make it seconds.
+
 ## Running it
 
 ```sh
