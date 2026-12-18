@@ -126,6 +126,23 @@ Changed, not merely touched: the comparison is by content hash against
 2026-08-12, and the section below says what that cost. Mtimes remain the
 fallback when no manifest exists.
 
+## Carry-over — the most critical feature, and its gate
+
+Reminders are part of the calendar, and an open reminder from an earlier day is on today until ticked. The rule is `reminderOnDay` inside `dayItems`/`dayItemsRange` (`../packages/mind-core/src/day.ts`, whose header lists the invariants); `../packages/mind-core/spec/carryover.json` pins it.
+
+**The gate:** `sh tools/carryover-gate.sh` (`npm run test:carryover`). No flag or variable skips it; a missing tool is a failure.
+
+| part | what it runs | where it runs |
+|---|---|---|
+| `--core` | `../packages/mind-core/test/carryover.gate.test.ts` (every vector through dayItems, dayItemsRange, widgetDays) and `packages/core/test/carryover.gate.test.ts` (the barrel is mind-core's; the Reminders pane agrees with today; ticking a carried row) | `server/deploy.sh` and `server/deploy-test.sh` (every flag), `tools/dtp.sh` before the bump, `tools/build-platforms.sh`, `calmind-desktop-release.yml` |
+| `--dist [DIR]` | `e2e/carryover-gate.spec.ts` on the export (or a staged bundle): today's panel holds its event, its reminder and yesterday's open one, overdue; tomorrow none; the mark; the midnight roll | the web branch of both deploy scripts, before the `--quick`/`--no-gestures` branch; `build-platforms.sh --mac` before `release:mac`; a staged bundle elsewhere (MindSuite) |
+| `--native` | `tools/check-widget-feed.sh`, `tools/check-watch-feed.sh` (real Swift: a stale feed files yesterday's reminders under TODAY, overdue) | `build-platforms.sh --ios` before any build |
+| `--core-of DIR` | the `--core` vectors against DIR's `packages/mind-core/src` | a pinned CalMind tree used by another build (MindSuite) |
+
+`npm run test:deploy` (`tools/check-deploy-guards.sh`) breaks the rule in day.ts and proves the gate and every deploy copy (`--quick`, `--no-gestures`, `--no-web`, prod) stop before any ssh/rsync, and that a missing gate script refuses.
+
+**Regression (full suites, not the gate):** `carryover.property.test.ts` (300 seeded accounts, todays on DST/leap/month/year ends, an oracle written from the invariants), `carryover.marks.test.ts` (marks and legend; a done-late row is no mark on today), `carryover.readonly.test.ts` (normalize, sync, snapshot merge never rewrite a late row), `windowindex.test.ts`, `day.test.ts`, `watch.test.ts` in `../packages/mind-core/test`; `apps/app/test/todayroll.test.ts` (23 h/25 h days), `dayvisible.test.ts` (the screen filter), `feedpush.test.ts` (push on a new day); `server/tools/test.php` (an old open reminder survives sync and the ENC1 store byte for byte); `server/tools/consumer-contract-test.php` (the store a read-only consumer, PlanMind, reads; `docs/consumer-contract.md`); `e2e/carryover.spec.ts` (tick, Completed, list view, wide month and Reminders pane, midnight on DST, month and year ends), `midnight.spec.ts`, `reminderpane.spec.ts`, `showdone.spec.ts`, `ridergrace.spec.ts`.
+
 ## packages/core — the behavior itself (vitest)
 
 - Spec replay: the parser (slash-only US dates, times, tokens leaving
