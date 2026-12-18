@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { eventLeave, watchFeed } from '../src/watch';
+import { eventLeave, sharedForWatch, sharedRecolored, watchFeed, widgetDays, widgetFeedFrom, WIDGET_DAYS } from '../src/watch';
+import { addDays } from '../src/day';
 import type { AnyRec } from '../src/index';
+import { widgetStore } from './widget-fuzz';
 
 describe("an event's leave time — the owner, 2026-08-19: gone after the end, or an hour past a bare start", () => {
   it('resolves the four shapes', () => {
@@ -28,5 +30,72 @@ describe("an event's leave time — the owner, 2026-08-19: gone after the end, o
     expect(lines.get('e1')).toBe('15:00');
     expect(lines.get('e2')).toBe('17:00');
     expect(lines.get('e3')).toBe(null);
+  });
+});
+
+describe("the widget's midnight: `roll` is tomorrow as tomorrow will draw it", () => {
+  const stores = Array.from({ length: 200 }, (_, i) => widgetStore(i));
+
+  it('is widgetDays for tomorrow with today = tomorrow, empty lines when tomorrow is empty', () => {
+    let empty = 0;
+    for (const s of stores) {
+      const shared = s.shared ? sharedForWatch(s.recs, s.shared.partner, s.shared.recs) : null;
+      const feed = watchFeed(s.recs, s.today, shared);
+      const tomorrow = addDays(s.today, 1);
+      expect(feed.roll.date).toBe(tomorrow);
+      expect(feed.roll.lines).toEqual(widgetDays(s.recs, tomorrow, { days: 1, sharedRecs: shared?.recs })[0]?.lines ?? []);
+      if (feed.roll.lines.length === 0) empty++;
+    }
+    expect(empty).toBeGreaterThan(0); // the empty-tomorrow shape is exercised
+  });
+
+  it('days after tomorrow read the same from either today, so [roll] + the rest IS tomorrow\'s feed', () => {
+    for (const s of stores) {
+      const shared = s.shared ? sharedForWatch(s.recs, s.shared.partner, s.shared.recs) : null;
+      const a = watchFeed(s.recs, s.today, shared);
+      const t1 = addDays(s.today, 1);
+      const b = watchFeed(s.recs, t1, shared);
+      const rolled = [...(a.roll.lines.length ? [a.roll] : []), ...a.days.filter((d) => d.date > t1)];
+      const last = addDays(s.today, WIDGET_DAYS - 1);
+      expect(rolled).toEqual(b.days.filter((d) => d.date <= last));
+    }
+  });
+});
+
+describe('sharedForWatch / widgetFeedFrom: the partner as the widget sees them', () => {
+  const mine: AnyRec[] = [
+    { id: 'prefs_calendar', type: 'pref', updated: 1, payload: { sharedColors: { '@sam:pc': '#00aa55', '@sam:pf': '#123123' } } } as AnyRec,
+    { id: 'share', type: 'share', updated: 1, payload: { partners: ['sam'], calendars: [], folders: [], notefolders: [], labels: { sam: 'Sammy' } } } as AnyRec,
+  ];
+  const theirs: AnyRec[] = [
+    { id: 'pc', type: 'calendar', updated: 1, payload: { name: 'Theirs', color: '#ff00aa', ord: 'a' } } as AnyRec,
+    { id: 'pc2', type: 'calendar', updated: 1, payload: { name: 'Other', color: '#ff0000', ord: 'b' } } as AnyRec,
+    { id: 'pf', type: 'folder', updated: 1, payload: { name: 'F', color: '#999999', ord: 'a', app: 'reminders' } } as AnyRec,
+    { id: 'pe', type: 'event', updated: 1, payload: { text: 'x', date: '2026-12-18', time: null, repeat: null, calendarId: 'pc', ord: 'a' } } as AnyRec,
+  ];
+
+  it('applies my calendar overrides and my label; nothing shared is null', () => {
+    const s = sharedForWatch(mine, 'sam', theirs)!;
+    expect(s.partner).toBe('Sammy');
+    const col = new Map(s.recs.map((r) => [r.id, (r.payload as { color?: string }).color]));
+    expect(col.get('pc')).toBe('#00aa55');
+    expect(col.get('pc2')).toBe('#ff0000');
+    // A reminders folder's override lives in prefs_reminders, not prefs_calendar.
+    expect(col.get('pf')).toBe('#999999');
+    expect(sharedForWatch(mine, 'sam', [])).toBe(null);
+    expect(sharedForWatch(mine, null, theirs)).toBe(null);
+    expect(sharedForWatch([], 'sam', theirs)!.partner).toBe('sam');
+    expect(sharedRecolored(mine, null, theirs)).toBe(theirs);
+  });
+
+  it('widgetFeedFrom is watchFeed over the same partner, for every fuzzed store', () => {
+    for (let i = 0; i < 100; i++) {
+      const s = widgetStore(i);
+      const shared = s.shared ? sharedForWatch(s.recs, s.shared.partner, s.shared.recs) : null;
+      expect(widgetFeedFrom({ recs: s.recs, shared: s.shared }, s.today)).toEqual(watchFeed(s.recs, s.today, shared));
+    }
+    const f = widgetFeedFrom({ recs: mine, shared: { partner: 'sam', recs: theirs } }, '2026-12-18');
+    expect(f.calendars.find((c) => c.id === 'pc')).toEqual({ id: 'pc', name: 'Theirs', color: '#00aa55', sharedFrom: 'Sammy' });
+    expect(f.days[0]!.lines.find((l) => l.id === 'pe')!.color).toBe('#00aa55');
   });
 });

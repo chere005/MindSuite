@@ -11,7 +11,7 @@
  * with a subtask travelling under its parent — a watch that sorted its own
  * way would disagree with the phone it is strapped beside.
  */
-import { folderApp, type AnyRec, type Rec } from './types';
+import { folderApp, shareOf, type AnyRec, type Rec } from './types';
 import { byRecOrd } from './order';
 import { addDays, dayItems } from './day';
 import { prefsOf } from './manage';
@@ -84,6 +84,68 @@ export function eventLeave(time: string | null | undefined, end?: string | null)
   return t > time ? t : null;
 }
 
+/** What watchFeed returns: the JSON the phone caches for the widget and sends to the wrist. */
+export type WatchFeed = {
+  items: WatchRow[];
+  events: WatchEvent[];
+  folders: WatchFolder[];
+  calendars: WatchCalendar[];
+  sections: WatchSection[];
+  groups: WatchGroup[];
+  days: WidgetDay[];
+  /** Tomorrow's day as it will be drawn once it is today (lines may be empty). */
+  roll: WidgetDay;
+  widgetCalendars: string[];
+  clock24: boolean;
+};
+
+/**
+ * A partner's shared records as I see them: my own recolour overrides
+ * (prefs sharedColors, keyed `@partner:id`) applied to their folders and
+ * calendars. The suite's folder_shared_color(). Lived in the app's store; the
+ * widget computes the same feed from server records now, so it is core.
+ */
+export function sharedRecolored(myRecs: AnyRec[], partner: string | null, sharedRaw: AnyRec[]): AnyRec[] {
+  if (!partner || sharedRaw.length === 0) return sharedRaw;
+  const key = (id: string) => `@${partner}:${id}`;
+  return sharedRaw.map((r) => {
+    if (r.type === 'folder') {
+      const over = prefsOf(myRecs, folderApp(r.payload))?.sharedColors?.[key(r.id)];
+      return over ? { ...r, payload: { ...r.payload, color: over } } : r;
+    }
+    if (r.type === 'calendar') {
+      const over = prefsOf(myRecs, 'calendar').sharedColors?.[key(r.id)];
+      return over ? { ...r, payload: { ...r.payload, color: over } } : r;
+    }
+    return r;
+  }) as AnyRec[];
+}
+
+/** The partner argument watchFeed takes: recoloured records under my label for them; null with nothing shared. */
+export function sharedForWatch(
+  myRecs: AnyRec[],
+  partner: string | null,
+  sharedRaw: AnyRec[],
+): { recs: AnyRec[]; partner: string } | null {
+  if (!partner || sharedRaw.length === 0) return null;
+  return { recs: sharedRecolored(myRecs, partner, sharedRaw), partner: shareOf(myRecs).labels?.[partner] ?? partner };
+}
+
+/**
+ * The home-screen widget's own entry (bundled into the widget by
+ * CalMind/tools/gen-widget-core.mjs and run there in JavaScriptCore): the
+ * feed the phone app would push, from records the widget pulled itself
+ * (server action widget_pull). One function, so the widget and the app can
+ * only differ in which records they hold, never in the rule.
+ */
+export function widgetFeedFrom(
+  pulled: { recs: AnyRec[]; shared: { partner: string; recs: AnyRec[] } | null },
+  today: string,
+): WatchFeed {
+  const shared = pulled.shared ? sharedForWatch(pulled.recs, pulled.shared.partner, pulled.shared.recs) : null;
+  return watchFeed(pulled.recs, today, shared);
+}
+
 /**
  * The whole watch feed: open reminders in the list's order, plus the next
  * stretch of events from today forward. One shape, one push — the watch's
@@ -108,7 +170,7 @@ export function watchFeed(
    *  applies it — the owner asked its first page to match the widget exactly. An
    *  empty list means every calendar, the same rule the widget itself uses. */
   widgetCalendars: string[] = [],
-): { items: WatchRow[]; events: WatchEvent[]; folders: WatchFolder[]; calendars: WatchCalendar[]; sections: WatchSection[]; groups: WatchGroup[]; days: WidgetDay[]; widgetCalendars: string[]; clock24: boolean } {
+): WatchFeed {
   // Both stores' calendars: a partner's event names one that exists only in
   // theirs, and without it every shared event drew in the fallback blue.
   const calColor = new Map(
@@ -194,6 +256,13 @@ export function watchFeed(
     // in `calendars` above, so the picker offered them while the feed held
     // none of their events. See widgetDays for why events and not reminders.
     days: widgetDays(recs, today, { sharedRecs: shared?.recs }),
+    // TOMORROW as tomorrow will see it: widgetDays with today = tomorrow, one
+    // day. The widget and the wrist draw this at midnight instead of guessing
+    // carry-over from yesterday's lines, so the new day is core's own answer
+    // whatever the rule (copy or move) and wherever the app is (suspended,
+    // force-quit). Days after tomorrow need no roll: carry-over and riders
+    // only touch the date that is today, so they read the same from either.
+    roll: { date: addDays(today, 1), lines: widgetDays(recs, addDays(today, 1), { days: 1, sharedRecs: shared?.recs })[0]?.lines ?? [] },
     widgetCalendars,
     // The watch and the widget are other processes in another language and
     // cannot read a pref record. The flag travels with the list so all four

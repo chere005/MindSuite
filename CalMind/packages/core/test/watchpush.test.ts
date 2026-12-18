@@ -47,3 +47,22 @@ describe('watch push plan', () => {
     expect(planWatchPush(key(later), key(later, '2026-12-19')).send).toBe(key(later).json !== key(later, '2026-12-19').json);
   });
 });
+
+describe('the stamps the widget chooses by (HomeWidget.swift pickSource)', () => {
+  const base = store();
+  const today = '2026-12-18';
+  const stamped = (dirty: boolean, at: number) => watchPushKey({ ...watchFeed(base, today), dirty, at } as never);
+
+  it('a new `at` alone is the same feed: no push', () => {
+    expect(planWatchPush(stamped(false, 1000), stamped(false, 2000))).toEqual({ send: false, complication: false });
+  });
+
+  it('dirty to clean (the sync landed) is a push, so the widget stops preferring the dirty one', () => {
+    expect(planWatchPush(stamped(true, 1000), stamped(false, 2000))).toEqual({ send: true, complication: false });
+    expect(planWatchPush(stamped(false, 1000), stamped(true, 2000)).send).toBe(true);
+  });
+
+  it('what is sent still carries `at`', () => {
+    expect(JSON.parse(stamped(false, 1234).json).at).toBe(1234);
+  });
+});
