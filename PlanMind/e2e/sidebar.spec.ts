@@ -211,7 +211,7 @@ test.describe('the sidebar edge', () => {
     await toggle(page).click();
     await toggle(page).click();
     await expect.poll(width).toBe(244);
-    // A reload keeps it: the one thing PlanMind keeps in browser storage.
+    // A reload keeps it: a view size, with the Day's right column width the only things PlanMind keeps in browser storage.
     await page.reload();
     await expect(grip).toBeVisible();
     await expect.poll(width).toBe(244);

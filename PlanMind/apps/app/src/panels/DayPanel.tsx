@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { PHONE_TABS, dayView, type DayTab } from '@planmind/core';
 import { useHeld } from '../inplace/quiet';
@@ -8,6 +8,8 @@ import { ui, useUi } from '../ui-state';
 import { Box, isWeb } from '../ui';
 import { focusChosenTabNext } from './chores/ChoresTabBar';
 import { ChoresSection } from './day/ChoresSection';
+import { DayColsGrip } from './day/DayColsGrip';
+import { useDayRightWidth } from './day/day-right-width';
 import { DayNotes } from './day/DayNotes';
 import { DayTabs } from './day/DayTabs';
 import { edits } from './day/edits';
@@ -34,6 +36,8 @@ export function DayPanel() {
   const { width } = useWindowDimensions();
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const forced = useRef(false);
+  const [colsWidth, setColsWidth] = useState(0);
+  const rightPx = useDayRightWidth(colsWidth);
   // A to-do held over the Schedule tab carries the phone there: the To-do tab stays mounted, hidden, until that drag ends (day/todoDrop.ts).
   useEffect(() => watchCarrying(bump), []);
   const rerender = () => { forced.current = true; bump(); };
@@ -74,11 +78,13 @@ export function DayPanel() {
 
   if (!phone) {
     const one = width > 760 && width <= 900;
+    const sized = isWeb && !one && colsWidth > 0;
     return (
       <Box className="day-panel" data={{ panel: 'day', layout: 'wide' }} style={ds.wide}>
-        <Box className="day-cols" style={[ds.cols, one && ds.colsOne]}>
-          <Box className="day-col" style={[ds.col, one && ds.colOneFirst]}><ScheduleSection /><DayNotes kit={kit} /></Box>
-          <Box className="day-col" style={[ds.col, one && ds.colOne]}><priorities.PrioritiesSection kit={kit} />{choresShown ? <ChoresSection /> : <todo.TodoSection kit={kit} />}</Box>
+        <Box className="day-cols" style={[ds.cols, one && ds.colsOne]} onLayout={(e: any) => setColsWidth(Math.round(e.nativeEvent.layout.width))}>
+          <Box className="day-col" style={[ds.col, one && ds.colOneFirst, sized && ds.colLeft]}><ScheduleSection /><DayNotes kit={kit} /></Box>
+          <Box className="day-col" style={[ds.col, one && ds.colOne, sized && { flexGrow: 0, flexBasis: rightPx }]}><priorities.PrioritiesSection kit={kit} />{choresShown ? <ChoresSection /> : <todo.TodoSection kit={kit} />}</Box>
+          {sized ? <DayColsGrip containerWidth={colsWidth} width={rightPx} /> : null}
         </Box>
       </Box>
     );
@@ -114,7 +120,8 @@ export function DayPanel() {
 const ds = themed(() => StyleSheet.create({
   // As tall as the host, or as its content at its smallest when that is more: then the host (#period-panel) scrolls, as the DOM app's did.
   wide: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', minWidth: 0 },
-  cols: { flexGrow: 1, flexDirection: 'row', gap: 24 },
+  cols: { flexGrow: 1, flexDirection: 'row', gap: 24, position: 'relative' },
+  colLeft: { flexGrow: 1, flexBasis: 0 },
   colsOne: { flexDirection: 'column' },
   // One column (761 to 900px): the DOM app's grid rows, minmax(min-content, 1fr) then auto: each column at least as tall as its content, the first
   // taking what is left; the page host scrolls when they are more than the window.
