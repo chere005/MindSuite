@@ -113,15 +113,39 @@ function checkAppFeedFile(text, repo) {
  * Read a just-uploaded feed document back until it matches what was uploaded. GitHub's download URL can serve the
  * previous copy for a few seconds after an upload, so a first mismatch is retried before it counts.
  */
-async function readsBack(fetchText, url, expected, { attempts = 8, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+/** The wait before read-back `attempt` (1-based): 5 s, a second longer each time, at most 8 s: 24 reads span about 3 minutes. */
+const readBackDelay = attempt => Math.min(5000 + (attempt - 1) * 1000, 8000);
+
+/**
+ * Reads the uploaded feed document back from its public URL until it is what was uploaded. The releases/download CDN can serve
+ * the previous copy for minutes after an upload, so it is asked up to `attempts` times; if it never catches up, `uploaded()`
+ * (the release asset's size and SHA-256 compared with the upload, through the API) still counts as success, with a warning.
+ */
+async function readsBack(fetchText, url, expected, { attempts = 24, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), uploaded = null, warn = () => {} } = {}) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (attempt) await wait(5000);
-    if (await fetchText(url) === expected) return true;
+    if (attempt) await wait(readBackDelay(attempt));
+    let text = null;
+    try { text = await fetchText(url); } catch { /* a failed read is read again */ }
+    if (text === expected) return true;
+  }
+  if (uploaded && await uploaded()) {
+    warn(`warning: ${url} still served an older copy after ${attempts} reads, but the release asset matches the upload (size and SHA-256); the CDN will catch up`);
+    return true;
   }
   return false;
 }
 
-module.exports = { readsBack,
+/** Whether release `tag` holds asset `name` with exactly these bytes, by `gh release view` (its size and sha256 digest). */
+function assetMatches(gh, repo, tag, name, bytes) {
+  const view = gh(['release', 'view', tag, '--repo', repo, '--json', 'assets']);
+  if (view.status !== 0) return false;
+  let assets;
+  try { ({ assets = [] } = JSON.parse(view.stdout)); } catch { return false; }
+  const there = assets.find(asset => asset.name === name);
+  return Boolean(there && there.size === bytes.length && there.digest === `sha256:${sha256Hex(bytes)}`);
+}
+
+module.exports = { readsBack, readBackDelay, assetMatches,
   CI_PLATFORMS, ciPlatform, feedYamlFiles, parseFeedFiles,
   FEED_TAG, feedUrl, releaseTag, zipName, dmgName, pageTitle, defaultNotes, notesArgs, feedYaml, parseFeed, sha512Base64, sha256Hex, checkFeedAgainstZip, sha256Line, checkAppFeedFile,
 };

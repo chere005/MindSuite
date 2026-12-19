@@ -167,6 +167,42 @@ test('a feed read back too soon after its upload is read again before it counts 
   const wait = async ms => { waits.push(ms); };
   const served = ['old', 'old', 'new'];
   assert.equal(await readsBack(async () => served.shift() ?? 'new', 'feed', 'new', { wait }), true);
-  assert.deepEqual(waits, [5000, 5000]);
+  assert.deepEqual(waits, [5000, 6000]);
   assert.equal(await readsBack(async () => 'old', 'feed', 'new', { wait, attempts: 3 }), false);
+});
+
+test('the read-back window is about three minutes, with growing waits, and a failed read is read again', async () => {
+  const { readsBack } = require('../tools/release-lib.cjs');
+  const waits = [];
+  let reads = 0;
+  assert.equal(await readsBack(async () => { reads += 1; throw new Error('HTTP 502'); }, 'feed', 'new', { wait: async ms => { waits.push(ms); } }), false);
+  assert.equal(reads, 24);
+  assert.deepEqual(waits.slice(0, 4), [5000, 6000, 7000, 8000]);
+  assert.ok(waits.every(ms => ms <= 8000));
+  const total = waits.reduce((a, b) => a + b, 0);
+  assert.ok(total >= 150000 && total <= 200000, `${total} ms`);
+});
+
+test('a CDN still serving the old feed counts as published when the release asset matches the upload, with a warning', async () => {
+  const { readsBack, assetMatches, sha256Hex } = require('../tools/release-lib.cjs');
+  const bytes = Buffer.from('version: 9.9.0\n');
+  const asset = (over = {}) => ({ name: 'latest-mac.yml', size: bytes.length, digest: `sha256:${sha256Hex(bytes)}`, ...over });
+  const gh = assets => args => {
+    assert.deepEqual(args, ['release', 'view', 'feed-tag', '--repo', 'o/r', '--json', 'assets']);
+    return { status: 0, stdout: JSON.stringify({ assets }), stderr: '' };
+  };
+  assert.equal(assetMatches(gh([asset()]), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), true);
+  assert.equal(assetMatches(gh([asset({ size: 1 })]), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), false);
+  assert.equal(assetMatches(gh([asset({ digest: 'sha256:00' })]), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), false);
+  assert.equal(assetMatches(gh([asset({ digest: undefined })]), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), false, 'no digest, no proof');
+  assert.equal(assetMatches(gh([]), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), false);
+  assert.equal(assetMatches(() => ({ status: 1, stdout: '', stderr: 'boom' }), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), false);
+  const warned = [];
+  const stale = async () => 'version: 9.8.0\n';
+  const wait = async () => {};
+  assert.equal(await readsBack(stale, 'feed', bytes.toString(), { wait, uploaded: () => assetMatches(gh([asset()]), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), warn: m => warned.push(m) }), true);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /^warning: .*matches the upload/);
+  assert.equal(await readsBack(stale, 'feed', bytes.toString(), { wait, uploaded: () => assetMatches(gh([asset({ size: 3 })]), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), warn: m => warned.push(m) }), false);
+  assert.equal(warned.length, 1);
 });
