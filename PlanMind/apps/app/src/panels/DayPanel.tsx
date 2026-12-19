@@ -7,9 +7,9 @@ import { T, themed } from '../theme';
 import { ui, useUi } from '../ui-state';
 import { Box, isWeb } from '../ui';
 import { focusChosenTabNext } from './chores/ChoresTabBar';
+import { RightColGrip } from './RightColGrip';
+import { dayRight, useRightColWidth } from './right-col-width';
 import { ChoresSection } from './day/ChoresSection';
-import { DayColsGrip } from './day/DayColsGrip';
-import { useDayRightWidth } from './day/day-right-width';
 import { DayNotes } from './day/DayNotes';
 import { DayTabs } from './day/DayTabs';
 import { edits } from './day/edits';
@@ -37,7 +37,7 @@ export function DayPanel() {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const forced = useRef(false);
   const [colsWidth, setColsWidth] = useState(0);
-  const rightPx = useDayRightWidth(colsWidth);
+  const rightPx = useRightColWidth(dayRight, colsWidth, COLS_GAP);
   // A to-do held over the Schedule tab carries the phone there: the To-do tab stays mounted, hidden, until that drag ends (day/todoDrop.ts).
   useEffect(() => watchCarrying(bump), []);
   const rerender = () => { forced.current = true; bump(); };
@@ -84,7 +84,7 @@ export function DayPanel() {
         <Box className="day-cols" style={[ds.cols, one && ds.colsOne]} onLayout={(e: any) => setColsWidth(Math.round(e.nativeEvent.layout.width))}>
           <Box className="day-col" style={[ds.col, one && ds.colOneFirst, sized && ds.colLeft]}><ScheduleSection /><DayNotes kit={kit} /></Box>
           <Box className="day-col" style={[ds.col, one && ds.colOne, sized && { flexGrow: 0, flexBasis: rightPx }]}><priorities.PrioritiesSection kit={kit} />{choresShown ? <ChoresSection /> : <todo.TodoSection kit={kit} />}</Box>
-          {sized ? <DayColsGrip containerWidth={colsWidth} width={rightPx} /> : null}
+          {sized ? <RightColGrip col={dayRight} containerWidth={colsWidth} gap={COLS_GAP} width={rightPx} testID="day-cols-grip" /> : null}
         </Box>
       </Box>
     );
@@ -117,10 +117,12 @@ export function DayPanel() {
   );
 }
 
+const COLS_GAP = 24;
+
 const ds = themed(() => StyleSheet.create({
   // As tall as the host, or as its content at its smallest when that is more: then the host (#period-panel) scrolls, as the DOM app's did.
   wide: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', minWidth: 0 },
-  cols: { flexGrow: 1, flexDirection: 'row', gap: 24, position: 'relative' },
+  cols: { flexGrow: 1, flexDirection: 'row', gap: COLS_GAP, position: 'relative' },
   colLeft: { flexGrow: 1, flexBasis: 0 },
   colsOne: { flexDirection: 'column' },
   // One column (761 to 900px): the DOM app's grid rows, minmax(min-content, 1fr) then auto: each column at least as tall as its content, the first
