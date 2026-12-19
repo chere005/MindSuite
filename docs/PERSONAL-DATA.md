@@ -17,6 +17,8 @@ No account name and no person's name may appear in a tracked file, a path, a tes
 
 The list is untracked and lives outside every repository: `~/Library/Application Support/MindSuite/needles.txt` (mode 600), or the file named by `MIND_NEEDLES`. `sh tools/suite/needles-init.sh` builds it from the local scrub-rule files and the `PERSON_*` values of the apps' `.local/machine.env`, and prints only a count. Beside it, `needle-allow.sha256` holds hashes of lowercase tokens, or of `path NUL line`, that may pass (for example the site's domain). Nothing name-derived is ever tracked: no hash list either, because a list of short-name digests is a dictionary oracle.
 
+`check-personal-data.sh` has its own untracked allow list, `personal-allow.sha256` in the same folder (or `MIND_PERSONAL_ALLOW`): hashes of `path NUL line` (that line in that file) or `path NUL lowercase token` (that token or machine value in that file). It clears only the machine-value and hash-list rules, never a device id, team id, mail address or home path; `public-scan.sh` judges each blob at every path it has in history, and an entry must hold at all of them.
+
 ## Matching
 
 - Tokens are `[A-Za-z0-9_]+`; subwords split on `_`, digits and camelCase.

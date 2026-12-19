@@ -20,6 +20,13 @@
 #     plain SHA-256 digests of short names is a dictionary-attack oracle, so a checkout without the
 #     file (CI, a fresh clone) skips this one rule and says so.
 #   - a tracked file that is itself a list of value digests (5 or more lines that are a bare SHA-256)
+# A LOCAL, untracked allow list (~/Library/Application Support/MindSuite/personal-allow.sha256, or the file named
+# by MIND_PERSONAL_ALLOW; same shape as needle-allow.sha256) lets a known false positive pass the last two value
+# rules (machine-file value, hash list) and nothing else. Each entry is sha256(path NUL line), which clears that exact
+# line in that exact file, or sha256(path NUL lowercase token-or-value), which clears that token or machine value
+# anywhere in that one file. The same text in any other path still fails. MIND_PERSONAL_PATHS names a file of
+# "<scanned path> TAB <real path>" lines (public-scan.sh writes it for the blobs it scans as b/<oid>.txt): an entry
+# must then hold for every real path of the blob.
 # Output never prints a matched personal value, only file:line and which rule matched.
 set -e
 cd "$(dirname "$0")/../.."
@@ -31,6 +38,7 @@ import hashlib, os, re, subprocess, sys, tempfile
 HERE = os.getcwd()                       # the suite root
 SUITE = HERE
 HASH_NAME = os.path.join('.local', 'personal-data.sha256')
+ALLOW_DEFAULT = os.path.expanduser('~/Library/Application Support/MindSuite/personal-allow.sha256')
 # Where the list sat before CoreMind was folded into the suite root (2026-11-29); still read if present.
 LEGACY_HASH_NAME = os.path.join('CoreMind', '.local', 'personal-data.sha256')
 DIGEST_LINE = re.compile(r'^[0-9a-fA-F]{64}(\s|$)')
@@ -124,16 +132,55 @@ def load_hashes(root):
     return hashes, found
 
 
-def scan(root, local_values, hashes, skip=()):
+def load_allow(path=None):
+    p = path or os.environ.get('MIND_PERSONAL_ALLOW') or ALLOW_DEFAULT
+    got = set()
+    try:
+        for l in open(p):
+            w = l.split()
+            if w and re.fullmatch(r'[0-9a-f]{64}', w[0]):
+                got.add(w[0])
+    except OSError:
+        pass
+    return got
+
+
+def load_path_map(path=None):
+    """{scanned path: [real path, ...]} from MIND_PERSONAL_PATHS (lines "scanned TAB real"; repeat a scanned path per real path)."""
+    p = path or os.environ.get('MIND_PERSONAL_PATHS')
+    got = {}
+    if not p:
+        return got
+    with open(p, encoding='utf-8', errors='replace') as f:
+        for l in f:
+            l = l.rstrip('\n')
+            if '\t' in l:
+                k, v = l.split('\t', 1)
+                got.setdefault(k, []).append(v)
+    return got
+
+
+def sha(s):
+    return hashlib.sha256(s.encode('utf-8', 'replace')).hexdigest()
+
+
+def scan(root, local_values, hashes, skip=(), allow=(), paths=None):
     findings = []
     lowered = [v.lower() for v in local_values]
     memo = {}  # token -> on the hash list; the same token always gives the same answer
+    allow = set(allow)
+    paths = paths or {}
     for p in tracked(root):
         if p in skip:
             continue
         text = read_text(root, p)
         if text is None:
             continue
+        real = paths.get(p) or [p]
+
+        def allowed(s):
+            # an entry must hold at every real path of the file (a blob shared by two paths passes only if both allow it)
+            return bool(allow) and all(sha(r + '\0' + s) in allow for r in real)
         low_text = text.lower()
         values_here = [v for v in lowered if v in low_text]  # a value absent from the file is on none of its lines
         digests = [n for n, line in enumerate(text.split('\n'), 1) if DIGEST_LINE.match(line)]
@@ -157,12 +204,16 @@ def scan(root, local_values, hashes, skip=()):
             low = line.lower()
             if UDID40.search(line) and re.search(r'udid|device', low):
                 hit('UDID-shaped string (40 hex)')
+            if allowed(line):
+                continue  # only the value rules below are skipped; the shape rules above always ran
             for v in values_here:
-                if v in low:
+                if v in low and not allowed(v):
                     hit('a value from a local machine file')
             if hashes:
                 for t in TOKEN.findall(line):
                     if len(t) < 4:
+                        continue
+                    if allowed(t.lower()):
                         continue
                     h = memo.get(t)
                     if h is None:
@@ -183,11 +234,14 @@ def run(root):
     values -= set(env_values(sample))
     values = {v for v in values if 'example' not in v and 'your-existing' not in v and 'region' not in v}
     hashes, found = load_hashes(root)
-    findings = scan(root, values, hashes)
+    allow = load_allow()
+    findings = scan(root, values, hashes, allow=allow, paths=load_path_map())
     seen = sorted(set(findings))
     for p, n, rule in seen:
         print('  FAIL %s:%d — %s' % (p, n, rule))
     note = '%d digest(s) from %d local hash list(s)' % (len(hashes), len(found)) if found else 'no local hash list here, that rule skipped'
+    if allow:
+        note += ', %d local allow entr%s' % (len(allow), 'y' if len(allow) == 1 else 'ies')
     print('check-personal-data: %d value(s) from local machine files compared, %s, %d finding(s)' % (len(values), note, len(seen)))
     return 1 if seen else 0
 
@@ -197,12 +251,14 @@ def self_test():
     subprocess.run(['git', 'init', '-q', tmp], check=True)
     ok = True
 
-    def case(name, content, want, local=(), hashes=()):
+    def case(name, content, want, local=(), hashes=(), allow=(), path='f.txt', paths=None):
         nonlocal ok
-        fp = os.path.join(tmp, 'f.txt')
+        subprocess.run(['git', '-C', tmp, 'rm', '-rqf', '--cached', '--ignore-unmatch', '.'], check=True)
+        fp = os.path.join(tmp, path)
+        os.makedirs(os.path.dirname(fp), exist_ok=True)
         open(fp, 'w').write(content)
-        subprocess.run(['git', '-C', tmp, 'add', 'f.txt'], check=True)
-        got = bool(scan(tmp, set(local), set(hashes)))
+        subprocess.run(['git', '-C', tmp, 'add', path], check=True)
+        got = bool(scan(tmp, set(local), set(hashes), allow=allow, paths=paths))
         good = got == want
         ok = ok and good
         print('  %s %s' % ('ok  ' if good else 'FAIL', name))
@@ -227,6 +283,44 @@ def self_test():
     case('a 40-hex UDID on a device line is refused', 'udid ' + 'a1' * 20 + '\n', True)
     case('a 40-hex commit hash alone passes', 'commit ' + 'a1' * 20 + '\n', False)
     case('a token off the hash list passes', 'about Quuxingtons today\n', False, hashes=[h])
+    # the local allow list: sha256(path NUL line) or sha256(path NUL lowercase token), scoped to that one path
+    words = 'data/words.txt'
+    line = 'maple Quuxington'
+    by_line = [sha(words + '\0' + line)]
+    by_token = [sha(words + '\0' + 'quuxington')]
+    by_value = [sha(words + '\0' + 'some phone name')]
+    case('an allowed line in data/words.txt passes the hash list', line + '\n', False, hashes=[h], allow=by_line, path=words)
+    case('an allowed line in data/words.txt passes a machine value', 'maple Some Phone Name\n', False,
+         local=['Some Phone Name'], allow=[sha(words + '\0' + 'maple Some Phone Name')], path=words)
+    case('the same allowed line in another path still fails', line + '\n', True, hashes=[h], allow=by_line, path='data/other.txt')
+    case('the same allowed line under another directory still fails', line + '\n', True, hashes=[h], allow=by_line, path='x/data/words.txt')
+    case('another line in the allowed file still fails', 'winter Quuxington\n', True, hashes=[h], allow=by_line, path=words)
+    case('a machine value elsewhere still fails', 'name: Some Phone Name\n', True, local=['Some Phone Name'], allow=by_line, path='README.md')
+    case('a machine value on another line of the allowed file still fails', 'x Some Phone Name\n', True,
+         local=['Some Phone Name'], allow=by_line, path=words)
+    case('an allowed token passes in its own file', 'more Quuxington\n', False, hashes=[h], allow=by_token, path=words)
+    case('an allowed token still fails in another file', 'more Quuxington\n', True, hashes=[h], allow=by_token, path='data/blocked.txt')
+    case('an allowed machine value passes in its own file', 'x Some Phone Name\n', False, local=['Some Phone Name'], allow=by_value, path=words)
+    case('an allowed machine value still fails in another file', 'x Some Phone Name\n', True, local=['Some Phone Name'], allow=by_value, path='notes.txt')
+    case('an allowed line never clears a UDID on it', line + ' ' + hexs + '\n', True, allow=[sha(words + '\0' + line + ' ' + hexs)], path=words)
+    case('an allowed line never clears a home path on it', line + ' /Users/' + 'bob' + '/x\n', True,
+         allow=[sha(words + '\0' + line + ' /Users/' + 'bob' + '/x')], path=words)
+    # a scanned blob (b/<oid>.txt) is judged at its real paths: every one of them must allow it
+    case('a blob whose only real path is allowed passes', line + '\n', False, hashes=[h], allow=by_line, path='b/1.txt',
+         paths={'b/1.txt': [words]})
+    case('a blob also at another real path still fails', line + '\n', True, hashes=[h], allow=by_line, path='b/1.txt',
+         paths={'b/1.txt': [words, 'docs/words.txt']})
+    case('a blob judged by its scanned name does not match the real path', line + '\n', True, hashes=[h], allow=by_line, path='b/1.txt')
+    # the allow list and the path map are read from local files; comments skipped
+    af = os.path.join(tmp, 'allow.sha256')
+    open(af, 'w').write('# comment\n' + by_line[0] + '  data/words.txt line\n')
+    pf = os.path.join(tmp, 'paths.tsv')
+    open(pf, 'w').write('b/1.txt\t' + words + '\nb/1.txt\tdocs/w.txt\n')
+    good = load_allow(af) == set(by_line) and load_path_map(pf) == {'b/1.txt': [words, 'docs/w.txt']}
+    good = good and load_allow(os.path.join(tmp, 'absent')) == set()
+    ok = ok and good
+    print('  %s %s' % ('ok  ' if good else 'FAIL', 'a local allow list and a path map are loaded, comments skipped'))
+    subprocess.run(['git', '-C', tmp, 'rm', '-rqf', '--cached', '--ignore-unmatch', '.'], check=True)
     # the hash list is local: found beside a checkout (or named by the environment), absent means skipped
     home = tempfile.mkdtemp(prefix='personaldata.home.')
     subprocess.run(['git', 'init', '-q', home], check=True)

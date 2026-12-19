@@ -42,6 +42,7 @@ Without them the scans cannot run, and they exit 2 (nothing is claimed) rather t
 | --- | --- | --- |
 | `.local/personal-data.sha256` at the suite root (in the checkout that runs the scan, or the main checkout a worktree hangs off) | `check-personal-data.sh`, `public-scan.sh` | copy it; it is never committed (a tracked digest list is a dictionary oracle) |
 | `~/Library/Application Support/MindSuite/needle-allow.sha256` | `check-names.sh` | copy it: it holds the allowlist lines (lockfile integrity hashes, the domain token, copyright and author lines) that keep the scan at zero |
+| `~/Library/Application Support/MindSuite/personal-allow.sha256` (optional) | `check-personal-data.sh`, `public-scan.sh` | copy it if a published repo relies on it (path-scoped false positives, such as dictionary words); without it those lines fail |
 | `~/Library/Application Support/MindSuite/needles.txt` (mode 600) | `check-names.sh` | rebuild: `sh tools/suite/needles-init.sh` |
 | `.local-scrub-rules-usernames.txt` and `.local-scrub-rules.txt` in the old checkout root (or `MIND_SCRUB_DIR`) | `needles-init.sh` | copy them BEFORE the old checkout is deleted: the needle list cannot be rebuilt without them |
 | `<App>/.local/machine.env` for AcctMind, CalMind, MealMind, PlanMind, TaskMind, and each app's `deploy.conf` (CalMind: `server/deploy.conf`) | `check-personal-data.sh` compares every tracked byte with their values | copy them from the old checkout; the clean checkout has none, so its machine-value rule reads 0 values until they are there |

@@ -29,6 +29,8 @@
 #   personal  check-personal-data.sh over every blob of the mirror (UDIDs, team ids, gmail, home paths, machine values,
 #             the local digest list). It needs the local digest list and the local machine files (MIND_PERSONAL_HASHES,
 #             MIND_MACHINE_ENV or the untracked files named in docs/PUBLISH.md); without them it cannot run: exit 2.
+#             Each blob is judged at every path it has anywhere in the mirror's history, so the checker's local
+#             path-scoped allow list (personal-allow.sha256) clears a line only where every one of those paths allows it.
 #
 # Exit: 0 nothing found in any class, 1 hits, 2 cannot run (no needle list, no digest list, clone failed, ...).
 set -eu
@@ -241,6 +243,30 @@ def blob_oids(mirror, first):
     return [l.split()[1] for l in out.split('\n') if l.startswith('blob ')]
 
 
+def blob_paths(mirror, first):
+    """{blob oid: {every path it has in any commit reachable from any ref}}.
+
+    Every (path, blob) pair of any tree shows up in some commit's raw diff against its parents (or as the root's
+    addition), so one log over all refs, merges diffed against each parent, finds them all."""
+    paths = {}
+    for oid, path in first.items():
+        if path:
+            paths.setdefault(oid, set()).add(path)
+    out = git(mirror, 'log', '--all', '--raw', '--root', '-m', '--no-renames', '--no-abbrev', '--format=', '-z')
+    f = out.split('\0')
+    i = 0
+    while i < len(f):
+        head = f[i]
+        if head.startswith(':') and i + 1 < len(f):
+            w = head.split()
+            if len(w) >= 5 and not w[4].startswith('D'):
+                paths.setdefault(w[3], set()).add(f[i + 1])
+            i += 2
+        else:
+            i += 1
+    return paths
+
+
 def personal_data(mirror, work, first, oids):
     suite = os.path.join(work, 'pd')
     os.makedirs(os.path.join(suite, 'tools', 'suite'))
@@ -300,7 +326,16 @@ def personal_data(mirror, work, first, oids):
         p.wait()
     if written and run(['git', '-C', suite, 'add', 'b'], env=GENV)[0] != 0:
         raise Stop('git add failed in the scratch suite')
-    rc, out, err = run(['sh', os.path.join(suite, 'tools', 'suite', 'check-personal-data.sh')], cwd=suite, env=NENV)
+    # the real paths of each scanned blob, so the checker's path-scoped allow list sees paths, not object ids
+    pmap = os.path.join(work, 'pd-paths.tsv')
+    with open(pmap, 'w', encoding='utf-8') as f:
+        for oid, ps in blob_paths(mirror, first).items():
+            for path in sorted(ps):
+                # a path a line cannot carry is written as one no allow entry can name, so that blob is never cleared
+                f.write('b/%s.txt\t%s\n' % (oid, path if '\n' not in path and '\t' not in path else '\0unrepresentable'))
+    env = dict(NENV)
+    env['MIND_PERSONAL_PATHS'] = pmap
+    rc, out, err = run(['sh', os.path.join(suite, 'tools', 'suite', 'check-personal-data.sh')], cwd=suite, env=env)
     summary = [l for l in out.split('\n') if l.startswith('check-personal-data:')]
     if rc == 2 or not summary:
         raise Stop('check-personal-data could not run')
