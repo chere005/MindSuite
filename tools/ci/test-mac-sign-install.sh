@@ -4,6 +4,8 @@
 #   bash tools/ci/test-mac-sign-install.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# The script under test stops at once off macOS ("macOS is required"), so its paths can only be proved on a Mac.
+if [ "$(uname -s)" != Darwin ]; then echo "mac-sign-install tests skipped: host is $(uname -s), they need macOS"; exit 0; fi
 SCRIPT="$PWD/Desktop/tools/mac-sign-install.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mac-sign-install-test.XXXXXX")
 trap 'pkill -f "$tmp/" 2>/dev/null || true; rm -rf "$tmp"' EXIT
