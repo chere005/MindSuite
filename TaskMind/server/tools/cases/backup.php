@@ -165,8 +165,13 @@ else { echo "skip the symlink refusal (this system cannot make one)\n"; }
 $inside = $web . '/TaskMind-backups'; mkdir($inside);
 fails(fn() => B\make(bk_data(), $inside, BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'inside the web root');
 fails(fn() => B\make(bk_data(), $web, BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'inside the web root');
+$deeper = $inside . '/nightly'; mkdir($deeper);
+fails(fn() => B\make(bk_data(), $deeper, BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'inside the web root');
+$beside = $web . '-backups'; mkdir($beside);   // shares the web root's name as a prefix, but is outside it
+check(B\make(bk_data(), $beside, BK_NOW, '2.1.0', false, B\KEEP, [$web])['status'] === 'made', 'a directory beside the web root is not inside it');
+harness_remove($beside);
 fails(fn() => B\make(bk_data(), harness_dir() . '/missing', BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'No backup directory');
-check(!glob($inside . '/*') && !glob($noKey . '/../backup/*.zip'), 'a refused run writes nothing');
+check(glob($inside . '/*') === [$deeper] && !glob($deeper . '/*') && !glob($noKey . '/../backup/*.zip'), 'a refused run writes nothing');
 if (function_exists('posix_geteuid') && posix_geteuid() !== 0) {
     $locked = bk_data(); chmod($locked . '/.key', 0000);
     fails(fn() => B\make($locked, bk_out(), BK_NOW, '2.1.0', false, B\KEEP, [$web]), 'run the job as the web user');
@@ -272,10 +277,14 @@ fclose($get['stream']);
 $latest = $ask(['name' => 'latest'], $auth, $t0 + 400);
 check($latest['status'] === 200 && $latest['headers']['X-Backup-Sha256'] === hash_file('sha256', $out . '/taskmind-backup-2026-12-20.zip') && str_contains($latest['headers']['Content-Disposition'], '2026-12-20'), 'latest is the newest');
 fclose($latest['stream']);
-$held = $ask(['name' => 'latest'], $auth, $t0 + 400);
-B\make($data, $out, BK_NOW + 2 * 86400 + 60, '2.1.0', true, B\KEEP, [$web]);
-check(hash('sha256', (string)stream_get_contents($held['stream'])) === $held['headers']['X-Backup-Sha256'], 'a backup replaced while it is being sent: the bytes sent match the hash sent');
-fclose($held['stream']);
+// Replacing a file another handle holds open is POSIX rename semantics (the host); Windows refuses the rename itself.
+if (PHP_OS_FAMILY === 'Windows') { echo "skip replacing a backup while it is being sent (Windows cannot rename over an open file)\n"; }
+else {
+    $held = $ask(['name' => 'latest'], $auth, $t0 + 400);
+    B\make($data, $out, BK_NOW + 2 * 86400 + 60, '2.1.0', true, B\KEEP, [$web]);
+    check(hash('sha256', (string)stream_get_contents($held['stream'])) === $held['headers']['X-Backup-Sha256'], 'a backup replaced while it is being sent: the bytes sent match the hash sent');
+    fclose($held['stream']);
+}
 foreach (['../taskmind-backup-2026-12-19.zip', 'taskmind-backup-2026-12-19.zip/', '/etc/passwd', 'TASKMIND-BACKUP-2026-12-19.ZIP', 'taskmind-backup-2026-02-30.zip',
           "taskmind-backup-2026-12-19.zip\0", 'taskmind-backup-2026-12-21.zip', 'token.sha256', '.ratelimit.json', 'last-run.json', 'LATEST', ''] as $bad) {
     check($ask(['name' => $bad], $auth, $t0 + 500)['status'] === 404, 'refused name ' . json_encode($bad));
