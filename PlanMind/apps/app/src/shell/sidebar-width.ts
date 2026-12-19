@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 /**
  * The desktop sidebar's width. Untouched it is 235 px up to a 1000 px window and 260 px above; dragged (or arrowed) it is
  * the width chosen, remembered by this browser (the owner, 2026-12-07: every sidebar keeps its size). It is a view preference
- * of the device, never synced, and the only thing PlanMind keeps in browser storage. It never takes more than MAX_SHARE of the window. `live` is the width while a drag is under way, so the sidebar and the page beside it follow the pointer together.
+ * of the device, never synced, and, with the Day's right column width (panels/day/day-right-width.ts), one of the only two view preferences PlanMind keeps in browser storage: sizes, never data. It never takes more than MAX_SHARE of the window. `live` is the width while a drag is under way, so the sidebar and the page beside it follow the pointer together.
  */
 export const SIDEBAR_MIN = 200;
 export const SIDEBAR_MAX = 440;
