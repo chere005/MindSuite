@@ -128,6 +128,8 @@
 			"runAfterFinish": true,
 			"deleteAppDataOnUninstall": false,
 			"shortcutName": "MindSuite",
+			"menuCategory": "MindSuite",
+			"include": "installer-start-menu.nsh",
 			"differentialPackage": false
 		},
 		"appImage": {
