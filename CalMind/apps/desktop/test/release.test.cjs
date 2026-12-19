@@ -142,6 +142,17 @@ test('Windows and Linux are x64 installers named as the release tools expect, un
   assert.doesNotMatch(JSON.stringify(pkg.build.win), /certificate|sign/i);
 });
 
+test('Windows: the Start menu shortcut sits in the MindSuite folder, and an install deletes only the old top-level one', () => {
+  // electron-builder makes $SMPROGRAMS\<menuCategory>\<shortcutName>.lnk and records the folder for its uninstaller.
+  assert.equal(pkg.build.nsis.menuCategory, 'MindSuite');
+  const include = pkg.build.nsis.include;
+  assert.equal(include, 'installer-start-menu.nsh', 'a path from the project directory (there is no build/ resources folder)');
+  const lines = read(include).split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith(';')).map(l => l.trim());
+  // customInstall runs after addStartMenuLink made (or, on an update that keeps shortcuts, moved) the new one.
+  assert.deepEqual(lines, ['!macro customInstall', `Delete "$SMPROGRAMS\\${pkg.build.nsis.shortcutName}.lnk"`, '!macroend'],
+    'one Delete of the pre-folder shortcut, nothing recursive and nothing else');
+});
+
 test('a feed read back too soon after its upload is read again before it counts as wrong', async () => {
   const { readsBack } = require('../tools/release-lib.cjs');
   const waits = [];
