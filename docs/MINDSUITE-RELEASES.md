@@ -27,6 +27,12 @@ about (no `mindsuite.json` entry, no Desktop pane, no release call). Their entri
 
 <!-- releases: newest first; written by tools/mindsuite-release.mjs -->
 
+## MindSuite 4.0.0 (2026-12-18)
+
+Matches PlanMind 2.6.0: `PlanMind/2.6.0`.
+
+Suite: CalMind 3.6.0 · MealMind 3.2.0 · PlanMind 2.6.0 · TaskMind 2.3.0 · AcctMind 2.0.0 · MindSuiteDesktop 1.6.0 · ReadMind 2.0.0 · DisplayMind 2.1.0 · DisplayMind (Windows) 2.3.0.
+
 ## MindSuite 3.35.0 (2026-12-18)
 
 Matches CalMind 3.6.0: `CalMind/3.6.0`.
