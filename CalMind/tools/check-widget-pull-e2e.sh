@@ -36,7 +36,7 @@ cat > "$TMP/fixture.php" <<'PHP'
 <?php
 require_once $argv[1] . '/server/tools/shared-fixture.php';
 $fx = fx_shared($argv[2] . '/site');
-fx_account($fx['acfg'], 'widgetproof', 'longenough1');
+fx_account($fx['acfg'], 'alex', 'longenough1');
 @mkdir($argv[2] . '/data', 0700, true);
 foreach ($fx['env'] + ['CALMIND_DATA_DIR' => $argv[2] . '/data'] as $k => $v) { echo 'export ' . $k . '=' . escapeshellarg($v) . "\n"; }
 PHP
@@ -48,7 +48,7 @@ php -S "127.0.0.1:$CH_PORT" "$TMP/challenge.php" >"$TMP/challenge.log" 2>&1 &
 CH_PID=$!
 API="http://127.0.0.1:$PORT/api/index.php"
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do curl -s -o /dev/null "$API" && break; sleep 0.25; done
-TOKEN=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"action":"login","username":"widgetproof","password":"longenough1"}' "$API" \
+TOKEN=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"action":"login","username":"alex","password":"longenough1"}' "$API" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') || fail "could not sign the fixture account in ($TMP/php.log)"
 
 python3 - "$TMP/proof.swift" "$TMP/group" "$SUITE" <<'PY'
@@ -93,7 +93,7 @@ func ids(_ f: Feed?, _ day: String = TODAY) -> [String] { (f?.days ?? []).first 
 let rem = { (done: Bool, updated: Int) -> [String: Any] in
     ["id": "r1", "type": "reminder", "updated": updated, "payload": ["text": "water plants", "due": TODAY, "time": NSNull(), "done": done,
      "repeat": NSNull(), "folderId": "f1", "sectionId": "s1", "indent": 0, "ord": "a"]] }
-let session = SharedSession(serverUrl: API, token: TOKEN, user: "widgetproof", install: "n")
+let session = SharedSession(serverUrl: API, token: TOKEN, user: "alex", install: "n")
 CURRENT = session
 var clock = Date().timeIntervalSince1970
 func pull() async { clock += 61; await WidgetFetch.refreshIfDue(now: Date(timeIntervalSince1970: clock)) }
@@ -115,13 +115,13 @@ check(Set(ids(WidgetCore.guarded(today: TODAY))) == ["r1", "e1"], "the next time
 let before = WidgetFetch.meta()?.at ?? 0
 await pull()
 check((WidgetFetch.meta()?.at ?? 0) > before && Set(ids(WidgetCore.guarded(today: TODAY))) == ["r1", "e1"], "nothing changed: answered from the tag, drawn the same")
-let owed = try! JSONSerialization.data(withJSONObject: ["user": "widgetproof", "recs": [rem(true, 5)]])
-check(WidgetFetch.owedBelongs(owed, to: "widgetproof") && ids(WidgetCore.guarded(today: TODAY, owed: owed)) == ["e1"],
+let owed = try! JSONSerialization.data(withJSONObject: ["user": "alex", "recs": [rem(true, 5)]])
+check(WidgetFetch.owedBelongs(owed, to: "alex") && ids(WidgetCore.guarded(today: TODAY, owed: owed)) == ["e1"],
       "the app's unsent tick, laid over the pull, takes the reminder off")
 let t = WidgetCore.guarded(today: TOMORROW)
 check(t?.days?.first?.date == TOMORROW && t?.days?.first?.lines.contains { $0.id == "r1" && $0.overdue } == true,
       "tomorrow with no network: the open reminder is on the new today, overdue")
-CURRENT = SharedSession(serverUrl: CHALLENGE, token: TOKEN, user: "widgetproof", install: "n")
+CURRENT = SharedSession(serverUrl: CHALLENGE, token: TOKEN, user: "alex", install: "n")
 await pull()
 check(defaults.object(forKey: FETCH_BACKOFF) != nil && defaults.string(forKey: FETCH_REJECTED) == nil && WidgetFetch.records() != nil,
       "a 403 challenge page backs off, latches nothing and keeps what was pulled")
