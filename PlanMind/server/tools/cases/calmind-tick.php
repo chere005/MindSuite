@@ -116,7 +116,14 @@ if (is_file($records)) {
         . '$rs = rs_view($cfg, ' . var_export($owner, true) . ', ""); $row = $rs->get("one");'
         . 'echo json_encode(["seq" => $rs->seq(), "head" => rs_head($cfg, ' . var_export($owner, true) . ', ""), "done" => $row["payload"]["done"], "updated" => $row["updated"],'
         . '"since" => array_column($rs->since(7), "id")]);';
-    $out = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
+    // A temp script, not -r: Windows escapeshellarg turns every double quote in the code into a space.
+    $script = tempnam(sys_get_temp_dir(), 'calmind-read');
+    try {
+        file_put_contents($script, '<?php ' . $code);
+        $out = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' 2>&1');
+    } finally {
+        @unlink($script);
+    }
     $got = json_decode((string)$out, true);
     check(is_array($got) && $got === ['seq' => 8, 'head' => 8, 'done' => true, 'updated' => 5000, 'since' => ['one']], 'CalMind\'s own reader sees the tick as the one new change: ' . $out);
 }

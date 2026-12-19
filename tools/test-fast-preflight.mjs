@@ -46,7 +46,7 @@ function fixture(t) {
   function run(...args) {
     writeFileSync(trace, '');
     const result = spawnSync('sh', ['tools/preflight.sh', ...args], { cwd: root, env, encoding: 'utf8' });
-    return { ...result, calls: readFileSync(trace, 'utf8').trim().split('\n').filter(Boolean) };
+    return { ...result, calls: readFileSync(trace, 'utf8').trim().split(/\r?\n/).filter(Boolean) };
   }
   return { git, run, write };
 }
