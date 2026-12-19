@@ -71,8 +71,21 @@ ACT=$(handed "${CALMIND_COUNT_APP:-}") \
 cmp_count app "$(claim app)" "$ACT"
 cmp_count gesture "$(claim gesture)" "$(( $(listed) - SKIPPED ))"
 cmp_count WebKit "$(claim WebKit)" "$(listed x playwright.webkit.config.ts)"
-ACT=$(handed "${CALMIND_COUNT_SERVER:-}") \
-  || ACT=$(php server/tools/test.php 2>&1 | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' | head -1)
+# The claim is the Mac's passing count. On Windows the suite skips, by name and
+# with a reason, the few cases it cannot run there (test.php's skip(): the
+# detached /bin/sh workers); those count towards the claim there and nowhere
+# else. A failed case still fails the suite itself, and a case that is deleted,
+# or skipped anywhere a POSIX host runs this, still shows up here as a loss.
+if ACT=$(handed "${CALMIND_COUNT_SERVER:-}"); then
+  SKIP=$(handed "${CALMIND_COUNT_SERVER_SKIPPED:-}") || SKIP=0
+else
+  _sum=$(php server/tools/test.php 2>&1 | grep -m1 -E '^[0-9]+ passed, [0-9]+ failed' || true)
+  ACT=$(printf '%s' "$_sum" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+')
+  SKIP=$(printf '%s' "$_sum" | grep -oE '[0-9]+ skipped' | grep -oE '[0-9]+' || echo 0)
+fi
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) [ "${SKIP:-0}" -eq 0 ] || { ACT=$((ACT + SKIP)); echo "    server: $SKIP case(s) skipped on Windows count towards the claim"; } ;;
+esac
 cmp_count server "$(claim server)" "$ACT"
 cmp_count 'deploy guards' "$(printf '%s' "$LINE" | grep -oE 'deploy guards \*\*[0-9]+\*\*' | grep -oE '[0-9]+')" \
   "$(sh tools/check-deploy-guards.sh 2>&1 | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' | head -1)"
