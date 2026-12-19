@@ -21,7 +21,7 @@
 //    Android foreground/background/monochrome, desktop, favicons 16/32, Apple touch, web 192/512), shipped or not.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { APPS, ICON_TARGETS, drawMark, iconSet, parseMark } from './make-app-icons.mjs';
@@ -289,7 +289,7 @@ export function expoConfigProblems(root = SUITE_ROOT, apps = APPS, targets = ICO
   const problems = [];
   for (const [app, [layout, dir]] of Object.entries(apps)) {
     if (layout !== 'expo') continue;
-    const base = dirname(dir), config = ['app.json', 'app.config.js'].map((f) => join(base, f)).find((f) => existsSync(join(root, f)));
+    const base = dirname(dir), config = ['app.json', 'app.config.js'].map((f) => posix.join(base, f)).find((f) => existsSync(join(root, f)));
     if (!config) { problems.push(`${app}: no app.json or app.config.js in ${base}`); continue; }
     const text = readFileSync(join(root, config), 'utf8');
     for (const [key, name] of EXPO_KEYS) {
@@ -297,7 +297,7 @@ export function expoConfigProblems(root = SUITE_ROOT, apps = APPS, targets = ICO
       if (found.length !== 1) { problems.push(`${config}: expected one ${key}, found ${found.length}`); continue; }
       const want = `${dir}/${name}`;
       if (!targets.some(([a, f]) => a === app && f === want)) problems.push(`${config}: ${key} wants ${want}, which make-app-icons.mjs does not draw for ${app}`);
-      else if (join(base, found[0]) !== want) problems.push(`${config}: ${key} is ${found[0]}, not ./${want.slice(base.length + 1)}`);
+      else if (posix.join(base, found[0]) !== want) problems.push(`${config}: ${key} is ${found[0]}, not ./${want.slice(base.length + 1)}`);
     }
   }
   return problems;

@@ -47,6 +47,11 @@ for APP in CalMind MealMind AcctMind PlanMind TaskMind; do
   # tests cover it, so a passing stand-in lets these checks reach the machine file.
   [ "$APP" != CalMind ] || printf 'exit 0\n' > "$D/tools/carryover-gate.sh"
   run() { ( cd "$D" && HOME="$D/home" MIND_HEAVY_LOCK="$D/lock" "$@" ) ; }
+  # A lane that refuses any host but an Apple Silicon Mac before it reads the machine file (PlanMind, TaskMind) can only
+  # show its machine-file refusals on such a Mac; elsewhere (the Windows PC) those three are skipped, the dry run still runs.
+  if { [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; } && grep -q 'Apple Silicon Mac only' "$D/tools/build-platforms.sh"; then
+    skip "$APP --ios machine-file refusals (host is $(uname -s) $(uname -m); the lane runs on an Apple Silicon Mac only)"
+  else
   run env MIND_MACHINE_ENV="$TMP/absent.env" sh tools/build-platforms.sh --ios >"$TMP/out" 2>&1 \
     && bad "$APP --ios ran without a machine file" \
     || { grep -q 'absent.env does not exist' "$TMP/out" && ok "$APP --ios names the missing file and stops" || bad "$APP --ios: wrong refusal: $(head -3 "$TMP/out")"; }
@@ -58,6 +63,7 @@ for APP in CalMind MealMind AcctMind PlanMind TaskMind; do
   run env MIND_MACHINE_ENV="$TMP/full.env" sh tools/build-platforms.sh --ios >"$TMP/out" 2>&1 \
     && bad "$APP --ios ran without its phone list" \
     || { grep -q "key ${UP}_PHONES is missing" "$TMP/out" && ok "$APP --ios names the missing ${UP}_PHONES" || bad "$APP --ios: list refusal: $(head -3 "$TMP/out")"; }
+  fi
   run env MIND_MACHINE_ENV="$TMP/absent.env" sh tools/build-platforms.sh --ios --dry-run >/dev/null 2>&1 \
     && ok "$APP --ios --dry-run needs no machine file" || bad "$APP dry run failed without a machine file"
 done
