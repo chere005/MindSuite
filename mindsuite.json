@@ -1,5 +1,6 @@
 {
   "version": "3.35.0",
+  "nextVersion": "4.0.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
