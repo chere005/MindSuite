@@ -740,6 +740,11 @@ if [ "$ROLLBACK" = 1 ]; then
 fi
 
 # ---- Gates and payload ---------------------------------------------------------------------------------------
+# Native Windows cannot run the deployment harness (tools/test-deploy.sh skips it there), so a release from it needs
+# the hosted POSIX proof: npm test then verifies it, and it is checked again before the first host mutation.
+case "$(uname -s)" in
+  MINGW*|MSYS*) [ -n "${PLANMIND_POSIX_RUN:-}" ] || die 'a Windows release needs PLANMIND_POSIX_RUN naming a passed hosted POSIX gate (README: Windows web releases); nothing was changed.' ;;
+esac
 step "Gates: check:core, tests, build$([ "$QUICK" = 1 ] && echo ', spot e2e' || echo ', e2e')"
 npm run check:core
 npm test

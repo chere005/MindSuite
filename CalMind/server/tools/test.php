@@ -496,7 +496,9 @@ t('a change made on one device wakes the account\'s other phones, once, and neve
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('np1', 1000, 'x')]], $tok2);
     ok(!is_file($scratch . '/.push-nopush.lock') && !is_file($scratch . '/push-nopush.json'), 'no phone, no push state');
 });
-t('a burst of edits is paced: one push at once, one trailing push for the rest, none in between', function () use ($rec) {
+// The pacing needs the detached push worker (worker_spawn, /bin/sh); without one, as on Windows, every push is sent inline.
+if (PHP_OS_FAMILY === 'Windows') { skip('a burst of edits is paced: one push at once, one trailing push for the rest, none in between', 'the push worker is a detached /bin/sh process'); }
+else t('a burst of edits is paced: one push at once, one trailing push for the rest, none in between', function () use ($rec) {
     $tok = signup('burster', 'burster@example.com', 'bursterpass')['body']['token'];
     api(['action' => 'push_register', 'token' => push_tok('c')], $tok);
     $n0 = count(pushes());
@@ -568,7 +570,7 @@ t('APNs: an ES256 provider token that verifies, sent over cURL with the right he
     $sock = stream_socket_server('tcp://127.0.0.1:0');
     $sp = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
-    $stub = proc_open([PHP_BINARY, '-S', "127.0.0.1:$sp", $dir . '/stub.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pp);
+    $stub = proc_open([PHP_BINARY, '-S', "127.0.0.1:$sp", $dir . '/stub.php'], [1 => ['file', $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', $null, 'w']], $pp);
     try {
         for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $sp, $x, $y, 0.2); $i++) { usleep(100000); }
         putenv("CALMIND_APNS_URL=http://127.0.0.1:$sp");

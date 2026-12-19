@@ -18,13 +18,19 @@
 #   PHP_BINARY / PHP_CGI                       the php and php-cgi the entrypoint tests use (default: the ones on PATH)
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# Native Windows cannot model the Unix host's chmod and symlink semantics. Require authenticated
-# evidence that this exact clean source passed the complete harness on a genuine POSIX runner.
+# Native Windows cannot model the Unix host's chmod and symlink semantics, so the harness never runs there. With
+# PLANMIND_POSIX_RUN set (a release: deploy.sh refuses a Windows release without it) this requires authenticated
+# evidence that this exact clean source on main passed the complete harness on a genuine POSIX runner. Without it
+# (a check from any branch or a detached HEAD) there is nothing local to run or prove, so it says so and passes.
 case "$(uname -s)" in
   MINGW*|MSYS*)
     if [ "$#" != 0 ] || [ -n "${DEPLOY_SRC:-}${DTP_SRC:-}${PLATFORMS_SRC:-}${VERSION_SRC:-}${PACKAGE_SRC:-}${INDEX_SRC:-}${API_SRC:-}" ]; then
       echo 'The hosted proof covers the complete unmodified harness only; run custom or mutation cases on POSIX.' >&2
       exit 1
+    fi
+    if [ -z "${PLANMIND_POSIX_RUN:-}" ]; then
+      echo 'skip: the deployment harness needs a POSIX host (it runs in the hosted POSIX gate); set PLANMIND_POSIX_RUN to verify that proof.'
+      exit 0
     fi
     exec node "$ROOT/tools/posix-gate.mjs" verify ;;
 esac
@@ -1403,6 +1409,12 @@ t_stale_dist_and_gates() {
   deploy
   check 'a failing npm test stops the deploy' test "$RC" -ne 0
   check 'a failing gate happens before any network tool' no_network_calls
+  new_case; unset PLANMIND_POSIX_RUN; mkdir -p "$CASE/windows"
+  printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$CASE/windows/uname"; chmod +x "$CASE/windows/uname"
+  _path=$PATH; PATH="$CASE/windows:$PATH"; deploy; PATH=$_path
+  check 'a Windows deploy without a hosted POSIX proof is refused' test "$RC" -ne 0
+  check 'and the refusal names PLANMIND_POSIX_RUN' out_has 'PLANMIND_POSIX_RUN'
+  check 'and it comes before any gate or network tool' not grep -qE '^(npm|ssh|rsync|curl)' "$LOG/calls"
   new_case; SHIM_SSH_DEAD=1; export SHIM_SSH_DEAD
   deploy
   check 'an unreachable host fails the deploy' test "$RC" -ne 0
@@ -2192,6 +2204,7 @@ run_mutations() {
   mut required-store-version-dropped t_payload_refused 's# dist/protected/lib/store-version.txt; do#; do#'
   mut stale-dist-check-off t_stale_dist_and_gates 's#\[ "$(cat dist/public/PlanMind/build.txt)" = "$VERSION" \] ||#true ||#'
   mut gate-skipped t_stale_dist_and_gates 's#^npm test$#:#'
+  mut windows-proof-optional t_stale_dist_and_gates 's#\[ -n "${PLANMIND_POSIX_RUN:-}" \] || die#true || die#'
   mut silent-request-not-asked-again t_slow_answers 's#^    echo "the $_what request got no answer in $_cost s; asking again.*#    return 1#'
   mut silent-request-cost-wrong t_slow_answers 's#^CURL_WAIT=20#CURL_WAIT=10#'
   mut reset-costs-a-timeout t_slow_answers 's#if \[ "$_crc" = 28 \]; then _cost=$CURL_WAIT; else _cost=1; fi#_cost=$CURL_WAIT#'

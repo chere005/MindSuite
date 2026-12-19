@@ -63,9 +63,11 @@ tail -1 "$OUT"
 echo "==> server"
 run_counted server test:server
 COUNT_SERVER=$(grep -oE '[0-9]+ passed' "$OUT" | grep -oE '[0-9]+' | head -1)
+# The same summary line's platform skips (test.php's skip(): a case this OS cannot run), handed over with it.
+COUNT_SERVER_SKIPPED=$(grep -m1 -E '^[0-9]+ passed, [0-9]+ failed' "$OUT" | grep -oE '[0-9]+ skipped' | grep -oE '[0-9]+' || echo 0)
 
 echo "==> suite counts"
 CALMIND_COUNT_CORE="$COUNT_CORE" CALMIND_COUNT_APP="$COUNT_APP" \
-  CALMIND_COUNT_SERVER="$COUNT_SERVER" npm run -s test:counts
+  CALMIND_COUNT_SERVER="$COUNT_SERVER" CALMIND_COUNT_SERVER_SKIPPED="${COUNT_SERVER_SKIPPED:-0}" npm run -s test:counts
 
 echo "==> test:dev green — gestures/WebKit still owed before a deploy (the deploy runs them itself)"

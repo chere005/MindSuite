@@ -10,7 +10,10 @@
 # months. So: no assertion here passes unless the tampered copy exits non-zero.
 #
 # Nothing here needs SSH_DEST, credentials or a network — the guards run
-# before deploy.conf is read, deliberately, so this is runnable by anyone.
+# before deploy.conf is read, deliberately, so this is runnable by anyone. The
+# cases that must get PAST that read (the bare run, the lint, typecheck and
+# carry-over gates) read a placeholder deploy.conf in $TMP, never the real
+# one: they pass on a checkout that has none, and never name the real host.
 #
 #   sh tools/check-deploy-guards.sh
 set -e
@@ -19,6 +22,9 @@ cd "$(dirname "$0")/.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/deployguards.XXXXXX")
 trap 'rm -rf "$TMP" server/_guardcheck-*.sh' EXIT
 PASS=0; FAIL=0
+printf 'SSH_DEST="guardcheck@ssh.invalid"\n' > "$TMP/deploy.conf"
+# Every copy reads that placeholder instead of server/deploy.conf.
+CONF_SED="s|\./server/deploy\.conf|$TMP/deploy.conf|g; s|server/deploy\.conf|$TMP/deploy.conf|g"
 ok()  { PASS=$((PASS+1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  \033[31m✗\033[0m %s\n' "$1"; }
 
@@ -39,6 +45,7 @@ try() { # try <label> <sed expr> <script> <args...>
   sed -e "$expr" \
       -e 's|^\( *\)ssh |\1echo "   [guardcheck] would ssh: " |' \
       -e 's|^\( *\)rsync |\1echo "   [guardcheck] would rsync: " |' \
+      -e "$CONF_SED" \
       "server/$script" > "$copy"
   chmod +x "$copy"
   if "./$copy" "$@" >"$TMP/out" 2>&1; then
@@ -87,6 +94,7 @@ try "refuses a lib outside its instance"     's|LIB_DEST="/home/protected/calmin
 copy="server/_guardcheck-bare-$$.sh"
 sed -e 's|^\( *\)ssh |\1echo "   [guardcheck] would ssh: " |' \
     -e 's|^\( *\)rsync |\1echo "   [guardcheck] would rsync: " |' \
+    -e "$CONF_SED" \
     -e 's|^npm run test:core .*|: # suites skipped in the guard copy|' \
     -e 's|^php server/tools/test.php .*|: # suites skipped in the guard copy|' \
     -e 's|if ! npx tsc --noEmit -p "\$P"|if ! true|' \
@@ -104,13 +112,22 @@ echo "deploy-test.sh — the PHP lint gate"
 # script lints, and require the deploy to stop.
 cp server/lib/store.php "$TMP/store.php"
 printf '<?php\nthis is not php {{{\n' > server/lib/store.php
-if ./server/deploy-test.sh --dry-run --no-web >"$TMP/lint" 2>&1; then
+# Through a copy like the rest: transfers stubbed, the placeholder deploy.conf.
+gate_copy() { # gate_copy <script> <copy>
+  sed -e 's|^\( *\)ssh |\1echo "   [guardcheck] would ssh: " |' \
+      -e 's|^\( *\)rsync |\1echo "   [guardcheck] would rsync: " |' \
+      -e "$CONF_SED" "server/$1" > "$2"
+  chmod +x "$2"
+}
+copy="server/_guardcheck-lint-$$.sh"; gate_copy deploy-test.sh "$copy"
+if "./$copy" --dry-run --no-web >"$TMP/lint" 2>&1; then
   bad "a PHP syntax error still deploys"
 else
   grep -q 'not deploying' "$TMP/lint" && ok "a PHP syntax error stops the deploy" \
     || bad "it stopped, but not at the lint gate — check $TMP/lint"
 fi
 cp "$TMP/store.php" server/lib/store.php
+rm -f "$copy"
 
 echo "deploy-test.sh — the core typecheck gate"
 # vitest strips types without checking them, so the suite is green against a
@@ -133,13 +150,15 @@ if grep -q '_guardcheckProbe' packages/core/src/types.ts; then
 fi
 cp packages/core/src/types.ts "$TMP/types.ts"
 printf '\nconst _guardcheckProbe: number = "not a number";\n' >> packages/core/src/types.ts
-if ./server/deploy-test.sh --dry-run --no-web >"$TMP/tsc" 2>&1; then
+copy="server/_guardcheck-tsc-$$.sh"; gate_copy deploy-test.sh "$copy"
+if "./$copy" --dry-run --no-web >"$TMP/tsc" 2>&1; then
   bad "a core TYPE error still deploys"
 else
   grep -q 'typecheck failed' "$TMP/tsc" && ok "a core type error stops the deploy" \
     || bad "it stopped, but not at the typecheck gate — check $TMP/tsc"
 fi
 cp "$TMP/types.ts" packages/core/src/types.ts
+rm -f "$copy"
 
 echo "carry-over gate — a broken rule stops every deploy path"
 # CalMind's most critical feature (packages/mind-core/src/day.ts, CARRY-OVER).
@@ -176,6 +195,7 @@ else
     copy="server/_guardcheck-carry-$$.sh"
     sed -e 's|^\( *\)ssh |\1echo "   [guardcheck] would ssh: " |' \
         -e 's|^\( *\)rsync |\1echo "   [guardcheck] would rsync: " |' \
+        -e "$CONF_SED" \
         -e 's|^npm run test:core .*|: # suites skipped in the guard copy|' \
         -e 's|^php server/tools/test.php .*|: # suites skipped in the guard copy|' \
         -e 's|if ! npx tsc --noEmit -p "\$P"|if ! true|' \
@@ -208,6 +228,7 @@ else
   sed -e 's|tools/carryover-gate\.sh|tools/_guardcheck-missing-gate.sh|g' \
       -e 's|^\( *\)ssh |\1echo "   [guardcheck] would ssh: " |' \
       -e 's|^\( *\)rsync |\1echo "   [guardcheck] would rsync: " |' \
+      -e "$CONF_SED" \
       -e 's|^npm run test:core .*|: # suites skipped in the guard copy|' \
       -e 's|^php server/tools/test.php .*|: # suites skipped in the guard copy|' \
       -e 's|if ! npx tsc --noEmit -p "\$P"|if ! true|' \

@@ -173,7 +173,8 @@ function check_outside(string $outDir, array $webRoots): void {
     if ($real === false || !is_dir($real)) { throw new \RuntimeException("No backup directory at $outDir."); }
     foreach ($webRoots as $root) {
         $r = realpath($root);
-        if ($r !== false && ($real === $r || str_starts_with($real . '/', rtrim($r, '/') . '/'))) { throw new \RuntimeException("$outDir is inside the web root $r; refusing."); }
+        // realpath() answers with the platform's separator (a backslash on Windows), so the prefix test uses it too.
+        if ($r !== false && ($real === $r || str_starts_with($real . DIRECTORY_SEPARATOR, rtrim($r, '/\\') . DIRECTORY_SEPARATOR))) { throw new \RuntimeException("$outDir is inside the web root $r; refusing."); }
     }
 }
 

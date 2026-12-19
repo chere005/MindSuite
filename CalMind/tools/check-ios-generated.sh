@@ -26,6 +26,8 @@ fresh_app() {
   printf 'struct W {}' > "$A/targets/watch/W.swift"
   ios_inputs_key "$A" > "$A/ios/.prebuild-inputs"
 }
+# subst <sed script> <file> — edits in place on BSD and GNU sed alike (their -i spellings differ)
+subst() { sed "$1" "$2" > "$2.new" && mv "$2.new" "$2"; }
 # expect <stale|fresh> <label> — runs the check on $A as it stands
 expect() {
   if WHY=$(ios_stale_reason "$A"); then got=stale; else got=fresh; fi
@@ -39,12 +41,12 @@ fresh_app; rm -rf "$A/ios/Pods"; expect stale "workspace kept, Pods deleted"
 fresh_app; printf 'PODS: [b]\n' > "$A/ios/Podfile.lock"; expect stale "Pods out of sync with Podfile.lock"
 fresh_app; rm -rf "$A/ios/build"; expect stale "codegen sources gone"
 fresh_app; rm -f "$A/ios/.prebuild-inputs"; expect stale "an ios/ the lane never recorded"
-fresh_app; sed -i '' 's/57.0.0/57.0.1/' "$A/package.json"; expect stale "a dependency changed since it was generated"
+fresh_app; subst 's/57.0.0/57.0.1/' "$A/package.json"; expect stale "a dependency changed since it was generated"
 fresh_app; printf '{"lockfileVersion":3,"x":1}' > "$T/package-lock.json"; expect stale "the lockfile changed"
-fresh_app; sed -i '' 's/"x"/"y"/' "$A/app.json"; expect stale "an app.json plugin changed"
+fresh_app; subst 's/"x"/"y"/' "$A/app.json"; expect stale "an app.json plugin changed"
 fresh_app; printf 'struct N {}' > "$A/targets/watch/N.swift"; expect stale "a native target gained a file"
-fresh_app; sed -i '' 's/1.0.0/1.1.0/; s/"buildNumber":"1"/"buildNumber":"2"/' "$A/app.json"
-          sed -i '' 's/"version":"1.0.0"/"version":"1.1.0"/' "$A/package.json"
+fresh_app; subst 's/1.0.0/1.1.0/; s/"buildNumber":"1"/"buildNumber":"2"/' "$A/app.json"
+          subst 's/"version":"1.0.0"/"version":"1.1.0"/' "$A/package.json"
           expect fresh "a version bump alone does not regenerate (the lane syncs it)"
 fresh_app; printf 'struct W { let x = 1 }' > "$A/targets/watch/W.swift"; expect fresh "a Swift edit alone does not regenerate (compiled in place)"
 fresh_app; printf 'module.exports = ({ config }) => config;' > "$A/app.config.js"; expect stale "app.config.js changed"
