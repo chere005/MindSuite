@@ -24,7 +24,7 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 
 ### Recipes
 
-Recipes in folders. Tick the ones you mean to cook and press *Add to shopping list*.
+Browse recipes by folder. Open a recipe to cook or edit it, or use *From photo* to import one.
 
 <picture><img src="docs/screenshots/mealmind-recipes-mobile.png" width="320" alt="Recipes"></picture>
 
@@ -33,6 +33,10 @@ Recipes in folders. Tick the ones you mean to cook and press *Add to shopping li
 Ingredients, quantities and steps.
 
 <picture><img src="docs/screenshots/mealmind-recipe-mobile.png" width="320" alt="Recipe editor"></picture>
+
+### Meal Planning
+
+See how many ingredients you still need for each recipe. *Can make now* shows recipes your pantry already covers. Tick several recipes and choose *Make shopping list* to review their combined ingredients.
 
 ### Pantry
 
@@ -48,7 +52,7 @@ Ingredients combined and grouped by aisle.
 
 ## Notes
 
-- Three tabs: Recipes · Pantry · Shopping.
+- Four tabs: Recipes · Meal Planning · Shopping · Pantry.
 - Uses the MindSuite account. No server of its own; records live on CalMind's.
 
 ## Building

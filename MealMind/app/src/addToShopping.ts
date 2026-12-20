@@ -1,7 +1,7 @@
 /**
  * Putting a recipe's ingredients on the shopping list.
  *
- * Two screens do this now — the Recipes tab's edit mode, over several recipes
+ * Two screens do this now — Meal Planning, over several recipes
  * at once, and the Shop button on the Recipe page, over the one in front of
  * you (the owner, 2026-09-18). It lives here rather than in either of them because
  * the SECOND one is where a rule quietly grows a second version of itself:

@@ -17,7 +17,7 @@ import { PickBar } from '../components/PickBar';
 import { TickBox } from '../components/chefui';
 import { useToast } from '../components/Toast';
 import { OCR_UNSUPPORTED, ocrImages, ocrSupported, pickPhotoUris } from '../components/ocr';
-import { applyOps, listOf, newRow, toggleCartOp, type ListKind } from '../chefflows';
+import { EMPTY_SHOPPING, applyOps, listOf, newRow, toggleCartOp, type ListKind } from '../chefflows';
 import { aisleOfRow, aisleRuns, filterRows, pantryGridWidth, pantrySummary, rowSave, shoppingSummary } from '../wideflows';
 import { DetailTop, PaneHead, centred, gutterMatch, scrollGutter } from './parts';
 
@@ -89,7 +89,7 @@ export function WideShopping({ openRowId, onOpenRow, doneOpen, onDoneShopping }:
             <Field testID="shopping-add" value={field} onChangeText={setField} placeholder="Add an item" onSubmitEditing={submit} style={s.addField} />
             <Pill testID="shopping-add-go" label="Add" onPress={submit} />
           </View>
-          {rows.length === 0 && <Text style={s.empty}>Nothing to buy. Pick recipes in Recipes to fill this in.</Text>}
+          {rows.length === 0 && <Text style={s.empty}>{EMPTY_SHOPPING}</Text>}
           {runs.map((g) => (
             <View key={g.aisle} style={s.group}>
               <Text testID={`shopping-aisle-${g.aisle}`} style={s.aisle}>{g.aisle}</Text>

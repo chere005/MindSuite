@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { shoppingPlan, type AnyRec, type Rec } from '@calmind/core';
-import { aisleRuns, buyCount, closeRecipePane, cookPickGroups, filterRows, hitSection, ingredientStates, isTextTarget, NO_SELECTION, pantryGridWidth, pantrySummary, pickedNames, recipeBarActions, readRecipeColumnWidths, recipeColumnLayout, recipeFacts, recipeGroups, groupedNotes, narrowGroups, tableRows, filingSection, selectOnly, shownRecipe, rowSave, selectedLabel, shoppingSummary, stillToBuyHeading, tapRecipe, tickRecipe, whereWent } from '../src/wideflows';
+import { aisleRuns, buyCount, canMakeGroups, cookPickGroups, filterRows, hitSection, ingredientStates, isTextTarget, pantryGridWidth, pantrySummary, pickedNames, recipeBarActions, readRecipeColumnWidths, recipeColumnLayout, recipeFacts, recipeGroups, groupedNotes, narrowGroups, tableRows, filingSection, rowSave, selectedLabel, shoppingSummary, stillToBuyHeading, tickRecipe, whereWent } from '../src/wideflows';
 
 const note = (id: string, title: string, sec: string, fol: string, ord: string, ing: string[], recipe = true): Rec<'note'> => ({
   id, type: 'note', updated: 1,
@@ -15,16 +15,23 @@ describe('recipe table', () => {
   const c = note('c', 'Memo', 's2', 'f2', 'b', [], false);
   const recs = [folder('f1', 'a'), folder('f2', 'b'), section('s1', 'f1'), section('s2', 'f2'), c, b, a] as AnyRec[];
 
-  test('column widths follow the pane and preserve custom widths across a smaller pane', () => {
-    const auto = recipeColumnLayout(700, {});
+  test('Recipes gives the planner’s tick and buy columns back to the recipe name', () => {
+    const saved = { ingredients: 170, buy: 160 };
+    const recipes = recipeColumnLayout(700, saved, false);
+    expect(recipes.column).toEqual({ recipe: 482, ingredients: 170, buy: 0 });
+    expect(recipes.max).toEqual({ ingredients: 520, buy: 0 });
+    expect(recipeColumnLayout(700, saved, true).column).toEqual({ recipe: 286, ...saved });
+  });
+  test('Meal Planning column widths follow the pane and preserve custom widths across a smaller pane', () => {
+    const auto = recipeColumnLayout(700, {}, true);
     expect(auto.column).toEqual({ recipe: 376, ingredients: 112, buy: 128 });
     expect(auto.max.ingredients).toBe(356);
-    expect(recipeColumnLayout(700, { ingredients: 192 }).column).toEqual({ recipe: 296, ingredients: 192, buy: 128 });
-    expect(recipeColumnLayout(700, { buy: 160 }).column).toEqual({ recipe: 344, ingredients: 112, buy: 160 });
+    expect(recipeColumnLayout(700, { ingredients: 192 }, true).column).toEqual({ recipe: 296, ingredients: 192, buy: 128 });
+    expect(recipeColumnLayout(700, { buy: 160 }, true).column).toEqual({ recipe: 344, ingredients: 112, buy: 160 });
 
     const saved = readRecipeColumnWidths('{"ingredients":170,"buy":160}');
-    expect(recipeColumnLayout(500, saved).column).toEqual({ recipe: 132, ingredients: 170, buy: 114 });
-    expect(recipeColumnLayout(900, saved).column).toEqual({ recipe: 486, ...saved });
+    expect(recipeColumnLayout(500, saved, true).column).toEqual({ recipe: 132, ingredients: 170, buy: 114 });
+    expect(recipeColumnLayout(900, saved, true).column).toEqual({ recipe: 486, ...saved });
     expect(readRecipeColumnWidths('{"recipe":0,"ingredients":"wide","buy":135.6,"other":450}')).toEqual({ buy: 136 });
     expect(readRecipeColumnWidths('invalid')).toEqual({});
   });
@@ -32,6 +39,16 @@ describe('recipe table', () => {
     const facts = recipeFacts([a, b, c], ['kosher salt'], new Map());
     expect(facts.get('a')).toEqual({ ingredients: 2, buy: 1 });
     expect(facts.get('c')).toEqual({ ingredients: 0, buy: null });
+  });
+  test('Can make now filters pantry shortages and plain notes out of folder and section counts', () => {
+    const groups = recipeGroups(recs, { folderId: null });
+    const facts = recipeFacts([a, b, c], ['eggs'], new Map());
+    const ready = canMakeGroups(groups, facts);
+    expect(ready.map((g) => g.folder.id)).toEqual(['f2']);
+    expect(groupedNotes(ready)).toEqual([b]);
+    expect(ready[0]!.sections.flatMap((s) => s.notes)).toEqual([b]);
+    expect(canMakeGroups(groups, recipeFacts([a, b, c], [], new Map()))).toEqual([]);
+    expect(groupedNotes(groups)).toEqual([a, b, c]);
   });
   test('a note that becomes a recipe without a body change is counted again', () => {
     const cache = new Map();
@@ -191,40 +208,15 @@ describe('lists', () => {
   });
 });
 
-describe('choosing recipes: a tap selects one, a tick adds to the set', () => {
-  test('a plain tap replaces the set with that one recipe and shows it', () => {
-    const one = tapRecipe(NO_SELECTION, 'a');
-    expect(one).toEqual({ picked: ['a'], openId: 'a' });
-    expect(shownRecipe(one)).toBe('a');
-    // Like a file list: a tap on another row, or on one of several ticked, is that one alone.
-    expect(tapRecipe(one, 'b')).toEqual({ picked: ['b'], openId: 'b' });
-    expect(tapRecipe({ picked: ['a', 'b', 'c'], openId: 'a' }, 'b')).toEqual({ picked: ['b'], openId: 'b' });
-  });
-  test('tapping the only selected row again deselects; with its pane closed it shows it', () => {
-    expect(tapRecipe(selectOnly('a'), 'a')).toEqual(NO_SELECTION);
-    expect(tapRecipe({ picked: ['a'], openId: null }, 'a')).toEqual(selectOnly('a'));
-  });
-  test('a tick adds to the set and never opens the pane', () => {
-    const two = tickRecipe(selectOnly('a'), 'b');
-    expect(two.picked).toEqual(['a', 'b']);
-    expect(shownRecipe(two)).toBe('a');
-    // Ticks are for the shopping list: a first tick selects, the bar comes up, no pane.
-    const ticked = tickRecipe(NO_SELECTION, 'c');
-    expect(ticked.picked).toEqual(['c']);
-    expect(shownRecipe(ticked)).toBeNull();
-    // Unticking the shown one closes the pane; the rest stay ticked.
-    const noA = tickRecipe(two, 'a');
-    expect(noA.picked).toEqual(['b']);
-    expect(shownRecipe(noA)).toBeNull();
-  });
-  test('the pane follows the set when it is cleared or pruned elsewhere', () => {
-    expect(shownRecipe({ picked: [], openId: 'a' })).toBeNull();
-    expect(shownRecipe({ picked: ['b', 'c'], openId: 'a' })).toBeNull();
-    expect(shownRecipe({ picked: ['b', 'a'], openId: 'a' })).toBe('a');
-  });
-  test('closing the pane keeps the selection, one or several, so the bar stays', () => {
-    expect(closeRecipePane({ picked: ['a', 'b'], openId: 'a' })).toEqual({ picked: ['a', 'b'], openId: null });
-    expect(closeRecipePane(selectOnly('a'))).toEqual({ picked: ['a'], openId: null });
+describe('Meal Planning', () => {
+  test('ticks add or remove just one recipe and preserve the order of other picks', () => {
+    const one = tickRecipe([], 'a');
+    const two = tickRecipe(one, 'b');
+    expect(one).toEqual(['a']);
+    expect(two).toEqual(['a', 'b']);
+    expect(tickRecipe(two, 'a')).toEqual(['b']);
+    expect(tickRecipe(two, 'c')).toEqual(['a', 'b', 'c']);
+    expect(tickRecipe(one, 'a')).toEqual([]);
   });
   test('the bar: Cook and Add for one, Make shopping list for several, never Cook these', () => {
     expect(recipeBarActions(0)).toEqual([]);

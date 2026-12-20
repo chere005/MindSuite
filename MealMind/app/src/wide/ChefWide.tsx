@@ -4,8 +4,9 @@
  * here — the MindSuite bar above the page only switches apps.
  *
  * Which pane shows what:
- *   Recipes   main = the recipe table (or the Review, or the editor);
- *             detail = the open recipe (or, in the Review, the picked recipes)
+ *   Recipes   main = the recipe table or editor; detail = the open recipe
+ *   Planning  main = the table with ticks and pantry counts, or the Review;
+ *             detail = the open recipe or the Review's picked recipes
  *   Shopping  main = the aisle list;       detail = Done shopping, or a row
  *   Pantry    main = aisle columns;        detail = the open pantry item
  *   Cook      takes the whole window (Gather left, steps right, Finish in a
@@ -13,9 +14,8 @@
  *
  * The flows themselves (ShoppingReview, DoneShopping, PantryItem, CookView) are
  * the same pane-ready components the phone wraps in sheets; only the frame
- * differs. Selection (what is picked) lives here so the Review's detail pane and
- * the bar agree: a tap on a row selects that one recipe and shows it, a tick
- * adds to the set (`tapRecipe` / `tickRecipe` / `shownRecipe` in wideflows).
+ * differs. The open recipe belongs to this frame. Meal Planning's picks are
+ * shared with the phone and survive opening a recipe on either tab.
  * Cook is one recipe; another is added from inside Cook. Below 900 App never
  * mounts this.
  *
@@ -43,13 +43,13 @@ import { CookView } from '../components/CookView';
 import { RecipeImport } from '../components/RecipeImport';
 import { importedRecord, NO_SECTION } from '../importflow';
 import { PageIcon, TickCircleIcon } from '../components/KindIcons';
-import { NavCtx, type Tab } from '../nav';
+import { NavCtx, TAB_LABEL, type Tab } from '../nav';
 import { Notes } from '../screens/Notes';
 import { TopBar } from '../chrome';
 import { pantryTexts } from '../addToShopping';
 import { listOf } from '../chefflows';
 import { addToCook, dropFromCook, newCook, newReview, useChefSession } from '../session';
-import { NO_SELECTION, closeRecipePane, filingSection, hitSection, isTextTarget, narrowGroups, recipeFacts, recipeFolders, recipeGroups, selectOnly, shownRecipe, tapRecipe, tickRecipe, type FactCache, type RecipeSel } from '../wideflows';
+import { filingSection, hitSection, isTextTarget, narrowGroups, recipeFacts, recipeFolders, recipeGroups, tickRecipe, type FactCache } from '../wideflows';
 import { wideColors } from './parts';
 import { WideRecipes } from './WideRecipes';
 import { RecipeDetail } from './RecipeDetail';
@@ -64,6 +64,9 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   const colors = wideColors();
   const { detailBeside } = useWide();
   const [pickedPane, setPickedPane] = useState(false);
+  const planning = tab === 'planning';
+  const inRecipes = tab === 'notes' || planning;
+  const recipeTab = planning ? 'planning' : 'notes';
 
   const [query, setQuery] = useState('');
   const [folderId, setFolderId] = useState<string | null>(null);
@@ -96,12 +99,6 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   const shopCount = listOf(recs, 'shopping')?.rows.length ?? 0;
   const pantryCount = listOf(recs, 'pantry')?.rows.length ?? 0;
   const pickedNotes = picked.map(noteById).filter((n): n is Rec<'note'> => !!n);
-  // The selection: the session's picked set plus the recipe last opened. What
-  // the detail pane shows is READ off the two (`shownRecipe`), so a set cleared
-  // or pruned anywhere else closes the pane by itself.
-  const sel: RecipeSel = { picked, openId };
-  const setSel = (next: RecipeSel) => { setPicked(next.picked as string[]); setOpenId(next.openId); };
-  const shownId = shownRecipe(sel);
   const variantOf = (id: string) => (variantFor?.id === id ? variantFor.variantId : null);
   const reviewNotes = (review?.ids ?? []).map(noteById).filter((n): n is Rec<'note'> => !!n);
   const hits = useMemo(
@@ -111,9 +108,9 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
 
   /* ── Moves ── */
   const go = (t: Tab, fid: string | null = null, sid: string | null = null) => {
-    setQuery(''); setView('list'); setReview(null); setFolderId(fid); setSectionId(sid); onTab(t);
+    setQuery(''); setView('list'); setOpenId(null); setReview(null); setFolderId(fid); setSectionId(sid); onTab(t);
   };
-  const openRecipe = (id: string) => { setQuery(''); setView('list'); setFolderId(null); setSectionId(null); setSel(selectOnly(id)); onTab('notes'); };
+  const openRecipe = (id: string) => { go('notes'); setOpenId(id); };
   // ONE recipe; a second is added from inside Cook ("+ Add a recipe").
   const startCook = (id: string, variantId: string | null) => { setView('list'); setCook(newCook([id], id, variantId)); };
   const duplicate = (id: string) => {
@@ -121,7 +118,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
     const res = duplicateItem(recs, id, () => copyId);
     if ('error' in res) { toast('Could not duplicate that recipe.'); return; }
     mutate((e) => res.put.forEach((r) => e.put(r)));
-    setSel(selectOnly(copyId));
+    setOpenId(copyId);
     toast('Duplicated.');
   };
   const startReview = () => {
@@ -155,19 +152,19 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
     mutate((e) => e.put(rec));
     setImportOpen(false);
     setView('list');
-    setSel(selectOnly(rec.id));
+    setOpenId(rec.id);
     return null;
   };
   const closeDetail = () => {
-    if (tab === 'notes') { if (review) setPickedPane(false); else setSel(closeRecipePane(sel)); }
+    if (review) setPickedPane(false);
+    else if (inRecipes) setOpenId(null);
     else if (tab === 'shopping') { if (doneOpen) setDoneOpen(false); else setRowId(null); }
     else setItemId(null);
   };
 
-  // Esc closes the detail pane (Cook and the editor handle their own); on the
-  // recipe table it deselects, ticks and all.
+  // Esc closes the pane first. Only an unobstructed planner can clear picks.
   const escRef = useRef(closeDetail);
-  escRef.current = tab === 'notes' && !review && query.trim() === '' ? () => setSel(NO_SELECTION) : closeDetail;
+  escRef.current = planning && !openId && !review && query.trim() === '' ? () => setPicked([]) : closeDetail;
   const escOk = !cook && view !== 'edit';
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined' || !escOk) return;
@@ -200,6 +197,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
         <View style={[s.cookRoot, { backgroundColor: colors.background }]} testID="wide-cook">
           <CookView
             wide
+            closeLabel={TAB_LABEL[tab]}
             notes={cookNotes}
             {...(cook.first !== undefined ? { initialId: cook.first } : {})}
             initialVariantId={cook.variantId}
@@ -255,7 +253,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
       <View style={s.fill} testID="wide-review">
         <View style={s.backRow}>
           <Pressable testID="review-back" accessibilityRole="button" onPress={() => setReview(null)} style={s.backLink}>
-            <Text style={s.backText}>‹ Recipes</Text>
+            <Text style={s.backText}>‹ {TAB_LABEL[tab]}</Text>
           </Pressable>
           {!detailBeside && (
             <Pressable testID="review-picked" accessibilityRole="button" onPress={() => setPickedPane(true)} style={s.backLink}>
@@ -286,7 +284,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
             openNoteId={editId}
             onOpenConsumed={noop}
             wide={{
-              onExit: () => { setView('list'); setSel(selectOnly(editId)); },
+              onExit: () => { setView('list'); setOpenId(editId); },
               onCook: (id, variantId) => startCook(id, variantId),
             }}
           />
@@ -300,13 +298,14 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
         groups={groups}
         pinned={section !== null}
         facts={facts}
+        planning={planning}
         picked={picked}
-        shownId={shownId}
+        shownId={openId}
         onNew={newRecipe}
         onImport={() => setImportOpen(true)}
-        onTick={(id) => setSel(tickRecipe(sel, id))}
-        onTap={(id) => setSel(tapRecipe(sel, id))}
-        onClear={() => setSel(NO_SELECTION)}
+        onTick={(id) => setPicked((cur) => tickRecipe(cur, id))}
+        onTap={(id) => setOpenId((cur) => cur === id ? null : id)}
+        onClear={() => setPicked([])}
         onCook={() => { const id = picked[0]; if (id && picked.length === 1) startCook(id, variantOf(id)); }}
         onShop={startReview}
         pickedTitles={pickedNotes.map((n) => n.payload.title)}
@@ -321,9 +320,9 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
       // Beside the Review when there is room; otherwise only on request, so it
       // never covers the Add button.
       if (detailBeside || pickedPane) detail = <PickedPane review={review} notes={reviewNotes} folderName={folderName} onRemove={removeFromReview} onAnother={() => setReview(null)} onClose={() => setPickedPane(false)} />;
-    } else if (tab === 'notes') {
+    } else if (inRecipes) {
       if (view === 'list') {
-        const n = noteById(shownId);
+        const n = noteById(openId);
         if (n) {
           const variantId = variantOf(n.id);
           detail = (
@@ -336,7 +335,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
               onCook={() => startCook(n.id, variantId)}
               onEdit={() => { setEditId(n.id); setView('edit'); }}
               onDuplicate={() => duplicate(n.id)}
-              onClose={() => setSel(closeRecipePane(sel))}
+              onClose={closeDetail}
             />
           );
         }
@@ -350,15 +349,16 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   }
 
   /* ── Sidebar ── */
-  const onRecipes = query.trim() === '' && tab === 'notes';
+  const onRecipeTable = query.trim() === '' && inRecipes;
   const sidebar = (
     <>
       <SidebarTitle title={APP_NAME} colors={colors} />
       <Field testID="wide-search-field" {...({ ref: (el: TextInput | null) => { searchField.current = el; } } as object)}
         value={query} onChangeText={setQuery} placeholder="Search" style={s.search} />
-      <SidebarItem testID="side-recipes" label="Recipes" count={allNotes.length} active={onRecipes && shownFolderId === null} onPress={() => go('notes')} colors={colors} />
-      <SidebarItem testID="side-shopping" label="Shopping" count={shopCount} active={query.trim() === '' && tab === 'shopping'} onPress={() => go('shopping')} colors={colors} />
-      <SidebarItem testID="side-pantry" label="Pantry" count={pantryCount} active={query.trim() === '' && tab === 'pantry'} onPress={() => go('pantry')} colors={colors} />
+      <SidebarItem testID="side-recipes" label={TAB_LABEL.notes} count={allNotes.length} active={onRecipeTable && !planning && shownFolderId === null} onPress={() => go('notes')} colors={colors} />
+      <SidebarItem testID="side-planning" label={TAB_LABEL.planning} count={picked.length || null} active={onRecipeTable && planning} onPress={() => go('planning')} colors={colors} />
+      <SidebarItem testID="side-shopping" label={TAB_LABEL.shopping} count={shopCount} active={query.trim() === '' && tab === 'shopping'} onPress={() => go('shopping')} colors={colors} />
+      <SidebarItem testID="side-pantry" label={TAB_LABEL.pantry} count={pantryCount} active={query.trim() === '' && tab === 'pantry'} onPress={() => go('pantry')} colors={colors} />
       {folders.length > 0 && <SidebarLabel label="Folders" colors={colors} />}
       {tree.map(({ folder: f, sections }) => (
         <Fragment key={f.id}>
@@ -366,8 +366,8 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
             testID={`side-folder-${f.payload.name}`}
             label={f.payload.name}
             count={allNotes.filter((n) => n.payload.folderId === f.id).length}
-            active={onRecipes && section === null && folderId === f.id}
-            onPress={() => go('notes', f.id)}
+            active={onRecipeTable && section === null && folderId === f.id}
+            onPress={() => go(recipeTab, f.id)}
             colors={colors}
             leading={<View style={[s.dot, { backgroundColor: f.payload.color }]} />}
           />
@@ -377,8 +377,8 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
               testID={`side-section-${f.payload.name}-${x.section.payload.name}`}
               label={x.section.payload.name}
               count={x.notes.length}
-              active={onRecipes && section?.id === x.section.id}
-              onPress={() => go('notes', f.id, x.section.id)}
+              active={onRecipeTable && section?.id === x.section.id}
+              onPress={() => go(recipeTab, f.id, x.section.id)}
               colors={colors}
               leading={<View style={s.indent} />}
             />
@@ -389,19 +389,19 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   );
 
   /* ── The bar over the main pane: the phone's title, the folder pie, the username pill ── */
-  const barTitle = query.trim() !== '' ? 'Search' : tab === 'shopping' ? 'Shopping' : tab === 'pantry' ? 'Pantry' : 'Recipes';
+  const barTitle = query.trim() !== '' ? 'Search' : TAB_LABEL[tab];
   const shownFolder = shownFolderId ? folders.find((f) => f.id === shownFolderId) : undefined;
   const folderItems: AccountMenuItem[] = [
     { key: 'all', label: 'All recipes', testID: 'wide-folder-all', leading: <PieDot rainbow colors={[]} size={14} />,
-      trailing: !shownFolder ? <Text style={s.tick}>✓</Text> : undefined, onPress: () => go('notes') },
+      trailing: !shownFolder ? <Text style={s.tick}>✓</Text> : undefined, onPress: () => go(recipeTab) },
     ...folders.map((f) => ({
       key: f.id, label: f.payload.name, testID: `wide-folder-${f.payload.name}`,
       leading: <View style={[s.dot, { backgroundColor: f.payload.color }]} />,
-      trailing: shownFolder?.id === f.id ? <Text style={s.tick}>✓</Text> : undefined, onPress: () => go('notes', f.id),
+      trailing: shownFolder?.id === f.id ? <Text style={s.tick}>✓</Text> : undefined, onPress: () => go(recipeTab, f.id),
     })),
     { key: 'manage', label: 'Manage folders…', testID: 'wide-folder-manage', onPress: () => setManageFolders(true) },
   ];
-  const picker = onRecipes && !review ? (
+  const picker = onRecipeTable && !review ? (
     <AccountMenu
       colors={{ background: T.bg, surface: T.surface, line: T.line, text: T.text, dim: T.dim, accent: T.accent }}
       testID="pick-notes"

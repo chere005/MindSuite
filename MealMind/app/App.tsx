@@ -5,7 +5,7 @@ import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StoreProvider, useStore } from './src/store';
 import { ToastProvider } from './src/components/Toast';
-import { TabBar, NavCtx, type Tab } from './src/nav';
+import { TabBar, NavCtx, isTab, type Tab } from './src/nav';
 import { Login } from './src/screens/Login';
 import { Notes } from './src/screens/Notes';
 import { Pantry, Shopping } from './src/screens/Shopping';
@@ -42,7 +42,7 @@ function Root() {
       // work: a browser that used an older build has one of those strings in
       // localStorage, and accepting it would land on a tab that no longer
       // renders anything.
-      if (t === 'notes' || t === 'shopping') return t;
+      if (isTab(t)) return t;
     }
     return 'notes';
   });
@@ -87,6 +87,7 @@ function Root() {
       <View style={s.centre}>
         <View style={s.body}>
           {tab === 'notes' && <Notes openNoteId={noteToOpen} onOpenConsumed={() => setNoteToOpen(null)} />}
+          {tab === 'planning' && <Notes planning />}
           {tab === 'pantry' && <Pantry />}
           {tab === 'shopping' && <Shopping />}
         </View>

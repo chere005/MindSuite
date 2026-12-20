@@ -1,5 +1,6 @@
 /** App actions in the suite's shared top-bar presentation. */
 import React, { useEffect, useState } from 'react';
+import { Text } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { SIGN_OUT } from '@calmind/core';
 import { logout, sharedAccount } from './api';
@@ -15,8 +16,9 @@ import { useToast } from './components/Toast';
 import { useNav } from './nav';
 import { useWide } from './components/WideFrame';
 
-export function TopBar({ title, controls, picker, copyMarkdown, showCompleted, onToggleCompleted }: {
+export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showCompleted, onToggleCompleted }: {
   title: string;
+  wrapTitle?: boolean;
   controls?: React.ReactNode;
   /** The folder pie: the 32px ring left of the username, as CalMind's. */
   picker?: React.ReactNode;
@@ -25,7 +27,7 @@ export function TopBar({ title, controls, picker, copyMarkdown, showCompleted, o
   onToggleCompleted?: () => void;
 }) {
   const nav = useNav();
-  const { wide } = useWide();
+  const { wide, width } = useWide();
   const { session, signOut, undoLastDelete, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, localMode, openSignIn } = useStore();
   const publicAccount = session?.publicAccount === true;
   const [sharedSeen, setSharedSeen] = useState(false);
@@ -64,6 +66,9 @@ export function TopBar({ title, controls, picker, copyMarkdown, showCompleted, o
     : accountItems;
   return <>
     <TopBarFrame title={title} colors={colors}
+      titleNode={wrapTitle ? (
+        <Text numberOfLines={2} adjustsFontSizeToFit style={{ color: T.text, fontSize: width < 350 ? 16 : 24, fontWeight: '800' }}>{title}</Text>
+      ) : undefined}
       left={wide ? undefined : <TopBarIconButton colors={colors} label="Back" testID="nav-back" disabled={!nav.canBack} onPress={nav.goBack}><DrawnGlyph glyph="‹" size={17.6} color={T.dim} /></TopBarIconButton>}
       controls={controls} picker={picker}
       account={<AccountMenu colors={colors} username={localMode ? 'Local' : session?.username} statusColor={look.color} statusLabel={look.text}

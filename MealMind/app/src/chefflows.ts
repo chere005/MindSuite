@@ -34,6 +34,8 @@ export function applyOps(e: SyncEngine, ops: readonly Op[]): void {
 type Reminder = Rec<'reminder'>;
 export type ListKind = 'shopping' | 'pantry';
 
+export const EMPTY_SHOPPING = 'Nothing to buy. Pick recipes in Meal Planning to start a shopping list.';
+
 /** A shopping or pantry list as the records hold it: its folder, its first
  *  section (where rows go) and its rows in stored order. `null` while the
  *  store has not hydrated — normalize guarantees all of it afterwards. */

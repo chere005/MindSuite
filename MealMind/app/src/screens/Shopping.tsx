@@ -8,7 +8,7 @@
  * list of what you HAVE; the shopping list is what you need. See the `pantry`
  * flag's own comment in core's types.ts.
  *
- * The shopping list fills from the Recipes tab: pick several in edit mode and
+ * The shopping list fills from Meal Planning: pick several recipes and
  * their ingredients arrive here, combined by core's shoppingLines — which
  * leaves out anything already in the pantry. Typing straight into the field at
  * the top works on both, because the thing you forgot is never in a recipe.
@@ -40,7 +40,7 @@ import { useNav } from '../nav';
 import { PhoneSheet, TickBox } from '../components/chefui';
 import { DoneShopping } from '../components/DoneShopping';
 import { PantryItem } from '../components/PantryItem';
-import { toggleCartOp, applyOps } from '../chefflows';
+import { EMPTY_SHOPPING, toggleCartOp, applyOps } from '../chefflows';
 
 type Row = Rec<'reminder'>;
 
@@ -68,7 +68,7 @@ const COPY: Record<Kind, { title: string; add: string; empty: string; prefix: st
   shopping: {
     title: 'Shopping',
     add: 'Add an item',
-    empty: 'Nothing to buy. Pick recipes in the Recipes tab to fill this in.',
+    empty: EMPTY_SHOPPING,
     prefix: 'shopping',
   },
   pantry: {
@@ -446,7 +446,7 @@ function FlagList({ kind }: { kind: Kind }) {
           {pageEdit && <Pressable style={s.editBackdropFill} onPress={endEdit} />}
         </EditExit>
       </Scroll>
-      {/* The Recipes tab's bar, the same component, ending at Delete: on these
+      {/* Meal Planning's bar, the same component, ending at Delete: on these
           two lists the selection IS for deleting, so there is nothing to put
           to the right of it. */}
       {/* ALWAYS SHOWING (the owner, 2026-09-16), on all three lists. It was the

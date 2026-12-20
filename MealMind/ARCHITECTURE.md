@@ -44,7 +44,7 @@ lane); the standalone Tauri shell and its Release workflow were retired on
 
 ## The screens
 
-Three tabs: **Recipes · Pantry · Shopping**.
+The four tabs are **Recipes · Meal Planning · Shopping · Pantry**.
 
 - **Recipes** is CalMind's Notes screen, renamed. Only the labels moved — the
   record type is still `note`, the folder's app is still `notes`, and the
@@ -57,22 +57,18 @@ Three tabs: **Recipes · Pantry · Shopping**.
   subheaders; choosing one from the dropdown beside ½×/1×/2× hides the rest,
   and everything before the first subheader is shared and always shown.
   *Manage variants* (the gear) adds, renames, deletes and re-ticks them.
-- **Edit mode** is a top-bar button, and a long press or a double tap on any
-  recipe gets you there too (the owner, 2026-08-21). In it, recipes carry a tick, a
-  **Select all** sits beside the pencil, and the bar at the foot offers
-  *Delete* (two presses, red on the first) beside *Add to shopping list*.
-- **Choosing, cooking, editing** (the owner, 2026-11-21). At desktop size a tap
-  on a recipe row selects that one recipe, shows it in the detail pane and
-  brings up the bar (Cook, Add to shopping list); ticks add to the set, and
-  several offer Make shopping list. Clear, Esc or a second tap deselects
-  (`wideflows.ts`: `tapRecipe`, `tickRecipe`, `shownRecipe`,
-  `recipeBarActions`). Cook is one recipe; **+ Add a recipe** inside Cook puts
-  another on the stove in its own tab, and ✕ takes one off (`session.tsx`:
-  `addToCook`, `dropFromCook`). A recipe opens read-only with Cook as its one
-  prominent action; Edit recipe sits behind the **⋯** in the pane header, and on
-  the phone's recipe page too.
-- **Shopping** is the list those ticks fill. Pick several recipes, press *Add to
-  shopping list*, and their ingredients arrive combined and **grouped by aisle**
+- **Meal Planning** shares the recipe folders and reader with Recipes.
+  Each recipe shows how many ingredients the pantry lacks. *Can make now*
+  filters to recipes with none missing. Ticks change the picks in the cooking
+  session, so opening a recipe or switching layouts keeps the plan intact.
+  One pick offers *Cook* and *Add to shopping list*. Several offer
+  *Make shopping list* (`wideflows.ts`, `recipeBarActions`).
+- **Cooking and editing**. A recipe opens for reading. *Cook* starts one
+  recipe and **+ Add a recipe** inside Cook opens another in its own tab.
+  *Edit recipe* is behind **⋯**. On the phone, a long press or double tap
+  on a row in Recipes opens list edit mode for reordering and managing rows.
+- **Shopping** receives the ingredients confirmed in the meal plan review.
+  Common ingredients are combined and **grouped by aisle**
   — produce, dairy, meat, dry goods, tins — in the order you walk a shop.
   Amounts are summed in ONE unit per thing: grams for mass, millilitres for
   volume, converted exactly. A cup to a tablespoon is a definition and is done;
@@ -82,11 +78,9 @@ Three tabs: **Recipes · Pantry · Shopping**.
   same rows, same aisles — reading a different folder flag, and it
   **subtracts**: anything on it is left off the shopping list entirely rather
   than added and struck through.
-- **Edit mode on both lists** is the Recipes tab's, on the same bar. *Select
-  all* sits beside the pencil and is the way IN — it arrives in edit mode with
-  everything picked — the tick boxes become round select circles while you are
-  there, and the foot of the screen offers *Delete* (two presses, red on the
-  first) beside **Refresh**. Refresh combines what is alike harder than the
+- **Edit mode on Shopping and Pantry** has its own selection controls and
+  two-press *Delete*. These selections are independent of Meal Planning.
+  Refresh combines what is alike harder than the
   list could when the rows arrived from different places: plurals and
   preparation words folded together, a bracketed metric measure preferred to
   the cook's own — `2 cups (250 g) flour` counts as 250 g — and cups summed

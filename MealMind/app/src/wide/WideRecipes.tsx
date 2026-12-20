@@ -1,14 +1,5 @@
-/**
- * Recipes at desktop size: the table (pick, recipe, ingredients, still
- * to buy) and the bar at its foot.
- *
- * A tap on a row SELECTS that one recipe, as in a file list: it replaces the
- * set, the detail pane shows it, and the bar comes up for it — Cook and Add to
- * shopping list, no tick box needed. The tick adds to the set instead, which is
- * what several recipes are picked FOR: one grocery list (the owner, 2026-11-21:
- * "selections are more for the grocery lists"). Tapping the only selected row
- * again, Clear or Esc deselects. What the bar offers is `recipeBarActions`.
- */
+/** Recipes and Meal Planning share a table. Only the planner has ticks,
+ * pantry counts, and the actions for the chosen recipes. */
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, Text, View } from 'react-native';
 import { useFolds } from '../folds';
@@ -18,7 +9,7 @@ import { Pill, Scroll } from '../ui';
 import { TickBox, okColor } from '../components/chefui';
 import { toBuyLabel } from '../chefflows';
 import {
-  RECIPE_TABLE, groupedNotes, pickedNames, readRecipeColumnWidths, recipeBarActions, recipeColumnLayout, selectedLabel, tableRows,
+  RECIPE_TABLE, canMakeGroups, groupedNotes, pickedNames, readRecipeColumnWidths, recipeBarActions, recipeColumnLayout, selectedLabel, tableRows,
   type RecipeColumn, type RecipeColumnWidths, type RecipeFact, type RecipeGroup,
 } from '../wideflows';
 import { ColumnGrip } from './ColumnGrip';
@@ -30,15 +21,16 @@ export type WideRecipesProps = {
   /** Narrowed to one section: its headers do not fold. */
   pinned: boolean;
   facts: ReadonlyMap<string, RecipeFact>;
+  planning: boolean;
   picked: readonly string[];
-  /** The recipe the detail pane shows (`shownRecipe`). */
+  /** The recipe the detail pane shows, independent of the shopping list. */
   shownId: string | null;
   onNew: () => void;
   /** Import a recipe from a photo (the review sheet). */
   onImport: () => void;
   /** The tick: in or out of the set. */
   onTick: (id: string) => void;
-  /** The row: select just this one (or, already alone, deselect). */
+  /** The row opens or closes the recipe. */
   onTap: (id: string) => void;
   onClear: () => void;
   /** Cook the one selected recipe. */
@@ -56,9 +48,10 @@ function loadColumnWidths(): RecipeColumnWidths {
 }
 
 export function WideRecipes(p: WideRecipesProps) {
+  const [canMake, setCanMake] = useState(false);
   const [paneWidth, setPaneWidth] = useState(0);
   const [preferred, setPreferred] = useState(loadColumnWidths);
-  const layout = Platform.OS === 'web' && paneWidth > 0 ? recipeColumnLayout(paneWidth, preferred) : null;
+  const layout = Platform.OS === 'web' && paneWidth > 0 ? recipeColumnLayout(paneWidth, preferred, p.planning) : null;
   const resize = (key: RecipeColumn, width: number | null) => {
     const next = { ...preferred };
     if (width === null) delete next[key];
@@ -80,10 +73,12 @@ export function WideRecipes(p: WideRecipesProps) {
   // The phone's fold state, same keys: what is shut there is shut here.
   const folderFolds = useFolds('calmind.foldedFolders.notes');
   const sectionFolds = useFolds('calmind.folded.notes');
-  const rows = tableRows(p.groups, { folders: folderFolds.shut, sections: sectionFolds.shut }, p.pinned);
-  const total = groupedNotes(p.groups).length;
-  const folderIds = p.groups.map((g) => g.folder.id);
-  const sectionIds = p.groups.flatMap((g) => g.sections.map((x) => x.section.id));
+  const filtered = p.planning && canMake;
+  const groups = filtered ? canMakeGroups(p.groups, p.facts) : p.groups;
+  const rows = tableRows(groups, { folders: folderFolds.shut, sections: sectionFolds.shut }, p.pinned);
+  const total = groupedNotes(groups).length;
+  const folderIds = groups.map((g) => g.folder.id);
+  const sectionIds = groups.flatMap((g) => g.sections.map((x) => x.section.id));
   /** A folder's or a section's heading row: a tap folds it, a hold folds its whole level. */
   const head = (folds: typeof folderFolds, level: string[], id: string, name: string, open: boolean, testID: string, style: object, children: ReactNode) => (
     <Pressable
@@ -103,11 +98,13 @@ export function WideRecipes(p: WideRecipesProps) {
     </Pressable>
   );
   return (
-    <View style={s.root} testID="wide-recipes">
+    <View style={s.root} testID={p.planning ? 'wide-planning' : 'wide-recipes'}>
       <View>
         <PaneHead
           sub={`${p.title} · ${total} ${total === 1 ? 'recipe' : 'recipes'}`}
-          right={(
+          right={p.planning ? (
+            <Pill testID="recipes-canmake" label={canMake ? '✓ Can make now' : 'Can make now'} primary={canMake} onPress={() => setCanMake((v) => !v)} />
+          ) : (
             <>
               <Pill testID="recipes-import-photo" label="From photo" onPress={p.onImport} />
               <Pill testID="recipes-new" primary label="New recipe" onPress={p.onNew} />
@@ -115,7 +112,7 @@ export function WideRecipes(p: WideRecipesProps) {
           )}
         />
         <View style={s.thead} onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)}>
-          <View style={s.cPick} />
+          {p.planning && <View style={s.cPick} />}
           <View style={[size.recipe, s.cName]} testID="recipe-col-name">
             <Text style={s.th}>Recipe</Text>
           </View>
@@ -123,15 +120,17 @@ export function WideRecipes(p: WideRecipesProps) {
             <Text style={[s.th, s.alignNum]} numberOfLines={1}>Ingredients</Text>
             {grip('ingredients', 'Ingredients')}
           </View>
-          <View style={[size.buy, s.countCell, s.countHeader]} testID="recipe-col-buy">
-            <Text style={[s.th, s.alignNum]} numberOfLines={1}>Still to buy</Text>
-            {grip('buy', 'Still to buy')}
-          </View>
+          {p.planning && (
+            <View style={[size.buy, s.countCell, s.countHeader]} testID="recipe-col-buy">
+              <Text style={[s.th, s.alignNum]} numberOfLines={1}>Still to buy</Text>
+              {grip('buy', 'Still to buy')}
+            </View>
+          )}
         </View>
       </View>
       <Scroll style={s.list} contentContainerStyle={s.listIn}>
         <View>
-          {total === 0 && p.groups.length === 0 && <Text style={s.empty}>No recipes here yet.</Text>}
+          {groups.length === 0 && <Text style={s.empty}>{filtered ? 'No recipes here match your pantry.' : 'No recipes here yet.'}</Text>}
           {rows.map((row) => {
             if (row.kind === 'folder') {
               const { id, payload: { name, color } } = row.folder;
@@ -156,7 +155,7 @@ export function WideRecipes(p: WideRecipesProps) {
             }
             const n = row.note;
             const f = p.facts.get(n.id);
-            const on = pickedSet.has(n.id);
+            const on = p.planning ? pickedSet.has(n.id) : p.shownId === n.id;
             return (
               <Pressable
                 key={n.id}
@@ -166,22 +165,26 @@ export function WideRecipes(p: WideRecipesProps) {
                 onPress={() => p.onTap(n.id)}
                 style={(st: PressableStateCallbackType) => [s.row, (st as { hovered?: boolean }).hovered && s.rowHover, on && s.rowPicked, p.shownId === n.id && s.rowShown]}
               >
-                <View style={s.cPick}>
-                  <TickBox testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
-                </View>
+                {p.planning && (
+                  <View style={s.cPick}>
+                    <TickBox testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
+                  </View>
+                )}
                 <Text testID="recipe-cell-name" style={[s.td, size.recipe, s.cName, s.name, row.inSection && s.nameInSection]} numberOfLines={1}>{n.payload.title}</Text>
                 <Text testID="recipe-cell-ingredients" style={[s.td, size.ingredients, s.countCell, s.alignNum, s.num]}>{f && f.buy !== null ? f.ingredients : '–'}</Text>
-                <Text testID="recipe-cell-buy" style={[s.td, size.buy, s.countCell, s.alignNum, f?.buy === 0 && s.have]} numberOfLines={1}>{f && f.buy !== null ? toBuyLabel(f.buy) : '–'}</Text>
+                {p.planning && (
+                  <Text testID="recipe-cell-buy" style={[s.td, size.buy, s.countCell, s.alignNum, f?.buy === 0 && s.have]} numberOfLines={2}>{f && f.buy !== null ? toBuyLabel(f.buy) : '–'}</Text>
+                )}
               </Pressable>
             );
           })}
         </View>
       </Scroll>
-      {p.picked.length > 0 && (
+      {p.planning && p.picked.length > 0 && (
         <View style={s.tray} testID="recipes-tray">
           <View style={s.trayIn}>
             <View style={s.trayText}>
-              <Text style={s.trayCount}>{p.picked.length === 1 ? p.pickedTitles[0] ?? selectedLabel(1) : selectedLabel(p.picked.length)}</Text>
+              <Text style={s.trayCount} numberOfLines={1}>{p.picked.length === 1 ? p.pickedTitles[0] ?? selectedLabel(1) : selectedLabel(p.picked.length)}</Text>
               <Text style={s.trayNames} numberOfLines={1}>{p.picked.length === 1 ? selectedLabel(1) : pickedNames(p.pickedTitles)}</Text>
             </View>
             <Pill testID="tray-clear" label="Clear" onPress={p.onClear} />
@@ -224,7 +227,7 @@ const s = themed(() => StyleSheet.create({
   nameInSection: { paddingLeft: 8 },
   cPick: { width: RECIPE_TABLE.pickWidth },
   fillName: { flex: 1, minWidth: 0 },
-  cName: { paddingRight: 12 },
+  cName: { paddingRight: 12, flexShrink: 1 },
   countCell: { paddingRight: 12 },
   countHeader: { zIndex: 1 },
   alignNum: { textAlign: 'right' },
@@ -232,7 +235,7 @@ const s = themed(() => StyleSheet.create({
   name: { fontWeight: '600' },
   dim: { color: T.dim, fontSize: 14 },
   num: { color: T.dim, fontVariant: ['tabular-nums'] },
-  have: { color: okColor(), fontWeight: '600' },
+  have: { color: okColor(), fontSize: 14, fontWeight: '600' },
   empty: { color: T.muted, fontSize: 14, padding: 24, lineHeight: 20 },
   // The bar spans the pane; what is in it lines up with the table above.
   tray: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: T.line, backgroundColor: T.surface },

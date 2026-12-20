@@ -36,18 +36,19 @@ export function readRecipeColumnWidths(json: string | null): RecipeColumnWidths 
   } catch { return {}; }
 }
 
-/** Fit the saved widths to this pane. An automatic Recipe column uses the space left by the count columns. */
-export function recipeColumnLayout(paneWidth: number, saved: RecipeColumnWidths) {
+/** Only Meal Planning reserves space for ticks and Still to buy. */
+export function recipeColumnLayout(paneWidth: number, saved: RecipeColumnWidths, planning: boolean) {
   const { minimum: min, defaultWidths, padding, pickWidth } = RECIPE_TABLE;
-  const room = Math.max(min.recipe + min.ingredients + min.buy, Math.floor(paneWidth) - 2 * padding - pickWidth);
+  const buyMin = planning ? min.buy : 0;
+  const room = Math.max(min.recipe + min.ingredients + buyMin, Math.floor(paneWidth) - 2 * padding - (planning ? pickWidth : 0));
   const { widths, free } = fitColumnWidths<RecipeColumn | 'recipe'>(room, [
     { key: 'recipe', min: min.recipe, preferred: min.recipe },
     { key: 'ingredients', min: min.ingredients, preferred: saved.ingredients ?? defaultWidths.ingredients },
-    { key: 'buy', min: min.buy, preferred: saved.buy ?? defaultWidths.buy },
+    { key: 'buy', min: buyMin, preferred: planning ? saved.buy ?? defaultWidths.buy : 0 },
   ]);
   return {
     column: { ...widths, recipe: widths.recipe + free },
-    max: { ingredients: room - widths.recipe - widths.buy, buy: room - widths.recipe - widths.ingredients },
+    max: { ingredients: room - widths.recipe - widths.buy, buy: planning ? room - widths.recipe - widths.ingredients : 0 },
   };
 }
 
@@ -136,6 +137,17 @@ export function narrowGroups(groups: readonly RecipeGroup[], folderId: string | 
 /** The notes the groups hold, flat, in table order. */
 export function groupedNotes(groups: readonly RecipeGroup[]): Rec<'note'>[] {
   return groups.flatMap((g) => g.notes);
+}
+
+/** Filter both the folder totals and the individual sections in Meal Planning. */
+export function canMakeGroups(groups: readonly RecipeGroup[], facts: ReadonlyMap<string, RecipeFact>): RecipeGroup[] {
+  const ready = (n: Rec<'note'>) => facts.get(n.id)?.buy === 0;
+  return groups.flatMap(({ folder, notes, sections }) => {
+    const visible = notes.filter(ready);
+    if (!visible.length) return [];
+    const subs = sections.map((s) => ({ ...s, notes: s.notes.filter(ready) })).filter((s) => s.notes.length > 0);
+    return [{ folder, notes: visible, sections: subs }];
+  });
 }
 
 export type TableRow =
@@ -303,60 +315,11 @@ export function isTextTarget(t: unknown): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable === true;
 }
 
-/* ── Choosing recipes: tap selects one, a tick adds to the set ─────────── */
+/* ── Meal Planning ── */
 
-/**
- * The recipe table's selection: `picked` is the set (what a shopping list is
- * made from, shared with the phone through the session), `openId` the recipe
- * the detail pane was last asked to show. The owner, 2026-11-21: "tapping on a
- * thing should be the equivalent of selecting one thing where it just brings
- * up the buttons like acctmind does" — so a tap needs no tick box, and the
- * ticks stay what they are for: picking several for the grocery list.
- */
-export type RecipeSel = { picked: readonly string[]; openId: string | null };
-
-export const NO_SELECTION: RecipeSel = { picked: [], openId: null };
-
-/** Just this one recipe, selected and shown (a tap, a search hit, leaving the
- *  editor, a duplicate just made). */
-export function selectOnly(id: string): RecipeSel {
-  return { picked: [id], openId: id };
-}
-
-/**
- * A plain tap on a row, as in a file list: it REPLACES the set with that one
- * recipe, whatever was ticked, and shows it; tapping the row that is already
- * the whole selection, and showing, deselects it.
- */
-export function tapRecipe(sel: RecipeSel, id: string): RecipeSel {
-  if (sel.picked.length === 1 && sel.picked[0] === id && sel.openId === id) return NO_SELECTION;
-  return selectOnly(id);
-}
-
-/** A tick: in or out of the set, the rest left alone. It never opens the pane
- *  (ticks are for the shopping list, as before); the bar answers to it. */
-export function tickRecipe(sel: RecipeSel, id: string): RecipeSel {
-  const picked = sel.picked.includes(id) ? sel.picked.filter((x) => x !== id) : [...sel.picked, id];
-  return { picked, openId: sel.openId };
-}
-
-/**
- * The recipe the detail pane shows: the one last tapped, while it is still in
- * the set. Read off the set so the two cannot disagree — unticking it, or a
- * selection cleared or pruned elsewhere (the phone, a Review that wrote its
- * list), closes the pane by itself.
- */
-export function shownRecipe(sel: RecipeSel): string | null {
-  return sel.openId !== null && sel.picked.includes(sel.openId) ? sel.openId : null;
-}
-
-/**
- * The pane's ✕, or the backdrop when the pane opens OVER the table (a window
- * under 1180 px): the pane closes and the selection stays, so the bar under it
- * is still there to use. Deselecting is Clear, Esc or a second tap.
- */
-export function closeRecipePane(sel: RecipeSel): RecipeSel {
-  return { picked: sel.picked, openId: null };
+/** Only ticks change the plan. Opening a recipe is independent of these ids. */
+export function tickRecipe(picked: readonly string[], id: string): string[] {
+  return picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
 }
 
 /** What the bar at the foot offers. One recipe: Cook (primary) and Add to

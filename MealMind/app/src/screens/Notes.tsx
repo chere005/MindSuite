@@ -12,12 +12,12 @@
  */
 import React, { memo, useEffect, useMemo, useState, useRef } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View, type PanResponderInstance } from 'react-native';
-import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant , recipeStillToBuy } from '@calmind/core';
+import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant, recipeStillToBuy } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
 import { UnitBadge } from '../components/IngredientBadge';
 import { RichText } from '../components/RichText';
-import { useNav } from '../nav';
+import { TAB_LABEL, useNav } from '../nav';
 import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { FolderPick, useFolderView } from '../components/FolderPick';
@@ -35,8 +35,8 @@ import { SyncDot, syncWord } from '../components/SyncDot';
 import { useToast } from '../components/Toast';
 import { ingredientsOf, pantryTexts } from '../addToShopping';
 import { stillToBuyCounts, toBuyLabel } from '../chefflows';
-import { recipeBarActions } from '../wideflows';
-import { okColor } from '../components/chefui';
+import { recipeBarActions, tickRecipe } from '../wideflows';
+import { okColor, TickBox } from '../components/chefui';
 import { newCook, newReview, useChefSession } from '../session';
 import { newSection } from '../sectionflows';
 import { EditExit } from '../components/EditExit';
@@ -174,7 +174,7 @@ function NoteBody({ body, recipe, onLine }: { body: string; recipe: boolean; onL
  *  editor calls `onExit`, and Cook is the frame's, not a sheet. */
 export type NotesWide = { onExit: () => void; onCook: (noteId: string, variantId: string | null) => void };
 
-export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: string | null; onOpenConsumed?: () => void; wide?: NotesWide }) {
+export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { planning?: boolean; openNoteId?: string | null; onOpenConsumed?: () => void; wide?: NotesWide }) {
   const { recs, mutate, sharedRecs, sharedPartnerLabel, syncState, persistFailed } = useStore();
   const nav = useNav();
   const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = useFolderView('notes');
@@ -265,24 +265,8 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
   // The suite's page edit mode: long-press a row to enter, tap away or
   // Escape to leave; grips and row controls exist only inside it.
   const [pageEdit, setPageEdit] = useState(false);
-  /**
-   * The recipes ticked, for "add to the shopping list".
-   *
-   * INDEPENDENT OF EDIT MODE since 2026-09-16 — the owner: "always show the
-   * selection circles, not just in edit mode.. edit mode just brings up
-   * dragging icons and other buttons.. when an item is selected, it brings up
-   * the 1 Selected pane". Selection used to BE what edit mode was for, which
-   * made the commonest thing on this screen — pick three recipes, send them
-   * to the list — cost a mode you first had to know how to enter.
-   *
-   * So the circle is always drawn, the PickBar answers to the SELECTION
-   * rather than to the mode, and leaving edit mode no longer clears what you
-   * picked: nothing about it was ever invisible, and Clear is right there in
-   * the bar. What edit mode still owns is the grips, the date chips, the
-   * duplicate and delete buttons — the things that change a recipe rather
-   * than choose one.
-   */
-  // The picks, the Review and the Cook live in the session above both layouts.
+  // The two tabs share the folder tree and recipe reader. Only Meal Planning
+  // shows the session's picks and compares recipes with the pantry.
   const { picked: selected, setPicked: setSelected, setReview, setCook } = useChefSession();
   /** The "Can make now" filter: only recipes with nothing left to buy. */
   const [canMake, setCanMake] = useState(false);
@@ -293,13 +277,13 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
    * never per row per render. Cached by (body, pantry), so typing in one
    * recipe re-reads that recipe only.
    */
-  const toBuy = useMemo(() => stillToBuyCounts(
+  const toBuy = useMemo(() => planning ? stillToBuyCounts(
     recs.filter((r): r is Rec<'note'> => r.type === 'note' && !r.deleted && isRecipeNote(r.payload)),
     pantryTexts(recs), recipeStillToBuy, ingredientsOf, countCache.current,
-  ), [recs]);
+  ) : null, [planning, recs]);
   const endEdit = () => setPageEdit(false);
   const toggleSelected = (id: string) =>
-    setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+    setSelected((cur) => tickRecipe(cur, id));
   /**
    * The DOUBLE TAP into edit mode (the owner, 2026-08-21).
    *
@@ -484,25 +468,26 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
   const [addingSection, setAddingSection] = useState<string | null>(null); // folderId
   const [newSecName, setNewSecName] = useState('');
 
-  const { folders, sectionsOf, notesOf, selectableIds } = useMemo(() => {
-    const folders = visibleFolders;
+  const { folders, sectionsOf, notesOf } = useMemo(() => {
     const sections = recs.filter((r): r is Rec<'section'> => r.type === 'section').sort(byRecOrd);
-    const notes = recs.filter((r): r is Rec<'note'> => r.type === 'note' && (!canMake || toBuy.get(r.id) === 0)).sort(byRecOrd);
+    const notes = recs.filter((r): r is Rec<'note'> => r.type === 'note' && (!canMake || toBuy?.get(r.id) === 0)).sort(byRecOrd);
     // Grouped once (sorted order kept), so a lookup is a Map hit rather than a
     // filter over every record — it is called per section and per row, per render.
     const secByFolder = new Map<string, Rec<'section'>[]>();
-    for (const x of sections) { const a = secByFolder.get(x.payload.folderId); if (a) a.push(x); else secByFolder.set(x.payload.folderId, [x]); }
     const noteBySec = new Map<string, Rec<'note'>[]>();
     for (const x of notes) { const a = noteBySec.get(x.payload.sectionId); if (a) a.push(x); else noteBySec.set(x.payload.sectionId, [x]); }
+    // Empty sections are places to add recipes, but have nothing to pick.
+    for (const x of sections) {
+      if (planning && !noteBySec.has(x.id)) continue;
+      const a = secByFolder.get(x.payload.folderId);
+      if (a) a.push(x);
+      else secByFolder.set(x.payload.folderId, [x]);
+    }
+    const folders = planning ? visibleFolders.filter((f) => secByFolder.has(f.id)) : visibleFolders;
     const sectionsOf = (fid: string) => secByFolder.get(fid) ?? NO_SECTIONS;
     const notesOf = (sid: string) => noteBySec.get(sid) ?? NO_NOTES;
-    // Everything Select-all can reach: the recipes that are ON SCREEN, in the
-    // folders currently shown. Not every note in the store — selecting rows
-    // that are folded away, filtered out or a partner's would hand the
-    // shopping list ingredients from recipes nobody can see they picked.
-    const selectableIds = folders.flatMap((f) => sectionsOf(f.id).flatMap((sec) => notesOf(sec.id).map((n) => n.id)));
-    return { folders, sectionsOf, notesOf, selectableIds };
-  }, [recs, visibleFolders, canMake, toBuy]);
+    return { folders, sectionsOf, notesOf };
+  }, [recs, visibleFolders, planning, canMake, toBuy]);
 
   /** Every section, so the button can both act and show which way it points. */
   const mySectionIds = folders.flatMap((f) => sectionsOf(f.id).map((x) => x.id));
@@ -513,7 +498,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
   // place those blocks render — counting sections that are not drawn would
   // make the arrow point the wrong way for a reason nobody could see.
   const sharedSectionIds =
-    view === 'all' && sharedPartner
+    !planning && view === 'all' && sharedPartner
       ? visibleShared.flatMap((f) =>
           sharedRecs
             .filter((r): r is Rec<'section'> => r.type === 'section' && r.payload.folderId === f.id)
@@ -524,7 +509,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
   /** The folder level, keyed exactly as its carets key their folds. */
   const allFolderIds = [
     ...folders.map((f) => f.id),
-    ...(view === 'all' && sharedPartner ? visibleShared.map((f) => `sh:${f.id}`) : []),
+    ...(!planning && view === 'all' && sharedPartner ? visibleShared.map((f) => `sh:${f.id}`) : []),
   ];
   /**
    * Hold a caret, fold its whole level — the collapse-all button's job, moved
@@ -608,7 +593,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
     return m;
   }, [flatRows]);
   const flatIdxOf = (id: string) => flatIdx.get(id) ?? -1;
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const selectedSet = useMemo(() => planning ? new Set(selected) : null, [planning, selected]);
   // PERFORMANCE: a drag move or a tick re-renders this whole screen. Rows are
   // memoised (`NoteRow`) and reach their handlers through ONE stable `h` that
   // reads the latest closures from a ref, so only rows whose own props moved render.
@@ -633,6 +618,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
       grip: (i) => live.current.drag.handleFor(i),
       swipeHandlers: (id) => live.current.swipe.handlersFor(id),
       toggle: (id) => live.current.toggleSelected(id),
+      open: (id) => live.current.setOpenId(id),
       onHold: () => { const l = live.current; l.justHeld.current = true; l.setPageEdit(true); },
       onRowPress: (id) => {
         const l = live.current;
@@ -738,17 +724,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
     return [...seen].map(([id, label]) => ({ id, label }));
   }, [goesChoices]);
 
-  // The suite carries the folder-head + in Notes as well as Reminders, always
-  // shown rather than hidden in edit mode. Without it there was NO way to make
-  // a note section at all: normalize seeds one per folder and that was that.
-  /**
-   * The selected recipes, turned into shopping rows.
-   *
-   * The work is `addToShopping`, which the Recipe page's Shop button shares —
-   * the pantry filter, where the rows land and what to say when nothing was
-   * added are one behaviour, and a second copy of it would drift the first
-   * time one of the three changed. What is left here is the selection.
-   */
+  // Picks can span folders. Use the live records when starting a review.
   const selectedNotes = () => selected
     .map((id) => recs.find((r): r is Rec<'note'> => r.type === 'note' && r.id === id && !r.deleted))
     .filter((n): n is Rec<'note'> => n !== undefined);
@@ -764,7 +740,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
     if (picked.length !== 1) return;
     setCook(newCook([picked[0]!.id], picked[0]!.id, null));
   };
-  const barActions = recipeBarActions(selected.length).map((a) => (a.id === 'cook'
+  const barActions = recipeBarActions(planning ? selected.length : 0).map((a) => (a.id === 'cook'
     ? { label: a.label, testID: 'recipes-cook', onPress: cookOne }
     : { label: a.label, testID: 'recipes-to-shopping', onPress: makeShoppingList }));
   const copyMarkdown = (n: Rec<'note'>) => {
@@ -859,7 +835,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
   };
 
   if (wide && (!openId || gone)) return null;
-  if (sharedView && sharedPartner) {
+  if (!planning && sharedView && sharedPartner) {
     return <SharedNotes viewKey={sharedView} partner={sharedPartner} />;
   }
 
@@ -1454,33 +1430,27 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
 
   return (
     <View style={s.page}>
-      {/* Right of the name, as in Reminders and as the owner asked.
-
-          NO CONTROLS. The pencil went 2026-09-16 (the owner: "get rid of the edit
-          button on the top bar") — holding a row is the way in, and it is the
-          way in on all three lists now. It had been the top bar's since
-          2026-08-21, when hold-tap was the only route and that is a gesture
-          you have to already know about; what makes it discoverable now is
-          that the three screens agree. */}
-      {/* The folder pie is back in the bar, left of the username (the owner,
-          2026-11-21: "if there are folders this is where they should be as an
-          icon this size"), the same 32px ring CalMind's folders wear. */}
-      <TopBar title="Recipes" picker={<FolderPick app="notes" />} />
+      <TopBar title={planning ? TAB_LABEL.planning : TAB_LABEL.notes} wrapTitle={planning} picker={<FolderPick app="notes" />} />
       <View style={s.filterRow}>
-        <Pressable
-          testID="recipes-canmake"
-          accessibilityRole="button"
-          accessibilityState={{ selected: canMake }}
-          onPress={() => setCanMake((v) => !v)}
-          style={[s.filterChip, canMake && s.filterChipOn]}
-        >
-          <Text style={[s.filterText, canMake && s.filterTextOn]}>Can make now</Text>
-        </Pressable>
-        {canMake && <Text style={s.filterNote}>Recipes with nothing left to buy</Text>}
-        <View style={s.filterGrow} />
-        <Pressable testID="recipes-import-photo" accessibilityRole="button" onPress={() => setImportOpen(true)} style={s.filterChip}>
-          <Text style={s.filterText}>From photo</Text>
-        </Pressable>
+        {planning ? (
+          <>
+            <Pressable
+              testID="recipes-canmake"
+              accessibilityRole="button"
+              aria-pressed={canMake}
+              accessibilityState={{ selected: canMake }}
+              onPress={() => setCanMake((v) => !v)}
+              style={[s.filterChip, canMake && s.filterChipOn]}
+            >
+              <Text style={[s.filterText, canMake && s.filterTextOn]}>Can make now</Text>
+            </Pressable>
+            {canMake && folders.length > 0 && <Text style={s.filterNote}>Recipes with nothing left to buy</Text>}
+          </>
+        ) : (
+          <Pressable testID="recipes-import-photo" accessibilityRole="button" onPress={() => setImportOpen(true)} style={s.filterChip}>
+            <Text style={s.filterText}>From photo</Text>
+          </Pressable>
+        )}
       </View>
       {importOpen && <RecipeImport onClose={() => setImportOpen(false)} onSave={saveImported} />}
       {/* A live drag holds the scroll still — see Habits for the why. */}
@@ -1495,6 +1465,12 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
           onExit={() => { if (swipe.swiped !== null) swipe.clear(); else endEdit(); }}
           style={s.scroll}
         >
+        {planning && folders.length === 0 && (
+          <Text style={s.filterNote}>
+            {canMake ? 'No recipes here match your pantry.' : visibleFolders.length === 0
+              ? 'Choose one of your recipe folders to plan meals.' : 'Add a recipe in Recipes to start planning.'}
+          </Text>
+        )}
         {folders.map((f) => (
           <View key={f.id} style={s.folderBlock}>
             {/* The header ROW is the reliable way out: always on screen, full
@@ -1521,7 +1497,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
                 onLongPress={() => foldAllFolders(!foldedFolders.has(f.id))}
               />
               <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
-              <CircleBtn testID={`foldadd-${f.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAddingSection(f.id); setNewSecName(''); }} />
+              {!planning && <CircleBtn testID={`foldadd-${f.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAddingSection(f.id); setNewSecName(''); }} />}
               <View style={s.folderRule} />
             </View>
             {addingSection === f.id && (
@@ -1556,7 +1532,9 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
                     onPress={() => toggleNFold(sec.id)}
                     onLongPress={() => foldAllSections(!nfolded.has(sec.id))}
                   />
-                  {renamingSec === sec.id ? (
+                  {planning ? (
+                    <Text style={s.secName}>{sec.payload.name}</Text>
+                  ) : renamingSec === sec.id ? (
                     <Field
                       testID="nsec-rename"
                       value={renameSecText}
@@ -1592,7 +1570,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
                       <Text style={s.secName}>{sec.payload.name}</Text>
                     </Pressable>
                   )}
-                  <CircleBtn testID={`secadd-${sec.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => addNote(sec)} />
+                  {!planning && <CircleBtn testID={`secadd-${sec.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => addNote(sec)} />}
                   {/* No × on a folder's ONLY section, exactly as the suite
                       does it: "No × on a folder's only section — its last
                       section can't be deleted." core's deleteSection refuses
@@ -1623,11 +1601,11 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
                       n={n}
                       idx={fi}
                       pageEdit={pageEdit}
-                      picked={selectedSet.has(n.id)}
+                      picked={selectedSet?.has(n.id)}
                       slotHere={drag.slot !== null && fi === drag.slot}
                       dragDy={drag.dragIdx !== null && fi === drag.dragIdx ? drag.dragDy : null}
                       swiped={swipe.swiped === n.id}
-                      toBuy={toBuy.get(n.id)}
+                      toBuy={toBuy?.get(n.id)}
                       h={h}
                     />
                   );
@@ -1637,7 +1615,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
             {secDrag.lineKey === `end:${f.id}` && <View style={s.dropLine} />}
           </View>
         ))}
-        {view === 'all' && sharedPartner &&
+        {!planning && view === 'all' && sharedPartner &&
           visibleShared
             .slice()
             .sort(byRecOrd)
@@ -1706,21 +1684,11 @@ export function Notes({ openNoteId, onOpenConsumed, wide }: { openNoteId?: strin
         {pageEdit && <Pressable style={s.editBackdropFill} onPress={endEdit} />}
         </EditExit>
       </Scroll>
-      {/* What the selection is FOR. A bar rather than a top-bar button: it
-          appears only when something is chosen, it says how many, and it sits
-          where the thumb already is. */}
-      {/* ALWAYS SHOWING (the owner, 2026-09-16), on all three lists. It was the
-          only thing that said how many were picked and it appeared only once
-          something was — so the count you wanted before choosing was the one
-          thing you could not see, and All was behind a mode. */}
-      {/* What it offers follows the count (`recipeBarActions`): one selected
-          is Cook and Add to shopping list, several are Make shopping list.
-          Never "Cook these" — a second recipe is added inside Cook. */}
-      {(
+      {planning && (
         <PickBar
           prefix="recipes"
           count={selected.length}
-          onAll={() => setSelected(selectableIds)}
+          onAll={() => setSelected([...flatIdx.keys()])}
           onClear={() => setSelected([])}
           onDelete={deleteSelected}
           {...(barActions.length > 0 ? { actions: barActions } : {})}
@@ -1951,6 +1919,7 @@ type NoteHandlers = {
   grip: (i: number) => PanResponderInstance['panHandlers'];
   swipeHandlers: (id: string) => PanResponderInstance['panHandlers'];
   toggle: (id: string) => void;
+  open: (id: string) => void;
   onHold: () => void;
   onRowPress: (id: string) => void;
   dateChip: (id: string) => void;
@@ -1963,7 +1932,8 @@ type NoteRowProps = {
   n: Rec<'note'>;
   idx: number;
   pageEdit: boolean;
-  picked: boolean;
+  /** Undefined in Recipes, where rows only open the recipe. */
+  picked?: boolean;
   slotHere: boolean;
   /** Non-null only on the row being dragged: its travel. */
   dragDy: number | null;
@@ -1975,38 +1945,24 @@ type NoteRowProps = {
 
 /** One recipe row. Memoised: a pointermove or a tick re-renders only the rows whose props moved. */
 const NoteRow = memo(function NoteRow({ n, idx, pageEdit, picked, slotHere, dragDy, swiped, toBuy, h }: NoteRowProps) {
+  const planning = picked !== undefined;
   return (
     <View>
       {slotHere && <View style={s.dropLine} />}
-      <View ref={h.reg(idx)} {...(pageEdit ? {} : h.swipeHandlers(n.id))} style={[s.row, s.rowNoSelect, dragDy !== null && { opacity: 0.55, transform: [{ translateY: dragDy }] }]}>
+      <View ref={h.reg(idx)} {...(pageEdit || planning ? {} : h.swipeHandlers(n.id))} style={[s.row, s.rowNoSelect, dragDy !== null && { opacity: 0.55, transform: [{ translateY: dragDy }] }]}>
         <View testID="note-grip" {...(pageEdit ? h.grip(idx) : {})} style={[s.rowGrip, !pageEdit && s.gripHidden]} pointerEvents={pageEdit ? 'auto' : 'none'} hitSlop={6}>
           <WebHitSlop slop={6} />
           <Text style={s.rowGripText}>≡</Text>
         </View>
-        {/* The tick, ALWAYS — it leads the row rather than hiding behind the
-            other controls, and it is the one control here that no longer
-            waits on a mode. */}
-        <Pressable
-          testID={`recipe-pick-${n.payload.title}`}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: picked }}
-          accessibilityLabel={`Select ${n.payload.title}`}
-          onPress={() => h.toggle(n.id)}
-          hitSlop={8}
-          style={s.pickWrap}
-        >
-          <WebHitSlop slop={8} />
-          <View style={[s.pick, picked && s.pickOn]}>
-            {picked && <Text style={s.pickTick}>✓</Text>}
-          </View>
-        </Pressable>
+        {planning && (
+          <TickBox round testID={`recipe-pick-${n.payload.title}`} on={picked}
+            label={`Select ${n.payload.title}`} onPress={() => h.toggle(n.id)} />
+        )}
         <Pressable
           testID="note-row"
-          onPress={() => h.onRowPress(n.id)}
-          // Edit mode, and NOTHING selected by arriving in it: the gesture
-          // asks for the grips, and a PickBar that opened by itself would be
-          // answering a question nobody asked.
-          onLongPress={h.onHold}
+          accessibilityRole="button"
+          onPress={() => planning ? h.open(n.id) : h.onRowPress(n.id)}
+          onLongPress={planning ? undefined : h.onHold}
           delayLongPress={350}
           style={s.rowBody}
         >
@@ -2051,12 +2007,11 @@ const s = themed(() => StyleSheet.create({
   toBuy: { color: T.dim, fontSize: 13, marginTop: 1 },
   toBuyOk: { color: okColor(), fontWeight: '600' },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
-  filterGrow: { flex: 1 },
   filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: T.line },
   filterChipOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   filterText: { color: T.dim, fontSize: 14, fontWeight: '600' },
   filterTextOn: { color: T.accent },
-  filterNote: { color: T.muted, fontSize: 13 },
+  filterNote: { color: T.muted, fontSize: 13, flexShrink: 1 },
   toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   // flexGrow so the edit backdrop below the list has leftover height to take.
   // 8pt below the divider on every tab. Measured before touching it: 6 on
@@ -2135,20 +2090,6 @@ const s = themed(() => StyleSheet.create({
   sharedFolderChip: { color: T.text, fontSize: 15, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   gripHidden: { opacity: 0 },
   editBackdropFill: { flexGrow: 1, minHeight: 160 },
-  // The selection tick. Sized like the reminder checkbox so a row in edit
-  // mode has the same left edge it has on the Reminders tab.
-  pickWrap: { paddingRight: 8 },
-  pick: {
-    width: 20, height: 20, borderRadius: 10,
-    borderWidth: 2, borderColor: T.muted,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  pickOn: { backgroundColor: T.accent, borderColor: T.accent },
-  pickTick: { color: T.accentInk, fontSize: 12, fontWeight: '700', lineHeight: 14 },
-  // Above the tab bar, full width of the page column. Not absolutely
-  // positioned: inside a Modal-free screen it can simply be the last child,
-  // and a bar that is part of the layout cannot end up under the home
-  // indicator the way an absolute one does.
   pickGo: { backgroundColor: T.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
   pickGoText: { color: T.accentInk, fontSize: 14, fontWeight: '700' },
   // The variant picker and its menu. The menu is an ordinary block under the

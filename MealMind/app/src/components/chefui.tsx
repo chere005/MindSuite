@@ -25,7 +25,7 @@ export function TickBox({ on, onPress, label, testID, round = false }: {
     <Pressable
       testID={testID}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: on }}
+      aria-checked={on}
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={8}

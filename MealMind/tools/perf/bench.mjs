@@ -255,7 +255,7 @@ async function signupAndSeed(ctx) {
 async function center(loc) { const b = await loc.boundingBox(); if (!b) throw new Error('no box'); return { x: b.x + b.width / 2, y: b.y + b.height / 2, b }; }
 
 /** The wide layout's sidebar names the recipes tab `side-recipes`; the phone tab bar calls it `tab-notes`. */
-const SIDE = { notes: 'recipes', shopping: 'shopping', pantry: 'pantry' };
+const SIDE = { notes: 'recipes', planning: 'planning', shopping: 'shopping', pantry: 'pantry' };
 /** Open the app on a tab through whichever layout the viewport gets: the phone tab bar or the wide sidebar. */
 async function openPage(ctx, tab, vp) {
   const page = await ctx.newPage();
@@ -386,10 +386,12 @@ const SCENARIOS = {
   async shopping(ctx, vp, rec, skip) { await listScenario('shopping', ctx, vp, rec, skip); },
   async pantry(ctx, vp, rec, skip) { await listScenario('pantry', ctx, vp, rec, skip); },
   async recipes(ctx, vp, rec, skip) {
-    const { page, cdp, wide } = await openPage(ctx, 'notes', vp);
+    const { page, cdp, wide } = await openPage(ctx, 'planning', vp);
     // The wide recipe table ticks with its own circle per row; it has no hold-to-edit and no grips.
     const picks = page.locator(wide ? '[data-testid^="wide-pick-"]' : '[data-testid^="recipe-pick-"]');
     await picks.first().waitFor();
+    const counts = page.getByTestId(wide ? 'recipe-cell-buy' : 'note-tobuy');
+    await counts.first().waitFor();
     const n = 12;
     const tgt = picks.nth(n);
     await tgt.scrollIntoViewIfNeeded();
@@ -399,12 +401,16 @@ const SCENARIOS = {
       const b = await timedClick(page, picks.nth(n)); rec('recipes.uncheck', b);
       await expectTick(picks.nth(n), false, 'recipes tick off');
     }
+    await page.getByTestId(wide ? 'side-recipes' : 'tab-notes').click();
+    await page.getByTestId('recipes-import-photo').waitFor();
+    if (await picks.count() || await counts.count()) throw new Error('Planning controls leaked into Recipes');
     if (wide) {
       skip('recipes.drag', 'wide layout has no recipe grips');
       skip('recipes.sectiondrag', 'wide layout has no section grips');
       await cdp.detach(); await page.close();
       return;
     }
+    await page.getByTestId('note-row').nth(n).scrollIntoViewIfNeeded();
     await longPress(page, page.getByTestId('note-row').nth(n));
     const grips = page.getByTestId('note-grip');
     await grips.nth(n).scrollIntoViewIfNeeded();
