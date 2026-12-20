@@ -1,7 +1,11 @@
 import { expect, test, vi } from 'vitest';
 
 // The component file imports react-native, the store and the theme; only the two pure functions are under test.
-vi.mock('react-native', () => ({ StyleSheet: { create: (x: unknown) => x }, Text: 'Text', View: 'View' }));
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  StyleSheet: { create: (x: unknown) => x },
+  Text: 'Text', TextInput: 'TextInput', View: 'View',
+}));
 vi.mock('../src/store', () => ({ useStore: () => ({}) }));
 vi.mock('../src/theme', () => ({ themed: (f: () => unknown) => f(), T: { danger: 'danger', gold: 'gold', accent: 'accent', dim: 'dim' } }));
 vi.mock('../src/ui', () => ({ SYNC_DOT: 8 }));
