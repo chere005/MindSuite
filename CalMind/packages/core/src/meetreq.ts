@@ -2,9 +2,7 @@
  * Meeting requests (the owner's ask, 2026-08-19): a PUBLIC page at
  * <app>/request offers his open hours to anyone with the link — requestable
  * inside the day's window unless his calendar says otherwise, about an hour
- * each, only the start time is chosen. The window is his week, not one
- * number: every day 10am–8pm, except Tuesday opens at 2pm and Friday and
- * Saturday run to 11pm (settled on the third pass, 2026-08-19).
+ * each, only the start time is chosen.
  * A request arrives as a `meetreq` RECORD in his own
  * store, appended server-side by the anonymous endpoint, so it reaches every
  * device through ordinary sync with no new plumbing.

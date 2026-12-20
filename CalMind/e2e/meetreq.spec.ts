@@ -78,11 +78,8 @@ test('a stranger requests, the busy hour is not offered, and the owner answers a
   // No login gate, no tab bar — this is the public page, not the app.
   await expect(pub.getByTestId('tab-reminders')).toHaveCount(0);
 
-  // Tomorrow is open; its 2pm is not on offer, its neighbours are. Every
-  // hour this spec touches sits in 15:00–19:00 — the one stretch open on
-  // EVERY weekday (Tuesday opens at 2pm; the busy event takes 14:00), so
-  // the test cannot care which day it runs on. The weekday windows
-  // themselves are pinned server-side (server/tools/test.php).
+  // Tomorrow is open; its 2pm is not on offer, its neighbours are.
+  // The 3–5pm starts used below are inside every day's window.
   const cell = pub.getByLabel(tomorrow, { exact: true }).first();
   await expect
     .poll(async () => (await cell.getAttribute('aria-disabled')) !== 'true', { timeout: 15_000 })

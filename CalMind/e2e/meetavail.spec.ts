@@ -37,7 +37,7 @@ const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The next Monday — always 1..7 days ahead, so never today, and always a
- *  10am–8pm day, which is the window every hour below assumes. */
+ *  10am–7pm day, which is the window every hour below assumes. */
 function nextMonday(): string {
   const d = new Date();
   d.setHours(12, 0, 0, 0);

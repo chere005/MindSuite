@@ -1650,19 +1650,14 @@ function handle_recipe_archive(array $cfg, array $in): never
 const MEETREQ_IP_MAX = 5;      // creates per IP per hour — it is a public write
 const MEETREQ_PENDING_MAX = 200; // a flood must not balloon the store
 
-/** The day's requestable window as [startHour, endHourExclusive) — the owner's
- *  hours (2026-08-19, settled on the third pass): every day 10am–8pm, except
- *  Tuesday opens at 2pm and Friday/Saturday run to 11pm. The end is
- *  exclusive, so the last ~1h slot starts one hour before close. */
+/** One-hour meetings must finish by 7pm, or 10pm on Friday and Saturday. */
 function meetreq_window(string $date): array
 {
     $dow = (int) date('N', strtotime($date)); // 1 = Monday … 7 = Sunday
-    if ($dow === 2) { return [14, 20]; }
-    if ($dow === 5 || $dow === 6) { return [10, 23]; }
-    return [10, 20];
+    return [10, ($dow === 5 || $dow === 6) ? 22 : 19];
 }
 
-/** '10am', '2pm', '11pm' — how a window edge reads in a refusal. */
+/** Format a window edge for a refusal. */
 function meetreq_hour_label(int $h): string
 {
     $h12 = $h % 12 === 0 ? 12 : $h % 12;

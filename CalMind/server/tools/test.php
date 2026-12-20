@@ -1542,7 +1542,7 @@ t('the public slot list is the window minus the calendar, and only open/closed l
     $u = 'mru' . time();
     $tok = meetreq_owner_token();
     // Two events on a fixed weekday — the window varies by day now, so the
-    // expectation below is only right on a 10am–8pm day. 'next monday' is
+    // expectation below is only right on a 10am–7pm day. 'next monday' is
     // always strictly in the future (from a Monday it means +7), so no
     // passed-hours-today arithmetic can leak in. A timed event at 14:00
     // blocks 14:00; one with an end spanning two slots (10:30–12:10) blocks
@@ -1556,7 +1556,7 @@ t('the public slot list is the window minus the calendar, and only open/closed l
     $r = api(['action' => 'meetreq_slots', 'user' => $u, 'from' => $d, 'days' => 1]);
     eq(200, $r['status'], 'public, no auth');
     $slots = $r['body']['days'][$d] ?? null;
-    eq(['13:00', '15:00', '16:00', '17:00', '18:00', '19:00'], $slots, 'window minus the busy hours, timeless blocking nothing');
+    eq(['13:00', '15:00', '16:00', '17:00', '18:00'], $slots, 'window minus the busy hours, timeless blocking nothing');
     ok(!str_contains(json_encode($r['body']), 'SECRET-TITLE'), 'and no event content leaks');
     $same = api(['action' => 'meetreq_slots', 'from' => $d, 'days' => 1]);
     eq($slots, $same['body']['days'][$d], 'a supplied username cannot select a different calendar');
@@ -1584,7 +1584,7 @@ function avail_put(string $tok, string $date, array $off, array $on, int $update
 
 t('the owner sees his whole window, busy hours included; nobody else has an editor', function () {
     $tok = meetreq_owner_token();
-    $d = date('Y-m-d', strtotime('next monday'));   // a 10am–8pm day
+    $d = date('Y-m-d', strtotime('next monday'));   // a 10am–7pm day
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [
         ['id' => 'av-ev1', 'type' => 'event', 'updated' => 1, 'payload' => ['text' => 'Standup', 'date' => $d, 'time' => '14:00', 'repeat' => null, 'calendarId' => 'c', 'ord' => 'a']],
     ]], $tok);
@@ -1595,7 +1595,7 @@ t('the owner sees his whole window, busy hours included; nobody else has an edit
     eq(200, $r['status']);
     ok($r['body']['owner'] === true, 'the request page is his, so he gets the editor');
     $times = array_column($r['body']['slots'], 'time');
-    eq(['10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'], $times,
+    eq(['10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'], $times,
         'the WHOLE window — the busy hour is not omitted from his own view');
     $busy = array_column($r['body']['slots'], 'busy', 'time');
     ok($busy['14:00'] === true && $busy['13:00'] === false, 'and the clash is flagged rather than removed');
@@ -1637,7 +1637,7 @@ t('his settings are the final say — closed hours vanish, opened clashes come b
     ok(in_array('15:00', $slots(), true), 'the hour he re-opened is back');
 
     // A day switched off entirely offers nothing at all.
-    avail_put($tok, $d, ['10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00'], [], 4);
+    avail_put($tok, $d, ['10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00'], [], 4);
     eq([], $slots(), 'All-off empties the day');
 
     // A tombstoned record is no override: the rules resume, clash and all.
@@ -1690,39 +1690,26 @@ t('a create is validated against the same rule, lands as a record, and syncs bac
     eq(2, count(array_filter($afterGhost['body']['changes'], fn($c) => $c['type'] === 'meetreq' && !$c['deleted'])), 'the request still lands only in the configured owner account');
 });
 
-t('the window is the owner\'s week: Tuesday from 2pm, Friday and Saturday to 11pm', function () {
-    // A user that does not exist is fine here: the slot list computes over an
-    // empty calendar (the full window), and a window refusal happens BEFORE
-    // the account check and BEFORE the throttle — so this block spends none
-    // of the hour's per-IP budget the throttle test below counts on.
-    $u = 'mrw' . time();
+t('request hours run from 10am to 7pm Sunday–Thursday and to 10pm Friday–Saturday', function () {
     meetreq_owner_token();
-    $day = fn(string $when) => date('Y-m-d', strtotime($when));
-    $slots = fn(string $d) => api(['action' => 'meetreq_slots', 'user' => $u, 'from' => $d, 'days' => 1])['body']['days'][$d];
-    eq(['14:00', '15:00', '16:00', '17:00', '18:00', '19:00'], $slots($day('next tuesday')), 'Tuesday opens at 2pm');
-    $fri = $slots($day('next friday'));
-    eq('10:00', $fri[0], 'Friday still opens at 10am');
-    eq('22:00', end($fri), 'and its last ~1h start is 10pm');
-    eq(13, count($fri), 'thirteen starts, 10am through 10pm');
-    eq($fri, $slots($day('next saturday')), 'Saturday keeps Friday\'s hours');
-    $sun = $slots($day('next sunday'));
-    eq(['10:00', '19:00'], [$sun[0], end($sun)], 'Sunday is the plain 10am–8pm day');
-    // The create refuses OUTSIDE the day's own window, and says which window.
-    $early = api(['action' => 'meetreq_create', 'user' => $u, 'name' => 'W', 'email' => 'w@x.com', 'date' => $day('next tuesday'), 'time' => '10:00']);
-    eq(400, $early['status'], 'Tuesday 10am refuses');
-    ok(str_contains((string) $early['body']['error'], '2pm to 8pm'), 'naming Tuesday\'s hours');
-    $late = api(['action' => 'meetreq_create', 'user' => $u, 'name' => 'W', 'email' => 'w@x.com', 'date' => $day('next sunday'), 'time' => '22:00']);
-    eq(400, $late['status'], 'Sunday 10pm refuses');
-    ok(str_contains((string) $late['body']['error'], '10am to 8pm'), 'naming Sunday\'s hours');
-    // 11pm is the CLOSE, not a start — the end stays exclusive on late days.
-    $close = api(['action' => 'meetreq_create', 'user' => $u, 'name' => 'W', 'email' => 'w@x.com', 'date' => $day('next friday'), 'time' => '23:00']);
-    eq(400, $close['status'], 'Friday 11pm refuses — it is the close');
+    $from = date('Y-m-d', strtotime('next sunday'));
+    $week = api(['action' => 'meetreq_slots', 'from' => $from, 'days' => 7])['body']['days'];
+    foreach (['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as $i => $day) {
+        $date = date('Y-m-d', strtotime("$from +$i days"));
+        $starts = array_map(fn($h) => "$h:00", range(10, $i < 5 ? 18 : 21));
+        eq($starts, $week[$date], "$day offers every full hour inside the window");
+    }
+    foreach ([['tuesday', '09:00', '7pm'], ['sunday', '19:00', '7pm'], ['friday', '22:00', '10pm']] as [$day, $time, $close]) {
+        $r = api(['action' => 'meetreq_create', 'name' => 'W', 'email' => 'w@x.com',
+            'date' => date('Y-m-d', strtotime("next $day")), 'time' => $time]);
+        eq(400, $r['status'], "$day refuses $time");
+        ok(str_contains((string) $r['body']['error'], "10am to $close"), "$day names its hours");
+    }
 });
 
 t('the create throttle holds, per IP, and the mail stub logs without sending', function () use ($scratch) {
     $u = 'mrt' . time();
     $tok = meetreq_owner_token();
-    // A fixed weekday again: these morning starts are only in Monday's window.
     $d = date('Y-m-d', strtotime('next monday'));
     // The bucket is emptied first, and that is not tidiness. The whole
     // harness is ONE IP, so this used to start from "the tests above spent
