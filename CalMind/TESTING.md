@@ -1046,7 +1046,8 @@ are drawn inside the delay and reach the owner, a forced 403 is taken back and t
 ## server/ — the API contract (PHP over real HTTP)
 
 `server/tools/test.php` checks all seven days of meeting starts, rejection
-before opening and at closing, calendar overlaps and owner overrides.
+before opening and at closing, timed overlaps, all-day events (including spans,
+repeats and deletion), and owner overrides.
 
 `server/tools/caldav-tests.php` also runs offline: a calendar larger than 8 MB
 passes transport, XML parsing and aggregation intact; 32 MB is accepted at the

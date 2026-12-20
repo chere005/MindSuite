@@ -1728,17 +1728,73 @@ function meetreq_avail(array $cfg, string $user, string $date): array
     return ['off' => [], 'on' => []];
 }
 
-/** The day's busy windows as [startMin, endMin), from the owner's events.
- *  Timeless events do not block — a day-marker ("Recycling") is not a
- *  meeting — and neither do pending requests: only an ACCEPTED one has
- *  become an event, and letting raw requests block slots would let anyone
- *  squat the calendar by asking. */
+function meetreq_valid_day(mixed $value): bool
+{
+    return is_string($value) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $m)
+        && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+}
+
+/**
+ * Does an all-day occurrence cover this date? Match core's eventSeries and
+ * repeatStep. Find the latest start directly, even for a years-old series.
+ */
+function meetreq_all_day_on(array $p, string $date): bool
+{
+    $start = $p['date'] ?? '';
+    if (!meetreq_valid_day($start) || $start > $date) { return false; }
+    $end = $p['endDate'] ?? '';
+    if (!meetreq_valid_day($end) || $end < $start) { $end = $start; }
+    $rep = $p['repeat'] ?? null;
+    $n = $rep['n'] ?? 0;
+    $unit = $rep['unit'] ?? '';
+    $minimum = ['day' => 1, 'week' => 7, 'month' => 28, 'year' => 365];
+    if (!is_int($n) || $n < 1 || $n > 3660000 || !is_string($unit) || !isset($minimum[$unit])) {
+        return $date <= $end;
+    }
+
+    $first = new DateTimeImmutable($start);
+    $span = $first->diff(new DateTimeImmutable($end))->days;
+    $until = $rep['until'] ?? '';
+    $limit = meetreq_valid_day($until) ? min($date, $until) : $date;
+    // A span reaching the next repeat is the legacy series cutoff.
+    if ($span >= $minimum[$unit] * $n) {
+        $limit = min($limit, $end);
+        $span = 0;
+    }
+    if ($limit < $start) { return false; }
+    $last = new DateTimeImmutable($limit);
+    if ($unit === 'day' || $unit === 'week') {
+        $step = $minimum[$unit] * $n;
+        $offset = $first->diff($last)->days % $step;
+        return $offset + $last->diff(new DateTimeImmutable($date))->days <= $span;
+    }
+
+    // Anchor to the original day, clamping e.g. January 31 to February's end.
+    $months = 12 * ($last->format('Y') - $first->format('Y')) + $last->format('n') - $first->format('n');
+    $step = $unit === 'year' ? 12 * $n : $n;
+    $month = $first->modify('first day of this month');
+    for ($i = $months - $months % $step; $i >= 0; $i -= $step) {
+        $candidate = $month->modify("+$i months");
+        $day = min((int) $first->format('j'), (int) $candidate->format('t'));
+        $occurrence = $candidate->modify('+' . ($day - 1) . ' days');
+        if ($occurrence <= $last) {
+            return $occurrence->diff(new DateTimeImmutable($date))->days <= $span;
+        }
+    }
+    return false;
+}
+
+/** Busy minutes from calendar events. Pending requests only block once accepted. */
 function meetreq_busy(array $cfg, string $user, string $date): array
 {
     $busy = [];
     foreach (meetreq_recs($cfg, $user) as $r) {
         if (($r['type'] ?? '') !== 'event' || !empty($r['deleted'])) { continue; }
         $p = $r['payload'] ?? [];
+        if (($p['time'] ?? '') === '') {
+            if (meetreq_all_day_on($p, $date)) { return [[0, 24 * 60]]; }
+            continue;
+        }
         if (($p['date'] ?? '') !== $date) { continue; }
         $t = (string) ($p['time'] ?? '');
         if (!preg_match('/^(\d{2}):(\d{2})$/', $t, $m)) { continue; }

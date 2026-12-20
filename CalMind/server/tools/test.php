@@ -1551,12 +1551,11 @@ t('the public slot list is the window minus the calendar, and only open/closed l
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [
         ['id' => 'ev1', 'type' => 'event', 'updated' => 1, 'payload' => ['text' => 'SECRET-TITLE', 'date' => $d, 'time' => '14:00', 'repeat' => null, 'calendarId' => 'c', 'ord' => 'a']],
         ['id' => 'ev2', 'type' => 'event', 'updated' => 2, 'payload' => ['text' => 'x', 'date' => $d, 'time' => '10:30', 'end' => '12:10', 'repeat' => null, 'calendarId' => 'c', 'ord' => 'b']],
-        ['id' => 'ev3', 'type' => 'event', 'updated' => 3, 'payload' => ['text' => 'timeless day marker', 'date' => $d, 'time' => null, 'repeat' => null, 'calendarId' => 'c', 'ord' => 'c']],
     ]], $tok);
     $r = api(['action' => 'meetreq_slots', 'user' => $u, 'from' => $d, 'days' => 1]);
     eq(200, $r['status'], 'public, no auth');
     $slots = $r['body']['days'][$d] ?? null;
-    eq(['13:00', '15:00', '16:00', '17:00', '18:00'], $slots, 'window minus the busy hours, timeless blocking nothing');
+    eq(['13:00', '15:00', '16:00', '17:00', '18:00'], $slots, 'window minus the busy hours');
     ok(!str_contains(json_encode($r['body']), 'SECRET-TITLE'), 'and no event content leaks');
     $same = api(['action' => 'meetreq_slots', 'from' => $d, 'days' => 1]);
     eq($slots, $same['body']['days'][$d], 'a supplied username cannot select a different calendar');
@@ -1705,6 +1704,48 @@ t('request hours run from 10am to 7pm Sunday–Thursday and to 10pm Friday–Sat
         eq(400, $r['status'], "$day refuses $time");
         ok(str_contains((string) $r['body']['error'], "10am to $close"), "$day names its hours");
     }
+});
+
+t('all-day events block whole dates, including spans and repeated occurrences', function () use ($scratch) {
+    $tok = meetreq_owner_token();
+    $day = fn(int $i) => date('Y-m-d', strtotime("+$i days"));
+    $event = fn(string $id, int $i, array $extra) => [
+        'id' => $id, 'type' => 'event', 'updated' => 1,
+        'payload' => $extra + ['text' => 'PRIVATE', 'date' => $day($i), 'time' => null,
+            'repeat' => null, 'calendarId' => 'c', 'ord' => $id],
+    ];
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [
+        $event('single', 2, []),
+        $event('trip', 4, ['endDate' => $day(6)]),
+        $event('weekly', 8, ['repeat' => ['unit' => 'week', 'n' => 1, 'until' => $day(15)]]),
+    ]], $tok);
+    $owner = api(['action' => 'meetreq_day', 'date' => $day(2)], $tok);
+    eq([true], array_values(array_unique(array_column($owner['body']['slots'], 'busy'))), 'every owner slot is busy');
+    $week = api(['action' => 'meetreq_slots', 'from' => $day(1), 'days' => 22])['body']['days'];
+    foreach (range(1, 22) as $i) {
+        eq(in_array($i, [2, 4, 5, 6, 8, 15], true), $week[$day($i)] === [], "closed dates match the calendar on day $i");
+    }
+    @unlink($scratch . '/meetreq-ips.json');
+    $r = api(['action' => 'meetreq_create', 'name' => 'Guest', 'email' => 'guest@example.test', 'date' => $day(2), 'time' => '10:00']);
+    eq(409, $r['status'], 'a direct request cannot book an all-day event');
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [
+        ['id' => 'single', 'type' => 'event', 'updated' => 2, 'deleted' => true, 'payload' => null],
+    ]], $tok);
+    $open = api(['action' => 'meetreq_slots', 'from' => $day(2), 'days' => 1]);
+    ok(in_array('10:00', $open['body']['days'][$day(2)], true), 'deleting the event reopens its date');
+});
+
+t('all-day monthly repeats clamp to month end and keep their original anchor', function () {
+    $tok = meetreq_owner_token();
+    $year = (int) date('Y') + 1;
+    $feb = date('Y-m-t', strtotime("$year-02-01"));
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [[
+        'id' => 'monthly', 'type' => 'event', 'updated' => 1,
+        'payload' => ['text' => 'Away', 'date' => "$year-01-31", 'time' => null,
+            'repeat' => ['unit' => 'month', 'n' => 1], 'calendarId' => 'c', 'ord' => 'a'],
+    ]]], $tok);
+    $dates = api(['action' => 'meetreq_slots', 'from' => $feb, 'days' => 32])['body']['days'];
+    eq([$feb, "$year-03-31"], array_keys(array_filter($dates, fn($slots) => !$slots)), 'February then March');
 });
 
 t('the create throttle holds, per IP, and the mail stub logs without sending', function () use ($scratch) {
