@@ -83,7 +83,7 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
                     )}
                     <Pressable testID="cell-line" style={s.lineBody} onPress={l.onPress}
                       accessibilityLabel={l.time ? `${l.time} ${l.text}` : l.text}>
-                      <Text numberOfLines={1} style={[s.lineText, other && s.numOther, l.done && s.lineDone]}>
+                      <Text numberOfLines={1} style={[s.lineText, other && s.outsideLine, l.done && s.lineDone]}>
                         {showTimes && l.time ? <Text style={s.lineTime}>{l.time} </Text> : null}{l.text}
                       </Text>
                     </Pressable>
@@ -113,6 +113,7 @@ const s = themed(() => StyleSheet.create({
   tickHit: { padding: 6, margin: -6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 5, height: LINE_H },
   lineBody: { flex: 1, minWidth: 0 },
+  outsideLine: { color: T.muted, opacity: 0.75 },
   lineText: { color: T.text, fontSize: 12 },
   lineTime: { color: T.dim },
   lineDone: { color: T.dim, textDecorationLine: 'line-through' },
