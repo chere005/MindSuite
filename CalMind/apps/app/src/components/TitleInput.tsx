@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Platform, TextInput, type TextInputProps } from 'react-native';
+import { Platform, type TextInputProps } from 'react-native';
+import { TextInput } from '../Typography';
 import { blurTitle, editTitle, focusTitle, initTitleField, reconcileTitle, singleLine } from './titleFieldState';
 
 type TitleInputProps = Omit<TextInputProps, 'value' | 'defaultValue' | 'placeholder' | 'multiline'> & {

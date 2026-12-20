@@ -4,7 +4,8 @@
  * convert out and never repeat; a date in the title puts one on the calendar.
  */
 import React, { useEffect, useMemo, useState, useRef } from 'react';
-import { Dimensions, Keyboard, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Dimensions, Keyboard, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../Typography';
 import { noteType, setNoteType, addDailyLogCard, updateDailyLogCard, removeDailyLogCard, noteBodyText, noteBulletDots, type Note, type NoteType, chefDateOf, setChefDate, dayHeading, LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, sectionNameTaken, byRecOrd, ingredientParts, isRecipeNote, joinRecipeBody, richLines, scaleRecipeBody, splitRecipeBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, insertTimestamp, nowStr, ordBetween, parseWhenFromText, stampParts, todayStr, type Rec, splitNote, noteTooLong, phpJsonBytes, MAX_PAYLOAD_BYTES } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
@@ -2132,12 +2133,12 @@ const s = themed(() => StyleSheet.create({
   // this is 24 and not 26. Copying the number across would have been off by
   // two in the one place the whole change is about.
   sharedRow: { paddingLeft: 24 },
-  ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '700', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
+  ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '600', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
   // The MealMind folder badge: the owner badge's pill with the hat inside it.
   chefSubgroup: { marginLeft: 14 },
   chefSubgroupName: { fontSize: 17 },
   chefBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
-  chefBadgeText: { color: T.accent, fontSize: 12, fontWeight: '700' },
+  chefBadgeText: { color: T.accent, fontSize: 12, fontWeight: '600' },
   // The hat right of a MealMind section's name — the same 20x20 box the
   // chevron gets, so it lines up with the controls beside it.
   chefHat: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
@@ -2180,12 +2181,12 @@ const s = themed(() => StyleSheet.create({
   // Its own alignItems:'center' still centres the title inside the taller box.
   rowBody: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowNoSelect: { userSelect: 'none', /* a swipe row permits only VERTICAL panning, so a horizontal swipe never scrolls the list under it on web — the owner, 2026-09-06 */ touchAction: 'pan-y' } as import('react-native').ViewStyle,
-  sharedTitle: { color: T.text, fontSize: 22, fontWeight: '800' },
+  sharedTitle: { color: T.text, fontSize: 22, fontWeight: '500' },
   // The partner's note title as a field: my editor's `title` box, no flex —
   // it stands alone on its line rather than beside a date button.
   sharedTitleField: { flex: 0 },
   sharedDate: { color: T.dim, fontSize: 13, marginTop: 2 },
-  sharedFolderChip: { color: T.text, fontSize: 15, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
+  sharedFolderChip: { color: T.text, fontSize: 15, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   gripHidden: { opacity: 0 },
   editBackdropFill: { flexGrow: 1, minHeight: 160 },
   dateChip: { color: T.gold, fontSize: 12, paddingHorizontal: 6 },
@@ -2202,7 +2203,7 @@ const s = themed(() => StyleSheet.create({
   planTextOn: { color: T.accent },
   dateBackdrop: { flex: 1, backgroundColor: '#0009', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dateCard: { width: '100%', maxWidth: 340, backgroundColor: T.surface, borderRadius: 14, borderWidth: 1, borderColor: T.line, padding: 16, gap: 12 },
-  dateTitle: { color: T.text, fontSize: 15, fontWeight: '600' },
+  dateTitle: { color: T.text, fontSize: 15, fontWeight: '500' },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 4 },
   rowGrip: { width: 16, alignItems: 'center', justifyContent: 'center' },
   rowGripText: { color: T.lineSoft, fontSize: 13, userSelect: 'none' },
@@ -2216,13 +2217,13 @@ const s = themed(() => StyleSheet.create({
   chev: { color: T.muted, fontSize: 16, marginLeft: 'auto' },
   logStack: { gap: 14 },
   logHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  logHeading: { flex: 1, fontSize: 18, fontWeight: '700', color: T.text },
-  logDay: { flex: 1, fontSize: 16, fontWeight: '700', color: T.text },
+  logHeading: { flex: 1, fontSize: 18, fontWeight: '500', color: T.text },
+  logDay: { flex: 1, fontSize: 16, fontWeight: '600', color: T.text },
   logAdd: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: T.accentSoft, borderColor: T.accent, borderWidth: 1 },
   logPlus: { fontSize: 26, color: T.accent },
   logCard: { padding: 14, gap: 12, borderRadius: 12, borderLeftWidth: 3, borderLeftColor: T.accent, backgroundColor: T.surface },
   logFieldWrap: { gap: 6 },
-  logLabel: { color: T.dim, fontSize: 13, fontWeight: '700' },
+  logLabel: { color: T.dim, fontSize: 13, fontWeight: '600' },
   logField: { color: T.text, fontSize: 16, lineHeight: 24, minHeight: 72, padding: 10, textAlignVertical: 'top', borderRadius: 8, backgroundColor: T.bg, borderWidth: 1, borderColor: T.line },
   editor: { padding: 16, gap: 10 },
   // 52pt is the Done overlay plus a small gap; 20pt of tolerance keeps the
@@ -2253,12 +2254,12 @@ const s = themed(() => StyleSheet.create({
   tooLongAction: { color: T.accent, fontSize: 13, fontWeight: '600', paddingVertical: 4 },
   saved: { color: T.muted, fontSize: 12 },
   // The word turns with the state; a grey 'Not saved' would read as furniture.
-  savedBad: { color: T.danger, fontWeight: '700' },
+  savedBad: { color: T.danger, fontWeight: '600' },
   title: {
     flex: 1,
     color: T.text,
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '600',
     backgroundColor: T.surface,
     borderWidth: 1,
     borderColor: T.line,
@@ -2281,7 +2282,7 @@ const s = themed(() => StyleSheet.create({
     marginVertical: 6,
     gap: 2,
   },
-  recipeTag: { color: T.accent, fontSize: 11, fontWeight: '800', fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: 0.6 },
+  recipeTag: { color: T.accent, fontSize: 11, fontWeight: '600', fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: 0.6 },
   // A timestamp in the read view: the recipe card's dress, at the size of a
   // word in the line — the pieces either side wrap round it.
   kbBarOverlay: { position: 'absolute', left: 0, right: 0 },
@@ -2296,7 +2297,7 @@ const s = themed(() => StyleSheet.create({
     paddingVertical: 8,
   },
   kbBarHidden: { opacity: 0 },
-  kbDone: { color: T.accent, fontSize: 16, fontWeight: '700' },
+  kbDone: { color: T.accent, fontSize: 16, fontWeight: '600' },
   stampLine: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 },
   stampChip: {
     flexDirection: 'row',
@@ -2311,7 +2312,7 @@ const s = themed(() => StyleSheet.create({
     paddingRight: 9,
     marginVertical: 1,
   },
-  stampText: { color: T.accent, fontSize: 11, lineHeight: 14, fontWeight: '800', fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: 0.6 },
+  stampText: { color: T.accent, fontSize: 11, lineHeight: 14, fontWeight: '600', fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: 0.6 },
   // The editor's version of the same thing, kept SMALL on purpose: one quiet
   // quoted chip standing where the recipe is, never as tall as the recipe.
   recipeBlob: {
@@ -2338,10 +2339,10 @@ const s = themed(() => StyleSheet.create({
   scalePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: T.line },
   scalePillOn: { borderColor: T.accent, backgroundColor: T.accent + '22' },
   scaleText: { color: T.dim, fontSize: 14 },
-  scaleTextOn: { color: T.accent, fontWeight: '700' },
+  scaleTextOn: { color: T.accent, fontWeight: '600' },
   scaleNote: { color: T.muted, fontSize: 12, flexShrink: 1 },
   rtText: { color: T.text, fontSize: 16, lineHeight: 24, flexShrink: 1 },
-  rtBold: { fontWeight: '700' },
+  rtBold: { fontWeight: '600' },
   rtItalic: { fontStyle: 'italic' },
   rtUnder: { textDecorationLine: 'underline' },
   body: {

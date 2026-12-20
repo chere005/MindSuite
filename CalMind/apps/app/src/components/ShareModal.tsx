@@ -11,7 +11,8 @@
  * shared read and write.
  */
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import * as Clipboard from 'expo-clipboard';
 import { byRecOrd, SHARE_ID, shareOf, shareSelFor, type AnyRec, type Rec, type Share } from '@calmind/core';
 import { useStore } from '../store';

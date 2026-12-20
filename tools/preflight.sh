@@ -85,7 +85,7 @@ for SIBLING in DisplayMind; do
   [ -f "$ROOT/../$SIBLING/assets/logo.svg" ] && node tools/check-icons.mjs --root "$ROOT/../$SIBLING"
 done
 # one node --test runs the files in parallel processes (each works in its own temp dir)
-node --test tools/test-carryover-gate-wiring.mjs tools/test-wide-palette.mjs tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs tools/test-fast-preflight.mjs tools/test-try.mjs tools/store/test-gen-notices.mjs
+node --test tools/test-typography.mjs tools/test-carryover-gate-wiring.mjs tools/test-wide-palette.mjs tools/test-mac-architecture.mjs tools/test-check-shared.mjs tools/test-check-sibling-copies.mjs tools/test-check-app-ids.mjs tools/test-check-icons.mjs tools/test-mindsuite-release.mjs tools/test-fast-preflight.mjs tools/test-try.mjs tools/store/test-gen-notices.mjs
 node tools/mindsuite-release.mjs check --repo "$ROOT"
 # @mind/core has no install of its own; it borrows the tsc and vitest installed in tools/suite.
 [ -f tools/suite/node_modules/vitest/vitest.mjs ] ||

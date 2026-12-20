@@ -6,7 +6,8 @@
  * (reminderToggle), a plain one marks done, and either way you land on the
  * Calendar like any sign-in.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { reminderToggle, repeatLabel, timeLabel, todayStr, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { useClock24 } from '../useClock24';
@@ -56,6 +57,6 @@ export function QuickTick({ id, onDone }: { id: string; onDone: () => void }) {
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg, alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 24, gap: 14, alignItems: 'center' },
-  text: { color: T.text, fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  text: { color: T.text, fontSize: 18, fontWeight: '600', textAlign: 'center' },
   chip: { color: T.dim, fontSize: 14 },
 }));

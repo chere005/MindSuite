@@ -16,8 +16,11 @@ async function macTimeZone() {
   return link.split('/zoneinfo/')[1];
 }
 
-/** Runs in an isolated Chromium page so the date can use the system font without a bundled font or a native helper. */
-function paintDockIcon({ weekday, day }) {
+/** Load the packaged face before measuring the date in the isolated renderer. */
+async function paintDockIcon({ weekday, day }, bytes) {
+  const source = Uint8Array.from(atob(bytes), c => c.charCodeAt(0));
+  const fontFace = new FontFace('Source Sans 3', source, { weight: '200 900' });
+  document.fonts.add(await fontFace.load());
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
@@ -55,8 +58,8 @@ function paintDockIcon({ weekday, day }) {
     ctx.fillText(value, (left - right) / 2, (ascent - descent) / 2);
     ctx.restore();
   }
-  drawCentered(weekday, { font: '750 22px system-ui', color: '#effcf6', centerY: 19.5, maxWidth: 56, widthScale: 0.95 });
-  drawCentered(day, { font: '820 73px system-ui', color: '#75efb8', centerY: 57.25, maxWidth: 74, widthScale: 0.88 });
+  drawCentered(weekday, { font: '500 22px "Source Sans 3"', color: '#effcf6', centerY: 19.5, maxWidth: 56, widthScale: 0.95 });
+  drawCentered(day, { font: '600 73px "Source Sans 3"', color: '#75efb8', centerY: 57.25, maxWidth: 74, widthScale: 0.88 });
   return canvas.toDataURL('image/png');
 }
 
@@ -65,7 +68,8 @@ async function renderDockIcon(label, { nativeImage, WebContentsView }) {
   const contents = view.webContents;
   try {
     await contents.loadURL('data:text/html,<meta http-equiv="Content-Security-Policy" content="default-src %27none%27">');
-    const png = await contents.executeJavaScript(`(${paintDockIcon})(${JSON.stringify(label)})`);
+    const bytes = await require('node:fs/promises').readFile(require('node:path').join(__dirname, 'shell/fonts/source-sans-3.woff2'), 'base64');
+    const png = await contents.executeJavaScript(`(${paintDockIcon})(${JSON.stringify(label)}, ${JSON.stringify(bytes)})`);
     const image = nativeImage.createFromDataURL(png);
     if (image.isEmpty()) throw new Error('Could not render the CalMind Dock icon.');
     return image;

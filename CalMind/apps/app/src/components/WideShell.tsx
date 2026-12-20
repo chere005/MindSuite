@@ -20,7 +20,8 @@
  * hands its own two resting cards through restpane.ts; the planner is one.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../Typography';
 import { prefsPut, type Rec, type SearchHit } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
@@ -257,7 +258,7 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
         style={s.search}
       />
       {SECTIONS.map(({ key, label }) => (
-        <SidebarItem key={key} testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
+        <SidebarItem rounded key={key} testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
           onPress={() => onTab(key)} colors={colors} />
       ))}
 
@@ -265,7 +266,7 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
       {cal.calendars.map((c) => {
         const on = shown.has(c.id);
         return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors}
+          <SidebarItem rounded key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors}
             leading={<Swatch color={c.payload.color} on={on} />}
             onPress={() => setCal({ hidden: on ? [...cal.hidden, c.id] : cal.hidden.filter((id) => id !== c.id), lastView: 'all' })} />
         );
@@ -273,7 +274,7 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
       {cal.sharedCals.map((c) => {
         const on = shownShared.has(c.id);
         return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={`${sharedPartnerLabel ?? ''} · ${c.payload.name}`} colors={colors}
+          <SidebarItem rounded key={c.id} testID={`side-cal-${c.payload.name}`} label={`${sharedPartnerLabel ?? ''} · ${c.payload.name}`} colors={colors}
             leading={<Swatch color={c.payload.color} on={on} />}
             onPress={() => setCal({ hiddenShared: on ? [...cal.hiddenShared, c.id] : cal.hiddenShared.filter((id) => id !== c.id) })} />
         );
@@ -281,17 +282,17 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
       {cal.subs.map((c) => {
         const on = shownSubs.has(c.id);
         return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors} trailing={ro}
+          <SidebarItem rounded key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors} trailing={ro}
             leading={<Swatch color={c.payload.color} on={on} />}
             onPress={() => setCal({ hiddenSubs: on ? [...cal.hiddenSubs, c.id] : cal.hiddenSubs.filter((id) => id !== c.id) })} />
         );
       })}
 
       <SidebarLabel label="Reminder lists" colors={colors} />
-      <SidebarItem testID="side-list-all" label="All lists" colors={colors} active={tab === 'reminders' && rem.view === 'all' && query.trim() === ''}
+      <SidebarItem rounded testID="side-list-all" label="All lists" colors={colors} active={tab === 'reminders' && rem.view === 'all' && query.trim() === ''}
         onPress={() => { setRem({ lastView: 'all', hidden: [], hiddenShared: [] }); onTab('reminders'); }} />
       {rem.folders.map((f) => (
-        <SidebarItem key={f.id} testID={`side-list-${f.payload.name}`} label={f.payload.name} colors={colors}
+        <SidebarItem rounded key={f.id} testID={`side-list-${f.payload.name}`} label={f.payload.name} colors={colors}
           count={openReminders.filter((r) => r.payload.folderId === f.id).length}
           active={tab === 'reminders' && rem.view === f.id && query.trim() === ''}
           leading={<Swatch color={f.payload.color} on />}
@@ -418,14 +419,14 @@ const s = themed(() => StyleSheet.create({
   screen: { flex: 1, minHeight: 0 },
   hidden: { display: 'none' },
   results: { flex: 1, minHeight: 0, paddingHorizontal: 16 },
-  resultsHead: { color: T.text, fontSize: 18, fontWeight: '700', paddingVertical: 12 },
+  resultsHead: { color: T.text, fontSize: 18, fontWeight: '600', paddingVertical: 12 },
   addBar: { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.line, gap: 4 },
   // Notes and Reminders start flush with their headers. Preserve the usual
   // gutter below the Quick Add divider when the field is inline.
   listAddBar: { marginBottom: 10 },
   paneAddBody: { padding: 12, gap: 8 },
-  paneAddTitle: { color: T.text, fontSize: 15, fontWeight: '700' },
-  paneEditTitle: { color: T.text, fontSize: 13, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
+  paneAddTitle: { color: T.text, fontSize: 15, fontWeight: '500' },
+  paneEditTitle: { color: T.text, fontSize: 13, fontWeight: '500', letterSpacing: 0.8, textTransform: 'uppercase' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   paneAddRow: { justifyContent: 'space-between' },
   addField: { flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 200, maxWidth: 560, paddingVertical: 8, fontSize: 14, backgroundColor: T.bg },

@@ -7,7 +7,8 @@
  * it was an instruction, not part of the name.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import {
   byRecOrd,
   REPEAT_UNITS,

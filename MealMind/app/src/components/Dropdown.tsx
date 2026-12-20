@@ -7,7 +7,8 @@
  * The `gold` variant is the fallback tint where no colour is supplied.
  */
 import { useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { Scroll } from '../ui';
 import { themed, T } from '../theme';
 

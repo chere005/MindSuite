@@ -14,7 +14,8 @@
  * against this menu's own ticks.
  */
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { byRecOrd, prefsOf, prefsPut, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
@@ -137,7 +138,7 @@ const s = themed(() => StyleSheet.create({
   dot: { width: 12, height: 12, borderRadius: 6 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowText: { color: T.text, fontSize: 15, flex: 1 },
-  rowActive: { color: T.accent, fontWeight: '700' },
+  rowActive: { color: T.accent, fontWeight: '600' },
   box: { color: T.muted, fontSize: 16 },
   boxOn: { color: T.accent },
   manageRow: { borderTopWidth: 1, borderTopColor: T.lineSoft, marginTop: 4 },

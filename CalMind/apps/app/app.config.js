@@ -15,6 +15,7 @@
  *   (tools/check-push-env.sh holds both settings to this).
  */
 module.exports = ({ config }) => {
+  config = { ...config, plugins: [...(config.plugins || []), require('../../../packages/typography/expo')(__dirname)] };
   const team = process.env.APPLE_TEAM_ID;
   const push = process.env.CALMIND_APNS === '1';
   if (!team && !push) return config;

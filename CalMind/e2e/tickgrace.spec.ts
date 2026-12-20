@@ -41,11 +41,11 @@ test('a ticked reminder stays for two seconds, and can be unticked in them', asy
 
   // Still there, and visibly ticked — not merely still in the DOM.
   await expect(page.getByText('take the bins out'), 'the row stays put after the tick').toBeVisible();
-  await expect(page.getByTestId('tick').first().getByText('✓'), 'and shows as ticked').toBeVisible();
+  await expect(page.getByTestId('tick').first().locator('svg path'), 'and shows as ticked').toBeVisible();
 
   // The whole point: tap it again and the mistake is undone.
   await page.getByTestId('tick').first().click();
-  await expect(page.getByTestId('tick').first().getByText('✓'), 'the tick is gone again').toHaveCount(0);
+  await expect(page.getByTestId('tick').first().locator('svg path'), 'the tick is gone again').toHaveCount(0);
 
   // …and it is still there afterwards, because it is no longer done at all.
   await page.waitForTimeout(2_400);

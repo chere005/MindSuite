@@ -737,10 +737,10 @@ struct HomeWidgetView: View {
             // like this look a pixel off, and the owner asked for the baselines to
             // line up rather than the boxes.
             HStack(alignment: .firstTextBaseline) {
-                Text("Calendar").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                Text("Calendar").font(.custom("SourceSans3-SemiBold", size: 15)).foregroundStyle(.white)
                 Spacer()
                 Text(headerDate(entry.date))
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.custom("SourceSans3-SemiBold", size: 14))
                     .foregroundStyle(DATE_LABEL)
             }
             .padding(.bottom, 8)
@@ -748,11 +748,11 @@ struct HomeWidgetView: View {
             if entry.days.isEmpty {
                 switch entry.state {
                 case .waiting:
-                    Text("Open CalMind once").font(.system(size: 12)).foregroundStyle(META)
+                    Text("Open CalMind once").font(.custom("SourceSans3-Regular", size: 12)).foregroundStyle(META)
                 case .failed:
-                    Text("Can't read the list").font(.system(size: 12)).foregroundStyle(OVERDUE)
+                    Text("Can't read the list").font(.custom("SourceSans3-Regular", size: 12)).foregroundStyle(OVERDUE)
                 case .ok:
-                    Text("Nothing due.").font(.system(size: 12)).foregroundStyle(META)
+                    Text("Nothing due.").font(.custom("SourceSans3-Regular", size: 12)).foregroundStyle(META)
                 }
             } else {
                 content(available: available)
@@ -845,7 +845,7 @@ struct HomeWidgetView: View {
                     Rectangle().fill(Color.white.opacity(0.16)).frame(height: 2).padding(.vertical, 5)
                 }
                 Text(day.heading)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.custom("SourceSans3-SemiBold", size: 10))
                     .foregroundStyle(day.isToday ? REMINDER : HEADING)
                 // Today's underline is green, every other day's nearly black:
                 // the reference's own two rules, and the thing that makes
@@ -875,20 +875,20 @@ struct HomeWidgetView: View {
                 // always worked this way too.
                 Button(intent: TickIntent(id: line.id)) {
                     Image(systemName: line.pending ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.custom("SourceSans3-Medium", size: 11))
                         .foregroundStyle(line.overdue ? OVERDUE : line.color)
                 }
                 .buttonStyle(.plain)
             } else {
-                Text("●").font(.system(size: 9)).foregroundStyle(line.color)
+                Text("●").font(.custom("SourceSans3-Regular", size: 9)).foregroundStyle(line.color)
             }
             Text(line.text)
-                .font(.system(size: 12))
+                .font(.custom("SourceSans3-Regular", size: 12))
                 .foregroundStyle(line.overdue ? OVERDUE : LABEL)
                 .lineLimit(1)
             Spacer(minLength: 0)
             if let t = line.time {
-                Text(clock12(t, clock24: entry.clock24)).font(.system(size: 11)).foregroundStyle(META)
+                Text(clock12(t, clock24: entry.clock24)).font(.custom("SourceSans3-Regular", size: 11)).foregroundStyle(META)
             }
         }
         .padding(.bottom, 5)
@@ -899,7 +899,7 @@ struct HomeWidgetView: View {
 struct CalMindWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "CalMindWidget", intent: SelectFolders.self, provider: Provider()) { entry in
-            HomeWidgetView(entry: entry)
+            HomeWidgetView(entry: entry).font(.custom("SourceSans3-Regular", size: 14))
                 .containerBackground(BG, for: .widget)
         }
         .configurationDisplayName("Calendar")

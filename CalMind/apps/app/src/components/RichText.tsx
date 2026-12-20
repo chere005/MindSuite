@@ -12,7 +12,8 @@
  * second implementation of "what does ** mean" is a second thing to get
  * wrong, and the two would drift the first time either changed.
  */
-import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type TextStyle } from 'react-native';
+import { Text } from '../Typography';
 import { richLines } from '@calmind/core';
 
 export function RichText({ text, style }: { text: string; style?: StyleProp<TextStyle> }) {

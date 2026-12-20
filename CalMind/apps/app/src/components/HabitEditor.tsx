@@ -11,7 +11,8 @@
  * had anywhere to put a second field.
  */
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { FREQUENCIES, frequencyOf, type Frequency, type Rec } from '@calmind/core';
 import { themed, T } from '../theme';
 import { Field, Pill, Scroll } from '../ui';
@@ -125,9 +126,9 @@ const s = themed(() => StyleSheet.create({
     borderRadius: 16,
     padding: 18,
   },
-  title: { color: T.text, fontSize: 20, fontWeight: '800' },
+  title: { color: T.text, fontSize: 20, fontWeight: '500' },
   where: { color: T.muted, fontSize: 13, marginTop: 2, marginBottom: 12 },
-  label: { color: T.dim, fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 6, textTransform: 'uppercase' },
+  label: { color: T.dim, fontSize: 12, fontWeight: '600', marginTop: 14, marginBottom: 6, textTransform: 'uppercase' },
   freqRow: { flexDirection: 'row', gap: 8 },
   freq: {
     flex: 1,
@@ -140,7 +141,7 @@ const s = themed(() => StyleSheet.create({
   },
   freqOn: { backgroundColor: T.accentInk, borderColor: T.accent },
   freqText: { color: T.dim, fontSize: 14 },
-  freqTextOn: { color: T.accent, fontWeight: '700' },
+  freqTextOn: { color: T.accent, fontWeight: '600' },
   hint: { color: T.muted, fontSize: 12, marginTop: 8, lineHeight: 17 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 20 },
 }));

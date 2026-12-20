@@ -245,7 +245,7 @@ const walk = (dir, base = '') => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const rel = base ? `${base}/${entry.name}` : entry.name;
     if (entry.isDirectory()) walk(join(dir, entry.name), rel);
-    else if (/\.(js|png|ico)$/.test(entry.name)) shell.push(`./${rel}`);
+    else if (/\.(js|png|ico|css|woff2)$/.test(entry.name)) shell.push(`./${rel}`);
   }
 };
 walk(distDir);

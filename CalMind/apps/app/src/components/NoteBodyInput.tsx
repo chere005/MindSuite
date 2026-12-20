@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Platform, TextInput, type TextInputProps } from 'react-native';
+import { Platform, type TextInputProps } from 'react-native';
+import { TextInput } from '../Typography';
 import { noteBulletDots, noteListEdit } from '@calmind/core';
 import { editNoteInput, noteInputSelection, noteInputState, type InputSelection } from './noteInputState';
 

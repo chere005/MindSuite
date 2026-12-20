@@ -13,13 +13,45 @@
  * measured as two independent boxes — an offset from the circle's own edge
  * would land inside it whatever its size (CLAUDE.md's rule).
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { enroll } from './account';
 
 async function signup(page: Page) {
   const user = `dt${Date.now()}${Math.floor(Math.random() * 999)}`;
   await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+}
+
+async function checkStroke(tick: Locator) {
+  await expect(tick).not.toBeChecked();
+  await tick.scrollIntoViewIfNeeded();
+  await expect(tick).toHaveCSS('border-top-width', '2px');
+  const before = await tick.boundingBox();
+  await tick.click();
+  await expect(tick).toBeChecked();
+  await expect(tick.locator('svg path')).toBeVisible();
+  expect(await tick.boundingBox()).toEqual(before);
+  const ink = await tick.evaluate((el) => {
+    const face = el.getBoundingClientRect();
+    const path = el.querySelector('path')!.getBoundingClientRect();
+    return {
+      dx: (path.left + path.right - face.left - face.right) / 2,
+      dy: (path.top + path.bottom - face.top - face.bottom) / 2,
+      span: path.width / face.width,
+      fill: getComputedStyle(el).backgroundColor,
+      edge: getComputedStyle(el).borderTopColor,
+      stroke: getComputedStyle(el.querySelector('path')!).stroke,
+    };
+  });
+  expect(ink.fill).toBe(ink.edge);
+  expect(ink.stroke).not.toBe(ink.fill);
+  expect(Math.abs(ink.dx)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(ink.dy)).toBeLessThanOrEqual(0.5);
+  expect(ink.span).toBeGreaterThan(0.4);
+  expect(ink.span).toBeLessThan(0.6);
+  await tick.press('Space');
+  await expect(tick).not.toBeChecked();
+  await expect(tick.locator('svg')).toHaveCount(0);
 }
 
 test('the day-panel tick is the small scale, and level with its words', async ({ page }) => {
@@ -46,9 +78,12 @@ test('the day-panel tick is the small scale, and level with its words', async ({
   expect(Math.abs(tickMid - textMid), `circle mid ${tickMid} vs text mid ${textMid}`)
     .toBeLessThanOrEqual(1.5);
 
+  await checkStroke(tick);
+
   // The main reminders list keeps its OWN scale — 24, the suite's .check —
   // so the two circles stay two deliberate sizes, not one drifting value.
   await page.getByTestId('tab-reminders').click();
-  const listTick = (await page.getByTestId('tick').first().boundingBox())!;
-  expect(Math.round(listTick.width)).toBe(24);
+  const listTick = page.getByTestId('tick').first();
+  expect(Math.round((await listTick.boundingBox())!.width)).toBe(24);
+  await checkStroke(listTick);
 });

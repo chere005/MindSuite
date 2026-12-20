@@ -72,7 +72,7 @@ test("a partner's ticked row lingers, then goes", async ({ browser }) => {
   await pageB.getByTestId('shared-tick').first().click();
 
   // Ticked at once — drawn from the tap, not from the round trip coming back.
-  await expect(pageB.getByTestId('shared-tick').first().getByText('✓'), 'it shows ticked immediately').toBeVisible();
+  await expect(pageB.getByTestId('shared-tick').first().locator('svg path'), 'it shows ticked immediately').toBeVisible();
   await expect(pageB.getByText('collect the parcel'), 'and the row holds its place').toBeVisible();
 
   // The half that makes the first half mean something: it does end.
@@ -106,12 +106,12 @@ test("tapping a partner's row again in the grace really un-ticks it for them", a
   });
 
   await pageB.getByTestId('shared-tick').first().click();
-  await expect(pageB.getByTestId('shared-tick').first().getByText('✓')).toBeVisible();
+  await expect(pageB.getByTestId('shared-tick').first().locator('svg path')).toBeVisible();
 
   // Now, with the write's re-pull still in flight and the record on screen
   // still saying it is not done.
   await pageB.getByTestId('shared-tick').first().click();
-  await expect(pageB.getByTestId('shared-tick').first().getByText('✓'), 'the tick comes off').toHaveCount(0);
+  await expect(pageB.getByTestId('shared-tick').first().locator('svg path'), 'the tick comes off').toHaveCount(0);
   await pageB.waitForTimeout(3_000);
   await expect(pageB.getByText('book the ferry'), 'and it stays, being no longer done').toBeVisible();
 

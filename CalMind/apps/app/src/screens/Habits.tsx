@@ -8,7 +8,8 @@
  * the username) filters sections and opens Manage sections.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text } from '../Typography';
 import Svg, { Circle, Path } from 'react-native-svg';
 import {
   byRecOrd,
@@ -779,7 +780,7 @@ const s = themed(() => StyleSheet.create({
   dayHead: { alignItems: 'center', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 3, minWidth: 34 },
   dayHeadToday: { backgroundColor: T.accent },
   dayHeadText: { color: T.muted, fontSize: 13, fontWeight: '600' },
-  dayHeadNum: { color: T.dim, fontSize: 14, fontWeight: '700' },
+  dayHeadNum: { color: T.dim, fontSize: 14, fontWeight: '600' },
   dayHeadTextToday: { color: T.accentInk },
   section: { gap: 8 },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
@@ -788,7 +789,7 @@ const s = themed(() => StyleSheet.create({
   gripFloatSec: { left: -22, backgroundColor: 'transparent' },
   secDot: { width: 11, height: 11, borderRadius: 6 },
   secPill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5 },
-  secPillText: { color: T.text, fontSize: 16, fontWeight: '700' },
+  secPillText: { color: T.text, fontSize: 16, fontWeight: '600' },
   secRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   habitRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   /**
@@ -856,7 +857,7 @@ const s = themed(() => StyleSheet.create({
   monthHead: { width: `${100 / 7}%`, textAlign: 'center', color: T.muted, fontSize: 11, paddingVertical: 2 },
   monthCell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 6, gap: 3 },
   monthNum: { color: T.dim, fontSize: 11, minWidth: 18, textAlign: 'center', borderRadius: 9, overflow: 'hidden' },
-  monthNumToday: { color: T.accentInk, backgroundColor: T.accent, fontWeight: '700' },
+  monthNumToday: { color: T.accentInk, backgroundColor: T.accent, fontWeight: '600' },
   pieToday: { borderWidth: 2, borderColor: T.accent, borderRadius: 19, padding: 1 },
   keyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 8 },
   keyItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },

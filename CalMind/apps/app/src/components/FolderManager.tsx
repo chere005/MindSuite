@@ -8,7 +8,8 @@
  * items" as folder·section pills. All rules come from core/manage.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import {
   byRecOrd,
   deleteFolder,

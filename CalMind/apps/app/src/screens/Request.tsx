@@ -11,7 +11,8 @@
  * server answers only for its configured owner.
  */
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { monthGridFilled, timeLabel } from '@calmind/core';
 import { apiPost } from '../api';
@@ -189,12 +190,12 @@ export function Request() {
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
   inner: { padding: 20, paddingBottom: 60, gap: 10, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  h1: { color: T.text, fontSize: 24, fontWeight: '800' },
+  h1: { color: T.text, fontSize: 24, fontWeight: '500' },
   sub: { color: T.dim, fontSize: 14, lineHeight: 20 },
   gridHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-  ymLabel: { color: T.text, fontSize: 16, fontWeight: '700' },
+  ymLabel: { color: T.text, fontSize: 16, fontWeight: '600' },
   weekRow: { flexDirection: 'row' },
-  weekDay: { flex: 1, textAlign: 'center', color: T.muted, fontSize: 11, fontWeight: '700' },
+  weekDay: { flex: 1, textAlign: 'center', color: T.muted, fontSize: 11, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, aspectRatio: 1.15, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
   cellOn: { backgroundColor: T.accentSoft },
@@ -204,7 +205,7 @@ const s = themed(() => StyleSheet.create({
   // A closed day reads as unavailable, not merely quiet.
   cellClosed: { color: T.muted, opacity: 0.35, textDecorationLine: 'line-through' },
   cellToday: { color: T.accent },
-  dayHead: { color: T.gold, fontSize: 15, fontWeight: '700', marginTop: 6 },
+  dayHead: { color: T.gold, fontSize: 15, fontWeight: '600', marginTop: 6 },
   slotWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slot: {
     borderWidth: 1, borderColor: T.line, borderRadius: 999,

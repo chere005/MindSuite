@@ -7,7 +7,8 @@
  * matching itself is core's searchRecords, where it is tested.
  */
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { prefsOf, prefsPut, searchRecords, type SearchHit, type SearchKind, type SearchSort } from '@calmind/core';
 import { useStore } from '../store';
@@ -156,7 +157,7 @@ const s = themed(() => StyleSheet.create({
     width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: T.line,
     backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center',
   },
-  dirText: { color: T.text, fontSize: 16, fontWeight: '700' },
+  dirText: { color: T.text, fontSize: 16, fontWeight: '600' },
   results: { flex: 1, marginTop: 10, paddingHorizontal: 16 },
   none: { color: T.dim, fontSize: 14, marginTop: 16, textAlign: 'center' },
   row: {
@@ -181,5 +182,5 @@ const s = themed(() => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   boxOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
-  boxTick: { color: T.accent, fontSize: 12, fontWeight: '800', lineHeight: 14 },
+  boxTick: { color: T.accent, fontSize: 12, fontWeight: '600', lineHeight: 14 },
 }));

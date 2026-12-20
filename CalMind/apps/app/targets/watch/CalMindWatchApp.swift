@@ -16,7 +16,7 @@ struct CalMindWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WatchTabs()
+            WatchTabs().font(.custom("SourceSans3-Regular", size: 16))
                 .environmentObject(store)
         }
         // Raising the wrist brings the app forward without relaunching it;

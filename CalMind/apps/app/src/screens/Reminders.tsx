@@ -21,7 +21,8 @@
  * lets a cluster button's press outlive the field's blur.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import { LONG_PRESS_MS, byRecOrd, ordGap, deleteSection, duplicateItem, editReminderLine, moveReminderBlock, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, reminderLine, reminderToggle, remindersMarkdown, renameSection, repeatLabel, sectionNameTaken, sortByDate, timeLabel, todayStr, type Rec } from '@calmind/core';
@@ -34,6 +35,7 @@ import { FolderPick, useFolderView } from '../components/FolderPick';
 import { DropLine, flatKey, useRowDrag, type RowDrag } from '../components/rowdrag';
 import { dropTarget, slotEntries } from '../components/rowslots';
 import { useSwipeLeft } from '../components/swiperow';
+import { completedLabel, ReminderCheck } from '../components/ReminderCheck';
 import { useSharedTick, useTickGrace } from '../components/tickgrace';
 import { Chevron } from '../components/Chevron';
 import { EditExit, stayInEdit } from '../components/EditExit';
@@ -118,7 +120,7 @@ export function Reminders() {
     // Named prefixes, not a whole screen's: '[data-testid^="cal-"]' was tried
     // and it kept the day's own TITLE, which is a label and must exit.
     const KEEP = [
-      '[role="button"]', 'input', 'textarea', 'select',
+      '[role="button"]', '[role="checkbox"]', 'input', 'textarea', 'select',
       '[data-testid^="rem-"]', '[data-testid^="sec"]', '[data-testid^="row-"]',
       '[data-testid="tick"]', '[data-testid^="fold"]', '[data-testid^="swipe-"]',
       '[data-testid^="pick-"]', '[data-testid^="tab-"]',
@@ -807,14 +809,8 @@ export function Reminders() {
                           .map((x) => ({ due: x.payload.due, indent: x.payload.indent, rec: x })),
                       ).map(({ rec: r }, ri, arr) => (
                         <View key={r.id} style={[s.row, s.sharedRow, ri === arr.length - 1 && s.rowLast, r.payload.indent > 0 && s.rowIndented]}>
-                          <Pressable
-                            testID="all-shared-tick"
-                            onPress={() => shTick.tick(r)}
-                            hitSlop={8}
-                            style={[s.tick, shTick.done(r) && s.tickDone]}
-                          >
-                            {shTick.done(r) && <Text style={s.tickMark}>✓</Text>}
-                          </Pressable>
+                          <ReminderCheck testID="all-shared-tick" label={r.payload.text} checked={shTick.done(r)}
+                            onPress={() => shTick.tick(r)} />
                           {/* A tap on the words opens the partner's row in
                               the item sheet, which saves back to THEIR store
                               (the owner, 2026-09-15: "modify… shared reminders"). */}
@@ -944,10 +940,8 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
               <WebHitSlop slop={6} />
               <Text style={s.rowGripText}>≡</Text>
             </View>
-            <Pressable testID="tick" onPress={() => api.current.tick(r)} hitSlop={8} style={[s.tick, r.payload.done && s.tickDone]}>
-              <WebHitSlop />
-              {r.payload.done && <Text style={s.tickMark}>✓</Text>}
-            </Pressable>
+            <ReminderCheck testID="tick" label={r.payload.text} checked={r.payload.done}
+              onPress={() => api.current.tick(r)} />
             {editingThis ? (
               <Field
                 testID="rem-edit"
@@ -1001,7 +995,7 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
                   stopped being a list of rows and the tick,
                   the chip and the cluster all floated in the
                   middle of a paragraph. */}
-              <Text numberOfLines={1} style={[s.rowText, r.payload.done && s.rowTextDone, r.payload.done && { color: color + '77' }]}>{r.payload.text || '…'}</Text>
+              <Text numberOfLines={1} style={[s.rowText, r.payload.done && s.rowTextDone, r.payload.done && { color: completedLabel(color) }]}>{r.payload.text || '…'}</Text>
             </Pressable>
             )}
             {!editingThis && chip}
@@ -1154,14 +1148,8 @@ function SharedReminders({ viewKey, partner }: { viewKey: string; partner: strin
             )}
             {rowsOf(sec.id).map((r) => (
               <View key={r.id} style={[s.row, r.payload.indent > 0 && s.rowIndented]}>
-                <Pressable
-                  testID="shared-tick"
-                  onPress={() => shTick.tick(r)}
-                  hitSlop={8}
-                  style={[s.tick, shTick.done(r) && s.tickDone]}
-                >
-                  {shTick.done(r) && <Text style={s.tickMark}>✓</Text>}
-                </Pressable>
+                <ReminderCheck testID="shared-tick" label={r.payload.text} checked={shTick.done(r)}
+                  onPress={() => shTick.tick(r)} />
                 {/* Tap the words to edit the row — in the sheet, saved to
                     their store (the owner, 2026-09-15). */}
                 <Pressable testID="shared-row" style={s.sharedRowBody} onPress={() => setEditRec(r)}>
@@ -1216,7 +1204,7 @@ const s = themed(() => StyleSheet.create({
   // to the left of mine. Fixing the section heads alone left the rows
   // under them still hanging out past their own header.
   sharedRow: { paddingLeft: 26 },
-  ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '700', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
+  ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '600', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
   folderRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   section: { gap: 6 },
   // minHeight so swapping the section NAME for its rename field cannot
@@ -1290,19 +1278,8 @@ const s = themed(() => StyleSheet.create({
   // the whole line and not just the letters opens the sheet.
   sharedRowBody: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },
   rowTextDone: { color: T.muted, textDecorationLine: 'line-through' },
-  tick: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: T.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tickDone: { backgroundColor: T.accentInk, borderColor: T.accent },
-  tickMark: { color: T.accent, fontSize: 13, fontWeight: '700' },
   chip: { color: T.dim, fontSize: 13, backgroundColor: T.surface2, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, overflow: 'hidden', marginLeft: 'auto' },
   chipOverdue: { color: T.overdue, fontWeight: '600' },
   rowRolled: { backgroundColor: T.accentSoft, borderRadius: 8 },
-  chipRolled: { color: T.accent, fontWeight: '700' },
+  chipRolled: { color: T.accent, fontWeight: '600' },
 }));

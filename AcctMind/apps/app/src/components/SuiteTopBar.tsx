@@ -1,6 +1,7 @@
 /** Suite presentation only: apps supply their identity, colors and actions. */
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text } from '../Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type TopBarColors = {

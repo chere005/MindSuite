@@ -5,7 +5,8 @@
  * core) and the default calendar for new events.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import {
   byRecOrd,
   calendarNameTaken,
@@ -495,7 +496,7 @@ const s = themed(() => StyleSheet.create({
   menu: { width: '100%', maxWidth: 340, maxHeight: '70%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 14, paddingVertical: 6 },
   card: { width: '100%', maxWidth: 420, maxHeight: '88%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16 },
   scroll: { padding: 18, gap: 12 },
-  h2: { color: T.text, fontSize: 18, fontWeight: '700' },
+  h2: { color: T.text, fontSize: 18, fontWeight: '500' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   addField: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
@@ -506,19 +507,19 @@ const s = themed(() => StyleSheet.create({
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   rowText: { color: T.text, fontSize: 15, flex: 1 },
-  rowActive: { color: T.accent, fontWeight: '700' },
+  rowActive: { color: T.accent, fontWeight: '600' },
   box: { color: T.muted, fontSize: 16 },
   boxOn: { color: T.accent },
-  partnerChip: { color: '#c4b5fd', backgroundColor: '#3b3355', fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden', marginLeft: 'auto' },
-  subChip: { color: T.dim, borderWidth: 1, borderColor: T.line, fontSize: 11, fontWeight: '700', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, overflow: 'hidden', marginLeft: 'auto' },
-  groupHead: { color: T.muted, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, paddingHorizontal: 12, paddingTop: 10 },
+  partnerChip: { color: '#c4b5fd', backgroundColor: '#3b3355', fontSize: 12, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden', marginLeft: 'auto' },
+  subChip: { color: T.dim, borderWidth: 1, borderColor: T.line, fontSize: 11, fontWeight: '600', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, overflow: 'hidden', marginLeft: 'auto' },
+  groupHead: { color: T.muted, fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, paddingHorizontal: 12, paddingTop: 10 },
   manageRow2: {},
   manageRow: { borderTopWidth: 1, borderTopColor: T.lineSoft, marginTop: 4 },
   manageText: { color: T.dim, fontSize: 14 },
   renameField: { flex: 1, paddingVertical: 6 },
   label: { color: T.dim, fontSize: 13, marginTop: 6 },
-  mlabel: { color: T.gold, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 12 },
-  ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '700', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden', marginLeft: 'auto' },
+  mlabel: { color: T.gold, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 12 },
+  ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '600', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden', marginLeft: 'auto' },
   sharedCalName: { color: T.dim, fontSize: 15, flex: 1 },
   err: { color: T.danger, fontSize: 13 },
   doneRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 },
@@ -526,7 +527,7 @@ const s = themed(() => StyleSheet.create({
   mname: { color: T.text, fontSize: 15, flex: 1 },
   triBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: T.line, backgroundColor: T.surface2, alignItems: 'center', justifyContent: 'center' },
   triAll: { width: 13, height: 13, borderRadius: 7, backgroundColor: T.accent },
-  triNone: { color: T.accent, fontSize: 15, fontWeight: '700', lineHeight: 16 },
+  triNone: { color: T.accent, fontSize: 15, fontWeight: '600', lineHeight: 16 },
   triMenu: { alignSelf: 'flex-end', backgroundColor: T.surface2, borderWidth: 1, borderColor: T.line, borderRadius: 12, paddingVertical: 4, marginBottom: 6, minWidth: 130 },
   triOpt: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 9 },
   triOptText: { color: T.text, fontSize: 15 },

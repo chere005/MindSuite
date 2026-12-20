@@ -79,8 +79,19 @@ test('at 1280×820 the sidebar and a detail pane with the edit form', async ({ p
   await quickAddEvent(page, 'Dentist 2pm');
   await expect(page.getByTestId('wide-detail')).toHaveCount(0);
 
+  // The sidebar and day pane are both present at 1180. Only the time
+  // prefix yields when the space between them gets tight.
+  const appointment = page.getByTestId('cell-line').filter({ hasText: 'Dentist' }).first();
+  await expect(appointment).toHaveText(/\d.+ Dentist/);
+  const fullLabel = await appointment.innerText();
+  await page.setViewportSize({ ...WIDE, width: 1180 });
+  await expect(appointment).toHaveText('Dentist');
+  await expect(appointment).toHaveAttribute('aria-label', fullLabel);
+  await page.setViewportSize(WIDE);
+  await expect(appointment).toHaveText(fullLabel);
+
   // Clicking the item opens its editor in the detail pane — the phone's form.
-  await page.getByTestId('cell-line').filter({ hasText: 'Dentist' }).first().click();
+  await appointment.click();
   const pane = page.getByTestId('wide-detail');
   await expect(pane).toBeVisible();
   await expect(pane.getByTestId('quick-add')).toBeVisible();
@@ -224,9 +235,36 @@ test('calendar quick add stays pinned above an upcoming section that fits its co
   await expect(add).toBeInViewport();
   expect((await addSection.boundingBox())!.y).toBe(addBox.y);
 
+  // The underline belongs to the word, even when the pager has extra
+  // vertical room. Check both axes and keep every label on the same line.
+  await page.evaluate(() => document.fonts.ready);
   for (const view of ['week', 'list', 'month']) {
-    await page.getByTestId(`cal-view-${view}`).click();
+    const button = page.getByTestId(`cal-view-${view}`);
+    const before = await button.boundingBox();
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(add).toBeVisible();
+    expect(await button.boundingBox()).toEqual(before);
+    const spacing = await button.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const word = node.firstElementChild!.getBoundingClientRect();
+      const bar = node.lastElementChild!;
+      const line = bar.getBoundingClientRect();
+      return {
+        ink: getComputedStyle(node.firstElementChild!).color,
+        accent: getComputedStyle(bar).backgroundColor,
+        gap: line.top - word.bottom,
+        dx: (line.left + line.right - word.left - word.right) / 2,
+        dy: (word.top + line.bottom - box.top - box.bottom) / 2,
+        clearance: box.bottom - line.bottom,
+      };
+    });
+    expect(spacing.accent).toBe(spacing.ink);
+    expect(spacing.gap).toBeGreaterThanOrEqual(4);
+    expect(spacing.gap).toBeLessThanOrEqual(6);
+    expect(Math.abs(spacing.dx)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(spacing.dy)).toBeLessThanOrEqual(0.5);
+    expect(spacing.clearance).toBeGreaterThanOrEqual(8);
   }
 });
 

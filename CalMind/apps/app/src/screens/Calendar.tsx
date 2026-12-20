@@ -5,10 +5,14 @@
  * roll repeats, and the add row files a reminder or event by kind. A day is
  * selected by a tap and nothing else.
  */
+import { CalendarPager, VIEWS, type CalView } from '../components/CalendarPager';
+import { CalendarMark } from '../components/CalendarMark';
+import { DateBadge, useDateSlot } from '../components/DateBadge';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import {
   LONG_PRESS_MS,
   addDays,
@@ -52,20 +56,19 @@ import { useWide } from '../components/WideFrame';
 import { setRestingPane, type PaneCards } from '../components/restpane';
 import { PaneCard, PaneMinMark, PaneMinPart } from '../components/PaneCard';
 import { paneColors } from '../components/panecolors';
-import { WideMonth, type CellLine } from '../components/WideMonth';
+import { WideMonth, WEEKDAYS, type CellLine } from '../components/WideMonth';
 import { useSwipeLeft } from '../components/swiperow';
 import { BalancedRow } from '../components/BalancedRow';
 import { Chevron } from '../components/Chevron';
+import { completedLabel, ReminderCheck } from '../components/ReminderCheck';
 import { useSharedTick, useTickGrace } from '../components/tickgrace';
 import { dayRemindersHeld } from '../components/untickhold';
 import { EditExit } from '../components/EditExit';
 import { useToast } from '../components/Toast';
-import { CircleBtn, ConfirmDelete, Pill, Rule, Scroll, WebHitSlop } from '../ui';
+import { CircleBtn, ConfirmDelete, Rule, Scroll } from '../ui';
 import { useOnDayChange, useToday } from '../today';
 import { followToday } from '../todayroll';
 import { useFolds } from '../folds';
-
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 // The suite's remembered day (calDay): restored when you come back to the
 // tab, reset by a fresh load — deliberate paging never rewrites it.
@@ -104,6 +107,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   const toast = useToast();
   // Wide windows: text-bearing cells, the editor in the detail pane.
   const { wide, detailBeside } = useWide();
+  const dateSlot = useDateSlot();
   // Room for the day to rest in the right pane beside the grid (>= 1180 px).
   const beside = wide && detailBeside;
   const today = useToday();
@@ -145,8 +149,6 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
    * every existing install has, and dropping it would silently unfold the
    * fortnight for anyone who had it. The new key supersedes it when present.
    */
-  type CalView = 'month' | 'week' | 'list';
-  const VIEWS: CalView[] = ['month', 'week', 'list'];
   const [calView, setCalViewState] = useState<CalView>('month');
   const weekMode = calView === 'week';
   const [wkAnchor, setWkAnchor] = useState(today);
@@ -495,7 +497,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     // Named prefixes, not a whole screen's: '[data-testid^="cal-"]' was tried
     // and it kept the day's own TITLE, which is a label and must exit.
     const KEEP = [
-      '[role="button"]', 'input', 'textarea', 'select',
+      '[role="button"]', '[role="checkbox"]', 'input', 'textarea', 'select',
       '[data-testid^="dp-"]', '[data-testid^="day-"]', '[data-testid="cal-grid"]',
       '[data-testid="cal-edit-done"]',
       '[data-testid="cal-prev"]', '[data-testid="cal-next"]',
@@ -566,22 +568,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     const shown = all.length > 6 ? all.slice(0, 5) : all;
     return (
       <View testID="cal-mark-well" style={s.markWell}>
-        {shown.map((m, i) => {
-          if (m.kind === 'event') return <CalGlyph key={i} color={m.color} />;
-          if (m.kind === 'note') return <PageGlyph key={i} color={m.color} />;
-          // One colour, one source: the folder's, as set in the manage menu.
-          // The suite paints every reminder icon in its folder's colour
-          // inline — an overdue one included; the `overdue` class it adds
-          // changes no colour. Swapping overdue for the theme's orange broke
-          // the chain the owner asked for: the manage-menu colour, the legend chip
-          // and the date's own mark all have to be the same colour.
-          //
-          // A FINISHED one used to grey to T.muted — the suite's rule — and
-          // the owner replaced it (2026-08-18): "finished items should be a
-          // lighter/grayer version of their previous color". Same hue, faded.
-          const color = m.state === 'done' ? m.color + '77' : m.color;
-          return <TickBoxGlyph key={i} color={color} done={m.state === 'done'} />;
-        })}
+        {shown.map((m, i) => <CalendarMark key={i} mark={m} />)}
         {/* A planned recipe, in the mark well with everything else that is on
             the day. The hat, not a page glyph: a recipe is not one of this
             store's notes and reads wrong wearing its icon. */}
@@ -909,10 +896,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         )}
         {!folded.has('reminders') && myReminders.map(({ rec: r, overdue, rider }) => (
           <View key={r.id} {...swipe.handlersFor(r.id)} style={[s.row, s.rowNoSelect, rolledId === r.id && s.rowRolled]}>
-            <Pressable testID="day-tick" onPress={() => tick(r, day)} hitSlop={8} style={[s.tickBox, r.payload.done && s.tickDone, overdue && s.tickOverdue]}>
-              <WebHitSlop />
-              {r.payload.done && <Text style={s.tickMark}>✓</Text>}
-            </Pressable>
+            <ReminderCheck testID="day-tick" label={r.payload.text} checked={r.payload.done} compact overdue={overdue}
+              onPress={() => tick(r, day)} />
             {/* testID for the no-shift spec: this is the flex child the edit
                 cluster used to squeeze, so its width is the measurement that
                 tells the two arrangements apart. */}
@@ -921,7 +906,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
                   suite's grey, 2026-08-18. The strike still says finished.
                   One line, elided (2026-08-20) — same rule as the Reminders
                   list, and this is the narrower row of the two. */}
-              <Text numberOfLines={1} style={[s.rowText, r.payload.done && s.rowDone, r.payload.done && { color: (folderColor.get(r.payload.folderId) ?? T.muted) + '77' }]}>{r.payload.text}</Text>
+              <Text numberOfLines={1} style={[s.rowText, r.payload.done && s.rowDone, r.payload.done && { color: completedLabel(folderColor.get(r.payload.folderId) ?? T.muted) }]}>{r.payload.text}</Text>
             </Pressable>
             {overdue && <Text style={[s.chip, { color: T.overdue }]}>{dueLabel(r.payload.due!)}</Text>}
             {/* The ride-along folder's reminders sit under TODAY every day
@@ -958,14 +943,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         )}
         {!folded.has('reminders:@') && theirReminders.map(({ rec: r, overdue }) => (
           <View key={`sh${r.id}`} style={s.row}>
-            <Pressable
-              testID="shared-day-tick"
-              onPress={() => shTick.tick(r, day)}
-              hitSlop={8}
-              style={[s.tickBox, overdue && s.tickOverdue, shTick.done(r) && s.tickDone]}
-            >
-              {shTick.done(r) && <Text style={s.tickMark}>✓</Text>}
-            </Pressable>
+            <ReminderCheck testID="shared-day-tick" label={r.payload.text} checked={shTick.done(r)} compact overdue={overdue}
+              onPress={() => shTick.tick(r, day)} />
             <Pressable testID="shared-reminder-row" style={s.rowBodyFlex} onPress={() => setModal({ mode: 'edit', kind: 'reminder', rec: r })}>
               <Text numberOfLines={1} style={s.rowText}>{r.payload.text}</Text>
             </Pressable>
@@ -1165,32 +1144,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         onToggleCompleted={() => setShowDone(!showDone)}
         picker={<CalendarPick renderImport={(props) => <CalendarImport {...props} />} subscriptionLabel={subSourceLabel} />}
       />
-      {/* The date centred over the grid; ◉ jumps home to today. */}
-      <View style={[s.pagerRow, wide && s.pagerRowWide]}>
-        <CircleBtn testID="cal-prev" glyph="‹" label="Previous" size={32} onPress={() => page(-1)} />
-        <Pressable onPress={() => { setYm(today.slice(0, 7)); setDay(today); setWkAnchor(today); }} hitSlop={6}>
-          {/* Abbreviated too, and this is the one that actually moves: the
-              label is CENTRED between the two arrows, so "May 2026" and
-              "September 2026" centre at different widths and the whole header
-              shifts as you page. The day title below is left-aligned and grows
-              rightward instead. Both are shortened so the screen agrees with
-              itself about how a month is written. */}
-          <Text testID="cal-ym" style={s.ymLabel}>{new Date(`${ym}-15T12:00:00`).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</Text>
-        </Pressable>
-        <CircleBtn testID="cal-next" glyph="›" label="Next" size={32} onPress={() => page(1)} />
-        {/* Wide: the three views are buttons, since a mouse has no swipe to
-            fold them (the phone keeps the swipe and shows none of this). */}
-        {wide && (
-          <>
-            <Pill testID="cal-today" label="Today" onPress={() => { setYm(today.slice(0, 7)); setDay(today); setWkAnchor(today); }} />
-            <View style={s.viewSeg}>
-              {VIEWS.map((v) => (
-                <Pill key={v} testID={`cal-view-${v}`} label={v === 'week' ? 'Week' : v === 'list' ? 'List' : 'Month'} primary={calView === v} onPress={() => setCalView(v)} />
-              ))}
-            </View>
-          </>
-        )}
-      </View>
+      <CalendarPager ym={ym} wide={wide} view={calView} onView={setCalView} onPage={page}
+        onToday={() => { setYm(today.slice(0, 7)); setDay(today); setWkAnchor(today); }} />
 
       {calView === 'list' ? (
         /* THE LIST. It replaces the grid, the legend and the day panel
@@ -1215,31 +1170,11 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           <Text key={i} style={s.weekday}>{w}</Text>
         ))}
         {cells.map((d) => (
-          <Pressable key={d} testID="cal-cell" onPress={() => setDay(d)} style={s.cell}>
-            <View style={[s.cellInner, d === day && s.cellPicked]}>
-              {/* Today's number sits in a real View circle, flex-centred.
-                  It used to be the Text drawing its own circle with
-                  lineHeight = height, which centres exactly on the web and
-                  rides visibly high on iOS — the number was not centred in
-                  the circle of the day (the owner, 2026-08-18). Flexbox centres
-                  identically on both.
-
-                  BOTH variants sit in one fixed-height slot. A bare Text's
-                  box is its font's natural line (~16px) while the circle is
-                  18, so today's mark well started 2px lower than every other
-                  cell's and the whole column read as pushed down — the owner,
-                  2026-08-19: the top-of-square-to-icons space should be the
-                  same in every cell. The slot is the circle's height, so the
-                  circle defines the rhythm and the plain numbers centre on
-                  its midline; e2e/cellrhythm.spec.ts measures the real boxes. */}
-              <View style={s.numSlot}>
-                {d === today ? (
-                  <View style={s.todayWrap}>
-                    <Text style={s.cellTodayNum}>{Number(d.slice(8))}</Text>
-                  </View>
-                ) : (
-                  <Text style={[s.cellNum, !d.startsWith(ym) && !weekMode && s.cellNumOther]}>{Number(d.slice(8))}</Text>
-                )}
+          <Pressable key={d} testID="cal-cell" aria-selected={d === day} onPress={() => setDay(d)} style={s.cell}>
+            <View style={s.cellInner}>
+              {/* Shared height keeps every icon row aligned (cellrhythm.spec.ts). */}
+              <View style={[s.numSlot, { height: dateSlot }]}>
+                <DateBadge date={d} today={d === today} selected={d === day} outside={!d.startsWith(ym) && !weekMode} />
               </View>
               {cellMark(d)}
             </View>
@@ -1341,54 +1276,34 @@ const s = themed(() => StyleSheet.create({
   // The widget's heading, and its weight: small, spaced and ruled off, so a
   // day reads as a section rather than as the first row in it.
   listHead: { paddingTop: 10, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
-  listHeadText: { color: T.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6 },
+  listHeadText: { color: T.muted, fontSize: 12, fontWeight: '600', letterSpacing: 0.6 },
   listHeadToday: { color: T.accent },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3, paddingLeft: 8 },
   listEmpty: { color: T.muted, fontSize: 15, paddingVertical: 24, textAlign: 'center' },
-  // 8pt below the divider on every tab. Measured before touching it: 6 on
-  // Reminders, 9 on Habits, 11 on Calendar, 16 on Notes. The owner named Habits as
-  // closest and a hair tall, so 8 is the target and every screen is tuned to
-  // land there rather than to carry the same number in its own style.
-  // paddingTop 0 — the gap below the divider is TopBar's now (chrome.tsx).
-  // This screen was the tightest of the five, at 1px.
-  pagerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingTop: 0, paddingBottom: 4 },
-  ymLabel: { color: T.text, fontSize: 15, fontWeight: '600', minWidth: 150, textAlign: 'center' },
-  pagerRowWide: { justifyContent: 'flex-start', paddingHorizontal: 16, paddingBottom: 8 },
-  viewSeg: { flexDirection: 'row', gap: 6, marginLeft: 8 },
   // The grid fills the space between the sidebar and the resting day pane;
   // a width cap only left a dead gap beside the pane.
   wideGridCap: { flex: 1, minHeight: 0, width: '100%' },
   panelInPane: { flexGrow: 0, flexShrink: 1 },
   // Coming up's header and rows; the card chrome is PaneCard's.
   restUpcomingInner: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 8 },
-  restUpLabel: { color: T.text, fontSize: 15, fontWeight: '700' },
+  restUpLabel: { color: T.text, fontSize: 15, fontWeight: '600' },
   panelWide: { flexGrow: 0, flexShrink: 0, flexBasis: 150, height: 150 },
   // userSelect none: a swipe across the cell numbers must never start a
   // text selection — on web a selection TERMINATES the pan mid-gesture.
   grid: { userSelect: 'none', flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, paddingVertical: 6 },
-  weekday: { width: `${100 / 7}%`, textAlign: 'center', color: T.muted, fontSize: 11, paddingVertical: 2 },
+  weekday: { width: `${100 / 7}%`, textAlign: 'center', color: T.muted, fontSize: 12, fontWeight: '500', paddingVertical: 3 },
   cell: { width: `${100 / 7}%` },
   // paddingTop 2, down from 3 — "the dates themselves along with the circle
   // for the current day needs to be bumped up slightly" (the owner, 2026-08-19).
   cellInner: { margin: 1.5, minHeight: 46, alignItems: 'center', paddingTop: 2, paddingBottom: 2, borderRadius: 8 },
-  cellPicked: { backgroundColor: T.surface2 },
   // The one date slot every cell shares: the circle's own height, so the
   // number-to-icons rhythm cannot differ between today and its neighbours.
-  numSlot: { height: 18, alignItems: 'center', justifyContent: 'center' },
-  cellNumOther: { color: T.muted, opacity: 0.55 },
-  cellNum: { color: T.text, fontSize: 13 },
-  todayWrap: { backgroundColor: T.accent, borderRadius: 9, minWidth: 18, height: 18, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  cellTodayNum: { color: T.accentInk, fontSize: 13, fontWeight: '700' },
-  // The suite's FIXED two-row well: 11px glyphs, three to a row, the height
-  // nailed to two rows (11 + 1.5 + 11) so every cell stands the same height
-  // however busy its day. alignContent centres one row inside the two.
-  // The suite's FIXED two-row well (.cell .dots: height 23px, three to a row,
-  // align-content flex-start), so every cell stands the same height however
-  // busy its day AND a quiet day's icons sit on the same line as everyone
-  // else's first row — centring them would float a single row out of step
-  // with the rest of the grid. 11px glyphs at a 1.5 gap make the same 36px
-  // row the suite's 10px-at-3 does.
-  markWell: { flexDirection: 'row', flexWrap: 'wrap', gap: 1.5, marginTop: 1, alignItems: 'center', alignContent: 'flex-start', justifyContent: 'center', maxWidth: 40, height: 23.5 },
+  numSlot: { alignItems: 'center', justifyContent: 'center' },
+  // The ring extends one point beyond the number slot. Leave three clear
+  // points to the first row of marks, even when only one row is occupied.
+  // Hold two rows even on quiet days. A 37px row fits three 11px icons
+  // with whole-pixel gaps, so each frame lands on the same pixel grid.
+  markWell: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, rowGap: 1.5, marginTop: 4, alignItems: 'center', alignContent: 'flex-start', justifyContent: 'center', maxWidth: 40, height: 23.5 },
   markMore: { color: T.dim, fontSize: 10, lineHeight: 11 },
   // maxHeight is set inline from the window height — 22vh, as the suite has it.
   // userSelect none: dragging from a legend chip started a browser TEXT
@@ -1404,13 +1319,13 @@ const s = themed(() => StyleSheet.create({
   // rather than riding high above them; paddingTop nudges it onto the same
   // optical baseline as a 14px glyph.
   legendRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  legendOwner: { color: T.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, lineHeight: 20, paddingTop: 1 },
+  legendOwner: { color: T.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, lineHeight: 20, paddingTop: 1 },
   legendChips: { flex: 1, minWidth: 0 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 20 },
   legendText: { color: T.text, fontSize: 13 },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   groupTitleShared: { color: T.muted },
-  groupTitle: { color: T.gold, fontSize: 13, fontWeight: '700' },
+  groupTitle: { color: T.gold, fontSize: 13, fontWeight: '500' },
   dot: { width: 6, height: 6, borderRadius: 3 },
   rowDot: { width: 10, height: 10, borderRadius: 5 },
   markGlyph: { fontSize: 10, color: T.dim },
@@ -1456,7 +1371,7 @@ const s = themed(() => StyleSheet.create({
    * it landed.
    */
   panelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  panelTitle: { color: T.gold, fontSize: 15, fontWeight: '700' },
+  panelTitle: { color: T.gold, fontSize: 15, fontWeight: '500' },
   // paddingLeft 14: the rows sit slightly INSIDE their group heads ("things
   // under sections in the calendar app should be slightly indented, not the
   // same level" — the owner, 2026-08-20). The heads stay flush with the panel.
@@ -1510,16 +1425,5 @@ const s = themed(() => StyleSheet.create({
   rowText: { color: T.text, fontSize: 15, flex: 1 },
   rowDone: { color: T.muted, textDecorationLine: 'line-through' },
   chip: { color: T.dim, fontSize: 12 },
-  // 16, down from 22 in two steps — "the circle for the reminder got too
-  // big" (2026-08-19 build), then "is now huge" again (the owner, 2026-08-20).
-  // The suite's day panel draws its check at 17px OUTER (.dp-check, a native
-  // checkbox whose drawn glyph sits inside that box) against the 24px of the
-  // main reminders list — the panel's rows are the SMALL scale. 16 drawn is
-  // the suite's visual weight; the tap target keeps hitSlop 8 and the web
-  // its WebHitSlop. daytick.spec.ts pins the size and the centring.
-  tickBox: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
-  tickDone: { backgroundColor: T.accentInk, borderColor: T.accent },
-  tickOverdue: { borderColor: T.overdue },
-  tickMark: { color: T.accent, fontSize: 9, fontWeight: '700' },
   empty: { color: T.muted, fontSize: 13, marginTop: 8 },
 }));

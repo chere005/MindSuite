@@ -4,7 +4,8 @@
  * default here), and the two-press delete that replaces every confirm box.
  */
 import { type ReactNode, type Ref, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, type ScrollViewProps, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { Platform, Pressable, ScrollView, type ScrollViewProps, StyleSheet, type TextInputProps, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 import Svg, { Polyline } from 'react-native-svg';
 import { LONG_PRESS_MS } from '@calmind/core';
 import { themed, T } from './theme';

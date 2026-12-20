@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import {
   hasCalendarFeed, newId, normalizeSubUrl, ordBetween, subCalendarName, subIdentity,
   type CalSub, type CalSubSource, type Rec,
@@ -165,7 +166,7 @@ export function CalendarImport({ subs, colorOffset }: { subs: Rec<'calsub'>[]; c
 
 const s = themed(() => StyleSheet.create({
   form: { gap: 10 },
-  heading: { color: T.gold, fontSize: 13, fontWeight: '800', marginTop: 12 },
+  heading: { color: T.gold, fontSize: 13, fontWeight: '500', marginTop: 12 },
   help: { color: T.muted, fontSize: 13 },
   field: { gap: 4 },
   fieldLabel: { color: T.dim, fontSize: 13 },

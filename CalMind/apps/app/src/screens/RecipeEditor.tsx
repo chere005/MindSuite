@@ -9,7 +9,8 @@
  * note (any non-recipe text rides along after it, still editable there).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 // A Modal renders in its own window, OUTSIDE the app root's SafeAreaView — so
 // its content starts at y=0, under the clock and the Dynamic Island. On the
 // phone that put "← Note" beneath the time and left the 📷 unreachable behind
@@ -494,9 +495,9 @@ const s = themed(() => StyleSheet.create({
   urlGo: { backgroundColor: T.surface2, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 },
   urlGoText: { color: T.text, fontWeight: '600' },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  h1: { color: T.text, fontSize: 26, fontWeight: '800' },
+  h1: { color: T.text, fontSize: 26, fontWeight: '500' },
   busy: { color: T.dim, fontSize: 14 },
-  title: { fontSize: 18, fontWeight: '700' },
+  title: { fontSize: 18, fontWeight: '500' },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   secName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600', flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
@@ -511,9 +512,9 @@ const s = themed(() => StyleSheet.create({
     paddingLeft: 10, backgroundColor: T.bg,
   },
   dot: { color: T.dim, fontSize: 15 },
-  stepNum: { color: T.gold, fontSize: 14, fontWeight: '700', width: 22, textAlign: 'right' },
+  stepNum: { color: T.gold, fontSize: 14, fontWeight: '600', width: 22, textAlign: 'right' },
   rowText: { color: T.text, fontSize: 15, flexShrink: 1 },
-  subhead: { fontWeight: '700', marginTop: 2 },
+  subhead: { fontWeight: '600', marginTop: 2 },
   // No gap: the badge carries its own 8pt marginLeft so the spacing is the
   // same here as in the note's rendered body, which has no gap to give it.
   ingLine: { flexDirection: 'row', alignItems: 'center' },
@@ -527,7 +528,7 @@ const s = themed(() => StyleSheet.create({
   incRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 14 },
   incBox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
   incBoxOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
-  incTick: { color: T.accent, fontSize: 14, fontWeight: '800', lineHeight: 16 },
+  incTick: { color: T.accent, fontSize: 14, fontWeight: '600', lineHeight: 16 },
   incLabel: { color: T.text, fontSize: 15 },
   dropWarn: { color: T.gold, fontSize: 12, marginTop: 4 },
   extraDropped: { textDecorationLine: 'line-through', opacity: 0.55 },

@@ -5,7 +5,8 @@
  * refusals (the last section stays) surface from core.
  */
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { byRecOrd, deleteHabitSection, newId, ordBetween, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, APP_PALETTES, T } from '../theme';
@@ -134,7 +135,7 @@ const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 420, maxHeight: '88%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16 },
   scroll: { padding: 18, gap: 12 },
-  h2: { color: T.text, fontSize: 18, fontWeight: '700' },
+  h2: { color: T.text, fontSize: 18, fontWeight: '500' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   addField: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 44 },

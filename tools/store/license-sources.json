@@ -1,6 +1,13 @@
 {
   "extras": [
     {
+      "apps": ["CalMind", "CalMind Desktop"],
+      "name": "Source Sans 3",
+      "license": "OFL-1.1",
+      "source": "https://github.com/adobe-fonts/source-sans",
+      "file": "packages/typography/OFL.txt"
+    },
+    {
       "apps": [
         "MealMind"
       ],

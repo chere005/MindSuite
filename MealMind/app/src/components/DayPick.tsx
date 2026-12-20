@@ -10,7 +10,8 @@
  * picking one selects it without paging the shown month first.
  */
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { monthGridFilled } from '@calmind/core';
 import { CircleBtn, Pill } from '../ui';
 import { useToday } from '../today';

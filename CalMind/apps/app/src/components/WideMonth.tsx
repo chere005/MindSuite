@@ -5,8 +5,10 @@
  * Pure layout: Calendar builds the lines from the same core calls the day
  * panel uses, so the two cannot disagree about what is on a day.
  */
+import { DateBadge, useDateSlot } from './DateBadge';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type GestureResponderHandlers } from 'react-native';
+import { Pressable, StyleSheet, View, type GestureResponderHandlers } from 'react-native';
+import { Text } from '../Typography';
 import { themed, T } from '../theme';
 import { CalGlyph, ChefHatGlyph, PageGlyph, TickBoxGlyph } from './KindIcons';
 
@@ -24,25 +26,35 @@ export type CellLine = {
   onTick?: () => void;
 };
 
-const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const LINE_H = 18;
-const HEAD_H = 26;
+const HEAD_H = 28;
+const CELL_INSET = 6;
 
 export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHandlers }: {
   cells: string[]; ym: string; day: string; today: string; weekMode: boolean;
   lines: Map<string, CellLine[]>; onDay: (d: string) => void; panHandlers?: GestureResponderHandlers;
 }) {
   const [h, setH] = useState(0);
+  const [showTimes, setShowTimes] = useState(true);
   const rows: string[][] = [];
   for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+  const dateSlot = useDateSlot();
   const rowH = h > 0 ? (h - HEAD_H) / rows.length : 90;
   // As many lines as the cell is tall enough for, the last one giving way to
   // "+n more" when the day holds more.
-  const cap = Math.max(1, Math.floor((rowH - 30) / LINE_H));
+  const cap = Math.max(1, Math.floor((rowH - dateSlot - 8) / LINE_H));
   return (
-    <View testID="cal-grid" style={s.grid} onLayout={(e) => setH(e.nativeEvent.layout.height)} {...panHandlers}>
+    <View testID="cal-grid" style={s.grid} onLayout={({ nativeEvent: { layout } }) => {
+      setH(layout.height);
+      // A narrow pane can otherwise show only a cut-off time. Preserve the
+      // title first and keep the full time in the day panel and spoken label.
+      setShowTimes(layout.width / 7 >= 84);
+    }} {...panHandlers}>
       <View style={s.dowRow}>
-        {DOW.map((w) => <Text key={w} style={s.dow}>{w}</Text>)}
+        {WEEKDAYS.map((w) => (
+          <View key={w} style={s.column}><Text style={[s.dow, { width: dateSlot + 2 * CELL_INSET }]}>{w}</Text></View>
+        ))}
       </View>
       {rows.map((row, ri) => (
         <View key={ri} style={s.row}>
@@ -52,13 +64,9 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
             const shown = over ? all.slice(0, Math.max(0, cap - 1)) : all;
             const other = !weekMode && !d.startsWith(ym);
             return (
-              <Pressable key={d} testID="cal-cell" onPress={() => onDay(d)} style={[s.cell, d === day && s.cellPicked]}>
-                <View style={s.numSlot}>
-                  {d === today ? (
-                    <View style={s.todayWrap}><Text style={s.todayNum}>{Number(d.slice(8))}</Text></View>
-                  ) : (
-                    <Text style={[s.num, other && s.numOther]}>{Number(d.slice(8))}</Text>
-                  )}
+              <Pressable key={d} testID="cal-cell" onPress={() => onDay(d)} aria-selected={d === day} style={s.cell}>
+                <View style={[s.numSlot, { height: dateSlot, width: dateSlot }]}>
+                  <DateBadge date={d} today={d === today} selected={d === day} outside={other} wide />
                 </View>
                 {shown.map((l) => (
                   <View key={l.key} style={s.line}>
@@ -73,9 +81,10 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
                     ) : (
                       <PageGlyph size={12} color={l.color} />
                     )}
-                    <Pressable testID="cell-line" style={s.lineBody} onPress={l.onPress}>
+                    <Pressable testID="cell-line" style={s.lineBody} onPress={l.onPress}
+                      accessibilityLabel={l.time ? `${l.time} ${l.text}` : l.text}>
                       <Text numberOfLines={1} style={[s.lineText, other && s.numOther, l.done && s.lineDone]}>
-                        {l.time ? <Text style={s.lineTime}>{l.time} </Text> : null}{l.text}
+                        {showTimes && l.time ? <Text style={s.lineTime}>{l.time} </Text> : null}{l.text}
                       </Text>
                     </Pressable>
                   </View>
@@ -93,15 +102,12 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
 const s = themed(() => StyleSheet.create({
   grid: { flex: 1, minHeight: 0, userSelect: 'none', borderTopWidth: 1, borderTopColor: T.lineSoft },
   dowRow: { flexDirection: 'row', height: HEAD_H, alignItems: 'center' },
-  dow: { flex: 1, color: T.muted, fontSize: 12, paddingHorizontal: 8 },
+  column: { flex: 1 },
+  // Align the weekday with the centre of the date, including its cell inset.
+  dow: { textAlign: 'center', color: T.muted, fontSize: 12, fontWeight: '500' },
   row: { flex: 1, flexDirection: 'row', minHeight: 0 },
-  cell: { flex: 1, minWidth: 0, overflow: 'hidden', paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4, gap: 1, borderRightWidth: 1, borderBottomWidth: 1, borderColor: T.lineSoft },
-  cellPicked: { backgroundColor: T.surface2 },
-  numSlot: { height: 22, justifyContent: 'center', alignItems: 'flex-start' },
-  num: { color: T.text, fontSize: 13, fontWeight: '600' },
-  numOther: { color: T.muted, opacity: 0.75 },
-  todayWrap: { backgroundColor: T.accent, borderRadius: 11, minWidth: 22, height: 22, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
-  todayNum: { color: T.accentInk, fontSize: 13, fontWeight: '700' },
+  cell: { flex: 1, minWidth: 0, overflow: 'hidden', paddingHorizontal: CELL_INSET, paddingTop: 4, paddingBottom: 4, gap: 1, borderRightWidth: 1, borderBottomWidth: 1, borderColor: T.lineSoft },
+  numSlot: { justifyContent: 'center', alignItems: 'center' },
   // A real 24px target round the 12px glyph (hitSlop does nothing on web); the
   // negative margin gives the padding back so the line keeps its layout.
   tickHit: { padding: 6, margin: -6 },

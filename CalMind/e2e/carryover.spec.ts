@@ -102,14 +102,14 @@ test('unticking a done reminder on its past day: held there, open, for the grace
   // The untick: open now, which moves it to today — but the row stays here for the grace, unticked.
   await row.getByTestId('day-tick').click();
   await expect(row, 'held in place by the untick grace').toBeVisible();
-  await expect(row.getByText('✓'), 'drawn open').toHaveCount(0);
+  await expect(row.getByTestId('day-tick').locator('svg path'), 'drawn open').toHaveCount(0);
   await page.clock.runFor(1_000);
   await expect(row, 'still held at one second').toBeVisible();
   // A second tap inside the grace takes it back: done again, on its own day.
   await row.getByTestId('day-tick').click();
   await page.clock.runFor(5_000);
   await expect(row, 'back, done, on its own day').toBeVisible();
-  await expect(row.getByText('✓')).toHaveCount(1);
+  await expect(row.getByTestId('day-tick').locator('svg path')).toHaveCount(1);
 
   // Untick again and let the grace run out: it leaves its past day and is on today, overdue.
   await row.getByTestId('day-tick').click();

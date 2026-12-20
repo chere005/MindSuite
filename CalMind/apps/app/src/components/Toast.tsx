@@ -21,7 +21,8 @@
  * WHAT is said and for how long.
  */
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { ToastHost } from './ToastHost';
 import { themed, T } from '../theme';
 

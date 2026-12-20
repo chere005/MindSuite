@@ -15,7 +15,8 @@
  * editor's rows and the note's rendered body), so the treatment cannot drift
  * between them.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { themed, T } from '../theme';
 
 export function UnitBadge({ qty, unit }: { qty: string; unit: string | null }) {

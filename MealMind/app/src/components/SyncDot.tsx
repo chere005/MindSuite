@@ -11,7 +11,8 @@
  * table: a device that cannot write its own copy comes first, because being
  * online is no comfort if a reload loses the morning.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { SYNC_DOT } from '../ui';

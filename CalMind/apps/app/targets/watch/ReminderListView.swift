@@ -60,7 +60,7 @@ struct ReminderListView: View {
                             ForEach(Array(group.sections.enumerated()), id: \.offset) { _, part in
                                 if let s = part.sectionName {
                                     Text(s)
-                                        .font(.caption2.weight(.semibold))
+                                        .font(.custom("SourceSans3-Regular", size: 12, relativeTo: .caption2).weight(.semibold))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
@@ -92,17 +92,17 @@ struct ReminderListView: View {
                 store.tick(item.id)
             } label: {
                 Image(systemName: store.pendingTicks.contains(item.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.body)
+                    .font(.custom("SourceSans3-Regular", size: 16, relativeTo: .body))
                     .foregroundStyle(store.pendingTicks.contains(item.id) ? Color.green : Color.secondary)
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.text)
-                    .font(.body)
+                    .font(.custom("SourceSans3-Regular", size: 16, relativeTo: .body))
                     .lineLimit(2)
                 if let chip = chip(item) {
                     Text(chip)
-                        .font(.caption2)
+                        .font(.custom("SourceSans3-Regular", size: 12, relativeTo: .caption2))
                         .foregroundStyle(overdue(item) ? .orange : .secondary)
                 }
             }

@@ -430,7 +430,7 @@ test('swipe a row left: the delete arrives already armed, one tap fires', async 
 });
 
 test('a theme picked in Settings repaints the app, syncs, and login stays midnight', async ({ page }) => {
-  const user = await signup(page);
+  await signup(page);
   const pageBg = () => page.evaluate(() => {
     const el = document.querySelector('[data-testid="page-root"]') as HTMLElement;
     return getComputedStyle(el).backgroundColor;
@@ -563,7 +563,7 @@ test('the 12/24-hour setting reaches the screens, and survives a reload', async 
   // watchFeed and their own checks cover them — so this pins the two the
   // browser CAN see, plus the fact that it syncs rather than living in this
   // tab only.
-  const user = await signup(page);
+  await signup(page);
   await page.getByTestId('tab-calendar').click();
   await page.getByTestId('tab-add').click();
   // The time goes in the text, which is how a person types it here.
@@ -1422,6 +1422,10 @@ test('the month cell keeps a fixed two-row mark well, busy day or empty', async 
   await page.getByText('Done', { exact: true }).click();
 
   const wells = page.getByTestId('cal-mark-well');
+  await expect(wells.first()).toHaveCSS('column-gap', '2px');
+  const icon = wells.locator('svg').first();
+  await expect(icon).toHaveAttribute('viewBox', '0 0 11 11');
+  await expect(icon).toHaveCSS('width', '11px');
   const heights = new Set<number>();
   for (let i = 0; i < (await wells.count()); i++) {
     const box = await wells.nth(i).boundingBox();
@@ -1448,7 +1452,7 @@ test('a fully-done colour leaves the month cell unless Completed is shown', asyn
   await page.getByTestId('add-kind-reminder').click();
   await page.getByTestId('add-text').fill('cellgate');
   await page.getByText('Done', { exact: true }).click();
-  const cellIcons = page.locator('[data-testid="cal-cell"] svg');
+  const cellIcons = page.getByTestId('cal-mark-well').locator('svg');
   await expect.poll(() => cellIcons.count()).toBeGreaterThan(0); // the open box marks today
   await page.getByTestId('day-tick').first().click(); // its colour is fully done now
   await expect.poll(() => cellIcons.count()).toBe(0); // hidden, not greyed

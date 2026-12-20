@@ -10,7 +10,8 @@
  * deletion — and one "Sign in to sync and share" opens the Login card.
  */
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { exportFilename, exportStore, exportText, prefsOf, prefsPut, splitNote, type AnyRec, type ExportAttachment, type Rec, SIGN_OUT } from '@calmind/core';
 import { changePassword, deleteAccount, logout, sharedAccount } from '../api';
 import { signInFacts } from '../appsignin';

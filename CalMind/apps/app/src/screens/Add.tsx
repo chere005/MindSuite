@@ -5,7 +5,8 @@
  * adds and returns, and the typed-pattern help block underneath.
  */
 import React, { useState } from 'react';
-import { StyleSheet, Text, Pressable, View } from 'react-native';
+import { StyleSheet, Pressable, View } from 'react-native';
+import { Text } from '../Typography';
 import {
   REPEAT_UNITS,
   type Repeat,
@@ -331,9 +332,9 @@ const s = themed(() => StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 14,
   },
-  doneText: { color: T.accentInk, fontSize: 17, fontWeight: '700' },
+  doneText: { color: T.accentInk, fontSize: 17, fontWeight: '600' },
   help: { gap: 6, marginTop: 6 },
   helpHead: { color: T.dim, fontSize: 14 },
   helpRow: { color: T.muted, fontSize: 13, lineHeight: 20 },
-  helpBold: { color: T.text, fontWeight: '700' },
+  helpBold: { color: T.text, fontWeight: '600' },
 }));

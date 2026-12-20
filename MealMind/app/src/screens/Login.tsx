@@ -20,7 +20,8 @@
  * folds it into the account (store.tsx, signIn).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { defaultServerUrl } from '../config';
 import { login, signup, recover, reset, cookieApi, cookieToken, claimAccountRedirect, probeSharedSignIn, type SharedProbe } from '../api';
 import { ACCOUNT_NAME, SESSION_ENDED, SIGN_IN } from '@calmind/core';

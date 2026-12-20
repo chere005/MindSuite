@@ -16,7 +16,7 @@
     "test:iosgen": "sh tools/check-ios-generated.sh",
     "test:keyboard": "sh tools/notes-keyboard-regression.sh",
     "web": "npm -w app run web",
-    "export:web": "npm -w app exec expo export -- -p web && node tools/patch-web-html.mjs",
+    "export:web": "npm -w app exec expo export -- -p web && node ../packages/typography/web.mjs apps/app/dist/index.html && node tools/patch-web-html.mjs",
     "test:e2e": "npm run export:web && playwright test",
     "test:e2e:fast": "playwright test",
     "test:webkit": "playwright test -c playwright.webkit.config.ts",

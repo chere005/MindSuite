@@ -13,7 +13,8 @@
  * (core's meetreqBadgeCount).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   byRecOrd, dayAnyOpen, dayToggleAll, meetAvailId, meetAvailOf, meetreqEvent, monthGridFilled,
@@ -299,7 +300,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 8 },
-  h1: { color: T.text, fontSize: 22, fontWeight: '800' },
+  h1: { color: T.text, fontSize: 22, fontWeight: '500' },
   list: { flex: 1, marginTop: 8 },
   listInner: { paddingHorizontal: 16, paddingBottom: 40, gap: 12, maxWidth: 640, width: '100%', alignSelf: 'center' },
   empty: { color: T.dim, fontSize: 14, marginTop: 16, textAlign: 'center' },
@@ -309,7 +310,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: T.surface, padding: 14, gap: 4,
   },
   rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  rowName: { color: T.text, fontSize: 16, fontWeight: '700' },
+  rowName: { color: T.text, fontSize: 16, fontWeight: '600' },
   proposed: { color: T.gold, fontSize: 12, fontWeight: '600' },
   rowMeta: { color: T.dim, fontSize: 13 },
   rowWhen: { color: T.text, fontSize: 14, marginTop: 2 },
@@ -317,12 +318,12 @@ const s = themed(() => StyleSheet.create({
   retime: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   // ---- availability ---------------------------------------------------
   avail: { gap: 8, marginTop: 8, borderTopWidth: 1, borderTopColor: T.line, paddingTop: 16 },
-  avHead: { color: T.text, fontSize: 18, fontWeight: '800' },
+  avHead: { color: T.text, fontSize: 18, fontWeight: '600' },
   avSub: { color: T.dim, fontSize: 13, lineHeight: 18 },
   gridHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  ymLabel: { color: T.text, fontSize: 16, fontWeight: '700' },
+  ymLabel: { color: T.text, fontSize: 16, fontWeight: '600' },
   weekRow: { flexDirection: 'row' },
-  weekDay: { flex: 1, textAlign: 'center', color: T.muted, fontSize: 11, fontWeight: '700' },
+  weekDay: { flex: 1, textAlign: 'center', color: T.muted, fontSize: 11, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, aspectRatio: 1.15, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
   cellOn: { backgroundColor: T.accentSoft },
@@ -330,7 +331,7 @@ const s = themed(() => StyleSheet.create({
   cellTextOn: { color: T.accent },
   cellDim: { opacity: 0.45 },
   cellToday: { color: T.accent },
-  avDayHead: { color: T.gold, fontSize: 15, fontWeight: '700', marginTop: 6 },
+  avDayHead: { color: T.gold, fontSize: 15, fontWeight: '600', marginTop: 6 },
   slotWrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   slot: {
     borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9,

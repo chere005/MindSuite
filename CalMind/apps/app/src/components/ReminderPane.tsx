@@ -16,7 +16,8 @@
  * one reads "Sat, Nov 28 · 9am" in both places.
  */
 import { useEffect, useMemo, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { dayHeading, remindersAhead, type Rec, type RemindersAhead } from '@calmind/core';
 import { themed, T } from '../theme';
 import { Scroll } from '../ui';
@@ -150,13 +151,13 @@ export function useReminderPane({ on, recs, folders, today, clock24, onOpen }: {
 
 const s = themed(() => StyleSheet.create({
   // The Calendar's Coming up card, line for line: header label, day headings, rows.
-  title: { color: T.text, fontSize: 15, fontWeight: '700' },
+  title: { color: T.text, fontSize: 15, fontWeight: '500' },
   count: { color: T.dim, fontSize: 13, fontVariant: ['tabular-nums'], marginLeft: 'auto' },
   scroll: { flexGrow: 0, flexShrink: 1 },
   inner: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 8 },
   group: { gap: 2 },
   head: { paddingTop: 10, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
-  headText: { color: T.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6 },
+  headText: { color: T.muted, fontSize: 12, fontWeight: '600', letterSpacing: 0.6 },
   headLate: { color: T.overdue },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3, paddingLeft: 8 },
   rowText: { color: T.text, fontSize: 15, flex: 1 },

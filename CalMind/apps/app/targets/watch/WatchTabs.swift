@@ -202,9 +202,9 @@ struct SummaryView: View {
         if store.days.isEmpty, case .loaded = store.feed {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Update your iPhone app").font(.headline)
+                    Text("Update your iPhone app").font(.custom("SourceSans3-Medium", size: 16, relativeTo: .headline))
                     Text("This page mirrors your home-screen widget, which needs a newer build on the phone.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(.custom("SourceSans3-Regular", size: 12, relativeTo: .caption2)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -227,20 +227,20 @@ struct WidgetMirrorView: View {
                 switch store.feed {
                 case .waiting:
                     Text("Waiting for your phone")
-                        .font(.headline).foregroundStyle(.secondary)
+                        .font(.custom("SourceSans3-Medium", size: 16, relativeTo: .headline)).foregroundStyle(.secondary)
                     Text("Open CalMind on your iPhone once, with this app on screen.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(.custom("SourceSans3-Regular", size: 12, relativeTo: .caption2)).foregroundStyle(.secondary)
                 case let .failed(why):
                     Text("Can't read the list")
-                        .font(.headline).foregroundStyle(.orange)
-                    Text(why).font(.caption2).foregroundStyle(.secondary)
+                        .font(.custom("SourceSans3-Medium", size: 16, relativeTo: .headline)).foregroundStyle(.orange)
+                    Text(why).font(.custom("SourceSans3-Regular", size: 12, relativeTo: .caption2)).foregroundStyle(.secondary)
                 case .loaded:
                     if days.isEmpty {
                         // Distinct from 'waiting' on purpose: this one means
                         // the list arrived and there is genuinely nothing on
                         // it. The same words for both is what an evening of
                         // "my watch isn't syncing" turned out to be.
-                        Text("Nothing coming up").font(.headline).foregroundStyle(.secondary)
+                        Text("Nothing coming up").font(.custom("SourceSans3-Medium", size: 16, relativeTo: .headline)).foregroundStyle(.secondary)
                     }
                 }
                 // No prefix here — `days` arrives already capped to
@@ -249,7 +249,7 @@ struct WidgetMirrorView: View {
                 // events, so the counting lives in one place now.
                 ForEach(days, id: \.date) { day in
                     Text(dayLabel(day.date))
-                        .font(.caption).bold()
+                        .font(.custom("SourceSans3-Regular", size: 13, relativeTo: .caption)).bold()
                         .foregroundStyle(day.date == todayStr() ? Color.green : .secondary)
                     ForEach(day.lines) { l in
                         Label {
@@ -257,7 +257,7 @@ struct WidgetMirrorView: View {
                                 Text(l.text).lineLimit(2)
                                 if let t = l.time {
                                     Text(WatchFormat.clockFull(t) ?? t)
-                                        .font(.caption2)
+                                        .font(.custom("SourceSans3-Regular", size: 12, relativeTo: .caption2))
                                         .foregroundStyle(l.color.map { Color(hex: $0) } ?? .secondary)
                                 }
                             }
@@ -294,7 +294,7 @@ struct WidgetMirrorView: View {
                                                      : l.color.map { Color(hex: $0) } ?? .secondary)
                             }
                         }
-                        .font(.body)
+                        .font(.custom("SourceSans3-Regular", size: 16, relativeTo: .body))
                     }
                 }
             }
@@ -346,9 +346,9 @@ struct EventListView: View {
                                         .fill(Color(hex: e.color))
                                         .frame(width: 8, height: 8)
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(e.text).font(.body)
+                                        Text(e.text).font(.custom("SourceSans3-Regular", size: 16, relativeTo: .body))
                                         if let t = WatchFormat.clockFull(e.time) {
-                                            Text(t).font(.caption2).foregroundStyle(Color(hex: e.color))
+                                            Text(t).font(.custom("SourceSans3-Regular", size: 12, relativeTo: .caption2)).foregroundStyle(Color(hex: e.color))
                                         }
                                     }
                                 }
@@ -401,7 +401,7 @@ struct MonthView: View {
         }
         ScrollView {
             Text(now.formatted(.dateTime.month(.wide)))
-                .font(.headline)
+                .font(.custom("SourceSans3-Medium", size: 16, relativeTo: .headline))
             VStack(spacing: 3) {
                 ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
                     HStack(spacing: 2) {
@@ -409,7 +409,7 @@ struct MonthView: View {
                             let d = i < week.count ? week[i] : nil
                             VStack(spacing: 1) {
                                 Text(d.map(String.init) ?? " ")
-                                    .font(.system(size: 11))
+                                    .font(.custom("SourceSans3-Regular", size: 11))
                                     .foregroundStyle(
                                         d.map { String(format: "%@-%02d", ym, $0) } == today ? Color.green : .primary)
                                 Circle()

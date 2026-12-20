@@ -12,7 +12,8 @@
  * ItemModal.
  */
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { themed, T } from '../theme';
 import { Pill, Scroll } from '../ui';
 import { ItemEditor, ItemModal, type DraftRef, type ItemEditorProps } from './ItemModal';
@@ -174,10 +175,10 @@ export function DetailBody({ item, onContent }: {
 const s = themed(() => StyleSheet.create({
   scroll: { padding: 16, gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  heading: { color: T.text, fontSize: 18, fontWeight: '700' },
+  heading: { color: T.text, fontSize: 18, fontWeight: '500' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   swatch: { width: 12, height: 12, borderRadius: 3 },
-  title: { color: T.text, fontSize: 16, fontWeight: '600', flex: 1 },
+  title: { color: T.text, fontSize: 16, fontWeight: '500', flex: 1 },
   row: { flexDirection: 'row', gap: 12 },
   label: { color: T.dim, fontSize: 13, width: 72 },
   value: { color: T.text, fontSize: 14, flex: 1 },

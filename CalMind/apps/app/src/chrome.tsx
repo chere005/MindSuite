@@ -1,6 +1,7 @@
 /** App actions in the suite's shared top-bar presentation. */
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import * as Clipboard from 'expo-clipboard';
 import { logout, sharedAccount } from './api';
 import { signInFacts } from './appsignin';
@@ -90,6 +91,6 @@ export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, show
 const s = themed(() => StyleSheet.create({
   badge: { position: 'absolute', top: -5, right: -6, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4,
     backgroundColor: T.overdue, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '700' },
+  badgeText: { color: '#fff', fontSize: 10, fontWeight: '600' },
   menuBadge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: T.overdue, alignItems: 'center', justifyContent: 'center' },
 }));

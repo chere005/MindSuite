@@ -278,7 +278,7 @@ struct EventLine: View {
                 .widgetAccentable(timeIsAccented(mode))
             Text(e.text).lineLimit(1).truncationMode(.tail)
         }
-        .font(.caption2)
+        .font(.custom("SourceSans3-Regular", size: 12, relativeTo: .caption2))
     }
 }
 
@@ -312,7 +312,7 @@ struct ComplicationView: View {
                 // The next event's when, its title curling round as the label.
                 if let e = entry.events.first {
                     Text(whenShort(e))
-                        .font(.headline)
+                        .font(.custom("SourceSans3-Medium", size: 16, relativeTo: .headline))
                         .foregroundStyle(family == .accessoryCorner && mode == .fullColor ? calColor(e) : Color.primary)
                         .widgetAccentable(timeIsAccented(mode))
                         .widgetLabel("\(e.text)")
@@ -326,7 +326,7 @@ struct ComplicationView: View {
                     if let e = entry.events.first {
                         VStack(spacing: 0) {
                             Text(whenShort(e))
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.custom("SourceSans3-SemiBold", size: 13))
                                 .foregroundStyle(mode == .fullColor ? calColor(e) : Color.primary)
                                 .widgetAccentable(timeIsAccented(mode))
                             Image(systemName: "calendar").font(.system(size: 8))
@@ -349,7 +349,7 @@ struct CalMindComplicationBundle: WidgetBundle {
 struct CalMindComplication: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "CalMindComplication", provider: Provider()) { entry in
-            ComplicationView(entry: entry)
+            ComplicationView(entry: entry).font(.custom("SourceSans3-Regular", size: 14))
         }
         .configurationDisplayName("CalMind")
         .description("The next two events.")

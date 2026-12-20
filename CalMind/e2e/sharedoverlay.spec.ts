@@ -110,14 +110,14 @@ test("undo inside the grace, after the pull has landed, never makes the row vani
     await route.continue();
   });
   await pageB.getByTestId('shared-tick').first().click();
-  await expect(pageB.getByTestId('shared-tick').first().getByText('✓')).toBeVisible();
+  await expect(pageB.getByTestId('shared-tick').first().locator('svg path')).toBeVisible();
   await pageB.waitForTimeout(1_000); // put and re-pull are back; still inside the grace
   await pageB.getByTestId('shared-tick').first().click();
   // 150 ms on (a React render and a half), long before the 600 ms round trip:
   // still there, and unticked.
   await pageB.waitForTimeout(150);
   await expect(pageB.getByTestId('shared-row'), 'the row does not vanish while the undo travels').toHaveCount(1, { timeout: 100 });
-  await expect(pageB.getByTestId('shared-tick').first().getByText('✓')).toHaveCount(0, { timeout: 100 });
+  await expect(pageB.getByTestId('shared-tick').first().locator('svg path')).toHaveCount(0, { timeout: 100 });
   await pageB.waitForTimeout(3_000);
   await expect(pageB.getByText('book the ferry')).toBeVisible();
 
@@ -213,14 +213,14 @@ test('a refused write is taken back and the sync dot says it was not saved', asy
     await route.continue();
   });
   await pageB.getByTestId('shared-tick').first().click();
-  await expect(pageB.getByTestId('shared-tick').first().getByText('✓'), 'drawn ticked at once').toBeVisible({ timeout: 200 });
+  await expect(pageB.getByTestId('shared-tick').first().locator('svg path'), 'drawn ticked at once').toBeVisible({ timeout: 200 });
   await expect
     .poll(async () => (await pageB.getByTestId('topbar-sync').getAttribute('aria-label')) ?? '', { timeout: 10_000 })
     .toMatch(/partner.*not saved/i);
   // The refused tick is not left behind: after the grace the row is still there, unticked.
   await pageB.waitForTimeout(3_000);
   await expect(pageB.getByText('peel garlic')).toBeVisible();
-  await expect(pageB.getByTestId('shared-tick').first().getByText('✓')).toHaveCount(0);
+  await expect(pageB.getByTestId('shared-tick').first().locator('svg path')).toHaveCount(0);
   await ctxA.close();
   await ctxB.close();
 });
