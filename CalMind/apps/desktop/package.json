@@ -37,7 +37,6 @@
     "files": [
       "*.cjs",
       "shell/*.cjs",
-      "shell/fonts/*.woff2",
       "web/**",
       "assets/icon.png",
       "package.json"

@@ -100,7 +100,7 @@ if (str_starts_with($uri, '/calmind')) {
     $dist = getenv('CALMIND_E2E_DIST') ?: ($root . '/apps/app/dist');
     $file = $dist . $rel;
     if (is_file($file)) {
-        $types = ['html' => 'text/html', 'js' => 'text/javascript', 'ico' => 'image/x-icon', 'png' => 'image/png', 'json' => 'application/json'];
+        $types = ['html' => 'text/html', 'js' => 'text/javascript', 'css' => 'text/css', 'woff2' => 'font/woff2', 'ico' => 'image/x-icon', 'png' => 'image/png', 'json' => 'application/json'];
         $ext = pathinfo($file, PATHINFO_EXTENSION);
         header('Content-Type: ' . ($types[$ext] ?? 'application/octet-stream'));
         readfile($file);

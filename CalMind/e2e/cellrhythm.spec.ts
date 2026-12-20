@@ -21,6 +21,14 @@ test('every cell starts its icons the same distance from its top', async ({ page
   await page.getByTestId('tab-calendar').click();
   await expect(page.getByTestId('cal-grid')).toBeVisible();
 
+  // A CSS family name alone can silently fall back if a web server
+  // sends the stylesheet or font file with the wrong content type.
+  const loaded = await page.evaluate(async () => {
+    const faces = await document.fonts.load('600 13px "Source Sans 3"', '21');
+    return faces.some(face => face.status === 'loaded');
+  });
+  expect(loaded).toBeTruthy();
+
   const dateRing = page.getByTestId('cal-grid').getByTestId('cal-today').locator('circle');
   await expect(dateRing).toHaveCSS('stroke-width', '2px');
   await expect(dateRing).not.toHaveCSS('stroke', 'none');

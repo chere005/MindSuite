@@ -68,7 +68,7 @@ async function renderDockIcon(label, { nativeImage, WebContentsView }) {
   const contents = view.webContents;
   try {
     await contents.loadURL('data:text/html,<meta http-equiv="Content-Security-Policy" content="default-src %27none%27">');
-    const bytes = await require('node:fs/promises').readFile(require('node:path').join(__dirname, 'shell/fonts/source-sans-3.woff2'), 'base64');
+    const bytes = await require('node:fs/promises').readFile(require('node:path').join(__dirname, 'web/fonts/source-sans-3.woff2'), 'base64');
     const png = await contents.executeJavaScript(`(${paintDockIcon})(${JSON.stringify(label)}, ${JSON.stringify(bytes)})`);
     const image = nativeImage.createFromDataURL(png);
     if (image.isEmpty()) throw new Error('Could not render the CalMind Dock icon.');

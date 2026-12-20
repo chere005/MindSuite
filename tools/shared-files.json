@@ -4,7 +4,6 @@
     {"id":"watch-font-400","origin":"packages/typography/SourceSans3_400Regular.ttf","copies":["CalMind/apps/app/targets/appwidget/SourceSans3_400Regular.ttf","CalMind/apps/app/targets/watch/SourceSans3_400Regular.ttf","CalMind/apps/app/targets/watchwidget/SourceSans3_400Regular.ttf"]},
     {"id":"watch-font-500","origin":"packages/typography/SourceSans3_500Medium.ttf","copies":["CalMind/apps/app/targets/appwidget/SourceSans3_500Medium.ttf","CalMind/apps/app/targets/watch/SourceSans3_500Medium.ttf","CalMind/apps/app/targets/watchwidget/SourceSans3_500Medium.ttf"]},
     {"id":"watch-font-600","origin":"packages/typography/SourceSans3_600SemiBold.ttf","copies":["CalMind/apps/app/targets/appwidget/SourceSans3_600SemiBold.ttf","CalMind/apps/app/targets/watch/SourceSans3_600SemiBold.ttf","CalMind/apps/app/targets/watchwidget/SourceSans3_600SemiBold.ttf"]},
-    {"id":"typography-source-sans-3-woff2","origin":"packages/typography/web/source-sans-3.woff2","copies":["CalMind/apps/desktop/shell/fonts/source-sans-3.woff2"]},
     {
       "id": "app-components-license-notices-tsx",
       "origin": "CalMind/apps/app/src/components/LicenseNotices.tsx",
