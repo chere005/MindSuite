@@ -93,6 +93,24 @@ _env_host=${TASKMIND_DEPLOY_HOST:-}
 if [ -f deploy.conf ]; then . ./deploy.conf; fi
 [ -z "$_env_host" ] || TASKMIND_DEPLOY_HOST=$_env_host
 TASKMIND_DEPLOY_HOST=${TASKMIND_DEPLOY_HOST:-}
+# A machine with no login to the host deploys through its deploy lock, which scans what is sent. Used when the lock is on and
+# there is no deploy host set. Where the lock is comes from the untracked machine env (tools/machine.env.sample): DEPLOY_LOCK_ON,
+# DEPLOY_LOCK_PUSH, DEPLOY_LOCK_USER and DEPLOY_LOCK_TOOL (the host phases run as that user); without them there is no lock.
+# MIND_DEPLOY_LOCK=off (the tests) turns it off.
+lock_key() { [ "${MIND_DEPLOY_LOCK:-}" != off ] || return 0; _f=${MIND_MACHINE_ENV:-./.local/machine.env}; [ -f "$_f" ] || return 0
+  ( . "$_f" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ) || :
+}
+LOCK_ON=$(lock_key DEPLOY_LOCK_ON); LOCK_PUSH=$(lock_key DEPLOY_LOCK_PUSH)
+LOCK_USER=$(lock_key DEPLOY_LOCK_USER); LOCK_TOOL=$(lock_key DEPLOY_LOCK_TOOL)
+GATE=0
+if [ -z "$TASKMIND_DEPLOY_HOST" ] && [ -n "$LOCK_ON" ] && [ -e "$LOCK_ON" ]; then
+  for _k in LOCK_PUSH LOCK_USER LOCK_TOOL; do
+    eval "[ -n \"\$$_k\" ]" || { echo "deploy: the deploy lock is on but the machine env sets no DEPLOY_$_k" >&2; exit 1; }
+  done
+  GATE=1
+fi
+gate_push() { "$LOCK_PUSH" "$@"; }
+if [ "$PROD" = 1 ]; then GATE_TARGET=taskmind-prod; else GATE_TARGET=taskmind-test; fi
 
 VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
 
@@ -210,7 +228,7 @@ printf 'public store: %s (releases; its .htaccess is "Require all denied": Apach
   exit 0
 fi
 
-[ -n "$TASKMIND_DEPLOY_HOST" ] || die 'Set TASKMIND_DEPLOY_HOST (environment or the ignored deploy.conf) to the existing NFSN SSH login.'
+[ "$GATE" = 1 ] || [ -n "$TASKMIND_DEPLOY_HOST" ] || die 'Set TASKMIND_DEPLOY_HOST (environment or the ignored deploy.conf) to the existing NFSN SSH login.'
 case $TASKMIND_DEPLOY_HOST in -*|*@-*|*@*@*|*[!A-Za-z0-9@._-]*) die 'TASKMIND_DEPLOY_HOST must look like login@host (letters, digits, . _ - and one @; no colon).' ;; esac
 command -v ssh >/dev/null || die 'ssh is required.'
 command -v curl >/dev/null || die 'curl is required.'
@@ -224,7 +242,13 @@ command -v curl >/dev/null || die 'curl is required.'
 # live one, nothing changed; 12 switched, but the bookkeeping after the switch failed; 13 refused because the
 # release to go back to cannot read the data (see store_marker), nothing changed; 75 deploy lock held;
 # 76 deploy lock held and older than 30 minutes (stale); 64 unexpected paths. Anything else is "unknown".
+# Through the lock the host runs the lock's own copy of these phases (its release.sh): change both together.
 run_phase() {
+  if [ "$GATE" = 1 ]; then
+    sudo -n -u "$LOCK_USER" "$LOCK_TOOL" phase "$GATE_TARGET" "$1" "STAMP=${STAMP:-}" "EXPECT_PHP=${EXPECT_PHP:-0}" \
+      "RESTORE_PREV=${RESTORE_PREV:-}" "PUBLIC_CREATED=${PUBLIC_CREATED:-0}" "LOCK_ID=${RUN_ID:-}" "LOCK_WHO=${LOCK_WHO:-}"
+    return
+  fi
   { printf '# taskmind-phase: %s\n' "$1"; remote_header; remote_lib; "phase_$1"; } | ssh -o BatchMode=yes "$TASKMIND_DEPLOY_HOST" sh -s
 }
 
@@ -683,7 +707,7 @@ roll_back_and_verify() {
 # ---- The deploy lock (on the host) and its release -------------------------------------------------------------
 LOCK_TRIED=0
 LOCK_WHO=$(printf '%s@%s' "$(id -un 2>/dev/null || echo user)" "$(hostname 2>/dev/null || echo mac)" | tr -c 'A-Za-z0-9@._-' '_')
-lock_clear_cmd() { printf "ssh %s 'rm -rf %s/.deploy.lock'" "$TASKMIND_DEPLOY_HOST" "$PROTECTED"; }
+lock_clear_cmd() { printf "ssh %s 'rm -rf %s/.deploy.lock'" "${TASKMIND_DEPLOY_HOST:-HOST_LOGIN}" "$PROTECTED"; }
 release_lock() {   # sent on every way out once a lock was tried; the host removes it only if this run owns it
   [ "$LOCK_TRIED" = 1 ] || return 0
   LOCK_TRIED=0
@@ -765,7 +789,11 @@ case $_rc in
   *) die 'host pre-checks failed; nothing was uploaded and the live release is unchanged.' ;;
 esac
 step 'Uploading into the two new release directories (no live path is written)'
-{ rsync_up dist/public/TaskMind/ "$TASKMIND_DEPLOY_HOST:$PREL/" && rsync_up dist/protected/lib/ "$TASKMIND_DEPLOY_HOST:$REL/lib/"; } \
+upload() {
+  if [ "$GATE" = 1 ]; then gate_push --sub "$STAMP" "$GATE_TARGET" public=dist/public/TaskMind lib=dist/protected/lib; return; fi
+  rsync_up dist/public/TaskMind/ "$TASKMIND_DEPLOY_HOST:$PREL/" && rsync_up dist/protected/lib/ "$TASKMIND_DEPLOY_HOST:$REL/lib/"
+}
+upload \
   || { discard_release; die 'upload failed; the live release is unchanged.'; }
 step 'Linting every PHP file on the host'
 run_phase verify || { discard_release; die 'checks on the host failed; the live release is unchanged.'; }
@@ -787,7 +815,7 @@ if ! verify_site "$VERSION" "$STAMP"; then
       discard_release
       die "release $STAMP failed verification on a first install; it was taken offline again and discarded, so the app is back to 'not installed'."
     fi
-    die "release $STAMP failed verification on a first install and could not be taken offline; it is still live. On the host remove the public link: ssh $TASKMIND_DEPLOY_HOST 'rm -f $PUBLIC'"
+    die "release $STAMP failed verification on a first install and could not be taken offline; it is still live. On the host remove the public link: ssh ${TASKMIND_DEPLOY_HOST:-HOST_LOGIN} 'rm -f $PUBLIC'"
   fi
   step 'Rolling back to the previous release'
   echo 'Verification failed; rolling back to the previous release.' >&2

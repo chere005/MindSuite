@@ -1,6 +1,7 @@
 #!/bin/sh
 # Exercise the real deploy modes in a scratch client. Every network/build executable is a local stub.
 set -eu
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 cd "$(dirname "$0")/.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/chef-targets.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -96,5 +97,19 @@ printf '%s\n' 'SSH_DEST=fixture.invalid' > "$FIXTURE/deploy.conf"
 export CHEF_TARGET_WRONG_PAGE=1
 if run --yes-prod; then bad 'a wrong page at /MealMind/ stops the deploy'; else ok 'a wrong page at /MealMind/ stops the deploy'; fi
 unset CHEF_TARGET_WRONG_PAGE
+
+# The deploy lock's way: no deploy.conf, no ssh; the staged folder goes to the lock's push tool, both named by the machine env.
+rm "$FIXTURE/deploy.conf" "$TMP/bin/ssh"
+mkdir -p "$TMP/stages"; : > "$TMP/locked"
+printf '%s\n' '#!/bin/sh' 'printf "push %s\n" "$*" >> "$CHEF_TARGET_LOG"' > "$TMP/lock-push"
+chmod +x "$TMP/lock-push"
+printf 'DEPLOY_LOCK_ON=%s\nDEPLOY_LOCK_PUSH=%s\n' "$TMP/locked" "$TMP/lock-push" > "$TMP/machine.env"
+locked() { ( MIND_DEPLOY_LOCK=; MIND_MACHINE_ENV="$TMP/machine.env"; TMPDIR="$TMP/stages"; export MIND_DEPLOY_LOCK MIND_MACHINE_ENV TMPDIR; run "$@" ); }
+if locked --test && grep -q '^push mealmind-test site=.*/home/public/test/MealMind$' "$CHEF_TARGET_LOG" && grep -q '^curl .*test.seancheren.com/MealMind/index.html' "$CHEF_TARGET_LOG"; then
+  ok 'through the lock: TEST is pushed, then proven'; else bad 'through the lock: TEST'; fi
+if locked --dry-run && grep -q '^push --dry-run mealmind-prod site=' "$CHEF_TARGET_LOG" && ! grep -q '^curl .*/MealMind/index.html' "$CHEF_TARGET_LOG"; then
+  ok 'through the lock: a dry run stays dry'; else bad 'through the lock: dry run'; fi
+if [ -z "$(ls -A "$TMP/stages")" ]; then ok 'through the lock: nothing is left behind'; else bad 'through the lock: a stage was left behind'; fi
+
 printf '%s\n' "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

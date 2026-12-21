@@ -316,7 +316,7 @@ function Remove-OldBackup {
 
 function Invoke-PullOnce {
     $token = Read-BackupToken
-    $list = Get-BackupList $token
+    $list = @(Get-BackupList $token)   # @(): PowerShell hands back a list of one as the bare entry, which has no Count
     $problems = New-Object System.Collections.Generic.List[string]
     $saved = 0; $present = 0
     $seen = @{}

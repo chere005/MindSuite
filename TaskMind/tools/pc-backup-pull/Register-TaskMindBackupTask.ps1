@@ -12,7 +12,7 @@
 [CmdletBinding()]
 param(
     [string]$TaskName = 'TaskMind Backup Pull',
-    [string]$ScriptPath = (Join-Path $PSScriptRoot 'Invoke-TaskMindBackupPull.ps1'),
+    [string]$ScriptPath,
     [string]$Destination,
     [string]$BaseUrl,
     [string]$At = '10:00',
@@ -24,6 +24,8 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
 try {
+    # Not a parameter default: Windows PowerShell leaves $PSScriptRoot empty there when run with -File.
+    if (-not $ScriptPath) { $ScriptPath = Join-Path $PSScriptRoot 'Invoke-TaskMindBackupPull.ps1' }
     $ScriptPath = [System.IO.Path]::GetFullPath($ScriptPath)
     if (-not (Test-Path -LiteralPath $ScriptPath)) { throw "no script at $ScriptPath" }
     $user = "$env:USERDOMAIN\$env:USERNAME"

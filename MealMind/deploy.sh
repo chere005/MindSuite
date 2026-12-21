@@ -73,7 +73,7 @@ case "$TARGET:$WEB_DEST:$SITE_URL:$API_URL" in
 esac
 
 # A local config supplies the SSH login only; it cannot alter the checked target or consent flags.
-readonly TARGET WEB_DEST SITE_URL API_URL SPACE DRY GO VERIFY_ONLY
+readonly TARGET WEB_DEST SITE_URL API_URL SPACE GO VERIFY_ONLY   # DRY: the deploy lock branch below moves it to PUSH_DRY
 
 # ---------------------------------------------------------------- the API gate
 #
@@ -225,9 +225,30 @@ if ! grep -q "\"$SPACE\"\|'$SPACE'" "app/dist/_expo/static/js/web/$BUNDLE"; then
 fi
 echo "    the bundle carries space='$SPACE'"
 
-[ -f deploy.conf ] || { echo "deploy.conf missing (SSH_DEST=...)" >&2; exit 1; }
-. ./deploy.conf
-[ -n "$SSH_DEST" ] || { echo "SSH_DEST not set in deploy.conf" >&2; exit 1; }
+# A machine with no login to the host deploys through its deploy lock, which scans what is sent. Used when the lock is on
+# and there is no deploy.conf: the same transfers fill a local folder ($STAGE), which is then handed over whole. Where the
+# lock is comes from the untracked machine env (DEPLOY_LOCK_ON, DEPLOY_LOCK_PUSH; tools/machine.env.sample); without them
+# there is no lock. MIND_DEPLOY_LOCK=off (the tests) turns it off.
+lock_key() { [ "${MIND_DEPLOY_LOCK:-}" != off ] || return 0; _f=${MIND_MACHINE_ENV:-./.local/machine.env}; [ -f "$_f" ] || return 0
+  ( . "$_f" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ) || :
+}
+LOCK_ON=$(lock_key DEPLOY_LOCK_ON); LOCK_PUSH=$(lock_key DEPLOY_LOCK_PUSH)
+GATE=0; STAGE=""; PUSH_DRY=""
+if [ ! -f deploy.conf ] && [ -n "$LOCK_ON" ] && [ -e "$LOCK_ON" ] && [ "$(command -v ssh)" = /usr/bin/ssh ]; then
+  [ -n "$LOCK_PUSH" ] || { echo "the deploy lock is on but the machine env sets no DEPLOY_LOCK_PUSH" >&2; exit 1; }
+  GATE=1
+  STAGE=$(mktemp -d "${TMPDIR:-/tmp}/gate-stage.XXXXXX")
+  trap 'rm -rf "$STAGE"' EXIT
+fi
+gate_push() { "$LOCK_PUSH" $PUSH_DRY "$@"; }
+if [ "$GATE" = 0 ]; then
+  [ -f deploy.conf ] || { echo "deploy.conf missing (SSH_DEST=...)" >&2; exit 1; }
+  . ./deploy.conf
+  [ -n "$SSH_DEST" ] || { echo "SSH_DEST not set in deploy.conf" >&2; exit 1; }
+  TO="$SSH_DEST:"
+else
+  TO=$STAGE; PUSH_DRY=$DRY; DRY=""   # the staging copies are real; the lock does the dry run
+fi
 
 # ONE SSH CONNECTION FOR THE WHOLE UPLOAD — CalMind's server/deploy.sh shape,
 # same names. The upload is two rsyncs, and each used to open its own
@@ -258,12 +279,14 @@ case "$MUX_DIR" in
       SSHMUX="-o ControlMaster=auto -o ControlPath=$MUX_DIR/m -o ControlPersist=120"
     fi ;;
 esac
+if [ "$GATE" = 1 ]; then SSHMUX=""; fi
 RSH="ssh${SSHMUX:+ $SSHMUX}"
 mux_close() {
   if [ -n "$SSHMUX" ]; then
     ssh -O exit $SSHMUX "$SSH_DEST" >/dev/null 2>&1 || true
   fi
   if [ -n "$MUX_DIR" ]; then rm -rf "$MUX_DIR"; fi
+  if [ -n "$STAGE" ]; then rm -rf "$STAGE"; fi
 }
 # However this run ends. On INT or TERM the master is closed and then the
 # signal is raised again, so whoever ran this still sees an interrupt rather
@@ -315,15 +338,17 @@ if [ -n "$SSHMUX" ]; then
 fi
 
 echo "==> web client -> $WEB_DEST/"
+[ "$GATE" = 0 ] || mkdir -p "$STAGE$WEB_DEST"
 # No --delete, ever. .sources.json is this machine's record of what the export
 # was built from and has no business being served.
-rsync -avL $DRY -e "$RSH" --exclude '.sources.json' app/dist/ "$SSH_DEST:$WEB_DEST/"
+rsync -avL $DRY -e "$RSH" --exclude '.sources.json' app/dist/ "$TO$WEB_DEST/"
 # index.html must revalidate; the hashed bundles cache forever. CalMind's
 # htaccess, because the rule is about the shape of the files and both apps
 # have the same shape.
-rsync -avL $DRY -e "$RSH" tools/web.htaccess "$SSH_DEST:$WEB_DEST/.htaccess"
+rsync -avL $DRY -e "$RSH" tools/web.htaccess "$TO$WEB_DEST/.htaccess"
+[ "$GATE" = 0 ] || gate_push "mealmind-$TARGET" site="$STAGE$WEB_DEST"
 
-if [ -z "$DRY" ]; then
+if [ -z "$DRY$PUSH_DRY" ]; then
   echo "==> proving the served page"
   # Retried once: an upload that has just finished can serve a moment of
   # inconsistency, and a gate that cries wolf is one people learn to ignore.

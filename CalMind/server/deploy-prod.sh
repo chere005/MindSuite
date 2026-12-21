@@ -60,9 +60,30 @@ if [ "$DEST" = "/home/public" ]; then
   echo "guard: that is the production site root" >&2; exit 1
 fi
 
-[ -f server/deploy.conf ] || { echo "server/deploy.conf missing (SSH_DEST=...)" >&2; exit 1; }
-. ./server/deploy.conf
-[ -n "$SSH_DEST" ] || { echo "SSH_DEST not set in server/deploy.conf" >&2; exit 1; }
+# A machine with no login to the host deploys through its deploy lock, which scans what is sent. Used when the lock is on
+# and there is no deploy.conf: the same transfers fill a local folder ($STAGE), which is then handed over whole. Where the
+# lock is comes from the untracked machine env (DEPLOY_LOCK_ON, DEPLOY_LOCK_PUSH; tools/machine.env.sample); without them
+# there is no lock. MIND_DEPLOY_LOCK=off (the tests) turns it off.
+lock_key() { [ "${MIND_DEPLOY_LOCK:-}" != off ] || return 0; _f=${MIND_MACHINE_ENV:-./.local/machine.env}; [ -f "$_f" ] || return 0
+  ( . "$_f" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ) || :
+}
+LOCK_ON=$(lock_key DEPLOY_LOCK_ON); LOCK_PUSH=$(lock_key DEPLOY_LOCK_PUSH)
+GATE=0; STAGE=""; PUSH_DRY=""
+if [ ! -f server/deploy.conf ] && [ -n "$LOCK_ON" ] && [ -e "$LOCK_ON" ] && [ "$(command -v ssh)" = /usr/bin/ssh ]; then
+  [ -n "$LOCK_PUSH" ] || { echo "the deploy lock is on but the machine env sets no DEPLOY_LOCK_PUSH" >&2; exit 1; }
+  GATE=1
+  STAGE=$(mktemp -d "${TMPDIR:-/tmp}/gate-stage.XXXXXX")
+  trap 'rm -rf "$STAGE"' EXIT
+fi
+gate_push() { "$LOCK_PUSH" $PUSH_DRY "$@"; }
+if [ "$GATE" = 0 ]; then
+  [ -f server/deploy.conf ] || { echo "server/deploy.conf missing (SSH_DEST=...)" >&2; exit 1; }
+  . ./server/deploy.conf
+  [ -n "$SSH_DEST" ] || { echo "SSH_DEST not set in server/deploy.conf" >&2; exit 1; }
+  TO="$SSH_DEST:"
+else
+  TO=$STAGE; PUSH_DRY=$DRY; DRY=""   # the staging copies are real; the lock does the dry run
+fi
 
 # The appID names the Apple team, which lives in the untracked
 # .local/machine.env, not in a tracked file: the template carries a
@@ -70,7 +91,7 @@ fi
 . tools/machine-env.sh
 machine_load "$(pwd)" && machine_require APPLE_TEAM_ID || exit 1
 AASA=$(mktemp "${TMPDIR:-/tmp}/calmind-aasa-src.XXXXXX")
-trap 'rm -f "$AASA"' EXIT
+trap 'rm -f "$AASA"; [ -z "$STAGE" ] || rm -rf "$STAGE"' EXIT
 sed "s/__APPLE_TEAM_ID__/$APPLE_TEAM_ID/g" "$SRC/apple-app-site-association.template" > "$AASA"
 
 # What the served result must look like. Checked after a deploy, and on its
@@ -99,7 +120,7 @@ verify() {
 
 if [ "$VERIFY_ONLY" = 1 ]; then verify; exit 0; fi
 
-if [ "$GO" != 1 ] && [ -z "$DRY" ]; then
+if [ "$GO" != 1 ] && [ -z "$DRY$PUSH_DRY" ]; then
   echo "This writes the PRODUCTION domain root ($DEST)." >&2
   echo "Re-run with --yes once the owner has said prod in that message, or --dry-run to preview." >&2
   exit 1
@@ -110,7 +131,12 @@ echo "    apple-app-site-association  (the appID iOS checks)"
 echo "    .htaccess                   (its Content-Type)"
 # Named files, never the directory: prod-only/ also holds a README, and the
 # production well-known dir is not a place to sweep a folder into.
-if [ -z "$DRY" ]; then
+if [ "$GATE" = 1 ]; then
+  cp "$AASA" "$STAGE/apple-app-site-association"
+  cp "$SRC/well-known.htaccess" "$STAGE/.htaccess"
+  gate_push well-known site="$STAGE"
+  [ -n "$PUSH_DRY" ] || verify
+elif [ -z "$DRY" ]; then
   ssh "$SSH_DEST" "mkdir -p $DEST"
   rsync -avL "$AASA" "$SSH_DEST:$DEST/apple-app-site-association"
   rsync -avL "$SRC/well-known.htaccess" "$SSH_DEST:$DEST/.htaccess"

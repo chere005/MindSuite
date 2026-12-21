@@ -8,6 +8,7 @@
 # directory (PRIVATE_TARGETS_FILE, MIND_DIR) with a made-up target and a stub
 # lane — no network, no deploy, nothing of the machine's own is read.
 set -e
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 cd "$(dirname "$0")/../.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/plancheck.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT

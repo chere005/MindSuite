@@ -17,6 +17,7 @@
 #
 #   sh tools/check-deploy-guards.sh
 set -e
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 cd "$(dirname "$0")/.."
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/deployguards.XXXXXX")

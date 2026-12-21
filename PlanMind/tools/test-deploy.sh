@@ -17,6 +17,7 @@
 #   KEEP_TMP=1 ...                             keep the sandbox (calls log, remote tree) for inspection
 #   PHP_BINARY / PHP_CGI                       the php and php-cgi the entrypoint tests use (default: the ones on PATH)
 set -u
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # Native Windows cannot model the Unix host's chmod and symlink semantics, so the harness never runs there. With
 # PLANMIND_POSIX_RUN set (a release: deploy.sh refuses a Windows release without it) this requires authenticated
@@ -2173,7 +2174,7 @@ mut() { mutf "$1" "$2" DEPLOY_SRC "$ROOT/tools/deploy.sh" "$3"; }   # mut name t
 run_mutations() {
   : > "$TMP/mut-results"
   mut dry-run-ignored t_dry_run 's#^if \[ "$DRY" = 1 \]; then$#if false; then#'
-  mut host-check-removed t_missing_host 's#^\[ -n "$PLANMIND_DEPLOY_HOST" \] || die .*#:#'
+  mut host-check-removed t_missing_host 's#^\[ "$GATE" = 1 \] || \[ -n "$PLANMIND_DEPLOY_HOST" \] || die .*#:#'
   mut host-shape-check-removed t_missing_host 's#^case $PLANMIND_DEPLOY_HOST in -\*.*#:#'
   mut host-colon-allowed t_missing_host 's#\[!A-Za-z0-9@._-\]#[!A-Za-z0-9@._:-]#'
   mut host-dash-after-at-allowed t_missing_host 's#\*@-\*|##'

@@ -17,6 +17,7 @@
 #   KEEP_TMP=1 ...                             keep the sandbox (calls log, remote tree) for inspection
 #   PHP_BINARY / PHP_CGI                       the php and php-cgi the entrypoint tests use (default: the ones on PATH)
 set -u
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # Native Windows (Git Bash) cannot model the Unix host's chmod bits and symlinks, so every case here would fail for
 # reasons that say nothing about deploy.sh. Say the harness was skipped, loudly; custom or mutation runs refuse.
@@ -2098,7 +2099,7 @@ mut() { mutf "$1" "$2" DEPLOY_SRC "$ROOT/tools/deploy.sh" "$3"; }   # mut name t
 run_mutations() {
   : > "$TMP/mut-results"
   mut dry-run-ignored t_dry_run 's#^if \[ "$DRY" = 1 \]; then$#if false; then#'
-  mut host-check-removed t_missing_host 's#^\[ -n "$TASKMIND_DEPLOY_HOST" \] || die .*#:#'
+  mut host-check-removed t_missing_host 's#^\[ "$GATE" = 1 \] || \[ -n "$TASKMIND_DEPLOY_HOST" \] || die .*#:#'
   mut host-shape-check-removed t_missing_host 's#^case $TASKMIND_DEPLOY_HOST in -\*.*#:#'
   mut host-colon-allowed t_missing_host 's#\[!A-Za-z0-9@._-\]#[!A-Za-z0-9@._:-]#'
   mut host-dash-after-at-allowed t_missing_host 's#\*@-\*|##'

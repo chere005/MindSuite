@@ -9,6 +9,7 @@
 # for `all`, `CalMind` and `--only PlanMind` (with --dry-run, --quick and --full too); a green one lets the lanes
 # run; --plan only prints. No network, no deploy, nothing of the machine's own is read.
 set -e
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 cd "$(dirname "$0")/../.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/gatecheck.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT

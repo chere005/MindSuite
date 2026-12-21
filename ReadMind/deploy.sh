@@ -18,10 +18,24 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 CONF="deploy.conf"
-[[ -f $CONF ]] || { echo "no $CONF — copy deploy.conf.sample and set HOST" >&2; exit 1; }
-# shellcheck disable=SC1090
-source "$CONF"
-[[ -n ${HOST:-} ]] || { echo "$CONF sets no HOST" >&2; exit 1; }
+# A machine with no login to the host deploys through its deploy lock, which scans what is sent. Used when the lock is on and
+# there is no deploy.conf. Where the lock is comes from the untracked machine env, .local/machine.env or MIND_MACHINE_ENV
+# (DEPLOY_LOCK_ON: the file that says it is on; DEPLOY_LOCK_PUSH: its push tool); without them there is no lock.
+# MIND_DEPLOY_LOCK=off (the tests) turns it off.
+lock_key() { [ "${MIND_DEPLOY_LOCK:-}" != off ] || return 0; _f=${MIND_MACHINE_ENV:-./.local/machine.env}; [ -f "$_f" ] || return 0
+  ( . "$_f" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ) || :
+}
+LOCK_ON=$(lock_key DEPLOY_LOCK_ON); LOCK_PUSH=$(lock_key DEPLOY_LOCK_PUSH)
+GATE=0
+if [[ ! -f $CONF && -n $LOCK_ON && -e $LOCK_ON && $(command -v ssh) == /usr/bin/ssh ]]; then
+  [[ -n $LOCK_PUSH ]] || { echo "the deploy lock is on but the machine env sets no DEPLOY_LOCK_PUSH" >&2; exit 1; }
+  GATE=1
+else
+  [[ -f $CONF ]] || { echo "no $CONF — copy deploy.conf.sample and set HOST" >&2; exit 1; }
+  # shellcheck disable=SC1090
+  source "$CONF"
+  [[ -n ${HOST:-} ]] || { echo "$CONF sets no HOST" >&2; exit 1; }
+fi
 
 MODE="test"; DRY=""
 # BatchMode everywhere: an ssh that wants to ask a question must FAIL, not
@@ -46,6 +60,10 @@ echo "    all PHP OK."
 
 push() {  # $1 public dest, $2 lib dest, $3 data dir, $4 label
   echo "==> [$4] public/ -> $1  lib/ -> $2"
+  if [[ $GATE == 1 ]]; then
+    "$LOCK_PUSH" $DRY "readmind-$(tr '[:upper:]' '[:lower:]' <<< "$4")" public=public lib=lib
+    return
+  fi
   rsync -rLptzv $DRY -e "$SSH" --exclude '.DS_Store' public/ "$HOST:$1/"
   rsync -rLptzv $DRY -e "$SSH" --exclude '.DS_Store' lib/ "$HOST:$2/"
   [[ -n $DRY ]] && return 0

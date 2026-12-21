@@ -13,6 +13,7 @@
 # A guard nobody has watched fire is a guard nobody should trust.
 
 set -e
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 DEPLOY_GUARD_PATH="$PATH"

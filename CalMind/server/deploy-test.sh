@@ -93,6 +93,14 @@ case "$WEB_DEST" in
   *) echo "guard: WEB_DEST is not the test web root ($WEB_DEST)" >&2; exit 1 ;;
 esac
 
+# The deploy lock (DEPLOY_LOCK_ON in the untracked machine env; MIND_DEPLOY_LOCK=off turns it off): see server/deploy.sh.
+lock_key() { [ "${MIND_DEPLOY_LOCK:-}" != off ] || return 0; _f=${MIND_MACHINE_ENV:-./.local/machine.env}; [ -f "$_f" ] || return 0
+  ( . "$_f" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ) || :
+}
+LOCK_ON=$(lock_key DEPLOY_LOCK_ON)
+if [ ! -f server/deploy.conf ] && [ -n "$LOCK_ON" ] && [ -e "$LOCK_ON" ]; then
+  echo "this Mac deploys through the deploy lock: use ./server/deploy.sh test" >&2; exit 1
+fi
 [ -f server/deploy.conf ] || { echo "server/deploy.conf missing (SSH_DEST=...)" >&2; exit 1; }
 . ./server/deploy.conf
 [ -n "$SSH_DEST" ] || { echo "SSH_DEST not set in server/deploy.conf" >&2; exit 1; }

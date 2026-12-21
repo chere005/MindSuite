@@ -20,6 +20,7 @@
 #
 #   sh tools/check-deploy-guards.sh
 set -e
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 cd "$(dirname "$0")/.."
 
 # BSD `mktemp -t name` has no XXXXXX and GNU mktemp refuses it; this form is

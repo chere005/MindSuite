@@ -1,6 +1,7 @@
 #!/bin/sh
 # Drive the real --verify branch against fixed, local curl replies. No network or credentials.
 set -eu
+MIND_DEPLOY_LOCK=off; export MIND_DEPLOY_LOCK   # never the real deploy lock
 cd "$(dirname "$0")/.."
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/acct-page-verify.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT

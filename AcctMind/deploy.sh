@@ -98,16 +98,38 @@ case "$WANT" in
 esac
 
 # ------------------------------------------------------------------ the login
-if [ ! -f "$ROOT/deploy.conf" ]; then
-  echo "no deploy.conf — cp deploy.conf.sample deploy.conf and set SSH_DEST" >&2
-  exit 1
+# A machine with no login to the host deploys through its deploy lock, which scans what is sent. Used when the lock is on
+# and there is no deploy.conf: the same transfers fill a local folder ($STAGE), which is then handed over whole. Where the
+# lock is comes from the untracked machine env (DEPLOY_LOCK_ON, DEPLOY_LOCK_PUSH; tools/machine.env.sample); without them
+# there is no lock. MIND_DEPLOY_LOCK=off (the tests) turns it off.
+lock_key() { [ "${MIND_DEPLOY_LOCK:-}" != off ] || return 0; _f=${MIND_MACHINE_ENV:-$ROOT/.local/machine.env}; [ -f "$_f" ] || return 0
+  ( . "$_f" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ) || :
+}
+LOCK_ON=$(lock_key DEPLOY_LOCK_ON); LOCK_PUSH=$(lock_key DEPLOY_LOCK_PUSH)
+GATE=0; STAGE=""; PUSH_DRY=""
+if [ ! -f "$ROOT/deploy.conf" ] && [ -n "$LOCK_ON" ] && [ -e "$LOCK_ON" ] && [ "$(command -v ssh)" = /usr/bin/ssh ]; then
+  [ -n "$LOCK_PUSH" ] || { echo "the deploy lock is on but the machine env sets no DEPLOY_LOCK_PUSH" >&2; exit 1; }
+  GATE=1
+  STAGE=$(mktemp -d "${TMPDIR:-/tmp}/gate-stage.XXXXXX")
+  trap 'rm -rf "$STAGE"' EXIT
 fi
-. "$ROOT/deploy.conf"
-if [ -z "${SSH_DEST:-}" ]; then echo "deploy.conf sets no SSH_DEST" >&2; exit 1; fi
-# The site's own address lives in the config too, so this repo names no host.
-# It is only used to PROVE a deploy landed; where files are written is decided
-# by the guarded constants above and never by anything read from a file.
-if [ -z "${SITE_URL:-}" ]; then echo "deploy.conf sets no SITE_URL" >&2; exit 1; fi
+gate_push() { "$LOCK_PUSH" $PUSH_DRY "$@"; }
+if [ "$GATE" = 0 ]; then
+  if [ ! -f "$ROOT/deploy.conf" ]; then
+    echo "no deploy.conf — cp deploy.conf.sample deploy.conf and set SSH_DEST" >&2
+    exit 1
+  fi
+  . "$ROOT/deploy.conf"
+  if [ -z "${SSH_DEST:-}" ]; then echo "deploy.conf sets no SSH_DEST" >&2; exit 1; fi
+  # The site's own address lives in the config too, so this repo names no host.
+  # It is only used to PROVE a deploy landed; where files are written is decided
+  # by the guarded constants above and never by anything read from a file.
+  if [ -z "${SITE_URL:-}" ]; then echo "deploy.conf sets no SITE_URL" >&2; exit 1; fi
+  TO="$SSH_DEST:"
+else
+  SITE_URL=https://seancheren.com
+  TO=$STAGE; PUSH_DRY=$DRY; DRY=""   # the staging copies are real; the lock does the dry run
+fi
 SITE_URL="${SITE_URL%/}"
 
 # WHERE A FILE SITS AND WHAT THE WORLD CALLS IT ARE TWO DIFFERENT FACTS.
@@ -229,8 +251,11 @@ fi
 # could reach still goes through `command ssh`, the PATH's ssh — the
 # neutered stub, in those copies.
 SSH_MUX=""
-MUX_DIR=$(mktemp -d /tmp/acctmind-ssh.XXXXXX 2>/dev/null) || MUX_DIR=""
-if [ -n "$MUX_DIR" ]; then
+MUX_DIR=""
+[ "$GATE" = 1 ] || MUX_DIR=$(mktemp -d /tmp/acctmind-ssh.XXXXXX 2>/dev/null) || MUX_DIR=""
+if [ "$GATE" = 1 ]; then
+  :   # nothing here connects to the host
+elif [ -n "$MUX_DIR" ]; then
   SSH_MUX="-o ControlMaster=auto -o ControlPath=$MUX_DIR/m -o ControlPersist=120"
   RSYNC_RSH="ssh $SSH_MUX"
   export RSYNC_RSH
@@ -239,6 +264,7 @@ else
 fi
 ssh() { command ssh $SSH_MUX "$@"; }
 mux_close() {
+  if [ -n "$STAGE" ]; then rm -rf "$STAGE"; fi
   if [ -n "$MUX_DIR" ]; then
     command ssh $SSH_MUX -O exit "$SSH_DEST" >/dev/null 2>&1 || true
     case "$MUX_DIR" in /tmp/acctmind-ssh.*) rm -rf "$MUX_DIR" ;; esac
@@ -269,23 +295,28 @@ for inst in $INSTANCES; do
   fi
 
   echo "==> [$inst] shell -> $SHELL_DIR/app.html"
-  ssh "$SSH_DEST" "mkdir -p $SHELL_DIR $WEB"
+  if [ "$GATE" = 1 ]; then
+    rm -rf "$STAGE/home"; mkdir -p "$STAGE$SHELL_DIR" "$STAGE$WEB"
+  else
+    ssh "$SSH_DEST" "mkdir -p $SHELL_DIR $WEB"
+  fi
   # The shell goes OUTSIDE the web root. Nothing serves it but index.php.
-  rsync -avL $DRY "$ROOT/apps/app/dist/index.html" "$SSH_DEST:$SHELL_DIR/app.html"
+  rsync -avL $DRY "$ROOT/apps/app/dist/index.html" "$TO$SHELL_DIR/app.html"
 
   echo "==> [$inst] assets -> $WEB/"
   # --exclude index.html is the important one: an index.html in the web root
   # is served by Apache AHEAD of index.php, which hands out the app with no
   # sign-in at all. No --delete, ever.
-  rsync -avL $DRY --exclude 'index.html' "$ROOT/apps/app/dist/" "$SSH_DEST:$WEB/"
+  rsync -avL $DRY --exclude 'index.html' "$ROOT/apps/app/dist/" "$TO$WEB/"
 
   echo "==> [$inst] doorway -> $WEB/"
-  rsync -avL $DRY "$ROOT/server/public/index.php" "$SSH_DEST:$WEB/index.php"
-  rsync -avL $DRY "$ROOT/server/public/.htaccess" "$SSH_DEST:$WEB/.htaccess"
+  rsync -avL $DRY "$ROOT/server/public/index.php" "$TO$WEB/index.php"
+  rsync -avL $DRY "$ROOT/server/public/.htaccess" "$TO$WEB/.htaccess"
+  if [ "$GATE" = 1 ]; then gate_push "acctmind-$inst" shell="$STAGE$SHELL_DIR" web="$STAGE$WEB"; fi
 
-  if [ -z "$DRY" ]; then
+  if [ -z "$DRY$PUSH_DRY" ]; then
     # Belt and braces, on the server itself: prove the bypass is not there.
-    if ssh "$SSH_DEST" "test -f $WEB/index.html"; then
+    if [ "$GATE" = 0 ] && ssh "$SSH_DEST" "test -f $WEB/index.html"; then
       echo "guard: an index.html is in $WEB — Apache will serve it INSTEAD of the doorway" >&2
       exit 1
     fi

@@ -120,9 +120,30 @@ guard_paths() {
 for t in $TARGETS; do paths_for "$t"; guard_paths "$t"; done
 echo "==> targets:$TARGETS"
 
-[ -f server/deploy.conf ] || { echo "server/deploy.conf missing (SSH_DEST=...)" >&2; exit 1; }
-. ./server/deploy.conf
-[ -n "$SSH_DEST" ] || { echo "SSH_DEST not set in server/deploy.conf" >&2; exit 1; }
+# A machine with no login to the host deploys through its deploy lock, which scans what is sent. Used when the lock is on
+# and there is no deploy.conf: the same transfers fill a local folder ($STAGE), which is then handed over whole. Where the
+# lock is comes from the untracked machine env (DEPLOY_LOCK_ON, DEPLOY_LOCK_PUSH; tools/machine.env.sample); without them
+# there is no lock. MIND_DEPLOY_LOCK=off (the tests) turns it off.
+lock_key() { [ "${MIND_DEPLOY_LOCK:-}" != off ] || return 0; _f=${MIND_MACHINE_ENV:-./.local/machine.env}; [ -f "$_f" ] || return 0
+  ( . "$_f" >/dev/null 2>&1; eval "printf '%s' \"\${$1:-}\"" ) || :
+}
+LOCK_ON=$(lock_key DEPLOY_LOCK_ON); LOCK_PUSH=$(lock_key DEPLOY_LOCK_PUSH)
+GATE=0; STAGE=""; PUSH_DRY=""
+if [ ! -f server/deploy.conf ] && [ -n "$LOCK_ON" ] && [ -e "$LOCK_ON" ] && [ "$(command -v ssh)" = /usr/bin/ssh ]; then
+  [ -n "$LOCK_PUSH" ] || { echo "the deploy lock is on but the machine env sets no DEPLOY_LOCK_PUSH" >&2; exit 1; }
+  GATE=1
+  STAGE=$(mktemp -d "${TMPDIR:-/tmp}/gate-stage.XXXXXX")
+  trap 'rm -rf "$STAGE"' EXIT
+fi
+gate_push() { "$LOCK_PUSH" $PUSH_DRY "$@"; }
+if [ "$GATE" = 0 ]; then
+  [ -f server/deploy.conf ] || { echo "server/deploy.conf missing (SSH_DEST=...)" >&2; exit 1; }
+  . ./server/deploy.conf
+  [ -n "$SSH_DEST" ] || { echo "SSH_DEST not set in server/deploy.conf" >&2; exit 1; }
+  TO="$SSH_DEST:"
+else
+  TO=$STAGE; PUSH_DRY=$DRY; DRY=""   # the staging copies are real; the lock does the dry run
+fi
 
 # ONE SSH CONNECTION FOR THE WHOLE UPLOAD. Each instance makes seven calls —
 # three ssh, four rsync — and each used to open its own connection, so a
@@ -152,12 +173,14 @@ case "$MUX_DIR" in
       SSHMUX="-o ControlMaster=auto -o ControlPath=$MUX_DIR/m -o ControlPersist=120"
     fi ;;
 esac
+if [ "$GATE" = 1 ]; then SSHMUX=""; fi
 RSH="ssh${SSHMUX:+ $SSHMUX}"
 mux_close() {
   if [ -n "$SSHMUX" ]; then
     ssh -O exit $SSHMUX "$SSH_DEST" >/dev/null 2>&1 || true
   fi
   if [ -n "$MUX_DIR" ]; then rm -rf "$MUX_DIR"; fi
+  if [ -n "$STAGE" ]; then rm -rf "$STAGE"; fi
 }
 
 # THE GESTURE RUNS GO IN THE BACKGROUND, and none may outlive this script.
@@ -500,15 +523,17 @@ upload_to() {
   paths_for "$INST"
   guard_paths "$INST"
   # rsync only creates the final path element, so make the parents first.
-  if [ -z "$DRY" ]; then
+  if [ "$GATE" = 1 ]; then
+    rm -rf "$STAGE/home"; mkdir -p "$STAGE$LIB_DEST" "$STAGE$WEB_DEST/api"
+  elif [ -z "$DRY" ]; then
     ssh $SSHMUX "$SSH_DEST" "mkdir -p $LIB_DEST $DATA_DEST $WEB_DEST/api"
   fi
 
   echo "==> [$INST] server/lib -> $LIB_DEST (config.php never sent)"
-  rsync -avL $DRY -e "$RSH" --exclude 'config.php' server/lib/ "$SSH_DEST:$LIB_DEST/"
+  rsync -avL $DRY -e "$RSH" --exclude 'config.php' server/lib/ "$TO$LIB_DEST/"
 
   echo "==> [$INST] api -> $WEB_DEST/api/"
-  rsync -avL $DRY -e "$RSH" server/public/api/ "$SSH_DEST:$WEB_DEST/api/"
+  rsync -avL $DRY -e "$RSH" server/public/api/ "$TO$WEB_DEST/api/"
 
   # WHICH lib this instance's API loads. Without it the API falls back to a
   # hardcoded /home/protected/calmind/lib — the TEST instance's — because the
@@ -520,7 +545,9 @@ upload_to() {
   # Written here rather than shipped in the repo, because its contents are the
   # one thing that differs per instance. Uploaded AFTER the api/ rsync, which
   # would otherwise not delete it but would race it.
-  if [ -z "$DRY" ]; then
+  if [ "$GATE" = 1 ]; then
+    printf '%s\n' "<?php return \"$LIB_DEST\";" > "$STAGE$WEB_DEST/api/instance.php"
+  elif [ -z "$DRY" ]; then
     echo "==> [$INST] api instance -> $LIB_DEST"
     ssh $SSHMUX "$SSH_DEST" "printf '%s\\n' '<?php return \"$LIB_DEST\";' > $WEB_DEST/api/instance.php"
   fi
@@ -561,9 +588,9 @@ upload_to() {
     # to the public assets even when the caller built with a private umask.
     find apps/app/dist -type d -exec chmod a+rx {} +
     find apps/app/dist -type f ! -name '.sources.json' -exec chmod a+r {} +
-    rsync -avL $DRY -e "$RSH" --exclude 'api' --exclude '.sources.json' apps/app/dist/ "$SSH_DEST:$WEB_DEST/"
+    rsync -avL $DRY -e "$RSH" --exclude 'api' --exclude '.sources.json' apps/app/dist/ "$TO$WEB_DEST/"
     # index.html must revalidate; the hashed bundles cache forever.
-    rsync -avL $DRY -e "$RSH" server/public/web.htaccess "$SSH_DEST:$WEB_DEST/.htaccess"
+    rsync -avL $DRY -e "$RSH" server/public/web.htaccess "$TO$WEB_DEST/.htaccess"
   fi
 
   # The web user must be able to CREATE the data dir's contents (it owns the data,
@@ -571,7 +598,10 @@ upload_to() {
   # hand the group over. Data contents themselves are never touched, and the web-owned
 # 0700 legacy-auth-archive-* folders (the site's retire-legacy, 2026-11-29) are skipped: the
 # login cannot enter them, and chgrp -R stopped the deploy there.
-  if [ -z "$DRY" ]; then
+  if [ "$GATE" = 1 ]; then
+    echo "==> [$INST] through the deploy lock"   # new files there take the folder's group (web) by themselves
+    gate_push "calmind-$INST" lib="$STAGE$LIB_DEST" web="$STAGE$WEB_DEST"
+  elif [ -z "$DRY" ]; then
     echo "==> [$INST] web-user perms (lib read, data dir writable)"
     ssh $SSHMUX "$SSH_DEST" "mkdir -p $DATA_DEST \
       && find $INST_DIR -name 'legacy-auth-archive-*' -prune -o -exec chgrp web {} + \
@@ -583,7 +613,7 @@ upload_to() {
   # served head is where the deploy-shaped bugs show (a bare export ships an
   # index.html with no manifest and no status-bar metas). --static makes no
   # account, so a routine deploy leaves no residue behind it.
-  if [ -z "$DRY" ] && [ "$WEB" = 1 ]; then
+  if [ -z "$DRY$PUSH_DRY" ] && [ "$WEB" = 1 ]; then
     echo "==> [$INST] proving the served page"
     # Retried once, deliberately. A deploy that has just finished rsyncing can
     # serve a moment of inconsistency — that happened here: four checks red,
