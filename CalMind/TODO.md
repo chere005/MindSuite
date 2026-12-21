@@ -30,7 +30,7 @@ file, and run this as part of ANY future compression.
 
 ## Suite counts, as of this commit
 
-core **2216** · app **332** · gesture **402** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **86** ·
+core **2216** · app **332** · gesture **403** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **86** ·
 live **19** with the API · deploy guards **23** · plus the four
 native seam checkers no browser can reach: `npm run test:watch`,
 `npm run test:widget`, `npm run test:deploy`.

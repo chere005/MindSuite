@@ -640,6 +640,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         for (const r of puts) engineRef.current.put(r);
         if (puts.length > 0) syncAgain.current = true;
       }
+      // The starters now, not at the end of this pass: MealMind's sync below can take as long as it likes, and until
+      // the starters are made there is no list to file a line into.
+      refresh();
       // A tick for a reminder made on another device waits for this pull.
       flushTicksRef.current(true);
       // WHICH record was refused, not merely that one was. "A note is too

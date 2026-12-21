@@ -45,3 +45,34 @@ test('a line entered before the first sync answers says why and keeps the line; 
     await page.unrouteAll({ behavior: 'wait' });
   }
 });
+
+/**
+ * The same moment, a step later: the account's own sync has answered, MealMind's has not. The starters used to wait for
+ * both, so the app said it was loaded, offered no list, and told a new account "There is no list to file this into."
+ * MealMind's sync is held here, so it is not a race: the first line files on its first Enter.
+ */
+test("the starter lists are there once the account's own sync answers, however slow MealMind's is", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let waiting = false;
+  await page.route('**/api/index.php*', async (route) => {
+    if ((route.request().postData() ?? '').includes('"space":"chef"')) { waiting = true; await held; }
+    await route.continue().catch(() => {});
+  });
+  try {
+    await enroll(page, `qc${Date.now()}`);
+    await expect.poll(() => waiting, { timeout: 10_000 }).toBe(true);
+    const field = page.getByTestId('quick-add');
+    for (const kind of ['event', 'reminder'] as const) {
+      await page.getByTestId(`quick-kind-${kind}`).click();
+      await field.fill(`First ${kind} 9am`);
+      await field.press('Enter');
+      await expect(field, `the first ${kind} is filed`).toHaveValue('');
+    }
+    await expect(page.getByText(/to file this into/)).toHaveCount(0);
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
