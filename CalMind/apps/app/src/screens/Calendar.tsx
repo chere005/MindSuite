@@ -58,6 +58,7 @@ import { PaneCard, PaneMinMark, PaneMinPart } from '../components/PaneCard';
 import { paneColors } from '../components/panecolors';
 import { WideMonth, WEEKDAYS, type CellLine } from '../components/WideMonth';
 import { useSwipeLeft } from '../components/swiperow';
+import { wheelStepper } from '../components/wheelstep';
 import { BalancedRow } from '../components/BalancedRow';
 import { Chevron } from '../components/Chevron';
 import { completedLabel, ReminderCheck } from '../components/ReminderCheck';
@@ -460,6 +461,27 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
+
+  // The wheel pages the wide grid, one step per gesture (components/wheelstep.ts).
+  // On the grid only: the list view and the day pane scroll as they always
+  // have. Not behind a modal, the same guard as the arrows. preventDefault
+  // keeps a sideways trackpad swipe from turning into the browser's back.
+  const wheelHost = useRef<View>(null);
+  useEffect(() => {
+    if (typeof document === 'undefined' || !wide || calView === 'list') return;
+    const el = wheelHost.current as unknown as HTMLElement | null;
+    if (!el || typeof el.addEventListener !== 'function') return;
+    const step = wheelStepper();
+    const onWheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      ev.preventDefault();
+      const dir = step({ dx: ev.deltaX, dy: ev.deltaY, mode: ev.deltaMode, t: ev.timeStamp, ctrl: false });
+      if (dir !== 0) pageRef.current(dir);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [wide, calView]);
 
   // The suite's two-step: a long-press or double-tap only turns edit mode
   // on, revealing each own row's icon cluster; tap away or Escape leaves.
@@ -1163,7 +1185,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       ) : (
       <>
       {wide ? (
-        <View style={s.wideGridCap}><WideMonth cells={cells as string[]} ym={ym} day={day} today={today} weekMode={weekMode} lines={cellLines} onDay={setDay} panHandlers={gridPan.panHandlers} /></View>
+        <View ref={wheelHost} testID="cal-wheel" style={s.wideGridCap}><WideMonth cells={cells as string[]} ym={ym} day={day} today={today} weekMode={weekMode} lines={cellLines} onDay={setDay} panHandlers={gridPan.panHandlers} /></View>
       ) : (
       <View testID="cal-grid" style={s.grid} {...gridPan.panHandlers}>
         {WEEKDAYS.map((w, i) => (
