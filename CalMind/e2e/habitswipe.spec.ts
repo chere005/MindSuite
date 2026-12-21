@@ -119,7 +119,10 @@ test('a VERTICAL drag still reorders (see the header: this does not pin the axis
   const y = gb.y + gb.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(x, y + ((r1.y - y + 10) * i) / 8);
+  // Past the second row's middle, whatever the font makes its height: the drop
+  // compares the dragged row's centre with the other rows' centres.
+  const to = r1.y + r1.height / 2 + 10;
+  for (let i = 1; i <= 8; i++) await page.mouse.move(x, y + ((to - y) * i) / 8);
   await page.waitForTimeout(120);
   await page.mouse.up();
 

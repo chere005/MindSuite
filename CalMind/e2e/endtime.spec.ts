@@ -24,6 +24,9 @@ async function signup(page: Page): Promise<string> {
   const user = `end${Date.now()}${seq++}`;
   await enroll(page, user);
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+  // The first sync answers before anything is filed: until then a new account
+  // has no calendar yet and the Add sheet rightly says so (addline.ts).
+  await expect(page.getByTestId('topbar-sync')).toHaveAccessibleName(/Online — synced/, { timeout: 20_000 });
   return user;
 }
 

@@ -110,7 +110,9 @@ test('a long reminder is one line high, in the list and in the day panel', async
   }
   await expect(page.getByTestId('rem-row')).toHaveCount(3);
 
-  const heights = await page.getByTestId('rem-row').evaluateAll((els) =>
+  // The rows' BODIES: the last row trades its bottom rule for 2px of padding,
+  // so a whole-row height would differ by a pixel for being last, not long.
+  const heights = await page.getByTestId('rem-body').evaluateAll((els) =>
     els.map((e) => Math.round(e.getBoundingClientRect().height)));
   const [short, long, nospace] = heights as [number, number, number];
   expect(Math.abs(long - short), 'the long row is the short row\'s height, not a paragraph').toBeLessThanOrEqual(FONT_PX);

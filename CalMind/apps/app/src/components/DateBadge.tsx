@@ -33,10 +33,10 @@ function MarkedDate({ day, today, selected }: {
   // small numerals on the tinted fill.
   const ink = today && contrast(T.accent, T.accentSoft) >= 4.5 ? T.accent : T.text;
   return (
-    <View testID={today ? "cal-today" : "cal-picked-date"} pointerEvents="none" style={styles.badge}>
+    <View testID={today ? "cal-today" : "cal-picked-date"} pointerEvents="box-none" style={styles.badge}>
       {/* Retain the date as text for screen readers and text lookup. */}
       <Text style={styles.label}>{day}</Text>
-      <Svg accessible={false} aria-hidden style={styles.mark} width={diameter} height={diameter}
+      <Svg accessible={false} aria-hidden pointerEvents="none" style={styles.mark} width={diameter} height={diameter}
         viewBox={`${-radius} ${-radius} ${diameter} ${diameter}`}>
         <Circle cx={0} cy={0} r={radius - RING_WIDTH / 2} fill={today ? T.accentSoft : 'none'}
           stroke={selected ? T.accent : 'none'} strokeWidth={RING_WIDTH} />
@@ -56,7 +56,7 @@ export function DateBadge({ date, today, selected, outside, wide = false }: {
   const day = Number(date.slice(8));
   if (today || selected) return <MarkedDate day={day} today={today} selected={selected} />;
   return (
-    <View pointerEvents="none" style={styles.badge}>
+    <View pointerEvents="box-none" style={styles.badge}>
       <Text style={{
         fontSize: 13, fontWeight: wide ? '600' : '400',
         ...figureBox,

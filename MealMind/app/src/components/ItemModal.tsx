@@ -39,6 +39,13 @@ import { useToday } from '../today';
 import { DayPick } from './DayPick';
 import { Dropdown } from './Dropdown';
 
+/** The End field's hint: the set end, else an hour after the start, else an example. */
+function endPlaceholder(end: string | null | undefined, start: string | null | undefined, clock24: boolean): string {
+  if (end) return timeLabel(end, clock24);
+  if (start) return timeLabel(timePlus(start, 60), clock24);
+  return '3:30pm';
+}
+
 export type ItemKind = 'event' | 'reminder' | 'note';
 type ItemRec = Rec<'event'> | Rec<'reminder'> | Rec<'note'>;
 
@@ -541,7 +548,7 @@ export function ItemEditor({
               ) : (
                 <View style={s.rowWrap}>
                   <Text style={s.label}>End</Text>
-                  <Field value={endField} onChangeText={setEndField} placeholder={end ? timeLabel(end, clock24) : (parseClockField(timeField) ?? time) ? timeLabel(timePlus((parseClockField(timeField) ?? time)!, 60), clock24) : '3:30pm'} style={s.miniField} />
+                  <Field value={endField} onChangeText={setEndField} placeholder={endPlaceholder(end, parseClockField(timeField) ?? time, clock24)} style={s.miniField} />
                   <CircleBtn glyph="×" label="Remove end" size={22} onPress={() => { setShowEnd(false); setEnd(null); setEndField(''); }} />
                 </View>
               ))}

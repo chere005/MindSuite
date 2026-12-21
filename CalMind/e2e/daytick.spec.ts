@@ -26,11 +26,15 @@ async function checkStroke(tick: Locator) {
   await expect(tick).not.toBeChecked();
   await tick.scrollIntoViewIfNeeded();
   await expect(tick).toHaveCSS('border-top-width', '2px');
-  const before = await tick.boundingBox();
+  // The check keeps its size and its place beside the words. Not its page
+  // position: ticking the last open reminder folds the legend above the day
+  // panel away, and the whole panel moves up with it.
+  const before = (await tick.boundingBox())!;
   await tick.click();
   await expect(tick).toBeChecked();
   await expect(tick.locator('svg path')).toBeVisible();
-  expect(await tick.boundingBox()).toEqual(before);
+  const after = (await tick.boundingBox())!;
+  expect({ w: after.width, h: after.height, x: after.x }).toEqual({ w: before.width, h: before.height, x: before.x });
   const ink = await tick.evaluate((el) => {
     const face = el.getBoundingClientRect();
     const path = el.querySelector('path')!.getBoundingClientRect();
