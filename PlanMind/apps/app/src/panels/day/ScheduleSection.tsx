@@ -96,9 +96,9 @@ const listName = (ctx: PanelContext, id: string) => ctx.lists.find(l => l.id ===
 const openEvent = () => edits.current?.meta.kind === 'event' ? edits.current : null;
 
 /** The lane names row; `corner` is a small word over the hour labels (the half of the day the schedule shows, on a phone). */
-export function LaneHead({ lanes, corner = '', phone }: { lanes: readonly Lane[]; corner?: string; phone: boolean }) {
+export function LaneHead({ lanes, corner = '', phone, barOver = false }: { lanes: readonly Lane[]; corner?: string; phone: boolean; barOver?: boolean }) {
   return (
-    <Box className={`day-lanehead n${Math.min(Math.max(lanes.length, 1), 4)}`} aria-hidden style={[s.lanehead, phone && s.laneheadPhone]}>
+    <Box className={`day-lanehead n${Math.min(Math.max(lanes.length, 1), 4)}`} aria-hidden style={[s.lanehead, phone && s.laneheadPhone, barOver && s.barOver]}>
       {corner ? <Txt className="day-corner" data={{ corner }} style={s.corner}>{corner}</Txt> : null}
       {lanes.map(l => (
         <Box key={l.listId} className="day-lane" data={{ c: l.color }} style={s.lane}>
@@ -170,6 +170,10 @@ export function ScheduleSection() {
     const width = el.clientWidth, height = el.clientHeight;
     if (width && height && (width !== size.width || height !== size.height)) { setSize({ width, height }); }
   });
+  /** The timeline scrolls and its scroll bar lies over it: such a bar (Safari's) takes the pointer without taking any width, so its strip is left clear of cards and lane names. */
+  const [barOver, setBarOver] = useState(false);
+  const fitBar = () => { const el = timelineNode(); setBarOver(!phone && !!el && el.scrollHeight > el.clientHeight && el.offsetWidth === el.clientWidth); };
+  useLayoutEffect(fitBar);
   const f: Frame = { width: size.width, height: size.height, lanes: Math.max(1, laneCount), phone, win };
   const finger = phone || (isWeb && typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) || !isWeb;
   const [lines, setLines] = useState<Record<string, number>>({});
@@ -791,7 +795,7 @@ export function ScheduleSection() {
   };
 
   return (
-    <Box ref={sectionRect.ref} className="day-sec day-sched" role="region" aria-label="Schedule" data={{ half: win.half }} style={[s.sec, !phone && s.secWide]} onLayout={sectionRect.onLayout}>
+    <Box ref={sectionRect.ref} className="day-sec day-sched" role="region" aria-label="Schedule" data={{ half: win.half, 'overlay-scrollbar': barOver || null }} style={[s.sec, !phone && s.secWide]} onLayout={sectionRect.onLayout}>
       <Box className="day-sechead" style={[s.head, phone && s.srOnly]}>
         <Txt className="day-label" heading={2} style={s.label} {...(phone ? { 'aria-label': `Schedule, ${win.half === 'am' ? 'AM' : 'PM'}` } : {})}>Schedule</Txt>
         <SkipButton onPress={addEntry} />
@@ -813,10 +817,10 @@ export function ScheduleSection() {
           </Box>
         </Box>}
       </Box>
-      <LaneHead lanes={view.lanes} corner={corner} phone={phone} />
-      <AllDayStrip chips={chips} view={view} ctx={ctx} />
+      <LaneHead lanes={view.lanes} corner={corner} phone={phone} barOver={barOver} />
+      <AllDayStrip chips={chips} view={view} ctx={ctx} barOver={barOver} />
       {/* A phone's schedule is sized to its screen and never scrolls or bounces (a finger on it drags entries, not the grid). */}
-      <ScrollView ref={timelineRef} style={[cls('day-timeline'), s.timeline, !phone && { minHeight: (isWeb ? 'min(308px, 50dvh)' : 308) as never }, phone && webOnly({ overflow: 'hidden' } as object)]} contentContainerStyle={s.timelineContent}
+      <ScrollView ref={timelineRef} style={[cls('day-timeline'), s.timeline, !phone && { minHeight: (isWeb ? 'min(308px, 50dvh)' : 308) as never }, phone && webOnly({ overflow: 'hidden' } as object)]} contentContainerStyle={[s.timelineContent, barOver && s.barOver]} onLayout={fitBar}
         scrollEnabled={!phone} bounces={!phone} alwaysBounceVertical={false} overScrollMode={phone ? 'never' : 'auto'}
         {...{ role: 'region', 'aria-label': 'Schedule timeline', tabIndex: 0 } as object}>
         <View style={[cls('day-grid'), s.grid]}>

@@ -25,6 +25,10 @@ test('a real mouse sweep follows the visible marker and clipped label as separat
     const before = (await event(previous).boundingBox())!;
     const after = (await event(next).boundingBox())!;
     const label = (await event(next).locator('.day-ev-text').boundingBox())!;
+    // This timeline scrolls under a scroll bar that takes the pointer but no width (WebKit draws one; Chromium's is not drawn here): the cards and the lane names end before its strip.
+    await expect(page.locator('.day-sched')).toHaveAttribute('data-overlay-scrollbar', '');
+    const frame = (await page.locator('.day-timeline').boundingBox())!, lane = (await page.locator('.day-sched .day-lanehead .day-lane').last().boundingBox())!;
+    for (const box of [after, label, lane]) { expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width - 15); }
     const rail = Math.round(before.x + 2), cross = (label.y + before.y + before.height) / 2;
     expect(label.x).toBeGreaterThan(rail);
     expect(label.y).toBeLessThan(before.y + before.height);

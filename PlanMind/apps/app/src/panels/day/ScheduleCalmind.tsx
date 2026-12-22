@@ -46,13 +46,13 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
 }
 
 /** The strip of CalMind's all-day events above the timeline: absent (no element at all) when the day has none. A lane with more than fits ends in a "+N" that lists what it hides. */
-export function AllDayStrip({ chips, view, ctx }: { chips: readonly AllDayChip[]; view: DayView; ctx: PanelContext }) {
+export function AllDayStrip({ chips, view, ctx, barOver }: { chips: readonly AllDayChip[]; view: DayView; ctx: PanelContext; barOver: boolean }) {
   const [width, setWidth] = useState(0);
   if (!chips.length) { return null; }
   const rows = Math.max(...chips.map(c => c.row)) + 1;
   const n = Math.min(Math.max(view.lanes.length, 1), 4), lw = width / n;
   return (
-    <Box className="day-allday" data={{ rows }} style={s.allday}>
+    <Box className="day-allday" data={{ rows }} style={[s.allday, barOver && s.barOver]}>
       <Txt className="day-allday-gut" aria-hidden style={s.alldayGut}>all day</Txt>
       <Box className={`day-allday-chips n${n}`} role="list" aria-label="CalMind all-day events" style={[s.alldayChips, { height: rows * 22 }]} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
         {chips.map((chip, i) => {

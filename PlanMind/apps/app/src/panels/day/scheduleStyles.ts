@@ -78,6 +78,7 @@ export const s = themed(() => StyleSheet.create({
 
   timeline: { flexGrow: 1, flexShrink: 1, flexBasis: 0, ...webOnly({ overscrollBehavior: 'contain', scrollbarWidth: 'thin', scrollPaddingBlock: 48 } as object) },
   timelineContent: { flexGrow: 1, paddingVertical: 5 },
+  barOver: { paddingRight: 16 },
   grid: { flexGrow: 1, flexShrink: 0, flexDirection: 'row', minHeight: 14 * 32 + 1, borderBottomWidth: 1, borderBottomColor: T.line },
   hours: { width: GUT, flexDirection: 'column' },
   hour: { position: 'absolute', left: 0, right: 0, paddingTop: 2, fontSize: 11, color: T.dim, fontFamily: FONT, lineHeight: 13, overflow: 'hidden', ...webOnly({ display: 'block', boxSizing: 'border-box' } as object) },
