@@ -1,5 +1,5 @@
 {
-  "version": "4.8.0",
+  "version": "4.9.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
@@ -31,7 +31,7 @@
     },
     "DisplayMind": {
       "repo": "DisplayMind",
-      "tag": "v2.1.0",
+      "tag": "v2.2.0",
       "platforms": {
         "windows": {
           "tag": "windows-v2.4.0"
