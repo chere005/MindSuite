@@ -1,11 +1,12 @@
 {
   "name": "app",
-  "version": "2.7.0",
+  "version": "3.0.0",
   "main": "index.ts",
   "private": true,
   "dependencies": {
     "@planmind/core": "*",
-    "expo": "~57.0.11",
+    "expo": "~57.0.34",
+    "expo-build-properties": "~57.0.24",
     "expo-font": "~57.0.4",
     "expo-crypto": "~57.0.4",
     "expo-secure-store": "~57.0.1",

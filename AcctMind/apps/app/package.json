@@ -6,7 +6,8 @@
   "dependencies": {
     "@acctmind/core": "*",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "expo": "~57.0.11",
+    "expo": "~57.0.34",
+    "expo-build-properties": "~57.0.24",
     "expo-font": "~57.0.1",
     "expo-clipboard": "~57.0.1",
     "expo-status-bar": "~57.0.1",

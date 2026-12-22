@@ -208,6 +208,8 @@ module.exports = {
     },
     // Catalyst is generated into ios/ by this plugin so a clean prebuild
     // preserves the macOS destination. See plugins/withMacCatalyst.js.
-    plugins: [require('../../../packages/typography/expo')(__dirname), './plugins/withMacCatalyst.js'],
+    plugins: [require('../../../packages/typography/expo')(__dirname), './plugins/withMacCatalyst.js',
+      // iOS 27 closes an app without a scene as it starts.
+      ['expo-build-properties', { ios: { enableSceneSupport: true } }]],
   },
 };

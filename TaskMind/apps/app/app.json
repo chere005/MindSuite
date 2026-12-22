@@ -3,7 +3,7 @@
     "name": "TaskMind",
     "slug": "taskmind",
     "scheme": "com.seancheren.taskmind",
-    "version": "2.3.0",
+    "version": "3.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,11 +12,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.seancheren.taskmind",
       "config": { "usesNonExemptEncryption": false },
-      "buildNumber": "12"
+      "buildNumber": "13"
     },
     "android": {
       "package": "com.seancheren.taskmind",
-      "versionCode": 2003000,
+      "versionCode": 3000000,
       "adaptiveIcon": {
         "backgroundColor": "#111111",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -32,6 +32,10 @@
     "experiments": {
       "baseUrl": "/TaskMind"
     },
-    "plugins": ["expo-secure-store", "expo-web-browser"]
+    "plugins": [
+      ["expo-build-properties", { "ios": { "enableSceneSupport": true } }],
+      "expo-secure-store",
+      "expo-web-browser"
+    ]
   }
 }

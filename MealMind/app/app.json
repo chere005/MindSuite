@@ -32,6 +32,7 @@
       "bundler": "metro"
     },
     "plugins": [
+      ["expo-build-properties", { "ios": { "enableSceneSupport": true } }],
       "./plugins/with-onnxruntime",
       "expo-sharing",
       [
