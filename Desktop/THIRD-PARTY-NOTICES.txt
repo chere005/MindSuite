@@ -4594,6 +4594,9 @@ Source: npm package babel-preset-expo@57.0.17
 expo-asset@57.0.22 (MIT)
 Source: npm package expo-asset@57.0.22
 
+expo-build-properties@57.0.24 (MIT)
+Source: npm package expo-build-properties@57.0.24
+
 expo-clipboard@57.0.2 (MIT)
 Source: npm package expo-clipboard@57.0.2
 

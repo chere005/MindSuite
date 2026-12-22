@@ -5548,6 +5548,13 @@ export default {
         "text": "371567d5d8999eeffba61ddbcb60ffbe4f25c3f165f1772e2c66befd0251bffa"
       },
       {
+        "name": "expo-build-properties@57.0.24",
+        "license": "MIT",
+        "integrity": "d778c718c2e48b1c93dfea43cf6bab9b8b93eb506626582765af842bfeeba83e",
+        "source": "npm package expo-build-properties@57.0.24",
+        "text": "371567d5d8999eeffba61ddbcb60ffbe4f25c3f165f1772e2c66befd0251bffa"
+      },
+      {
         "name": "expo-clipboard@57.0.2",
         "license": "MIT",
         "integrity": "39ed7ca4d9bbb9f4ea2a71fb788002bf6cd0de98afac46122c42a366fab074fb",
