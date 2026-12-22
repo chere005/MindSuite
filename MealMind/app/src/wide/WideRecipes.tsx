@@ -117,15 +117,17 @@ export function WideRecipes(p: WideRecipesProps) {
           <View style={[size.recipe, s.cName]} testID="recipe-col-name">
             <Text style={s.th}>Recipe</Text>
           </View>
-          <View style={[size.ingredients, s.countCell, s.countHeader]} testID="recipe-col-ingredients">
-            <Text style={[s.th, s.alignNum]} numberOfLines={1}>Ingredients</Text>
-            {grip('ingredients', 'Ingredients')}
-          </View>
           {p.planning && (
-            <View style={[size.buy, s.countCell, s.countHeader]} testID="recipe-col-buy">
-              <Text style={[s.th, s.alignNum]} numberOfLines={1}>Still to buy</Text>
-              {grip('buy', 'Still to buy')}
-            </View>
+            <>
+              <View style={[size.ingredients, s.countCell, s.countHeader]} testID="recipe-col-ingredients">
+                <Text style={[s.th, s.alignNum]} numberOfLines={1}>Ingredients</Text>
+                {grip('ingredients', 'Ingredients')}
+              </View>
+              <View style={[size.buy, s.countCell, s.countHeader]} testID="recipe-col-buy">
+                <Text style={[s.th, s.alignNum]} numberOfLines={1}>Still to buy</Text>
+                {grip('buy', 'Still to buy')}
+              </View>
+            </>
           )}
         </View>
       </View>
@@ -172,9 +174,11 @@ export function WideRecipes(p: WideRecipesProps) {
                   </View>
                 )}
                 <Text testID="recipe-cell-name" style={[s.td, size.recipe, s.cName, s.name, row.inSection && s.nameInSection]} numberOfLines={1}>{n.payload.title}</Text>
-                <Text testID="recipe-cell-ingredients" style={[s.td, size.ingredients, s.countCell, s.alignNum, s.num]}>{f && f.buy !== null ? f.ingredients : '–'}</Text>
                 {p.planning && (
-                  <Text testID="recipe-cell-buy" style={[s.td, size.buy, s.countCell, s.alignNum, f?.buy === 0 && s.have]} numberOfLines={2}>{f && f.buy !== null ? toBuyLabel(f.buy) : '–'}</Text>
+                  <>
+                    <Text testID="recipe-cell-ingredients" style={[s.td, size.ingredients, s.countCell, s.alignNum, s.num]}>{f && f.buy !== null ? f.ingredients : '–'}</Text>
+                    <Text testID="recipe-cell-buy" style={[s.td, size.buy, s.countCell, s.alignNum, f?.buy === 0 && s.have]} numberOfLines={2}>{f && f.buy !== null ? toBuyLabel(f.buy) : '–'}</Text>
+                  </>
                 )}
               </Pressable>
             );

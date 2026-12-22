@@ -18,8 +18,8 @@ describe('recipe table', () => {
   test('Recipes gives the planner’s tick and buy columns back to the recipe name', () => {
     const saved = { ingredients: 170, buy: 160 };
     const recipes = recipeColumnLayout(700, saved, false);
-    expect(recipes.column).toEqual({ recipe: 482, ingredients: 170, buy: 0 });
-    expect(recipes.max).toEqual({ ingredients: 520, buy: 0 });
+    expect(recipes.column).toEqual({ recipe: 652, ingredients: 0, buy: 0 });
+    expect(recipes.max).toEqual({ ingredients: 0, buy: 0 });
     expect(recipeColumnLayout(700, saved, true).column).toEqual({ recipe: 286, ...saved });
   });
   test('Meal Planning column widths follow the pane and preserve custom widths across a smaller pane', () => {

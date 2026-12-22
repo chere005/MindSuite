@@ -36,19 +36,20 @@ export function readRecipeColumnWidths(json: string | null): RecipeColumnWidths 
   } catch { return {}; }
 }
 
-/** Only Meal Planning reserves space for ticks and Still to buy. */
+/** Only Meal Planning reserves space for ticks, Ingredients and Still to buy: Recipes is names alone. */
 export function recipeColumnLayout(paneWidth: number, saved: RecipeColumnWidths, planning: boolean) {
   const { minimum: min, defaultWidths, padding, pickWidth } = RECIPE_TABLE;
   const buyMin = planning ? min.buy : 0;
-  const room = Math.max(min.recipe + min.ingredients + buyMin, Math.floor(paneWidth) - 2 * padding - (planning ? pickWidth : 0));
+  const ingredientsMin = planning ? min.ingredients : 0;
+  const room = Math.max(min.recipe + ingredientsMin + buyMin, Math.floor(paneWidth) - 2 * padding - (planning ? pickWidth : 0));
   const { widths, free } = fitColumnWidths<RecipeColumn | 'recipe'>(room, [
     { key: 'recipe', min: min.recipe, preferred: min.recipe },
-    { key: 'ingredients', min: min.ingredients, preferred: saved.ingredients ?? defaultWidths.ingredients },
+    { key: 'ingredients', min: ingredientsMin, preferred: planning ? saved.ingredients ?? defaultWidths.ingredients : 0 },
     { key: 'buy', min: buyMin, preferred: planning ? saved.buy ?? defaultWidths.buy : 0 },
   ]);
   return {
     column: { ...widths, recipe: widths.recipe + free },
-    max: { ingredients: room - widths.recipe - widths.buy, buy: planning ? room - widths.recipe - widths.ingredients : 0 },
+    max: { ingredients: planning ? room - widths.recipe - widths.buy : 0, buy: planning ? room - widths.recipe - widths.ingredients : 0 },
   };
 }
 
