@@ -599,18 +599,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
 $books = books_load($booksFile);
 $csrf  = htmlspecialchars($_SESSION['csrf'], ENT_QUOTES);
 
-// One-time greeting on a fresh login (GET only — POSTs redirect before here).
-$greet = false;
-{
-    // Under the shared sign-in there is no PHP session of ours to remember it in, so a cookie of the browser's session
-    // does: a short tag of the reader's name, nothing that opens anything. It shows again after the browser is closed.
-    $tag = substr(hash('sha256', 'greeted|' . (string) current_user()), 0, 16);
-    if (($_COOKIE['RMGREET'] ?? '') !== $tag) {
-        $greet = true;
-        setcookie('RMGREET', $tag, ['path' => '/', 'secure' => !empty($_SERVER['HTTPS']), 'httponly' => true, 'samesite' => 'Lax']);
-    }
-}
-
 $shelf = (string) ($_GET['shelf'] ?? 'library');
 if (!in_array($shelf, ['library', 'read', 'want', 'data'], true)) { $shelf = 'library'; }
 
@@ -1017,15 +1005,6 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .editor button.del { margin-left: auto; background: none; border: none; color: var(--muted); font-size: 0.8rem; cursor: pointer; }
     .editor button.del:hover { color: #f66; }
 
-    /* One-time login greeting */
-    .lovebanner {
-      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.9);
-      z-index: 200; background: linear-gradient(135deg, #d6336c, #8b6ef0); color: var(--text);
-      font-weight: 600; font-size: 1.25rem; padding: 1rem 1.6rem; border-radius: 999px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.4s ease, transform 0.4s ease;
-      white-space: nowrap; pointer-events: none; text-align: center;
-    }
-    .lovebanner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 <?= settings_modal_styles() ?>
 <?= theme_css() ?>
 <?= book_theme_css() ?>
@@ -1064,7 +1043,6 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   <script defer src="<?= suite_base() ?>/ReadMind/suite-topbar.js?v=<?= e(substr(hash_file('sha256', __DIR__ . '/suite-topbar.js'), 0, 16)) ?>"></script>
 </head>
 <body>
-<?php if ($greet): ?><div class="lovebanner" id="loveBanner">I love you, baby! &#10084;&#65039;</div><?php endif; ?>
 <?php if (!$book): ?>
   <!-- ===================== BOOKS LIST ===================== -->
   <?php books_header('<h1>ReadMind</h1>', true); ?>
@@ -1437,14 +1415,6 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   </div>
 </nav>
 <script>
-  // ---- One-time login greeting: show for ~2s, then fade out ----
-  const loveBanner = document.getElementById('loveBanner');
-  if (loveBanner) {
-    requestAnimationFrame(() => loveBanner.classList.add('show'));
-    setTimeout(() => loveBanner.classList.remove('show'), 2000);
-    setTimeout(() => loveBanner.remove(), 2500);
-  }
-
   // ---- The black × in the back button's slot: leaves edit mode ----
   const exitEditBtn = document.getElementById('exitEditBtn');
   if (exitEditBtn) {

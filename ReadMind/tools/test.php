@@ -824,11 +824,7 @@ try {
         ok(str_contains($r['body'], 'your MindSuite account') && !str_contains($r['body'], 'Password changes live in CalMind'), 'and the settings window says whose account it is');
         $xhrs = substr_count($r['body'], "'X-Requested-With': 'XMLHttpRequest'");
         ok($xhrs >= 3 && substr_count($r['body'], "'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': ") === $xhrs, "every background post the page makes ($xhrs) sends the token header");
-        ok(str_contains($r['body'], 'id="loveBanner"') && ($r['cookies']['RMGREET'] ?? '') !== '', 'the one-time greeting shows and is remembered by the browser');
-        $again = sh($main, 'GET', '/', ["Cookie: {$web('alex')}; RMGREET={$r['cookies']['RMGREET']}"]);
-        ok($again['status'] === 200 && !str_contains($again['body'], 'id="loveBanner"'), 'and does not show again');
-        $other = sh($main, 'GET', '/', ["Cookie: {$web('sam')}; RMGREET={$r['cookies']['RMGREET']}"]);
-        ok(str_contains($other['body'], 'id="loveBanner"'), 'but is each reader\'s own');
+        ok(!isset($r['cookies']['RMGREET']) && stripos($r['body'], 'lovebanner') === false && stripos($r['body'], 'love you') === false, 'and no greeting');
     });
     t('shared, a session: posts need the session\'s token, from the form field or (background posts) the header', function () use ($main, $web, $dataMain) {
         $cookie = "Cookie: {$web('alex')}"; $origin = 'Origin: https://seancheren.com';
