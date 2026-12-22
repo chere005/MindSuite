@@ -49,6 +49,10 @@
       "baseUrl": "/calmind"
     },
     "plugins": [
+      [
+        "expo-build-properties",
+        { "ios": { "enableSceneSupport": true } }
+      ],
       "@bacons/apple-targets",
       "expo-sharing",
       [

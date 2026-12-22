@@ -193,9 +193,8 @@ if 'GeometryReader' not in src_view:
 # it to 0 and watching this file stay green — so the numbers are re-derived
 # here from the view's literals instead.
 #
-# The line heights are ascent+descent+leading of the exact system font/size,
-# measured once (NSFont, and SF is the same family on iOS): 12pt regular = 15,
-# 10pt bold = 12, 15pt bold = 18.
+# The line heights are the view's own fixed frames, so each must be applied
+# where the text is drawn, not only declared.
 import re as _re
 def _const(name):
     m = _re.search(r'static let %s: Double = ([0-9.]+)' % name, src_view)
@@ -219,11 +218,16 @@ head_bot = _num(r'\.frame\(height: 1\)\.padding\(\.top, [0-9.]+\)\.padding\(\.bo
 row_pad  = _num(r'\.padding\(\.bottom, ([0-9.]+)\)\n    \}\n\}', 'the row bottom padding')
 head_pad = _num(r'\.padding\(\.bottom, ([0-9.]+)\)\n\n            if entry\.days\.isEmpty', 'the header bottom padding')
 
+for _line, _count in [('LINE', 1), ('HEADING_LINE', 1), ('HEADER_LINE', 1)]:
+    if src_view.count('.frame(height: Self.%s)' % _line) != _count:
+        print("%s is not the height its text is drawn at — the card's sums no longer describe it" % _line); raise SystemExit(1)
+row_line, head_line, header_line = _const('LINE'), _const('HEADING_LINE'), _const('HEADER_LINE')
+
 for name, want, how in [
     ('SEPARATOR_H', sep_rule + 2 * sep_pad,      '%gpt rule + 2 x %gpt' % (sep_rule, sep_pad)),
-    ('HEADING_H',   12 + 1 + head_top + head_bot,'12pt line + 1pt rule + %g + %g' % (head_top, head_bot)),
-    ('ROW_H',       15 + row_pad,                '15pt line + %gpt' % row_pad),
-    ('HEADER_H',    18 + head_pad,               '18pt line + %gpt' % head_pad),
+    ('HEADING_H',   head_line + 1 + head_top + head_bot, '%gpt line + 1pt rule + %g + %g' % (head_line, head_top, head_bot)),
+    ('ROW_H',       row_line + row_pad,          '%gpt line + %gpt' % (row_line, row_pad)),
+    ('HEADER_H',    header_line + head_pad,      '%gpt line + %gpt' % (header_line, head_pad)),
     ('ROW_TRAILING', row_pad,                    'the row bottom padding, %gpt' % row_pad),
 ]:
     got = _const(name)

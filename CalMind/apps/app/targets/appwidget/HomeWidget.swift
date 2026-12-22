@@ -689,20 +689,28 @@ struct HomeWidgetView: View {
     ///   · a heading was charged 1.4 rows (28pt) for a 20pt block, which
     ///     masked some of the above and made the error hard to reason about.
     ///
-    /// Every number below is the sum of the literals the view draws with, and
-    /// the line heights are MEASURED (ascent + descent + leading of the exact
-    /// system font and size), not estimated:
+    /// Every number below is the sum of the literals the view draws with. Each
+    /// line of text has a FIXED height (LINE, HEADING_LINE, HEADER_LINE): Source
+    /// Sans 3 asks for 1.42 times its size, far more than its letters fill, so
+    /// left to itself every row stood taller than the card was charged for.
     ///
-    ///   row       12pt text = 15pt line, + 5 bottom padding      = 20
-    ///   heading   10pt bold = 12pt line, + 1 rule + 2 + 5        = 20
-    ///   separator 2pt rule + 5 above + 5 below                   = 12
-    ///   header    15pt bold = 18pt line, + 8 bottom padding      = 26
+    ///   row       14pt text in a 17pt line, + 3 bottom padding       = 20
+    ///   heading   12pt text in a 14pt line, + 1 rule + 2 + 4         = 21
+    ///   separator 2pt rule + 5 above + 5 below                       = 12
+    ///   header    17pt text in a 20pt line, + 6 bottom padding       = 26
     ///
-    /// Change a font or a padding in this file and the matching number here
-    /// has to move with it; check-widget-feed.sh asserts the packing never
+    /// The sizes are two points up on the system font they replaced (12, 10 and
+    /// 15): Source Sans draws smaller letters at the same size, and at 12 the
+    /// widget was too small to read (Sean, 2026-12-21).
+    ///
+    /// Change a line height or a padding in this file and the matching number
+    /// here has to move with it; check-widget-feed.sh asserts the packing never
     /// exceeds the space it was given, which is what keeps that honest.
+    static let LINE: Double = 17
+    static let HEADING_LINE: Double = 14
+    static let HEADER_LINE: Double = 20
     static let ROW_H: Double = 20
-    static let HEADING_H: Double = 20
+    static let HEADING_H: Double = 21
     static let SEPARATOR_H: Double = 12
     static let HEADER_H: Double = 26
 
@@ -710,13 +718,13 @@ struct HomeWidgetView: View {
     /// nothing under it, so it does not have to fit on the card.
     ///
     /// The owner, 2026-08-11: "widget could maybe take one more event". Charging
-    /// that final 5pt is the one place the fit was conservative rather than
+    /// that final padding (5pt then, 3pt now) is the one place the fit was conservative rather than
     /// wrong: a card with 115pt of room was told it could hold five rows
     /// (100pt) when the sixth's ink ends at 115 and only its empty margin
     /// spills. Reclaiming it adds a row whenever the shortfall is under 5pt,
     /// and never lets ink past the edge — which is what the sweep in
     /// check-widget-feed.sh actually asserts.
-    static let ROW_TRAILING: Double = 5
+    static let ROW_TRAILING: Double = 3
 
     var body: some View {
         // The card measures ITSELF. WidgetKit hands the view its real content
@@ -737,22 +745,29 @@ struct HomeWidgetView: View {
             // like this look a pixel off, and the owner asked for the baselines to
             // line up rather than the boxes.
             HStack(alignment: .firstTextBaseline) {
-                Text("Calendar").font(.custom("SourceSans3-SemiBold", size: 15)).foregroundStyle(.white)
-                Spacer()
-                Text(headerDate(entry.date))
-                    .font(.custom("SourceSans3-SemiBold", size: 14))
-                    .foregroundStyle(DATE_LABEL)
+                Text("Calendar").font(.custom("SourceSans3-SemiBold", size: 17)).foregroundStyle(.white)
+                    .fixedSize()
+                Spacer(minLength: 6)
+                // The small card has no room for the weekday beside the title.
+                ViewThatFits(in: .horizontal) {
+                    Text(headerDate(entry.date))
+                    Text(entry.date.formatted(.dateTime.month(.abbreviated).day()))
+                }
+                .font(.custom("SourceSans3-SemiBold", size: 15))
+                .foregroundStyle(DATE_LABEL)
+                .lineLimit(1)
             }
-            .padding(.bottom, 8)
+            .frame(height: Self.HEADER_LINE)
+            .padding(.bottom, 6)
 
             if entry.days.isEmpty {
                 switch entry.state {
                 case .waiting:
-                    Text("Open CalMind once").font(.custom("SourceSans3-Regular", size: 12)).foregroundStyle(META)
+                    Text("Open CalMind once").font(.custom("SourceSans3-Regular", size: 14)).foregroundStyle(META)
                 case .failed:
-                    Text("Can't read the list").font(.custom("SourceSans3-Regular", size: 12)).foregroundStyle(OVERDUE)
+                    Text("Can't read the list").font(.custom("SourceSans3-Regular", size: 14)).foregroundStyle(OVERDUE)
                 case .ok:
-                    Text("Nothing due.").font(.custom("SourceSans3-Regular", size: 12)).foregroundStyle(META)
+                    Text("Nothing due.").font(.custom("SourceSans3-Regular", size: 14)).foregroundStyle(META)
                 }
             } else {
                 content(available: available)
@@ -845,13 +860,14 @@ struct HomeWidgetView: View {
                     Rectangle().fill(Color.white.opacity(0.16)).frame(height: 2).padding(.vertical, 5)
                 }
                 Text(day.heading)
-                    .font(.custom("SourceSans3-SemiBold", size: 10))
+                    .font(.custom("SourceSans3-SemiBold", size: 12))
                     .foregroundStyle(day.isToday ? REMINDER : HEADING)
+                    .frame(height: Self.HEADING_LINE)
                 // Today's underline is green, every other day's nearly black:
                 // the reference's own two rules, and the thing that makes
                 // today findable at a glance.
                 Rectangle().fill(day.isToday ? RULE_TODAY : RULE_DAY)
-                    .frame(height: 1).padding(.top, 2).padding(.bottom, 5)
+                    .frame(height: 1).padding(.top, 2).padding(.bottom, 4)
                 ForEach(day.lines) { line in row(line) }
             }
         }
@@ -875,23 +891,24 @@ struct HomeWidgetView: View {
                 // always worked this way too.
                 Button(intent: TickIntent(id: line.id)) {
                     Image(systemName: line.pending ? "checkmark.square.fill" : "square")
-                        .font(.custom("SourceSans3-Medium", size: 11))
+                        .font(.custom("SourceSans3-Medium", size: 13))
                         .foregroundStyle(line.overdue ? OVERDUE : line.color)
                 }
                 .buttonStyle(.plain)
             } else {
-                Text("●").font(.custom("SourceSans3-Regular", size: 9)).foregroundStyle(line.color)
+                Text("●").font(.custom("SourceSans3-Regular", size: 10)).foregroundStyle(line.color)
             }
             Text(line.text)
-                .font(.custom("SourceSans3-Regular", size: 12))
+                .font(.custom("SourceSans3-Regular", size: 14))
                 .foregroundStyle(line.overdue ? OVERDUE : LABEL)
                 .lineLimit(1)
             Spacer(minLength: 0)
             if let t = line.time {
-                Text(clock12(t, clock24: entry.clock24)).font(.custom("SourceSans3-Regular", size: 11)).foregroundStyle(META)
+                Text(clock12(t, clock24: entry.clock24)).font(.custom("SourceSans3-Regular", size: 13)).foregroundStyle(META)
             }
         }
-        .padding(.bottom, 5)
+        .frame(height: Self.LINE)
+        .padding(.bottom, 3)
     }
 }
 
