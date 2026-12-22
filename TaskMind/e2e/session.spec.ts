@@ -148,6 +148,11 @@ test.describe('the shell', () => {
     await button.click();
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    // The license texts are a script of their own, fetched now; the page's own policy has to let it in.
+    await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Software licenses' }).click();
+    await page.getByText('Source Sans 3', { exact: true }).click();
+    await expect(page.getByText(/SIL OPEN FONT LICENSE/i).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Done', exact: true }).last().click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(button).toBeFocused();
   });

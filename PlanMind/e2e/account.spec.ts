@@ -234,6 +234,11 @@ test.describe('Settings', () => {
     // The four swatches, Software licenses and Done.
     await expect(dialog.getByRole('button')).toHaveCount(THEME_NAMES.length + 2);
     await expect(dialog.getByRole('button', { name: 'Software licenses' })).toBeVisible();
+    // The license texts are a script of their own, fetched now; the page's own policy has to let it in.
+    await dialog.getByRole('button', { name: 'Software licenses' }).click();
+    await page.getByText('Source Sans 3', { exact: true }).click();
+    await expect(page.getByText(/SIL OPEN FONT LICENSE/i).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Done', exact: true }).last().click();
     // Each swatch is the theme in miniature: its page color with its accent as the dot.
     for (const name of THEME_NAMES) {
       const painted = await swatch(page, name).evaluate(el => ({ bg: getComputedStyle(el).backgroundColor, dot: getComputedStyle(el.querySelector('.themedot')!).backgroundColor }));
