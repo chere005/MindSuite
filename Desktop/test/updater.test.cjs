@@ -7,7 +7,7 @@ const { mkdir, mkdtemp } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
-  updateEligibility, loopbackFeed, checkFeedFile, guardedMacUpdater, platformUpdater, createUpdater, FIRST_CHECK_MS, CHECK_EVERY_MS,
+  updateEligibility, loopbackFeed, checkFeedFile, guardedMacUpdater, platformUpdater, createUpdater, FIRST_CHECK_MS, CHECK_EVERY_MS, STEP_MS,
 } = require('../updater.cjs');
 const { parseSignature, compareVersions, verifyUpdateBundle, verifyUpdateZip } = require('../update-guard.cjs');
 
@@ -182,15 +182,15 @@ function harness({ result, download = 'ok', answers = [] } = {}) {
   };
   updater.quitAndInstall = (...args) => { calls.quits++; calls.quitArgs = args; };
   const dialog = { showMessageBox: async (...args) => { const dialogOptions = args.at(-1); calls.dialogs.push(dialogOptions); return { response: answers.shift() ?? 0 }; } };
-  const timers = [];
+  const timers = [], clock = { time: 1000 };
   const controller = createUpdater({
     autoUpdater: updater, dialog, getWindow: () => null, version: '0.3.0', install: () => { calls.installs++; },
     log: (level, text) => calls.logs.push([level, text]),
     setTimer: (fn, ms) => { const timer = { fn, ms, unref() {} }; timers.push(timer); return timer; },
     setRepeat: (fn, ms) => { const timer = { fn, ms, unref() {} }; timers.push(timer); return timer; },
-    clear: timer => { timer.cleared = true; },
+    clear: timer => { timer.cleared = true; }, now: () => clock.time,
   });
-  return { updater, calls, controller, timers };
+  return { updater, calls, controller, timers, clock };
 }
 const newer = (version = '0.4.0') => ({ isUpdateAvailable: true, updateInfo: { version } });
 
@@ -242,10 +242,21 @@ test('a download that the guard rejects is reported and never offers a restart',
   assert.match(calls.dialogs.at(-1).message, /could not download/);
 });
 
+test('the repeat goes by the clock, so sleep does not put it off', async () => {
+  const { calls, controller, timers, clock } = harness({ result: { isUpdateAvailable: false } });
+  controller.start();
+  const checks = () => calls.logs.filter(([, text]) => text.startsWith('up to date')).length;
+  const step = async ms => { clock.time += ms; timers[1].fn(); await new Promise(resolve => setImmediate(resolve)); return checks(); };
+  assert.equal(await step(STEP_MS), 0);
+  assert.equal(await step(CHECK_EVERY_MS - STEP_MS), 1, 'one long sleep, one step');
+  assert.equal(await step(STEP_MS), 1);
+  assert.equal(await step(CHECK_EVERY_MS), 2);
+});
+
 test('checks start 20 s after launch and then every 12 hours, and stop on dispose', () => {
   const { controller, timers } = harness({ result: newer() });
   controller.start();
-  assert.deepEqual(timers.map(timer => timer.ms), [FIRST_CHECK_MS, CHECK_EVERY_MS]);
+  assert.deepEqual(timers.map(timer => timer.ms), [FIRST_CHECK_MS, STEP_MS]);
   controller.dispose();
   assert.equal(timers.every(timer => timer.cleared), true);
 });
