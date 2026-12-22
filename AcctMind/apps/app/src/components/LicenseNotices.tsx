@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
-import notices from '@mind/core/licenses';
 
-type NoticeApp = keyof typeof notices.apps;
+/** Over half of each web app's script was these texts, so they load when somebody opens them. On a phone they are in the app. */
+const loadNotices = () => import('@mind/core/licenses').then((module) => module.default);
+type Notices = Awaited<ReturnType<typeof loadNotices>>;
+type NoticeApp = keyof Notices['apps'];
 type Colors = { background: string; text: string; muted: string; border: string };
 
 export function LicenseNotices({ app, colors, onClose }: {
@@ -12,10 +14,18 @@ export function LicenseNotices({ app, colors, onClose }: {
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<(typeof notices.apps)[NoticeApp][number]>();
+  const [selected, setSelected] = useState<Notices['apps'][NoticeApp][number]>();
+  const [notices, setNotices] = useState<Notices | 'loading' | 'failed'>('loading');
+  useEffect(() => {
+    if (notices !== 'loading') return;
+    let open = true;
+    loadNotices().then((loaded) => { if (open) setNotices(loaded); }, () => { if (open) setNotices('failed'); });
+    return () => { open = false; };
+  }, [notices]);
   const term = query.trim().toLowerCase();
-  const entries = notices.apps[app].filter((entry) => entry.name.toLowerCase().includes(term));
-  const texts: Record<string, string> = notices.texts;
+  const ready = typeof notices === 'object';
+  const entries = ready ? notices.apps[app].filter((entry) => entry.name.toLowerCase().includes(term)) : [];
+  const texts: Record<string, string> = ready ? notices.texts : {};
 
   return (
     <Modal transparent onRequestClose={onClose} animationType="fade">
@@ -30,7 +40,12 @@ export function LicenseNotices({ app, colors, onClose }: {
               <Text style={{ color: colors.text }}>Done</Text>
             </Pressable>
           </View>
-          {selected ? <FlatList
+          {!ready ? <View style={styles.empty}>
+            <Text style={{ color: colors.muted }}>{notices === 'loading' ? 'Loading…' : 'The licenses could not be loaded.'}</Text>
+            {notices === 'failed' && <Pressable accessibilityRole="button" onPress={() => setNotices('loading')} style={styles.retry}>
+              <Text style={{ color: colors.text }}>Try again</Text>
+            </Pressable>}
+          </View> : selected ? <FlatList
             key={selected.name}
             data={texts[selected.text].split(/\n\n+/)}
             keyExtractor={(_, index) => String(index)}
@@ -80,6 +95,7 @@ const styles = StyleSheet.create({
   input: { marginHorizontal: 16, marginBottom: 8, borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12, fontSize: 16 },
   row: { borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 48, padding: 12, paddingHorizontal: 16, justifyContent: 'center', gap: 3 },
   empty: { padding: 16 },
+  retry: { minHeight: 44, justifyContent: 'center' },
   summary: { paddingHorizontal: 16, paddingBottom: 8, gap: 4 },
   license: { paddingHorizontal: 16, paddingBottom: 12, fontSize: 14, lineHeight: 21 },
 });
