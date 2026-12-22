@@ -908,7 +908,7 @@ test.describe('read-only (the phone\'s copy through CloudKit)', () => {
       for (const b of await boxes.all()) await expect(b).toBeDisabled();
       const vac = page.getByTestId('wide-line').filter({ hasText: 'Vacation' });
       await expect(vac.getByTestId('wide-line-snooze')).toBeChecked();
-      await expect(vac.getByTestId('wide-line-snooze')).toHaveText('✓');
+      await expect(vac.getByTestId('wide-line-snooze').locator('svg')).toHaveCount(1);
       await expect(vac.getByTestId('wide-line-remaining')).toHaveCSS('color', TINT.snoozed);
       const rent = page.getByTestId('wide-line').filter({ hasText: 'Rent' }).getByTestId('wide-line-snooze');
       await expect(rent).not.toBeChecked();

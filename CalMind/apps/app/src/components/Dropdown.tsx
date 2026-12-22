@@ -50,7 +50,7 @@ export function Dropdown({
         <Text style={[s.text, gold && s.textGold]} numberOfLines={1}>
           {current}
         </Text>
-        <Chevron open size={10} color={gold ? T.gold : undefined} />
+        <Chevron open color={gold ? T.gold : undefined} />
       </Pressable>
         {(open || Platform.OS !== 'web') && <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}
           onDismiss={() => {

@@ -2245,7 +2245,7 @@ const s = themed(() => StyleSheet.create({
   ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: T.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: T.surface },
   backText: { color: T.accent, fontSize: 15, fontWeight: '600' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  addDate: { borderWidth: 1, borderColor: T.accent, borderStyle: 'dashed', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  addDate: { borderWidth: 1, borderColor: T.accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
   addDateText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   footRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },

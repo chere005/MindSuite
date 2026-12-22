@@ -846,7 +846,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .stars.editable .star:hover { color: var(--gold); }
     /* Card stars: read-only until Edit mode, then tappable to set the rating (= read). */
     .stars.cardrate .star { cursor: default; }
-    body.editing .stars.cardrate { font-size: 1.15rem; outline: 1px dashed var(--line); outline-offset: -1px; border-radius: 999px; padding: 3px 8px; }
+    body.editing .stars.cardrate { font-size: 1.15rem; outline: 1px solid var(--line); outline-offset: -1px; border-radius: 999px; padding: 3px 8px; }
     body.editing .stars.cardrate .star { cursor: pointer; }
     body.editing .stars.cardrate .star:hover { color: var(--gold); }
 
@@ -945,7 +945,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     body.editing .nlist .drag-handle { visibility: visible; }
     .nlist .drag-handle:active { cursor: grabbing; color: #8b6ef0; }
     .nlist li.dragging { background: var(--surface-2); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,0.45); }
-    body.editing #bnotes-root ul.nlist:empty { min-height: 1.5rem; border: 1px dashed var(--line); border-radius: 6px; margin: 0.3rem 0; }
+    body.editing #bnotes-root ul.nlist:empty { min-height: 1.5rem; border: 1px solid var(--line); border-radius: 6px; margin: 0.3rem 0; }
     /* Hold-to-drag: stop iOS text selection / callout on the rows while editing. */
     body.editing #bnotes-root li { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
@@ -962,7 +962,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
 
     /* Book-note sections */
     .newsection-form { margin-bottom: 0.75rem; }
-    .newsection-form input { width: 190px; max-width: 100%; padding: 0.35rem 0.8rem; background: var(--surface); border: 1px dashed var(--line); border-radius: 999px; color: var(--gold); font-size: 16px; }
+    .newsection-form input { width: 190px; max-width: 100%; padding: 0.35rem 0.8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; color: var(--gold); font-size: 16px; }
     .newsection-form input::placeholder { color: var(--gold); opacity: 0.85; }
     .newsection-form input:focus { outline: none; border-style: solid; border-color: var(--gold); }
     /* Same side padding as a note row, so the section's X sits under the rows' Xs. */

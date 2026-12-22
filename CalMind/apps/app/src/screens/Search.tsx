@@ -14,6 +14,7 @@ import { prefsOf, prefsPut, searchRecords, type SearchHit, type SearchKind, type
 import { useStore } from '../store';
 import { Chevron } from '../components/Chevron';
 import { themed, T } from '../theme';
+import { CheckMark } from '../components/CheckMark';
 import { CircleBtn, Field, Scroll } from '../ui';
 import { Dropdown } from '../components/Dropdown';
 import { CalendarIcon, PageIcon, TickCircleIcon } from '../components/KindIcons';
@@ -83,7 +84,7 @@ export function SearchBody({ query, onOpen }: { query: string; onOpen: (hit: Sea
       <View style={s.controls}>
         <Pressable testID="search-kinds" style={s.kindsPill} onPress={() => setKindsOpen(true)}>
           <Text style={s.kindsText} numberOfLines={1}>{filterLabel}</Text>
-          <Chevron open size={10} />
+          <Chevron open />
         </Pressable>
         <Dropdown
           testID="search-sort"
@@ -129,7 +130,7 @@ export function SearchBody({ query, onOpen }: { query: string; onOpen: (hit: Sea
               {ALL_KINDS.map((k) => (
                 <Pressable key={k} testID={`search-kind-${k}`} style={s.menuRow} onPress={() => toggleKind(k)}>
                   <View style={[s.box, active.includes(k) && s.boxOn]}>
-                    {active.includes(k) && <Text style={s.boxTick}>✓</Text>}
+                    {active.includes(k) && <CheckMark size={12} color={T.accentInk} />}
                   </View>
                   <Text style={s.menuText}>{KIND_LABEL[k]}</Text>
                 </Pressable>
@@ -178,9 +179,8 @@ const s = themed(() => StyleSheet.create({
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   menuText: { color: T.text, fontSize: 15 },
   box: {
-    width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: T.line,
+    width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: T.muted,
     alignItems: 'center', justifyContent: 'center',
   },
-  boxOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
-  boxTick: { color: T.accent, fontSize: 12, fontWeight: '600', lineHeight: 14 },
+  boxOn: { borderColor: T.accent, backgroundColor: T.accent },
 }));

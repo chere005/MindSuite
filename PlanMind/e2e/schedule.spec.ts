@@ -1168,8 +1168,8 @@ test.describe('Schedule: what a block shows of its words', () => {
     const id = await seed(owner, date);
     try {
       // 1170px wide, not the project's 1360: the page fills the workspace (e012d2dc), and in lanes as wide as a 1360px window makes them the
-      // four-hour block holds all of LONG (a block's text stops at 500 characters), leaving nothing to cut off. Here the page is 910px.
-      await page.setViewportSize({ width: 1170, height: 1840 });
+      // four-hour block holds all of LONG (a block's text stops at 500 characters), leaving nothing to cut off. Here the page is 800px.
+      await page.setViewportSize({ width: 1060, height: 1840 });
       await login(page); await openDay(page, date);
       await expect(page.locator('.day-ev')).toHaveCount(NAMES.length);
       // The lines are set after layout (and kept by the blocks' own observer): measure once every block holds what its room calls for.

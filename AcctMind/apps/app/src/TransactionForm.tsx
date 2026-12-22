@@ -696,9 +696,9 @@ export const styles = StyleSheet.create({
   split: { gap: SPACE.sm },
   splitRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   splitAmount: { width: 112 },
-  // Drawn, not typed: no fill and a dashed edge, so it does not read as a
+  // Drawn, not typed: no fill and no edge, so it does not read as a
   // field with a placeholder in it.
-  rest: { color: T.dim, backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: 1 },
+  rest: { color: T.dim, backgroundColor: 'transparent', borderColor: 'transparent' },
   restOver: { color: T.danger },
   splitX: { width: TAP, minHeight: TAP, alignItems: 'center', justifyContent: 'center' },
   splitXWide: { width: 32, minHeight: 36 },
@@ -753,7 +753,7 @@ export const styles = StyleSheet.create({
   calDate: { color: T.text, fontSize: 14, fontWeight: '600' },
   cal: {
     width: 26, height: 26, borderRadius: 5, overflow: 'hidden',
-    borderWidth: 1.5, borderColor: T.dim, alignItems: 'center', justifyContent: 'flex-end',
+    borderWidth: 2, borderColor: T.dim, alignItems: 'center', justifyContent: 'flex-end',
   },
   calTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 6, backgroundColor: T.dim },
   calDay: { color: T.text, fontSize: 13, fontWeight: '600', lineHeight: 17 },

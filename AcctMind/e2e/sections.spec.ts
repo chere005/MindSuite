@@ -255,7 +255,8 @@ test('everything on an account heading is the SAME distance from its neighbour',
     expect(box, `nothing to measure at ${sel}`).not.toBeNull();
     return box as NonNullable<typeof box>;
   };
-  const dot = await ink('[data-testid^="account-head-"] svg');
+  // The drawn arrow comes first in the head; the dot is the svg after it.
+  const dot = await ink('[data-testid^="account-head-"] svg >> nth=1');
   const name = await ink('[data-testid^="account-head-"] >> text="Account"');
   const total = await ink('[data-testid^="account-total-"]');
   const hammer = await ink('[data-testid^="account-reconcile-"]:not([data-testid*="cleared"]) svg');

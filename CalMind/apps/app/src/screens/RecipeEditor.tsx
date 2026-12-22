@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { importedRecipeTitle, ingredientParts, isSubheader, orderIngredients, parseIngredient, recipeBody, recipeFromHtml, recipeFromPages, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
+import { CheckMark } from '../components/CheckMark';
 import { CircleBtn, ConfirmDelete, Field, Scroll, WebHitSlop } from '../ui';
 import { OCR_UNSUPPORTED, ocrImages, ocrSupported, pickPhotoUris } from '../components/ocr';
 import { UnitBadge } from '../components/IngredientBadge';
@@ -448,7 +449,7 @@ export function RecipeEditor({ note, onClose, put }: {
         {extra.length > 0 && (
           <>
             <Pressable testID="recipe-incnotes" style={s.incRow} onPress={() => setIncludeNotes(!includeNotes)} hitSlop={6}>
-              <View style={[s.incBox, includeNotes && s.incBoxOn]}>{includeNotes && <Text style={s.incTick}>✓</Text>}</View>
+              <View style={[s.incBox, includeNotes && s.incBoxOn]}>{includeNotes && <CheckMark size={13} color={T.accentInk} />}</View>
               <Text style={s.incLabel}>Include notes</Text>
             </Pressable>
             {/* Shown either way. Unticking used to HIDE these lines, which is
@@ -526,9 +527,8 @@ const s = themed(() => StyleSheet.create({
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   rowField: { flex: 1, paddingVertical: 4 },
   incRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 14 },
-  incBox: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
-  incBoxOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
-  incTick: { color: T.accent, fontSize: 14, fontWeight: '600', lineHeight: 16 },
+  incBox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: T.muted, alignItems: 'center', justifyContent: 'center' },
+  incBoxOn: { borderColor: T.accent, backgroundColor: T.accent },
   incLabel: { color: T.text, fontSize: 15 },
   dropWarn: { color: T.gold, fontSize: 12, marginTop: 4 },
   extraDropped: { textDecorationLine: 'line-through', opacity: 0.55 },

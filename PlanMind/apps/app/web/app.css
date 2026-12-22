@@ -16,14 +16,14 @@ main.login .primary { display: inline-block; margin-top: 16px; padding: 10px 20p
 /* The Day's to-do circle is the page's own checkbox (a screen reader's and Playwright's): drawn round, its grab area wider than the circle but no
    taller than its row, and its tick (pseudo elements React Native cannot draw). Its colors are set inline from the owner's tone. Delete's grab area likewise. */
 input.day-circle{-webkit-appearance:none;appearance:none;position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;min-height:0;margin:0 2px;padding:0;border-width:2px;border-style:solid;border-radius:50%}
-input.day-circle::before{content:"";position:absolute;inset:-5px -13px}
+input.day-circle::before{content:"";position:absolute;inset:-6px -14px}
 input.day-circle:checked::after{content:"";position:absolute;inset:0;background:var(--circle-fg);-webkit-mask:var(--check) center/var(--tick,11px) no-repeat;mask:var(--check) center/var(--tick,11px) no-repeat}
 .ip-del::before{content:"";position:absolute;inset:-2px -6px}
 /* A chore's circle, the same page checkbox: its size, colors and reach are set inline (ChoreRow.tsx) as it differs between a row, a big row and a cell. */
 input.ch-circle{-webkit-appearance:none;appearance:none;position:relative;z-index:1;flex:none;box-sizing:border-box;min-height:0;margin-top:0;margin-bottom:0;padding:0;border-width:2px;border-style:solid;border-radius:50%;cursor:pointer}
 input.ch-circle::before{content:"";position:absolute;inset:calc(-1 * var(--reach-v)) calc(-1 * var(--reach-h))}
 input.ch-circle:checked::after{content:"";position:absolute;inset:0;background:var(--circle-fg);-webkit-mask:var(--check) center/var(--tick,11px) no-repeat;mask:var(--check) center/var(--tick,11px) no-repeat}
-@media (pointer:coarse),(max-width:760px){.ip-moves .day-move::before{content:"";position:absolute;inset:-6px 0}input.day-circle::before{inset:-2px -13px}.ip-del::before{inset:-6px -2px -6px -16px}.day-cell .ip-del::before{left:-3px}}
+@media (pointer:coarse),(max-width:760px){.ip-moves .day-move::before{content:"";position:absolute;inset:-6px 0}input.day-circle::before{inset:-3px -14px}.ip-del::before{inset:-6px -2px -6px -16px}.day-cell .ip-del::before{left:-3px}}
 /* The color keys as CSS variables on a data-c element (colors.ts writes --c-<key>-*): what the e2e contrast and tone probes read. The screens' own colors come from colors.ts tone(), not from here. */
 [data-c]{--tone-bg:var(--surface-2);--tone-fg:var(--text);--tone-line:var(--line)}
 [data-c=green]{--tone-bg:var(--c-green-bg);--tone-fg:var(--c-green-fg);--tone-line:var(--c-green-line)}
@@ -41,8 +41,9 @@ button.day-ev[data-clip~=top]::before { top: -1px; }
 button.day-ev[data-clip~=bottom]::before { bottom: -1px; }
 /* The Week's and Month's to-do circle, the same page checkbox as the Day's (PeriodTodos.tsx sets its colors from the owner's tone). */
 input.wm-check{-webkit-appearance:none;appearance:none;position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;min-height:0;margin:0 2px;padding:0;border-width:2px;border-style:solid;border-radius:50%;cursor:pointer}
-input.wm-check::before{content:"";position:absolute;inset:-9px -13px}
+input.wm-check::before{content:"";position:absolute;inset:-10px -14px}
 input.wm-check:checked::after{content:"";position:absolute;inset:0;background:var(--circle-fg);-webkit-mask:var(--check) center/var(--tick,11px) no-repeat;mask:var(--check) center/var(--tick,11px) no-repeat}
+.day-task-title:focus-visible{outline-offset:-1px}
 .wm-todos :is(button,input,select):focus-visible{outline-offset:0}
 .wm-day-num:focus-visible{outline-offset:0}
 .wm-day.today .wm-day-num:focus-visible{outline-offset:2px}

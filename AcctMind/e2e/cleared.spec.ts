@@ -38,7 +38,7 @@ test('the cleared box is the far-right column, ticks, persists, and unticks to n
   // (react-native-web renders accessibilityState.checked as no attribute at
   // all on a Pressable; the label carries the state.)
   await expect(box).toHaveAttribute('aria-label', 'Coffee cleared');
-  await expect(box.getByText('✓')).toBeVisible();
+  await expect(box.locator('svg path')).toBeVisible();
   expect((await txns(page))[0]!.cleared).toBe(true);
 
   await reload(page);

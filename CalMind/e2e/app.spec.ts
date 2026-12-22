@@ -1404,8 +1404,8 @@ test('in edit mode a habit opens its editor, and out of it a tap does nothing', 
   await longPress(page, page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first()).toBeVisible();
 
-  // A single tap on the row now opens the editor, as the pencil does.
-  await page.getByTestId('habit-name').first().click();
+  // A single tap on the row now opens the editor, as the pencil does (at the name's start: the controls cover its end).
+  await page.getByTestId('habit-name').first().click({ position: { x: 4, y: 9 } });
   await expect(page.getByText('Edit habit')).toBeVisible();
   await page.getByTestId('habit-name-field').fill('stretch daily');
   await page.getByTestId('habit-save').click();

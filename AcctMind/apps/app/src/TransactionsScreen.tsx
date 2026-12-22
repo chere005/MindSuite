@@ -1759,7 +1759,7 @@ const styles = StyleSheet.create({
   shareArrow: { color: T.text, fontSize: 17, lineHeight: 18, fontWeight: '600' },
   shareTray: {
     width: 15, height: 9, marginTop: -3,
-    borderWidth: 1.75, borderTopWidth: 0, borderColor: T.text,
+    borderWidth: 2, borderTopWidth: 0, borderColor: T.text,
     borderBottomLeftRadius: 3, borderBottomRightRadius: 3,
   },
   // Presence, not a count: the number is on the Devices screen.
@@ -1768,7 +1768,7 @@ const styles = StyleSheet.create({
     // dot 8 in from its corner lands most of the way to the middle.
     position: 'absolute', top: -1, right: -1, width: 8, height: 8,
     borderRadius: 4, backgroundColor: T.positive,
-    borderWidth: 1.5, borderColor: T.bg,
+    borderWidth: 2, borderColor: T.bg,
   },
   // 18 between sections, CalMind's number, and the reason it is that large:
   // a section head is a LABEL over a group, and with 8 either side it reads

@@ -4,7 +4,7 @@
  * with everything switched on is the full rainbow.
  */
 import { View, StyleSheet } from 'react-native';
-import Svg, { Path, Circle } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { themed, T } from '../theme';
 
 /** The suite's exact All-rainbow: conic-gradient(#60a5fa, accent, #facc15,
@@ -22,48 +22,37 @@ function conicColor(t: number): string {
   return `rgb(${mix(r0!, r1!)},${mix(g0!, g1!)},${mix(b0!, b1!)})`;
 }
 
+/**
+ * Wedges run past the rim and ONE round clip cuts them. Each used to end on
+ * the rim itself, so its softened edge was drawn again by its neighbour's
+ * overlap and the circle came out jagged.
+ */
 export function PieDot({ colors, size = 22, rainbow = false }: { colors: string[]; size?: number; rainbow?: boolean }) {
   const r = size / 2;
-  if (rainbow) {
-    const N = 48;
-    const seams: string[] = [];
-    for (let i = 0; i < N; i++) {
-      const a0 = (i / N) * 2 * Math.PI - Math.PI / 2 - 0.02;
-      const a1 = ((i + 1) / N) * 2 * Math.PI - Math.PI / 2 + 0.02;
-      const large = 0;
-      seams.push(`M ${r} ${r} L ${r + r * Math.cos(a0)} ${r + r * Math.sin(a0)} A ${r} ${r} 0 ${large} 1 ${r + r * Math.cos(a1)} ${r + r * Math.sin(a1)} Z`);
-    }
-    return (
-      <Svg width={size} height={size}>
-        {seams.map((d, i) => (
-          <Path key={i} d={d} fill={conicColor((i + 0.5) / N)} />
-        ))}
-      </Svg>
-    );
-  }
-  if (colors.length === 0) {
-    return <View style={[s.ring, { width: size, height: size, borderRadius: r }]} />;
-  }
-  if (colors.length === 1) {
-    return <View style={{ width: size, height: size, borderRadius: r, backgroundColor: colors[0] }} />;
-  }
-  const c = r;
-  const slice = (i: number) => {
-    const a0 = (i / colors.length) * 2 * Math.PI - Math.PI / 2;
-    const a1 = ((i + 1) / colors.length) * 2 * Math.PI - Math.PI / 2;
-    const large = a1 - a0 > Math.PI ? 1 : 0;
-    return `M ${c} ${c} L ${c + r * Math.cos(a0)} ${c + r * Math.sin(a0)} A ${r} ${r} 0 ${large} 1 ${c + r * Math.cos(a1)} ${c + r * Math.sin(a1)} Z`;
+  const round = { width: size, height: size, borderRadius: r };
+  if (!rainbow && colors.length === 0) return <View style={[s.ring, round]} />;
+  if (!rainbow && colors.length === 1) return <View style={[round, { backgroundColor: colors[0] }]} />;
+  const n = rainbow ? 48 : colors.length;
+  const at = (turn: number, over: number) => {
+    const a = turn * 2 * Math.PI - Math.PI / 2 + over;
+    return `${r + size * Math.cos(a)} ${r + size * Math.sin(a)}`;
   };
   return (
-    <Svg width={size} height={size}>
-      <Circle cx={c} cy={c} r={r} fill={T.surface2} />
-      {colors.map((col, i) => (
-        <Path key={i} d={slice(i)} fill={col} />
-      ))}
-    </Svg>
+    <View style={[round, s.clip]}>
+      <Svg width={size} height={size}>
+        {Array.from({ length: n }, (_, i) => (
+          <Path
+            key={i}
+            d={`M ${r} ${r} L ${at(i / n, -0.02)} A ${size} ${size} 0 0 1 ${at((i + 1) / n, 0.02)} Z`}
+            fill={rainbow ? conicColor((i + 0.5) / n) : colors[i]}
+          />
+        ))}
+      </Svg>
+    </View>
   );
 }
 
 const s = themed(() => StyleSheet.create({
   ring: { borderWidth: 2, borderColor: T.dim },
+  clip: { overflow: 'hidden' },
 }));

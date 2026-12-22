@@ -73,7 +73,7 @@ export function Reach({ v, h }: { v: number; h: number }) {
 }
 
 const CIRCLE: Record<RowSize, number> = { desk: 18, dayPhone: 18, big: 18, cell: 14 };
-const CIRCLE_REACH: Record<RowSize, [number, number]> = { desk: [5, 13], dayPhone: [7, 14], big: [14, 14], cell: [3, 3] };
+const CIRCLE_REACH: Record<RowSize, [number, number]> = { desk: [6, 14], dayPhone: [8, 15], big: [15, 15], cell: [4, 4] };
 const BTN_REACH: Record<RowSize, [number, number]> = { desk: [3, 6], dayPhone: [3, 6], big: [8, 4], cell: [3, 6] };
 const CHIP_REACH: Record<RowSize, [number, number]> = { desk: [6, 4], dayPhone: [6, 4], big: [8, 4], cell: [6, 4] };
 
@@ -228,7 +228,7 @@ const s = themed(() => StyleSheet.create({
   rowCell: { flexShrink: 0, gap: 4, minHeight: 18, paddingHorizontal: 5 },
   rowWrap: { flexWrap: 'wrap', rowGap: 0 },
   circle: { position: 'relative', zIndex: 1, flexShrink: 0, borderWidth: 2, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 0 },
-  ghost: { flexShrink: 0, borderWidth: 2, borderStyle: 'dashed' },
+  ghost: { flexShrink: 0, borderWidth: 2, opacity: 0.45 },
   title: { flex: 1, minWidth: 0, paddingVertical: 3 },
   titlePlain: {},
   titleBtn: { alignItems: 'flex-start', justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0 },

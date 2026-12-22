@@ -132,7 +132,7 @@ const needs = (m: Measured) => Math.max(1, Math.ceil(m.natural / m.line - 0.01))
 function misfit(m: Measured, cut: boolean | null): string {
   const bad: string[] = [];
   if (!(m.line > 0)) { return `the words have no line-height in pixels (${m.line})`; }
-  const room = holds(m), need = needs(m), showing = Math.min(room, need), over = need > room, clipped = m.scroll > m.shown + 0.5;
+  const room = holds(m), need = needs(m), showing = Math.min(room, need), over = need > room, clipped = m.scroll > m.shown + 1.5; // 1px: the typeface's ascent and descent are taller than the line box, its letters are not
   if (Number(m.lines) !== room) { bad.push(`--lines is "${m.lines}" but a room of ${m.room}px holds ${room} lines of ${m.line}px`); }
   if (Number(m.clamp) !== room) { bad.push(`the computed -webkit-line-clamp is "${m.clamp}", not ${room}`); }
   if (Math.abs(m.shown - showing * m.line) > 1) { bad.push(`the words are ${m.shown}px tall, but ${showing} lines are ${showing * m.line}px`); }

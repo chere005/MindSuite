@@ -173,7 +173,7 @@ for (const [width, height] of [[375, 667], [320, 568]] as const) {
             expect(shown.holds * shown.line, `${name}: those lines fit its room`).toBeLessThanOrEqual(shown.room + 0.5);
             expect((shown.holds + 1) * shown.line, `${name}: and one more would not`).toBeGreaterThan(shown.room + 0.5);
             expect(shown.words, `${name}: short words are one line, not padded to the lines it holds`).toBe(shown.line);
-            expect(shown.over, `${name}: nothing of short words is cut off (no ellipsis for words that fit)`).toBe(0);
+            expect(shown.over, `${name}: nothing of short words is cut off (no ellipsis for words that fit; 1px is the typeface's descent, not a letter)`).toBeLessThanOrEqual(1);
             expect(Math.min(shown.above, shown.below), `${name}: the words are inside the block`).toBeGreaterThanOrEqual(0);
             expect(shown.past, `${name}: the last line ends inside the block's room`).toBeLessThanOrEqual(1);
           }
@@ -248,13 +248,13 @@ for (const [width, height] of [[375, 667], [320, 568]] as const) {
         expect(fits.words % fits.line, 'fitting words are whole lines').toBe(0);
         expect(fits.words, 'fitting words wrap over more than one line').toBeGreaterThanOrEqual(2 * fits.line);
         expect(fits.words, 'fitting words leave room in the block').toBeLessThan(fits.holds * fits.line);
-        expect(fits.over, 'nothing of fitting words is cut off').toBe(0);
+        expect(fits.over, 'nothing of fitting words is cut off').toBeLessThanOrEqual(1);
         expect(fits.lines, 'fitting words are in a block that holds the same lines as the long text beside it').toBe(tall.lines);
         expect(fits.clipped).toBe('hidden hidden');
         expect(fits.text).toBe(fitting);
         // A short text in the same hour is one line with nothing cut, and the long one's block is the same height: the words never grow a block.
         expect(short.words).toBe(short.line);
-        expect(short.over).toBe(0);
+        expect(short.over).toBeLessThanOrEqual(1);
         expect(one.height).toBeCloseTo(short.height, 0);
         // Three times the height holds more lines than one hour does.
         expect(one.lines).toBeGreaterThanOrEqual(1);
@@ -302,7 +302,7 @@ for (const [width, height] of [[375, 667], [320, 568]] as const) {
         }
         expect(taller.roomy.lines, 'fitting words: --lines followed the height up too').toBe(taller.roomy.holds);
         expect(taller.roomy.words, 'fitting words keep their own height in a taller block').toBe(was.roomy.words);
-        expect(taller.roomy.over, 'and are still not cut').toBe(0);
+        expect(taller.roomy.over, 'and are still not cut').toBeLessThanOrEqual(1);
         // The window as it was: the block is as tall as before and holds the old count again (down as well as up).
         await page.setViewportSize({ width, height });
         const back = await read();

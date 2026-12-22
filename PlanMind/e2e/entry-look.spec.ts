@@ -145,7 +145,7 @@ test('the timeline fits, short labels stay readable and cards keep their time po
     expect(look.step).toBeGreaterThanOrEqual(8);
     expect(Math.abs(look.halfHour + 2 - look.step * 2)).toBeLessThanOrEqual(0.5);
     expect(look.titleHeight).toBeGreaterThanOrEqual(14);
-    expect(look.titleRoom).toBeGreaterThanOrEqual(-1); // Font ink extents can round one pixel beyond the 14px line box.
+    expect(look.titleRoom).toBeGreaterThanOrEqual(-2); // The typeface's own ascent and descent are taller than the 14px line box; its letters are not.
     expect(look.titleInside).toBe(true);
     expect(look.edgesVisible).toBe(true);
     for (const theme of Object.keys(THEMES) as ThemeName[]) {

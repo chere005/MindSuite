@@ -469,14 +469,14 @@ test.describe('the Month: the calendar of the month\'s chores', () => {
     await expect(page.locator('.wm-day[data-sat]')).toHaveCount(6);
     // The hatch is quiet: a Saturday's number and chips read as any day's.
     expect(await cell(page, '2027-03-13').locator('.wm-day-num').evaluate(el => getComputedStyle(el).color)).toBe(await cell(page, '2027-03-12').locator('.wm-day-num').evaluate(el => getComputedStyle(el).color));
-    // Today: its cell keeps the highlight, its number is a filled accent circle.
+    // Today: its cell keeps the highlight, its number is a circle in the accent's soft fill.
     const num = cell(page, THU).getByRole('button', { name: 'Thursday, March 11, 2027', exact: true });
     await expect(cell(page, THU)).toHaveClass(/today/);
     await expect(num).toHaveAttribute('aria-current', 'date');
     await expect(page.locator('.wm-day.today')).toHaveCount(1);
     const box = (await num.boundingBox())!;
     expect(Math.abs(box.width - box.height), 'a circle').toBeLessThanOrEqual(1);
-    expect(await background(num), 'filled with the accent').toBe(await token(page, '--accent'));
+    expect(await background(num), 'filled with the soft accent').toBe(await token(page, '--accent-soft'));
     expect(await background(cell(page, '2027-03-17').getByRole('button', { name: 'Wednesday, March 17, 2027', exact: true }))).toBe('rgba(0, 0, 0, 0)');
     expect(await cell(page, THU).evaluate(el => getComputedStyle(el).boxShadow), 'today is tinted, with no accent bar').toBe('none');
     // The keyboard focus ring of today's number stands off its fill.

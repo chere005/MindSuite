@@ -141,13 +141,13 @@ test('Whole dollars ticks, STAYS open, and holds across a reload', async ({ page
   await expect(page.getByTestId('menu-whole-box')).toHaveText('');
 
   await page.getByTestId('menu-whole').click();
-  await expect(page.getByTestId('menu-whole-box')).toHaveText('✓');
+  await expect(page.getByTestId('menu-whole-box').locator('svg')).toHaveCount(1);
   await expect(page.getByTestId('menu-whole')).toBeVisible();
   await closeMenu(page);
 
   await page.reload();
   await openMenu(page);
-  await expect(page.getByTestId('menu-whole-box')).toHaveText('✓');
+  await expect(page.getByTestId('menu-whole-box').locator('svg')).toHaveCount(1);
 });
 
 test('Import opens the import screen, and the menu gets out of the way', async ({ page }) => {

@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   // SELECTION; Delete acts on the things selected, and the size says which
   // is which before the words are read.
   pick: {
-    borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6,
+    borderRadius: 999, paddingHorizontal: 7, paddingVertical: 6,
     borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
   },
   pickText: { color: T.dim, fontSize: 13, fontWeight: '600' },

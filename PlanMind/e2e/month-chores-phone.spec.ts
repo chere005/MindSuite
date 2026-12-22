@@ -67,8 +67,8 @@ test('Calendar tab: the uniform grid (A weeks tinted, Saturday hatched, no dots)
   expect(await background('2027-04-01')).toBe(await token(page, '--bg'));
   for (const date of ['2027-03-13', '2027-03-06', '2027-04-03']) { expect(await cell(page, date).evaluate(el => getComputedStyle(el).backgroundImage), date).toContain('repeating-linear-gradient'); }
   expect(await cell(page, '2027-03-12').evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none');
-  // Today is a filled accent circle; the weekday heads are the one letters.
-  expect(await cell(page, THU).locator('.wm-day-num').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await token(page, '--accent'));
+  // Today is a circle in the accent's soft fill; the weekday heads are the one letters.
+  expect(await cell(page, THU).locator('.wm-day-num').evaluate(el => getComputedStyle(el).backgroundColor)).toBe(await token(page, '--accent-soft'));
   await expect(page.locator('.wm-dow-letter')).toHaveText(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
 });
 

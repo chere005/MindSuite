@@ -2170,7 +2170,7 @@ const s = themed(() => StyleSheet.create({
   moreMenu: { position: 'absolute', top: 58, right: 88, minWidth: 190, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 12, paddingVertical: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   moreRow: { paddingHorizontal: 16, paddingVertical: 12 },
   moreRowText: { color: T.text, fontSize: 15, fontWeight: '600' },
-  addDate: { borderWidth: 1, borderColor: T.accent, borderStyle: 'dashed', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
+  addDate: { borderWidth: 1, borderColor: T.accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
   addDateText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   footRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },

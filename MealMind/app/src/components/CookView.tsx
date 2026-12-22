@@ -383,7 +383,7 @@ const s = themed(() => StyleSheet.create({
   tabHit: { paddingHorizontal: 14, paddingVertical: 8, flexShrink: 1 },
   tabX: { paddingRight: 12, paddingLeft: 2, paddingVertical: 8 },
   tabXText: { color: T.muted, fontSize: 13, fontWeight: '600' },
-  addTab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderStyle: 'dashed', borderColor: T.accent },
+  addTab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: T.accent },
   addTabText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   tabOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   tabText: { color: T.dim, fontSize: 14, fontWeight: '600' },

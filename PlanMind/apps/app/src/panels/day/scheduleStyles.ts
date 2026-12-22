@@ -130,7 +130,7 @@ export const s = themed(() => StyleSheet.create({
 
   cal: { position: 'absolute', ...webOnly({ pointerEvents: 'none', userSelect: 'none', WebkitUserSelect: 'none', boxSizing: 'border-box' } as object) },
   calIn: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'baseline', columnGap: 7, overflow: 'hidden', paddingTop: 2, paddingBottom: 2, paddingLeft: 5, paddingRight: 7,
-    borderWidth: 1, borderLeftWidth: 3, borderStyle: 'dashed', borderRadius: 5, ...webOnly({ boxSizing: 'border-box' } as object) },
+    borderWidth: 1, borderLeftWidth: 3, borderRadius: 5, ...webOnly({ boxSizing: 'border-box' } as object) },
   calTime: { flexShrink: 0, fontSize: 11, lineHeight: 16, opacity: 0.8, fontFamily: FONT, ...webOnly({ fontVariantNumeric: 'tabular-nums' } as object) },
   calText: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, fontSize: 13, lineHeight: 16, fontFamily: FONT, overflow: 'hidden', ...webOnly({ overflowWrap: 'anywhere', display: '-webkit-box', WebkitBoxOrient: 'vertical' } as object) },
   calTextOne: { lineHeight: 14, ...webOnly({ display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis' } as object) },
@@ -139,7 +139,7 @@ export const s = themed(() => StyleSheet.create({
   alldayGut: { width: GUT, alignSelf: 'flex-start', paddingTop: 4, fontSize: 10, lineHeight: 12, color: T.dim, fontFamily: FONT },
   alldayChips: { flex: 1, position: 'relative', minWidth: 0 },
   ad: { position: 'absolute', height: 20, ...webOnly({ userSelect: 'none', WebkitUserSelect: 'none', cursor: 'default', boxSizing: 'border-box' } as object) },
-  adIn: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', overflow: 'hidden', paddingLeft: 5, paddingRight: 7, borderWidth: 1, borderLeftWidth: 3, borderStyle: 'dashed', borderRadius: 5,
+  adIn: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', overflow: 'hidden', paddingLeft: 5, paddingRight: 7, borderWidth: 1, borderLeftWidth: 3, borderRadius: 5,
     ...webOnly({ boxSizing: 'border-box' } as object) },
   adMoreIn: { borderLeftWidth: 1, justifyContent: 'center', paddingHorizontal: 4 },
   adText: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 14, fontFamily: FONT, ...webOnly({ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', display: 'block' } as object) },
