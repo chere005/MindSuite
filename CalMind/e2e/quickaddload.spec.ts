@@ -76,3 +76,34 @@ test("the starter lists are there once the account's own sync answers, however s
     await page.unrouteAll({ behavior: 'wait' });
   }
 });
+
+/** The phone's Add screen in the same moment: Done says why, keeps the line, and files it once the sync has answered. */
+test('the Add screen before the first sync answers says why and keeps the line; then the same Done files it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/index.php*', async (route) => {
+    if ((route.request().postData() ?? '').includes('"action":"sync"')) await held;
+    await route.continue().catch(() => {});
+  });
+  try {
+    await enroll(page, `qp${Date.now()}`);
+    await page.getByTestId('tab-add').click();
+    await page.getByTestId('add-kind-event').click();
+    const field = page.getByTestId('add-text');
+    await field.fill('Early standup 9am');
+    await page.getByText('Done', { exact: true }).click();
+    await expect(page.getByText('Your calendars are still loading. Try again in a moment.')).toBeVisible();
+    await expect(field).toHaveValue('Early standup 9am');
+    release();
+    await expect(async () => {
+      await page.getByText('Done', { exact: true }).click({ timeout: 1000 });
+      await expect(field).toHaveCount(0, { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+    await page.getByTestId('tab-calendar').click();
+    await expect(page.getByTestId('dp-ev-body').filter({ hasText: 'Early standup' })).toHaveCount(1);
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});
