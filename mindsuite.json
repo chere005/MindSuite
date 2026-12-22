@@ -1,5 +1,5 @@
 {
-  "version": "5.2.0",
+  "version": "5.3.0",
   "apps": {
     "CalMind": {
       "repo": "MindSuite",
@@ -7,7 +7,7 @@
     },
     "MealMind": {
       "repo": "MindSuite",
-      "tag": "MealMind/3.3.0"
+      "tag": "MealMind/4.0.0"
     },
     "PlanMind": {
       "repo": "MindSuite",
