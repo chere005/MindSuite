@@ -198,7 +198,8 @@ test('calendar quick add stays pinned above an upcoming section that fits its co
     return b.y - (a.y + a.height);
   };
   await expect(upcoming).toHaveCount(0);
-  expect(await gapBetween(addSection, selectedDay)).toBeCloseTo(12, 0);
+  // The add row takes its final height a moment after it appears.
+  await expect.poll(() => gapBetween(addSection, selectedDay)).toBeCloseTo(12, 0);
   const addAppointment = async (i: number) => {
     await add.fill(`Appointment ${i} tomorrow at 2pm`);
     await add.press('Enter');
