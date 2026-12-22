@@ -87,12 +87,6 @@ Each is blocked on his word, not on work.
   drawn (`meetreqBadgeCount`, account button and Requests row, web and native); the owner's
   notice is mailed to the configured owner's account address (only that account) (slot only) under the create caps. No OS app-icon badge.
 
-- **APNs wake-up push is off in device builds** (2026-12-18): the profile
-  lacks Push Notifications, so `aps-environment` is opt-in
-  (`apps/app/app.config.js`). Add the capability to the App ID, regenerate
-  the profile, then build with `CALMIND_APNS=1`. Until then the widget and
-  watch follow at iOS's refresh pace.
-
 ## 2 · Open bugs
 
 Nothing known right now. Before believing a new intermittent WebKit failure,

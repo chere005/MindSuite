@@ -50,9 +50,10 @@ fresh_app; subst 's/1.0.0/1.1.0/; s/"buildNumber":"1"/"buildNumber":"2"/' "$A/ap
           expect fresh "a version bump alone does not regenerate (the lane syncs it)"
 fresh_app; printf 'struct W { let x = 1 }' > "$A/targets/watch/W.swift"; expect fresh "a Swift edit alone does not regenerate (compiled in place)"
 fresh_app; printf 'module.exports = ({ config }) => config;' > "$A/app.config.js"; expect stale "app.config.js changed"
-fresh_app; CALMIND_APNS=1; export CALMIND_APNS; expect stale "generated with push off, built with CALMIND_APNS=1"
-          ios_inputs_key "$A" > "$A/ios/.prebuild-inputs"; expect fresh "regenerated with push on, built with it on"
-          unset CALMIND_APNS; expect stale "and back off"
+fresh_app; CALMIND_APNS=1; export CALMIND_APNS; expect fresh "CALMIND_APNS=1 is the default, push on"
+          CALMIND_APNS=0; expect stale "generated with push on, built with CALMIND_APNS=0"
+          ios_inputs_key "$A" > "$A/ios/.prebuild-inputs"; expect fresh "regenerated with push off, built with it off"
+          unset CALMIND_APNS; expect stale "and back on"
 
 echo
 echo "$PASS passed, $FAIL failed"

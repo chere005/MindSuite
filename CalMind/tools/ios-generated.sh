@@ -40,10 +40,10 @@ try {
   }
   add('app.json', JSON.stringify(j));
 } catch { add('app.json', read(path.join(app, 'app.json'))); }
-// app.config.js adds to app.json at prebuild, and CALMIND_APNS=1 makes it add
-// the push entitlement: a folder generated with push off is not one with it on.
+// app.config.js adds to app.json at prebuild: the push entitlement, unless
+// CALMIND_APNS=0. A folder generated with push off is not one with it on.
 add('app.config.js', read(path.join(app, 'app.config.js')));
-add('apns', process.env.CALMIND_APNS === '1' ? 'on' : 'off');
+add('apns', process.env.CALMIND_APNS === '0' ? 'off' : 'on');
 try {
   const p = JSON.parse(read(path.join(app, 'package.json')) || '{}');
   delete p.version;
