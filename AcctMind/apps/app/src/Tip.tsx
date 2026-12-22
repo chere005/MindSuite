@@ -23,7 +23,8 @@
  * since it can only ever grow leftwards.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from './Typography';
 import { SPACE, T } from './theme';
 
 /** How long a TAPPED tip stays up. Long enough to read three words. */

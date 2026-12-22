@@ -17,7 +17,8 @@
  * because two copies of a rule about money is two chances for them to drift.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 
 /** `preventDefault` on mousedown, so a tap on a button beside the field does
  *  not move focus out of it. See BudgetScreen's KEEP_FOCUS for the history. */
@@ -240,7 +241,7 @@ const styles = StyleSheet.create({
     backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
   },
   opOn: { backgroundColor: T.accent, borderColor: T.accent },
-  opText: { color: T.text, fontSize: 18, fontWeight: '700' },
+  opText: { color: T.text, fontSize: 18, fontWeight: '600' },
   opTextOn: { color: '#ffffff' },
   result: {
     color: T.text, fontSize: 15, flex: 1, textAlign: 'right',

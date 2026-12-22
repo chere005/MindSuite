@@ -8,7 +8,8 @@
  * "⋯" in the pane's top line.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { isRecipeNote, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
@@ -124,11 +125,11 @@ const s = themed(() => StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   body: { flex: 1 },
   bodyIn: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 32 },
-  title: { color: T.text, fontSize: 24, fontWeight: '800', lineHeight: 30 },
-  more: { width: 32, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginRight: 2 },
+  title: { color: T.text, fontSize: 24, fontWeight: '500', lineHeight: 30 },
+  more: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 2 },
   moreOn: { backgroundColor: T.surface2 },
-  moreText: { color: T.dim, fontSize: 18, fontWeight: '800', lineHeight: 20 },
-  moreMenu: { position: 'absolute', top: 44, right: 44, minWidth: 170, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 10, paddingVertical: 4, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  moreText: { color: T.dim, fontSize: 18, fontWeight: '600', lineHeight: 20 },
+  moreMenu: { position: 'absolute', top: 44, right: 44, minWidth: 170, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 12, paddingVertical: 4, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   moreRow: { paddingHorizontal: 14, paddingVertical: 10 },
   moreRowText: { color: T.text, fontSize: 14, fontWeight: '600' },
   actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 14 },
@@ -136,21 +137,21 @@ const s = themed(() => StyleSheet.create({
   variantOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   variantText: { color: T.dim, fontSize: 14, fontWeight: '600' },
   variantTextOn: { color: T.accent },
-  menu: { marginTop: 8, borderWidth: 1, borderColor: T.line, borderRadius: 10, overflow: 'hidden' },
+  menu: { marginTop: 8, borderWidth: 1, borderColor: T.line, borderRadius: 12, overflow: 'hidden' },
   menuRow: { paddingHorizontal: 12, paddingVertical: 10 },
   menuRowOn: { backgroundColor: T.accentSoft },
   menuText: { color: T.text, fontSize: 14 },
-  menuTextOn: { color: T.accent, fontWeight: '700' },
+  menuTextOn: { color: T.accent, fontWeight: '600' },
   plain: { color: T.dim, fontSize: 15, lineHeight: 22, marginTop: 16 },
-  sec: { color: T.gold, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 20, marginBottom: 4 },
+  sec: { color: T.gold, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 20, marginBottom: 4 },
   gap: { marginTop: 24 },
-  sub: { color: T.dim, fontSize: 13, fontWeight: '700', marginTop: 10 },
+  sub: { color: T.dim, fontSize: 13, fontWeight: '600', marginTop: 10 },
   ing: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   ingText: { flex: 1, color: T.text, fontSize: 15, lineHeight: 21 },
-  tag: { fontSize: 12, fontWeight: '700', paddingTop: 3, flexShrink: 0 },
+  tag: { fontSize: 12, fontWeight: '600', paddingTop: 3, flexShrink: 0 },
   tagHave: { color: okColor() },
   tagBuy: { color: T.gold },
   step: { flexDirection: 'row', gap: 10, paddingVertical: 7 },
-  stepN: { color: T.muted, fontSize: 15, fontWeight: '800', width: 22 },
+  stepN: { color: T.muted, fontSize: 15, fontWeight: '600', width: 22 },
   stepText: { flex: 1, color: T.text, fontSize: 15, lineHeight: 22 },
 }));

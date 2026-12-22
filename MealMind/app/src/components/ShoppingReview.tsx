@@ -10,7 +10,8 @@
  * PANE-READY: renders inline, no Modal. `PhoneSheet` wraps it on the phone.
  */
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { Pill, Scroll } from '../ui';
@@ -125,14 +126,14 @@ const s = themed(() => StyleSheet.create({
   rootFill: { flexGrow: 1, flexBasis: 0 },
   bodyFill: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   head: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
-  h1: { color: T.text, fontSize: 20, fontWeight: '800' },
+  h1: { color: T.text, fontSize: 20, fontWeight: '500' },
   sub: { color: T.dim, fontSize: 14, marginTop: 2 },
   body: { flexGrow: 0, flexShrink: 1 },
   bodyIn: { paddingHorizontal: 16, paddingBottom: 12 },
-  sec: { color: T.gold, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 8 },
+  sec: { color: T.gold, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 8 },
   secGap: { marginTop: 20 },
   note: { color: T.dim, fontSize: 13, marginTop: 2, marginBottom: 2 },
-  aisle: { color: T.dim, fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', marginTop: 12, marginBottom: 2 },
+  aisle: { color: T.dim, fontSize: 11, fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', marginTop: 12, marginBottom: 2 },
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 7, gap: 4 },
   rowText: { flex: 1 },
   text: { color: T.text, fontSize: 16 },

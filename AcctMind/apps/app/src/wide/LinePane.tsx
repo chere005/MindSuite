@@ -7,7 +7,8 @@
  * set (it writes at once), and Save passes the line's current state through.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../Typography';
 import { formatAmount, formatDay, parseAmount, amountInput, type Category, type SheetLine, type Txn } from '@acctmind/core';
 import { OpAmount } from '../OpAmount';
 import { T } from '../theme';

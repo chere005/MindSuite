@@ -8,7 +8,9 @@
  * modal. Both read and write the same reminder records the phone lists do.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, Text, View, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, View, type ViewStyle } from 'react-native';
+import { Text } from '../Typography';
+import { CheckMark } from '../components/CheckMark';
 import { newId, ordBetween, pantryHas, pantryItemsFromPages } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
@@ -262,7 +264,7 @@ export function WidePantry({ openItemId, onOpenItem }: { openItemId: string | nu
               {scanned.map((x, i) => (
                 <Pressable key={`${i}-${x.name}`} testID="pantry-scan-row" accessibilityRole="checkbox" accessibilityState={{ checked: x.on }} accessibilityLabel={x.name}
                   onPress={() => setScanned((cur) => cur && cur.map((y, j) => (j === i ? { ...y, on: !y.on } : y)))} style={s.propRow}>
-                  <View style={[s.box, x.on && s.boxOn]}>{x.on && <Text style={s.boxTick}>✓</Text>}</View>
+                  <View style={[s.box, x.on && s.boxOn]}>{x.on && <CheckMark size={12} color={T.accentInk} />}</View>
                   <Text style={[s.propText, !x.on && s.propOff]}>{x.name}</Text>
                 </Pressable>
               ))}
@@ -312,8 +314,8 @@ const s = themed(() => StyleSheet.create({
   empty: { color: T.muted, fontSize: 14, marginTop: 18, lineHeight: 20 },
   centreText: { textAlign: 'center' },
   group: { marginTop: 8 },
-  aisle: { color: T.dim, fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', marginTop: 12, marginBottom: 4, paddingLeft: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 40, paddingHorizontal: 8, borderRadius: 8 },
+  aisle: { color: T.dim, fontSize: 11, fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', marginTop: 12, marginBottom: 4, paddingLeft: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 40, paddingHorizontal: 10, borderRadius: 16 },
   rowOpen: { backgroundColor: T.surface2 },
   rowHover: { backgroundColor: T.surface },
   rowText: { flex: 1, color: T.text, fontSize: 15 },
@@ -321,10 +323,10 @@ const s = themed(() => StyleSheet.create({
   rowDone: { color: T.muted, textDecorationLine: 'line-through' },
   grid: { marginTop: 4 },
   pgroup: { minWidth: 0 },
-  prow: { flexDirection: 'row', alignItems: 'center', minHeight: 34, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  prow: { flexDirection: 'row', alignItems: 'center', minHeight: 34, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16 },
   busy: { color: T.dim, fontSize: 14, marginBottom: 8 },
   proposal: { ...centred(720), borderWidth: 1, borderColor: T.accent, backgroundColor: T.surface, borderRadius: 12, padding: 16, marginTop: 6, marginBottom: 12 },
-  propH: { color: T.text, fontSize: 16, fontWeight: '800' },
+  propH: { color: T.text, fontSize: 16, fontWeight: '600' },
   propNote: { color: T.dim, fontSize: 13, marginTop: 2, marginBottom: 6 },
   propList: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   propRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, minWidth: 180 },
@@ -333,7 +335,6 @@ const s = themed(() => StyleSheet.create({
   propBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 10 },
   box: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: T.muted, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: T.accent, borderColor: T.accent },
-  boxTick: { color: T.accentInk, fontSize: 12, fontWeight: '700', lineHeight: 14 },
   detailBody: { paddingHorizontal: 16, paddingTop: 8 },
   detailField: { marginTop: 4 },
   detailNote: { color: T.dim, fontSize: 13, lineHeight: 18, marginTop: 12, paddingHorizontal: 0 },

@@ -2,7 +2,8 @@
  * The detail pane beside the Review: the recipes being shopped, each with
  * Remove, and where the ingredients went.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import type { Rec } from '@calmind/core';
 import { themed, T } from '../theme';
 import { Pill, Scroll } from '../ui';
@@ -53,12 +54,12 @@ const s = themed(() => StyleSheet.create({
   bodyIn: { paddingHorizontal: 20, paddingBottom: 28 },
   pick: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   pickText: { flex: 1, minWidth: 0 },
-  pickName: { color: T.text, fontSize: 15, fontWeight: '700' },
+  pickName: { color: T.text, fontSize: 15, fontWeight: '600' },
   pickSub: { color: T.dim, fontSize: 13, marginTop: 1 },
   another: { alignSelf: 'flex-start', marginTop: 12 },
-  sec: { color: T.gold, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 26, marginBottom: 6 },
+  sec: { color: T.gold, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 26, marginBottom: 6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   lineText: { flex: 1, color: T.text, fontSize: 14 },
-  n: { color: T.text, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  n: { color: T.text, fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
   have: { color: okColor() },
 }));

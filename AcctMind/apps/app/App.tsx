@@ -19,7 +19,8 @@
  * by remembering to check.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './src/Typography';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -1227,7 +1228,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: T.bg },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: SPACE.md },
   pad: { padding: SPACE.xl },
-  blockedTitle: { color: T.text, fontSize: 20, fontWeight: '700', textAlign: 'center' },
+  blockedTitle: { color: T.text, fontSize: 20, fontWeight: '500', textAlign: 'center' },
   blockedBody: { color: T.dim, fontSize: 15, textAlign: 'center', lineHeight: 21 },
   blockedBtn: {
     minHeight: TAP, justifyContent: 'center', paddingHorizontal: SPACE.xl,

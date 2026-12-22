@@ -1,6 +1,8 @@
 /** Shared app chrome, with the ledger's local/iCloud settings kept app-owned. */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
+import { CheckMark } from './components/CheckMark';
 import { addDays, monthLabel } from '@acctmind/core';
 import { CogIcon } from './Icons';
 import * as shared from './icloudfile';
@@ -153,7 +155,7 @@ export function AppMenu({ readOnly = false, openSignal = 0, onImport, onExport, 
               >
                 <Text style={styles.rowText}>Whole dollars</Text>
                 <View style={[styles.box, whole && styles.boxOn]} testID="menu-whole-box">
-                  {whole && <Text style={styles.boxTick}>✓</Text>}
+                  {whole && <CheckMark size={10} color="#ffffff" />}
                 </View>
               </Pressable>
 
@@ -206,13 +208,12 @@ const styles = StyleSheet.create({
   startArrow: { color: T.text, fontSize: 20 },
   startMonth: { color: T.text, fontSize: 16, fontVariant: ['tabular-nums'] },
   rowText: { color: T.text, fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  // The ledger's own checkbox, at the same 15 points — see the cleared box
+  // The ledger's own checkbox, at the same 16 points — see the cleared box
   // on a transaction row. One shape for "this is on" across the app.
   box: {
-    width: 15, height: 15, borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.dim,
+    width: 16, height: 16, borderRadius: 5,
+    borderWidth: 2, borderColor: T.dim,
     alignItems: 'center', justifyContent: 'center',
   },
   boxOn: { backgroundColor: T.accent, borderColor: T.accent },
-  boxTick: { color: '#ffffff', fontSize: 10, lineHeight: 12 },
 });

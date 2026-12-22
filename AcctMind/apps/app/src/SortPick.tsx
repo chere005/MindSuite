@@ -12,7 +12,9 @@
  * differently in one row is a thing a person notices without being able to
  * say why.
  */
-import { Modal, Pressable, StyleSheet, Text } from 'react-native';
+import { Modal, Pressable, StyleSheet } from 'react-native';
+import { Text } from './Typography';
+import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SortMode } from '@acctmind/core';
 import { SPACE, T, TAP } from './theme';
@@ -68,7 +70,7 @@ export function SortPick({ mode, onPick, visible, onOpen, onClose }: {
                   testID={`sort-${m}`}
                 >
                   <Text style={[styles.rowText, mode === m && styles.rowOn]}>{label}</Text>
-                  {mode === m && <Text style={styles.tick}>✓</Text>}
+                  {mode === m && <CheckMark size={14} color={T.accent} />}
                 </Pressable>
               ))}
             </Pressable>
@@ -99,6 +101,5 @@ const styles = StyleSheet.create({
   },
   last: { borderBottomWidth: 0 },
   rowText: { color: T.text, fontSize: 16, flex: 1 },
-  rowOn: { fontWeight: '700' },
-  tick: { color: T.accent, fontSize: 16, fontWeight: '700' },
+  rowOn: { fontWeight: '600' },
 });

@@ -39,7 +39,9 @@ function draw(state) {
       const button = document.createElement('button');
       button.type = 'button';
       button.id = 'app-' + app.key;
-      button.textContent = app.label;
+      const label = document.createElement('span');
+      label.textContent = app.label;
+      button.append(label);
       button.style.setProperty('--app', app.color);
       button.setAttribute('role', 'tab');
       button.onclick = () => void window.suite.select(app.key, 'left');

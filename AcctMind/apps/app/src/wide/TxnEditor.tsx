@@ -5,7 +5,8 @@
  * mode shows the same facts as text.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import {
   formatAmount, formatDay, INCOME, INCOME_NAME,
   type Account, type AmountMode, type Category, type CategoryChoice, type CategoryRule, type Draft, type Txn,

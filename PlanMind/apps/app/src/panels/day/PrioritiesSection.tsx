@@ -330,7 +330,7 @@ const ps = themed(() => StyleSheet.create({
   input: { fontSize: 13, lineHeight: 17, paddingVertical: 1 },
   inputPhone: { fontSize: 16 },
   moves: { flexShrink: 0, flexDirection: 'row', gap: 2 },
-  move: { minWidth: 24, height: 24, paddingHorizontal: 4, borderWidth: 1, borderColor: T.line, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  move: { minWidth: 24, height: 24, paddingHorizontal: 4, borderWidth: 1, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   moveOff: { opacity: 0.35 },
   movesPhone: { gap: 4 },
   movePhone: { position: 'relative', minWidth: 32 },

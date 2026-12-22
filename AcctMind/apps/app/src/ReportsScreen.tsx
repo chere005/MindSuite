@@ -14,7 +14,9 @@
  * (`wide/WideReports.tsx`); `wide` lets the report grow with the desktop pane.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
+import { CheckMark } from './components/CheckMark';
 import {
   categoryFilterLabel, categoryOptions, DEFAULT_REPORT_PERIOD, formatAmount, incomeExpense, live, liveAccountFilter,
   liveCategoryFilter, monthShort, NO_CATEGORY, NO_CATEGORY_COLOR, periodLabel, periodRange, REPORT_PERIODS, reportRows,
@@ -340,7 +342,7 @@ function Chip({ label, on, onPress, dot, testID }: {
 function Toggle({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID?: string }) {
   return (
     <Pressable onPress={onPress} style={styles.toggle} accessibilityRole="checkbox" accessibilityState={{ checked: on }} testID={testID}>
-      <View style={[styles.box, on && styles.boxOn]}>{on && <Text style={styles.tick}>✓</Text>}</View>
+      <View style={[styles.box, on && styles.boxOn]}>{on && <CheckMark size={12} color="#ffffff" />}</View>
       <Text style={styles.toggleText}>{label}</Text>
     </Pressable>
   );
@@ -417,12 +419,12 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6 },
   scrollRow: { flexDirection: 'row', gap: 6, paddingRight: SPACE.lg },
   segments: {
-    flexDirection: 'row', backgroundColor: T.card, borderRadius: 10, padding: 3, marginBottom: SPACE.xs,
+    flexDirection: 'row', backgroundColor: T.card, borderRadius: 999, padding: 3, marginBottom: SPACE.xs,
     borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge, maxWidth: 520,
   },
   segmentHit: { flex: 1, minHeight: TAP - 6, justifyContent: 'center' },
   segmentWide: { flex: 1.5 },
-  segment: { borderRadius: 8, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
+  segment: { borderRadius: 999, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
   segmentOn: { backgroundColor: T.accent },
   segmentText: { color: T.dim, fontSize: 13, fontWeight: '500' },
   segmentTextOn: { color: '#ffffff', fontWeight: '600' },
@@ -477,11 +479,10 @@ const styles = StyleSheet.create({
   toggles: { flexDirection: 'row', gap: 6 },
   toggle: { minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start' },
   box: {
-    width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: T.faint,
+    width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: T.dim,
     alignItems: 'center', justifyContent: 'center',
   },
   boxOn: { backgroundColor: T.accent, borderColor: T.accent },
-  tick: { color: '#ffffff', fontSize: 13, fontWeight: '700', lineHeight: 15 },
   toggleText: { color: T.text, fontSize: 14 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: SPACE.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },

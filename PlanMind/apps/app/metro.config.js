@@ -34,4 +34,4 @@ const publicEnv = Object.keys(process.env)
 const digest = createHash('sha256').update(publicEnv).digest('hex').slice(0, 16);
 config.cacheVersion = `${config.cacheVersion ?? ''}+env.${digest}`;
 
-module.exports = config;
+module.exports = require('../../../packages/typography/metro')(config);

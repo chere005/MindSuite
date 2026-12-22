@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
+import { TextInput } from '../../Typography';
 import { textLimit, timeLabel, type EventCell } from '@planmind/core';
 import { tone } from '../../colors';
 import { useDrag, type DragHandlers } from '../../gesture';

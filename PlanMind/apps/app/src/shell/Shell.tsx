@@ -200,7 +200,7 @@ const s = themed(() => StyleSheet.create({
   pagePhone: { position: 'relative' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 },
   titles: { flexDirection: 'row', alignItems: 'baseline', gap: 12, minWidth: 0, flexShrink: 1 },
-  h1: { fontSize: 24, lineHeight: 29, letterSpacing: -0.6, fontWeight: '600', color: T.text, fontFamily: FONT },
+  h1: { fontSize: 24, lineHeight: 29, letterSpacing: -0.6, fontWeight: '500', color: T.text, fontFamily: FONT },
   eyebrow: { fontSize: 12, fontWeight: '500', color: T.dim, flexShrink: 1 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   gone: { display: 'none' },
@@ -219,9 +219,9 @@ const s = themed(() => StyleSheet.create({
   bannerTextPhone: { fontSize: 12, lineHeight: 15.6 },
   refreshPhone: { flexShrink: 0, minHeight: 38, paddingHorizontal: 8 },
   login: { maxWidth: 350, width: '100%', marginHorizontal: 'auto', marginTop: 120, padding: 24, alignItems: 'center' },
-  loginH1: { fontSize: 31, letterSpacing: -0.8, fontWeight: '600', marginBottom: 10 },
+  loginH1: { fontSize: 31, letterSpacing: -0.8, fontWeight: '500', marginBottom: 10 },
   dim: { color: T.dim, fontSize: 14, lineHeight: 22, textAlign: 'center' },
-  primary: { marginTop: 22, minHeight: 42, paddingHorizontal: 20, borderRadius: 8, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: T.accentInk, fontWeight: '700', fontSize: 14 },
+  primary: { marginTop: 22, minHeight: 42, paddingHorizontal: 20, borderRadius: 999, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: T.accentInk, fontWeight: '600', fontSize: 14 },
 }));
 void ScrollView; void cls;

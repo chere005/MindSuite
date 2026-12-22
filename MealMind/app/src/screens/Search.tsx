@@ -7,7 +7,9 @@
  * matching itself is core's searchRecords, where it is tested.
  */
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
+import { CheckMark } from '../components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { prefsOf, prefsPut, searchRecords, type SearchHit, type SearchKind, type SearchSort } from '@calmind/core';
 import { useStore } from '../store';
@@ -111,7 +113,7 @@ export function Search({ onClose, onOpen }: { onClose: () => void; onOpen: (hit:
                 {ALL_KINDS.map((k) => (
                   <Pressable key={k} testID={`search-kind-${k}`} style={s.menuRow} onPress={() => toggleKind(k)}>
                     <View style={[s.box, active.includes(k) && s.boxOn]}>
-                      {active.includes(k) && <Text style={s.boxTick}>✓</Text>}
+                      {active.includes(k) && <CheckMark size={12} color={T.accentInk} />}
                     </View>
                     <Text style={s.menuText}>{KIND_LABEL[k]}</Text>
                   </Pressable>
@@ -132,7 +134,7 @@ const s = themed(() => StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, marginTop: 10 },
   kindsPill: {
     flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: T.line,
-    borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: T.surface, flexShrink: 1,
+    borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: T.surface, flexShrink: 1,
   },
   kindsText: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
   chev: { color: T.dim, fontSize: 13 },
@@ -140,7 +142,7 @@ const s = themed(() => StyleSheet.create({
     width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: T.line,
     backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center',
   },
-  dirText: { color: T.text, fontSize: 16, fontWeight: '700' },
+  dirText: { color: T.text, fontSize: 16, fontWeight: '600' },
   results: { flex: 1, marginTop: 10, paddingHorizontal: 16 },
   none: { color: T.dim, fontSize: 14, marginTop: 16, textAlign: 'center' },
   row: {
@@ -159,9 +161,8 @@ const s = themed(() => StyleSheet.create({
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   menuText: { color: T.text, fontSize: 15 },
   box: {
-    width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: T.line,
+    width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: T.muted,
     alignItems: 'center', justifyContent: 'center',
   },
-  boxOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
-  boxTick: { color: T.accent, fontSize: 12, fontWeight: '800', lineHeight: 14 },
+  boxOn: { borderColor: T.accent, backgroundColor: T.accent },
 }));

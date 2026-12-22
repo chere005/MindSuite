@@ -8,7 +8,9 @@
  * text colour, and snoozing is a box per line for the month on screen.
  */
 import { memo, useCallback, useContext, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
+import { CheckMark } from '../components/CheckMark';
 import { formatAmount, monthLabel, toggleSelected, type AssignMode, type LineTone, type SheetGroup, type SheetLine } from '@acctmind/core';
 import { AssignmentButtons } from '../AssignmentButtons';
 import { Dot } from '../Dot';
@@ -284,7 +286,7 @@ function SnoozeBox({ row, month: label, snooze }: { row: SheetLine; month: strin
     return (
       <View style={styles.hit} accessibilityRole="checkbox" aria-checked={on} aria-disabled
         accessibilityLabel={name} testID="wide-line-snooze">
-        <Text style={CHECK.tick}>{on ? '✓' : ''}</Text>
+        {on && <CheckMark size={13} color={T.positive} />}
       </View>
     );
   }
@@ -319,7 +321,7 @@ function BudgetCheckbox({ checked, label, onToggle, testID, round = false }: {
       {...web}
     >
       <View style={[CHECK.box, round && styles.round, checked && CHECK.boxOn]}>
-        {checked && <Text style={CHECK.boxTick}>✓</Text>}
+        {checked && <CheckMark size={11} color="#ffffff" />}
       </View>
     </Pressable>
   );

@@ -7,9 +7,8 @@
  * of them end up disagreeing about what a new one starts as.
  */
 import { useState } from 'react';
-import {
-  Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PALETTE } from '@acctmind/core';
 import { Dot } from './Dot';
@@ -149,7 +148,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm,
   },
-  title: { color: T.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
+  title: { color: T.text, fontSize: 28, fontWeight: '500', letterSpacing: -0.5 },
   barBtn: { minHeight: TAP, minWidth: TAP, justifyContent: 'center', alignItems: 'flex-end' },
   barText: { color: T.accent, fontSize: 17 },
   body: { padding: SPACE.lg, gap: SPACE.md },

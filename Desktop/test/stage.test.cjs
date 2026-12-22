@@ -91,7 +91,7 @@ test('a checkout that is not exactly the pinned commit is refused', async () => 
 });
 
 test('MindSuite takes only the CalMind app\'s shell and export, and never a CalMind that is not released', async () => {
-  for (const file of ['package.json', 'shell/calmind.cjs', 'shell/appsignin.cjs', 'web/index.html', 'web/_expo/static/js/a.js']) assert.ok(isCalMindRuntimeFile(file), file);
+  for (const file of ['package.json', 'shell/calmind.cjs', 'shell/appsignin.cjs', 'shell/fonts/source-sans-3.woff2', 'web/index.html', 'web/_expo/static/js/a.js']) assert.ok(isCalMindRuntimeFile(file), file);
   for (const file of ['main.cjs', 'updater.cjs', 'tools/release-mac.cjs', 'web/.staged.json', 'shell/x/y.cjs', 'node_modules/electron/index.js', 'test/smoke.cjs']) assert.equal(isCalMindRuntimeFile(file), false, file);
   // The pin: the CalMind desktop app's id and its CalMind/<version> tag; a commit once that version is released.
   assert.equal(filePins.calmind.bundleId, 'com.seancheren.calmind.desktop');

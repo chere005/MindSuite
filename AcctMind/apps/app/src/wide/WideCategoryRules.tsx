@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
-import {
-  Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../Typography';
 import {
   canSaveCategoryRule, DESC_MAX, filterByName, INCOME, normalizeCategoryMatch, type CategoryRule,
 } from '@acctmind/core';
@@ -209,7 +208,7 @@ function DestinationPicker({ destinations, selected, onPick }: {
 
 const styles = StyleSheet.create({
   columns: { flex: 1, minHeight: 0, flexDirection: 'row' },
-  heading: { color: T.text, fontSize: 16, fontWeight: '600' },
+  heading: { color: T.text, fontSize: 16, fontWeight: '500' },
   saved: { flex: 1, minWidth: 0, padding: SPACE.lg, borderRightColor: T.cardEdge, borderRightWidth: StyleSheet.hairlineWidth, gap: SPACE.md },
   scroll: { flex: 1, minHeight: 0 },
   list: { gap: SPACE.sm },

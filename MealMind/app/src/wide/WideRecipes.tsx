@@ -1,7 +1,8 @@
 /** Recipes and Meal Planning share a table. Only the planner has ticks,
  * pantry counts, and the actions for the chosen recipes. */
 import { useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, View } from 'react-native';
+import { Text } from '../Typography';
 import { useFolds } from '../folds';
 import { Chevron } from '../components/Chevron';
 import { themed, T } from '../theme';
@@ -208,7 +209,7 @@ export function WideRecipes(p: WideRecipesProps) {
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   thead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: T.line },
-  th: { color: T.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  th: { color: T.muted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   list: { flex: 1 },
   listIn: { paddingBottom: 16 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, minHeight: 46, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
@@ -219,11 +220,11 @@ const s = themed(() => StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: RECIPE_TABLE.padding, minHeight: 40, backgroundColor: T.surface, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   chev: { width: 20, alignItems: 'center' },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  headName: { color: T.text, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  headName: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
   headCount: { color: T.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
   // A section under its folder: in from the folder's chevron, its recipes' names in line with its own.
   subHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: RECIPE_TABLE.padding + 16, paddingRight: RECIPE_TABLE.padding, minHeight: 34, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
-  subName: { color: T.gold, fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  subName: { color: T.gold, fontSize: 14, fontWeight: '600', flexShrink: 1 },
   nameInSection: { paddingLeft: 8 },
   cPick: { width: RECIPE_TABLE.pickWidth },
   fillName: { flex: 1, minWidth: 0 },
@@ -241,6 +242,6 @@ const s = themed(() => StyleSheet.create({
   tray: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: T.line, backgroundColor: T.surface },
   trayIn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: RECIPE_TABLE.padding },
   trayText: { flex: 1, minWidth: 0 },
-  trayCount: { color: T.text, fontSize: 15, fontWeight: '700' },
+  trayCount: { color: T.text, fontSize: 15, fontWeight: '600' },
   trayNames: { color: T.dim, fontSize: 13, marginTop: 1 },
 }));

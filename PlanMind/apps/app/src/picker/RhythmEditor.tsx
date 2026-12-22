@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
-import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { TextInput } from '../Typography';
 import {
   CAPS, cadenceText, cadenceWith, choreAdd, choreEdit, choreStart, counter, isSolo, newChoreOwners, nextOwners, rhythmAnchor, rhythmGroups, weekLetter,
   type CadenceChange, type ChoreRule, type Mutation, type RhythmGroupKey,
@@ -336,11 +337,11 @@ const s = themed(() => StyleSheet.create({
   pad: { paddingTop: 22, paddingHorizontal: 22, paddingBottom: 20 },
   padPhone: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 16 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  h2: { fontSize: 20, fontWeight: '600', margin: 0, color: T.text },
+  h2: { fontSize: 20, fontWeight: '500', margin: 0, color: T.text },
   close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   message: { marginTop: 6, color: '#f29090', fontSize: 13 },
   hidden: { display: 'none' },
-  h3: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', color: T.dim, marginTop: 18, marginBottom: 10 },
+  h3: { fontSize: 11, fontWeight: '500', letterSpacing: 1.4, textTransform: 'uppercase', color: T.dim, marginTop: 18, marginBottom: 10 },
   rule: { borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   day: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 2 },
   dayFirst: { marginTop: 0 },
@@ -357,7 +358,7 @@ const s = themed(() => StyleSheet.create({
   count: { flexShrink: 0, fontSize: 11, color: T.dim, marginHorizontal: 6 },
   countOver: { color: '#f29090' },
   del: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  trash: { minWidth: 28, height: 28, paddingHorizontal: 4, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  trash: { minWidth: 28, height: 28, paddingHorizontal: 4, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   trashPhone: { minWidth: 44, height: 44 },
   trashArmed: { backgroundColor: '#d6453d' },
   when: { flexDirection: 'column', gap: 6, marginBottom: 6, marginLeft: 46 },
@@ -373,9 +374,9 @@ const s = themed(() => StyleSheet.create({
   addPhone: { marginLeft: 0 },
   addInput: { flex: 1, minWidth: 0, minHeight: 36, paddingHorizontal: 10, backgroundColor: T.bg, borderWidth: 1, borderColor: T.line, borderRadius: 8, fontSize: 14, color: T.text, fontFamily: FONT },
   addInputPhone: { minHeight: 44, fontSize: 16 },
-  addGo: { flexShrink: 0, minHeight: 36, paddingHorizontal: 14, borderRadius: 8, borderWidth: 0, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center', color: T.accentInk, fontSize: 13, fontWeight: '700', fontFamily: FONT, cursor: 'pointer' } as ViewStyle,
+  addGo: { flexShrink: 0, minHeight: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 0, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center', color: T.accentInk, fontSize: 13, fontWeight: '600', fontFamily: FONT, cursor: 'pointer' } as ViewStyle,
   addGoPhone: { minHeight: 44 },
   addGoOff: { opacity: 0.5, cursor: 'default' } as unknown as ViewStyle,
-  addGoText: { color: T.accentInk, fontSize: 13, fontWeight: '700' },
+  addGoText: { color: T.accentInk, fontSize: 13, fontWeight: '600' },
   full: { marginBottom: 10, color: T.dim, fontSize: 13 },
 }));

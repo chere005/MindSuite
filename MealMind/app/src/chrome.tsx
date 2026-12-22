@@ -1,6 +1,6 @@
 /** App actions in the suite's shared top-bar presentation. */
 import React, { useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import { Text } from './Typography';
 import * as Clipboard from 'expo-clipboard';
 import { SIGN_OUT } from '@calmind/core';
 import { logout, sharedAccount } from './api';
@@ -67,7 +67,7 @@ export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showC
   return <>
     <TopBarFrame title={title} colors={colors}
       titleNode={wrapTitle ? (
-        <Text numberOfLines={2} adjustsFontSizeToFit style={{ color: T.text, fontSize: width < 350 ? 16 : 24, fontWeight: '800' }}>{title}</Text>
+        <Text numberOfLines={2} adjustsFontSizeToFit style={{ color: T.text, fontSize: width < 350 ? 16 : 24, fontWeight: '600' }}>{title}</Text>
       ) : undefined}
       left={wide ? undefined : <TopBarIconButton colors={colors} label="Back" testID="nav-back" disabled={!nav.canBack} onPress={nav.goBack}><DrawnGlyph glyph="‹" size={17.6} color={T.dim} /></TopBarIconButton>}
       controls={controls} picker={picker}

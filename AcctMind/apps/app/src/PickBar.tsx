@@ -35,7 +35,8 @@
  * no arithmetic: `selectedTotal` is core's and the screen has already asked.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { SPACE, T, TAP } from './theme';
 
 export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelete }: {

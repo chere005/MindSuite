@@ -5,7 +5,9 @@
  * the quick-entry row on top. Every rule is core's (`ledgerTable`, `quickDraft`).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../Typography';
+import { CheckMark } from '../components/CheckMark';
 import {
   EMPTY_TXN_FILTER, INCOME, INCOME_NAME, formatAmount, formatDay, prepareLedgerTable, quickDraft, splitLabel, today,
   type Account, type AmountMode, type Category, type CategoryChoice, type CategoryRule, type Draft, type Txn,
@@ -277,14 +279,14 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
       </Pressable>
       <View style={[styles.mid, { width: columns.cleared }]}>
         {readOnly ? (
-          <Text style={CHECK.tick}>{txn.cleared === true ? '✓' : ''}</Text>
+          txn.cleared === true && <CheckMark size={13} color={T.positive} />
         ) : (
           <Pressable
             onPress={() => h.onCleared(txn, txn.cleared !== true)} accessibilityRole="checkbox"
             accessibilityState={{ checked: txn.cleared === true }} accessibilityLabel="Cleared"
             style={[CHECK.box, txn.cleared === true && CHECK.boxOn]} testID="wide-row-cleared"
           >
-            {txn.cleared === true && <Text style={CHECK.boxTick}>✓</Text>}
+            {txn.cleared === true && <CheckMark size={11} color="#ffffff" />}
           </Pressable>
         )}
       </View>
@@ -369,12 +371,12 @@ const styles = StyleSheet.create({
   col: { flex: 1, minHeight: 0 },
   table: { flex: 1, minHeight: 0 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10, flexWrap: 'wrap' },
-  h1: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
+  h1: { color: T.text, fontSize: 15, fontWeight: '500', flexShrink: 1 },
   search: {
-    width: 180, minHeight: 32, borderRadius: 8, paddingHorizontal: 10, color: T.text, fontSize: 14,
+    width: 180, minHeight: 32, borderRadius: 16, paddingHorizontal: 12, color: T.text, fontSize: 14,
     backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint,
   },
-  toggle: { minHeight: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
+  toggle: { minHeight: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
   toggleOn: { backgroundColor: 'rgba(10,132,255,0.28)', borderColor: T.accent },
   toggleText: { color: T.text, fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING, gap: COLUMN_GAP },

@@ -4,7 +4,7 @@ import { tone } from '../../colors';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
 import { Box, Btn, Txt, isWeb } from '../../ui';
-import { alpha, ChoreChip, mixHex } from '../chores/ChoreRow';
+import { alpha, ChoreChip, contrast, mixHex } from '../chores/ChoreRow';
 import { WEEKS } from './notesFrom';
 
 /**
@@ -36,18 +36,20 @@ export function Dows({ phone }: { phone: boolean }) {
 export function DayCell({ c, phone, covered }: { c: MonthChoreCell; phone: boolean; covered: boolean }) {
   const ctx = useCtx();
   const today = c.date === ctx.today;
+  // The accent on its own tint where it reads as small text (4.5 to 1), else the text color, as CalMind's date marks.
+  const ink = today ? (contrast(T.accent, T.accentSoft) >= 4.5 ? T.accent : T.text) : c.inMonth ? T.text : T.dim;
   const label = `${dayLabel(c.date, FULL)}${phone && c.rows.length ? `, ${c.rows.length} ${c.rows.length === 1 ? 'chore' : 'chores'}` : ''}`;
   const open = () => ctx.openDay(c.date, 'month');
   const base = !c.inMonth ? T.bg : c.letter === 'A' ? mixHex(T.surface2, T.bg, 0.55) : T.bg;
   const hatch = c.saturday && !today && isWeb ? ({ backgroundImage: `repeating-linear-gradient(135deg, transparent 0 5px, ${alpha(T.text, 0.09)} 5px 6px)` } as ViewStyle) : null;
   const className = `wm-day${c.inMonth ? '' : ' out'}${today ? ' today' : ''}`;
   const data = { date: c.date, letter: c.letter, sat: c.saturday || null, covered: covered || null };
-  const style = [gs.day, phone ? gs.dayPhone : gs.dayDesk, { backgroundColor: today ? T.accentSoft : base }, hatch, covered && !phone && gs.gone, isWeb && ({ color: c.inMonth || today ? T.text : T.dim } as ViewStyle)];
+  const style = [gs.day, phone ? gs.dayPhone : gs.dayDesk, { backgroundColor: base }, hatch, covered && !phone && gs.gone, isWeb && ({ color: c.inMonth || today ? T.text : T.dim } as ViewStyle)];
   const body = (
     <>
       <Btn className="wm-day-num" data={{ date: c.date }} label={label} aria={{ current: today ? 'date' : undefined }} onPress={open}
-        style={hovered => [gs.num, phone && gs.numPhone, today ? gs.numToday : hovered ? gs.numHover : null, isWeb && ({ color: today ? T.accentInk : c.inMonth ? T.text : T.dim } as ViewStyle)]}>
-        <Txt style={[gs.numText, phone && gs.numTextPhone, !c.inMonth && gs.numOut, { color: today ? T.accentInk : c.inMonth ? T.text : T.dim }]}>{String(Number(c.date.slice(8)))}</Txt>
+        style={hovered => [gs.num, phone && gs.numPhone, today ? gs.numToday : hovered ? gs.numHover : null, isWeb && ({ color: ink } as ViewStyle)]}>
+        <Txt style={[gs.numText, phone && gs.numTextPhone, !c.inMonth && gs.numOut, { color: ink }]}>{String(Number(c.date.slice(8)))}</Txt>
       </Btn>
       <Turns c={c} phone={phone} ctx={ctx} />
     </>
@@ -109,8 +111,9 @@ export const gs = themed(() => StyleSheet.create({
   num: { flexShrink: 0, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, marginLeft: -1, padding: 0, borderRadius: 12 },
   numPhone: { width: 22, height: 22, borderRadius: 11 },
   numHover: { backgroundColor: T.surface2 },
-  numToday: { backgroundColor: T.accent },
-  numText: { fontSize: 12, fontWeight: '600', lineHeight: 12 },
+  numToday: { backgroundColor: T.accentSoft },
+  // Trimmed to the figures' own height, so a number centres in its circle whatever the font's line box.
+  numText: { fontSize: 13, fontWeight: '600', lineHeight: 13, ...(isWeb ? { textBox: 'trim-both cap alphabetic' } as object : { includeFontPadding: false }) },
   numTextPhone: { fontSize: 13, lineHeight: 13 },
   numOut: { fontWeight: '400' },
   chores: {

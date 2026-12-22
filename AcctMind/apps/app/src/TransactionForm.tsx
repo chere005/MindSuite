@@ -7,7 +7,8 @@
  * callers only choose where the fields and the buttons sit.
  */
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 import {
   addDraftPart, amountDigits, amountField, amountInput, amountKeyed, amountSeed, draftOf, draftRemainder, emptyDraft,
   autoCategoryAssignment, formatAmount, formatDay, isValid, removeDraftPart, setDraftPart, signedCents, splitDraft, today, validateDraft,
@@ -736,8 +737,8 @@ export const styles = StyleSheet.create({
   },
   barBtn: { minHeight: TAP, minWidth: 72, justifyContent: 'center', paddingHorizontal: SPACE.sm },
   barText: { color: T.accent, fontSize: 16 },
-  barSave: { fontWeight: '700', textAlign: 'right' },
-  barTitle: { color: T.text, fontSize: 17, fontWeight: '600' },
+  barSave: { fontWeight: '600', textAlign: 'right' },
+  barTitle: { color: T.text, fontSize: 17, fontWeight: '500' },
   body: { padding: SPACE.lg, gap: SPACE.lg },
   field: { gap: SPACE.xs },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
@@ -753,7 +754,7 @@ export const styles = StyleSheet.create({
     borderWidth: 1.5, borderColor: T.dim, alignItems: 'center', justifyContent: 'flex-end',
   },
   calTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 6, backgroundColor: T.dim },
-  calDay: { color: T.text, fontSize: 13, fontWeight: '700', lineHeight: 17 },
+  calDay: { color: T.text, fontSize: 13, fontWeight: '600', lineHeight: 17 },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   amountField: { flex: 1 },
   // A non-breaking space holds the line's height when there is nothing to

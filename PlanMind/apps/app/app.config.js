@@ -4,6 +4,7 @@
  * the machine's untracked configuration.
  */
 module.exports = ({ config }) => {
+  config = { ...config, plugins: [...(config.plugins || []), require('../../../packages/typography/expo')(__dirname)] };
   if (process.env.PLANMIND_WEB === '1') {
     config = { ...config, experiments: { ...config.experiments, baseUrl: '/PlanMind' } };
   }

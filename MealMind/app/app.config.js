@@ -4,6 +4,7 @@
  * build time from the machine's untracked configuration.
  */
 module.exports = ({ config }) => {
+  config = { ...config, plugins: [...(config.plugins || []), require('../../packages/typography/expo')(__dirname)] };
   if (process.env.MEALMIND_WEB === '1') {
     config = { ...config, experiments: { ...config.experiments, baseUrl: '/MealMind' } };
   }

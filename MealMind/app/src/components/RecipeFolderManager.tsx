@@ -4,7 +4,8 @@
  * rows are the shared FolderManager; this fills the space under each row.
  */
 import { useRef, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { deleteSection, moveSectionEmptyingFolder, newId, renameSection, type AnyRec, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';

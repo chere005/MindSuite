@@ -3,10 +3,8 @@
  * fields. The state and every rule live in `useTxnForm` (TransactionForm.tsx),
  * which the wide layout's detail pane renders too.
  */
-import {
-  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
-  StyleSheet, Text, View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Category, CategoryChoice, CategoryRule, Draft, AmountMode, Txn } from '@acctmind/core';
 import { useTxnForm } from './TransactionForm';
@@ -77,7 +75,7 @@ const styles = StyleSheet.create({
   },
   barBtn: { minHeight: TAP, minWidth: 72, justifyContent: 'center', paddingHorizontal: SPACE.sm },
   barText: { color: T.accent, fontSize: 16 },
-  barSave: { fontWeight: '700', textAlign: 'right' },
-  barTitle: { color: T.text, fontSize: 17, fontWeight: '600' },
+  barSave: { fontWeight: '600', textAlign: 'right' },
+  barTitle: { color: T.text, fontSize: 17, fontWeight: '500' },
   body: { padding: SPACE.lg, gap: SPACE.lg },
 });

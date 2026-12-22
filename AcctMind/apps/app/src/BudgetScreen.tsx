@@ -26,10 +26,9 @@
  * about what a pencil means.
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import {
-  Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-  useWindowDimensions, type GestureResponderEvent,
-} from 'react-native';
+import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { Text, TextInput } from './Typography';
+import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   LONG_PRESS_MS, assignedFor, availableOf, budgetOverspent, dropTarget, foldLevel,
@@ -1128,7 +1127,7 @@ function LineRow({
           testID={`line-pick-${line.id}`}
         >
           <View style={[styles.box, styles.boxRound, picked && styles.boxPicked]}>
-            {picked && <Text style={styles.boxTick}>✓</Text>}
+            {picked && <CheckMark size={10} color={T.bg} />}
           </View>
         </Pressable>
       )}
@@ -1209,7 +1208,7 @@ function LineRow({
         testID={`line-snooze-${line.id}`}
       >
         <View style={[styles.box, snoozed && styles.boxOn]}>
-          {snoozed && <Text style={styles.boxTick}>✓</Text>}
+          {snoozed && <CheckMark size={10} color={T.bg} />}
         </View>
       </Pressable>
       )}
@@ -1655,8 +1654,8 @@ const styles = StyleSheet.create({
   // transaction wear the same control at the same distance from the edge.
   pickCol: { width: PICK, alignItems: 'center', justifyContent: 'center' },
   box: {
-    width: 15, height: 15, borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.dim,
+    width: 16, height: 16, borderRadius: 5,
+    borderWidth: 2, borderColor: T.dim,
     alignItems: 'center', justifyContent: 'center',
   },
   boxOn: { backgroundColor: T.dim, borderColor: T.dim },
@@ -1668,7 +1667,6 @@ const styles = StyleSheet.create({
   // a selection is something you are doing right now, and the accent is this
   // app's one colour for that.
   boxPicked: { backgroundColor: T.accent, borderColor: T.accent },
-  boxTick: { color: T.bg, fontSize: 10, lineHeight: 12 },
   // A picked line gets a tinted ground, the ledger's `rowPicked` exactly.
   rowPicked: { backgroundColor: T.card },
   assignmentOverlay: { flex: 1 },
@@ -1678,7 +1676,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 14, shadowOffset: { width: 0, height: 5 },
     elevation: 8,
   },
-  assignmentTitle: { color: T.text, fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  assignmentTitle: { color: T.text, fontSize: 15, lineHeight: 20, fontWeight: '500' },
   assignmentActions: { flexDirection: 'row', justifyContent: 'space-between' },
   sectionEmpty: { color: T.faint, fontSize: 14, paddingVertical: SPACE.sm, paddingLeft: LINE_INDENT },
   empty: {

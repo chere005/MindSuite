@@ -3,7 +3,8 @@
  * WideFrame wants, the main pane's header, and the detail pane's header.
  */
 import { type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Text } from '../Typography';
 import type { WideColors } from '../components/WideFrame';
 import { themed, T } from '../theme';
 
@@ -80,14 +81,14 @@ export function DetailTop({ label, onClose, extra }: { label: string; onClose: (
 export const s = themed(() => StyleSheet.create({
   head: { paddingHorizontal: 24, paddingTop: 2, paddingBottom: 12 },
   back: { alignSelf: 'flex-start', paddingVertical: 4, marginBottom: 4 },
-  backText: { color: T.accent, fontSize: 14, fontWeight: '700' },
+  backText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   headText: { flex: 1, minWidth: 200 },
-  title: { color: T.text, fontSize: 18, fontWeight: '700' },
+  title: { color: T.text, fontSize: 18, fontWeight: '500' },
   sub: { color: T.dim, fontSize: 14, marginTop: 2 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   detailTop: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
-  detailLabel: { flex: 1, color: T.gold, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  detailLabel: { flex: 1, color: T.gold, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6 },
   x: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   xText: { color: T.dim, fontSize: 15 },
 }));

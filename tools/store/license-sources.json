@@ -1,7 +1,7 @@
 {
   "extras": [
     {
-      "apps": ["CalMind", "CalMind Desktop"],
+      "apps": ["CalMind", "AcctMind", "MealMind", "TaskMind", "PlanMind", "ReadMind", "MindSuite Desktop", "CalMind Desktop"],
       "name": "Source Sans 3",
       "license": "OFL-1.1",
       "source": "https://github.com/adobe-fonts/source-sans",

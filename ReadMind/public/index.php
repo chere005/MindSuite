@@ -673,9 +673,10 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   <link rel="apple-touch-icon" href="<?= suite_base() ?>/ReadMind/icon-180.png">
   <link rel="icon" href="<?= suite_base() ?>/ReadMind/icon-192.png">
   <link rel="manifest" href="<?= suite_base() ?>/ReadMind/manifest.webmanifest">
+  <link rel="stylesheet" href="<?= suite_base() ?>/ReadMind/fonts/suite.css">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 0; }
+    body { font-family: "Source Sans 3", sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 0; }
     .wrap { max-width: 760px; margin: 0 auto; padding: 0 calc(16px + env(safe-area-inset-right, 0px)) 0 calc(16px + env(safe-area-inset-left, 0px)); }
     /* Local edit states; the shared app-bar geometry loads after these styles. */
     header {
@@ -693,8 +694,9 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .ms-app-bar .backbtn.exitedit { display: none; background: var(--bg); border-color: var(--line); color: var(--text); font-size: 1.2rem; }
     body.editing .backbtn.exitedit { display: inline-flex; }
     body.editing .backbtn.goback { display: none; }
+    body .ms-app-bar .ms-app-title { font-weight: 500; }
     .htitle h1 { font-size: 1.35rem; }
-    .htitle .ht-sub { font-size: 1.05rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
+    .htitle .ht-sub { font-size: 1.05rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
 
     /* Username dropdown */
     .usermenu { position: relative; flex: 0 0 auto; }
@@ -712,13 +714,13 @@ function books_header(string $titleHtml, bool $withEdit = false): void
       cursor: pointer; flex: 0 0 auto;
     }
     .hedit:hover { border-color: var(--muted); color: var(--text); }
-    body.editing .hedit { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+    body.editing .hedit { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
     body.editing .ms-app-bar .hedit { background: transparent; }
     body.editing .ms-app-bar .hedit .ms-app-icon-face { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
     .usermenu .who:hover { border-color: var(--accent); }
     .usermenu .menu {
       position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-width: 120px;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 120px;
       box-shadow: 0 8px 20px rgba(0,0,0,0.5); overflow: hidden;
     }
     /* Account, Settings and Sign out, same as the rest of the suite; the button is dressed to be
@@ -742,11 +744,11 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     }
     .shelfbar .inner {
       display: flex; gap: 3px; width: 100%; max-width: 480px; margin: 0 auto;
-      background: var(--bg); border: 1px solid var(--surface-2); border-radius: 10px; padding: 3px;
+      background: var(--bg); border: 1px solid var(--surface-2); border-radius: 999px; padding: 3px;
     }
     .shelfbar a {
       flex: 1; text-align: center; padding: 0.55rem 0.3rem; text-decoration: none; color: var(--muted);
-      font-size: 0.82rem; font-weight: 600; border-radius: 8px;
+      font-size: 0.82rem; font-weight: 600; border-radius: 999px;
     }
     .shelfbar a:hover { color: var(--text-dim); }
     .shelfbar a.active { background: var(--surface-2); color: var(--accent); }
@@ -755,8 +757,8 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     /* Top bar */
     .bar { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-bottom: 1.25rem; }
     .bar .addbook {
-      padding: 0.5rem 1rem; background: var(--accent); color: var(--accent-ink); border: none;
-      border-radius: 999px; font-size: 0.95rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+      padding: 0.5rem 1rem; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent);
+      border-radius: 999px; font-size: 0.95rem; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
     .bar .addbook:hover { background: var(--accent); }
     .bar .editbtn {
@@ -768,13 +770,13 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     #sortBtn { white-space: nowrap; }
     .sortmenu {
       position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; min-width: 190px;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0.3rem;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.3rem;
       box-shadow: 0 8px 20px rgba(0,0,0,0.5);
     }
     .sortmenu .smhead { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 0.45rem 0.6rem 0.2rem; }
-    .sortmenu a { display: block; padding: 0.45rem 0.6rem; color: var(--text); text-decoration: none; font-size: 0.88rem; border-radius: 6px; white-space: nowrap; }
+    .sortmenu a { display: block; padding: 0.45rem 0.6rem; color: var(--text); text-decoration: none; font-size: 0.88rem; border-radius: 8px; white-space: nowrap; }
     .sortmenu a:hover { background: var(--surface-2); }
-    .sortmenu a.on { color: var(--accent); font-weight: 700; }
+    .sortmenu a.on { color: var(--accent); font-weight: 600; }
     /* Set cover sits to the right of the book's details, level with the middle of the
        cover, and only while editing. */
     .bh-cover-edit { display: none; margin-left: auto; align-self: flex-start; }
@@ -790,7 +792,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .bh-cover-edit .editbtn:hover { border-color: var(--muted); color: var(--text); }
     .setcoverform { display: flex; gap: 0.5rem; margin: -0.6rem 0 1.25rem; }
     .setcoverform[hidden] { display: none; }   /* make the hidden attribute win over display:flex */
-    .setcoverform input[type=url] { flex: 1; min-width: 0; padding: 0.5rem 0.7rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: 16px; }
+    .setcoverform input[type=url] { flex: 1; min-width: 0; padding: 0.5rem 0.7rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 16px; }
     .setcoverform input[type=url]:focus { outline: none; border-color: var(--muted); }
 
     /* Book cards grid */
@@ -838,12 +840,19 @@ function books_header(string $titleHtml, bool $withEdit = false): void
 
     /* Read indicator (cards = disabled) */
     .readchk { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.72rem; color: var(--muted); }
-    .readchk input { width: 15px; height: 15px; accent-color: var(--accent); }
+    .readchk input, .bookhead .chk input { appearance: none; -webkit-appearance: none; flex: none; position: relative; margin: 0; border: 2px solid var(--muted); border-radius: 6px; background: none; width: 16px; height: 16px; }
+    .readchk input:checked, .bookhead .chk input:checked { background: var(--accent); border-color: var(--accent); }
+    /* The suite's drawn check, centred in the box whatever the font. */
+    .readchk input:checked::after, .bookhead .chk input:checked::after {
+      content: ""; position: absolute; inset: 0; background: var(--accent-ink);
+      --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6 4.65 8.65 10 3.35' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      -webkit-mask: var(--check) center/80% no-repeat; mask: var(--check) center/80% no-repeat;
+    }
 
     .bookcard .bdel {
       position: absolute; top: 18px; right: 18px; display: none; z-index: 2;
-      background: rgba(0,0,0,0.7); border: 1px solid var(--muted); color: var(--text); border-radius: 6px;
-      width: 26px; height: 26px; font-size: 1rem; line-height: 1; cursor: pointer;
+      background: rgba(0,0,0,0.7); border: 1px solid var(--muted); color: #fff; border-radius: 50%;
+      width: 26px; height: 26px; padding: 0; font-size: 1rem; line-height: 1; cursor: pointer;
     }
     .bookcard .bdel:hover { border-color: #f66; color: #f66; }
     body.editing .bookcard .bdel { display: block; }
@@ -855,7 +864,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; }
     .stat { display: block; background: var(--surface); border: 1px solid var(--surface-2); border-radius: 12px; padding: 1.4rem 1rem; text-align: center; text-decoration: none; color: inherit; cursor: pointer; }
     a.stat:hover { border-color: var(--accent); }
-    .stat .num { font-size: 2.4rem; font-weight: 800; color: var(--accent); line-height: 1; }
+    .stat .num { font-size: 2.4rem; font-weight: 600; color: var(--accent); line-height: 1; }
     .stat .lbl { margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted); }
     .stat .lbl span { display: block; font-size: 0.72rem; color: var(--muted); margin-top: 0.15rem; }
 
@@ -868,11 +877,11 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     }
     .foldertile:hover { border-color: var(--gold); }
     .foldertile .ficon { font-size: 1.6rem; }
-    .foldertile .fname { font-weight: 700; font-size: 0.95rem; word-break: break-word; }
+    .foldertile .fname { font-weight: 600; font-size: 0.95rem; word-break: break-word; }
     .foldertile .fcount { font-size: 0.75rem; color: var(--muted); }
     .folderback { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 1rem; }
     .folderback a { color: var(--accent); text-decoration: none; font-size: 0.9rem; }
-    .folderback .folder-h { font-weight: 700; color: var(--gold); }
+    .folderback .folder-h { font-weight: 500; color: var(--gold); }
 
     /* Search modal */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 60; display: none; align-items: flex-start; justify-content: center; padding: 1.2rem 1rem; }
@@ -883,7 +892,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .modal .mhead .mclose { background: none; border: none; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
     .modal .mhead .mclose:hover { color: var(--text); }
     .modal .msearch { padding: 0 1rem 0.75rem; }
-    .modal .msearch input { width: 100%; padding: 0.6rem 0.75rem; background: var(--surface-2); border: 1px solid var(--surface-2); border-radius: 8px; color: var(--text); font-size: 1rem; }
+    .modal .msearch input { width: 100%; padding: 0.6rem 0.75rem; background: var(--surface-2); border: 1px solid var(--surface-2); border-radius: 10px; color: var(--text); font-size: 1rem; }
     .modal .msearch input:focus { outline: none; border-color: var(--accent); }
     .results { overflow-y: auto; padding: 0 0.5rem 0.5rem; }
     .results .hint, .results .loading { color: var(--muted); font-size: 0.9rem; text-align: center; padding: 1.5rem 0; }
@@ -893,19 +902,19 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .rrow .rmeta { flex: 1; min-width: 0; }
     .rrow .rtitle { font-size: 0.95rem; font-weight: 600; }
     .rrow .rauthor { font-size: 0.8rem; color: var(--muted); margin-top: 0.1rem; }
-    .rrow .radd { flex: 0 0 auto; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; font-weight: 700; }
+    .rrow .radd { flex: 0 0 auto; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; font-weight: 600; }
 
     /* ---- Book page (notes) ---- */
     .bookhead { display: flex; gap: 0.9rem; align-items: flex-start; margin-bottom: 1.25rem; }
     .bookhead .coverbox { width: 84px; flex: 0 0 auto; }
-    .bookhead .bh-title { font-size: 1.2rem; font-weight: 700; line-height: 1.2; }
+    .bookhead .bh-title { font-size: 1.2rem; font-weight: 500; line-height: 1.2; }
     .bookhead .bh-author { font-size: 0.85rem; color: var(--muted); margin-top: 0.2rem; }
     .bookhead .bh-dates { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; margin-top: 0.35rem; font-size: 0.72rem; color: var(--muted); }
     .bookhead .bh-stars { margin-top: 0.5rem; }
     .bookhead .bh-flags { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.6rem; }
     .bookhead .bh-flags .flagrow { display: flex; gap: 1rem; flex-wrap: wrap; }
     .bookhead .chk { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; color: var(--text-dim); cursor: pointer; }
-    .bookhead .chk input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+    .bookhead .chk input { width: 18px; height: 18px; cursor: pointer; }
     .bookhead .flaghint { font-size: 0.72rem; color: var(--muted); }
 
     ul.nlist { list-style: none; margin-bottom: 0.5rem; }
@@ -914,7 +923,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .noteitem:hover { background: var(--surface); }
     .noteitem .ntitle { flex: 1; font-size: 1.02rem; word-break: break-word; }
     .noteitem .nchev { color: var(--muted); font-size: 1.1rem; }
-    .ndel .del { display: none; background: none; border: 1px solid var(--line); color: var(--text-dim); cursor: pointer; margin-left: 0.5rem; border-radius: 6px; padding: 0.3rem 0.55rem; font-size: 0.95rem; line-height: 1; }
+    .ndel .del { display: none; background: none; border: 1px solid var(--line); color: var(--text-dim); cursor: pointer; margin-left: 0.5rem; border-radius: 999px; padding: 0.3rem 0.6rem; font-size: 0.95rem; line-height: 1; }
     body.editing .ndel .del { display: inline-block; }
     .ndel .del:hover { border-color: #f66; color: #f66; }
 
@@ -931,12 +940,12 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     /* Chapters (purple) */
     .chaptersbtn {
       display: inline-flex; align-items: center; gap: 0.45rem; background: #8b6ef0; color: var(--text);
-      text-decoration: none; font-weight: 700; font-size: 0.95rem; padding: 0.55rem 1rem;
-      border-radius: 8px; margin-bottom: 1rem;
+      text-decoration: none; font-weight: 600; font-size: 0.95rem; padding: 0.55rem 1rem;
+      border-radius: 999px; margin-bottom: 1rem;
     }
     .chaptersbtn:hover { background: #a288f5; }
     .chaptersbtn .chev { font-size: 1.15rem; line-height: 1; }
-    .addchapter { background: #8b6ef0; color: var(--text); border: none; border-radius: 999px; padding: 0.5rem 1rem; font-weight: 700; font-size: 0.95rem; cursor: pointer; }
+    .addchapter { background: #8b6ef0; color: var(--text); border: none; border-radius: 999px; padding: 0.5rem 1rem; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
     .addchapter:hover { background: #a288f5; }
     .chapters-h { color: #b9a7f5 !important; }
 
@@ -948,21 +957,21 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     /* Same side padding as a note row, so the section's X sits under the rows' Xs. */
     .section-head { display: flex; align-items: center; gap: 0.5rem; margin: 1.4rem 0 0.3rem; padding: 0 0.25rem; }
     .section-head form { margin-left: auto; }
-    .section-title { font-weight: 700; font-size: 1.15rem; color: var(--gold); }
+    .section-title { font-weight: 500; font-size: 1.15rem; color: var(--gold); }
     /* A section can't be dragged here, but it keeps the handle's slot so its name
        starts level with the note titles under it. */
     .section-head .sec-handle { flex: 0 0 auto; width: 1rem; margin-right: -0.5rem; }
-    .section-del { display: none; background: none; border: 1px solid var(--line); color: var(--text-dim); border-radius: 6px; padding: 0.3rem 0.55rem; font-size: 0.95rem; line-height: 1; cursor: pointer; font-family: inherit; }
+    .section-del { display: none; background: none; border: 1px solid var(--line); color: var(--text-dim); border-radius: 999px; padding: 0.3rem 0.6rem; font-size: 0.95rem; line-height: 1; cursor: pointer; font-family: inherit; }
     body.editing .section-del { display: inline-block; }
     .section-del:hover { border-color: #f66; color: #f66; }
-    .editor select.secsel { padding: 0.5rem 0.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--gold); font-size: 0.9rem; color-scheme: var(--scheme); cursor: pointer; align-self: flex-start; }
+    .editor select.secsel { padding: 0.5rem 0.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--gold); font-size: 0.9rem; color-scheme: var(--scheme); cursor: pointer; align-self: flex-start; }
     .editor select.secsel:focus { outline: none; border-color: var(--gold); }
 
     /* ---- Note editor ---- */
     .editor { display: flex; flex-direction: column; gap: 0.6rem; }
-    .editor input[type=text] { padding: 0.6rem 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: 1.05rem; font-weight: 600; }
+    .editor input[type=text] { padding: 0.6rem 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 1.05rem; font-weight: 600; }
     .editor input:focus, .editor textarea:focus { outline: none; border-color: var(--muted); }
-    .editor textarea { width: 100%; min-height: 320px; resize: vertical; padding: 0.8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.95rem; line-height: 1.5; }
+    .editor textarea { width: 100%; min-height: 320px; resize: vertical; padding: 0.8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 0.95rem; line-height: 1.5; }
     .editor .actions { display: flex; align-items: center; gap: 0.75rem; }
     .editor .meta { font-size: 0.72rem; color: var(--muted); }
     .editor button.del { margin-left: auto; background: none; border: none; color: var(--muted); font-size: 0.8rem; cursor: pointer; }
@@ -972,7 +981,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .lovebanner {
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.9);
       z-index: 200; background: linear-gradient(135deg, #d6336c, #8b6ef0); color: var(--text);
-      font-weight: 700; font-size: 1.25rem; padding: 1rem 1.6rem; border-radius: 999px;
+      font-weight: 600; font-size: 1.25rem; padding: 1rem 1.6rem; border-radius: 999px;
       box-shadow: 0 12px 32px rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.4s ease, transform 0.4s ease;
       white-space: nowrap; pointer-events: none; text-align: center;
     }

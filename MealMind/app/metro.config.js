@@ -13,4 +13,4 @@ config.cacheVersion = publicEnvCacheVersion(process.env, config.cacheVersion);
 // (web). See src/ocr/models.ts.
 config.resolver.assetExts = [...new Set([...config.resolver.assetExts, 'onnx'])];
 
-module.exports = config;
+module.exports = require('../../packages/typography/metro')(config);

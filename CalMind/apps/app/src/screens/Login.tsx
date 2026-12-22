@@ -375,7 +375,7 @@ const s = themed(() => StyleSheet.create({
     gap: 10,
   },
   mark: { alignItems: 'center', marginBottom: 2 },
-  logo: { color: T.accent, fontSize: 24, fontWeight: '700', textAlign: 'center', marginBottom: 6 },
+  logo: { color: T.accent, fontSize: 24, fontWeight: '600', textAlign: 'center', marginBottom: 6 },
   hint: { color: T.dim, fontSize: 13 },
   actions: { marginTop: 4, alignItems: 'stretch' },
   links: { flexDirection: 'row', gap: 8, justifyContent: 'center', marginTop: 4 },

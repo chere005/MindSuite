@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SPACE, T } from '../theme';
 
@@ -50,7 +51,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.md,
     padding: SPACE.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
   },
-  title: { flex: 1, minWidth: 0, color: T.text, fontSize: 20, fontWeight: '700' },
+  title: { flex: 1, minWidth: 0, color: T.text, fontSize: 20, fontWeight: '500' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   body: { flex: 1, minHeight: 0 },
 });

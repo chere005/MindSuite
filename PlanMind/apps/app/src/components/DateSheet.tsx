@@ -148,7 +148,7 @@ export function DateSheet({ close }: { close: () => void }) {
   const grid = view === 'day'
     ? <Box className="ds-days" role="group" aria-label={dayLabel(cursor, { month: 'long', year: 'numeric' })} style={s.days}>
         <View style={s.gridRow}>{WEEKDAYS.map((w, i) => <Txt key={i} className="ds-weekday" aria-hidden style={s.weekday}>{w}</Txt>)}</View>
-        {chunk(cells, 7).map((week, i) => <View key={i} style={s.gridRow}>{week.map(c => dateBtn(c, 'ds-day', s.day))}</View>)}
+        {chunk(cells, 7).map((week, i) => <View key={i} style={s.dayRow}>{week.map(c => dateBtn(c, 'ds-day', s.day))}</View>)}
       </Box>
     : view === 'week'
       ? <Box className="ds-weeks" role="group" aria-label="Weeks" style={s.weeks}>{cells.map(c => dateBtn(c, 'ds-week', s.week))}</Box>
@@ -196,14 +196,15 @@ const s = themed(() => StyleSheet.create({
   hover: { backgroundColor: T.surface2 },
   disabled: { opacity: 0.3, ...(isWeb ? { cursor: 'default' } as object : {}) },
   days: { gap: 2 },
-  gridRow: { flexDirection: 'row', gap: 2 },
+  gridRow: { flexDirection: 'row' },
+  dayRow: { flexDirection: 'row', justifyContent: 'space-around' },
   weekday: { flex: 1, textAlign: 'center', fontSize: 11, color: T.dim, paddingVertical: 4 },
-  day: { flex: 1, minWidth: 0, height: 40, borderWidth: 1, borderColor: 'transparent', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  day: { width: 40, height: 40, borderWidth: 1, borderColor: 'transparent', borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   weeks: { gap: 3 },
-  week: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: 'transparent', borderRadius: 10 },
+  week: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent', borderRadius: 999 },
   months: { gap: 6 },
   monthRow: { flexDirection: 'row', gap: 6 },
-  month: { flex: 1, minWidth: 0, height: 44, borderWidth: 1, borderColor: 'transparent', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  month: { flex: 1, minWidth: 0, height: 44, borderWidth: 1, borderColor: 'transparent', borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   today: { borderColor: T.accent },
   current: { backgroundColor: T.accent, borderColor: T.accent },
   text: { fontSize: 14, color: T.text, fontFamily: FONT },
@@ -212,7 +213,7 @@ const s = themed(() => StyleSheet.create({
   currentText: { color: T.accentInk },
   actions: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
   grow: { flex: 1 },
-  quiet: { borderWidth: 1, borderColor: T.line, borderRadius: 7, paddingVertical: 7, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center' },
+  quiet: { borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
   quietText: { fontSize: 12, color: T.text, fontFamily: FONT },
   textBtn: { minHeight: 44, paddingHorizontal: 5, justifyContent: 'center' },
   textBtnText: { fontSize: 12, color: T.dim, fontFamily: FONT },

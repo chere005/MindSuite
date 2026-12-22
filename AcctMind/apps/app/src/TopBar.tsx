@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { SPACE, T, TAP } from './theme';
 import { TipBubble, useTip } from './Tip';
 import { TopBarFrame, TOP_BAR_FACE, type TopBarColors } from './components/SuiteTopBar';
@@ -129,7 +130,7 @@ const styles = StyleSheet.create({
   },
   ringOff: { opacity: 0.4 },
   ringOn: { backgroundColor: T.accent, borderColor: T.accent },
-  glyph: { color: T.text, fontSize: 15, fontWeight: '700' },
+  glyph: { color: T.text, fontSize: 15, fontWeight: '600' },
   glyphSmall: { fontSize: 12, letterSpacing: -0.2 },
   glyphOn: { color: '#ffffff' },
   barRow: {

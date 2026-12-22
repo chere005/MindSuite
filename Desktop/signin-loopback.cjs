@@ -45,15 +45,22 @@ function escape(s) {
 }
 
 function page(title, text) {
+  // A missing presentation asset must never interrupt the sign-in callback.
+  let face = '';
+  try {
+    const file = require('node:path').join(__dirname, 'fonts/source-sans-3.woff2');
+    const data = require('node:fs').readFileSync(file, 'base64');
+    face = `@font-face{font-family:"Source Sans 3";src:url(data:font/woff2;base64,${data})}`;
+  } catch { /* use the sans-serif fallback */ }
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-    + `<title>${escape(title)}</title><style>body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:2rem 1rem;background:#111;color:#eee}`
+    + `<title>${escape(title)}</title><style>${face}body{font:16px/1.45 "Source Sans 3",sans-serif;margin:0;padding:2rem 1rem;background:#111;color:#eee}`
     + `main{max-width:30rem;margin:0 auto}</style></head><body><main><p>${escape(text)}</p></main></body></html>`;
 }
 
 function respond(res, status, body) {
   res.writeHead(status, {
     'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", Connection: 'close',
+    'Content-Security-Policy': "default-src 'none'; font-src data:; style-src 'unsafe-inline'", Connection: 'close',
     'Content-Length': Buffer.byteLength(body),
   });
   res.end(body);

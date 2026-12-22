@@ -258,7 +258,7 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
         style={s.search}
       />
       {SECTIONS.map(({ key, label }) => (
-        <SidebarItem rounded key={key} testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
+        <SidebarItem key={key} testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
           onPress={() => onTab(key)} colors={colors} />
       ))}
 
@@ -266,7 +266,7 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
       {cal.calendars.map((c) => {
         const on = shown.has(c.id);
         return (
-          <SidebarItem rounded key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors}
+          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors}
             leading={<Swatch color={c.payload.color} on={on} />}
             onPress={() => setCal({ hidden: on ? [...cal.hidden, c.id] : cal.hidden.filter((id) => id !== c.id), lastView: 'all' })} />
         );
@@ -274,7 +274,7 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
       {cal.sharedCals.map((c) => {
         const on = shownShared.has(c.id);
         return (
-          <SidebarItem rounded key={c.id} testID={`side-cal-${c.payload.name}`} label={`${sharedPartnerLabel ?? ''} · ${c.payload.name}`} colors={colors}
+          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={`${sharedPartnerLabel ?? ''} · ${c.payload.name}`} colors={colors}
             leading={<Swatch color={c.payload.color} on={on} />}
             onPress={() => setCal({ hiddenShared: on ? [...cal.hiddenShared, c.id] : cal.hiddenShared.filter((id) => id !== c.id) })} />
         );
@@ -282,17 +282,17 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
       {cal.subs.map((c) => {
         const on = shownSubs.has(c.id);
         return (
-          <SidebarItem rounded key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors} trailing={ro}
+          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors} trailing={ro}
             leading={<Swatch color={c.payload.color} on={on} />}
             onPress={() => setCal({ hiddenSubs: on ? [...cal.hiddenSubs, c.id] : cal.hiddenSubs.filter((id) => id !== c.id) })} />
         );
       })}
 
       <SidebarLabel label="Reminder lists" colors={colors} />
-      <SidebarItem rounded testID="side-list-all" label="All lists" colors={colors} active={tab === 'reminders' && rem.view === 'all' && query.trim() === ''}
+      <SidebarItem testID="side-list-all" label="All lists" colors={colors} active={tab === 'reminders' && rem.view === 'all' && query.trim() === ''}
         onPress={() => { setRem({ lastView: 'all', hidden: [], hiddenShared: [] }); onTab('reminders'); }} />
       {rem.folders.map((f) => (
-        <SidebarItem rounded key={f.id} testID={`side-list-${f.payload.name}`} label={f.payload.name} colors={colors}
+        <SidebarItem key={f.id} testID={`side-list-${f.payload.name}`} label={f.payload.name} colors={colors}
           count={openReminders.filter((r) => r.payload.folderId === f.id).length}
           active={tab === 'reminders' && rem.view === f.id && query.trim() === ''}
           leading={<Swatch color={f.payload.color} on />}
@@ -365,26 +365,24 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
           style={[s.addField, inPane && s.paneAddField]}
         />
         <View testID="quick-kind" accessibilityRole="radiogroup" style={s.kindBar}>
-          {KINDS.map((k, i) => {
+          {KINDS.map((k) => {
             const on = kind === k.id;
             const color = on ? T.accent : T.dim;
             const Icon = k.icon;
             return (
-              <React.Fragment key={k.id}>
-                {i > 0 && <View style={s.kindDivider} />}
-                <Pressable
-                  testID={`quick-kind-${k.id}`}
-                  accessibilityRole="radio"
-                  aria-checked={on}
-                  accessibilityLabel={k.label}
-                  // RNW drops `title`; set the web hover title on the node.
-                  ref={(el) => { (el as unknown as { setAttribute?: (n: string, v: string) => void } | null)?.setAttribute?.('title', k.label); }}
-                  onPress={() => setPicked({ kind: k.id, tab })}
-                  style={[s.kindBtn, on && s.kindBtnOn]}
-                >
-                  <Icon size={18} color={color} />
-                </Pressable>
-              </React.Fragment>
+              <Pressable
+                key={k.id}
+                testID={`quick-kind-${k.id}`}
+                accessibilityRole="radio"
+                aria-checked={on}
+                accessibilityLabel={k.label}
+                // RNW drops `title`; set the web hover title on the node.
+                ref={(el) => { (el as unknown as { setAttribute?: (n: string, v: string) => void } | null)?.setAttribute?.('title', k.label); }}
+                onPress={() => setPicked({ kind: k.id, tab })}
+                style={[s.kindBtn, on && s.kindBtnOn]}
+              >
+                <Icon size={18} color={color} />
+              </Pressable>
             );
           })}
         </View>
@@ -431,10 +429,10 @@ const s = themed(() => StyleSheet.create({
   paneAddRow: { justifyContent: 'space-between' },
   addField: { flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 200, maxWidth: 560, paddingVertical: 8, fontSize: 14, backgroundColor: T.bg },
   paneAddField: { flexBasis: '100%', minWidth: 0, maxWidth: '100%' },
-  kindBar: { flexDirection: 'row', alignItems: 'stretch', borderWidth: 1, borderColor: T.line, borderRadius: 10, backgroundColor: T.surface, overflow: 'hidden' },
-  kindBtn: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
+  // A capsule with the picked kind as a round pill inside it, 2px in on every side.
+  kindBar: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 2, borderWidth: 1, borderColor: T.line, borderRadius: 999, backgroundColor: T.surface },
+  kindBtn: { width: 34, height: 30, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   kindBtnOn: { backgroundColor: T.accentSoft },
-  kindDivider: { width: 1, backgroundColor: T.line },
   destWrap: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 80, maxWidth: 220 },
   err: { color: T.danger, fontSize: 12 },
   search: { fontSize: 14, paddingVertical: 7, marginBottom: 8, backgroundColor: T.bg },

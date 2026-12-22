@@ -10,6 +10,7 @@ import { T, themed } from '../theme';
 import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { ListManager } from './ListManager';
 import { RhythmEditor } from './RhythmEditor';
+import { CheckMark } from '../components/CheckMark';
 
 /** The web element behind a ref (react-native-web hands the DOM node). */
 const el = (ref: React.RefObject<View | null>) => ref.current as unknown as HTMLElement | null;
@@ -139,7 +140,6 @@ export function ListPicker() {
     const color = row.kind === 'both' ? ctx.settings.bothColor : row.color!;
     return (
       <Box key={row.id} role="listitem" className={row.selected ? 'picker-row selected' : 'picker-row'} data={{ kind: row.kind }} style={[s.row, row.selected && s.rowSelected]}>
-        {row.selected && <View style={s.rowMark} />}
         <Btn className="picker-select" data={{ id: row.id }} aria={{ current: row.selected ? 'true' : undefined }} style={(hovered: boolean) => [s.select, hovered && !row.selected && s.hover]} onPress={() => choose(row)}>
           <Swatch color={color} />
           <Txt className="picker-label" style={s.label} numberOfLines={1}>{row.label}</Txt>
@@ -201,7 +201,7 @@ export function ListPicker() {
  */
 function CheckBox({ row, onToggle }: { row: PickerRow; onToggle: () => void }) {
   const look = [s.box, row.checked && s.boxOn, row.checkDisabled && s.boxOff];
-  const tickMark = row.checked ? <Icon name="check" size={14} strokeWidth={2.2} color={T.accent} /> : null;
+  const tickMark = row.checked ? <CheckMark size={12} color={T.accentInk} /> : null;
   if (!isWeb) {
     return <Btn role="checkbox" label={`Show ${row.label}`} aria={{ checked: String(row.checked), disabled: row.checkDisabled ? 'true' : undefined }} style={look} hitSlop={12} onPress={onToggle}>{tickMark}</Btn>;
   }
@@ -224,19 +224,18 @@ const s = themed(() => StyleSheet.create({
   faceLocked: { borderColor: T.line, backgroundColor: T.surface2 },
   house: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   swatch: { borderWidth: 1, borderColor: T.line, flexShrink: 0 },
-  menu: { position: 'absolute', top: 52, right: 0, zIndex: 20, width: 300, maxWidth: isWeb ? 'calc(100vw - 24px)' as unknown as number : 360, padding: 6, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 12,
+  menu: { position: 'absolute', top: 52, right: 0, zIndex: 20, width: 300, maxWidth: isWeb ? 'calc(100vw - 24px)' as unknown as number : 360, padding: 6, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16,
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   menuPhone: { position: (isWeb ? 'fixed' : 'absolute') as 'absolute', left: 12, right: 12, width: 'auto' as unknown as number, maxWidth: '100%' },
-  row: { flexDirection: 'row', alignItems: 'center', borderRadius: 9, position: 'relative', overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, position: 'relative', overflow: 'hidden' },
   rowSelected: { backgroundColor: T.accentSoft },
-  rowMark: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: T.accent },
-  select: { flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 10, borderRadius: 9 },
+  select: { flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 10, borderRadius: 16 },
   hover: { backgroundColor: T.surface2 },
   label: { flexShrink: 1, minWidth: 0, fontSize: 14, color: T.text, fontFamily: FONT },
   divider: { height: 1, marginVertical: 6, marginHorizontal: 8, backgroundColor: T.lineSoft },
   mark: { width: 20, marginHorizontal: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  box: { width: 20, height: 20, marginHorizontal: 12, borderWidth: 1.5, borderColor: T.muted, borderRadius: 6, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  boxOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
+  box: { width: 20, height: 20, marginHorizontal: 12, borderWidth: 2, borderColor: T.muted, borderRadius: 6, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  boxOn: { backgroundColor: T.accent, borderColor: T.accent },
   boxWeb: { position: 'relative', cursor: 'pointer' } as object,
   boxHit: { position: 'absolute', top: -12, left: -12, right: -12, bottom: -12 },
   boxOff: { opacity: 0.4, ...(isWeb ? { cursor: 'not-allowed' } as object : {}) },
@@ -244,7 +243,7 @@ const s = themed(() => StyleSheet.create({
   hintEmpty: { margin: 0, height: 0, fontSize: 12 },
   link: { width: '100%', minHeight: 44, paddingHorizontal: 10, justifyContent: 'center', alignItems: 'flex-start' },
   manage: { marginTop: 4, borderTopWidth: 1, borderTopColor: T.lineSoft },
-  linkLast: { borderBottomLeftRadius: 9, borderBottomRightRadius: 9 },
+  linkLast: { borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
   linkText: { fontSize: 13, color: T.dim, fontFamily: FONT },
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
 }));

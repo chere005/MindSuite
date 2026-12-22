@@ -24,7 +24,9 @@
  * reason given.
  */
 import { memo, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View, type PanResponderInstance } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
+import { Text } from '../Typography';
+import { CheckMark } from '../components/CheckMark';
 import { AISLES, byRecOrd, duplicateItem, ingredientAisle, ingredientParts, newId, ordBetween, pantryHas, pantryItemsFromPages, type Aisle, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
@@ -471,7 +473,7 @@ function FlagList({ kind }: { kind: Kind }) {
                     style={s.scanRow}
                   >
                     <View style={[s.box, s.boxCircle, x.on && s.boxOn]}>
-                      {x.on && <Text style={s.boxTick}>✓</Text>}
+                      {x.on && <CheckMark size={12} color={T.accentInk} />}
                     </View>
                     <Text style={[s.rowText, !x.on && s.scanOff]}>{x.name}</Text>
                   </Pressable>
@@ -610,7 +612,7 @@ const ShopRow = memo(function ShopRow({ r, idx, prefix, kind, selectMode, pageEd
           >
             <WebHitSlop slop={8} />
             <View style={[s.box, s.boxCircle, picked && s.boxOn]}>
-              {picked && <Text style={s.boxTick}>✓</Text>}
+              {picked && <CheckMark size={12} color={T.accentInk} />}
             </View>
           </Pressable>
         ) : kind === 'shopping' ? (
@@ -667,7 +669,7 @@ const s = themed(() => StyleSheet.create({
   // Quieter than a row and clearly above one: this is a signpost in a shop,
   // not a thing to buy, so it must never be mistaken for a line item.
   aisle: {
-    color: T.dim, fontSize: 11, fontWeight: '700', letterSpacing: 0.8,
+    color: T.dim, fontSize: 11, fontWeight: '600', letterSpacing: 0.8,
     textTransform: 'uppercase', marginTop: 14, marginBottom: 2, paddingLeft: 2,
   },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, gap: 2 },
@@ -678,7 +680,7 @@ const s = themed(() => StyleSheet.create({
   gripText: { color: T.muted, fontSize: 16 },
   boxWrap: { paddingRight: 10, paddingLeft: 2 },
   box: {
-    width: 20, height: 20, borderRadius: 5,
+    width: 20, height: 20, borderRadius: 6,
     borderWidth: 2, borderColor: T.muted,
     alignItems: 'center', justifyContent: 'center',
   },
@@ -688,7 +690,6 @@ const s = themed(() => StyleSheet.create({
   // glance — 20pt of it, at arm's length, in a shop.
   boxCircle: { borderRadius: 10 },
   boxOn: { backgroundColor: T.accent, borderColor: T.accent },
-  boxTick: { color: T.accentInk, fontSize: 12, fontWeight: '700', lineHeight: 14 },
   rowBody: { flex: 1, paddingVertical: 2 },
   rowText: { color: T.text, fontSize: 16 },
   // Struck through and dimmed, kept in place: a bought item that JUMPS to the
@@ -701,7 +702,7 @@ const s = themed(() => StyleSheet.create({
   busy: { color: T.dim, fontSize: 14, marginBottom: 8 },
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 440, maxHeight: '85%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 16, gap: 8 },
-  h2: { color: T.text, fontSize: 18, fontWeight: '700' },
+  h2: { color: T.text, fontSize: 18, fontWeight: '500' },
   cardNote: { color: T.dim, fontSize: 13 },
   cardList: { flexGrow: 0 },
   scanRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7 },

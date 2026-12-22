@@ -208,6 +208,6 @@ module.exports = {
     },
     // Catalyst is generated into ios/ by this plugin so a clean prebuild
     // preserves the macOS destination. See plugins/withMacCatalyst.js.
-    plugins: ['./plugins/withMacCatalyst.js'],
+    plugins: [require('../../../packages/typography/expo')(__dirname), './plugins/withMacCatalyst.js'],
   },
 };

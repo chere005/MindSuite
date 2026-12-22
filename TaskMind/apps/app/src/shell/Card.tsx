@@ -28,8 +28,8 @@ const s = themed(() => StyleSheet.create({
   stage: { flex: 1, alignItems: 'center' },
   card: { width: '100%', maxWidth: 350, marginBottom: 30, paddingVertical: 20, paddingHorizontal: 24, alignItems: 'center' },
   mark: { width: 72, height: 72, borderRadius: 16, overflow: 'hidden', marginBottom: 22 },
-  h1: { fontSize: 31, letterSpacing: -0.8, fontWeight: '600', marginBottom: 10, color: T.text, textAlign: 'center', fontFamily: FONT },
+  h1: { fontSize: 31, letterSpacing: -0.8, fontWeight: '500', marginBottom: 10, color: T.text, textAlign: 'center', fontFamily: FONT },
   dim: { color: T.dim, fontSize: 14, lineHeight: 22.4, textAlign: 'center', marginBottom: 14, fontFamily: FONT },
-  primary: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: T.accentInk, fontWeight: '700', fontSize: 14, fontFamily: FONT },
+  primary: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 999, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: T.accentInk, fontWeight: '600', fontSize: 14, fontFamily: FONT },
 }));

@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Keyboard, ScrollView, TextInput, View, type GestureResponderEvent } from 'react-native';
+import { Keyboard, ScrollView, View, type GestureResponderEvent } from 'react-native';
+import { TextInput } from '../../Typography';
 import {
   CAPS, SCHEDULE_ROWS, alldayCells, alldayStrip, blankThirds, calmindCells, counter, dayView, eventCells, findEventOverlap, fitNewEntry, freeSpanNear, itemColor, moveAim, moveEvent,
   newOwners, resizeBoundary, resizeEvent, shiftPeriod, slotStart, stepAim, stepEvent, textLimit, todoEntry,

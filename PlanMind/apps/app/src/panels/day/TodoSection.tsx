@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
+import { Text, TextInput } from '../../Typography';
 import {
   CAPS, calmindTodos, counter, dayLabel, fullOwnerOnEdit, newOwners, rowDone, textLimit, timeLabel, todoBefore, todoBucket, todoCounter, todoSlots, todoStep,
   type BlankAim, type CalmindReminder, type ColorKey, type Task, type TodoRow,
@@ -20,6 +21,7 @@ import { moveTask, placeSaid, stillSaving, titleOf, useRowDrag, useRowDragItem, 
 import { edits, NONE, type DayFields, type DayMeta } from './edits';
 import { Count, ellipsis, ks, type Kit } from './kit';
 import { todoAway, type TodoAway } from './todoDrop';
+import { CheckMark } from '../../components/CheckMark';
 
 /**
  * The Day's To-do (the DOM app's day/TodoSection.ts): 13 ruled slots, like the paper planner. Open to-dos fill them top-down (a colored
@@ -257,7 +259,7 @@ function Check({ color, checked, label, inert, onToggle }: { color: ColorKey; ch
   if (!isWeb) {
     return <Pressable role="checkbox" aria-checked={checked} aria-label={label} aria-disabled={inert} onPress={onToggle}
       style={[ts.circle, { borderColor: t.line }, checked && { backgroundColor: t.bg }]} hitSlop={{ top: 5, bottom: 5, left: 13, right: 13 }}>
-      {checked ? <Txt style={[ts.tick, { color: t.fg }]}>✓</Txt> : null}
+      {checked ? <CheckMark size={11} color={t.fg} /> : null}
     </Pressable>;
   }
   // aria-disabled is set by hand: react-native-web would turn it into a disabled input, which takes no click and leaves the reading order.
@@ -484,20 +486,19 @@ const ts = themed(() => StyleSheet.create({
   lineWide: { flexGrow: 1, flexShrink: 1, flexBasis: 28, maxHeight: 44 },
   linePhone: { flexGrow: 1, flexShrink: 1, flexBasis: 34, minHeight: 30, maxHeight: 40 },
   task: {},
-  ghost: { flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 1.5, borderColor: T.line, borderRadius: 9, opacity: 0.8 },
+  ghost: { flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderColor: T.line, borderRadius: 9, opacity: 0.8 },
   add: { flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 0 },
   addTitle: {
     flexGrow: 1, flexShrink: 1, minWidth: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 14,
     ...Platform.select({ web: { outlineStyle: 'none' } as object, default: {} }),
   },
   addTitlePhone: { fontSize: 16 },
-  go: { flexShrink: 0, height: 22, paddingHorizontal: 10, borderRadius: 6, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
+  go: { flexShrink: 0, height: 22, paddingHorizontal: 10, borderRadius: 999, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
   goPhone: { height: 26 },
   goOff: { opacity: 0.5 },
-  goText: { color: T.accentInk, fontSize: 12, fontWeight: '700' },
+  goText: { color: T.accentInk, fontSize: 12, fontWeight: '600' },
   gone: { display: 'none' },
-  circle: { position: 'relative', flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 1.5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  tick: { fontSize: 12, lineHeight: 15 },
+  circle: { position: 'relative', flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   titleBtn: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingVertical: 3, alignItems: 'flex-start', justifyContent: 'center' },
   title: { fontSize: 14, lineHeight: 18, color: T.text, maxWidth: '100%', ...ellipsis },
   titleDone: { color: T.dim, textDecorationLine: 'line-through' },
@@ -518,7 +519,7 @@ const ts = themed(() => StyleSheet.create({
   noted: { flexBasis: 'auto', flexShrink: 0, maxHeight: 'none' as never, paddingBottom: 2 },
   moreRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
   moreRowPhone: { flexShrink: 0, marginTop: 3 },
-  more: { minHeight: 28, paddingVertical: 2, paddingHorizontal: 10, borderWidth: 1, borderColor: T.line, borderRadius: 8, justifyContent: 'center' },
+  more: { minHeight: 28, paddingVertical: 2, paddingHorizontal: 10, borderWidth: 1, borderColor: T.line, borderRadius: 999, justifyContent: 'center' },
   morePhone: { minHeight: 26 },
   moreText: { fontSize: 12, color: T.dim },
 }));

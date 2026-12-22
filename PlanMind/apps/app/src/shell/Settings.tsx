@@ -56,7 +56,7 @@ export function Settings({ close }: { close: () => void }) {
 
 const s = themed(() => StyleSheet.create({
   body: { padding: 20 },
-  title: { fontSize: 17, fontWeight: '600', marginBottom: 6, color: T.text },
+  title: { fontSize: 17, fontWeight: '500', marginBottom: 6, color: T.text },
   who: { fontSize: 13, color: T.dim, marginBottom: 18 },
   strong: { fontWeight: '600', color: T.dim, fontSize: 13 },
   label: { fontSize: 13, color: T.dim, marginBottom: 8, textAlign: 'center' },

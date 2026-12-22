@@ -1,5 +1,6 @@
 import React, { forwardRef, useCallback } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { FONT, Text } from './Typography';
 import { cls, data } from './web';
 import { T, themed } from './theme';
 
@@ -7,7 +8,7 @@ import { T, themed } from './theme';
  * The few primitives every screen draws with. Each takes the DOM hooks the e2e suite reads (`className` → a web class, `data` → data-*,
  * `id`), so a screen stays one tag per thing the DOM app drew. On native those hooks are nothing.
  */
-export const FONT = Platform.select({ web: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', default: undefined });
+export { FONT };
 export const isWeb = Platform.OS === 'web';
 
 type Hooks = { className?: string | false | null; data?: Record<string, string | number | boolean | null | undefined>; id?: string };
@@ -50,7 +51,7 @@ export function Txt({ className, data: d, id, style, children, heading, numberOf
   style?: StyleProp<TextStyle>; children?: React.ReactNode; heading?: 1 | 2 | 3; numberOfLines?: number; role?: string; 'aria-hidden'?: boolean; 'aria-live'?: 'polite' | 'assertive' | 'off';
 }) {
   const roleProps = heading ? { role: 'heading', 'aria-level': heading } : role ? { role } : {};
-  return <Text {...roleProps as object} {...(isWeb ? { id, dataSet: data(d ?? {}) } as object : { testID: id })} numberOfLines={numberOfLines} style={[cls(className), s.txt, style] as any} {...rest}>{children}</Text>;
+  return <Text {...roleProps as object} {...(isWeb ? { id, dataSet: data(d ?? {}) } as object : { testID: id })} numberOfLines={numberOfLines} style={[cls(className), s.txt, style, heading ? s.heading : null] as any} {...rest}>{children}</Text>;
 }
 
 /** A box. */
@@ -69,5 +70,6 @@ export function Dom({ tag, ...props }: { tag: string; [k: string]: unknown }) {
 const s = themed(() => StyleSheet.create({
   btn: Platform.select({ web: { cursor: 'pointer' } as ViewStyle, default: {} }),
   pressed: { opacity: 0.6 },
+  heading: { fontWeight: '500' },
   txt: { color: T.text, fontFamily: FONT },
 }));

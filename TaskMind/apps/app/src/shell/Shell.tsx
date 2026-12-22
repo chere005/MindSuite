@@ -79,7 +79,7 @@ const s = themed(() => StyleSheet.create({
   stage: { alignItems: 'center', paddingHorizontal: 16 },
   card: { width: '100%', maxWidth: 350, marginTop: 40, paddingVertical: 20, paddingHorizontal: 24, alignItems: 'center' },
   who: { marginTop: 14, marginBottom: 6, fontSize: 15, lineHeight: 24, color: T.text, textAlign: 'center', fontFamily: FONT },
-  strong: { fontWeight: '700', color: T.text, fontSize: 15 },
+  strong: { fontWeight: '600', color: T.text, fontSize: 15 },
   role: { marginLeft: 4, paddingVertical: 2, paddingHorizontal: 9, borderRadius: 999, backgroundColor: T.accentSoft, color: T.text, fontSize: 12, fontWeight: '600', overflow: 'hidden' },
   dim: { color: T.dim, fontSize: 14, lineHeight: 22.4, textAlign: 'center', fontFamily: FONT },
 }));

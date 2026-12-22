@@ -11,7 +11,9 @@
  * convert out and never repeat; a date in the title puts one on the calendar.
  */
 import React, { memo, useEffect, useMemo, useState, useRef } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View, type PanResponderInstance } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
+import { Text, TextInput } from '../Typography';
+import { CheckMark } from '../components/CheckMark';
 import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant, recipeStillToBuy } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
@@ -1401,7 +1403,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                                 }
                               >
                                 <View style={[s.varBox, on && s.varBoxOn]}>
-                                  {on && <Text style={s.varBoxTick}>✓</Text>}
+                                  {on && <CheckMark size={12} color={T.accentInk} />}
                                 </View>
                                 {/* The colon is part of the stored key, and
                                     showing it would put a stray one at the end
@@ -2047,7 +2049,7 @@ const s = themed(() => StyleSheet.create({
   // this is 24 and not 26. Copying the number across would have been off by
   // two in the one place the whole change is about.
   sharedRow: { paddingLeft: 24 },
-  ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '700', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
+  ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '600', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
   folderRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   section: { gap: 6 },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
@@ -2085,13 +2087,13 @@ const s = themed(() => StyleSheet.create({
   // Its own alignItems:'center' still centres the title inside the taller box.
   rowBody: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowNoSelect: { userSelect: 'none', /* a swipe row permits only VERTICAL panning, so a horizontal swipe never scrolls the list under it on web — the owner, 2026-09-06 */ touchAction: 'pan-y' } as import('react-native').ViewStyle,
-  sharedTitle: { color: T.text, fontSize: 22, fontWeight: '800' },
+  sharedTitle: { color: T.text, fontSize: 22, fontWeight: '500' },
   sharedDate: { color: T.dim, fontSize: 13, marginTop: 2 },
-  sharedFolderChip: { color: T.text, fontSize: 15, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
+  sharedFolderChip: { color: T.text, fontSize: 15, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   gripHidden: { opacity: 0 },
   editBackdropFill: { flexGrow: 1, minHeight: 160 },
   pickGo: { backgroundColor: T.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  pickGoText: { color: T.accentInk, fontSize: 14, fontWeight: '700' },
+  pickGoText: { color: T.accentInk, fontSize: 14, fontWeight: '600' },
   // The variant picker and its menu. The menu is an ordinary block under the
   // scale row, not an absolute overlay: inside a Scroll an absolutely
   // positioned menu is clipped by its own row on the web.
@@ -2102,7 +2104,7 @@ const s = themed(() => StyleSheet.create({
   variantOpt: { paddingHorizontal: 12, paddingVertical: 10 },
   variantOptOn: { backgroundColor: T.accentSoft },
   variantOptText: { color: T.text, fontSize: 14 },
-  variantOptTextOn: { color: T.accent, fontWeight: '700' },
+  variantOptTextOn: { color: T.accent, fontWeight: '600' },
   variantEmpty: { color: T.muted, fontSize: 13, lineHeight: 19, padding: 12 },
   varCard: {
     width: '100%', maxWidth: 380, maxHeight: '80%', backgroundColor: T.surface,
@@ -2118,16 +2120,15 @@ const s = themed(() => StyleSheet.create({
   varOpen: { paddingBottom: 10, gap: 8 },
   varSec: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   varBox: {
-    width: 20, height: 20, borderRadius: 5, borderWidth: 2, borderColor: T.muted,
+    width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: T.muted,
     alignItems: 'center', justifyContent: 'center',
   },
   varBoxOn: { backgroundColor: T.accent, borderColor: T.accent },
-  varBoxTick: { color: T.accentInk, fontSize: 12, fontWeight: '700', lineHeight: 14 },
   varSecText: { color: T.text, fontSize: 15, flex: 1 },
   dateChip: { color: T.gold, fontSize: 12, paddingHorizontal: 6 },
   dateBackdrop: { flex: 1, backgroundColor: '#0009', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dateCard: { width: '100%', maxWidth: 340, backgroundColor: T.surface, borderRadius: 14, borderWidth: 1, borderColor: T.line, padding: 16, gap: 12 },
-  dateTitle: { color: T.text, fontSize: 15, fontWeight: '600' },
+  dateTitle: { color: T.text, fontSize: 15, fontWeight: '500' },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 4 },
   rowGrip: { width: 16, alignItems: 'center', justifyContent: 'center' },
   rowGripText: { color: T.lineSoft, fontSize: 13, userSelect: 'none' },
@@ -2152,30 +2153,30 @@ const s = themed(() => StyleSheet.create({
   // pill as Delete rather than the smaller one it had in the corner.
   footActs: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   copyBtnText: { color: T.dim, fontSize: 15, borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, overflow: 'hidden' },
-  ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: T.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: T.surface },
+  ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: T.surface },
   backText: { color: T.accent, fontSize: 15, fontWeight: '600' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   // Reading: the title as a heading, not a field.
   readHead: { gap: 2, marginBottom: 2 },
-  readTitle: { color: T.text, fontSize: 24, fontWeight: '800', lineHeight: 30 },
+  readTitle: { color: T.text, fontSize: 24, fontWeight: '500', lineHeight: 30 },
   readDate: { color: T.dim, fontSize: 13 },
   // The ⋯ ends the header row (its paddingRight keeps it clear of the sync dot).
   moreWrap: { marginLeft: 'auto' },
   moreMenu: { position: 'absolute', top: 58, right: 88, minWidth: 190, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 12, paddingVertical: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   moreRow: { paddingHorizontal: 16, paddingVertical: 12 },
   moreRowText: { color: T.text, fontSize: 15, fontWeight: '600' },
-  addDate: { borderWidth: 1, borderColor: T.accent, borderStyle: 'dashed', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  addDate: { borderWidth: 1, borderColor: T.accent, borderStyle: 'dashed', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
   addDateText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   footRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
   saved: { color: T.muted, fontSize: 12 },
   // The word turns with the state; a grey 'Not saved' would read as furniture.
-  savedBad: { color: T.danger, fontWeight: '700' },
+  savedBad: { color: T.danger, fontWeight: '600' },
   title: {
     flex: 1,
     color: T.text,
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '600',
     backgroundColor: T.surface,
     borderWidth: 1,
     borderColor: T.line,
@@ -2198,7 +2199,7 @@ const s = themed(() => StyleSheet.create({
     marginVertical: 6,
     gap: 2,
   },
-  recipeTag: { color: T.accent, fontSize: 11, fontWeight: '800', fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: 0.6 },
+  recipeTag: { color: T.accent, fontSize: 11, fontWeight: '600', fontStyle: 'italic', textTransform: 'uppercase', letterSpacing: 0.6 },
   // The editor's version of the same thing, kept SMALL on purpose: one quiet
   // quoted chip standing where the recipe is, never as tall as the recipe.
   recipeBlob: {
@@ -2226,10 +2227,10 @@ const s = themed(() => StyleSheet.create({
   scalePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: T.line },
   scalePillOn: { borderColor: T.accent, backgroundColor: T.accent + '22' },
   scaleText: { color: T.dim, fontSize: 14 },
-  scaleTextOn: { color: T.accent, fontWeight: '700' },
+  scaleTextOn: { color: T.accent, fontWeight: '600' },
   scaleNote: { color: T.muted, fontSize: 12, flexShrink: 1 },
   rtText: { color: T.text, fontSize: 16, lineHeight: 24, flexShrink: 1 },
-  rtBold: { fontWeight: '700' },
+  rtBold: { fontWeight: '600' },
   rtItalic: { fontStyle: 'italic' },
   rtUnder: { textDecorationLine: 'underline' },
   body: {

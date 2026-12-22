@@ -131,7 +131,7 @@ const s = themed(() => StyleSheet.create({
   account: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   // A block of its own, so a narrow bar ends the name in the shared ellipsis instead of cutting it mid-letter.
   titleClip: (isWeb ? { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : {}) as object,
-  title: { fontSize: 24, fontWeight: '800', lineHeight: 28, color: T.text, fontFamily: FONT },
+  title: { fontSize: 24, fontWeight: '500', lineHeight: 28, color: T.text, fontFamily: FONT },
   status: { fontSize: 11, color: T.dim, maxWidth: 110 },
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   pickerSlot: { flexDirection: 'row', alignItems: 'center' },
@@ -140,6 +140,6 @@ const s = themed(() => StyleSheet.create({
   icon44: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   toolbar: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, minWidth: 0 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0, width: '100%' },
-  pill: { borderWidth: 1, borderColor: T.line, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
+  pill: { borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
   pillText: { fontSize: 13, color: T.text },
 }));

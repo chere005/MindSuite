@@ -149,9 +149,10 @@ function renderedFiles(catalog) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="fonts/suite.css">
 <title>ReadMind software licenses</title>
 <style>
-  body { margin: 2rem auto; padding: 0 1rem; max-width: 48rem; font: 1rem/1.55 system-ui; }
+  body { margin: 2rem auto; padding: 0 1rem; max-width: 48rem; font: 1rem/1.55 "Source Sans 3", sans-serif; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 </style>
 <main>

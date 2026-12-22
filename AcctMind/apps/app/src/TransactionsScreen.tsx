@@ -5,10 +5,9 @@
 import {
   createContext, memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
-import {
-  Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text,
-  TextInput, View, type PanResponderInstance,
-} from 'react-native';
+import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, View, type PanResponderInstance } from 'react-native';
+import { Text, TextInput } from './Typography';
+import { CheckMark } from './components/CheckMark';
 import {
   EMPTY_TXN_FILTER, INCOME, INCOME_NAME, LONG_PRESS_MS, amountDigits, amountInput, amountSeed, claimsSwipe,
   clearedTotal, dropTarget, filterTransactions, foldLevel, formatAmount, formatDay, hasTxnFilter, parseAmount, pickTap, rowTap,
@@ -1211,7 +1210,7 @@ function Row({
         testID={`txn-pick-${txn.id}`}
       >
         <View style={[styles.box, styles.boxRound, picked && styles.boxPicked]}>
-          {picked && <Text style={styles.boxTick}>✓</Text>}
+          {picked && <CheckMark size={10} color={T.bg} />}
         </View>
       </Pressable>}
       <View style={styles.rowMain}>
@@ -1353,7 +1352,7 @@ function Row({
       {readOnly ? (
         // A plain tick, as in the wide read-only table: not a checkbox.
         <View style={styles.clearedCol} testID={`txn-cleared-${txn.id}`}>
-          {txn.cleared === true && <Text style={styles.readTick}>✓</Text>}
+          {txn.cleared === true && <CheckMark size={12} color={T.positive} />}
         </View>
       ) : <Pressable
         onPress={onTap(onCleared === undefined ? undefined : () => onCleared(txn.cleared !== true))}
@@ -1364,7 +1363,7 @@ function Row({
         testID={`txn-cleared-${txn.id}`}
       >
         <View style={[styles.box, txn.cleared && styles.boxOn]}>
-          {txn.cleared && <Text style={styles.boxTick}>✓</Text>}
+          {txn.cleared && <CheckMark size={10} color={T.bg} />}
         </View>
       </Pressable>}
       </Pressable>
@@ -1973,7 +1972,7 @@ const styles = StyleSheet.create({
     backgroundColor: T.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
   },
   inlineSignOn: { backgroundColor: T.accent, borderColor: T.accent },
-  inlineSignText: { color: T.dim, fontSize: 13, fontWeight: '700' },
+  inlineSignText: { color: T.dim, fontSize: 13, fontWeight: '600' },
   inlineSignTextOn: { color: '#ffffff' },
   // The target: as tall as the row and no taller — see Action.
   actionHit: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
@@ -2013,8 +2012,8 @@ const styles = StyleSheet.create({
   // byte, so the two checkboxes in this app read as one control.
   clearedCol: { width: 22, alignItems: 'center', justifyContent: 'center' },
   box: {
-    width: 15, height: 15, borderRadius: 4,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.dim,
+    width: 16, height: 16, borderRadius: 5,
+    borderWidth: 2, borderColor: T.dim,
     alignItems: 'center', justifyContent: 'center',
   },
   boxOn: { backgroundColor: T.dim, borderColor: T.dim },
@@ -2024,8 +2023,6 @@ const styles = StyleSheet.create({
   // bank decided; a selection is something you are doing right now, and the
   // one colour the app uses for "you did this" is the accent.
   boxPicked: { backgroundColor: T.accent, borderColor: T.accent },
-  boxTick: { color: T.bg, fontSize: 10, lineHeight: 12 },
-  readTick: { color: T.positive, fontSize: 14 },
   empty: { alignItems: 'center', gap: SPACE.xs, padding: SPACE.xl },
   emptyTitle: { color: T.text, fontSize: 17 },
   emptyBody: { color: T.dim, fontSize: 15 },

@@ -15,7 +15,8 @@
  * while the review is open.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text, TextInput } from '../Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOW_CONFIDENCE } from '@calmind/core';
 import { themed, T } from '../theme';
@@ -245,7 +246,7 @@ const soft = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}33` : hex);
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.line },
-  title: { flex: 1, textAlign: 'center', color: T.text, fontSize: 17, fontWeight: '600' },
+  title: { flex: 1, textAlign: 'center', color: T.text, fontSize: 17, fontWeight: '500' },
   headSpacer: { width: 96 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 24 },
   chooseRow: { flexDirection: 'row', gap: 12, flexWrap: 'wrap', justifyContent: 'center' },

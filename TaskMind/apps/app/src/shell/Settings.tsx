@@ -27,10 +27,10 @@ export function Settings({ theme, account, openAccount, close }: { theme: string
 
 const s = themed(() => StyleSheet.create({
   body: { padding: 24 },
-  title: { fontSize: 22, fontWeight: '700', marginBottom: 12, color: T.text, fontFamily: FONT },
+  title: { fontSize: 22, fontWeight: '500', marginBottom: 12, color: T.text, fontFamily: FONT },
   dim: { color: T.dim, fontSize: 14, lineHeight: 22.4, marginBottom: 14, fontFamily: FONT },
   link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   linkText: { color: T.accent, fontSize: 15, fontFamily: FONT },
-  quiet: { alignSelf: 'flex-start', marginTop: 20, minHeight: 44, paddingVertical: 10, paddingHorizontal: 20, borderWidth: 1, borderColor: T.line, borderRadius: 8, justifyContent: 'center' },
+  quiet: { alignSelf: 'flex-start', marginTop: 20, minHeight: 44, paddingVertical: 10, paddingHorizontal: 20, borderWidth: 1, borderColor: T.line, borderRadius: 999, justifyContent: 'center' },
   quietText: { color: T.dim, fontSize: 14, fontFamily: FONT },
 }));

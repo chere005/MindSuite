@@ -9,7 +9,8 @@
  * react-native-web, so a control is precisely as big as it is drawn in a
  * browser and bigger on native. The web is the size that has to be right.
  */
-import { Pressable, StyleSheet, Text, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
+import { Text } from './Typography';
 import { T, TAP } from './theme';
 
 export function Toggle({ label, on, onPress, accessibilityLabel, testID, style, children }: {

@@ -188,13 +188,13 @@ export function SidebarLabel({ label, colors }: { label: string; colors: WideCol
 }
 
 /** One sidebar row: a section, a folder, an account. */
-export function SidebarItem({ label, rounded = false, count, active = false, onPress, colors, testID, leading, trailing }: {
-  label: string; rounded?: boolean; count?: string | number | null; active?: boolean; onPress?: () => void; colors: WideColors;
+export function SidebarItem({ label, count, active = false, onPress, colors, testID, leading, trailing }: {
+  label: string; count?: string | number | null; active?: boolean; onPress?: () => void; colors: WideColors;
   testID?: string; leading?: React.ReactNode; trailing?: React.ReactNode;
 }) {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}
-      style={({ pressed }) => [s.item, rounded && s.rounded, active && { backgroundColor: colors.selected }, pressed && !active && { opacity: 0.7 }]}>
+      style={({ pressed }) => [s.item, active && { backgroundColor: colors.selected }, pressed && !active && { opacity: 0.7 }]}>
       {leading}
       <Text style={[s.itemText, { color: active ? colors.selectedText : colors.text }, active && s.itemActive]} numberOfLines={1}>{label}</Text>
       {count != null && count !== '' && <Text style={[s.count, { color: active ? colors.selectedText : colors.dim }]}>{count}</Text>}
@@ -214,8 +214,7 @@ const s = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingTop: 2, paddingBottom: 10 },
   title: { flex: 1, fontSize: 18, fontWeight: '600' },
   label: { fontSize: 12, fontWeight: '500', paddingHorizontal: 8, paddingTop: 14, paddingBottom: 4 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6 },
-  rounded: { borderRadius: 16, paddingHorizontal: 10 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16 },
   itemText: { flex: 1, fontSize: 14 },
   itemActive: { fontWeight: '600' },
   count: { fontSize: 13, fontVariant: ['tabular-nums'] },

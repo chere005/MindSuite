@@ -74,7 +74,6 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
       <Btn key={d} className={selected ? 'date-row selected' : 'date-row'} data={{ date: d }} label={label} aria={{ current: selected ? 'date' : 'false' }}
         style={[s.row, phone && s.rowPhone, selected && s.rowSelected]} onLayout={e => { rowY.current[d] = e.nativeEvent.layout.y; }}
         onPress={() => { ctx.go(d); close(); }}>
-        {selected && <View style={s.rowMark} />}
         <Txt className="date-number" style={s.num}>{number}</Txt>
         <Txt className="date-label" style={s.rowLabel} numberOfLines={1}>{name}</Txt>
       </Btn>
@@ -154,28 +153,27 @@ const s = themed(() => StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9 },
   brand: { height: 64, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10 },
   logo: { width: 30, height: 30, borderRadius: 8 },
-  brandText: { fontSize: 19, letterSpacing: -0.5, fontWeight: '700', color: T.text, fontFamily: FONT },
-  switch: { flexDirection: 'row', gap: 3, backgroundColor: T.bg, borderWidth: 1, borderColor: T.lineSoft, borderRadius: 9, padding: 3, marginHorizontal: 7, marginBottom: 14 },
-  switchBtn: { flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 6, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
+  brandText: { fontSize: 19, letterSpacing: -0.5, fontWeight: '600', color: T.text, fontFamily: FONT },
+  switch: { flexDirection: 'row', gap: 3, backgroundColor: T.bg, borderWidth: 1, borderColor: T.lineSoft, borderRadius: 999, padding: 3, marginHorizontal: 7, marginBottom: 14 },
+  switchBtn: { flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 999, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
   switchOn: { backgroundColor: T.surface2 },
   switchText: { fontSize: 12, color: T.dim },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4, paddingHorizontal: 9, paddingBottom: 8, gap: 8 },
-  headingText: { fontSize: 13, fontWeight: '600', color: T.text },
-  quiet: { borderWidth: 1, borderColor: T.line, borderRadius: 7, paddingVertical: 7, paddingHorizontal: 12, justifyContent: 'center' },
+  headingText: { fontSize: 13, fontWeight: '500', color: T.text },
+  quiet: { borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14, justifyContent: 'center' },
   quietText: { fontSize: 12, color: T.text },
   weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 4 },
   datesHeading: { fontSize: 12, fontWeight: '500', color: T.dim },
   icon32: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   icon44: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   dates: { flex: 1, minHeight: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 30, borderRadius: 8, paddingHorizontal: 8, marginBottom: 2, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 30, borderRadius: 16, paddingHorizontal: 12, marginBottom: 2, overflow: 'hidden' },
   rowPhone: { height: undefined, minHeight: 48 },
   rowSelected: { backgroundColor: T.accentSoft },
-  rowMark: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: T.accent },
   num: { fontWeight: '500', width: 22, fontSize: 13, color: T.text },
   rowLabel: { flex: 1, minWidth: 0, fontSize: 13, color: T.text },
   tools: { flexDirection: 'column', gap: 6, paddingTop: 10, paddingBottom: 4, borderTopWidth: 1, borderTopColor: T.lineSoft },
-  drawerSwitch: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginHorizontal: 7, paddingHorizontal: 10, borderRadius: 9 },
+  drawerSwitch: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginHorizontal: 7, paddingHorizontal: 10, borderRadius: 999 },
   toggle: { width: 34, height: 20, borderRadius: 10, borderWidth: 1, borderColor: T.line, backgroundColor: T.bg, justifyContent: 'center', paddingHorizontal: 2 },
   toggleOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
   knob: { width: 14, height: 14, borderRadius: 7, backgroundColor: T.muted },

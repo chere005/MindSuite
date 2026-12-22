@@ -7,6 +7,7 @@ import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
 import { Box, Btn, Dom, Txt, isWeb } from '../../ui';
 import { cls } from '../../web';
+import { CheckMark } from '../../components/CheckMark';
 
 /**
  * The one chore row of the Chores view (Day, Week and Month), and how a tap on it is written (the DOM app's panels/chores/ChoreRow.ts). A row
@@ -58,6 +59,9 @@ const hex = (c: string) => { const h = c.replace('#', ''); const f = h.length ==
 /** `share` of `a` over `b` (CSS color-mix(in srgb, a share, b)). */
 export const mixHex = (a: string, b: string, share: number) => '#' + hex(a).map((v, i) => Math.round(v * share + hex(b)[i] * (1 - share)).toString(16).padStart(2, '0')).join('');
 export const alpha = (c: string, a: number) => { const [r, g, b] = hex(c); return `rgba(${r}, ${g}, ${b}, ${a})`; };
+const luminance = (c: string) => hex(c).map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+/** WCAG contrast ratio, 1 to 21. */
+export const contrast = (a: string, b: string) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 /** The DOM app's --warn: a red leaned toward the theme's text. */
 export const warn = () => mixHex('#e5534b', T.text, 0.55);
 /** A text colour on a web element that is not a Text (a button, a list item): the e2e contrast checks read the element's own colour. */
@@ -82,13 +86,13 @@ function Circle({ row, size, chip, t, onPress }: { row: ChoreRow; size: RowSize;
     // On the web the page's own checkbox, as the Day's to-do circle is (app.css draws it: round, its reach and its tick from these variables).
     return <Dom tag="input" type="checkbox" aria-label={label} checked={row.done} onChange={onPress}
       style={[cls('ch-circle'), { width: cs, height: cs, marginLeft: size === 'cell' ? 0 : 2, marginRight: size === 'cell' ? 0 : 2, borderColor: ring, backgroundColor: row.done ? fill : 'transparent',
-        '--circle-fg': tick, '--reach-v': `${v}px`, '--reach-h': `${h}px`, '--tick': `${cs * 0.66}px`, '--tick-line': `${cs - 3}px` }]} />;
+        '--circle-fg': tick, '--reach-v': `${v}px`, '--reach-h': `${h}px`, '--tick': `${Math.round(cs * 0.62)}px` }]} />;
   }
   return (
     <Btn className="ch-circle" role="checkbox" aria={{ checked: String(row.done) }} label={`${row.done ? 'Reopen' : 'Complete'} ${row.title}`}
       hitSlop={{ top: v, bottom: v, left: h, right: h }} onPress={onPress}
       style={[s.circle, { width: cs, height: cs, borderRadius: cs / 2, borderColor: ring, marginHorizontal: size === 'cell' ? 0 : 2 }, row.done && { backgroundColor: fill }]}>
-      {row.done ? <Txt aria-hidden style={[s.tick, { fontSize: cs * 0.66, lineHeight: cs - 3, color: tick }]}>✓</Txt> : null}
+      {row.done ? <CheckMark size={Math.round(cs * 0.62)} color={tick} /> : null}
       {isWeb ? <Reach v={v} h={h} /> : null}
     </Btn>
   );
@@ -223,9 +227,8 @@ const s = themed(() => StyleSheet.create({
   rowList: { minHeight: 46, paddingLeft: 8, paddingRight: 10 },
   rowCell: { flexShrink: 0, gap: 4, minHeight: 18, paddingHorizontal: 5 },
   rowWrap: { flexWrap: 'wrap', rowGap: 0 },
-  circle: { position: 'relative', zIndex: 1, flexShrink: 0, borderWidth: 1.5, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 0 },
-  tick: { textAlign: 'center', fontWeight: '400' },
-  ghost: { flexShrink: 0, borderWidth: 1.5, borderStyle: 'dashed' },
+  circle: { position: 'relative', zIndex: 1, flexShrink: 0, borderWidth: 2, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 0 },
+  ghost: { flexShrink: 0, borderWidth: 2, borderStyle: 'dashed' },
   title: { flex: 1, minWidth: 0, paddingVertical: 3 },
   titlePlain: {},
   titleBtn: { alignItems: 'flex-start', justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0 },
@@ -237,7 +240,7 @@ const s = themed(() => StyleSheet.create({
   nowrap: { whiteSpace: 'nowrap' } as unknown as TextStyle,
   // The month list's title wraps, a long word anywhere, rather than run under the date chip.
   wrapAnywhere: { maxWidth: '100%', overflowWrap: 'anywhere', wordBreak: 'break-word' } as unknown as TextStyle,
-  chip: { flexShrink: 0, fontSize: 11, lineHeight: 14, color: T.dim, paddingVertical: 1, paddingHorizontal: 6, borderWidth: 1, borderColor: T.line, borderRadius: 6, ...(isWeb ? { whiteSpace: 'nowrap' } as object : {}) },
+  chip: { flexShrink: 0, fontSize: 11, lineHeight: 14, color: T.dim, paddingVertical: 1, paddingHorizontal: 6, borderWidth: 1, borderColor: T.line, borderRadius: 999, ...(isWeb ? { whiteSpace: 'nowrap' } as object : {}) },
   chipCell: {},
   chipBtn: { position: 'relative', flexShrink: 0, paddingVertical: 3, paddingHorizontal: 8, borderWidth: 1, borderColor: T.line, borderRadius: 999, backgroundColor: 'transparent' },
   chipBtnCell: { paddingVertical: 0, paddingHorizontal: 6 },
@@ -246,7 +249,7 @@ const s = themed(() => StyleSheet.create({
   chipBtnTextCell: { fontSize: 11, lineHeight: 14 },
   date: { marginLeft: 'auto', paddingVertical: 3, paddingHorizontal: 9 },
   dateText: { fontSize: 12 },
-  btn: { position: 'relative', flexShrink: 0, alignSelf: 'stretch', marginVertical: 3, paddingHorizontal: 8, minWidth: 36, borderWidth: 1, borderColor: T.line, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  btn: { position: 'relative', flexShrink: 0, alignSelf: 'stretch', marginVertical: 3, paddingHorizontal: 8, minWidth: 36, borderWidth: 1, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   btnText: { fontSize: 12, color: T.text },
   labelBox: { margin: 0, paddingTop: 8, paddingBottom: 3 },
   labelDesk: { paddingTop: 10, paddingBottom: 2 },

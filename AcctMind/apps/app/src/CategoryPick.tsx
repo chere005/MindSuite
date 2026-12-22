@@ -15,7 +15,8 @@
  * "groceries" out of "Food & groceries".
  */
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Text, TextInput } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { INCOME, INCOME_NAME, filterByName, type Category, type CategoryChoice } from '@acctmind/core';
 import { Dot } from './Dot';
@@ -194,7 +195,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   wideMenu: { width: 460, maxHeight: 520, flexShrink: 1 },
-  menuTitle: { color: T.text, fontSize: 18, fontWeight: '600', paddingHorizontal: SPACE.lg, paddingTop: SPACE.md },
+  menuTitle: { color: T.text, fontSize: 18, fontWeight: '500', paddingHorizontal: SPACE.lg, paddingTop: SPACE.md },
   search: {
     minHeight: TAP, color: T.text, fontSize: 17, paddingHorizontal: SPACE.lg,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,

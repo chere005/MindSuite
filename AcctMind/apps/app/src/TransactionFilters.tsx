@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   EMPTY_TXN_FILTER, formatDay, today, validTxnDateRange,
@@ -149,9 +150,9 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#00000088', paddingHorizontal: SPACE.md },
   card: { width: '100%', maxWidth: 420, maxHeight: '100%', borderRadius: 16, overflow: 'hidden', backgroundColor: T.card },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.md },
-  title: { color: T.text, fontSize: 20, fontWeight: '700' },
+  title: { color: T.text, fontSize: 20, fontWeight: '500' },
   button: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: SPACE.sm },
-  primary: { color: T.accent, fontWeight: '700', fontSize: 16 },
+  primary: { color: T.accent, fontWeight: '600', fontSize: 16 },
   secondary: { color: T.dim, fontSize: 15 },
   disabled: { color: T.faint },
   scroll: { flexGrow: 0, flexShrink: 1 },
@@ -168,7 +169,7 @@ const styles = StyleSheet.create({
   date: { flex: 1, minHeight: TAP, justifyContent: 'center', paddingLeft: SPACE.sm },
   clearDate: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
   error: { color: T.danger, fontSize: 13 },
-  status: { flex: 1, minHeight: TAP, borderRadius: 8, backgroundColor: T.bg, justifyContent: 'center', alignItems: 'center' },
+  status: { flex: 1, minHeight: TAP, borderRadius: 999, backgroundColor: T.bg, justifyContent: 'center', alignItems: 'center' },
   selected: { backgroundColor: T.accent },
   statusText: { color: T.text, fontSize: 14 },
   statusOn: { color: '#fff', fontWeight: '600' },

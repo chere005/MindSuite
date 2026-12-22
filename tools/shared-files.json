@@ -1,9 +1,16 @@
 {
   "version": 1,
   "groups": [
-    {"id":"watch-font-400","origin":"packages/typography/SourceSans3_400Regular.ttf","copies":["CalMind/apps/app/targets/appwidget/SourceSans3_400Regular.ttf","CalMind/apps/app/targets/watch/SourceSans3_400Regular.ttf","CalMind/apps/app/targets/watchwidget/SourceSans3_400Regular.ttf"]},
-    {"id":"watch-font-500","origin":"packages/typography/SourceSans3_500Medium.ttf","copies":["CalMind/apps/app/targets/appwidget/SourceSans3_500Medium.ttf","CalMind/apps/app/targets/watch/SourceSans3_500Medium.ttf","CalMind/apps/app/targets/watchwidget/SourceSans3_500Medium.ttf"]},
-    {"id":"watch-font-600","origin":"packages/typography/SourceSans3_600SemiBold.ttf","copies":["CalMind/apps/app/targets/appwidget/SourceSans3_600SemiBold.ttf","CalMind/apps/app/targets/watch/SourceSans3_600SemiBold.ttf","CalMind/apps/app/targets/watchwidget/SourceSans3_600SemiBold.ttf"]},
+    {"id": "watch-font-400", "origin": "packages/typography/SourceSans3_400Regular.ttf", "copies": ["CalMind/apps/app/targets/appwidget/SourceSans3_400Regular.ttf", "CalMind/apps/app/targets/watch/SourceSans3_400Regular.ttf", "CalMind/apps/app/targets/watchwidget/SourceSans3_400Regular.ttf"]},
+    {"id": "watch-font-500", "origin": "packages/typography/SourceSans3_500Medium.ttf", "copies": ["CalMind/apps/app/targets/appwidget/SourceSans3_500Medium.ttf", "CalMind/apps/app/targets/watch/SourceSans3_500Medium.ttf", "CalMind/apps/app/targets/watchwidget/SourceSans3_500Medium.ttf"]},
+    {"id": "watch-font-600", "origin": "packages/typography/SourceSans3_600SemiBold.ttf", "copies": ["CalMind/apps/app/targets/appwidget/SourceSans3_600SemiBold.ttf", "CalMind/apps/app/targets/watch/SourceSans3_600SemiBold.ttf", "CalMind/apps/app/targets/watchwidget/SourceSans3_600SemiBold.ttf"]},
+
+    {"id": "typography-suite-css", "origin": "packages/typography/web/suite.css", "copies": ["Desktop/fonts/suite.css", "ReadMind/public/fonts/suite.css"]},
+    {"id": "typography-source-sans-3-woff2", "origin": "packages/typography/web/source-sans-3.woff2", "copies": ["CalMind/apps/desktop/shell/fonts/source-sans-3.woff2", "Desktop/fonts/source-sans-3.woff2", "ReadMind/public/fonts/source-sans-3.woff2"]},
+    {"id": "typography-source-sans-3-italic-woff2", "origin": "packages/typography/web/source-sans-3-italic.woff2", "copies": ["Desktop/fonts/source-sans-3-italic.woff2", "ReadMind/public/fonts/source-sans-3-italic.woff2"]},
+    {"id": "app-components-check-mark-tsx", "origin": "CalMind/apps/app/src/components/CheckMark.tsx", "copies": ["MealMind/app/src/components/CheckMark.tsx", "AcctMind/apps/app/src/components/CheckMark.tsx", "PlanMind/apps/app/src/components/CheckMark.tsx"]},
+    {"id": "suite-typography", "origin": "CalMind/apps/app/src/Typography.tsx", "copies": ["PlanMind/apps/app/src/Typography.tsx", "AcctMind/apps/app/src/Typography.tsx", "TaskMind/apps/app/src/Typography.tsx", "MealMind/app/src/Typography.tsx"]},
+
     {
       "id": "app-components-license-notices-tsx",
       "origin": "CalMind/apps/app/src/components/LicenseNotices.tsx",

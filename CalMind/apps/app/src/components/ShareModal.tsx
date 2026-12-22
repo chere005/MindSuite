@@ -13,6 +13,7 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
+import { CheckMark } from './CheckMark';
 import * as Clipboard from 'expo-clipboard';
 import { byRecOrd, SHARE_ID, shareOf, shareSelFor, type AnyRec, type Rec, type Share } from '@calmind/core';
 import { useStore } from '../store';
@@ -66,7 +67,7 @@ export function ShareModal({ onClose }: { onClose: () => void }) {
     const on = ticks[bucket].includes(id);
     return (
       <Pressable key={id} testID={`share-${bucket}-${name}`} style={s.row} onPress={() => toggle(bucket, id)}>
-        <View style={[s.box, on && s.boxOn]}>{on && <Text style={s.boxTick}>✓</Text>}</View>
+        <View style={[s.box, on && s.boxOn]}>{on && <CheckMark size={13} color={T.accentInk} />}</View>
         <View style={[s.dot, { backgroundColor: color }]} />
         <Text style={s.rowText}>{name}</Text>
       </Pressable>
@@ -185,19 +186,18 @@ export function ShareModal({ onClose }: { onClose: () => void }) {
 const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 20 },
   card: { width: '100%', maxWidth: 420, maxHeight: '85%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 20 },
-  h2: { color: T.text, fontSize: 20, fontWeight: '800', marginBottom: 10 },
+  h2: { color: T.text, fontSize: 20, fontWeight: '600', marginBottom: 10 },
   scroll: { flexGrow: 0 },
   empty: { color: T.dim, fontSize: 14, lineHeight: 21, marginBottom: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7 },
-  partnerName: { color: T.text, fontSize: 16, fontWeight: '700', flex: 1 },
+  partnerName: { color: T.text, fontSize: 16, fontWeight: '600', flex: 1 },
   badge: { color: T.muted, fontSize: 12 },
-  badgeOn: { color: T.accent, fontWeight: '700' },
+  badgeOn: { color: T.accent, fontWeight: '600' },
   addField: { flex: 1 },
   forLabel: { color: T.dim, fontSize: 14 },
-  group: { color: T.gold, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 14, marginBottom: 2 },
-  box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
-  boxTick: { color: T.accent, fontSize: 13, fontWeight: '800' },
+  group: { color: T.gold, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 14, marginBottom: 2 },
+  box: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: T.muted, alignItems: 'center', justifyContent: 'center' },
+  boxOn: { borderColor: T.accent, backgroundColor: T.accent },
   dot: { width: 12, height: 12, borderRadius: 6 },
   rowText: { color: T.text, fontSize: 15, flex: 1 },
   footRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12 },

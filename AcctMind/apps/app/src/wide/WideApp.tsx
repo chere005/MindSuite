@@ -13,7 +13,8 @@
  * `quickDraft`, `ledgerAccess`).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import {
   addTxn, accountBalances, applyDraft, draftOf, budgetCategories, budgetSheet, budgetStart, formatAmount, live, makeTxn, monthSet, newId,
   putBudget, putLine, putSnooze, REORDER_GAP, setCleared, syncLine, tombstone, touch, updateTxn,

@@ -17,6 +17,7 @@ await cp(path.join(exp, '_expo'), path.join(pub, '_expo'), { recursive: true });
 try { await cp(path.join(exp, 'assets'), path.join(pub, 'assets'), { recursive: true }); } catch { /* an export with no static assets */ }
 await mkdir(path.join(pub, 'assets'), { recursive: true });
 await cp(path.join(exp, entry), path.join(pub, 'assets/app.js'));
+await cp('../packages/typography/web', path.join(pub, 'assets/fonts'), { recursive: true });
 await cp('apps/app/web/app.css', path.join(pub, 'assets/app.css'));
 await mkdir('dist/protected', { recursive: true });
 await cp('server/lib', 'dist/protected/lib', { recursive: true, filter: (src) => !/(^|\/)\.DS_Store$/.test(src) });

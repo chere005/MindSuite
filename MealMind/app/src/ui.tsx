@@ -292,7 +292,7 @@ export function CircleBtn({
   const icon = DRAWN[glyph] ? (
     <DrawnGlyph glyph={glyph} size={size * 0.55} color={active ? T.accent : color} />
   ) : (
-    <Text style={{ color: active ? T.accent : color, fontSize: size * 0.55, lineHeight: size * 0.62, fontWeight: '700' }}>{glyph}</Text>
+    <Text style={{ color: active ? T.accent : color, fontSize: size * 0.55, lineHeight: size * 0.62, fontWeight: '600' }}>{glyph}</Text>
   );
   return (
     <Pressable
@@ -397,7 +397,7 @@ export function ConfirmDelete({ onDelete, onPressIn, size = 26, testID, forceArm
       style={[s.circle, { width: size, height: size, borderRadius: size / 2 }, armed && s.armed]}
     >
       <WebHitSlop />
-      <Text style={{ color: armed ? '#fff' : T.dim, fontSize: size * 0.55, lineHeight: size * 0.62, fontWeight: '700' }}>×</Text>
+      <Text style={{ color: armed ? '#fff' : T.dim, fontSize: size * 0.55, lineHeight: size * 0.62, fontWeight: '600' }}>×</Text>
     </Pressable>
   );
 }
@@ -534,7 +534,7 @@ const s = themed(() => StyleSheet.create({
   pillCompact: { height: 26, paddingVertical: 3 },
   pillPrimary: { backgroundColor: T.accentInk, borderColor: T.accentInk },
   pillText: { color: T.text, fontSize: 14 },
-  pillTextPrimary: { color: T.accent, fontWeight: '700' },
+  pillTextPrimary: { color: T.accent, fontWeight: '600' },
   circle: {
     borderWidth: 1,
     borderColor: T.line,

@@ -8,7 +8,8 @@
  * every date rule it uses — the grid, the clamping, the labels — comes from
  * core and is already covered by `spec/day.json`.
  */
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { WEEKDAYS, addMonths, monthGrid, monthLabel, startOfMonth, today } from '@acctmind/core';
@@ -133,8 +134,8 @@ const styles = StyleSheet.create({
   cell: { flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   cellOn: { backgroundColor: T.accent },
   cellText: { color: T.text, fontSize: 15 },
-  cellToday: { color: T.accent, fontWeight: '700' },
-  cellTextOn: { color: '#ffffff', fontWeight: '700' },
+  cellToday: { color: T.accent, fontWeight: '600' },
+  cellTextOn: { color: '#ffffff', fontWeight: '600' },
   foot: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: SPACE.sm },
   footBtn: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: SPACE.md },
   footText: { color: T.accent, fontSize: 16 },

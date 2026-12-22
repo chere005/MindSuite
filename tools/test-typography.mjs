@@ -7,25 +7,26 @@ import { createRequire } from 'node:module';
 import { installTypography } from '../packages/typography/web.mjs';
 
 const require = createRequire(import.meta.url);
-test('CalMind ships Source Sans 3 for labels and inputs', () => {
-  const app = 'CalMind/apps/app';
-  const config = require(resolve(app, 'app.config.js'));
-  const { plugins } = typeof config === 'function' ? config({ config: {} }) : config.expo;
-  const [, options] = plugins.find(p => p[0] === 'expo-font');
-  const [android] = options.android.fonts;
-  assert.equal(android.fontFamily, 'Source Sans 3');
-  assert.deepEqual(android.fontDefinitions.map(f => f.path), options.ios.fonts);
-  for (const weight of [400, 500, 600]) {
-    assert.ok(android.fontDefinitions.some(f => f.weight === weight && f.style === 'normal'));
-  }
-  for (const file of options.ios.fonts) assert.equal(readFileSync(resolve(app, file)).readUInt32BE(0), 0x10000);
-  const root = join(app, 'src');
-  for (const name of readdirSync(root, { recursive: true })) {
-    if (!name.endsWith('.tsx') || name === 'Typography.tsx') continue;
-    const source = readFileSync(join(root, name), 'utf8');
-    assert.doesNotMatch(source, /import\s*\{[^}]*\b(?:Text|TextInput)\b[^}]*\}\s*from ['"]react-native['"]/, name);
-  }
-});
+for (const app of ['CalMind/apps/app', 'MealMind/app', 'PlanMind/apps/app', 'TaskMind/apps/app', 'AcctMind/apps/app']) {
+  test(app + ' ships the same native family for labels and inputs', () => {
+    const config = require(resolve(app, 'app.config.js'));
+    const { plugins } = typeof config === 'function' ? config({ config: {} }) : config.expo;
+    const [, options] = plugins.find(p => p[0] === 'expo-font');
+    const [android] = options.android.fonts;
+    assert.equal(android.fontFamily, 'Source Sans 3');
+    assert.deepEqual(android.fontDefinitions.map(f => f.path), options.ios.fonts);
+    for (const weight of [400, 500, 600]) {
+      assert.ok(android.fontDefinitions.some(f => f.weight === weight && f.style === 'normal'));
+    }
+    for (const file of options.ios.fonts) assert.equal(readFileSync(resolve(app, file)).readUInt32BE(0), 0x10000);
+    const root = join(app, 'src');
+    for (const name of readdirSync(root, { recursive: true })) {
+      if (!name.endsWith('.tsx') || name === 'Typography.tsx') continue;
+      const source = readFileSync(join(root, name), 'utf8');
+      assert.doesNotMatch(source, /import\s*\{[^}]*\b(?:Text|TextInput)\b[^}]*\}\s*from ['"]react-native['"]/, name);
+    }
+  });
+}
 
 test('offline export contains both variable faces and exactly one stylesheet link', t => {
   const dir = mkdtempSync(join(tmpdir(), 'suite-font-'));

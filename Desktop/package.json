@@ -41,6 +41,7 @@
 			"*.cjs",
 			"shell.html",
 			"shell.css",
+			"fonts/*",
 			"shell.js",
 			"picker.js",
 			"picker.css",

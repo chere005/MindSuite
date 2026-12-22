@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, TextInput } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
+import { TextInput } from '../../Typography';
 import { noteLanes, textLimit, type NoteLane } from '@planmind/core';
 import { tone } from '../../colors';
 import { badColor } from '../../inplace/Inline';
@@ -153,10 +154,10 @@ const ns = themed(() => StyleSheet.create({
   status: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: 11 },
   link: { fontSize: 11, textDecorationLine: 'underline' },
   gone: { display: 'none' },
-  save: { marginLeft: 'auto', minHeight: 28, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 8, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
+  save: { marginLeft: 'auto', minHeight: 28, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 999, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
   savePhone: { minHeight: 44 },
   off: { opacity: 0.5 },
-  saveText: { color: T.accentInk, fontSize: 12, fontWeight: '700' },
+  saveText: { color: T.accentInk, fontSize: 12, fontWeight: '600' },
   seg: { flexDirection: 'row', gap: 6, marginBottom: 8 },
   segBtn: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 2, paddingHorizontal: 12, borderWidth: 1, borderColor: T.line, borderRadius: 999 },
   segText: { fontSize: 12, color: T.text },

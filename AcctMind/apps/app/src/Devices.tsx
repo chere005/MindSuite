@@ -11,9 +11,8 @@
  * when it last had a peer and what it is waiting for.
  */
 import { useCallback, useState } from 'react';
-import {
-  Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as peer from './peer';
@@ -214,7 +213,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm,
   },
-  title: { color: T.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
+  title: { color: T.text, fontSize: 28, fontWeight: '500', letterSpacing: -0.5 },
   shared: { color: T.dim, fontSize: 13, lineHeight: 18 },
   // Drawn at TAP rather than padded up to it: hitSlop is a no-op on the web.
   barBtn: { minHeight: TAP, minWidth: TAP, justifyContent: 'center', alignItems: 'flex-end' },

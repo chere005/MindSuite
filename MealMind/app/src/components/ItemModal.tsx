@@ -661,7 +661,7 @@ const s = themed(() => StyleSheet.create({
   scrollInline: { padding: 16, gap: 12 },
   headRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   carried: { color: T.dim, fontSize: 13 },
-  h2: { color: T.text, fontSize: 18, fontWeight: '700' },
+  h2: { color: T.text, fontSize: 18, fontWeight: '600' },
   label: { color: T.dim, fontSize: 13 },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   // Sized to a time ("12:30pm") and no wider, as the Add screen's is — one line

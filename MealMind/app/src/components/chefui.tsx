@@ -9,7 +9,8 @@
  * pane mounts the component without it.
  */
 import { type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { CheckMark } from './CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { themed, T, THEMES_LIGHT, currentTheme } from '../theme';
 import { WebHitSlop } from '../ui';
@@ -33,7 +34,7 @@ export function TickBox({ on, onPress, label, testID, round = false }: {
     >
       <WebHitSlop slop={8} />
       <View style={[s.box, round && s.boxRound, on && s.boxOn]}>
-        {on && <Text style={s.tick}>✓</Text>}
+        {on && <CheckMark size={13} color={T.accentInk} />}
       </View>
     </Pressable>
   );
@@ -65,7 +66,6 @@ export const s = themed(() => StyleSheet.create({
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: T.muted, alignItems: 'center', justifyContent: 'center' },
   boxRound: { borderRadius: 11 },
   boxOn: { backgroundColor: T.accent, borderColor: T.accent },
-  tick: { color: T.accentInk, fontSize: 13, fontWeight: '700', lineHeight: 15 },
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 14 },
   card: { width: '100%', maxWidth: 480, maxHeight: '92%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, overflow: 'hidden' },
   fullPage: { flex: 1, backgroundColor: T.bg },

@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { TextInput } from '../Typography';
 import { CAPS, COLOR_KEYS, counter, isSolo, listDeleteImpact, nextCustomColor, type ColorKey, type ListRecord, type Mutation } from '@planmind/core';
 import { tone } from '../colors';
 import { Icon } from '../icons';
@@ -323,7 +324,7 @@ const s = themed(() => StyleSheet.create({
   error: { color: '#f29090', fontSize: 13, lineHeight: 21, marginTop: 6 },
   hidden: { display: 'none' },
   h3Line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginTop: 22, marginBottom: 10 },
-  h3: { fontSize: 11, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase', color: T.dim, marginTop: 22, marginBottom: 10, fontFamily: FONT },
+  h3: { fontSize: 11, fontWeight: '500', letterSpacing: 1.4, textTransform: 'uppercase', color: T.dim, marginTop: 22, marginBottom: 10, fontFamily: FONT },
   h3Count: { fontSize: 11, color: T.dim, fontFamily: FONT },
   dim: { color: T.dim, fontSize: 14, lineHeight: 22, marginBottom: 10 },
   text: { fontSize: 14, color: T.text, fontFamily: FONT },
@@ -345,7 +346,7 @@ const s = themed(() => StyleSheet.create({
   count: { fontSize: 11, color: T.dim, flexShrink: 0 },
   over: { color: '#f29090' },
   del: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  trash: { minWidth: 28, height: 28, paddingHorizontal: 4, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  trash: { minWidth: 28, height: 28, paddingHorizontal: 4, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   trashPhone: { minWidth: 44, height: 44 },
   armed: { backgroundColor: '#d6453d' },
   rowTray: { marginLeft: 27, marginBottom: 4 },
@@ -353,6 +354,6 @@ const s = themed(() => StyleSheet.create({
   nameLine: { position: 'relative', flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   addInput: { flex: 1, minHeight: 44, paddingVertical: 10, paddingLeft: 12, paddingRight: 64, fontSize: 16, color: T.text, backgroundColor: T.bg, borderWidth: 1, borderColor: T.line, borderRadius: 8, fontFamily: FONT },
   addCount: { position: 'absolute', right: 12 },
-  primary: { alignSelf: 'flex-start', marginTop: 14, minHeight: 42, paddingVertical: 10, paddingHorizontal: 20, backgroundColor: T.accent, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: T.accentInk, fontWeight: '700', fontSize: 14, fontFamily: FONT },
+  primary: { alignSelf: 'flex-start', marginTop: 14, minHeight: 42, paddingVertical: 10, paddingHorizontal: 20, backgroundColor: T.accent, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: T.accentInk, fontWeight: '600', fontSize: 14, fontFamily: FONT },
 }));

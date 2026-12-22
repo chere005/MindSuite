@@ -92,8 +92,8 @@ const s = themed(() => StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: T.line,
-    borderRadius: 10,
-    paddingHorizontal: 12,
+    borderRadius: 999,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     backgroundColor: T.surface,
     maxWidth: 220,
@@ -116,5 +116,5 @@ const s = themed(() => StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 11 },
   rowText: { color: T.text, fontSize: 15, flexShrink: 1 },
-  rowActive: { color: T.accent, fontWeight: '700' },
+  rowActive: { color: T.accent, fontWeight: '600' },
 }));

@@ -11,7 +11,8 @@
  * PANE-READY: renders inline, no Modal.
  */
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { doneShoppingPlan } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
@@ -99,7 +100,7 @@ const s = themed(() => StyleSheet.create({
   rootFill: { flexGrow: 1, flexBasis: 0 },
   bodyFill: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   head: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
-  h1: { color: T.text, fontSize: 20, fontWeight: '800' },
+  h1: { color: T.text, fontSize: 20, fontWeight: '500' },
   sub: { color: T.dim, fontSize: 14, marginTop: 2 },
   body: { flexGrow: 0, flexShrink: 1 },
   bodyIn: { paddingHorizontal: 16, paddingBottom: 12 },

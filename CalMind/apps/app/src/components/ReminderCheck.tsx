@@ -1,7 +1,7 @@
 import { Platform, Pressable, StyleSheet } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { T, themed } from '../theme';
 import { WebHitSlop } from '../ui';
+import { CheckMark } from './CheckMark';
 import { mixHex } from './panecolors';
 
 // Fade the folder hue toward the theme's secondary text. Fading toward
@@ -36,12 +36,7 @@ export function ReminderCheck({ testID, label, checked, overdue, compact, onPres
       aria-checked={checked} onPress={onPress} hitSlop={8}
       style={[s.circle, compact && s.compact, overdue && s.overdue, checked && s.checked]}>
       <WebHitSlop />
-      {checked && (
-        <Svg accessible={false} aria-hidden width={size} height={size} viewBox="0 0 12 12">
-          <Path d="M2 6 L4.65 8.65 L10 3.35" fill="none" stroke={T.accentInk}
-            strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
-        </Svg>
-      )}
+      {checked && <CheckMark size={size} color={T.accentInk} />}
     </Pressable>
   );
 }

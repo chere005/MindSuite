@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Platform, StyleSheet, TextInput, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { TextInput } from '../Typography';
 import type { Mutation } from '@planmind/core';
 import type { SendResult } from '../state';
 import type { PanelContext } from '../store';
@@ -342,7 +343,7 @@ export const inlineStyles = themed(() => StyleSheet.create({
   gone: { display: 'none' },
   error: { flexGrow: 1, flexShrink: 0, flexBasis: '100%', ...({ order: 10 } as object), margin: 0, fontSize: 12, lineHeight: 16, ...Platform.select({ web: { overflowWrap: 'anywhere' } as object, default: {} }) },
   delPair: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  del: { position: 'relative', flexShrink: 0, alignItems: 'center', justifyContent: 'center', minWidth: 24, height: 24, paddingHorizontal: 4, borderRadius: 6 },
+  del: { position: 'relative', flexShrink: 0, alignItems: 'center', justifyContent: 'center', minWidth: 24, height: 24, paddingHorizontal: 4, borderRadius: 999 },
   armed: { backgroundColor: ARMED_RED },
 }));
 const s = inlineStyles;

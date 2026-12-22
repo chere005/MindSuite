@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { CheckMark } from './components/CheckMark';
 import { T, TAP } from './theme';
 import { TipBubble, useTip } from './Tip';
 
@@ -15,7 +16,7 @@ export function AcceptCategory({ name, category, onPress }: {
       style={styles.target}
       testID="accept-category"
     >
-      <View style={styles.icon}><Text style={styles.tick}>✓</Text></View>
+      <View style={styles.icon}><CheckMark size={13} color={T.accent} /></View>
       <TipBubble text="Accept category" shown={tip.shown} />
     </Pressable>
   );
@@ -27,5 +28,4 @@ const styles = StyleSheet.create({
     width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: T.accent,
     alignItems: 'center', justifyContent: 'center',
   },
-  tick: { color: T.accent, fontSize: 14, fontWeight: '700' },
 });

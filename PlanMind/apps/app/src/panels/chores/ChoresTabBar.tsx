@@ -66,9 +66,10 @@ export function PeriodTabBar({ view, active, select }: { view: PlanView; active:
           <Btn key={tab} role="tab" id={day ? `day-tab-${tab}` : `wm-tab-${tab}`} className={day ? 'day-tab' : undefined} data={{ tab }}
             label={day ? undefined : LABEL[tab]} aria={{ selected: String(on), controls: controls(tab) }} tabIndex={on ? 0 : -1}
             onPress={() => select(tab, false)} {...(isWeb ? { onKeyDown: key(i) } as object : {})} {...(day && tab === 'schedule' ? { ref: turn.ref, onLayout: turn.onLayout } : {})}
-            style={[s.tab, !day && s.tabWm, on && s.on, on && many && s.wide, isWeb && ({ color } as ViewStyle)]}>
+            style={[s.tab, !day && s.tabWm, on && many && s.wide, isWeb && ({ color } as ViewStyle)]}>
             <TabIcon tab={tab} day={day} color={color} />
             <Txt style={[s.labelBox, many && !on && s.hidden]}><Txt style={[s.label, { color }]}>{LABEL[tab]}</Txt></Txt>
+            {on ? <View aria-hidden style={s.line} /> : null}
           </Btn>
         );
       })}
@@ -79,13 +80,13 @@ export function PeriodTabBar({ view, active, select }: { view: PlanView; active:
 const s = themed(() => StyleSheet.create({
   bar: { flexDirection: 'row', flexShrink: 0, paddingTop: 4, paddingHorizontal: 4, borderTopWidth: 1, borderTopColor: T.lineSoft, backgroundColor: T.surface },
   barWm: { gap: 2 },
-  tab: { flex: 1, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48, paddingVertical: 3, borderRadius: 8, backgroundColor: 'transparent' },
-  tabWm: { gap: 2, paddingVertical: 4, borderRadius: 10 },
-  on: { backgroundColor: T.accentSoft, boxShadow: `inset 0 2px 0 ${T.accent}` } as ViewStyle,
+  tab: { flex: 1, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 48, paddingVertical: 3, borderRadius: 16, backgroundColor: 'transparent' },
+  tabWm: { gap: 2, paddingVertical: 4 },
+  // The suite's chosen tab: a short rounded line under the label, no filled block.
+  line: { position: 'absolute', bottom: 0, alignSelf: 'center', width: 22, height: 2, borderRadius: 1, backgroundColor: T.accent },
   wide: { flex: 1.8 },
   labelBox: { lineHeight: 14 },
   label: { fontSize: 11, lineHeight: 14 },
   // The Month's five tabs show the chosen one's label alone; the others keep theirs as their name (aria-label) and in the page, hidden.
   hidden: { display: 'none' },
 }));
-void View;

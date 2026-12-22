@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Text, View, type LayoutChangeEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { View, type LayoutChangeEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Text } from '../../Typography';
 import { isWeb } from '../../ui';
 import { cls, data } from '../../web';
 

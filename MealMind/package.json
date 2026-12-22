@@ -11,6 +11,7 @@
     "test:app": "npx vitest run --root app",
     "web": "npm -w mealmind-app run web --",
     "export:web": "npm -w mealmind-app run export:web --",
+    "postexport:web": "node ../packages/typography/web.mjs app/dist/index.html",
     "typecheck": "npx tsc --noEmit -p packages/core && npx tsc --noEmit -p app",
     "deploy": "sh deploy.sh",
     "dtp": "sh tools/dtp.sh",

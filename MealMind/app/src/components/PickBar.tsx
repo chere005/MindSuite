@@ -34,7 +34,8 @@
  * owed to that copy.
  */
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Text } from '../Typography';
 import { themed, T } from '../theme';
 import { WebHitSlop } from '../ui';
 
@@ -202,7 +203,7 @@ const s = themed(() => StyleSheet.create({
   barCapped: { borderTopWidth: 0 },
   actionsRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
   goQuiet: { flexShrink: 0, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, borderWidth: 1, borderColor: T.accent },
-  goQuietText: { color: T.accent, fontSize: 14, fontWeight: '700' },
+  goQuietText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   go: { flexShrink: 0, backgroundColor: T.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  goText: { color: T.accentInk, fontSize: 14, fontWeight: '700' },
+  goText: { color: T.accentInk, fontSize: 14, fontWeight: '600' },
 }));

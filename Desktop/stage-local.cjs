@@ -72,7 +72,7 @@ function checkCalMindPackage(pkg, { dev = false } = {}) {
 /** What MindSuite takes from the CalMind app: its shell modules and its staged web export (and its package.json). */
 function isCalMindRuntimeFile(file) {
   if (file.split('/').some(part => part.startsWith('.'))) return false;
-  return file === 'package.json' || /^shell\/[^/]+\.cjs$/.test(file) || /^web\/.+/.test(file);
+  return file === 'package.json' || file === 'shell/fonts/source-sans-3.woff2' || /^shell\/[^/]+\.cjs$/.test(file) || /^web\/.+/.test(file);
 }
 
 /** The package.json, shell/ and web/ files of a CalMind/apps/desktop folder, as paths with /. */

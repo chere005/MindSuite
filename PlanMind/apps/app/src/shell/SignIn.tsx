@@ -36,9 +36,9 @@ export function SignIn({ message, done }: { message?: string; done: () => void }
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: T.bg },
   logo: { width: 72, height: 72, borderRadius: 16, marginBottom: 22 },
-  h1: { fontSize: 31, fontWeight: '600', letterSpacing: -0.8, marginBottom: 10, color: T.text, fontFamily: FONT },
+  h1: { fontSize: 31, fontWeight: '500', letterSpacing: -0.8, marginBottom: 10, color: T.text, fontFamily: FONT },
   dim: { color: T.dim, fontSize: 14, lineHeight: 22, textAlign: 'center', maxWidth: 320 },
   error: { color: '#f29090', fontSize: 13, marginTop: 16, textAlign: 'center' },
-  primary: { marginTop: 28, minHeight: 44, minWidth: 240, paddingHorizontal: 20, borderRadius: 8, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: T.accentInk, fontWeight: '700', fontSize: 15 },
+  primary: { marginTop: 28, minHeight: 44, minWidth: 240, paddingHorizontal: 20, borderRadius: 999, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: T.accentInk, fontWeight: '600', fontSize: 15 },
 }));

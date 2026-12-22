@@ -6,7 +6,7 @@
  * Text-first: every number a chart shows is also in the table under it, so
  * the bars carry no labels of their own and nothing here needs a tap.
  */
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { niceAxis, shortAmount } from '@acctmind/core';
 import { T } from './theme';
@@ -25,9 +25,7 @@ export type Column = {
 };
 
 const AXIS_W = 46;
-/** SVG text on the web falls back to a serif face; give it the stack the app's Text uses. */
-const FONT = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif' : undefined;
+const FONT = 'Source Sans 3';
 const LABEL_H = 30;
 const PAD_TOP = 8;
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useLayoutEffect, useRef } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, type ViewStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
+import { TextInput } from '../../Typography';
 import {
   counter, dayLabel, monthView, newOwners, periodBlankLines, periodStart, textLimit, todoBefore, todoBucket, todoStep, weekView,
   type BlankAim, type ColorKey, type ListId, type Owners, type Task, type TodoRow,
@@ -16,6 +17,7 @@ import { cls, data } from '../../web';
 import { shellStyles } from '../../shell/Shell';
 import { BlankLine, BothButton, newName, ownerColor, useBlanks } from '../BlankSlots';
 import { moveTask, placeSaid, stillSaving, titleOf, useRowDrag, useRowDragItem, type RowDrag } from '../RowDrag';
+import { CheckMark } from '../../components/CheckMark';
 
 /**
  * The to-do list of a week or a month (spec 6.1, 7.3; the DOM app's week/PeriodTodos.ts), drawn like the Day's: ruled lines like the paper
@@ -217,7 +219,7 @@ function Check({ row }: { row: TodoRow }) {
   if (!isWeb) {
     return <Pressable role="checkbox" aria-checked={live.done} aria-label={label} onPress={toggle} hitSlop={{ top: 9, bottom: 9, left: 13, right: 13 }}
       style={[ts.check, { borderColor: t.line }, live.done && { backgroundColor: t.bg }]}>
-      {live.done ? <Txt style={[ts.tick, { color: t.fg }]}>✓</Txt> : null}
+      {live.done ? <CheckMark size={11} color={t.fg} /> : null}
     </Pressable>;
   }
   return <Dom tag="input" type="checkbox" aria-label={label} checked={live.done} onChange={toggle}
@@ -368,7 +370,7 @@ const ts = themed(() => StyleSheet.create({
   list: { position: 'relative', margin: 0, padding: 0, flexDirection: 'column' },
   line: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: T.line, flexShrink: 0 },
   linePhone: { minHeight: 40 },
-  ghost: { flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 1.5, borderColor: T.line, borderRadius: 9, opacity: 0.8 },
+  ghost: { flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderColor: T.line, borderRadius: 9, opacity: 0.8 },
   add: { display: 'flex', flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 0 } as ViewStyle,
   addTitle: {
     flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 14,
@@ -376,12 +378,11 @@ const ts = themed(() => StyleSheet.create({
   },
   addTitlePhone: { fontSize: 16 },
   addCount: { flexShrink: 0, fontSize: 11, color: T.dim },
-  go: { display: 'flex', flexShrink: 0, height: 24, paddingHorizontal: 10, borderRadius: 6, borderWidth: 0, backgroundColor: T.accent, color: T.accentInk, fontFamily: FONT, fontSize: 12, fontWeight: '700', alignItems: 'center', justifyContent: 'center', ...Platform.select({ web: { cursor: 'pointer' } as object, default: {} }) } as ViewStyle,
+  go: { display: 'flex', flexShrink: 0, height: 24, paddingHorizontal: 10, borderRadius: 999, borderWidth: 0, backgroundColor: T.accent, color: T.accentInk, fontFamily: FONT, fontSize: 12, fontWeight: '600', alignItems: 'center', justifyContent: 'center', ...Platform.select({ web: { cursor: 'pointer' } as object, default: {} }) } as ViewStyle,
   goPhone: { height: 28 },
-  goText: { color: T.accentInk, fontSize: 12, fontWeight: '700' },
+  goText: { color: T.accentInk, fontSize: 12, fontWeight: '600' },
   gone: { display: 'none' },
-  check: { position: 'relative', flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 1.5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  tick: { fontSize: 12, lineHeight: 15 },
+  check: { position: 'relative', flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   titleBtn: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingVertical: 6, alignItems: 'flex-start', justifyContent: 'center' },
   title: { fontSize: 14, lineHeight: 19.6, color: T.text, textAlign: 'left', ...Platform.select({ web: { overflowWrap: 'anywhere' } as object, default: {} }) },
   titleDone: { color: T.dim, textDecorationLine: 'line-through' },

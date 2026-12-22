@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, TextInput, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, ScrollView, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
+import { TextInput } from '../Typography';
 import { noteLanes, textLimit, type NoteField, type NoteLane } from '@planmind/core';
 import { tone } from '../colors';
 import { badColor, usePaint } from '../inplace/Inline';
@@ -282,12 +283,12 @@ const nb = themed(() => StyleSheet.create({
   linkPhone: { minHeight: 44 },
   linkCompact: { minHeight: 0, flexShrink: 0 },
   linkText: { fontSize: 11, lineHeight: 16, textDecorationLine: 'underline', ...(isWeb ? { whiteSpace: 'nowrap' } as object : {}) },
-  save: { minHeight: 34, paddingVertical: 6, paddingHorizontal: 16, borderRadius: 8, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
+  save: { minHeight: 34, paddingVertical: 6, paddingHorizontal: 16, borderRadius: 999, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
   savePhone: { minHeight: 44 },
   saveFit: { minHeight: 28, paddingVertical: 0, paddingHorizontal: 14, marginLeft: 'auto' },
   saveCue: { minHeight: 24, height: 24, paddingVertical: 0, paddingHorizontal: 12 },
   off: { opacity: 0.5 },
-  saveText: { color: T.accentInk, fontSize: 12, fontWeight: '700' },
+  saveText: { color: T.accentInk, fontSize: 12, fontWeight: '600' },
   // The Month's Priorities card.
   fitHeadBtn: { marginLeft: 8 },
   fitFoot: { flexDirection: 'row', alignItems: 'center', gap: 0 },

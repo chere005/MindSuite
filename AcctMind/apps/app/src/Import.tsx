@@ -26,9 +26,8 @@
  * grows one branch.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-} from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   formatAmount, planImport, readCsv, wellsFargoName,
@@ -468,7 +467,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.lg,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
   },
-  title: { color: T.text, fontSize: 17, fontWeight: '600', flex: 1, minHeight: TAP, lineHeight: TAP },
+  title: { color: T.text, fontSize: 17, fontWeight: '500', flex: 1, minHeight: TAP, lineHeight: TAP },
   barBtn: { height: TAP, justifyContent: 'center', paddingLeft: SPACE.md },
   barBtnText: { color: T.accent, fontSize: 16 },
   body: { padding: SPACE.lg, gap: SPACE.sm, paddingBottom: 48 },

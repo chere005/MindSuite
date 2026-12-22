@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { canSaveCategoryRule, DESC_MAX, type Category, type CategoryChoice, type CategoryRule } from '@acctmind/core';
 import { CategoryPick } from './CategoryPick';
@@ -105,7 +106,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
     paddingHorizontal: SPACE.md,
   },
-  title: { color: T.text, fontSize: 20, fontWeight: '700' },
+  title: { color: T.text, fontSize: 20, fontWeight: '500' },
   body: { padding: SPACE.md },
   fields: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.sm },
   field: { flex: 1, minWidth: 0 },

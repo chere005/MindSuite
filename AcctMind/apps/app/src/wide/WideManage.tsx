@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../Typography';
 import { nextColor, PALETTE } from '@acctmind/core';
 import { Dot } from '../Dot';
 import type { ManageDraft, ManageProps } from '../Manage';

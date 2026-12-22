@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { availableOf, formatAmount, formatDay, sortTxns, total, type Txn } from '@acctmind/core';
 import { SPACE, T, TAP } from './theme';
@@ -88,7 +89,7 @@ const styles = StyleSheet.create({
   card: { width: '100%', maxWidth: 450, maxHeight: '100%', backgroundColor: T.card, borderRadius: 16, overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
   heading: { flex: 1, minWidth: 0 },
-  title: { color: T.text, fontSize: 20, fontWeight: '700' },
+  title: { color: T.text, fontSize: 20, fontWeight: '500' },
   caption: { color: T.dim, fontSize: 13 },
   action: { color: T.accent, fontSize: 15, fontWeight: '600' },
   button: { minHeight: TAP, paddingHorizontal: SPACE.sm, justifyContent: 'center' },

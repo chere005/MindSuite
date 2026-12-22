@@ -5,7 +5,8 @@
  * screens by context. The badge is rendered beside the app name in each layout.
  */
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { readOnlyBanner, type SyncInfo } from '@acctmind/core';
 import { SPACE, T, TAP } from './theme';
@@ -78,7 +79,7 @@ export function ReadOnlyBadge({ info, onReload, onSignIn }: {
 const styles = StyleSheet.create({
   target: { minHeight: TAP, justifyContent: 'center', flexShrink: 0 },
   badge: {
-    fontSize: 11, fontWeight: '700', color: T.gold, backgroundColor: 'rgba(240,180,41,0.16)',
+    fontSize: 11, fontWeight: '600', color: T.gold, backgroundColor: 'rgba(240,180,41,0.16)',
     paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderRadius: 12, overflow: 'hidden',
   },
   badgeError: { color: '#ffb4ae', backgroundColor: 'rgba(255,69,58,0.16)' },
@@ -87,7 +88,7 @@ const styles = StyleSheet.create({
     width: '100%', maxWidth: 380, gap: SPACE.md, padding: SPACE.lg, borderRadius: 12,
     backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
   },
-  heading: { color: T.text, fontSize: 18, fontWeight: '700' },
+  heading: { color: T.text, fontSize: 18, fontWeight: '500' },
   text: { color: T.text, fontSize: 14, lineHeight: 20 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.sm },
   button: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: SPACE.md },

@@ -25,7 +25,9 @@
  * The sidebar holds navigation only.
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../Typography';
+import { CheckMark } from '../components/CheckMark';
 import { byRecOrd, duplicateItem, newId, ordBetween, defaultNoteTitle, searchRecords, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { APP_NAME } from '../brand';
@@ -393,11 +395,11 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
   const shownFolder = shownFolderId ? folders.find((f) => f.id === shownFolderId) : undefined;
   const folderItems: AccountMenuItem[] = [
     { key: 'all', label: 'All recipes', testID: 'wide-folder-all', leading: <PieDot rainbow colors={[]} size={14} />,
-      trailing: !shownFolder ? <Text style={s.tick}>✓</Text> : undefined, onPress: () => go(recipeTab) },
+      trailing: !shownFolder ? <CheckMark size={12} color={T.accent} /> : undefined, onPress: () => go(recipeTab) },
     ...folders.map((f) => ({
       key: f.id, label: f.payload.name, testID: `wide-folder-${f.payload.name}`,
       leading: <View style={[s.dot, { backgroundColor: f.payload.color }]} />,
-      trailing: shownFolder?.id === f.id ? <Text style={s.tick}>✓</Text> : undefined, onPress: () => go(recipeTab, f.id),
+      trailing: shownFolder?.id === f.id ? <CheckMark size={12} color={T.accent} /> : undefined, onPress: () => go(recipeTab, f.id),
     })),
     { key: 'manage', label: 'Manage folders…', testID: 'wide-folder-manage', onPress: () => setManageFolders(true) },
   ];
@@ -431,11 +433,11 @@ const s = themed(() => StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   // A section sits in from its folder's name.
   indent: { width: 22 },
-  tick: { color: T.accent, fontSize: 14, fontWeight: '700' },
+  tick: { color: T.accent, fontSize: 14, fontWeight: '600' },
   // The Review's back row and its column are one block, centred in the pane.
   backRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 760, alignSelf: 'center' },
   backLink: { alignSelf: 'flex-start', paddingHorizontal: 24, paddingTop: 2, paddingBottom: 2 },
-  backText: { color: T.accent, fontSize: 14, fontWeight: '700' },
+  backText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   reviewCol: { flex: 1, minHeight: 0, width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: 8 },
   editWrap: { flex: 1, alignItems: 'center' },
   editCol: { flex: 1, width: '100%', maxWidth: 760 },

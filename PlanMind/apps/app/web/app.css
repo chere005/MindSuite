@@ -1,25 +1,28 @@
+@import "./fonts/suite.css";
 /*
  * The few rules the web build needs beyond react-native-web's own (the page fills the window and the root fills the page;
  * no text selection while something is dragged). The look of every screen is its StyleSheet (apps/app/src), never here.
  */
+/* The suite's drawn check (components/CheckMark.tsx), the mask of every checked circle below. */
+:root { --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6 4.65 8.65 10 3.35' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 html { touch-action: pan-x pan-y; }
 html, body { height: 100%; margin: 0; background: var(--bg, #111111); overscroll-behavior: none; }
 #app, #root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.loading { color: #888; font: 15px system-ui, sans-serif; margin: 40vh auto 0; text-align: center; }
+.loading { color: #888; font: 15px "Source Sans 3", sans-serif; margin: 40vh auto 0; text-align: center; }
 .dragging, .dragging * { user-select: none !important; -webkit-user-select: none !important; cursor: grabbing; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-main.login { max-width: 420px; margin: 18vh auto 0; padding: 24px; text-align: center; color: #eee; font: 15px system-ui, sans-serif; }
-main.login .primary { display: inline-block; margin-top: 16px; padding: 10px 18px; border-radius: 10px; background: #34d399; color: #06251b; border: 0; font: inherit; text-decoration: none; }
+main.login { max-width: 420px; margin: 18vh auto 0; padding: 24px; text-align: center; color: #eee; font: 15px "Source Sans 3", sans-serif; }
+main.login .primary { display: inline-block; margin-top: 16px; padding: 10px 20px; border-radius: 999px; background: #34d399; color: #06251b; border: 0; font: inherit; text-decoration: none; }
 /* The Day's to-do circle is the page's own checkbox (a screen reader's and Playwright's): drawn round, its grab area wider than the circle but no
    taller than its row, and its tick (pseudo elements React Native cannot draw). Its colors are set inline from the owner's tone. Delete's grab area likewise. */
-input.day-circle{-webkit-appearance:none;appearance:none;position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;min-height:0;margin:0 2px;padding:0;border-width:1.5px;border-style:solid;border-radius:50%}
+input.day-circle{-webkit-appearance:none;appearance:none;position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;min-height:0;margin:0 2px;padding:0;border-width:2px;border-style:solid;border-radius:50%}
 input.day-circle::before{content:"";position:absolute;inset:-5px -13px}
-input.day-circle:checked::after{content:"\2713";position:absolute;inset:0;text-align:center;font:12px/15px system-ui,sans-serif;color:var(--circle-fg)}
+input.day-circle:checked::after{content:"";position:absolute;inset:0;background:var(--circle-fg);-webkit-mask:var(--check) center/var(--tick,11px) no-repeat;mask:var(--check) center/var(--tick,11px) no-repeat}
 .ip-del::before{content:"";position:absolute;inset:-2px -6px}
 /* A chore's circle, the same page checkbox: its size, colors and reach are set inline (ChoreRow.tsx) as it differs between a row, a big row and a cell. */
-input.ch-circle{-webkit-appearance:none;appearance:none;position:relative;z-index:1;flex:none;box-sizing:border-box;min-height:0;margin-top:0;margin-bottom:0;padding:0;border-width:1.5px;border-style:solid;border-radius:50%;cursor:pointer}
+input.ch-circle{-webkit-appearance:none;appearance:none;position:relative;z-index:1;flex:none;box-sizing:border-box;min-height:0;margin-top:0;margin-bottom:0;padding:0;border-width:2px;border-style:solid;border-radius:50%;cursor:pointer}
 input.ch-circle::before{content:"";position:absolute;inset:calc(-1 * var(--reach-v)) calc(-1 * var(--reach-h))}
-input.ch-circle:checked::after{content:"\2713";position:absolute;inset:0;text-align:center;font:var(--tick)/var(--tick-line) system-ui,sans-serif;color:var(--circle-fg)}
+input.ch-circle:checked::after{content:"";position:absolute;inset:0;background:var(--circle-fg);-webkit-mask:var(--check) center/var(--tick,11px) no-repeat;mask:var(--check) center/var(--tick,11px) no-repeat}
 @media (pointer:coarse),(max-width:760px){.ip-moves .day-move::before{content:"";position:absolute;inset:-6px 0}input.day-circle::before{inset:-2px -13px}.ip-del::before{inset:-6px -2px -6px -16px}.day-cell .ip-del::before{left:-3px}}
 /* The color keys as CSS variables on a data-c element (colors.ts writes --c-<key>-*): what the e2e contrast and tone probes read. The screens' own colors come from colors.ts tone(), not from here. */
 [data-c]{--tone-bg:var(--surface-2);--tone-fg:var(--text);--tone-line:var(--line)}
@@ -37,9 +40,9 @@ button.day-ev::before { content: ""; position: absolute; z-index: 1; inset: -2px
 button.day-ev[data-clip~=top]::before { top: -1px; }
 button.day-ev[data-clip~=bottom]::before { bottom: -1px; }
 /* The Week's and Month's to-do circle, the same page checkbox as the Day's (PeriodTodos.tsx sets its colors from the owner's tone). */
-input.wm-check{-webkit-appearance:none;appearance:none;position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;min-height:0;margin:0 2px;padding:0;border-width:1.5px;border-style:solid;border-radius:50%;cursor:pointer}
+input.wm-check{-webkit-appearance:none;appearance:none;position:relative;flex:none;box-sizing:border-box;width:18px;height:18px;min-height:0;margin:0 2px;padding:0;border-width:2px;border-style:solid;border-radius:50%;cursor:pointer}
 input.wm-check::before{content:"";position:absolute;inset:-9px -13px}
-input.wm-check:checked::after{content:"\2713";position:absolute;inset:0;text-align:center;font:12px/15px system-ui,sans-serif;color:var(--circle-fg)}
+input.wm-check:checked::after{content:"";position:absolute;inset:0;background:var(--circle-fg);-webkit-mask:var(--check) center/var(--tick,11px) no-repeat;mask:var(--check) center/var(--tick,11px) no-repeat}
 .wm-todos :is(button,input,select):focus-visible{outline-offset:0}
 .wm-day-num:focus-visible{outline-offset:0}
 .wm-day.today .wm-day-num:focus-visible{outline-offset:2px}

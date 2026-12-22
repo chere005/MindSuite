@@ -6,7 +6,9 @@
  * Budget — because they are the same gesture on the same shape of record,
  * and two copies would drift the moment one of them got a feature.
  */
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
+import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Dot, RainbowDot } from './Dot';
 import { SPACE, T, TAP } from './theme';
@@ -125,7 +127,7 @@ function Row({ name, on, onPress, testID, children }: {
     <Pressable onPress={onPress} style={styles.row} testID={testID}>
       {children}
       <Text style={[styles.rowText, on && styles.rowOn]} numberOfLines={1}>{name}</Text>
-      {on && <Text style={styles.tick}>✓</Text>}
+      {on && <CheckMark size={14} color={T.accent} />}
     </Pressable>
   );
 }
@@ -155,8 +157,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
   },
   rowText: { color: T.text, fontSize: 16, flex: 1 },
-  rowOn: { fontWeight: '700' },
-  tick: { color: T.accent, fontSize: 16, fontWeight: '700' },
+  rowOn: { fontWeight: '600' },
   manage: { borderBottomWidth: 0 },
   manageText: { color: T.accent, fontSize: 16, fontWeight: '600' },
 });

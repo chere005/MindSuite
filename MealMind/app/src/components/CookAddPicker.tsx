@@ -7,7 +7,8 @@
  * wide Cook in its right-hand panel.
  */
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { Field, Scroll } from '../ui';
@@ -61,7 +62,7 @@ const s = themed(() => StyleSheet.create({
   root: { padding: 16, flexShrink: 1, minHeight: 0 },
   rootTall: { flexGrow: 1, flexBasis: 0, minHeight: 0 },
   head: { flexDirection: 'row', alignItems: 'center' },
-  h: { flex: 1, color: T.text, fontSize: 20, fontWeight: '800' },
+  h: { flex: 1, color: T.text, fontSize: 20, fontWeight: '600' },
   x: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   xText: { color: T.dim, fontSize: 15 },
   sub: { color: T.dim, fontSize: 14, marginTop: 2, marginBottom: 10 },
@@ -75,8 +76,8 @@ const s = themed(() => StyleSheet.create({
   empty: { color: T.muted, fontSize: 14, paddingVertical: 16 },
   folder: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 12, paddingBottom: 4 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  folderName: { color: T.gold, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, flexShrink: 1 },
+  folderName: { color: T.gold, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   rowText: { flex: 1, color: T.text, fontSize: 16 },
-  plus: { color: T.accent, fontSize: 20, fontWeight: '700', paddingLeft: 8 },
+  plus: { color: T.accent, fontSize: 20, fontWeight: '600', paddingLeft: 8 },
 }));

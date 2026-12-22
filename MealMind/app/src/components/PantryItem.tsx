@@ -11,7 +11,8 @@
  * through `onClose` after any action.
  */
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../Typography';
 import { ingredientAisle, ingredientParts, isRecipeNote, mergeIntoList, pantryUsedBy, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
@@ -104,13 +105,13 @@ const s = themed(() => StyleSheet.create({
   rootFill: { flexGrow: 1, flexBasis: 0 },
   bodyFill: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   head: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
-  h1: { color: T.text, fontSize: 22, fontWeight: '800' },
+  h1: { color: T.text, fontSize: 22, fontWeight: '500' },
   sub: { color: T.dim, fontSize: 14, marginTop: 2 },
   body: { flexGrow: 0, flexShrink: 1 },
   bodyIn: { paddingHorizontal: 16, paddingBottom: 12 },
-  sec: { color: T.gold, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 6 },
+  sec: { color: T.gold, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 6 },
   used: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
-  usedTitle: { color: T.text, fontSize: 16, fontWeight: '600' },
+  usedTitle: { color: T.text, fontSize: 16, fontWeight: '500' },
   usedLine: { color: T.dim, fontSize: 13, marginTop: 1 },
   note: { color: T.dim, fontSize: 13, marginTop: 12, lineHeight: 18 },
   renameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
