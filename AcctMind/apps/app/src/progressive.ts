@@ -84,7 +84,8 @@ export function sectionLimits(
  * On the web a long ledger's rows are all in the page, and every scroll and tick
  * laid out and painted the ones off screen too. This skips them (they are still
  * found by find-in-page and by a screen reader). NOT in edit mode: it clips what
- * leaves the row's box, and a row being dragged does. `37px` is only the height
+ * leaves the row's box, and a row being dragged does. Nor on a row with a category
+ * to accept, whose tip hangs below it. `37px` is only the height
  * assumed for a row not drawn yet. Android and iPhone have no such property.
  */
 export const OFFSCREEN_ROW: object | false = Platform.OS === 'web' && { contentVisibility: 'auto', containIntrinsicSize: 'auto 37px' };

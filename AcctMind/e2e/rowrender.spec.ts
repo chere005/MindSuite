@@ -543,3 +543,23 @@ test('rows off screen are skipped, except while editing, when a dragged row leav
   await page.getByTestId('edit-toggle').click();
   await expect.poll(skipped).toBe(0);
 });
+
+test('a row with a category to accept is never skipped: its tip hangs below it', async ({ page }) => {
+  const seed = JSON.parse(ledger(4)) as { categories: object[]; lines: object[]; txns: { category: string | null; categoryNeedsReview?: true }[] };
+  seed.categories = [{ id: 'c', name: 'Food', color: '#66d695', order: 0, created: 1, updated: 1 }];
+  seed.lines = [{ id: 'l', name: 'Groceries', category: 'c', budget: 0, needs: 0, snoozed: false, order: 0, created: 1, updated: 1 }];
+  seed.txns[0]!.category = 'l'; seed.txns[0]!.categoryNeedsReview = true;
+  for (const [width, row] of [[390, 'txn-row'], [1280, 'wide-row']] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await withStore(page, JSON.stringify(seed));
+    await page.getByTestId(width === 390 ? 'tab-transactions' : 'wide-account-all').click();
+    const accept = page.getByRole('button', { name: /^Accept/ });
+    await expect(accept).toHaveCount(1);
+    // The element that would clip: the row, or the cell around it on the phone.
+    const skips = await accept.evaluate((el, id) => {
+      const r = el.closest(`[data-testid="${id}"]`)!;
+      return [r, r.parentElement!].map((x) => getComputedStyle(x).contentVisibility);
+    }, row);
+    expect(skips, row).toEqual(['visible', 'visible']);
+  }
+});

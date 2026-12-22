@@ -1014,7 +1014,7 @@ const RowCell = memo(function RowCell(p: {
 }) {
   const { t, h } = p;
   return (
-    <View ref={p.reg} collapsable={false} style={!p.edit && OFFSCREEN_ROW}>
+    <View ref={p.reg} collapsable={false} style={!p.edit && !t.categoryNeedsReview && OFFSCREEN_ROW}>
       {/* One line, at the boundary the row would land on. Nothing else
           moves while a drag is live — a list that rearranges under a
           moving finger is a list you cannot aim at. */}
