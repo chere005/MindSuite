@@ -9,6 +9,7 @@ vi.mock('react-native', async (importOriginal) => {
   return { ...rest, Platform: { ...Platform, OS: 'android' } };
 });
 vi.mock('../src/icons', () => ({ Icon: () => null }));
+vi.mock('../src/components/CheckMark', () => ({ CheckMark: () => null }));
 vi.mock('../src/shell/Shell', () => ({ shellStyles: {} }));
 
 afterEach(() => vi.unstubAllGlobals());
