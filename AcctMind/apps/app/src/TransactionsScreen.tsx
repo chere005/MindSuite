@@ -5,7 +5,7 @@
 import {
   createContext, memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, View, type PanResponderInstance } from 'react-native';
+import { Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type PanResponderInstance, type TextStyle } from 'react-native';
 import { Text, TextInput } from './Typography';
 import { CheckMark } from './components/CheckMark';
 import {
@@ -1529,7 +1529,8 @@ function InlineText({ value, style, onDone, testID }: {
       onChangeText={setText}
       onBlur={() => onDone(text.trim())}
       onSubmitEditing={() => onDone(text.trim())}
-      style={[style, styles.inlineField]}
+      // The web's field is as tall as the text's line: Safari would otherwise use the typeface's own, 1px taller.
+      style={[style, styles.inlineField, Platform.OS === 'web' && { height: StyleSheet.flatten(style as TextStyle).lineHeight }]}
       autoFocus
       selectTextOnFocus
       returnKeyType="done"

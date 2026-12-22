@@ -1254,8 +1254,8 @@ test.describe('Day schedule, phone: switching page while an entry is being edite
       expect(l.shown).toBeLessThanOrEqual(l.room + 0.5);
       expect(l.room + 0.5 - l.shown).toBeLessThan(l.line);
       // Whole words are not clipped (all of their height shows), and every kind keeps all of its characters in the page.
-      expect(m.scroll).toBeLessThanOrEqual(m.shown);
-      expect(s.scroll).toBeLessThanOrEqual(s.shown);
+      expect(m.scroll).toBeLessThanOrEqual(m.shown + 1); // 1px: the typeface's descent, not a letter (misfit)
+      expect(s.scroll).toBeLessThanOrEqual(s.shown + 1);
       expect([l.content, m.content, s.content]).toEqual([words, medium, 'Dentist']);
     } finally { await clearDay(owner, date); await owner.dispose(); }
   });

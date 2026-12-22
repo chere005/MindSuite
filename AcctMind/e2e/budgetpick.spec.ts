@@ -380,7 +380,8 @@ test('the count and all four assignment buttons fit on a narrow screen', async (
   // not an ellipsis is drawn — see "A check that was DELETED" in TESTING.md.
   const { drawn, wanted } = await count.evaluate((el) => {
     const ghost = el.cloneNode(true) as HTMLElement;
-    ghost.style.cssText = 'position:fixed;left:-9999px;width:auto;max-width:none;white-space:pre';
+    // Added to its own inline style, which carries the typeface.
+    ghost.style.cssText += ';position:fixed;left:-9999px;width:auto;max-width:none;white-space:pre';
     document.body.appendChild(ghost);
     const w = ghost.getBoundingClientRect().width;
     ghost.remove();
