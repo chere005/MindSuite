@@ -20,6 +20,7 @@ const { compareVersions, readSignature, verifyUpdateZip } = require('./update-gu
 
 const FIRST_CHECK_MS = 20_000;
 const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
+const STEP_MS = 15 * 60 * 1000; // timers stop while the computer sleeps, so each step asks the clock whether a check is due
 
 /**
  * Can this copy replace itself? macOS: only a Developer ID signed, packaged install on a supported architecture in a place it can be swapped.
@@ -94,7 +95,7 @@ const oneLine = error => String(error?.message ?? error).split('\n')[0].slice(0,
 
 function createUpdater({
   autoUpdater, dialog, getWindow, version, install, log = () => {}, name = 'MindSuite',
-  setTimer = setTimeout, setRepeat = setInterval, clear = clearTimeout, firstCheckMs = FIRST_CHECK_MS,
+  setTimer = setTimeout, setRepeat = setInterval, clear = clearTimeout, firstCheckMs = FIRST_CHECK_MS, now = Date.now,
 }) {
   const putOff = new Set();
   let busy = false, downloading = null, ready = null, timers = [];
@@ -161,7 +162,12 @@ function createUpdater({
   return {
     check,
     start() {
-      timers = [setTimer(() => { void check(); }, firstCheckMs), setRepeat(() => { void check(); }, CHECK_EVERY_MS)];
+      let last = now();
+      timers = [setTimer(() => { void check(); }, firstCheckMs), setRepeat(() => {
+        if (Math.abs(now() - last) < CHECK_EVERY_MS) return;
+        last = now();
+        void check();
+      }, STEP_MS)];
       for (const timer of timers) timer?.unref?.();
     },
     quitAndInstall: (forceRunAfter = true) => autoUpdater.quitAndInstall(false, forceRunAfter),
@@ -171,5 +177,5 @@ function createUpdater({
 
 module.exports = {
   updateEligibility, loopbackFeed, checkFeedFile, guardedMacUpdater, platformUpdater, createUpdater, readSignature, verifyUpdateZip,
-  FIRST_CHECK_MS, CHECK_EVERY_MS,
+  FIRST_CHECK_MS, CHECK_EVERY_MS, STEP_MS,
 };
