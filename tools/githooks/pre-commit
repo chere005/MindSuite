@@ -5,4 +5,8 @@ check="$root/tools/suite/check-names.sh"
 # a branch from before the CoreMind fold (2026-11-29) still has the old path; drop once those are rebased
 [ -f "$check" ] || check="$root/CoreMind/bin/check-names.sh"
 [ -f "$check" ] || exit 0
+# where this machine keeps the needle list, when the environment does not say (tools/suite/arm-name-check.sh sets it)
+if [ -z "${MIND_NEEDLES:-}" ]; then
+  n=$(git config --type=path --get mindsuite.needles 2>/dev/null) && [ -n "$n" ] && { MIND_NEEDLES=$n; export MIND_NEEDLES; }
+fi
 exec sh "$check" staged

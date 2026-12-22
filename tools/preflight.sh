@@ -41,6 +41,8 @@ for SCRIPT in tools/suite/*.sh; do
 done
 git diff --check
 git diff --cached --check
+# the hooks that keep names out of the public repository must be on in the clone a release leaves from
+sh tools/suite/arm-name-check.sh --check
 . tools/suite/python.sh
 mind_python
 $MIND_PYTHON "$CHECK" "$ROOT"
@@ -116,6 +118,7 @@ npm run -s test:carryover
 sh tools/suite/check-personal-data.sh --self-test
 sh tools/suite/check-personal-data.sh
 sh tools/suite/check-names.sh --self-test
+sh tools/suite/test-name-check.sh
 check_names
 sh tools/suite/check-machine-env.sh
 sh tools/suite/check-locked-install.sh CalMind MealMind AcctMind PlanMind TaskMind

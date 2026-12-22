@@ -1,6 +1,8 @@
 #!/bin/sh
 # AgentSuite's pre-push first (quiet CI), then no name in what is pushed.
 #   history <local> --not <remote tip>   for every pushed ref to any other remote
+#   for the suite's public GitHub repository, known by its address in any clone (no setting needed): every pushed object
+#     gets a full-ancestry `history` scan, a deleted ref excepted, and a missing checker or needle list refuses the push;
 #   for a remote named by `git config --get-all mindsuite.publicRemote` (a remote name or url), fail closed:
 #     - only these remote refs may be written:
 #         refs/heads/main
@@ -22,14 +24,33 @@ done
 if [ -n "$agent" ]; then
   printf '%s\n' "$refs" | sh "$agent" "$remote" "$url" || exit 1
 fi
+# public: this push goes to the suite's public repository, so the scan fails closed. The remote's configured url counts as
+# well as the one Git passes, which url.<base>.insteadOf may have rewritten.
+public=0
+for u in "$url" $(git config --get-all "remote.$remote.url" 2>/dev/null); do
+  u=$(printf '%s' "$u" | tr '[:upper:]' '[:lower:]')
+  u=${u%/}; u=${u%.git}
+  case "$u" in
+    *github.com[:/]chere005/mindsuite|*github.com:*/chere005/mindsuite) public=1 ;;
+  esac
+done
+# guarded: the remote is listed in mindsuite.publicRemote, so which refs may be written is limited too.
+guarded=0
+for p in $(git config --get-all mindsuite.publicRemote); do
+  if [ "$p" = "$remote" ] || [ "$p" = "$url" ]; then public=1; guarded=1; fi
+done
 check="$root/tools/suite/check-names.sh"
 # a branch from before the CoreMind fold (2026-11-29) still has the old path; drop once those are rebased
 [ -f "$check" ] || check="$root/CoreMind/bin/check-names.sh"
-[ -f "$check" ] || exit 0
-public=0
-for p in $(git config --get-all mindsuite.publicRemote); do
-  if [ "$p" = "$remote" ] || [ "$p" = "$url" ]; then public=1; fi
-done
+if [ ! -f "$check" ]; then
+  [ "$public" = 1 ] || exit 0
+  echo "pre-push: this checkout has no tools/suite/check-names.sh, so nothing can be scanned; refused for the public repository" >&2
+  exit 1
+fi
+# where this machine keeps the needle list, when the environment does not say (tools/suite/arm-name-check.sh sets it)
+if [ -z "${MIND_NEEDLES:-}" ]; then
+  n=$(git config --type=path --get mindsuite.needles 2>/dev/null) && [ -n "$n" ] && { MIND_NEEDLES=$n; export MIND_NEEDLES; }
+fi
 APPS='AcctMind|CalMind|MealMind|CoreMind|PlanMind|ReadMind|TaskMind|MindSuiteDesktop|MindSuite'
 PREFLIGHT='refs/heads/preflight/desktop/[0-9a-f]{7,40}'
 public_ref_ok() {
@@ -41,14 +62,14 @@ printf '%s\n' "$refs" | while read -r local_ref local_sha remote_ref remote_sha;
   case "$local_sha" in
     *[!0]*) ;;
     *)
-      if [ "$public" = 1 ] && ! printf '%s\n' "$remote_ref" | grep -Eqx "$PREFLIGHT"; then
+      if [ "$guarded" = 1 ] && ! printf '%s\n' "$remote_ref" | grep -Eqx "$PREFLIGHT"; then
         echo "pre-push: deleting $remote_ref on the public remote is refused (only a preflight branch may be deleted)" >&2
         exit 1
       fi
       continue ;;
   esac
   if [ "$public" = 1 ]; then
-    if ! public_ref_ok "$remote_ref"; then
+    if [ "$guarded" = 1 ] && ! public_ref_ok "$remote_ref"; then
       echo "pre-push: $remote_ref is not main, a release tag <App>/<x.y.z> or a lane preflight branch; refused for the public remote" >&2
       exit 1
     fi

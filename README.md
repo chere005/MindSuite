@@ -26,4 +26,4 @@ Software licenses are available offline in the app settings and desktop menus. T
 
 The code is BSD 3-Clause licensed; see [LICENSE](LICENSE). Feel free to clone the suite and copy the shared code into your own apps. This is a personal project to have some fun with Claude Code, which generated essentially all of the code.
 
-The suite's hooks are in `tools/githooks`: the name checks on every commit and push, and the public-remote ref guard. Install them with `git config core.hooksPath "$(pwd)/tools/githooks"` from the suite root; its pre-push runs AgentSuite's pre-push (quiet CI) first, found in a sibling AgentSuite checkout or at `AGENTSUITE_DIR`.
+The suite's hooks are in `tools/githooks`: the name checks on every commit and push, and the public-remote ref guard. `sh tools/suite/arm-name-check.sh`, once per machine, turns them on in every clone of the public repository there, later ones included; its pre-push runs AgentSuite's pre-push (quiet CI) first, found in a sibling AgentSuite checkout or at `AGENTSUITE_DIR`.

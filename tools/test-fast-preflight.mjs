@@ -28,6 +28,7 @@ function fixture(t) {
   copyFileSync(new URL('./suite/python.sh', import.meta.url), join(root, 'tools/suite/python.sh'));
   copyFileSync(new URL('./preflight.sh', import.meta.url), join(root, 'tools/preflight.sh'));
   write('agentsuite/tools/check-workflows.py', 'import os\nwith open(os.environ["TRACE"], "a") as log: log.write("workflows\\n")\n');
+  copyFileSync(new URL('./suite/arm-name-check.sh', import.meta.url), join(root, 'tools/suite/arm-name-check.sh'));
   write('tools/suite/check-names.sh', 'printf "names:%s\\n" "$1" >> "$TRACE"\n');
   write('tools/suite/check-personal-data.sh', 'printf "personal-data\\n" >> "$TRACE"\n');
   write('tools/check-shared.mjs', 'console.log("Full preflight reached shared checks"); process.exit(27);\n');
