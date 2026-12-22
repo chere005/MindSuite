@@ -8,7 +8,7 @@ import { T, themed } from '../theme';
 import { Box, Btn, FONT, Txt, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { cls, data } from '../web';
-import type { Edits, Fields, Session } from './session';
+import { told, type Edits, type Fields, type Session } from './session';
 
 /**
  * Editing where the item is (the DOM app's inplace/Inline.ts). The pieces every section shares: the small controls that join a row while
@@ -95,7 +95,7 @@ function release(root: HTMLElement | null) {
 /** The hosts as their rows were last drawn, by session: the armed Delete's timer acts on the row on the page then. */
 const liveHosts = new WeakMap<object, Host<any, any>>();
 /** Every row editor registers its latest host on each render. */
-export function useLiveHost<D extends Fields, M>(h: Host<D, M>) { liveHosts.set(h.s, h); }
+export function useLiveHost<D extends Fields, M>(h: Host<D, M>) { liveHosts.set(h.s, h); useLayoutEffect(() => { told(h.s); }); }
 
 /** Resolves when no write is in flight (a save asked for while another runs waits its turn). */
 export const idle = (ctx: PanelContext): Promise<void> => ctx.busy ? new Promise(resolve => {
@@ -141,9 +141,9 @@ function settle<D extends Fields, M>(h0: Host<D, M>, result: SendResult, plan: E
     return;
   }
   edits.keep(s);
-  // Stale: the text typed stays, and the next Enter saves it over the newer version.
-  s.stale = result.code === 'stale';
-  s.error = s.stale ? `${result.message} Enter saves yours over it, Escape keeps theirs.` : result.message;
+  // Stale: the text typed stays, and the next Enter saves it over the newer version (once this has been drawn: `told`).
+  s.stale = false; s.refused = result.code === 'stale';
+  s.error = s.refused ? `${result.message} Enter saves yours over it, Escape keeps theirs.` : result.message;
   ctx.announce(s.error);
   h.paint();
 }
@@ -152,8 +152,12 @@ function settle<D extends Fields, M>(h0: Host<D, M>, result: SendResult, plan: E
 export async function commit<D extends Fields, M>(h: Host<D, M>, how: 'enter' | 'leave') {
   const { edits, s, ctx } = h;
   if (edits.current !== s || s.saving) { return; }
+  // Over a newer version that is still being read: the save waits for it, then is planned on it.
+  if (s.stale && ctx.state.behind) { s.saving = true; s.error = ''; h.paint(); await ctx.state.caughtUp(); s.saving = false; }
   const plan = h.plan(how);
-  s.error = '';
+  // Left while it waited: only a write is still of use, and words that cannot be written wait for the next opening.
+  if (edits.current !== s && plan.kind !== 'send') { if (plan.kind === 'invalid') { edits.keep(s); } return; }
+  s.error = ''; s.refused = false;
   switch (plan.kind) {
     case 'none': finish(h, how === 'enter' ? h.button : undefined); return;
     case 'gone': ctx.report('That item is gone.'); finish(h); return;
@@ -231,7 +235,7 @@ export type Row = {
   /** Spread on the row's root (web: focus leaving, Escape from any control, a press that keeps the focus in the field). */
   props: Record<string, unknown>;
   /** For a field of the row: Enter, Escape, Alt+Up/Down. */
-  key(event: { key: string; altKey?: boolean; isComposing?: boolean; preventDefault?(): void; stopPropagation?(): void }): void;
+  key(event: { key: string; altKey?: boolean; isComposing?: boolean; repeat?: boolean; preventDefault?(): void; stopPropagation?(): void }): void;
   /** Native: the field lost the focus (there is no related target there: it is the row being left). */
   blurred(): void;
 };
@@ -244,7 +248,8 @@ export function useRow(hooks: RowHooks, root: React.RefObject<unknown>): Row {
     const h = live.current;
     if (event.key === 'Escape') { event.preventDefault?.(); event.stopPropagation?.(); h.cancel(); return; }
     if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && h.alt) { event.preventDefault?.(); h.alt(event.key === 'ArrowDown' ? 1 : -1); return; }
-    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault?.(); h.commit('enter'); }
+    // A key held down is one press: its repeats never answer a refusal that came meanwhile.
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault?.(); if (!event.repeat) { h.commit('enter'); } }
   };
   if (!isWeb) {
     return { props: {}, key, blurred: () => { setTimeout(() => live.current.commit('leave'), 0); } };
@@ -302,7 +307,7 @@ export function InField({ name, value, className, style, onInput, row, saving, f
       enterKeyHint="done"
       blurOnSubmit={false}
       editable={!saving}
-      onKeyPress={(e: any) => { if (isWeb) { row.key({ key: e.key ?? e.nativeEvent?.key, altKey: e.altKey, isComposing: e.nativeEvent?.isComposing, preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation?.() }); } else if (e.nativeEvent?.key === 'Escape') { row.key({ key: 'Escape' }); } }}
+      onKeyPress={(e: any) => { if (isWeb) { row.key({ key: e.key ?? e.nativeEvent?.key, altKey: e.altKey, isComposing: e.nativeEvent?.isComposing, repeat: e.nativeEvent?.repeat, preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation?.() }); } else if (e.nativeEvent?.key === 'Escape') { row.key({ key: 'Escape' }); } }}
       onSubmitEditing={() => { if (!isWeb) { row.key({ key: 'Enter' }); } }}
       onBlur={() => row.blurred()}
       {...(isWeb ? { dataSet: data({ ip: 'text' }), 'aria-keyshortcuts': keyShortcuts } as object : {})}

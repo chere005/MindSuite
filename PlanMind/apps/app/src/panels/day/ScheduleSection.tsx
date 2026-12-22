@@ -15,6 +15,7 @@ import { T } from '../../theme';
 import { ui, useUi } from '../../ui-state';
 import { Box, Btn, Txt, isWeb } from '../../ui';
 import { edits, NONE } from './edits';
+import { told } from '../../inplace/session';
 import { RESTORED, cancel, commit, idle, takeBack, type DaySession, type Host, type Plan } from './entryEdit';
 import { AllDayStrip, CalCard } from './ScheduleCalmind';
 import { DeleteButton, EditBlock, EntryBlock, HiddenDelete, laneCls, placeOf, type Frame, type GripState } from './ScheduleBlocks';
@@ -256,6 +257,8 @@ export function ScheduleSection() {
   };
 
   // The row has no room for a message: a refused or stale save is said in the shell's banner (and read out), once, and taken back when the draft changes.
+  // The state's own words for a refusal are in the banner with the same draw that first has the error here.
+  useLayoutEffect(() => { told(openEvent()); });
   const toldRestored = useRef<DaySession | null>(null);
   useEffect(() => {
     const o = openEvent();
@@ -775,7 +778,7 @@ export function ScheduleSection() {
     const k = e.nativeEvent;
     if (k.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(h); return; }
     if (k.altKey && (k.key === 'ArrowUp' || k.key === 'ArrowDown')) { e.preventDefault(); (k.shiftKey ? lengthen : step)(o, k.key === 'ArrowDown' ? 1 : -1); return; }
-    if (k.key === 'Enter' && !k.isComposing) { e.preventDefault(); void commit(h, 'enter'); }
+    if (k.key === 'Enter' && !k.isComposing) { e.preventDefault(); if (!k.repeat) { void commit(h, 'enter'); } }
   };
   const onText = (text: string) => { const o = openEvent(); if (o) { o.draft.text = text; touched(o); } };
   const onBlur = (e: { nativeEvent?: FocusEvent; relatedTarget?: unknown }) => {

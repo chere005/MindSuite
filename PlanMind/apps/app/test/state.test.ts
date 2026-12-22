@@ -336,6 +336,37 @@ describe('writes and polls', () => {
     expect(state.error).toBe('Refresh to see the latest.');
     await vi.waitFor(() => expect(io.load).toHaveBeenCalledWith(5));
   });
+  it('is behind from a stale refusal until what is true now has been read, and a poll that was already out is not that read', async () => {
+    const answers: ((loaded: Loaded) => void)[] = [];
+    io.load.mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));
+    io.send.mockRejectedValueOnce(new ApiFailure('Refresh to see the latest.', 409, 'stale'));
+    void state.refresh();
+    expect(state.behind).toBe(false); // a poll alone keeps nobody waiting
+    expect(await state.send(complete)).toMatchObject({ code: 'stale' });
+    let caught = false;
+    void state.caughtUp().then(() => { caught = true; });
+    expect(state.behind).toBe(true);
+    // The poll left before the refusal, and its answer does not have the change.
+    answers[0]!({ unchanged: true, revision: 5 });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect([state.behind, caught]).toEqual([true, false]);
+    answers[1]!(session(6, { tasks: [task(6)] }));
+    await vi.waitFor(() => expect(caught).toBe(true));
+    expect([state.behind, state.session.tasks]).toEqual([false, [task(6)]]);
+  });
+  it('a read after a refusal that fails, or a page that closes, keeps nobody waiting', async () => {
+    io.send.mockRejectedValue(new ApiFailure('Refresh to see the latest.', 409, 'stale'));
+    io.load.mockRejectedValueOnce(new ApiFailure('Down', 503, 'unavailable'));
+    await state.send(complete);
+    await state.caughtUp();
+    expect([state.behind, state.error]).toEqual([false, 'Down']);
+    io.load.mockImplementation(() => new Promise(() => {}));
+    await state.send(complete);
+    const caught = state.caughtUp();
+    expect(state.behind).toBe(true);
+    state.close();
+    await caught;
+  });
   it('says an interrupted write may have saved', async () => {
     io.send.mockRejectedValue(new ApiFailure('Down', 0, null, undefined, true));
     const result = await state.send(complete);

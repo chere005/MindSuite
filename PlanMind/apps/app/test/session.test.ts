@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEdits, unsentRest } from '../src/inplace/session';
+import { createEdits, told, unsentRest } from '../src/inplace/session';
 
 // The rules of editing where an item stands: one edit at a time, and what was typed survives going elsewhere. No DOM.
 type Meta = { id: string };
@@ -75,6 +75,18 @@ describe('edits in place', () => {
     edits.open('todo:b', fields('Bread'), { id: 'b' });
     edits.forget('todo:a');
     expect(edits.open('todo:a', fields('Milk'), { id: 'a' }).restored).toBe(false);
+  });
+
+  it('a refusal lets the next save go over the newer version only once it has been drawn with its words', () => {
+    const s = make().open('todo:a', fields('Milk'), { id: 'a' });
+    told(s);
+    expect(s.stale).toBe(false);
+    s.refused = true; // refused, and typing took the words away before a draw showed them
+    told(s);
+    expect([s.refused, s.stale]).toEqual([true, false]);
+    s.error = 'Changed elsewhere.';
+    told(s);
+    expect([s.refused, s.stale]).toEqual([false, true]);
   });
 
   it('words put away and not saved are unsent until the item is opened and settled again', () => {

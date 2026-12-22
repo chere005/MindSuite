@@ -72,9 +72,9 @@ function settle(h: Host, result: Awaited<ReturnType<PanelContext['send']>>, plan
     return;
   }
   edits.keep(s);
-  // Stale: the text typed stays, and the next Enter saves it over the newer version.
-  s.stale = result.code === 'stale';
-  s.error = s.stale ? `${result.message} Enter saves yours over it, Escape keeps theirs.` : result.message;
+  // Stale: the text typed stays, and the next Enter saves it over the newer version (once this has been drawn: `told`).
+  s.stale = false; s.refused = result.code === 'stale';
+  s.error = s.refused ? `${result.message} Enter saves yours over it, Escape keeps theirs.` : result.message;
   ctx.announce(s.error);
   edits.changed();
 }
@@ -83,8 +83,12 @@ function settle(h: Host, result: Awaited<ReturnType<PanelContext['send']>>, plan
 export async function commit(h: Host, how: 'enter' | 'leave') {
   const { s, ctx } = h;
   if (edits.current !== s || s.saving) { return; }
+  // Over a newer version that is still being read: the save waits for it, then is planned on it.
+  if (s.stale && ctx.state.behind) { s.saving = true; s.error = ''; edits.changed(); await ctx.state.caughtUp(); s.saving = false; }
   const plan = h.plan(how);
-  s.error = '';
+  // Left while it waited: only a write is still of use, and words that cannot be written wait for the next opening.
+  if (edits.current !== s && plan.kind !== 'send') { if (plan.kind === 'invalid') { edits.keep(s); } return; }
+  s.error = ''; s.refused = false;
   switch (plan.kind) {
     case 'none': finish(h, how === 'enter' ? h.button : undefined); return;
     case 'gone': ctx.report('That item is gone.'); finish(h); return;

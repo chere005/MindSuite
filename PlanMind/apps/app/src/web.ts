@@ -27,4 +27,6 @@ export function data(values: Record<string, string | number | boolean | null | u
   for (const [k, v] of Object.entries(values)) { if (v !== null && v !== undefined && v !== false) { out[k] = v === true ? '' : String(v); } }
   return out;
 }
+/** Whether a field's submit came from Enter being held down (a repeat of the press, not a new one). */
+export const heldKey = (e: { nativeEvent: object }): boolean => !!(e.nativeEvent as Partial<KeyboardEvent>).repeat;
 export const isWebPlatform = web;

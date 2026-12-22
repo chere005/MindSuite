@@ -18,7 +18,7 @@ export default defineConfig({
     { name: 'phone', use: { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true }, testMatch: /(planner|account|drag|entry-look|perf|[^/]*phone[^/]*)\.spec\.ts$/ },
     // WebKit (the engine of the iPhone app's WKWebView) covers schedule hit testing, mouse drags, the Month's scroll places and the all-day strip's grid layout. It is off unless asked for, because it needs
     // `npx playwright install webkit`: PLANMIND_E2E_WEBKIT=1 npx playwright test --project=webkit
-    ...(process.env.PLANMIND_E2E_WEBKIT ? [{ name: 'webkit', use: { browserName: 'webkit' as const, viewport: { width: 1360, height: 900 } }, testMatch: /(drag|drag-owners|boundary-drag|entry-look|month-scroll|calmind-allday)\.spec\.ts$/ }] : []),
+    ...(process.env.PLANMIND_E2E_WEBKIT ? [{ name: 'webkit', use: { browserName: 'webkit' as const, viewport: { width: 1360, height: 900 } }, testMatch: /(drag|drag-owners|boundary-drag|entry-look|month-scroll|calmind-allday|stale-enter)\.spec\.ts$/ }] : []),
   ],
   // The preview (tools/fixture.mjs) signs in through the suite's shared sign-in only, with the site checkout's real /account/ pages and a scratch
   // shared store; it is ready once the two people are planted there. WebKit keeps no Secure cookie from plain http, so a WebKit run has the

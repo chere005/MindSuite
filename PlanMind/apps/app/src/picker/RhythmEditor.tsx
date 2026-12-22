@@ -13,7 +13,8 @@ import type { SendResult } from '../state';
 import { isPhone, useCtx } from '../store';
 import { T, themed } from '../theme';
 import { Box, Btn, Dom, FONT, Txt, isWeb } from '../ui';
-import { cls } from '../web';
+import { told } from '../inplace/session';
+import { cls, heldKey } from '../web';
 
 const DAY_SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'] as const;
 const DAY_NAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
@@ -23,7 +24,7 @@ const MONTHS = [['every', 'Every month'], ['odd', 'Odd months'], ['even', 'Even 
 const GROUP_LABEL: Record<RhythmGroupKey, string> = { daily: 'Daily (Sun–Fri)', weekly: 'Weekly', weekA: 'Week A', weekB: 'Week B', monthly: 'Monthly' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-type Editing = { id: string; name: string; error: string; revision: number; stale: boolean };
+type Editing = { id: string; name: string; error: string; revision: number; stale: boolean; refused: boolean };
 type Add = { title: string; id: string; idTitle: string };
 
 /**
@@ -51,6 +52,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
   const activeKey = isWeb && typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null)?.dataset?.focus : undefined;
   useLayoutEffect(() => {
     st.drawing = false;
+    told(st.editing);
     if (!isWeb) { return; }
     const root = box.current as unknown as HTMLElement | null;
     const key = st.focus ?? (root && !root.contains(document.activeElement) ? activeKey : undefined);
@@ -101,22 +103,25 @@ export function RhythmEditor({ close }: { close: () => void }) {
   }
   /** Enter, or the focus leaving the row: the title is one write. An emptied title on leaving cancels; on Enter it asks for text or Delete. */
   async function saveEdit(how: 'enter' | 'leave') {
-    const mine = st.editing, rule = mine && ruleOf(mine.id);
+    const mine = st.editing;
+    // Over a newer version that is still being read: the save waits for it.
+    if (mine?.stale && ctx.state.behind) { await ctx.state.caughtUp(); if (st.editing !== mine && (how === 'enter' || !ruleOf(mine.id))) { return; } }
+    const rule = mine && ruleOf(mine.id);
     if (!mine || !rule) { say('That chore is gone.'); st.editing = null; render(); return; }
     const title = mine.name.trim();
     if (!title) {
-      if (how === 'leave') { endEdit(false); } else { mine.error = 'Type a name, or use Delete.'; render('edit-name'); }
+      if (how === 'leave') { if (st.editing === mine) { endEdit(false); } } else { mine.error = 'Type a name, or use Delete.'; render('edit-name'); }
       return;
     }
     if (counter(title, CAPS.choreTitleChars).over) { mine.error = `Keep it to ${CAPS.choreTitleChars} characters.`; render(how === 'enter' ? 'edit-name' : undefined); return; }
-    if (title === rule.title) { endEdit(how === 'enter'); return; }
-    mine.error = '';
+    if (title === rule.title) { if (st.editing === mine) { endEdit(how === 'enter'); } return; }
+    mine.error = ''; mine.refused = false;
     const result = await run({ ...choreEdit(rule, { title }), revision: mine.stale ? rule.revision : mine.revision }, true);
     // Another row may have been opened while this one was written (the focus leaving a row is what saves it): that one is not this one's to end.
     if (st.editing !== mine) { render(); return; }
     if (result.ok) { endEdit(how === 'enter'); return; }
     // Stale: the title typed stays, and the next Enter saves it over the newer version.
-    if (!result.skipped && result.code === 'stale') { mine.stale = true; mine.error = `${result.message} Enter saves yours over it, Escape keeps theirs.`; }
+    if (!result.skipped && result.code === 'stale') { mine.stale = false; mine.refused = true; mine.error = `${result.message} Enter saves yours over it, Escape keeps theirs.`; }
     render(how === 'enter' ? 'edit-name' : undefined);
   }
   async function remove() {
@@ -145,7 +150,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
   function openEdit(id: string) {
     const rule = ruleOf(id);
     const same = st.editing?.id === rule?.id;
-    st.editing = rule && !same ? { id: rule.id, name: rule.title, error: '', revision: rule.revision, stale: false } : null;
+    st.editing = rule && !same ? { id: rule.id, name: rule.title, error: '', revision: rule.revision, stale: false, refused: false } : null;
     st.armed = false;
     render(st.editing ? 'edit-name' : `edit:${id}`);
   }
@@ -254,7 +259,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
           <TextInput {...(isWeb ? { dataSet: { field: 'edit', focus: 'edit-name' } } as object : {})} {...KEEP_ON_SUBMIT} aria-label={`Edit chore: ${rule.title}`} value={editing.name}
             autoFocus={!isWeb} autoComplete="off" autoCorrect={false} spellCheck={false} enterKeyHint="done"
             onChangeText={text => { if (st.editing) { st.editing.name = text; st.editing.error = ''; } bump(); }}
-            onSubmitEditing={() => void saveEdit('enter')}
+            onSubmitEditing={e => { if (!heldKey(e)) { void saveEdit('enter'); } }}
             onKeyPress={e => { if (!isWeb && e.nativeEvent.key === 'Escape') { endEdit(true); } }}
             onBlur={() => { if (!isWeb) { setTimeout(() => { if (!st.pressing && st.editing === editing) { void saveEdit('leave'); } }, 0); } }}
             style={[s.input, phone && s.inputPhone]} />

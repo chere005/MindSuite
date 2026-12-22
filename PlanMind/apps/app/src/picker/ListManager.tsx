@@ -10,7 +10,8 @@ import { useCtx, type PanelContext } from '../store';
 import { T, themed } from '../theme';
 import { ui } from '../ui-state';
 import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
-import { cls } from '../web';
+import { told } from '../inplace/session';
+import { cls, heldKey } from '../web';
 import { Swatch } from './ListPicker';
 
 const colorName = (key: ColorKey) => key[0]!.toUpperCase() + key.slice(1);
@@ -20,7 +21,7 @@ const deleteLabel = (ctx: PanelContext, list: ListRecord) => {
   const taken = [items && plural(items, 'item', 'items'), notes && plural(notes, 'note', 'notes')].filter(Boolean).join(' and ');
   return `Delete ${list.name}${taken ? ` with ${taken}` : ''}?`;
 };
-type Editing = { id: string; name: string; color: ColorKey; error: string; revision: number; stale: boolean };
+type Editing = { id: string; name: string; color: ColorKey; error: string; revision: number; stale: boolean; refused: boolean };
 type Model = {
   editing: Editing | null; armed: boolean; armedTimer?: ReturnType<typeof setTimeout>;
   add: { name: string; color: ColorKey; id: string; idName: string };
@@ -89,6 +90,8 @@ export function ListManager({ close }: { close: () => void }) {
   }
   /** Enter, or the focus leaving the row: name and color are one write. An emptied name on leaving cancels; on Enter it asks for text or Delete. */
   async function saveEdit(how: 'enter' | 'leave', mine = m.editing) {
+    // Over a newer version that is still being read: the save waits for it.
+    if (mine?.stale && ctx.state.behind) { await ctx.state.caughtUp(); if (m.editing !== mine && (how === 'enter' || !listOf(mine.id))) { return; } }
     const list = mine && listOf(mine.id);
     if (!mine || !list) { say('That list is gone.'); m.editing = null; render(); return; }
     const name = mine.name.trim();
@@ -98,13 +101,13 @@ export function ListManager({ close }: { close: () => void }) {
     }
     if (counter(name, CAPS.listNameChars).over) { mine.error = `Keep it to ${CAPS.listNameChars} characters.`; render(how === 'enter' ? 'edit-name' : undefined); return; }
     if (name === list.name && mine.color === list.color) { if (m.editing === mine) { endEdit(how === 'enter'); } return; }
-    mine.error = '';
+    mine.error = ''; mine.refused = false;
     const result = await run({ action: 'saveList', id: list.id, name, color: mine.color, revision: mine.stale ? list.revision : mine.revision }, true);
     // Another row may have been opened while this one was written (the focus leaving a row is what saves it): that one is not this one's to end.
     if (m.editing !== mine) { render(); return; }
     if (result.ok) { endEdit(how === 'enter'); return; }
     // Stale: the name typed stays, and the next Enter saves it over the newer version.
-    if (!result.skipped && result.code === 'stale') { mine.stale = true; mine.error = `${result.message} Enter saves yours over it, Escape keeps theirs.`; }
+    if (!result.skipped && result.code === 'stale') { mine.stale = false; mine.refused = true; mine.error = `${result.message} Enter saves yours over it, Escape keeps theirs.`; }
     render(how === 'enter' ? 'edit-name' : undefined);
   }
   async function remove() {
@@ -125,7 +128,7 @@ export function ListManager({ close }: { close: () => void }) {
   const openEdit = (id: string) => {
     const list = listOf(id);
     const same = m.editing?.id === list?.id;
-    m.editing = list && !same ? { id: list.id, name: list.name, color: list.color, error: '', revision: list.revision, stale: false } : null;
+    m.editing = list && !same ? { id: list.id, name: list.name, color: list.color, error: '', revision: list.revision, stale: false, refused: false } : null;
     m.armed = false;
     render(m.editing ? 'edit-name' : `edit:${id}`);
   };
@@ -136,6 +139,7 @@ export function ListManager({ close }: { close: () => void }) {
     const key = m.focus; m.focus = undefined;
     if (isWeb && key) { dom()?.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus(); }
     m.drawing = false;
+    told(m.editing);
   });
 
   // Mount: the page behind is out of reach, the focus starts on the heading; the panel follows the content column. Unmount gives it all back.
@@ -242,7 +246,7 @@ export function ListManager({ close }: { close: () => void }) {
             value={editing.name} autoComplete="off" autoCorrect={false} spellCheck={false} enterKeyHint="done" blurOnSubmit={false} submitBehavior="submit" autoFocus={!isWeb}
             style={[cls('manager-input'), s.input, phone && { fontSize: 16, height: 32 }]}
             onChangeText={text => { editing.name = text; if (editing.error) { editing.error = ''; } bump(); }}
-            onSubmitEditing={() => { void saveEdit('enter'); }}
+            onSubmitEditing={e => { if (!heldKey(e)) { void saveEdit('enter'); } }}
             onBlur={isWeb ? undefined : () => { void saveEdit('leave', editing); }} />
           <Txt className={editCount.over ? 'manager-count over' : 'manager-count'} data={{ count: 'edit' }} style={[s.count, editCount.over && s.over]}>{`${editCount.used} / ${editCount.max}`}</Txt>
           <Box className="manager-del" data={{ armed: m.armed }} style={s.del}>

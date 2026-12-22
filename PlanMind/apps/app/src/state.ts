@@ -73,10 +73,10 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
   let choresTab = false;
   // The view a Day was opened from (a tap on a day of the Month), so a Back button can return to it; choosing a view by hand forgets it.
   let backTo: View | null = place?.back ?? null;
-  let fetching = false, alive = true;
+  let reading: Promise<void> | null = null, alive = true;
   // The writes made and not yet answered, in order; the first is the one on its way. `optimistic` ones show on the screen at once.
   type Entry = { mutation: Mutation; optimistic: boolean; keys: string[]; started: boolean; waiters: ((result: SendResult) => void)[] };
-  let queue: Entry[] = [], pumping = false, wasBusy = false, wasQueued = false, queueVersion = 0, settling = 0;
+  let queue: Entry[] = [], pumping = false, wasBusy = false, wasQueued = false, queueVersion = 0, settling = 0, rereads = 0;
   let shown: { base: Session; version: number; value: Session } | null = null;
   /** Whether a write the screen does not answer by itself is waiting or on its way (forms are held and a redraw waits for it). */
   const isBusy = () => queue.some(entry => !entry.optimistic);
@@ -190,8 +190,10 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
     checkToday();
     calmindTicks = (calmindTicks + 1) % CALMIND_EVERY;
     void syncCalmind(calmindTicks === 0);
-    if (fetching || queue.length > 0 || !alive || io.hidden()) { return; }
-    fetching = true;
+    if (reading || queue.length > 0 || !alive || io.hidden()) { return; }
+    try { await (reading = read()); } finally { reading = null; }
+  }
+  async function read(): Promise<void> {
     try {
       const response = await io.load(session.revision);
       // A write that began meanwhile has a newer answer than this poll.
@@ -204,8 +206,15 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
         setStatus('Connection interrupted');
         setError(e instanceof Error ? e.message : 'Could not refresh.', 'poll');
       }
-    } finally { fetching = false; }
+    }
   }
+  /** Reads what is true now, after a refusal said it is not what the page holds. A poll that was already out may have been answered before the change, so it is let finish and the read is made again. */
+  async function reread(): Promise<void> {
+    if (reading) { await reading; }
+    await refresh();
+    rereads--; emit('busy');
+  }
+  const isBehind = () => alive && (rereads > 0 || queue.length > 0);
 
   const SKIPPED: SendResult = { ok: false, message: '', code: null, uncertain: false, skipped: true };
   /**
@@ -258,7 +267,7 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
         } else if (failure) {
           const message = failure.uncertain ? UNCERTAIN : failure.message;
           // The record changed or went away under us, or the outcome is unknown: show what is true now.
-          if (failure.code === 'stale' || failure.code === 'gone' || failure.uncertain) { reload = true; }
+          if (failure.code === 'stale' || failure.code === 'gone' || failure.uncertain) { if (!reload) { rereads++; } reload = true; }
           // Writes built on this one's record cannot stand without it.
           const behind = queue.filter(other => other !== entry && other.keys.some(key => entry.keys.includes(key)));
           error = { message, source: 'write' }; status = 'Needs attention';
@@ -275,7 +284,7 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
     } finally {
       pumping = false;
       emitBusy();
-      if (reload && alive) { void refresh(); }
+      if (reload && alive) { void reread(); }
     }
   }
 
@@ -335,6 +344,12 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
     get queued() { return isQueued(); },
     /** True for the macrotask after a refusal, while the code that awaited the write runs: no redraw, even one a panel asked for, goes before it. */
     get settling() { return settling > 0; },
+    /** Whether a write is unanswered, or was refused because the record changed and what it changed to has not been read yet: the refusal is told before that read ends. */
+    get behind() { return isBehind(); },
+    /** Resolves when the page is no longer `behind`: a save over a newer version waits for it, as only then does it know which version that is. */
+    async caughtUp(): Promise<void> {
+      while (isBehind()) { await new Promise<void>(resolve => { const look = () => { listeners.delete(look); resolve(); }; listeners.add(look); }); }
+    },
     /** Whether the host now serves another release than the one this page started under (the shell reloads at a quiet moment). */
     get newRelease() { return io.release?.changed ?? false; },
     /** Whether a change of the picker is still waiting for its save (a reload now would lose it). */

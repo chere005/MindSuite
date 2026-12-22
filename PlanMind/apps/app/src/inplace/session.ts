@@ -23,8 +23,10 @@ export type Session<D extends Fields, M> = {
   confirm: boolean;
   /** Take the keyboard focus into the text field the next time the row is drawn. */
   focus: boolean;
-  /** The last save was refused as stale: the text typed is kept and the next save goes over the newer version. */
+  /** The last save was refused as stale and the page says so: the text typed is kept and the next save goes over the newer version. */
   stale: boolean;
+  /** The last save was refused as stale and the page has not been drawn saying so yet (`told`): a save made now is one more ordinary save, never one over a version the person has not heard of. */
+  refused: boolean;
   /** The draft came back from an earlier opening and differs from what is stored. */
   restored: boolean;
   /** A write for this row is in flight; the field is read-only until it ends. */
@@ -32,6 +34,11 @@ export type Session<D extends Fields, M> = {
   /** Saves what the row holds as the focus leaving it would (the section sets it when the row is drawn). Opening another item calls it. */
   release?: () => void;
 };
+
+/** The message of `s` is on the page now (called after a draw): from here a save of a refused edit goes over the newer version. */
+export function told(s: { error: string; refused: boolean; stale: boolean } | null | undefined) {
+  if (s?.refused && s.error) { s.refused = false; s.stale = true; }
+}
 
 export const sameFields = (a: Fields, b: Fields) => Object.keys({ ...a, ...b }).every(name => a[name] === b[name]);
 
@@ -75,7 +82,7 @@ export function createEdits<D extends Fields, M>() {
       leave();
       const was = kept.get(key);
       kept.delete(key);
-      current = { key, meta, base, draft: was ? { ...was } : { ...base }, error: '', confirm: false, focus: true, stale: false, restored: !!was && !sameFields(was, base), saving: false };
+      current = { key, meta, base, draft: was ? { ...was } : { ...base }, error: '', confirm: false, focus: true, stale: false, refused: false, restored: !!was && !sameFields(was, base), saving: false };
       return current;
     },
     /** Done with `key` (saved, cancelled or deleted): its kept draft goes too. `focusKey` is where the keyboard goes next. */
