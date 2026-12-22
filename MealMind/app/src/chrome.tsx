@@ -67,7 +67,7 @@ export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showC
   return <>
     <TopBarFrame title={title} colors={colors}
       titleNode={wrapTitle ? (
-        <Text numberOfLines={2} adjustsFontSizeToFit style={{ color: T.text, fontSize: width < 350 ? 16 : 24, fontWeight: '600' }}>{title}</Text>
+        <Text numberOfLines={2} adjustsFontSizeToFit style={{ color: T.text, fontSize: width < 350 ? 16 : 24, lineHeight: width < 350 ? 19 : 26, fontWeight: '600' }}>{title}</Text>
       ) : undefined}
       left={wide ? undefined : <TopBarIconButton colors={colors} label="Back" testID="nav-back" disabled={!nav.canBack} onPress={nav.goBack}><DrawnGlyph glyph="‹" size={17.6} color={T.dim} /></TopBarIconButton>}
       controls={controls} picker={picker}
