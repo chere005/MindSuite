@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STORE_VERSION, addTxn, budgetCategories, budgetIn, emptyStore, live, mergeStores, normalizeTxn, parseStore,
   INCOME, budgetStart, newId, putBudgetStart,
-  serialize, tombstone, tombstoneMany, undoTo, updateTxn,
+  editLine, editTxn, serialize, tombstone, touch, tombstoneMany, undoTo, updateTxn,
 } from '../src/index';
 import type { Category, Line, Store, Txn } from '../src/index';
 
@@ -545,6 +545,30 @@ describe('a file written while NAMED VIEWS existed', () => {
   });
 });
 
+
+describe('editTxn — a control drawn from an older ledger', () => {
+  const drawn = txn({ id: 'a' });
+  // While its day picker was open, another device renamed the row and added one.
+  const now: Store = { ...emptyStore(), txns: [touch({ ...drawn, name: 'Tea' }, 2000), txn({ id: 'b' })] };
+
+  it('changes its own field and keeps what arrived since', () => {
+    const next = editTxn(now, drawn.id, (t) => touch({ ...t, date: '2026-08-21' }, 3000));
+    expect(next.txns.map((t) => [t.id, t.name, t.date])).toEqual([['a', 'Tea', '2026-08-21'], ['b', 'Coffee', '2026-08-20']]);
+  });
+  it('never brings back a row deleted elsewhere, and changes nothing when there is nothing to change', () => {
+    const gone: Store = { ...now, txns: [tombstone(drawn, 2000)] };
+    expect(editTxn(gone, 'a', (t) => ({ ...t, name: 'x' }))).toBe(gone);
+    expect(editTxn(now, 'a', () => null)).toBe(now);
+    expect(editTxn(now, 'missing', (t) => t)).toBe(now);
+  });
+  it('and a budget line the same', () => {
+    const line: Line = { id: 'l', name: 'Food', category: 'c', budget: 0, needs: 0, snoozed: false, order: 0, created: 1, updated: 1 };
+    const s: Store = { ...emptyStore(), lines: [touch({ ...line, needs: 500 }, 2000)] };
+    expect(editLine(s, 'l', (l) => touch({ ...l, name: 'Groceries' }, 3000)).lines[0]).toMatchObject({ name: 'Groceries', needs: 500 });
+    const gone: Store = { ...s, lines: [tombstone(line, 2000)] };
+    expect(editLine(gone, 'l', (l) => l)).toBe(gone);
+  });
+});
 
 describe('undoTo — the top bar\'s Undo', () => {
   const base = (): Store => ({

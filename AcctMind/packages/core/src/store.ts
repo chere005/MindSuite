@@ -511,6 +511,19 @@ export function updateTxn(store: Store, txn: Txn): Store {
 }
 
 /**
+ * Change one transaction as it is NOW. A control is drawn from the ledger as
+ * it was, and a day picker can stay open for minutes: writing back the record
+ * it was opened on would put every other field of it back too, and bring back
+ * a row another device has deleted. `edit` gets the current record, or is not
+ * called when the row has gone; null means nothing to change.
+ */
+export function editTxn(store: Store, id: string, edit: (txn: Txn) => Txn | null): Store {
+  const now = store.txns.find((t) => t.id === id && !t.deleted);
+  const next = now === undefined ? null : edit(now);
+  return next === null ? store : updateTxn(store, next);
+}
+
+/**
  * Delete SEVERAL, from the pick bar — one tombstone each, one clock for all.
  *
  * A tombstone rather than a removal, for the reason `tombstone` gives: a row
@@ -671,6 +684,13 @@ export function putLine(store: Store, line: Line): Store {
     ...store,
     lines: has ? store.lines.map((l) => (l.id === line.id ? line : l)) : [...store.lines, line],
   };
+}
+
+/** `editTxn` for a budget line. */
+export function editLine(store: Store, id: string, edit: (line: Line) => Line | null): Store {
+  const now = store.lines.find((l) => l.id === id && !l.deleted);
+  const next = now === undefined ? null : edit(now);
+  return next === null ? store : putLine(store, next);
 }
 
 export function putCategory(store: Store, category: Category): Store {

@@ -17,7 +17,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import {
   addTxn, accountBalances, applyDraft, draftOf, budgetCategories, budgetSheet, budgetStart, formatAmount, live, makeTxn, monthSet, newId,
-  putBudget, putLine, putSnooze, REORDER_GAP, setCleared, syncLine, tombstone, touch, updateTxn,
+  putBudget, editLine, putLine, putSnooze, REORDER_GAP, setCleared, syncLine, tombstone, touch, editTxn,
   type AmountMode, type AssignMode, type CategoryChoice, type CategoryRule, type Draft, type SheetLine, type Store, type SyncInfo, type Txn,
 } from '@acctmind/core';
 import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame } from '../components/WideFrame';
@@ -42,12 +42,13 @@ export type WideActions = {
 };
 
 export function WideApp({
-  store, commit, tab, onTab, budgetMonth, onBudgetMonth, onAssignLines, onBalanceSpending, mode, rules, choices, readOnly,
+  store, change, tab, onTab, budgetMonth, onBudgetMonth, onAssignLines, onBalanceSpending, mode, rules, choices, readOnly,
   transactionColumnWidths, onTransactionColumnWidths, budgetColumnWidths, onBudgetColumnWidths,
   onAcceptCategory, onChangeCategory, onMakeRule, info, menu, undo, actions,
 }: {
   store: Store;
-  commit: (next: Store) => void;
+  /** Edit the ledger as it is now, which can be newer than `store` (App.tsx). */
+  change: (edit: (store: Store) => Store) => void;
   tab: Tab;
   onTab: (t: Tab) => void;
   budgetMonth: string;
@@ -120,24 +121,26 @@ export function WideApp({
       for (const k of Object.keys(draft) as (keyof Draft)[]) {
         if (changed.has(k)) (patch as Record<string, unknown>)[k] = draft[k];
       }
-      let t = applyDraft(editing, { ...draftOf(editing), ...patch }, now);
-      if (changed.has('cleared') && (t.cleared === true) !== cleared) t = setCleared(t, cleared, now);
-      commit(updateTxn(store, t));
+      change((ledger) => editTxn(ledger, editing.id, (was) => {
+        const t = applyDraft(was, { ...draftOf(was), ...patch }, now);
+        return changed.has('cleared') && (t.cleared === true) !== cleared ? setCleared(t, cleared, now) : t;
+      }));
     } else {
       let t = makeTxn(draft, `txn-${newId()}`, now);
       if (cleared) t = setCleared(t, true, now);
-      commit(addTxn(store, t));
+      const added = t;
+      change((ledger) => addTxn(ledger, added));
     }
     closeDetail();
   };
   const deleteTxn = (t: Txn) => {
     if (readOnly) return;
-    commit(updateTxn(store, tombstone(t, Date.now())));
+    change((ledger) => editTxn(ledger, t.id, (now) => tombstone(now, Date.now())));
     closeDetail();
   };
   const quickAdd = (draft: Draft) => {
     if (readOnly) return;
-    commit(addTxn(store, makeTxn(draft, `txn-${newId()}`, Date.now())));
+    change((ledger) => addTxn(ledger, makeTxn(draft, `txn-${newId()}`, Date.now())));
   };
 
   /* ---------------- budget lines ---------------- */
@@ -155,28 +158,31 @@ export function WideApp({
       id: `line-${newId()}`, name: 'New line', category: cat, budget: 0, needs: 0, snoozed: false,
       order: siblings.reduce((n, l) => Math.max(n, l.order), 0) + REORDER_GAP, created: now, updated: now,
     };
-    commit(putLine(store, line));
+    change((ledger) => putLine(ledger, line));
     selectLine(line.id);
   };
   const saveLine = (edit: LineEdit) => {
     if (readOnly || lineRow === null) return;
     const now = Date.now();
-    const line = lineRow.line;
-    let next = putLine(store, touch({
-      ...line, name: edit.name, needs: edit.target, category: edit.category,
-    }, now));
-    if (edit.allocated !== lineRow.allocated) {
-      next = { ...next, budgets: putBudget(next, set, line.id, edit.allocated, now) };
-    }
-    if (edit.snoozed !== lineRow.snoozed) {
-      next = { ...next, settings: putSnooze(next, set, line.id, edit.snoozed, now) };
-    }
-    commit(next);
+    const { id } = lineRow.line;
+    change((ledger) => {
+      let next = editLine(ledger, id, (line) => touch({
+        ...line, name: edit.name, needs: edit.target, category: edit.category,
+      }, now));
+      if (next === ledger) return ledger;   // deleted on another device
+      if (edit.allocated !== lineRow.allocated) {
+        next = { ...next, budgets: putBudget(next, set, id, edit.allocated, now) };
+      }
+      if (edit.snoozed !== lineRow.snoozed) {
+        next = { ...next, settings: putSnooze(next, set, id, edit.snoozed, now) };
+      }
+      return next;
+    });
     closeDetail();
   };
   const deleteLine = () => {
     if (readOnly || lineRow === null) return;
-    commit(putLine(store, tombstone(lineRow.line, Date.now())));
+    change((ledger) => editLine(ledger, lineRow.line.id, (now) => tombstone(now, Date.now())));
     closeDetail();
   };
 
@@ -249,7 +255,7 @@ export function WideApp({
       preferredWidths={transactionColumnWidths} onPreferredWidths={onTransactionColumnWidths}
       selectedId={selTxn} readOnly={readOnly} quickAccount={firstAccount}
       onSelect={(t) => setSelTxn(t.id)}
-      onCleared={(t, v) => { if (!readOnly) commit(updateTxn(store, setCleared(t, v, Date.now()))); }}
+      onCleared={(t, v) => { if (!readOnly) change((ledger) => editTxn(ledger, t.id, (now) => setCleared(now, v, Date.now()))); }}
       onAcceptCategory={onAcceptCategory}
       onChangeCategory={onChangeCategory}
       onQuickAdd={quickAdd} onNew={() => setSelTxn('new')}

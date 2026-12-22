@@ -27,10 +27,10 @@ import {
   activeAccountTransactions, addTxn, applyDraft, applyOp, availableOf, budgetFor, budgetIn, duplicateTxn, emptyStore, ensureAccount,
   live, makeTxn, moveLineTo, moveTxnTo,
   applyImport, budgetCategories, clearedTotal, copyProblem, parseStore, newId, nextColor, planImport, RECONCILE_NAME,
-  reconcileAdjustment, total, putAccount, putBudget, putCategory, putLine, removeCategoryDeep,
+  reconcileAdjustment, total, putAccount, putBudget, putCategory, editLine, putLine, removeCategoryDeep,
   REORDER_GAP, assignMany, budgetCsv, budgetStart, putBudgetStart, suggestedStart, planSync, serialize, undoTo, linesIn, monthlyBudgetAmounts,
   budgetMonthForView, monthOf, monthSet, setMonth, today, tombstone, tombstoneMany, touch,
-  txnText, updateTxn, setCleared, patchTxn,
+  txnText, editTxn, updateTxn, setCleared, patchTxn,
   acceptCategory, autoCategory, categoryChoices, categoryRules, putSnooze, removeCategoryRule, saveCategoryRule, suggestCategoryMatch,
   type AssignMode, type CsvRow, type Draft, type ImportMode, type Line, type Store, type Txn, type TxnPatch,
 } from '@acctmind/core';
@@ -477,10 +477,23 @@ export default function App() {
     void shared.push(serialize(next));
   }, [readOnly]);
 
+  /**
+   * Every edit a control makes: `edit` gets the ledger as it stands this
+   * instant (storeRef), not the one the control was drawn from, so a change
+   * that has just arrived from another device is built on, never written over.
+   */
+  const change = useCallback((edit: (store: Store) => Store, undoable = true) => {
+    if (phase.k !== 'ready') return;
+    const store = storeRef.current ?? phase.store;
+    const next = edit(store);
+    if (next !== store) commit({ ...phase, store }, next, undoable);
+  }, [phase, commit]);
+
   const assignBudget = (picks: Parameters<typeof assignMany>[2], mode: AssignMode) => {
-    if (phase.k !== 'ready' || readOnly) return;
-    const out = assignMany(phase.store, monthSet(budgetMonth), picks, mode, Date.now());
-    if (out !== null) commit(phase, { ...phase.store, ...out });
+    change((store) => {
+      const out = assignMany(store, monthSet(budgetMonth), picks, mode, Date.now());
+      return out === null ? store : { ...store, ...out };
+    });
   };
 
   const onSave = useCallback((draft: Draft) => {
@@ -575,11 +588,11 @@ export default function App() {
   const undoBtn = readOnly ? null : (
     <CircleBtn
       onPress={() => {
-        if (phase.k !== 'ready' || undo === null) return;
+        if (undo === null) return;
         // `undoTo`, not the snapshot itself. Core's note says why: a record
         // put back with its old clock loses the next merge to the very edit
         // being undone, so an undone delete deletes itself again.
-        commit(phase, undoTo(phase.store, undo, Date.now()), false);
+        change((store) => undoTo(store, undo, Date.now()), false);
       }}
       off={undo === null || phase.k !== 'ready'}
       label="Undo last action"
@@ -595,11 +608,7 @@ export default function App() {
    * line pane has no snooze control of its own.
    */
   const snoozeLine = (lineId: string, next: boolean) => {
-    if (phase.k !== 'ready') return;
-    commit(phase, {
-      ...phase.store,
-      settings: putSnooze(phase.store, monthSet(budgetMonth), lineId, next, Date.now()),
-    });
+    change((store) => ({ ...store, settings: putSnooze(store, monthSet(budgetMonth), lineId, next, Date.now()) }));
   };
 
   const ledger = phase.k === 'ready' ? phase.store : null;
@@ -644,27 +653,19 @@ export default function App() {
          draw two different budgets. */
       start={phase.k === 'ready' ? budgetStart(phase.store) : null}
       onStart={(next) => {
-        if (phase.k !== 'ready') return;
-        commit(phase, { ...phase.store, settings: putBudgetStart(phase.store, next, Date.now()) });
+        change((store) => ({ ...store, settings: putBudgetStart(store, next, Date.now()) }));
       }}
       offer={offeredBudgetStart ?? `${budgetMonth}-01`}
     />
   );
 
   const onAcceptCategory = useCallback((txn: Txn) => {
-    if (phase.k !== 'ready') return;
-    const store = storeRef.current ?? phase.store;
-    const next = acceptCategory(store, txn, Date.now());
-    if (next !== store) commit({ ...phase, store }, next);
-  }, [phase, commit]);
+    change((store) => acceptCategory(store, txn, Date.now()));
+  }, [change]);
 
   const onInlineTxn = (txn: Txn, patch: TxnPatch) => {
-    if (phase.k !== 'ready' || patch.name?.trim() === '') return;
-    const store = storeRef.current ?? phase.store;
-    const current = store.txns.find((row) => row.id === txn.id && !row.deleted);
-    if (current !== undefined) {
-      commit({ ...phase, store }, updateTxn(store, patchTxn(current, patch, Date.now())));
-    }
+    if (patch.name?.trim() === '') return;
+    change((store) => editTxn(store, txn.id, (now) => patchTxn(now, patch, Date.now())));
   };
 
   const onRowAction = useCallback((action: RowAction, txn: Txn) => {
@@ -680,7 +681,7 @@ export default function App() {
         onAcceptCategory(txn);
         return;
       case 'duplicate':
-        commit(phase, addTxn(phase.store, duplicateTxn(txn, newId(), Date.now())));
+        change((store) => addTxn(store, duplicateTxn(txn, newId(), Date.now())));
         return;
       case 'copy':
         // The clipboard is the one action that changes nothing, so it neither
@@ -689,10 +690,10 @@ export default function App() {
         void Clipboard.setStringAsync(txnText(txn)).catch(() => {});
         return;
       case 'delete':
-        commit(phase, updateTxn(phase.store, tombstone(txn, Date.now())));
+        change((store) => editTxn(store, txn.id, (now) => tombstone(now, Date.now())));
         return;
     }
-  }, [phase, commit, onAcceptCategory]);
+  }, [phase, change, onAcceptCategory]);
 
   const badge = readOnly ? (
     <ReadOnlyBadge
@@ -756,17 +757,15 @@ export default function App() {
                  * tap to name it, and no modal between them.
                  */
                 onAddLine={(category) => {
-                  if (phase.k !== 'ready') return;
                   const now = Date.now();
-                  const siblings = live(phase.store.lines).filter((l) => l.category === category);
-                  commit(phase, putLine(phase.store, {
+                  change((store) => putLine(store, {
                     id: `line-${newId()}`,
                     name: 'New line',
                     category,
                     budget: 0,
                     needs: 0,
                     snoozed: false,
-                    order: siblings.reduce((n, l) => Math.max(n, l.order), 0) + REORDER_GAP,
+                    order: live(store.lines).filter((l) => l.category === category).reduce((n, l) => Math.max(n, l.order), 0) + REORDER_GAP,
                     created: now,
                     updated: now,
                   }));
@@ -776,19 +775,17 @@ export default function App() {
                   // the ACTIVE SET holds, which is what is on screen.
                   setPad({ line, spent, carry, field, budget: budgeted, needs: line.needs, at, set, changed: false })}
                 onRenameLine={(line, name) => {
-                  if (phase.k !== 'ready') return;
-                  commit(phase, putLine(phase.store, touch({ ...line, name }, Date.now())));
+                  change((store) => editLine(store, line.id, (now) => touch({ ...now, name }, Date.now())));
                 }}
                 onRenameCategory={(category, name) => {
-                  if (phase.k !== 'ready') return;
-                  commit(phase, putCategory(
-                    phase.store, touch({ ...category, name }, Date.now()),
-                  ));
+                  change((store) => {
+                    const now = store.categories.find((c) => c.id === category.id && !c.deleted);
+                    return now === undefined ? store : putCategory(store, touch({ ...now, name }, Date.now()));
+                  });
                 }}
                 onSnoozeLine={(line, next) => snoozeLine(line.id, next)}
                 onDeleteLine={(line) => {
-                  if (phase.k !== 'ready') return;
-                  commit(phase, putLine(phase.store, tombstone(line, Date.now())));
+                  change((store) => editLine(store, line.id, (now) => tombstone(now, Date.now())));
                 }}
                 /*
                  * Three records deep, in core — the category, its lines, and
@@ -796,17 +793,14 @@ export default function App() {
                  * to no category rather than pointing at something deleted.
                  */
                 onDeleteCategory={(category) => {
-                  if (phase.k !== 'ready') return;
-                  commit(phase, removeCategoryDeep(phase.store, category.id, Date.now()));
+                  change((store) => removeCategoryDeep(store, category.id, Date.now()));
                 }}
                 /* A line dropped into a category — its own or another one
                    (the owner, 2026-09-21). Core decides both halves: which slot
                    the order lands in, and that the line keeps every amount
                    it carries. One record changes, or none. */
                 onMoveLine={(line, category, beforeId) => {
-                  if (phase.k !== 'ready') return;
-                  const moved = moveLineTo(live(phase.store.lines), line, category, beforeId, Date.now());
-                  if (moved !== null) commit(phase, putLine(phase.store, moved));
+                  change((store) => editLine(store, line.id, (now) => moveLineTo(live(store.lines), now, category, beforeId, Date.now())));
                 }}
                 onAssignMany={assignBudget}
                 onBalanceSpending={balanceBudgetSpending}
@@ -829,9 +823,7 @@ export default function App() {
                  or null when nothing needs to move, so a drag that ends
                  where it started costs no merge clock and no sync. */
               onMove={(txn, account, beforeId) => {
-                if (phase.k !== 'ready') return;
-                const moved = moveTxnTo(live(phase.store.txns), txn, account, beforeId, Date.now());
-                if (moved !== null) commit(phase, updateTxn(phase.store, moved));
+                change((store) => editTxn(store, txn.id, (now) => moveTxnTo(live(store.txns), now, account, beforeId, Date.now())));
               }}
               /* One field, changed in place — name, amount, or the line the
                  row's category dropdown picked. `touch` so it travels; the
@@ -842,15 +834,13 @@ export default function App() {
                  core's `tombstoneMany` does the whole batch in a single pass
                  so no reader can see a half-finished delete. */
               onDeleteMany={(ids) => {
-                if (phase.k !== 'ready') return;
-                commit(phase, tombstoneMany(phase.store, ids, Date.now()));
+                change((store) => tombstoneMany(store, ids, Date.now()));
               }}
               onDate={(txn) => setDating(txn)}
               /* The cleared box: core says what the row becomes, `touch` included,
                  so the tick travels to the other devices like any edit. */
               onCleared={(txn, cleared) => {
-                if (phase.k !== 'ready') return;
-                commit(phase, updateTxn(phase.store, setCleared(txn, cleared, Date.now())));
+                change((store) => editTxn(store, txn.id, (now) => setCleared(now, cleared, Date.now())));
               }}
               onDevices={peer.supported() ? () => setShowDevices(true) : undefined}
               peers={peers}
@@ -877,32 +867,33 @@ export default function App() {
                * nothing with it.
                */
               onReconcile={(account, stated, what) => {
-                if (phase.k !== 'ready') return;
-                const mine = live(phase.store.txns).filter((t) => t.account === account);
-                // Against the figure that was STATED: the whole balance, or
-                // only what has cleared (the owner, 2026-09-18) — the statement in
-                // your hand is a statement about the second.
-                const held = what === 'cleared' ? clearedTotal(mine) : total(mine);
-                const diff = reconcileAdjustment(held, stated);
-                if (diff === 0) return;
-                const now = Date.now();
-                commit(phase, addTxn(phase.store, {
-                  id: `txn-${newId()}`,
-                  name: RECONCILE_NAME,
-                  description: '',
-                  amount: diff,
-                  date: today(),
-                  account,
-                  category: null,
-                  order: 0,
-                  created: now,
-                  updated: now,
-                  // A difference the bank has already settled is on the
-                  // statement by definition, so the row that closes it is
-                  // cleared — otherwise the cleared figure would still
-                  // disagree with the statement it was just told to match.
-                  ...(what === 'cleared' ? { cleared: true as const } : {}),
-                }));
+                change((store) => {
+                  const mine = live(store.txns).filter((t) => t.account === account);
+                  // Against the figure that was STATED: the whole balance, or
+                  // only what has cleared (the owner, 2026-09-18) — the statement in
+                  // your hand is a statement about the second.
+                  const held = what === 'cleared' ? clearedTotal(mine) : total(mine);
+                  const diff = reconcileAdjustment(held, stated);
+                  if (diff === 0) return store;
+                  const now = Date.now();
+                  return addTxn(store, {
+                    id: `txn-${newId()}`,
+                    name: RECONCILE_NAME,
+                    description: '',
+                    amount: diff,
+                    date: today(),
+                    account,
+                    category: null,
+                    order: 0,
+                    created: now,
+                    updated: now,
+                    // A difference the bank has already settled is on the
+                    // statement by definition, so the row that closes it is
+                    // cleared — otherwise the cleared figure would still
+                    // disagree with the statement it was just told to match.
+                    ...(what === 'cleared' ? { cleared: true as const } : {}),
+                  });
+                });
               }}
             />
             )}
@@ -914,7 +905,7 @@ export default function App() {
               <SnoozeLineContext.Provider value={readOnly ? null : snoozeLine}>
               <WideApp
                 store={phase.store}
-                commit={(next) => commit(phase, next)}
+                change={change}
                 tab={tab}
                 onTab={setTab}
                 budgetMonth={budgetMonth}
@@ -999,8 +990,8 @@ export default function App() {
               onAdd={(draft) => {
                 const now = Date.now();
                 if (managing === 'categories') {
-                  const cats = live(phase.store.categories);
-                  commit(phase, putCategory(phase.store, {
+                  const cats = categoriesLive;
+                  change((store) => putCategory(store, {
                     id: `cat-${newId()}`,
                     name: draft?.name ?? '',
                     // Cycle the palette rather than always opening blue, so a
@@ -1011,8 +1002,8 @@ export default function App() {
                     updated: now,
                   }));
                 } else {
-                  const accts = live(phase.store.accounts);
-                  commit(phase, putAccount(phase.store, {
+                  const accts = accountsLive;
+                  change((store) => putAccount(store, {
                     id: `acct-${newId()}`,
                     name: draft?.name ?? '',
                     color: draft?.color ?? nextColor(accts.map((a) => a.color)),
@@ -1022,37 +1013,26 @@ export default function App() {
                   }));
                 }
               }}
-              onChange={(row) => {
+              onChange={(row) => change((store) => {
+                const now = Date.now();
+                const to = { name: row.name, color: row.color };
+                if (managing === 'categories') {
+                  const c = store.categories.find((x) => x.id === row.id && !x.deleted);
+                  return c === undefined ? store : putCategory(store, touch({ ...c, ...to }, now));
+                }
+                const a = store.accounts.find((x) => x.id === row.id && !x.deleted);
+                return a === undefined ? store : putAccount(store, touch({ ...a, ...to }, now));
+              })}
+              onDelete={(row) => change((store) => {
                 const now = Date.now();
                 if (managing === 'categories') {
-                  const c = phase.store.categories.find((x) => x.id === row.id);
-                  if (c === undefined) return;
-                  commit(phase, putCategory(phase.store, touch({
-                    ...c, name: row.name, color: row.color,
-                  }, now)));
-                } else {
-                  const a = phase.store.accounts.find((x) => x.id === row.id);
-                  if (a === undefined) return;
-                  commit(phase, putAccount(phase.store, touch({
-                    ...a, name: row.name, color: row.color,
-                  }, now)));
+                  return store.categories.some((x) => x.id === row.id && !x.deleted) ? removeCategoryDeep(store, row.id, now) : store;
                 }
-              }}
-              onDelete={(row) => {
-                const now = Date.now();
-                if (managing === 'categories') {
-                  const c = phase.store.categories.find((x) => x.id === row.id);
-                  if (c === undefined) return;
-                  commit(phase, removeCategoryDeep(phase.store, c.id, now));
-                } else {
-                  // The LAST account cannot go: every transaction has to live
-                  // somewhere, and removing the only home would strand them.
-                  if (live(phase.store.accounts).length <= 1) return;
-                  const a = phase.store.accounts.find((x) => x.id === row.id);
-                  if (a === undefined) return;
-                  commit(phase, putAccount(phase.store, tombstone(a, now)));
-                }
-              }}
+                // The LAST account cannot go: every transaction has to live
+                // somewhere, and removing the only home would strand them.
+                const a = live(store.accounts).find((x) => x.id === row.id);
+                return a === undefined || live(store.accounts).length <= 1 ? store : putAccount(store, tombstone(a, now));
+              })}
             />
             {!readOnly && ruleDraft !== null && (
               <AutoCategorize
@@ -1061,8 +1041,8 @@ export default function App() {
                 categories={categoriesLive}
                 lines={choices}
                 rules={rules}
-                onSave={(match, category) => commit(phase, saveCategoryRule(phase.store, match, category, Date.now()))}
-                onRemove={(match) => commit(phase, removeCategoryRule(phase.store, match, Date.now()))}
+                onSave={(match, category) => change((store) => saveCategoryRule(store, match, category, Date.now()))}
+                onRemove={(match) => change((store) => removeCategoryRule(store, match, Date.now()))}
                 onClose={() => setRuleDraft(null)}
               />
             )}
@@ -1076,8 +1056,8 @@ export default function App() {
               visible={dating !== null}
               value={dating?.date ?? today()}
               onPick={(day) => {
-                if (phase.k === 'ready' && dating !== null && day !== dating.date) {
-                  commit(phase, updateTxn(phase.store, touch({ ...dating, date: day }, Date.now())));
+                if (dating !== null && day !== dating.date) {
+                  change((store) => editTxn(store, dating.id, (now) => touch({ ...now, date: day }, Date.now())));
                 }
                 setDating(null);
               }}
@@ -1102,7 +1082,7 @@ export default function App() {
               )))}
               onDone={() => {
                 if (phase.k !== 'ready' || pad === null) return;
-                const store = phase.store;
+                const store = storeRef.current ?? phase.store;
                 const line = live(store.lines).find((entry) => entry.id === pad.line.id);
                 if (!pad.changed || !line || !live(store.categories).some((c) => c.id === line.category)) {
                   setPad(null);
@@ -1110,7 +1090,7 @@ export default function App() {
                 }
                 const now = Date.now();
                 if (pad.field === 'needs') {
-                  if (pad.needs !== line.needs) commit(phase, putLine(store, touch({ ...line, needs: pad.needs }, now)));
+                  if (pad.needs !== line.needs) commit({ ...phase, store }, putLine(store, touch({ ...line, needs: pad.needs }, now)));
                   setPad(null);
                   return;
                 }
@@ -1129,7 +1109,7 @@ export default function App() {
                   return;
                 }
                 if (amount !== budgetIn(store, pad.set, line)) {
-                  commit(phase, { ...store, budgets: putBudget(store, pad.set, line.id, amount, now) });
+                  commit({ ...phase, store }, { ...store, budgets: putBudget(store, pad.set, line.id, amount, now) });
                 }
                 setPad(null);
               }}
