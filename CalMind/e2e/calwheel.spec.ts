@@ -123,8 +123,11 @@ test('the list view and the day pane keep their own scrolling', async ({ page })
   const add = page.getByTestId('wide-rest').getByTestId('cal-pane-add').getByTestId('quick-add');
   for (let i = 1; i <= 12; i++) {
     await add.fill(`Appointment ${i} tomorrow at 2pm`);
-    await add.press('Enter');
-    await expect(add).toHaveValue('');
+    // Until the first sync has answered, the field says so and keeps the line (quickaddload.spec.ts): press again.
+    await expect(async () => {
+      await add.press('Enter');
+      await expect(add).toHaveValue('', { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
   }
   await page.setViewportSize({ width: 1280, height: 480 });
   const start = await heading(page);

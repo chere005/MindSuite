@@ -333,10 +333,15 @@ test('a weekday range typed into the line makes an all-day span', async ({ page 
   // It files on the coming Monday, so the day panel has to go there. The
   // month may turn over on the way, which the grid's own arrow handles.
   const now = new Date();
+  // The grid can show a number twice: late days also lead it, from the month before, and early ones trail it.
+  const cellOf = (d: Date) => {
+    const cells = page.getByTestId('cal-cell').getByText(String(d.getDate()), { exact: true });
+    return d.getDate() > 15 ? cells.last() : cells.first();
+  };
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((1 - now.getDay() + 7) % 7));
   await expect(page.getByTestId('cal-day-title')).toBeVisible();
   if (monday.getMonth() !== now.getMonth()) await page.getByTestId('cal-next').click();
-  await page.getByTestId('cal-cell').getByText(String(monday.getDate()), { exact: true }).first().click();
+  await cellOf(monday).click();
   await expect(page.getByTestId('cal-day-title')).toContainText(` ${monday.getDate()}`);
 
   // The title kept its words and lost the range, and there is no clock on it.
@@ -346,7 +351,7 @@ test('a weekday range typed into the line makes an all-day span', async ({ page 
   // The span is the point: the Wednesday two days on carries it as well.
   const wed = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 2);
   if (wed.getMonth() !== monday.getMonth()) await page.getByTestId('cal-next').click();
-  await page.getByTestId('cal-cell').getByText(String(wed.getDate()), { exact: true }).first().click();
+  await cellOf(wed).click();
   await expect(page.getByTestId('cal-day-title')).toContainText(` ${wed.getDate()}`);
   await expect(page.getByText('Conference', { exact: true }), 'it runs to the Wednesday').toBeVisible();
 });
