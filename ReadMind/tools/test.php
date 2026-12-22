@@ -368,7 +368,16 @@ function sl_start(string $name, string $lib, string $data, ?string $router = nul
     }
     throw new RuntimeException("the $name server did not come up");
 }
-function sl_stop_all(): void { global $F; foreach ($F['procs'] as $p) { if (is_resource($p)) { proc_terminate($p); proc_close($p); } } $F['procs'] = []; }
+// A server with workers leaves them running when it is stopped, so they are stopped first (no workers on Windows).
+function sl_stop_all(): void {
+    global $F;
+    foreach ($F['procs'] as $p) {
+        if (!is_resource($p)) { continue; }
+        if (PHP_OS_FAMILY !== 'Windows') { exec('pkill -TERM -P ' . (int) proc_get_status($p)['pid']); }
+        proc_terminate($p); proc_close($p);
+    }
+    $F['procs'] = [];
+}
 /** One request, no redirects: status, lowercase header lists, every Set-Cookie as name => value, body, location. */
 function sh(int $port, string $method, string $path, array $headers = [], ?string $body = null): array
 {
