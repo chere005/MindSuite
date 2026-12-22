@@ -1672,7 +1672,8 @@ case "$*" in
   devices) printf 'List of devices attached\n'
     if [ -n "${STUB_ADB_DEVICE:-}" ]; then printf '%s\tdevice\n' "$STUB_ADB_DEVICE"; elif [ -e "$BOOTED" ]; then printf 'emulator-5554\tdevice\n'; fi ;;
   *"getprop ro.product.cpu.abi"*) echo "${STUB_ABI:-arm64-v8a}" ;;
-  *"getprop sys.boot_completed"*) echo 1 ;;
+  # the shimmed emulator starts in the background: it has booted only once it has run
+  *"getprop sys.boot_completed"*) if [ -n "${STUB_ADB_DEVICE:-}" ] || [ -e "$BOOTED" ]; then echo 1; fi ;;
   *" install -r "*) [ -z "${STUB_ADB_INSTALL_FAIL:-}" ] || { echo 'adb: failed to install (shim)' >&2; exit 1; }
     [ -z "${STUB_ADB_DOWNGRADE:-}" ] || { echo 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]' >&2; exit 1; }
     # STUB_ADB_INCOMPATIBLE: the device holds the app signed with another key until it is uninstalled
