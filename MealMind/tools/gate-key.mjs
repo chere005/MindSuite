@@ -34,6 +34,9 @@
  *     tsconfig.json included (it extends nothing, so vitest's transform
  *     reads no config beyond it). tsc --listFilesOnly names those files, and
  *     tools/check-deploy-guards.sh fails if one is not keyed.
+ *   - the scripts under tools/ that app/ imports (IMPORTED below): tsc follows
+ *     app/tools/expo-web.mjs to tools/stage-ort-web.mjs and typechecks it. The
+ *     same --listFilesOnly check fails when app/ imports another one.
  *   - the root files that configure either tool: tsconfig*.json,
  *     package.json, package-lock.json, .npmrc, and any vite/vitest/babel/
  *     postcss config or .env.
@@ -75,6 +78,9 @@ const TREES = ['app', 'packages', 'spec'];
 // re-export. The whole package is keyed, more than the stubs reach, which
 // only costs a run that did not need to happen. Missing it means no key.
 const LINKED = ['../packages/mind-core'];
+// Scripts outside the trees above that a file under app/ imports, so tsc reads
+// them too. Missing one means no key.
+const IMPORTED = ['tools/stage-ort-web.mjs'];
 // Excluded at the top of app/ only, as expo's tsconfig excludes them
 // (`${configDir}/ios`). A nested ios/ (app/modules/native-ocr/ios) is kept.
 const APP_SKIP = new Set(['app/ios', 'app/android']);
@@ -143,6 +149,10 @@ function key() {
   for (const l of LINKED) {
     if (!existsSync(l)) throw new Unkeyable(`no ${l} to key the shared @mind/core code by`);
     walk(l);
+  }
+  for (const f of IMPORTED) {
+    if (!existsSync(f)) throw new Unkeyable(`no ${f}, which app/ imports, to key`);
+    walk(f);
   }
   for (const name of readdirSync('.').sort()) {
     if (ROOT_FILE.test(name) && lstatSync(name).isFile()) file(name);
