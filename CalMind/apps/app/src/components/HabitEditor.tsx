@@ -139,7 +139,7 @@ const s = themed(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  freqOn: { backgroundColor: T.accentInk, borderColor: T.accent },
+  freqOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   freqText: { color: T.dim, fontSize: 14 },
   freqTextOn: { color: T.accent, fontWeight: '600' },
   hint: { color: T.muted, fontSize: 12, marginTop: 8, lineHeight: 17 },

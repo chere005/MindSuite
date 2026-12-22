@@ -1,4 +1,5 @@
-:root { color-scheme: light dark; --bg: light-dark(#f5f5f1, #111112); --bar: light-dark(#ededeb, #19191b); --fg: light-dark(#222226, #f3f3ef); --line: color-mix(in srgb, var(--fg) 22%, var(--bar)); }
+:root { color-scheme: light dark; --bg: light-dark(#f5f5f1, #111112); --bar: light-dark(#ededeb, #19191b); --fg: light-dark(#222226, #f3f3ef); --line: color-mix(in srgb, var(--fg) 22%, var(--bar));
+  --accent: light-dark(#96632f, #34d399); --accent-ink: light-dark(#fefae0, #06251b); }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--fg); background: var(--bg); font: 14px/1.2 "Source Sans 3", sans-serif; }
 header { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
@@ -12,7 +13,7 @@ button:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 nav button { flex: none; cursor: pointer; }
 nav[role="tablist"] button {
   position: relative; display: grid; place-items: center; height: 44px; padding: 0 14px;
-  border-radius: 16px; line-height: 1; font-weight: 600; color: color-mix(in srgb, var(--app) 78%, var(--fg));
+  border-radius: 16px; line-height: 1; font-weight: 600; color: light-dark(color-mix(in srgb, var(--app) 50%, var(--fg)), color-mix(in srgb, var(--app) 78%, var(--fg)));
 }
 nav[role="tablist"] button span { text-box: trim-both cap alphabetic; }
 nav[role="tablist"] button:hover, nav[role="tablist"] button[aria-selected="true"] { color: var(--fg); }

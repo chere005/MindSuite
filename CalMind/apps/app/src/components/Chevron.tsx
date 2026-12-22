@@ -45,10 +45,13 @@ export function Chevron({
   open,
   size = CHEVRON,
   color,
+  back = false,
 }: {
   open: boolean;
   size?: number;
   color?: string;
+  /** Points left: a "back to" link's arrow. */
+  back?: boolean;
 }) {
   const w = size;
   const stroke = w * CHEVRON_STROKE;
@@ -68,7 +71,7 @@ export function Chevron({
       width={w}
       height={w}
       viewBox={`0 0 ${w} ${w}`}
-      style={{ transform: [{ rotate: open ? '0deg' : '-90deg' }] }}
+      style={{ transform: [{ rotate: back ? '90deg' : open ? '0deg' : '-90deg' }] }}
     >
       {tops.map((t) => (
         <Polyline

@@ -18,6 +18,8 @@ export function tone(key: ColorKey | null | undefined): Tone {
   return cache.tones[key];
 }
 export const isLight = () => THEMES_LIGHT.includes(currentTheme());
+/** The mark on a done circle, which is filled solid with its owner's ring color. */
+export const onLine = () => (isLight() ? T.text : T.bg);
 
 /**
  * Applies a theme (an unknown name is Midnight). On web it also writes the palette as CSS variables on the page (--bg, --surface, ...,

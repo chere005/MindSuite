@@ -2,8 +2,9 @@
  * The suite's THEMES table (lib/auth.php), same columns, same values —
  * midnight / sage / forest / olive, the boards Draft 3 was judged on.
  * Midnight is the default and the login's only look. Semantic colours
- * (overdue, danger, the event blue) stay literal across themes, exactly as
- * the web keeps its kind palette out of theme_vars().
+ * (danger, the event blue) stay literal across themes, exactly as the web
+ * keeps its kind palette out of theme_vars(). Overdue alone has a darker
+ * value for light pages: the amber was 1.96:1 on cream.
  */
 export type ThemeName = 'midnight' | 'sage' | 'forest' | 'olive';
 
@@ -31,10 +32,13 @@ export const THEMES_LIGHT: readonly ThemeName[] = ['sage'];
  * through themed() below, which re-creates itself lazily per generation —
  * so no component has to know themes exist.
  */
+const OVERDUE = '#f0a860';
+const OVERDUE_ON_LIGHT = '#a84a06'; // 4.5:1 or better on every Sage surface
+
 export const T = {
   ...THEMES.midnight,
   // The suite's kind palette (kind_color_css) — semantic, never themed.
-  overdue: '#f0a860',
+  overdue: OVERDUE,
   danger: '#ef4444',
   folderBlue: '#60a5fa', // --k-event: deliberately a blue, never a cyan
   kindNote: '#8b6ef0',
@@ -59,6 +63,7 @@ export function applyTheme(name: ThemeName): void {
   const { label: _label, ...cols } = THEMES[name];
   if (changed) {
     Object.assign(T, cols);
+    T.overdue = THEMES_LIGHT.includes(name) ? OVERDUE_ON_LIGHT : OVERDUE;
     gen++;
   }
   // The suite's <meta name="theme-color"> reads theme_bg() — follow on web.
@@ -76,6 +81,14 @@ export function applyTheme(name: ThemeName): void {
     // band appeared under the tab bar once the top strip was fixed.
     document.documentElement.style.backgroundColor = T.bg;
     if (document.body) document.body.style.backgroundColor = T.bg;
+    // The keyboard's focus ring in the theme's accent, instead of each browser's own blue. Zero specificity: a control's own ring still wins.
+    document.documentElement.style.setProperty('--ms-focus', T.accent);
+    if (!document.getElementById('ms-focus')) {
+      const sheet = document.createElement('style');
+      sheet.id = 'ms-focus';
+      document.head.appendChild(sheet);
+      sheet.sheet?.insertRule(':where(:focus-visible){outline:2px solid var(--ms-focus);outline-offset:1px}');
+    }
   }
   if (changed) listeners.forEach((fn) => fn());
 }

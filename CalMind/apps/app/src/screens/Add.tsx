@@ -292,7 +292,7 @@ const s = themed(() => StyleSheet.create({
     borderColor: T.line,
     backgroundColor: T.surface,
   },
-  cardOn: { borderColor: T.accent, backgroundColor: T.accentInk },
+  cardOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
   helpNote: { color: T.muted, fontSize: 12, marginTop: 6, lineHeight: 17 },
   cardLabel: { color: T.dim, fontSize: 14, fontWeight: '600' },
   cardLabelOn: { color: T.accent },
@@ -327,7 +327,7 @@ const s = themed(() => StyleSheet.create({
   sharedNote: { color: T.accent, fontSize: 12, fontWeight: '600', marginTop: 6 },
   doneBtn: {
     backgroundColor: T.accent,
-    borderRadius: 14,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 14,

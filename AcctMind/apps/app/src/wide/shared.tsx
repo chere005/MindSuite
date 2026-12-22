@@ -62,13 +62,13 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
 
 export const s = StyleSheet.create({
   btn: {
-    minHeight: 32, paddingHorizontal: 12, borderRadius: 8, justifyContent: 'center',
+    minHeight: 32, paddingHorizontal: 14, borderRadius: 999, justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint, backgroundColor: T.bg,
   },
   btnPrimary: { backgroundColor: T.accent, borderColor: T.accent },
   btnDanger: { borderColor: T.danger },
   btnText: { color: T.text, fontSize: 14 },
-  btnTextPrimary: { color: '#fff', fontWeight: '600' },
+  btnTextPrimary: { color: T.accentInk, fontWeight: '600' },
   paneHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   paneTitle: { flex: 1, color: T.text, fontSize: 16, fontWeight: '500' },
   close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },

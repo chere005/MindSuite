@@ -14,10 +14,10 @@
 /* The suite's check box: a rounded frame, filled once checked, its check drawn from two borders (the shell's CSP takes no data: images). */
 .ms-picker-options input[type="checkbox"] { appearance: none; position: relative; flex: none; width: 18px; height: 18px; margin: 0;
   border: 2px solid color-mix(in srgb, currentColor 55%, transparent); border-radius: 6px; cursor: pointer; }
-.ms-picker-options input[type="checkbox"]:checked { background: currentColor; border-color: currentColor; }
+.ms-picker-options input[type="checkbox"]:checked { background: var(--accent, currentColor); border-color: var(--accent, currentColor); }
 .ms-picker-options input[type="checkbox"]:checked::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 3px; height: 7px;
-  border: solid var(--surface, var(--bar)); border-width: 0 2px 2px 0; border-radius: 1px; transform: rotate(45deg); }
+  border: solid var(--accent-ink, var(--bar)); border-width: 0 2px 2px 0; border-radius: 1px; transform: rotate(45deg); }
 .ms-picker-options input[type="checkbox"]:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .ms-picker-options footer { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 .ms-picker-options footer button:first-child { margin-right: auto; }
-.ms-picker-options [data-picker-save] { font-weight: 600; }
+.ms-picker-options [data-picker-save] { font-weight: 600; color: var(--accent-ink, var(--bar)); background: var(--accent, var(--fg)); }

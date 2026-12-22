@@ -44,5 +44,5 @@ const styles = StyleSheet.create({
   },
   toggleOn: { backgroundColor: T.accent, borderColor: T.accent },
   text: { color: T.dim, fontSize: 15, fontWeight: '600' },
-  textOn: { color: '#ffffff' },
+  textOn: { color: T.accentInk },
 });

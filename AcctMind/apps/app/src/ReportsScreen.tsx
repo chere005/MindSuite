@@ -284,7 +284,8 @@ function SpendingReport({ breakdown, drill, onDrill, wide, width }: {
       </View>
       {open && (
         <Pressable onPress={() => onDrill(null)} style={styles.back} accessibilityRole="button" testID="report-drill-back">
-          <Text style={styles.backText}>‹ All groups</Text>
+          <Arrow to="left" color={T.accent} />
+          <Text style={styles.backText}>All groups</Text>
         </Pressable>
       )}
       {list.length === 0 ? (
@@ -343,7 +344,7 @@ function Chip({ label, on, onPress, dot, testID }: {
 function Toggle({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID?: string }) {
   return (
     <Pressable onPress={onPress} style={styles.toggle} accessibilityRole="checkbox" accessibilityState={{ checked: on }} testID={testID}>
-      <View style={[styles.box, on && styles.boxOn]}>{on && <CheckMark size={12} color="#ffffff" />}</View>
+      <View style={[styles.box, on && styles.boxOn]}>{on && <CheckMark size={12} color={T.accentInk} />}</View>
       <Text style={styles.toggleText}>{label}</Text>
     </Pressable>
   );
@@ -428,7 +429,7 @@ const styles = StyleSheet.create({
   segment: { borderRadius: 999, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
   segmentOn: { backgroundColor: T.accent },
   segmentText: { color: T.dim, fontSize: 13, fontWeight: '500' },
-  segmentTextOn: { color: '#ffffff', fontWeight: '600' },
+  segmentTextOn: { color: T.accentInk, fontWeight: '600' },
   chipHit: { minHeight: TAP, justifyContent: 'center' },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16,
@@ -459,7 +460,7 @@ const styles = StyleSheet.create({
   figure: { gap: 2 },
   figureLabel: { color: T.dim, fontSize: 12 },
   figureValue: { color: T.text, fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  back: { minHeight: TAP - 8, justifyContent: 'center', alignSelf: 'flex-start' },
+  back: { minHeight: TAP - 8, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   backText: { color: T.accent, fontSize: 15 },
   empty: { color: T.dim, fontSize: 14, paddingVertical: SPACE.lg },
   beside: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.xl },

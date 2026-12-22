@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
   },
   btnText: { color: T.text, fontSize: 15, textAlign: 'center' },
   btnGo: { backgroundColor: T.accent, borderColor: T.accent },
-  btnGoText: { color: '#ffffff', fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  btnGoText: { color: T.accentInk, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   btnDanger: { backgroundColor: T.danger, borderColor: T.danger },
   disabled: { opacity: 0.5 },
 });

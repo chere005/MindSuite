@@ -168,7 +168,7 @@ export function WideRecipes(p: WideRecipesProps) {
               >
                 {p.planning && (
                   <View style={s.cPick}>
-                    <TickBox testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
+                    <TickBox round testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
                   </View>
                 )}
                 <Text testID="recipe-cell-name" style={[s.td, size.recipe, s.cName, s.name, row.inSection && s.nameInSection]} numberOfLines={1}>{n.payload.title}</Text>
@@ -213,9 +213,9 @@ const s = themed(() => StyleSheet.create({
   list: { flex: 1 },
   listIn: { paddingBottom: 16 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, minHeight: 46, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
-  rowPicked: { backgroundColor: T.accentSoft },
-  // The one the detail pane shows: an accent edge, so it is findable among several ticked.
-  rowShown: { borderLeftWidth: 3, borderLeftColor: T.accent, paddingLeft: RECIPE_TABLE.padding - 3 },
+  rowPicked: { backgroundColor: T.surface },
+  // The one the detail pane shows: the suite's selected row, so it is findable among several ticked. Its margin comes out of its padding, so no column moves.
+  rowShown: { backgroundColor: T.accentSoft, borderRadius: 16, borderBottomColor: 'transparent', marginHorizontal: 8, paddingHorizontal: RECIPE_TABLE.padding - 8 },
   rowHover: { backgroundColor: T.surface },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: RECIPE_TABLE.padding, minHeight: 40, backgroundColor: T.surface, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   chev: { width: 20, alignItems: 'center' },

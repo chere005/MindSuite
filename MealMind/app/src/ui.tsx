@@ -546,7 +546,7 @@ const s = themed(() => StyleSheet.create({
   // box to the drawing and the target goes with it.
   chevWrap: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   armed: { backgroundColor: T.danger, borderColor: T.danger },
-  circleActive: { backgroundColor: T.accentInk, borderColor: T.accent },
+  circleActive: { backgroundColor: T.accentSoft, borderColor: T.accent },
   pressed: { opacity: 0.6 },
   disabled: { opacity: 0.4 },
   field: {

@@ -16,7 +16,7 @@ export function Settings({ theme, account, openAccount, close }: { theme: string
         <Txt id="settings-title" heading={2} style={s.title}>Settings</Txt>
         <Txt className="dim" style={s.dim}>{`Theme: ${theme}`}</Txt>
         {account ? (isWeb
-          ? <Dom tag="a" href={account} style={{ color: T.accent, fontFamily: FONT, fontSize: 15, display: 'block', margin: '0 0 4px' }}>Manage account and sign-in</Dom>
+          ? <Dom tag="a" href={account} style={{ color: T.accent, fontFamily: FONT, fontSize: 15, display: 'block', margin: '0 0 4px', textDecoration: 'none' }}>Manage account and sign-in</Dom>
           : <Btn role="link" style={s.link} onPress={openAccount}><Txt style={s.linkText}>Manage account and sign-in</Txt></Btn>) : null}
         <Btn style={s.link} onPress={() => setLicensesOpen(true)}><Txt style={s.linkText}>Software licenses</Txt></Btn>
         <Btn className="quiet" label="Done" style={s.quiet} onPress={close}><Txt style={s.quietText}>Done</Txt></Btn>
@@ -31,6 +31,6 @@ const s = themed(() => StyleSheet.create({
   dim: { color: T.dim, fontSize: 14, lineHeight: 22.4, marginBottom: 14, fontFamily: FONT },
   link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   linkText: { color: T.accent, fontSize: 15, fontFamily: FONT },
-  quiet: { alignSelf: 'flex-start', marginTop: 20, minHeight: 44, paddingVertical: 10, paddingHorizontal: 20, borderWidth: 1, borderColor: T.line, borderRadius: 999, justifyContent: 'center' },
-  quietText: { color: T.dim, fontSize: 14, fontFamily: FONT },
+  quiet: { alignSelf: 'flex-start', marginTop: 20, minHeight: 44, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 999, justifyContent: 'center', backgroundColor: T.accent },
+  quietText: { color: T.accentInk, fontSize: 14, fontWeight: '600', fontFamily: FONT },
 }));

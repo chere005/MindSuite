@@ -6,7 +6,7 @@ import {
   counter, dayLabel, monthView, newOwners, periodBlankLines, periodStart, textLimit, todoBefore, todoBucket, todoStep, weekView,
   type BlankAim, type ColorKey, type ListId, type Owners, type Task, type TodoRow,
 } from '@planmind/core';
-import { tone } from '../../colors';
+import { tone, onLine } from '../../colors';
 import { InCount, InDelete, InError, InField, RESTORED, cancel, commit, fieldName, press, redraw, unpress, useLiveHost, usePaint, useRow, type Host, type Plan } from '../../inplace/Inline';
 import { createCarry } from '../../inplace/carry';
 import { createEdits, unsentRest, type Session } from '../../inplace/session';
@@ -218,12 +218,12 @@ function Check({ row }: { row: TodoRow }) {
   };
   if (!isWeb) {
     return <Pressable role="checkbox" aria-checked={live.done} aria-label={label} onPress={toggle} hitSlop={{ top: 9, bottom: 9, left: 13, right: 13 }}
-      style={[ts.check, { borderColor: t.line }, live.done && { backgroundColor: t.bg }]}>
-      {live.done ? <CheckMark size={11} color={t.fg} /> : null}
+      style={[ts.check, { borderColor: t.line }, live.done && { backgroundColor: t.line }]}>
+      {live.done ? <CheckMark size={11} color={onLine()} /> : null}
     </Pressable>;
   }
   return <Dom tag="input" type="checkbox" aria-label={label} checked={live.done} onChange={toggle}
-    style={[cls('wm-check'), { borderColor: t.line, backgroundColor: live.done ? t.bg : 'transparent', '--circle-fg': t.fg }]} />;
+    style={[cls('wm-check'), { borderColor: t.line, backgroundColor: live.done ? t.line : 'transparent', '--circle-fg': onLine() }]} />;
 }
 
 const rowCls = (row: TodoRow, editing: boolean) => `wm-todo${row.item.done ? ' done' : ''}${editing ? ' wm-editing' : ''}`;

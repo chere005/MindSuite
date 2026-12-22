@@ -466,7 +466,7 @@ export function BudgetScreen({
             label={edit ? 'Done editing' : 'Edit budget'}
             testID="budget-edit-toggle"
           >
-            <PencilIcon color={edit ? '#ffffff' : T.text} />
+            <PencilIcon color={edit ? T.accentInk : T.text} />
           </CircleBtn>}
           </>
         }

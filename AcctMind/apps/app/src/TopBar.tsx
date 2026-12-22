@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   ringOn: { backgroundColor: T.accent, borderColor: T.accent },
   glyph: { color: T.text, fontSize: 15, fontWeight: '600' },
   glyphSmall: { fontSize: 12, letterSpacing: -0.2 },
-  glyphOn: { color: '#ffffff' },
+  glyphOn: { color: T.accentInk },
   barRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm, minHeight: TAP,

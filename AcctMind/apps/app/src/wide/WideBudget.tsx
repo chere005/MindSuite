@@ -321,7 +321,7 @@ function BudgetCheckbox({ checked, label, onToggle, testID, round = false }: {
       {...web}
     >
       <View style={[CHECK.box, round && styles.round, checked && CHECK.boxOn]}>
-        {checked && <CheckMark size={11} color="#ffffff" />}
+        {checked && <CheckMark size={11} color={T.accentInk} />}
       </View>
     </Pressable>
   );

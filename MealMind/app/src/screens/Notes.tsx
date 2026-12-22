@@ -874,11 +874,13 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
           <Pressable
             testID="note-all"
             accessibilityRole="button"
-            accessibilityLabel="All notes"
-            style={s.ddPill}
+            accessibilityLabel="All recipes"
+            style={s.allPill}
+            hitSlop={6}
             onPress={() => { cameFromTab.current = false; setOpenId(null); }}
           >
-            <Text style={s.backText}>All notes</Text>
+            <WebHitSlop slop={6} />
+            <Text style={s.backText}>All recipes</Text>
           </Pressable>
           {reading ? (
             <View style={s.moreWrap}>
@@ -1078,12 +1080,13 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                     accessibilityRole="button"
                     accessibilityLabel={activeVariant ? `Variant: ${activeVariant.name}` : 'Whole recipe — choose a variant'}
                     onPress={() => setVariantMenu((v) => !v)}
-                    style={[s.scalePill, activeVariant && s.scalePillOn]}
+                    style={[s.scalePill, s.variantPill, activeVariant && s.scalePillOn]}
                     hitSlop={6}
                   >
                     <Text style={[s.scaleText, activeVariant && s.scaleTextOn]} numberOfLines={1}>
-                      {activeVariant ? activeVariant.name : 'Whole recipe'} ▾
+                      {activeVariant ? activeVariant.name : 'Whole recipe'}
                     </Text>
+                    <Chevron open size={10} color={activeVariant ? T.accent : T.dim} />
                   </Pressable>
                   {!reading && <CircleBtn
                     testID="variant-manage"
@@ -2153,6 +2156,8 @@ const s = themed(() => StyleSheet.create({
   // pill as Delete rather than the smaller one it had in the corner.
   footActs: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   copyBtnText: { color: T.dim, fontSize: 15, borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, overflow: 'hidden' },
+  // The top bar's own height, so it stands level with the round buttons beside it.
+  allPill: { height: TOPBAR_CTRL, justifyContent: 'center', borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 14, backgroundColor: T.surface },
   ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: T.surface },
   backText: { color: T.accent, fontSize: 15, fontWeight: '600' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -2224,6 +2229,7 @@ const s = themed(() => StyleSheet.create({
   rtStep: { marginTop: 6 },
   scaleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
   cookBtn: { marginLeft: 'auto' },
+  variantPill: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   scalePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: T.line },
   scalePillOn: { borderColor: T.accent, backgroundColor: T.accent + '22' },
   scaleText: { color: T.dim, fontSize: 14 },

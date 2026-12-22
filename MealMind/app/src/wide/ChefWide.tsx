@@ -33,6 +33,7 @@ import { useStore } from '../store';
 import { APP_NAME } from '../brand';
 import { themed, T } from '../theme';
 import { Field, Scroll } from '../ui';
+import { Chevron } from '../components/Chevron';
 import { SidebarItem, SidebarLabel, SidebarTitle, WideDetailPane, WideFrame, useWide } from '../components/WideFrame';
 import { AccountMenu, type AccountMenuItem } from '../components/SuiteTopBar';
 import { PieDot } from '../components/PieDot';
@@ -255,7 +256,8 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
       <View style={s.fill} testID="wide-review">
         <View style={s.backRow}>
           <Pressable testID="review-back" accessibilityRole="button" onPress={() => setReview(null)} style={s.backLink}>
-            <Text style={s.backText}>‹ {TAB_LABEL[tab]}</Text>
+            <Chevron open={false} back size={10} color={T.accent} />
+            <Text style={s.backText}>{TAB_LABEL[tab]}</Text>
           </Pressable>
           {!detailBeside && (
             <Pressable testID="review-picked" accessibilityRole="button" onPress={() => setPickedPane(true)} style={s.backLink}>
@@ -436,7 +438,7 @@ const s = themed(() => StyleSheet.create({
   tick: { color: T.accent, fontSize: 14, fontWeight: '600' },
   // The Review's back row and its column are one block, centred in the pane.
   backRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 760, alignSelf: 'center' },
-  backLink: { alignSelf: 'flex-start', paddingHorizontal: 24, paddingTop: 2, paddingBottom: 2 },
+  backLink: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 24, paddingTop: 2, paddingBottom: 2 },
   backText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   reviewCol: { flex: 1, minHeight: 0, width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: 8 },
   editWrap: { flex: 1, alignItems: 'center' },

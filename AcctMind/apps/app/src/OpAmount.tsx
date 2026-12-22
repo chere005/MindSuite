@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   },
   opOn: { backgroundColor: T.accent, borderColor: T.accent },
   opText: { color: T.text, fontSize: 18, fontWeight: '600' },
-  opTextOn: { color: '#ffffff' },
+  opTextOn: { color: T.accentInk },
   result: {
     color: T.text, fontSize: 15, flex: 1, textAlign: 'right',
     fontVariant: ['tabular-nums'],

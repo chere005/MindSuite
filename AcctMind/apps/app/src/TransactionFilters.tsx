@@ -172,6 +172,6 @@ const styles = StyleSheet.create({
   status: { flex: 1, minHeight: TAP, borderRadius: 999, backgroundColor: T.bg, justifyContent: 'center', alignItems: 'center' },
   selected: { backgroundColor: T.accent },
   statusText: { color: T.text, fontSize: 14 },
-  statusOn: { color: '#fff', fontWeight: '600' },
+  statusOn: { color: T.accentInk, fontWeight: '600' },
   footer: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: SPACE.md },
 });

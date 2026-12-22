@@ -45,13 +45,13 @@ export function AddTransaction({
         <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.bar}>
             <Pressable onPress={onCancel} style={styles.barBtn} testID="cancel-button">
-              <Text style={styles.barText}>Cancel</Text>
+              <View style={styles.pill}><Text style={styles.barText}>Cancel</Text></View>
             </Pressable>
             <Text style={styles.barTitle}>
               {editing === undefined ? 'New Transaction' : 'Edit Transaction'}
             </Text>
             <Pressable onPress={form.submit} style={styles.barBtn} testID="save-button">
-              <Text style={[styles.barText, styles.barSave]}>Save</Text>
+              <View style={[styles.pill, styles.pillSave]}><Text style={[styles.barText, styles.barSave]}>Save</Text></View>
             </Pressable>
           </View>
 
@@ -74,8 +74,13 @@ const styles = StyleSheet.create({
     borderBottomColor: T.cardEdge,
   },
   barBtn: { minHeight: TAP, minWidth: 72, justifyContent: 'center', paddingHorizontal: SPACE.sm },
-  barText: { color: T.accent, fontSize: 16 },
-  barSave: { fontWeight: '600', textAlign: 'right' },
+  pill: {
+    height: 34, borderRadius: 999, paddingHorizontal: SPACE.md, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: T.card, borderWidth: 1, borderColor: T.cardEdge,
+  },
+  pillSave: { backgroundColor: T.accent, borderColor: T.accent },
+  barText: { color: T.text, fontSize: 15, fontWeight: '600' },
+  barSave: { color: T.accentInk },
   barTitle: { color: T.text, fontSize: 17, fontWeight: '500' },
   body: { padding: SPACE.lg, gap: SPACE.lg },
 });

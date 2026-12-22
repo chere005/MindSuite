@@ -63,7 +63,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
         <Box className="phone-nav" style={s.nav}>
           <Btn id="pill-prev" className="icon-button" label={`Previous ${ctx.view}`} style={s.icon44} onPress={() => step(-1)}><Icon name="left" color={T.dim} /></Btn>
           <Btn id="date-pill" className="date-pill" label={`${pillLabel(ctx.view, ctx.date)}. ${CHOOSE[ctx.view]}`} aria={{ haspopup: 'dialog' }} style={s.pill} onPress={() => setSheet(true)}>
-            <Txt style={s.pillText} numberOfLines={1}>{pillLabel(ctx.view, ctx.date)}</Txt>
+            <Box style={s.pillFace}><Txt style={s.pillText} numberOfLines={1}>{pillLabel(ctx.view, ctx.date)}</Txt></Box>
           </Btn>
           <Dom tag="input" id="pill-date" className="sr-only" type="date" tabIndex={-1} aria-hidden={true} min="2000-01-01" max="2099-12-31" value={ctx.date}
             onChange={(e: { target: HTMLInputElement }) => { if (e.target.value) { ctx.go(e.target.value, true); } }}
@@ -139,8 +139,10 @@ const s = themed(() => StyleSheet.create({
   face: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: T.line, backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center' },
   icon44: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   // One pixel down: the bar above is opaque to its last pixel, which lies over this row (its marginBottom), and it hid the pill's top line.
-  toolbar: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, minWidth: 0, top: 1 },
+  toolbar: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, minWidth: 0 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0, width: '100%' },
-  pill: { borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
+  // A 34 px face in a 44 px target, as the bar's round buttons are: its outline clears the bar's line above and the lane names below.
+  pill: { minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
+  pillFace: { height: 34, borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 16, justifyContent: 'center', minWidth: 0 },
   pillText: { fontSize: 13, color: T.text },
 }));

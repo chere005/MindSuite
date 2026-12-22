@@ -25,6 +25,7 @@ import { mergeIntoList, pantryUsedIn, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { CircleBtn, Pill, Scroll } from '../ui';
+import { Chevron } from './Chevron';
 import { useToast } from './Toast';
 import { pantryTexts } from '../addToShopping';
 import { newCookState, type CookState, type CookTabState } from '../session';
@@ -133,7 +134,8 @@ export function CookView({ notes, initialId, initialVariantId = null, onClose, w
         <View style={s.top}>
           {wide ? (
             <Pressable testID="cook-close" accessibilityRole="button" accessibilityLabel="Close Cook" onPress={onClose} style={s.backLink}>
-              <Text style={s.backLinkText}>‹ {closeLabel}</Text>
+              <Chevron open={false} back size={10} color={T.accent} />
+            <Text style={s.backLinkText}>{closeLabel}</Text>
             </Pressable>
           ) : (
             <CircleBtn testID="cook-close" glyph="‹" size={32} targetSize={44} label="Close Cook" onPress={onClose} />
@@ -165,7 +167,8 @@ export function CookView({ notes, initialId, initialVariantId = null, onClose, w
       <View style={s.top}>
         {wide ? (
           <Pressable testID="cook-close" accessibilityRole="button" accessibilityLabel="Close Cook" onPress={onClose} style={s.backLink}>
-            <Text style={s.backLinkText}>‹ {closeLabel}</Text>
+            <Chevron open={false} back size={10} color={T.accent} />
+            <Text style={s.backLinkText}>{closeLabel}</Text>
           </Pressable>
         ) : (
           <CircleBtn testID="cook-close" glyph="‹" size={32} targetSize={44} label="Close Cook" onPress={onClose} />
@@ -213,8 +216,8 @@ export function CookView({ notes, initialId, initialVariantId = null, onClose, w
         )}
 
         <Pressable testID="cook-gather-head" accessibilityRole="button" onPress={() => setGatherOpen((o) => !o)} style={s.gatherHead}>
+          <Chevron open={gatherOpen} size={10} />
           <Text style={s.sec}>Gather · {gather.filter((g, i) => !g.heading && t.gathered.includes(i)).length} of {ingCount}</Text>
-          <Text style={s.caret}>{gatherOpen ? '▾' : '▸'}</Text>
         </Pressable>
         {gatherOpen && gather.map((g, i) => g.heading ? (
           <Text key={i} style={s.gHeading}>{g.text}</Text>
@@ -256,8 +259,8 @@ export function CookView({ notes, initialId, initialVariantId = null, onClose, w
         )}
 
         <Pressable testID="cook-gather-head" accessibilityRole="button" onPress={() => setGatherOpen((o) => !o)} style={s.gatherHead}>
+          <Chevron open={gatherOpen} size={10} />
           <Text style={s.sec}>Gather · {gather.filter((g, i) => !g.heading && t.gathered.includes(i)).length} of {ingCount}</Text>
-          <Text style={s.caret}>{gatherOpen ? '▾' : '▸'}</Text>
         </Pressable>
         {gatherOpen && gather.map((g, i) => g.heading ? (
           <Text key={i} style={s.gHeading}>{g.text}</Text>
@@ -371,7 +374,7 @@ export const phoneFinish = (panel: React.ReactNode, close: () => void) => <Phone
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: T.bg },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6 },
-  topTitle: { color: T.text, fontSize: 18, fontWeight: '500' },
+  topTitle: { color: T.text, fontSize: 24, fontWeight: '800' },
   awake: { color: okColor(), fontSize: 12, fontWeight: '600' },
   grow: { flex: 1 },
   tabsWrap: { flexGrow: 0, borderBottomWidth: 1, borderBottomColor: T.line },
@@ -393,10 +396,9 @@ const s = themed(() => StyleSheet.create({
   chipOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   chipText: { color: T.dim, fontSize: 14 },
   chipTextOn: { color: T.accent, fontWeight: '600' },
-  gatherHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, paddingVertical: 4 },
+  gatherHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 18, paddingVertical: 4 },
   sec: { color: T.gold, fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
   stepsSec: { marginTop: 22, marginBottom: 6 },
-  caret: { color: T.dim, fontSize: 14 },
   gHeading: { color: T.dim, fontSize: 13, fontWeight: '500', marginTop: 8 },
   gRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
   gText: { color: T.text, fontSize: 16, flex: 1 },
@@ -408,7 +410,7 @@ const s = themed(() => StyleSheet.create({
   stepNOn: { color: T.accent },
   stepText: { color: T.text, fontSize: 22, lineHeight: 31, flex: 1 },
   stepDim: { color: T.muted },
-  backLink: { paddingVertical: 8, paddingRight: 6 },
+  backLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingRight: 6 },
   backLinkText: { color: T.accent, fontSize: 15, fontWeight: '600' },
   wideBody: { flex: 1, flexDirection: 'row', minHeight: 0 },
   wideLeft: { width: 340, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderRightColor: T.line },

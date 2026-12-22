@@ -572,14 +572,8 @@ export function Habits() {
                             covers is simply not shown.
 
                             OPAQUE MEANS OPAQUE — the owner, 2026-08-12, asked for
-                            these "more opaque". The background was the name
-                            box's own `tint(color, '14')`, and that is 8% alpha:
-                            the habit's name read straight through the icons
-                            sitting on top of it, so the one thing the pattern
-                            promised was the one thing it was not doing. It is
-                            T.bg with the same wash laid over it now, which is
-                            exactly what the name box is made of — same colour
-                            to the eye, and nothing behind it shows. */}
+                            these "more opaque", so their background is the
+                            page's own and nothing behind it shows. */}
                         {edit && (
                           <View
                             testID="habit-grip"
@@ -588,7 +582,6 @@ export function Habits() {
                             hitSlop={6}
                           >
                             <WebHitSlop slop={6} />
-                            <View style={[s.washLeft, { backgroundColor: tint(sec.payload.color, '14') }]} />
                             <Text style={s.rowGripText}>≡</Text>
                           </View>
                         )}
@@ -601,7 +594,7 @@ export function Habits() {
                             same screen, so the edit pencil and the row agree. */}
                         <Pressable
                           testID="habit-namebox"
-                          style={wide ? s.nameBoxWide : [s.nameBox, { borderColor: tint(sec.payload.color, '55'), backgroundColor: tint(sec.payload.color, '14') }]}
+                          style={wide ? s.nameBoxWide : s.nameBox}
                           onPress={() => {
                             if (edit) { setEditor({ sectionId: sec.id, habit: h }); return; }
                             // DOUBLE-CLICK IS THE WAY IN WITH A MOUSE, and I
@@ -625,11 +618,10 @@ export function Habits() {
                           onLongPress={() => setEdit(true)}
                           delayLongPress={350}
                         >
-                          <Text testID="habit-name" style={[s.habitName, { color: tint(sec.payload.color, 'ee') }]} numberOfLines={1}>{h.payload.name}</Text>
+                          <Text testID="habit-name" style={s.habitName} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
                         </Pressable>
                         {edit && (
                           <View style={s.ctrlFloat}>
-                            <View style={[s.washRight, { backgroundColor: tint(sec.payload.color, '14') }]} />
                             <CircleBtn
                               testID="habit-edit"
                               glyph="✎"
@@ -673,7 +665,7 @@ export function Habits() {
                               accessibilityLabel={`${h.payload.name} — ${d}${off ? ' (not scheduled)' : ''}`}
                               style={[
                                 s.tickCell,
-                                { borderColor: tint(sec.payload.color, '44'), backgroundColor: tint(sec.payload.color, '10') },
+                                { backgroundColor: tint(sec.payload.color, '10') },
                                 on && { backgroundColor: sec.payload.color, borderColor: sec.payload.color },
                                 d === today && s.tickCellToday,
                                 future && s.tickCellFuture,
@@ -743,7 +735,7 @@ const s = themed(() => StyleSheet.create({
   controlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 0 },
   segmented: { flexDirection: 'row', backgroundColor: T.surface, borderRadius: 999, padding: 3, borderWidth: 1, borderColor: T.lineSoft },
   segBtn: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999 },
-  segOn: { backgroundColor: T.accentInk },
+  segOn: { backgroundColor: T.accentSoft },
   segText: { color: T.dim, fontSize: 15, fontWeight: '600' },
   segTextOn: { color: T.accent },
   pager: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -778,10 +770,10 @@ const s = themed(() => StyleSheet.create({
   nameCol: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
   dayCol: { width: 44, alignItems: 'center' },
   dayHead: { alignItems: 'center', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 3, minWidth: 34 },
-  dayHeadToday: { backgroundColor: T.accent },
+  dayHeadToday: { backgroundColor: T.accentSoft },
   dayHeadText: { color: T.muted, fontSize: 13, fontWeight: '600' },
   dayHeadNum: { color: T.dim, fontSize: 14, fontWeight: '600' },
-  dayHeadTextToday: { color: T.accentInk },
+  dayHeadTextToday: { color: T.accent },
   section: { gap: 8 },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   // The header's grip hangs to the LEFT of the row rather than over it: there
@@ -803,20 +795,8 @@ const s = themed(() => StyleSheet.create({
    * which was the ask — but shrank every habit name permanently to do it, and
    * The owner said so: "the sizes shouldn't have shrunk".
    *
-   * THE BACKGROUND IS TWO LAYERS, and that is the whole point of it: T.bg,
-   * which is opaque and is what the page is made of, with the name box's own
-   * `tint(color, '14')` laid over the top. The second layer is what makes the
-   * cluster read as part of the box rather than as a hole punched in it; the
-   * first is what actually hides the name underneath. It was the wash ALONE
-   * before — 8% alpha, so the text showed straight through the icons and the owner
-   * asked for them "more opaque" (2026-08-12). One layer could not do both
-   * jobs, so there are two, and the pair composites to exactly the colour the
-   * name box already is.
-   *
-   * The wash is a filled child rather than a second backgroundColor because a
-   * View has only one; it is not clipped with `overflow: 'hidden'` because
-   * that would also clip the WebHitSlop expanders inside, which are the only
-   * thing giving these controls a real tap target on the web at all.
+   * The background is the page's own, opaque, so the name never shows
+   * through the icons (the owner asked for them "more opaque", 2026-08-12).
    */
   gripFloat: {
     position: 'absolute', left: 0, top: 0, bottom: 0, zIndex: 2,
@@ -830,23 +810,15 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: T.bg,
     borderTopRightRadius: 10, borderBottomRightRadius: 10,
   },
-  // Each wash carries the radii of the corner it fills, since it covers its
-  // parent's own rounded background rather than being clipped by it.
-  washLeft: {
-    position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
-    borderTopLeftRadius: 10, borderBottomLeftRadius: 10,
-  },
-  washRight: {
-    position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
-    borderTopRightRadius: 10, borderBottomRightRadius: 10,
-  },
   rowGripText: { color: T.muted, fontSize: 14 },
   dragging: { opacity: 0.55 },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   emptySlot: { height: 18 },
-  nameBox: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 9, alignItems: 'center' },
-  habitName: { fontSize: 16, fontWeight: '600' },
-  tickCell: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5 },
+  // Plain text, as on the wide page: the left 28 is the edit grip's, so a name never moves or hides under it.
+  nameBox: { flex: 1, minWidth: 0, minHeight: 38, paddingLeft: 28, paddingRight: 4, justifyContent: 'center' },
+  habitName: { color: T.text, fontSize: 16, lineHeight: 19, fontWeight: '600' },
+  // An empty day is the suite's empty ring: 2px, and readable on every theme (the habit's own color at a quarter strength was 1.19:1 on cream).
+  tickCell: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: T.muted },
   tickCellToday: { borderColor: T.accent, borderWidth: 2 },
   tickCellFuture: { opacity: 0.35 },
   // Faint, not gone: an off-schedule day is still tickable, so it has to look

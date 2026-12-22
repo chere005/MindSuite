@@ -14,6 +14,8 @@ export const T = {
   dim: '#8e8e93',
   faint: '#48484a',
   accent: '#0a84ff',
+  /** Text and marks on the accent: the page's own black, 5.2:1 where white was 3.65:1. */
+  accentInk: '#111111',
   danger: '#ff453a',
   /** Money in: the ledger's only other colour with a meaning. */
   positive: '#30d158',

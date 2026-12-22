@@ -7,6 +7,7 @@ import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-nat
 import { Text } from '../Typography';
 import type { WideColors } from '../components/WideFrame';
 import { themed, T } from '../theme';
+import { Chevron } from '../components/Chevron';
 
 /** MealMind's palette in the frame's terms. Read at render: `T` is live. */
 export function wideColors(): WideColors {
@@ -50,7 +51,8 @@ export function PaneHead({ title, sub, right, back, maxWidth }: { title?: string
     <View style={[s.head, maxWidth !== undefined && centred(maxWidth)]}>
       {back && (
         <Pressable testID="pane-back" accessibilityRole="button" onPress={back.onPress} style={s.back}>
-          <Text style={s.backText}>‹ {back.label}</Text>
+          <Chevron open={false} back size={10} color={T.accent} />
+          <Text style={s.backText}>{back.label}</Text>
         </Pressable>
       )}
       <View style={s.headRow}>
@@ -80,7 +82,7 @@ export function DetailTop({ label, onClose, extra }: { label: string; onClose: (
 
 export const s = themed(() => StyleSheet.create({
   head: { paddingHorizontal: 24, paddingTop: 2, paddingBottom: 12 },
-  back: { alignSelf: 'flex-start', paddingVertical: 4, marginBottom: 4 },
+  back: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4, marginBottom: 4 },
   backText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   headText: { flex: 1, minWidth: 200 },

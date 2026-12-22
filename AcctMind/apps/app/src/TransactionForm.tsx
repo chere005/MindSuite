@@ -18,7 +18,7 @@ import {
 import { CategoryPick } from './CategoryPick';
 import { DayPicker } from './DayPicker';
 import { Toggle } from './Toggle';
-import { Arrow } from './Icons';
+import { Arrow, MinusMark } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 export type TxnFormProps = {
@@ -329,12 +329,13 @@ export function useTxnForm({
                 {/* Left of the field: the sign is read before the number,
                     so it is reached before the number too. */}
                 <Toggle
-                  label="−"
                   on={negative}
                   onPress={() => setAmount(digits, !negative)}
                   accessibilityLabel="Negative"
                   testID="sign-toggle"
-                />
+                >
+                  <MinusMark color={negative ? T.accentInk : T.dim} />
+                </Toggle>
                 <TextInput
                   /*
                    * What the digits MEAN, drawn in the cell, and UNSIGNED —
@@ -416,13 +417,14 @@ export function useTxnForm({
       <Field label="Amount" error={errors.amount}>
         <View style={styles.amountRow}>
           <Toggle
-            label="−"
             on={negative}
             onPress={() => setAmount(digits, !negative)}
             accessibilityLabel="Negative"
             testID="sign-toggle"
             style={styles.toggleWide}
-          />
+          >
+            <MinusMark size={20} color={negative ? T.accentInk : T.dim} />
+          </Toggle>
           <TextInput
             value={amountField(digits, mode)}
             onChangeText={(next) => setAmount(amountKeyed(next, digits, mode), negative)}
@@ -685,10 +687,10 @@ function Field({ label, error, children }: {
 export const styles = StyleSheet.create({
   catRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   splitBtn: {
-    minHeight: TAP, paddingHorizontal: SPACE.md, borderRadius: 10, justifyContent: 'center',
+    minHeight: TAP, paddingHorizontal: SPACE.lg, borderRadius: 999, justifyContent: 'center',
     backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
   },
-  splitBtnWide: { minHeight: 36, borderRadius: 8 },
+  splitBtnWide: { minHeight: 36 },
   splitText: { color: T.accent, fontSize: 16 },
   splitTextWide: { fontSize: 14 },
   split: { gap: SPACE.sm },
@@ -706,7 +708,7 @@ export const styles = StyleSheet.create({
   inputWide: { fontSize: 14, minHeight: 36, paddingVertical: 6, borderRadius: 8 },
   multilineWide: { minHeight: 72, textAlignVertical: 'top' },
   right: { textAlign: 'right', fontVariant: ['tabular-nums'] },
-  toggleWide: { width: 36, height: 36, borderRadius: 8 },
+  toggleWide: { width: 36, height: 36, borderRadius: 18 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   pill: {
     minHeight: 32, paddingHorizontal: SPACE.md, borderRadius: 16, justifyContent: 'center',
@@ -745,7 +747,7 @@ export const styles = StyleSheet.create({
   nameField: { flex: 1 },
   calBtn: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
-    minHeight: TAP, paddingHorizontal: SPACE.sm, borderRadius: 10,
+    minHeight: TAP, paddingHorizontal: SPACE.md, borderRadius: 999,
     backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
   },
   calDate: { color: T.text, fontSize: 14, fontWeight: '600' },

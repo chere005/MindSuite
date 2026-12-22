@@ -155,7 +155,7 @@ export function AppMenu({ readOnly = false, openSignal = 0, onImport, onExport, 
               >
                 <Text style={styles.rowText}>Whole dollars</Text>
                 <View style={[styles.box, whole && styles.boxOn]} testID="menu-whole-box">
-                  {whole && <CheckMark size={10} color="#ffffff" />}
+                  {whole && <CheckMark size={10} color={T.accentInk} />}
                 </View>
               </Pressable>
 

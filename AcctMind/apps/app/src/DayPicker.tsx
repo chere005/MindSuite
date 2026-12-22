@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   cellOn: { backgroundColor: T.accent },
   cellText: { color: T.text, fontSize: 15 },
   cellToday: { color: T.accent, fontWeight: '600' },
-  cellTextOn: { color: '#ffffff', fontWeight: '600' },
+  cellTextOn: { color: T.accentInk, fontWeight: '600' },
   foot: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: SPACE.sm },
   footBtn: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: SPACE.md },
   footText: { color: T.accent, fontSize: 16 },

@@ -619,6 +619,16 @@ $curMin  = (string) ($_GET['min'] ?? '');
 if (!in_array($curMin, ['', '5', '4', '3', '2', '1', 'unrated'], true)) { $curMin = ''; }
 $sfBase  = '?shelf=' . urlencode($shelf) . (($shelf === 'library' && $folder !== '') ? '&folder=' . urlencode($folder) : '');
 
+/** The suite's drawn icons: the round buttons carry a path, never a typed character (a font's arrow or pencil is thinner and off center). */
+function rm_icon(string $name, int $size = 16): string
+{
+    $d = ['back' => 'M15.8 5.8 8.2 12l7.6 6.2', 'close' => 'M6 6l12 12M18 6 6 18', 'edit' => 'M4 20v-4L16 4l4 4L8 20zM14 6l4 4',
+        'done' => 'M4 12l5.3 5.3L20 6.7', 'sort' => 'M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4', 'open' => 'M8.5 5l7 7-7 7'][$name];
+    $w = $name === 'edit' ? 2 : 2.8;
+    return '<svg class="ic ic-' . $name . '" width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' . $w
+        . '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $d . '"/></svg>';
+}
+
 /** Consistent header: ‹ back (top-left) + title, and a username dropdown on the right. */
 /**
  * The top bar. $withEdit puts the Edit toggle next to the username, the same size as
@@ -630,13 +640,13 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     ?>
     <header class="ms-app-bar">
       <div class="hleft ms-app-brand">
-        <button type="button" class="backbtn goback ms-app-icon" onclick="history.back()" aria-label="Back"><span class="ms-app-icon-face">&lsaquo;</span></button>
-        <button type="button" class="backbtn exitedit ms-app-icon" id="exitEditBtn" title="Done editing" aria-label="Leave edit mode"><span class="ms-app-icon-face">&times;</span></button>
+        <button type="button" class="backbtn goback ms-app-icon" onclick="history.back()" aria-label="Back"><span class="ms-app-icon-face"><?= rm_icon('back', 18) ?></span></button>
+        <button type="button" class="backbtn exitedit ms-app-icon" id="exitEditBtn" title="Done editing" aria-label="Leave edit mode"><span class="ms-app-icon-face"><?= rm_icon('close') ?></span></button>
         <div class="ms-app-title"><?= $titleHtml ?></div>
       </div>
       <div class="hright ms-app-actions">
         <?php if ($withEdit): ?>
-          <button type="button" class="hedit ms-app-icon" id="editBtn" title="Edit" aria-label="Edit"><span class="ms-app-icon-face">&#9998;&#65038;</span></button>
+          <button type="button" class="hedit ms-app-icon" id="editBtn" title="Edit" aria-label="Edit"><span class="ms-app-icon-face"><?= rm_icon('edit') . rm_icon('done') ?></span></button>
         <?php endif; ?>
         <div class="ms-app-user">
           <button type="button" class="ms-app-account" id="userBtn" aria-haspopup="menu" aria-controls="userMenu" aria-expanded="false"><span class="ms-app-account-face"><span class="ms-app-account-label"><?= e(current_user() ?? '') ?></span><span class="ms-app-caret" aria-hidden="true">&#9662;</span></span></button>
@@ -712,6 +722,8 @@ function books_header(string $titleHtml, bool $withEdit = false): void
       color: var(--text-dim); font-size: 0.95rem; font-family: inherit; line-height: 1;
       cursor: pointer; flex: 0 0 auto;
     }
+    .ms-app-bar .hedit .ic-done, body.editing .ms-app-bar .hedit .ic-edit { display: none; }
+    body.editing .ms-app-bar .hedit .ic-done { display: block; }
     .hedit:hover { border-color: var(--muted); color: var(--text); }
     body.editing .hedit { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
     body.editing .ms-app-bar .hedit { background: transparent; }
@@ -766,7 +778,8 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     }
     .bar .editbtn:hover { border-color: var(--muted); color: var(--text); }
     .listbar .sortwrap { position: relative; margin-right: auto; }   /* sort/filter off to the left */
-    #sortBtn { white-space: nowrap; }
+    #sortBtn { white-space: nowrap; display: inline-flex; align-items: center; gap: 0.4rem; }
+    #sortBtn svg { pointer-events: none; }
     .sortmenu {
       position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; min-width: 190px;
       background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.3rem;
@@ -833,7 +846,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .stars.editable .star:hover { color: var(--gold); }
     /* Card stars: read-only until Edit mode, then tappable to set the rating (= read). */
     .stars.cardrate .star { cursor: default; }
-    body.editing .stars.cardrate { font-size: 1.15rem; outline: 1px dashed var(--surface-2); border-radius: 5px; padding: 2px 4px; }
+    body.editing .stars.cardrate { font-size: 1.15rem; outline: 1px dashed var(--line); outline-offset: -1px; border-radius: 999px; padding: 3px 8px; }
     body.editing .stars.cardrate .star { cursor: pointer; }
     body.editing .stars.cardrate .star:hover { color: var(--gold); }
 
@@ -938,13 +951,12 @@ function books_header(string $titleHtml, bool $withEdit = false): void
 
     /* Chapters (purple) */
     .chaptersbtn {
-      display: inline-flex; align-items: center; gap: 0.45rem; background: #8b6ef0; color: var(--text);
+      display: inline-flex; align-items: center; gap: 0.45rem; background: #8b6ef0; color: #111;
       text-decoration: none; font-weight: 600; font-size: 0.95rem; padding: 0.55rem 1rem;
       border-radius: 999px; margin-bottom: 1rem;
     }
     .chaptersbtn:hover { background: #a288f5; }
-    .chaptersbtn .chev { font-size: 1.15rem; line-height: 1; }
-    .addchapter { background: #8b6ef0; color: var(--text); border: none; border-radius: 999px; padding: 0.5rem 1rem; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
+    .addchapter { background: #8b6ef0; color: #111; border: none; border-radius: 999px; padding: 0.5rem 1rem; font-weight: 600; font-size: 0.95rem; cursor: pointer; }
     .addchapter:hover { background: #a288f5; }
     .chapters-h { color: #b9a7f5 !important; }
 
@@ -1066,7 +1078,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
 
   <div class="bar listbar">
     <div class="sortwrap">
-      <button type="button" id="sortBtn" class="editbtn">&#8645; Sort / Filter</button>
+      <button type="button" id="sortBtn" class="editbtn"><?= rm_icon('sort', 14) ?> Sort / Filter</button>
       <div class="sortmenu" id="sortMenu" hidden>
         <div class="smhead">Sort by</div>
         <a href="<?= e(sf_url($sfBase, 'edited', $curMin)) ?>" class="<?= $curSort === 'edited' ? 'on' : '' ?>">Recently edited</a>
@@ -1191,7 +1203,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   <?php books_header('<div class="ht-sub">' . e($book['title'] ?? 'Book') . '</div>', true); ?>
   <div class="folderback">
     <a href="?book=<?= urlencode($book['id']) ?>">&larr; <?= e($book['title'] ?? 'Book') ?></a>
-    <span class="folder-h chapters-h">&#128278; Chapters</span>
+    <span class="folder-h chapters-h">Chapters</span>
   </div>
 
   <div class="bar">
@@ -1211,7 +1223,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
         <li>
           <a class="noteitem" href="?book=<?= urlencode($book['id']) ?>&amp;note=<?= e($n['id']) ?>">
             <span class="ntitle"><?= e($n['title'] ?? 'Chapter') ?></span>
-            <span class="nchev">&rsaquo;</span>
+            <span class="nchev"><?= rm_icon('open', 12) ?></span>
           </a>
           <form method="post" action="" class="ndel">
             <input type="hidden" name="csrf" value="<?= $csrf ?>">
@@ -1296,7 +1308,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
             <span class="drag-handle" title="Drag to reorder" aria-hidden="true">&#9776;</span>
             <a class="noteitem" href="?book=<?= urlencode($book['id']) ?>&amp;note=<?= e($n['id']) ?>">
               <span class="ntitle"><?= e($n['title'] ?? 'Untitled note') ?></span>
-              <span class="nchev">&rsaquo;</span>
+              <span class="nchev"><?= rm_icon('open', 12) ?></span>
             </a>
             <form method="post" action="" class="ndel">
               <input type="hidden" name="csrf" value="<?= $csrf ?>">
@@ -1312,7 +1324,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   ?>
 
   <a class="chaptersbtn" href="?book=<?= urlencode($book['id']) ?>&amp;view=chapters">
-    Chapters<?= $chapCount ? ' &middot; ' . $chapCount : '' ?> <span class="chev">&rsaquo;</span>
+    Chapters<?= $chapCount ? ' &middot; ' . $chapCount : '' ?> <?= rm_icon('open', 12) ?>
   </a>
 
   <form method="post" action="" class="newsection-form" onsubmit="return this.name.value.trim()!==''">
@@ -1425,7 +1437,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   const sortMenu = document.getElementById('sortMenu');
   if (sortBtn && sortMenu) {
     sortBtn.addEventListener('click', (e) => { e.stopPropagation(); sortMenu.hidden = !sortMenu.hidden; });
-    document.addEventListener('click', (e) => { if (!sortMenu.hidden && !sortMenu.contains(e.target) && e.target !== sortBtn) sortMenu.hidden = true; });
+    document.addEventListener('click', (e) => { if (!sortMenu.hidden && !sortMenu.contains(e.target) && !sortBtn.contains(e.target)) sortMenu.hidden = true; });
   }
 
   // ---- Set cover (paste an image URL) ----
@@ -1444,7 +1456,6 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   if (editBtn) {
     const setEdit = (on) => {
       document.body.classList.toggle('editing', on);
-      editBtn.querySelector('.ms-app-icon-face').textContent = on ? '\u2713' : '\u270e';
       editBtn.setAttribute('aria-label', on ? 'Done editing' : 'Edit');
       editBtn.setAttribute('aria-pressed', String(on));
       editBtn.title = on ? 'Done editing' : 'Edit';

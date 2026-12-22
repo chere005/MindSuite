@@ -14,6 +14,7 @@ import { isRecipeNote, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { Pill, Scroll } from '../ui';
+import { Chevron } from '../components/Chevron';
 import { okColor } from '../components/chefui';
 import { pantryTexts } from '../addToShopping';
 import { cookSteps, readRecipe } from '../chefflows';
@@ -66,7 +67,8 @@ export function RecipeDetail({ note, folderName, variantId, onVariant, onCook, o
           {recipe && <Pill testID="detail-cook" primary label="Cook" onPress={onCook} />}
           {recipe && variants.length > 0 && (
             <Pressable testID="detail-variant" accessibilityRole="button" onPress={() => setMenu((m) => !m)} style={[s.variant, activeVariant && s.variantOn]}>
-              <Text style={[s.variantText, activeVariant && s.variantTextOn]} numberOfLines={1}>{activeVariant ? activeVariant.name : 'Whole recipe'} ▾</Text>
+              <Text style={[s.variantText, activeVariant && s.variantTextOn]} numberOfLines={1}>{activeVariant ? activeVariant.name : 'Whole recipe'}</Text>
+              <Chevron open size={10} color={activeVariant ? T.accent : T.dim} />
             </Pressable>
           )}
         </View>
@@ -133,9 +135,9 @@ const s = themed(() => StyleSheet.create({
   moreRow: { paddingHorizontal: 14, paddingVertical: 10 },
   moreRowText: { color: T.text, fontSize: 14, fontWeight: '600' },
   actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  variant: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: T.line, maxWidth: 180 },
+  variant: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: T.line, maxWidth: 180 },
   variantOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
-  variantText: { color: T.dim, fontSize: 14, fontWeight: '600' },
+  variantText: { flexShrink: 1, color: T.dim, fontSize: 14, fontWeight: '600' },
   variantTextOn: { color: T.accent },
   menu: { marginTop: 8, borderWidth: 1, borderColor: T.line, borderRadius: 12, overflow: 'hidden' },
   menuRow: { paddingHorizontal: 12, paddingVertical: 10 },

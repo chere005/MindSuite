@@ -6,7 +6,7 @@ const handle: CSSProperties = {
   position: 'absolute', zIndex: 1, width: 16, top: -6, bottom: -6,
   display: 'grid', placeItems: 'center', cursor: 'col-resize', touchAction: 'none', userSelect: 'none',
 };
-const line: CSSProperties = { height: '70%', width: 2, borderRadius: 1, pointerEvents: 'none' };
+const line: CSSProperties = { height: '40%', width: 1, pointerEvents: 'none' };
 
 /** A focusable divider on the side that moves when the column changes width. */
 export function ColumnGrip({ label, testID, width, min, max, lineColor, activeColor, onChange, edge = 'left' }: {
@@ -75,6 +75,7 @@ export function ColumnGrip({ label, testID, width, min, max, lineColor, activeCo
       }}
     >
       <span aria-hidden style={{ ...line, background: highlighted ? activeColor : lineColor,
+        ...(highlighted ? { height: '70%', width: 2, borderRadius: 1 } : {}),
         ...(preview === null ? {} : { height: '100%', transform: `translateX(${direction * (preview - width)}px)` }),
       }} />
     </div>

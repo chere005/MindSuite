@@ -6,7 +6,7 @@ import {
   CAPS, calmindTodos, counter, dayLabel, fullOwnerOnEdit, newOwners, rowDone, textLimit, timeLabel, todoBefore, todoBucket, todoCounter, todoSlots, todoStep,
   type BlankAim, type CalmindReminder, type ColorKey, type Task, type TodoRow,
 } from '@planmind/core';
-import { tone } from '../../colors';
+import { tone, onLine } from '../../colors';
 import { InCount, InDelete, InError, InField, RESTORED, badColor, cancel, commit, fieldName, press, redraw, unpress, useLiveHost, usePaint, useRow, type Host, type Plan } from '../../inplace/Inline';
 import { createCarry } from '../../inplace/carry';
 import { unsentRest, type Session } from '../../inplace/session';
@@ -258,15 +258,15 @@ function Check({ color, checked, label, inert, onToggle }: { color: ColorKey; ch
   useLayoutEffect(() => { if (box.current && box.current.checked !== checked) { box.current.checked = checked; } });
   if (!isWeb) {
     return <Pressable role="checkbox" aria-checked={checked} aria-label={label} aria-disabled={inert} onPress={onToggle}
-      style={[ts.circle, { borderColor: t.line }, checked && { backgroundColor: t.bg }]} hitSlop={{ top: 5, bottom: 5, left: 13, right: 13 }}>
-      {checked ? <CheckMark size={11} color={t.fg} /> : null}
+      style={[ts.circle, { borderColor: t.line }, checked && { backgroundColor: t.line }]} hitSlop={{ top: 5, bottom: 5, left: 13, right: 13 }}>
+      {checked ? <CheckMark size={11} color={onLine()} /> : null}
     </Pressable>;
   }
   // aria-disabled is set by hand: react-native-web would turn it into a disabled input, which takes no click and leaves the reading order.
   const mark = (el: HTMLInputElement | null) => { if (el) { if (inert) { el.setAttribute('aria-disabled', 'true'); } else { el.removeAttribute('aria-disabled'); } } box.current = el; };
   return <Dom tag="input" type="checkbox" ref={mark} data-c={color} aria-label={label} checked={checked}
     onChange={onToggle} onClick={(e: { preventDefault(): void }) => { if (inert) { e.preventDefault(); } }}
-    style={[cls('day-circle'), { borderColor: t.line, backgroundColor: checked ? t.bg : 'transparent', '--circle-fg': t.fg, cursor: inert ? 'default' : 'pointer' }]} />;
+    style={[cls('day-circle'), { borderColor: t.line, backgroundColor: checked ? t.line : 'transparent', '--circle-fg': onLine(), cursor: inert ? 'default' : 'pointer' }]} />;
 }
 
 /** The li of a to-do (plain or being edited). */

@@ -65,7 +65,7 @@ export function Arrow({ to = 'down', size = 10, color = T.dim }: { to?: keyof ty
  * CalMind measured 2.56px on a 44pt one, which is the most visible place in
  * either app to get it wrong. A path has no baseline to be low against.
  */
-export function PlusMark({ color = '#ffffff', size = 26 }: { color?: string; size?: number }) {
+export function PlusMark({ color = T.accentInk, size = 26 }: { color?: string; size?: number }) {
   const half = size / 2;
   const arm = size * 0.32;
   return (
@@ -89,6 +89,15 @@ export function PlusMark({ color = '#ffffff', size = 26 }: { color?: string; siz
  * six surfaces, and one of them is monochrome on a phone and colour on the
  * web.
  * ------------------------------------------------------------------ */
+
+/** The amount's minus, drawn to the width of its round button. */
+export function MinusMark({ color, size = 24 }: { color: string; size?: number }) {
+  return (
+    <Svg accessible={false} aria-hidden width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M4.5 12 H19.5" stroke={color} strokeWidth={2.5} strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 /** Edit: a pencil. */
 export function PencilIcon({ color = T.text, size = 15 }: { color?: string; size?: number }) {

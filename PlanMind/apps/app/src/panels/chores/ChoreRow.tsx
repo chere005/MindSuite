@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native';
 import { choreMark, choreTurns, isSolo, type ChoreRow, type ChoreRowKind, type ChoreSection, type ChoreTap } from '@planmind/core';
-import { tone, type Tone } from '../../colors';
+import { tone, type Tone, onLine } from '../../colors';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
 import { Box, Btn, Dom, Txt, isWeb } from '../../ui';
@@ -80,7 +80,7 @@ const CHIP_REACH: Record<RowSize, [number, number]> = { desk: [6, 4], dayPhone: 
 /** The circle: a checkbox in the owner's colour (on a chip, the chip's text colour), filled with a tick once done. */
 function Circle({ row, size, chip, t, onPress }: { row: ChoreRow; size: RowSize; chip: boolean; t: Tone; onPress: () => void }) {
   const cs = CIRCLE[size], [v, h] = CIRCLE_REACH[size];
-  const ring = chip ? t.fg : t.line, fill = chip ? t.fg : t.bg, tick = chip ? t.bg : t.fg;
+  const ring = chip ? t.fg : t.line, fill = ring, tick = chip ? t.bg : onLine();
   const label = `${row.done ? 'Reopen' : 'Complete'} ${row.title}`;
   if (isWeb) {
     // On the web the page's own checkbox, as the Day's to-do circle is (app.css draws it: round, its reach and its tick from these variables).

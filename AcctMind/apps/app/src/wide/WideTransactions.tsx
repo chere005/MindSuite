@@ -287,7 +287,7 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
             accessibilityState={{ checked: txn.cleared === true }} accessibilityLabel="Cleared"
             style={[CHECK.box, txn.cleared === true && CHECK.boxOn]} testID="wide-row-cleared"
           >
-            {txn.cleared === true && <CheckMark size={11} color="#ffffff" />}
+            {txn.cleared === true && <CheckMark size={11} color={T.accentInk} />}
           </Pressable>
         )}
       </View>

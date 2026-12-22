@@ -456,7 +456,7 @@ function TransactionsBody({
                 label={edit ? 'Done editing' : 'Edit rows'}
                 testID="edit-toggle"
               >
-                <PencilIcon color={edit ? '#ffffff' : T.text} />
+                <PencilIcon color={edit ? T.accentInk : T.text} />
               </CircleBtn>
             )}
             {/* `.00` IS GONE FROM HERE. It was a round toggle between the
@@ -1973,7 +1973,7 @@ const styles = StyleSheet.create({
   },
   inlineSignOn: { backgroundColor: T.accent, borderColor: T.accent },
   inlineSignText: { color: T.dim, fontSize: 13, fontWeight: '600' },
-  inlineSignTextOn: { color: '#ffffff' },
+  inlineSignTextOn: { color: T.accentInk },
   // The target: as tall as the row and no taller — see Action.
   actionHit: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   action: {
