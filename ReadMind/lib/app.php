@@ -223,6 +223,12 @@ function user_data_file(string $dir, string $base, ?string $user = null): string
     return rtrim($dir, '/') . "/{$base}-{$safe}.json";
 }
 
+/** The file whose lock covers every change to one reader's data (store_lock()). */
+function user_lock_file(string $dir): string
+{
+    return dirname(user_data_file($dir, 'lock')) . '/.' . basename(user_data_file($dir, 'lock'), '.json');
+}
+
 /** The gate: it returns for a signed-in reader, and the site's door (or a 503) ends the request for anyone else. */
 function require_login(string $area): void
 {

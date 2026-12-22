@@ -621,6 +621,177 @@ try {
         foreach (['b0000', 'b0001', 'b0003', 'b0004'] as $id) { has('data-id="' . $id . '"', $page, 'the other books stay'); }
     });
 
+    // ---- 3b. the store never loses a shelf: a file that cannot be read is refused, never treated as empty
+    /** Write one of alex's files with the app's own store, from a process of its own. */
+    function put_store(string $base, array $data): string
+    {
+        global $ROOT, $dataDir;
+        $code = 'require ' . var_export("$ROOT/lib/app.php", true) . '; store_write(user_data_file(app_config()["data_dir"], ' . var_export($base, true) . ', "alex"), json_decode(' . var_export(json_encode($data), true) . ', true));';
+        $said = php_code($code, ['READMIND_TEST_DATA' => $dataDir]);
+        ok($said === '', "the store wrote $base: $said");
+        return "$dataDir/$base-alex.json";
+    }
+    /** What is stored, decrypted here from first principles (the format every deployed version reads), not with the app's code. */
+    function raw_store(string $base): mixed
+    {
+        global $dataDir;
+        $raw = (string) file_get_contents("$dataDir/$base-alex.json");
+        ok(str_starts_with($raw, 'ENC1:'), "$base is encrypted at rest");
+        $blob = (string) base64_decode(substr($raw, 5), true);
+        $key = hash('sha256', trim((string) file_get_contents("$dataDir/.datakey")), true);
+        return json_decode((string) openssl_decrypt(substr($blob, 16), 'aes-256-cbc', $key, OPENSSL_RAW_DATA, substr($blob, 0, 16)), true);
+    }
+    $book = fn(string $id, array $over = []) => $over + ['id' => $id, 'title' => "Title $id", 'author' => 'A', 'rating' => 0, 'created' => 1700000000, 'updated' => 1700000000];
+    $note = fn(string $id, array $over = []) => $over + ['id' => $id, 'title' => "Note $id", 'body' => '<div>text</div>', 'created' => 1700000000, 'updated' => 1700000000];
+    $xhr = function (array $fields, ?int $port = null) use ($alexJar, $main): array {
+        $jar = $alexJar; $cookie = 'Cookie: MSSESS=' . $jar['MSSESS'];
+        static $csrf = null;
+        if ($csrf === null) { reset_shelves(); $csrf = page_csrf(sh($main, 'GET', '/', [$cookie])['body']); }
+        $r = sh($port ?? $main, 'POST', '/', [FORM, $cookie, 'Origin: https://seancheren.com', 'X-Requested-With: XMLHttpRequest', "X-CSRF-Token: $csrf"], http_build_query(['csrf' => $csrf] + $fields));
+        return $r + ['json' => json_decode($r['body'], true), 'csrf' => $csrf];
+    };
+    $xhr(['action' => 'set_book_theme', 'theme' => 'sage']);
+
+    t('a damaged shelf or notes file is refused on every path and keeps its bytes', function () use ($book, $note, $xhr, $alexJar, $main) {
+        $cookie = 'Cookie: MSSESS=' . $alexJar['MSSESS'];
+        foreach (['books', 'booknotes'] as $base) {
+            reset_shelves();
+            put_store('books', [$book('b1'), $book('b2')]); put_store('booknotes', ['b1' => [$note('n1')], 'b2' => [$note('n2')]]);
+            $file = $GLOBALS['dataDir'] . "/$base-alex.json"; $good = (string) file_get_contents($file);
+            $damage = ['cut short' => substr($good, 0, -40), 'empty' => '', 'not base64' => 'ENC1:!!!!', 'another key' => 'ENC1:' . base64_encode(random_bytes(80)), 'cut plain JSON' => '[{"id":"b1"'];
+            foreach ($damage as $why => $bytes) {
+                file_put_contents($file, $bytes);
+                $r = sh($main, 'GET', $base === 'books' ? '/' : '/?book=b1', [$cookie]);
+                ok($r['status'] === 503 && !str_contains($r['body'], 'class="bookcard"'), "$base $why: the page is a 503, not an empty shelf (got {$r['status']})");
+                $r = $xhr(['action' => 'save_note', 'ajax' => '1', 'book' => 'b1', 'id' => 'n1', 'title' => 'T', 'body' => '<div>new</div>']);
+                ok($r['status'] === 503 && ($r['json']['ok'] ?? null) === false, "$base $why: a save is refused as JSON (got {$r['status']}: " . substr($r['body'], 0, 80) . ')');
+                if ($base === 'books') { ok($xhr(['action' => 'add_book', 'title' => 'New'])['status'] === 503, "$why: adding a book is refused"); }
+                clearstatcache(); ok(file_get_contents($file) === $bytes, "$base $why: the damaged file is left exactly as it was");
+            }
+        }
+        reset_shelves(); file_put_contents($GLOBALS['dataDir'] . '/prefs-alex.json', 'ENC1:broken');
+        ok(sh($main, 'GET', '/', [$cookie])['status'] === 200, 'a damaged colour theme never closes the shelf');
+    });
+    t('files from the deployed version still read, plain JSON included', function () use ($alexJar, $main) {
+        reset_shelves(); $cookie = 'Cookie: MSSESS=' . $alexJar['MSSESS']; $dir = $GLOBALS['dataDir'];
+        $json = '[{"id":"b9","title":"Older Dune","rating":0}]'; $iv = random_bytes(16);
+        $key = hash('sha256', trim((string) file_get_contents("$dir/.datakey")), true);
+        foreach (['ENC1:' . base64_encode($iv . openssl_encrypt($json, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv)), "\n$json"] as $bytes) {
+            file_put_contents("$dir/books-alex.json", $bytes);
+            has('Older Dune', sh($main, 'GET', '/', [$cookie])['body'], 'the older file opens');
+        }
+        put_store('books', [['id' => 'b1', 'title' => 'Dune']]);
+        ok(raw_store('books') === [['id' => 'b1', 'title' => 'Dune']], 'and what is written now is the same format');
+        ok(glob("$dir/*.tmp") === [] , 'no temporary file is left behind');
+    });
+    t('the data key is made once, and never replaced while files depend on it', function () use ($ROOT) {
+        $dir = $GLOBALS['TMP'] . '/keys'; @mkdir($dir, 0700, true);
+        $run = fn(string $php) => php_code('require ' . var_export("$ROOT/lib/app.php", true) . '; try { ' . $php . ' } catch (Throwable $e) { echo "refused"; }', ['READMIND_TEST_DATA' => $dir], true);
+        // Eight first requests at once: one key, and every file reads back.
+        $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null'; $procs = [];
+        for ($i = 0; $i < 8; $i++) {
+            $code = 'require ' . var_export("$ROOT/lib/app.php", true) . "; store_write('$dir/books-u$i.json', [['id' => '$i']]);";
+            $procs[] = proc_open([PHP_BINARY, '-r', $code], [0 => ['file', $null, 'r'], 1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $x, null, ['READMIND_TEST_DATA' => $dir] + getenv());
+        }
+        foreach ($procs as $p) { proc_close($p); }
+        for ($i = 0; $i < 8; $i++) { ok($run("echo json_encode(store_read('$dir/books-u$i.json'));") === "[{\"id\":\"$i\"}]", "file $i of eight made at once reads back"); }
+        $files = array_map('md5_file', glob("$dir/*.json"));
+        foreach (['', "  \n"] as $bad) {
+            file_put_contents("$dir/.datakey", $bad);
+            ok($run("store_write('$dir/books-u1.json', []); echo 'wrote';") === 'refused', 'an empty key refuses a write');
+            ok($run("store_read('$dir/books-u1.json'); echo 'read';") === 'refused', 'and a read');
+            ok(file_get_contents("$dir/.datakey") === $bad, 'and is not replaced');
+        }
+        unlink("$dir/.datakey");
+        ok($run("store_write('$dir/books-u9.json', []); echo 'wrote';") === 'refused' && !is_file("$dir/.datakey"), 'a missing key is not made anew beside files it once opened');
+        ok(array_map('md5_file', glob("$dir/*.json")) === $files, 'and no file changed');
+        rm_rf($dir);
+    });
+    t('a reader beside a writer sees the old file or the new one, never an empty shelf', function () use ($ROOT) {
+        $dir = $GLOBALS['TMP'] . '/race'; @mkdir($dir, 0700, true); $env = ['READMIND_TEST_DATA' => $dir] + getenv();
+        $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null'; $lib = 'require ' . var_export("$ROOT/lib/app.php", true) . '; ';
+        php_code($lib . "store_write('$dir/books-x.json', array_fill(0, 40, str_repeat('x', 100000)));", ['READMIND_TEST_DATA' => $dir]);
+        $w = proc_open([PHP_BINARY, '-r', $lib . "for (\$i = 0; \$i < 60; \$i++) { store_write('$dir/books-x.json', array_fill(0, 40, str_repeat('y', 100000))); }"], [0 => ['file', $null, 'r'], 1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']], $x, null, $env);
+        $size = filesize("$dir/books-x.json"); $n = 0; $bad = 0; $end = microtime(true) + 2.5;
+        while (microtime(true) < $end) { $n++; $h = fopen("$dir/books-x.json", 'rb'); $now = fstat($h)['size']; fclose($h); if ($now !== $size) { $bad++; } }
+        $said = "$bad bad of $n";
+        proc_terminate($w); proc_close($w); rm_rf($dir);
+        ok(str_starts_with($said, '0 bad of '), "every read was whole (got $said)");
+    });
+    t('simultaneous saves from one reader all land', function () use ($book, $note, $xhr, $alexJar, $lib, $dataMain) {
+        if (PHP_OS_FAMILY === 'Windows') { echo "      (skipped: PHP's built-in server has no workers on Windows)\n"; return; }
+        putenv('PHP_CLI_SERVER_WORKERS=6'); $port = sl_start('workers', $lib, $dataMain); putenv('PHP_CLI_SERVER_WORKERS');
+        reset_shelves(); $ids = array_map(fn($i) => "b$i", range(0, 11)); $csrf = $xhr(['action' => 'set_book_theme', 'theme' => 'sage'])['csrf'];
+        put_store('books', array_map(fn($id) => $book($id), $ids)); put_store('booknotes', array_combine($ids, array_map(fn($id) => [$note("n$id")], $ids)));
+        for ($round = 1; $round <= 5; $round++) {
+            $m = curl_multi_init(); $hs = [];
+            foreach ($ids as $i => $id) {
+                $f = $i % 2 ? ['action' => 'set_rating', 'book' => $id, 'rating' => $round] : ['action' => 'save_note', 'ajax' => '1', 'book' => $id, 'id' => "n$id", 'title' => 'T', 'body' => "<div>round $round</div>"];
+                $h = curl_init("http://127.0.0.1:$port/");
+                curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POSTFIELDS => http_build_query(['csrf' => $csrf] + $f), CURLOPT_HTTPHEADER => ['Cookie: MSSESS=' . $alexJar['MSSESS'], 'Origin: https://seancheren.com', 'X-Requested-With: XMLHttpRequest', "X-CSRF-Token: $csrf"]]);
+                curl_multi_add_handle($m, $h); $hs[] = $h;
+            }
+            do { curl_multi_exec($m, $on); curl_multi_select($m, 0.05); } while ($on);
+            foreach ($hs as $h) { ok(str_contains((string) curl_multi_getcontent($h), '"ok":true'), 'each save answers ok: ' . substr((string) curl_multi_getcontent($h), 0, 100)); }
+            $books = array_column(raw_store('books'), 'rating', 'id'); $notes = raw_store('booknotes');
+            foreach ($ids as $i => $id) { ok($i % 2 ? $books[$id] === $round : ($notes[$id][0]['body'] ?? '') === "<div>round $round</div>", "round $round: the save to $id is stored"); }
+        }
+    });
+    t('a lock that cannot be taken refuses the save', function () use ($book, $xhr) {
+        reset_shelves(); $file = put_store('books', [$book('b1')]); $before = md5_file($file);
+        $lock = $GLOBALS['dataDir'] . '/.lock-alex'; @unlink($lock); mkdir($lock);
+        $r = $xhr(['action' => 'set_rating', 'book' => 'b1', 'rating' => 3]);
+        rmdir($lock);
+        ok($r['status'] === 503 && ($r['json']['ok'] ?? null) === false && md5_file($file) === $before, "refused, nothing written (got {$r['status']})");
+    });
+
+    // ---- 3c. a save says Saved only when the words are stored
+    t('a change to a book or note that is gone is refused, and an odd id wipes nothing', function () use ($book, $note, $xhr) {
+        reset_shelves(); $books = put_store('books', [$book('b1')]); $notes = put_store('booknotes', ['b1' => [$note('n1')]]); $was = [md5_file($books), md5_file($notes)];
+        foreach ([['action' => 'set_rating', 'book' => 'gone', 'rating' => 4], ['action' => 'set_want', 'book' => 'gone', 'value' => '1'], ['action' => 'reorder_notes', 'book' => "b\xff1", 'order' => '[]'],
+                  ['action' => 'save_note', 'ajax' => '1', 'book' => 'b1', 'id' => 'gone', 'title' => 'T', 'body' => 'x'], ['action' => 'save_note', 'ajax' => '1', 'book' => "b\xff1", 'id' => 'n1', 'title' => 'T', 'body' => 'x']] as $f) {
+            $r = $xhr($f);
+            ok($r['status'] === 404 && ($r['json']['ok'] ?? null) === false && ($r['json']['why'] ?? '') === 'gone', "{$f['action']} is refused as gone (got {$r['status']}: " . substr($r['body'], 0, 80) . ')');
+        }
+        ok([md5_file($books), md5_file($notes)] === $was, 'and neither file was touched');
+    });
+    t('a stale copy of a note never replaces a newer one, and the same words twice are fine', function () use ($book, $note, $xhr, $alexJar, $main) {
+        reset_shelves(); put_store('books', [$book('b1')]); put_store('booknotes', ['b1' => [$note('n1')]]);
+        $page = sh($main, 'GET', '/?book=b1&note=n1', ['Cookie: MSSESS=' . $alexJar['MSSESS']])['body'];
+        ok(preg_match('/data-rev="([a-f0-9]{16,})"/', $page, $m) === 1, 'the editor knows which copy it opened'); $rev = $m[1];
+        $save = fn(string $body, string $rev, array $more = []) => $xhr(['action' => 'save_note', 'ajax' => '1', 'book' => 'b1', 'id' => 'n1', 'title' => 'Note n1', 'section' => '', 'body' => $body, 'rev' => $rev] + $more);
+        $a = $save('<div>laptop</div>', $rev);
+        ok($a['status'] === 200 && ($a['json']['rev'] ?? $rev) !== $rev, 'the first save lands and answers the new copy');
+        $b = $save('<div>old phone tab</div>', $rev);
+        ok($b['status'] === 409 && ($b['json']['why'] ?? '') === 'stale', "the stale save is refused (got {$b['status']})");
+        ok(raw_store('booknotes')['b1'][0]['body'] === '<div>laptop</div>', 'and the newer words stay');
+        ok($save('<div>laptop</div>', $rev)['status'] === 200, 'a repeat of what is stored is not a conflict');
+        // Leaving while a save is still on its way: the last one names the words that save carries.
+        $c = $save('<div>laptop, more</div>', $rev, ['prev_title' => 'Note n1', 'prev_section' => '', 'prev_body' => '<div>laptop</div>']);
+        ok($c['status'] === 200 && raw_store('booknotes')['b1'][0]['body'] === '<div>laptop, more</div>', 'the last words before leaving land after the save before them');
+        ok($xhr(['action' => 'save_note', 'ajax' => '1', 'book' => 'b1', 'id' => 'n1', 'title' => 'T', 'body' => '<div>page from before</div>'])['status'] === 200, 'a page opened before this version still saves');
+    });
+    t('a long note is stored whole, or refused; it is never cut', function () use ($book, $note, $xhr) {
+        reset_shelves(); put_store('books', [$book('b1')]); put_store('booknotes', ['b1' => [$note('n1')]]);
+        $long = '<div>' . str_repeat('word ', 30000) . 'THE END</div>';
+        ok($xhr(['action' => 'save_note', 'ajax' => '1', 'book' => 'b1', 'id' => 'n1', 'title' => 'T', 'body' => $long])['status'] === 200 && raw_store('booknotes')['b1'][0]['body'] === $long, '150,000 characters are stored whole');
+        $r = $xhr(['action' => 'save_note', 'ajax' => '1', 'book' => 'b1', 'id' => 'n1', 'title' => 'T', 'body' => '<div>' . str_repeat('x', 600000) . '</div>']);
+        ok($r['status'] === 413 && ($r['json']['why'] ?? '') === 'long' && raw_store('booknotes')['b1'][0]['body'] === $long, "longer than the limit is refused and the stored note kept (got {$r['status']})");
+    });
+    t('one line with & and < reads the same however often it is opened and saved', function () use ($book, $note, $xhr, $alexJar, $main) {
+        reset_shelves(); put_store('books', [$book('b1')]); put_store('booknotes', ['b1' => [$note('n1')]]);
+        $body = 'Q&amp;A: 3 &lt; 5';   // what the browser hands over for a typed "Q&A: 3 < 5"
+        for ($i = 0; $i < 3; $i++) {
+            ok($xhr(['action' => 'save_note', 'ajax' => '1', 'book' => 'b1', 'id' => 'n1', 'title' => 'T', 'body' => $body])['status'] === 200, 'saved');
+            $page = sh($main, 'GET', '/?book=b1&note=n1', ['Cookie: MSSESS=' . $alexJar['MSSESS']])['body'];
+            ok(preg_match('#<div class="rt-body"[^>]*>(.*?)</div>\s*<input type="hidden" class="rt-value"#s', $page, $m) === 1, 'the note opens'); $body = $m[1];
+            ok(html_entity_decode(strip_tags($body)) === 'Q&A: 3 < 5', "open $i shows what was typed (got $body)");
+        }
+        put_store('booknotes', ['b1' => [$note('n1', ['body' => "old plain\nQ&A"])]]);
+        has("old plain<br>\nQ&amp;A", sh($main, 'GET', '/?book=b1&note=n1', ['Cookie: MSSESS=' . $alexJar['MSSESS']])['body'], 'an old plain-text note still opens as text');
+        reset_shelves();
+    });
+
     // ---- 3. shared, a session
     t('shared, a session: the shelf opens for the account, with Account, Settings, Sign out and no PHP session of ours', function () use ($main, $web) {
         $r = sh($main, 'GET', '/', ["Cookie: {$web('alex')}"]);
@@ -637,7 +808,7 @@ try {
            'Sign out is a post to the account page, returning to the sign-in that comes back here');
         ok(str_contains($r['body'], 'your MindSuite account') && !str_contains($r['body'], 'Password changes live in CalMind'), 'and the settings window says whose account it is');
         $xhrs = substr_count($r['body'], "'X-Requested-With': 'XMLHttpRequest'");
-        ok($xhrs >= 4 && substr_count($r['body'], "'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': ") === $xhrs, "every background post the page makes ($xhrs) sends the token header");
+        ok($xhrs >= 3 && substr_count($r['body'], "'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': ") === $xhrs, "every background post the page makes ($xhrs) sends the token header");
         ok(str_contains($r['body'], 'id="loveBanner"') && ($r['cookies']['RMGREET'] ?? '') !== '', 'the one-time greeting shows and is remembered by the browser');
         $again = sh($main, 'GET', '/', ["Cookie: {$web('alex')}; RMGREET={$r['cookies']['RMGREET']}"]);
         ok($again['status'] === 200 && !str_contains($again['body'], 'id="loveBanner"'), 'and does not show again');
@@ -682,6 +853,15 @@ try {
     t('shared, a session: the search is behind the gate and answers once signed in', function () use ($main, $web) {
         $r = sh($main, 'GET', '/?action=search&q=', ["Cookie: {$web('alex')}"]);
         ok($r['status'] === 200 && trim($r['body']) === '{"ok":true,"results":[]}', "got {$r['status']}: " . substr($r['body'], 0, 100));
+    });
+    t('Open Library being down is said, not shown as no matches', function () use ($web, $lib, $dataMain) {
+        foreach (['https_proxy', 'HTTPS_PROXY'] as $v) { putenv("$v=http://127.0.0.1:1"); }   // nothing listens there, so the search cannot leave this machine
+        $port = sl_start('offline', $lib, $dataMain);
+        foreach (['https_proxy', 'HTTPS_PROXY'] as $v) { putenv($v); }
+        $from = microtime(true);
+        $r = sh($port, 'GET', '/?action=search&q=dune', ["Cookie: {$web('alex')}"]);
+        ok(trim($r['body']) === '{"ok":false,"results":[]}', 'got ' . substr($r['body'], 0, 100));
+        ok(microtime(true) - $from < 9, 'and only one wait');
     });
     t('shared: a shelf filed under another case belongs to another account and is not shown (needs a case-sensitive filesystem)', function () use ($main, $web, $dataMain, $ROOT) {
         if (fs_case_insensitive()) { echo "      (skipped: this filesystem cannot hold both spellings; the file name rule is covered above)\n"; return; }

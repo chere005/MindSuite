@@ -83,6 +83,17 @@ function rt_body_html(?string $stored): string
 }
 
 /**
+ * What an editor posted -> the body to store: sanitised, and never tagless. A single line comes back from the browser with
+ * no tag but with & and < already written as entities; stored like that it would read as an old plain-text note
+ * (rt_body_html()) and be escaped again on every open.
+ */
+function rt_store_body(string $html): string
+{
+    $body = rt_sanitize($html);
+    return $body !== '' && strip_tags($body) === $body ? "<div>$body</div>" : $body;
+}
+
+/**
  * The button row. $withEntry adds the bookshelf-only "+✏️" that opens the quote window.
  * Sizing follows the Calendar day-panel buttons, like every other control in the suite.
  */

@@ -49,7 +49,7 @@
     {
       "id": "mind-server-lib-atomic-php",
       "origin": "packages/mind-server/lib/atomic.php",
-      "copies": ["CalMind/server/lib/atomic.php", "PlanMind/server/lib/atomic.php", "TaskMind/server/lib/atomic.php"]
+      "copies": ["CalMind/server/lib/atomic.php", "PlanMind/server/lib/atomic.php", "TaskMind/server/lib/atomic.php", "ReadMind/lib/atomic.php"]
     },
     {
       "id": "mind-server-lib-mail-php",

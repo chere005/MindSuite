@@ -32,12 +32,44 @@ $booksFile = user_data_file($cfg['data_dir'], 'books');       // array of book c
 $notesFile = user_data_file($cfg['data_dir'], 'booknotes');   // map: bookId => [notes]
 if (empty($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(16)); }
 
+/** Is this a background post (the page's fetch() calls, and the note autosave of a page opened before they sent the header)? */
+function is_background_post(): bool
+{
+    return strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest' || !empty($_POST['ajax']);
+}
+
+/** Refuse a change, saying why: JSON to the page's script, plain text to a form post. Nothing has been written. */
+function refuse_change(int $status, string $why, string $text): never
+{
+    if (!is_background_post()) { bm_refuse($status, $text); }
+    http_response_code($status);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store, private');
+    exit(json_encode(['ok' => false, 'why' => $why, 'error' => $text]));
+}
+
+// Data that cannot be read, locked or written closes the page (lib/store.php): an empty shelf in its place would be saved over it.
+set_exception_handler(function (Throwable $e): void {
+    error_log('ReadMind data: ' . get_class($e) . ': ' . $e->getMessage());
+    while (ob_get_level() > 0) { ob_end_clean(); }
+    refuse_change(503, 'store', 'ReadMind cannot open your bookshelf right now. Please try again in a moment.');
+});
+
 function e(?string $s): string { return htmlspecialchars((string) $s, ENT_QUOTES); }
 
 function books_load(string $f): array { return store_read($f); }
 function books_save(string $f, array $b): void { store_write($f, array_values($b)); }
 function bnotes_load(string $f): array { return store_read($f); }        // map keyed by bookId
 function bnotes_save(string $f, array $m): void { store_write($f, $m); }
+
+/** The longest note body kept, in characters of its HTML. A longer one is refused with a message, never cut. */
+const NOTE_MAX = 500000;
+
+/** A short fingerprint of what a note says: two copies with the same one hold the same words. */
+function note_rev(array $n): string
+{
+    return substr(hash('sha256', json_encode([(string) ($n['title'] ?? ''), (string) ($n['body'] ?? ''), (string) ($n['section'] ?? '')], JSON_INVALID_UTF8_SUBSTITUTE)), 0, 32);
+}
 
 /** A stored book-notes entry that is a section header rather than a note. */
 function is_bsection(array $it): bool { return ($it['type'] ?? '') === 'section'; }
@@ -130,8 +162,8 @@ function stars_html(int $rating, bool $editable, string $bookId = '', string $ex
     return $out . '</span>';
 }
 
-/** GET a URL with a short timeout (curl, then a file_get_contents fallback). */
-function http_get(string $url): string
+/** GET a URL with a short timeout (curl, or file_get_contents where there is none); null when it did not answer with a page. */
+function http_get(string $url): ?string
 {
     $ua = 'seancheren-books/1.0 (personal reading list)';
     if (function_exists('curl_init')) {
@@ -139,30 +171,32 @@ function http_get(string $url): string
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8,
             CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_USERAGENT => $ua,
+            CURLOPT_USERAGENT => $ua, CURLOPT_FAILONERROR => true,
         ]);
         $r = curl_exec($ch);
-        curl_close($ch);
-        if ($r !== false) { return (string) $r; }
+        return $r === false ? null : (string) $r;
     }
     $ctx = stream_context_create(['http' => ['timeout' => 8, 'header' => "User-Agent: {$ua}\r\n"]]);
-    return (string) @file_get_contents($url, false, $ctx);
+    $r = @file_get_contents($url, false, $ctx);
+    return $r === false ? null : $r;
 }
 
 /**
  * Search Open Library — an accepted Goodreads source for covers + book data
  * (help.goodreads.com Librarian Manual). Returns compact matches that HAVE a
- * cover, so the user picks from a list of cover thumbnails.
+ * cover, so the user picks from a list of cover thumbnails. Null when Open
+ * Library could not be asked, which is not the same as finding nothing.
  */
-function ol_search(string $q): array
+function ol_search(string $q): ?array
 {
     $q = trim($q);
     if ($q === '') { return []; }
     $url = 'https://openlibrary.org/search.json?q=' . rawurlencode($q)
          . '&fields=key,title,author_name,cover_i,first_publish_year&limit=25';
-    $data = json_decode(http_get($url), true);
+    $data = json_decode(http_get($url) ?? '', true);
+    if (!is_array($data) || !is_array($data['docs'] ?? null)) { return null; }
     $out  = [];
-    foreach (($data['docs'] ?? []) as $d) {
+    foreach ($data['docs'] as $d) {
         if (empty($d['cover_i'])) { continue; }              // this feature is about covers
         $out[] = [
             'key'    => (string) ($d['key'] ?? ''),
@@ -179,7 +213,8 @@ function ol_search(string $q): array
 // --- AJAX: cover/book search (GET) ---
 if (($_GET['action'] ?? '') === 'search') {
     header('Content-Type: application/json');
-    echo json_encode(['ok' => true, 'results' => ol_search((string) ($_GET['q'] ?? ''))]);
+    $found = ol_search((string) ($_GET['q'] ?? ''));
+    echo json_encode(['ok' => $found !== null, 'results' => $found ?? []]);
     exit;
 }
 
@@ -218,7 +253,8 @@ const BOOK_THEMES_LIGHT = ['sage', 'blossom'];
 /** The bookshelf's own theme key, from the same prefs file the suite theme lives in. */
 function book_theme_get(): string
 {
-    $t = (string) (store_read(theme_file())['book_theme'] ?? '');
+    // Only a colour: one that cannot be read is the default, not a closed bookshelf.
+    try { $t = (string) (store_read(theme_file())['book_theme'] ?? ''); } catch (RuntimeException) { $t = ''; }
     return isset(BOOK_THEMES[$t]) ? $t : 'midnight';
 }
 
@@ -226,7 +262,7 @@ function book_theme_get(): string
 function book_theme_set(string $name): bool
 {
     if (!isset(BOOK_THEMES[$name])) { return false; }
-    $p = store_read(theme_file());
+    try { $p = store_read(theme_file()); } catch (RuntimeException) { $p = []; }
     $p['book_theme'] = $name;
     store_write(theme_file(), $p);
     return true;
@@ -303,6 +339,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         http_response_code(400);
         exit('Bad request (invalid CSRF token).');
     }
+    store_lock(user_lock_file($cfg['data_dir']));   // held to the end of this request
     $action   = (string) $_POST['action'];
     $bookId   = (string) ($_POST['book'] ?? '');
     $shelf    = (string) ($_POST['shelf'] ?? 'library');
@@ -331,24 +368,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
     }
     $bookUrl  = $listUrl . '?book=' . urlencode($bookId);
 
+    // Every other action changes one book, which has to be there.
+    $books = books_load($booksFile);
+    $at    = $action === 'add_book' ? null : array_search($bookId, array_map(fn($b) => $b['id'] ?? null, $books), true);
+    if ($at === false && $action === 'delete_book') { header('Location: ' . $shelfUrl . '&edit=1'); exit; }   // already gone
+    if ($at === false) { refuse_change(404, 'gone', 'That book is no longer on your shelf.'); }
+
     // Anything that changes a book — including writing its notes — counts as editing it,
-    // which is what the "Recently edited" sort orders by. Stamped in one place so no
+    // which is what the "Recently edited" sort orders by. Both savers stamp it, so no
     // handler can quietly forget to.
-    if ($bookId !== '' && $action !== 'add_book' && $action !== 'delete_book') {
-        $bl      = books_load($booksFile);
-        $touched = false;
-        foreach ($bl as &$tb) {
-            if (($tb['id'] ?? '') === $bookId) { $tb['updated'] = time(); $touched = true; break; }
-        }
-        unset($tb);
-        if ($touched) { books_save($booksFile, $bl); }
-    }
+    $saveBook = function (array $change) use (&$books, $at, $booksFile): void {
+        $books[$at] = $change + ['updated' => time()] + $books[$at];
+        books_save($booksFile, $books);
+    };
 
     // ----- Book cards -----
     if ($action === 'add_book') {
         $title = trim((string) ($_POST['title'] ?? ''));
         if ($title !== '') {
-            $books   = books_load($booksFile);
             $cover   = (int) ($_POST['cover'] ?? 0);
             $books[] = [
                 'id'      => bin2hex(random_bytes(6)),
@@ -369,9 +406,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         exit;
     }
     if ($action === 'delete_book') {
-        $books = books_load($booksFile);
-        $bk = null;
-        foreach ($books as $b) { if (($b['id'] ?? '') === $bookId) { $bk = $b; break; } }
         $books = array_values(array_filter($books, fn($b) => ($b['id'] ?? '') !== $bookId));
         books_save($booksFile, $books);
         // Its notes go with it.
@@ -384,18 +418,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
     // ----- Rating (= "read") and shelf flags — AJAX from the stars and the book-page checkboxes -----
     if ($action === 'set_rating') {
         $r     = max(0, min(5, (int) ($_POST['rating'] ?? 0)));
-        $books = books_load($booksFile);
-        foreach ($books as &$b) {
-            if (($b['id'] ?? '') === $bookId) {
-                $b['rating'] = $r;
-                // A rating means it's been read: stamp the date on the first one, and clear
-                // it again if the rating is removed, so re-rating later gives a fresh date.
-                $b['read_at'] = $r > 0 ? ((int) ($b['read_at'] ?? 0) ?: time()) : null;
-                break;
-            }
-        }
-        unset($b);
-        books_save($booksFile, $books);
+        // A rating means it's been read: stamp the date on the first one, and clear
+        // it again if the rating is removed, so re-rating later gives a fresh date.
+        $saveBook(['rating' => $r, 'read_at' => $r > 0 ? ((int) ($books[$at]['read_at'] ?? 0) ?: time()) : null]);
         header('Content-Type: application/json');
         echo json_encode(['ok' => true, 'rating' => $r]);
         exit;
@@ -403,12 +428,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
     if (in_array($action, ['set_want', 'set_past'], true)) {
         $field = ['set_want' => 'want', 'set_past' => 'past'][$action];
         $val   = !empty($_POST['value']);
-        $books = books_load($booksFile);
-        foreach ($books as &$b) {
-            if (($b['id'] ?? '') === $bookId) { $b[$field] = $val; break; }
-        }
-        unset($b);
-        books_save($booksFile, $books);
+        $saveBook([$field => $val]);
         header('Content-Type: application/json');
         echo json_encode(['ok' => true, 'value' => $val]);
         exit;
@@ -418,12 +438,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         $url   = trim((string) ($_POST['cover_url'] ?? ''));
         // Only a plain http(s) image URL; an empty value clears it back to the default cover.
         if ($url !== '' && !preg_match('#^https?://#i', $url)) { $url = ''; }
-        $books = books_load($booksFile);
-        foreach ($books as &$b) {
-            if (($b['id'] ?? '') === $bookId) { $b['cover_url'] = mb_substr($url, 0, 500); break; }
-        }
-        unset($b);
-        books_save($booksFile, $books);
+        $saveBook(['cover_url' => mb_substr($url, 0, 500)]);
         header('Location: ' . $listUrl . '?book=' . urlencode($bookId) . '&edit=1');
         exit;
     }
@@ -431,6 +446,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
     // ----- Per-book notes (completely separate from the Notes tab) -----
     $map   = bnotes_load($notesFile);
     $notes = $map[$bookId] ?? [];
+    $saveNotes = function (array $notes) use ($map, $bookId, $notesFile, $saveBook): void {
+        $map[$bookId] = $notes;
+        bnotes_save($notesFile, $map);
+        $saveBook([]);
+    };
 
     // ----- Note sections (bold headers grouping a book's notes) -----
     if ($action === 'add_bsection') {
@@ -442,8 +462,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         }
         if ($name !== '' && !$dup) {
             $notes[] = ['id' => bin2hex(random_bytes(6)), 'type' => 'section', 'name' => $name, 'created' => time()];
-            $map[$bookId] = $notes;
-            bnotes_save($notesFile, $map);
+            $saveNotes($notes);
         }
         // Adding a section is reachable from *outside* edit mode, so it must not switch
         // edit mode on — it only stays on if you were already in it, which keep_edit_script()
@@ -460,8 +479,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
             if (!is_bsection($n) && ($n['section'] ?? '') === $name) { $n['section'] = ''; }
         }
         unset($n);
-        $map[$bookId] = $notes;
-        bnotes_save($notesFile, $map);
+        $saveNotes($notes);
         header('Location: ' . $bookUrl . '&edit=1');
         exit;
     }
@@ -494,8 +512,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         foreach ($notes as $it) {
             if (!is_bsection($it) && !isset($used[$it['id']])) { $newNotes[] = $it; }
         }
-        $map[$bookId] = array_merge($sectionRows, $newNotes);
-        bnotes_save($notesFile, $map);
+        $saveNotes(array_merge($sectionRows, $newNotes));
         header('Content-Type: application/json');
         echo json_encode(['ok' => true]);
         exit;
@@ -505,8 +522,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         $nid     = bin2hex(random_bytes(6));
         $notes[] = ['id' => $nid, 'title' => date('m/d/Y h:i a') . ' - Note', 'body' => '',
                     'created' => time(), 'updated' => time()];
-        $map[$bookId] = $notes;
-        bnotes_save($notesFile, $map);
+        $saveNotes($notes);
         header('Location: ' . $bookUrl . '&note=' . $nid);
         exit;
     }
@@ -522,37 +538,44 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         $nid     = bin2hex(random_bytes(6));
         $notes[] = ['id' => $nid, 'title' => 'Chapter ' . $n, 'body' => '', 'chapter' => true,
                     'section' => '', 'created' => time(), 'updated' => time()];
-        $map[$bookId] = $notes;
-        bnotes_save($notesFile, $map);
+        $saveNotes($notes);
         header('Location: ' . $bookUrl . '&view=chapters');
         exit;
     }
     if ($action === 'save_note') {
         $nid     = (string) ($_POST['id'] ?? '');
-        $title   = trim((string) ($_POST['title'] ?? ''));
+        $title   = (string) ($_POST['title'] ?? '');
         $body    = (string) ($_POST['body'] ?? '');
         $section = (string) ($_POST['section'] ?? '');
         $secSet  = [];
         foreach ($notes as $it) { if (is_bsection($it)) { $secSet[$it['name']] = true; } }
         if ($section !== '' && !isset($secSet[$section])) { $section = ''; }
-        foreach ($notes as &$n) {
-            if (!is_bsection($n) && ($n['id'] ?? '') === $nid) {
-                $n['title']   = $title === '' ? (date('m/d/Y h:i a', (int) ($n['created'] ?? time())) . ' - Note') : mb_substr($title, 0, 200);
-                // The body is HTML now, so it only ever gets stored sanitised.
-                $n['body']    = mb_substr(rt_sanitize($body), 0, 20000);
-                $n['section'] = $section;
-                $n['updated'] = time();
-                break;
-            }
+        $ni = null;
+        foreach ($notes as $i => $it) { if (!is_bsection($it) && ($it['id'] ?? '') === $nid) { $ni = $i; break; } }
+        if ($ni === null) { refuse_change(404, 'gone', 'This note was deleted somewhere else.'); }
+        $was   = $notes[$ni];
+        $clean = fn(string $title, string $body, string $section): array => [
+            'title'   => trim($title) === '' ? (date('m/d/Y h:i a', (int) ($was['created'] ?? time())) . ' - Note') : mb_substr(trim($title), 0, 200),
+            'body'    => rt_store_body($body),   // the body is HTML, so it only ever gets stored sanitised
+            'section' => $section,
+        ];
+        $new = $clean($title, $body, $section);
+        if (mb_strlen($new['body']) > NOTE_MAX) { refuse_change(413, 'long', 'This note is too long to save.'); }
+        // The page says which copy it was editing. If another tab or phone has saved since, its words are not written over;
+        // a page leaving while its last save is still on the way also sends what that save carries (prev_*), which is its own.
+        $rev = (string) ($_POST['rev'] ?? '');
+        $now = note_rev($was);
+        if ($rev !== '' && $rev !== $now && note_rev($new) !== $now
+            && !(isset($_POST['prev_body']) && note_rev($clean((string) ($_POST['prev_title'] ?? ''), (string) $_POST['prev_body'], (string) ($_POST['prev_section'] ?? ''))) === $now)) {
+            refuse_change(409, 'stale', 'This note was changed somewhere else.');
         }
-        unset($n);
-        $map[$bookId] = $notes;
-        bnotes_save($notesFile, $map);
+        if (note_rev($new) !== $now) {
+            $notes[$ni] = $new + ['updated' => time()] + $was;
+            $saveNotes($notes);
+        }
         if (!empty($_POST['ajax'])) {
-            $saved = null;
-            foreach ($notes as $x) { if (($x['id'] ?? '') === $nid) { $saved = $x; break; } }
             header('Content-Type: application/json');
-            echo json_encode(['ok' => true, 'title' => $saved['title'] ?? '']);
+            echo json_encode(['ok' => true, 'title' => $new['title'], 'rev' => note_rev($new)]);
             exit;
         }
         header('Location: ' . $bookUrl . '&note=' . urlencode($nid));
@@ -562,8 +585,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         $nid = (string) ($_POST['id'] ?? '');
         $ret = ($_POST['ret'] ?? '') === 'chapters' ? '&view=chapters' : '';
         $notes = array_values(array_filter($notes, fn($n) => ($n['id'] ?? '') !== $nid));
-        $map[$bookId] = $notes;
-        bnotes_save($notesFile, $map);
+        $saveNotes($notes);
         header('Location: ' . $bookUrl . $ret . '&edit=1');
         exit;
     }
@@ -908,12 +930,14 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .modal .msearch input:focus { outline: none; border-color: var(--accent); }
     .results { overflow-y: auto; padding: 0 0.5rem 0.5rem; }
     .results .hint, .results .loading { color: var(--muted); font-size: 0.9rem; text-align: center; padding: 1.5rem 0; }
-    .rrow { display: flex; gap: 0.75rem; align-items: center; padding: 0.5rem; border-radius: 8px; cursor: pointer; }
+    #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 0.6rem 1rem; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font-size: 0.9rem; z-index: 60; }
+    #toast[hidden] { display: none; }
+    .rrow { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; display: flex; gap: 0.75rem; align-items: center; padding: 0.5rem; border-radius: 8px; cursor: pointer; }
     .rrow:hover { background: var(--surface-2); }
     .rrow .rcover { width: 44px; height: 66px; flex: 0 0 auto; border-radius: 4px; object-fit: cover; background: var(--line-soft); border: 1px solid var(--line); }
     .rrow .rmeta { flex: 1; min-width: 0; }
-    .rrow .rtitle { font-size: 0.95rem; font-weight: 600; }
-    .rrow .rauthor { font-size: 0.8rem; color: var(--muted); margin-top: 0.1rem; }
+    .rrow .rtitle { display: block; font-size: 0.95rem; font-weight: 600; }
+    .rrow .rauthor { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 0.1rem; }
     .rrow .radd { flex: 0 0 auto; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; font-weight: 600; }
 
     /* ---- Book page (notes) ---- */
@@ -925,7 +949,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .bookhead .bh-stars { margin-top: 0.5rem; }
     .bookhead .bh-flags { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.6rem; }
     .bookhead .bh-flags .flagrow { display: flex; gap: 1rem; flex-wrap: wrap; }
-    .bookhead .chk { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; color: var(--text-dim); cursor: pointer; }
+    .bookhead .chk { display: inline-flex; align-items: center; min-height: 36px; gap: 0.45rem; font-size: 0.9rem; color: var(--text-dim); cursor: pointer; }
     .bookhead .chk input { width: 18px; height: 18px; cursor: pointer; }
     .bookhead .flaghint { font-size: 0.72rem; color: var(--muted); }
 
@@ -935,7 +959,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .noteitem:hover { background: var(--surface); }
     .noteitem .ntitle { flex: 1; font-size: 1.02rem; word-break: break-word; }
     .noteitem .nchev { color: var(--muted); font-size: 1.1rem; }
-    .ndel .del { display: none; background: none; border: 1px solid var(--line); color: var(--text-dim); cursor: pointer; margin-left: 0.5rem; border-radius: 999px; padding: 0.3rem 0.6rem; font-size: 0.95rem; line-height: 1; }
+    .ndel .del { display: none; background: none; border: 1px solid var(--line); color: var(--text-dim); cursor: pointer; margin-left: 0.5rem; border-radius: 999px; padding: 0.3rem 0.6rem; min-width: 40px; min-height: 36px; font-size: 0.95rem; line-height: 1; }
     body.editing .ndel .del { display: inline-block; }
     .ndel .del:hover { border-color: #f66; color: #f66; }
 
@@ -983,8 +1007,11 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .editor input[type=text] { padding: 0.6rem 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 1.05rem; font-weight: 600; }
     .editor input:focus, .editor textarea:focus { outline: none; border-color: var(--muted); }
     .editor textarea { width: 100%; min-height: 320px; resize: vertical; padding: 0.8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 0.95rem; line-height: 1.5; }
-    .editor .actions { display: flex; align-items: center; gap: 0.75rem; }
+    .editor .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
     .editor .meta { font-size: 0.72rem; color: var(--muted); }
+    .editor .meta.bad { flex-basis: 100%; font-size: 0.85rem; color: #f66; }
+    .editor .savebtn { padding: 0.4rem 0.8rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; color: var(--text); font: inherit; font-size: 0.8rem; text-decoration: none; cursor: pointer; }
+    .editor .savebtn[hidden] { display: none; }
     .editor button.del { margin-left: auto; background: none; border: none; color: var(--muted); font-size: 0.8rem; cursor: pointer; }
     .editor button.del:hover { color: #f66; }
 
@@ -1367,7 +1394,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     }
   ?>
   <?php books_header('<div class="ht-sub">' . e($book['title'] ?? 'Book') . '</div>'); ?>
-  <form class="editor" method="post" action="">
+  <form class="editor" method="post" action="" data-rev="<?= e(note_rev($curNote)) ?>">
     <input type="hidden" name="csrf" value="<?= $csrf ?>">
     <input type="hidden" name="action" value="save_note">
     <input type="hidden" name="book" value="<?= e($book['id']) ?>">
@@ -1388,13 +1415,17 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     <div class="rt-body" contenteditable="true" data-placeholder="Notes on this book&hellip;"><?= rt_body_html($curNote['body'] ?? '') ?></div>
     <input type="hidden" class="rt-value" name="body" value="<?= e(rt_body_html($curNote['body'] ?? '')) ?>">
     <div class="actions">
-      <span class="meta" id="saveStatus">Saved</span>
+      <span class="meta" id="saveStatus" role="status">Saved</span>
+      <button type="button" class="savebtn" id="saveMine" hidden>Keep mine</button>
+      <button type="button" class="savebtn" id="saveTheirs" hidden>Show the other</button>
+      <a class="savebtn" id="saveSignin" target="_blank" rel="noopener" href="<?= e(bm_signout()['account']) ?>" hidden>Sign in</a>
       <button class="del needs-confirm" type="submit" name="action" value="delete_note">Delete</button>
     </div>
   </form>
   <?= rt_entry_modal_html() ?>
 <?php endif; ?>
 </div>
+<div id="toast" role="status" hidden></div>
 <nav class="shelfbar">
   <div class="inner">
     <a href="?shelf=library" class="<?= (!$book && $shelf === 'library') ? 'active' : '' ?>">Library</a>
@@ -1472,17 +1503,23 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   // ---- Star rating (= "read"). Editable on the book page, and on the book
   //      cards while Edit mode is on. ----
   const CSRF = '<?= $csrf ?>';
-  const postRating = (book, val) => {
-    const body = new URLSearchParams({ csrf: CSRF, action: 'set_rating', book, rating: val });
-    fetch('', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': CSRF }, body }).catch(() => {});
+  /** One background change. Resolves only when the server has stored it. */
+  const postChange = (fields) => fetch('', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': CSRF }, body: new URLSearchParams({ csrf: CSRF, ...fields }) })
+    .then(r => r.json()).then(d => { if (!d.ok) throw new Error(d.error || 'refused'); });
+  let toastTimer = null;
+  const notSaved = () => {
+    const el = document.getElementById('toast');
+    el.textContent = 'Not saved. Check your connection and try again.'; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 5000);
   };
   const rate = (wrap, st, e) => {
     e.preventDefault(); e.stopPropagation();
     const v = +st.dataset.v, cur = +wrap.dataset.rating;
     const val = (v === cur) ? 0 : v;               // click the current rating to clear it
-    wrap.dataset.rating = val;
-    wrap.querySelectorAll('.star').forEach(s => s.classList.toggle('on', +s.dataset.v <= val));
-    postRating(wrap.dataset.book, val);
+    const draw = n => { wrap.dataset.rating = n; wrap.querySelectorAll('.star').forEach(s => s.classList.toggle('on', +s.dataset.v <= n)); };
+    draw(val);
+    postChange({ action: 'set_rating', book: wrap.dataset.book, rating: val })
+      .catch(() => { if (+wrap.dataset.rating === val) draw(cur); notSaved(); });
   };
   const pageStars = document.querySelector('.stars.editable');
   if (pageStars) pageStars.querySelectorAll('.star').forEach(st => st.addEventListener('click', e => rate(pageStars, st, e)));
@@ -1498,14 +1535,14 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   const flags = document.querySelector('.bh-flags');
   if (flags) {
     const book = flags.dataset.book;
-    const post = (action, value) => {
-      const body = new URLSearchParams({ csrf: CSRF, action, book, value: value ? '1' : '' });
-      fetch('', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': CSRF }, body }).catch(() => {});
+    const post = (action, box) => {
+      const value = box.checked;
+      postChange({ action, book, value: value ? '1' : '' }).catch(() => { if (box.checked === value) box.checked = !value; notSaved(); });
     };
     const wantChk = document.getElementById('wantChk');
     const pastChk = document.getElementById('pastChk');
-    if (wantChk) wantChk.addEventListener('change', () => post('set_want', wantChk.checked));
-    if (pastChk) pastChk.addEventListener('change', () => post('set_past', pastChk.checked));
+    if (wantChk) wantChk.addEventListener('change', () => post('set_want', wantChk));
+    if (pastChk) pastChk.addEventListener('change', () => post('set_past', pastChk));
   }
 
   // ---- Search modal (books list only) ----
@@ -1539,17 +1576,19 @@ function books_header(string $titleHtml, bool $withEdit = false): void
         .then(r => r.json())
         .then(d => {
           if (mine !== seq) return;   // ignore stale responses
-          const list = (d && d.results) || [];
+          if (!d || !d.ok) { results.innerHTML = '<p class="hint">Open Library is not answering. Try again in a moment.</p>'; return; }
+          const list = d.results || [];
           if (!list.length) { results.innerHTML = '<p class="hint">No covers found. Try a different search.</p>'; return; }
           results.innerHTML = '';
           list.forEach(r => {
-            const row = document.createElement('div');
+            const row = document.createElement('button');
+            row.type = 'button';
             row.className = 'rrow';
             const cov = r.cover ? 'https://covers.openlibrary.org/b/id/' + r.cover + '-M.jpg' : '';
             row.innerHTML =
               '<img class="rcover" loading="lazy" src="' + cov + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
-              '<div class="rmeta"><div class="rtitle">' + esc(r.title) + '</div>' +
-              '<div class="rauthor">' + esc(r.author) + (r.year ? ' &middot; ' + r.year : '') + '</div></div>' +
+              '<span class="rmeta"><span class="rtitle">' + esc(r.title) + '</span>' +
+              '<span class="rauthor">' + esc(r.author) + (r.year ? ' &middot; ' + r.year : '') + '</span></span>' +
               '<span class="radd">Add</span>';
             row.addEventListener('click', () => pick(r));
             results.appendChild(row);
@@ -1581,22 +1620,83 @@ function books_header(string $titleHtml, bool $withEdit = false): void
       titleInput.addEventListener('blur', () => { if (titleInput.value.trim() === '') titleInput.value = DEF; });
       titleInput.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
     }
-    let timer = null;
-    const doSave = () => {
-      if (status) status.textContent = 'Saving…';
-      const fd = new FormData(noteForm);
-      fd.set('action', 'save_note'); fd.set('ajax', '1');
-      fetch('', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-          if (status) status.textContent = 'Saved';
-          if (d && d.title && titleInput && document.activeElement !== titleInput) titleInput.value = d.title;
-        })
-        .catch(() => { if (status) status.textContent = 'Save failed'; });
+    // One save at a time, and only when something was typed: `edits` counts changes, `saved` is the count the server has.
+    // Each save names the copy it was made from (rev), so an old tab never writes over newer words. Anything but a plain
+    // yes keeps the words here, says so and tries again.
+    const show = (id, on) => { document.getElementById(id).hidden = !on; };
+    const say = (text, bad) => { if (status) { status.textContent = text; status.classList.toggle('bad', !!bad); } };
+    const SMALL = 60000;   // browsers carry at most 64 KB for a page that is leaving
+    let edits = 0, saved = 0, rev = noteForm.dataset.rev, timer = null, wait = 5000, trouble = '', sending = null;
+    const dirty = () => edits !== saved;
+    const fields = () => ({ title: titleInput ? titleInput.value : '', body: noteForm.elements.body.value, section: noteForm.elements.section.value });
+    const save = (leaving) => {
+      clearTimeout(timer);
+      if (!dirty() || trouble === 'stop' || (sending && sending.edits === edits)) return;
+      const before = sending;
+      if (before && leaving !== true) return;   // the save on its way sends the rest when it is back
+      const now = fields(), mine = sending = { edits, ...now };
+      const body = new URLSearchParams({ csrf: noteForm.elements.csrf.value, action: 'save_note', ajax: '1', book: noteForm.elements.book.value, id: noteForm.elements.id.value, rev, ...now });
+      if (before) { for (const k of ['title', 'body', 'section']) body.set('prev_' + k, before[k]); }
+      if (!trouble) say('Saving…');
+      fetch('', { method: 'POST', body, keepalive: body.toString().length < SMALL, headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': body.get('csrf') } })
+        .then(r => r.json().catch(() => ({})).then(d => ({ code: r.status, d })))
+        .catch(() => ({ code: 0, d: {} }))
+        .then(({ code, d }) => {
+          if (sending === mine) sending = null;
+          if (code === 200 && d.ok) {
+            if (mine.edits < saved) return;   // an older save answering after a newer one
+            saved = mine.edits; rev = d.rev; trouble = ''; wait = 5000;
+            show('saveMine', false); show('saveTheirs', false); show('saveSignin', false);
+            if (d.title && titleInput && document.activeElement !== titleInput && titleInput.value === mine.title) titleInput.value = d.title;
+            if (dirty()) save(); else say('Saved');
+            return;
+          }
+          if (mine.edits <= saved || sending) return;
+          if (code === 409) { trouble = 'stop'; say('Changed somewhere else. Your words are not saved.', true); show('saveMine', true); show('saveTheirs', true); return; }
+          if (code === 404 || code === 413) { trouble = code === 404 ? 'stop' : 'long'; say((d.error || 'Not saved.') + ' Your words are only on this page.', true); return; }
+          trouble = 'retry';
+          if (code === 401) { say('Signed out. Your words are not saved yet.', true); show('saveSignin', true); }
+          else say('Not saved. Trying again…', true);
+          timer = setTimeout(() => (code === 403 ? freshToken() : Promise.resolve()).then(() => save()), wait);
+          wait = Math.min(wait * 2, 60000);
+        });
     };
-    const schedule = () => { if (status) status.textContent = 'Editing…'; clearTimeout(timer); timer = setTimeout(doSave, 800); };
-    noteForm.querySelectorAll('input, textarea').forEach(el => el.addEventListener('input', schedule));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); doSave(); } });
+    // Signing in again changes the page's token; take the new one without losing what is typed here.
+    const freshToken = () => fetch(location.href).then(r => r.text()).then(html => {
+      const t = new DOMParser().parseFromString(html, 'text/html').querySelector('form.editor [name=csrf]');
+      if (t) noteForm.elements.csrf.value = t.value;
+    }).catch(() => {});
+    const changed = () => {
+      edits++;
+      if (trouble === 'stop' || trouble === 'retry') return;   // waiting for a choice, or already trying again
+      if (!trouble) say('Editing…');
+      clearTimeout(timer); timer = setTimeout(save, 800);
+    };
+    noteForm.querySelectorAll('input, textarea, select').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', changed));
+    document.getElementById('saveMine').addEventListener('click', () => {
+      // His choice: these words replace the other copy, as it is now.
+      fetch(location.href).then(r => r.text()).then(html => {
+        const f = new DOMParser().parseFromString(html, 'text/html').querySelector('form.editor');
+        if (!f) { say('This note was deleted somewhere else. Your words are only on this page.', true); return; }
+        rev = f.dataset.rev; trouble = ''; show('saveMine', false); show('saveTheirs', false); save();
+      }).catch(() => say('Not saved. Check your connection and press Keep mine again.', true));
+    });
+    let leaving = false;
+    document.getElementById('saveTheirs').addEventListener('click', () => { leaving = true; location.reload(); });
+    noteForm.addEventListener('submit', () => { leaving = true; });   // Delete
+    document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+    window.addEventListener('pagehide', () => { if (!leaving) save(true); });
+    window.addEventListener('online', () => save());
+    window.addEventListener('pageshow', e => {   // back to a page the browser kept: its last request may never answer
+      if (!e.persisted) return;
+      if (!dirty()) { location.reload(); return; }
+      sending = null; save();
+    });
+    // Ask before leaving only when the words could be lost: not saved so far, or too long to send while leaving.
+    window.addEventListener('beforeunload', e => {
+      const size = () => new URLSearchParams(fields()).toString().length * (sending ? 2 : 1);
+      if (!leaving && dirty() && (trouble || size() > SMALL - 1000)) e.preventDefault();
+    });
   }
 
   // ---- Drag to reorder book notes (edit mode). Hold anywhere on a row to
@@ -1613,8 +1713,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
         const section = ul.dataset.section || '';
         ul.querySelectorAll(':scope > li[data-id]').forEach(li => order.push({ id: li.dataset.id, section }));
       });
-      const body = new URLSearchParams({ csrf: CSRF, action: 'reorder_notes', book: BOOK_ID, order: JSON.stringify(order) });
-      fetch('', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': CSRF }, body }).catch(() => location.reload());
+      postChange({ action: 'reorder_notes', book: BOOK_ID, order: JSON.stringify(order) }).catch(() => location.reload());
     };
     const begin = (li) => {
       dragLi = li; li.classList.add('dragging');
