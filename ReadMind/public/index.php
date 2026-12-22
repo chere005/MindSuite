@@ -566,7 +566,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         $rev  = (string) ($_POST['rev'] ?? '');
         $now  = note_rev($was);
         $mine = $rev === '' || $rev === $now || note_rev($new) === $now;
-        foreach (array_slice(is_array($_POST['prev'] ?? null) ? $_POST['prev'] : [], 0, 4) as $p) {
+        foreach (array_slice(is_array($_POST['prev'] ?? null) ? $_POST['prev'] : [], 0, 5) as $p) {
             $p    = is_array($p) ? array_map(fn($v) => is_string($v) ? $v : '', $p) : [];
             $mine = $mine || note_rev($clean($p['title'] ?? '', $p['body'] ?? '', $p['section'] ?? '')) === $now;
         }

@@ -21,7 +21,7 @@ function page() {
   const document = listen({ hidden: false, activeElement: null, getElementById: (i) => ids[i] }), window = listen({});
   const answer = (p) => {
     const n = { title: p.get('title'), body: p.get('body'), section: p.get('section') }, now = rev(W.stored);
-    const prev = [0, 1, 2, 3].filter((i) => p.has(`prev[${i}][body]`)).map((i) => rev({ title: p.get(`prev[${i}][title]`), body: p.get(`prev[${i}][body]`), section: p.get(`prev[${i}][section]`) }));
+    const prev = [0, 1, 2, 3, 4].filter((i) => p.has(`prev[${i}][body]`)).map((i) => rev({ title: p.get(`prev[${i}][title]`), body: p.get(`prev[${i}][body]`), section: p.get(`prev[${i}][section]`) }));
     if (![p.get('rev'), rev(n), ...prev].includes(now)) return { status: 409, json: async () => ({ ok: false }) };
     W.stored = n; return { status: 200, json: async () => ({ ok: true, title: n.title, rev: rev(n) }) };
   };
@@ -64,6 +64,10 @@ const cases = {
     const p = page(); p.type('a'); await p.leave(); p.type('ab'); await p.leave(); p.type('abc'); await p.leave();
     await p.sent[0].lose(true); await p.sent[1].lose(false); await p.sent[2].lose(false); await p.back(false); p.type('abcd'); await p.wait(60000);
     await p.sent[3].arrive(); await p.sent[4].arrive(); assert(!p.conflict()); assert.equal(p.stored.body, 'abcd'); assert.equal(p.status(), 'Saved');
+  },
+  async 'nor when the oldest of six unanswered saves is the one that landed'() {
+    const p = page(); for (let i = 0; i < 6; i++) { p.type('L' + i); await p.leave(); }
+    for (let i = 0; i < 5; i++) await p.sent[i].lose(i === 0); await p.sent[5].arrive(); assert(!p.conflict()); assert.equal(p.stored.body, 'L5'); assert.equal(p.status(), 'Saved');
   },
   async 'words that were too long and have been shortened since are sent'() {
     const p = page(); p.type('long'); await p.wait(800); p.type('short'); await p.wait(800); await p.sent[0].refuse(413);
