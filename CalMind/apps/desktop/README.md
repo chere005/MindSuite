@@ -7,8 +7,8 @@ page policy the retired Tauri shell enforced. It syncs through the site's CalMin
 `window.__TAURI__.core.invoke`). Everything else (other sites, account pages, popups) opens in the system browser or is refused.
 
 It is built, tested and released from `CalMind/` alone; it requires nothing of `../../../Desktop` (`test/desktop.test.cjs`
-fails if it does). MindSuite Desktop is a viewer of this app: it copies `shell/`, `web/` and `package.json` out of the
-installed, pinned CalMind app and adds only a pane and a session, so CalMind behavior belongs here.
+fails if it does). MindSuite Desktop's CalMind tab is this installed app: it reads `shell/`, `web/` and `package.json` from
+it, carries no CalMind of its own, and adds only a pane and a session, so CalMind behavior belongs here.
 
 | | |
 |---|---|

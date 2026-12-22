@@ -5,8 +5,9 @@ const { appendFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { homedir } = require('node:os');
-const { origin, localApps, CALMIND_PARTITION, installLocalApp } = require('./local-apps.cjs');
-const { chooseCalMind, installedCalMind } = require('./calmind-host.cjs');
+const { origin, localApps, CALMIND_PARTITION, MEALMIND, installLocalApp } = require('./local-apps.cjs');
+const { GET_URL, createCalMind, location, signedAsCalMind } = require('./calmind-host.cjs');
+const { CHANNEL: SIGNIN_CHANNEL, installAppSignin } = require('./appsignin.cjs');
 const { installAcctMind } = require('./acctmind.cjs');
 const { createPageReader, installPageReader } = require('./pagereader.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
@@ -40,6 +41,10 @@ function licenseItems() {
 // The one fixed feed (package.json build.publish writes it into the app as Resources/app-update.yml).
 const FEED = 'https://github.com/chere005/MindSuite/releases/download/MindSuiteDesktop-updates';
 
+// Is something typed and unsaved in the page? (An empty or untouched field is not.)
+const TYPING = `[...document.querySelectorAll('input, textarea, [contenteditable="true"]')].some(field =>
+  !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'hidden'].includes(field.type) && String(field.value ?? field.textContent ?? '').trim() !== '')`;
+
 start();
 
 /** A test's loopback address (http on 127.0.0.1, localhost or [::1]), else null. */
@@ -64,11 +69,16 @@ function start() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
   const runtime = app.isPackaged ? join(process.resourcesPath, 'mindsuite-local') : join(__dirname, 'runtime');
-  // CalMind's pane is the CalMind app's own shell and export: the installed app's on a Mac that has it, else the copy staged
-  // into runtime/calmind (calmind-host.cjs). A MindSuite with neither still opens: only that pane (and MealMind's sign-in)
-  // says so. Tests run the staged copy.
-  const calmind = chooseCalMind(join(runtime, 'calmind'),
-    isMac && app.isPackaged && !testing ? installedCalMind(join(process.resourcesPath, '../..')) : null);
+  // CalMind's pane is the installed CalMind app itself (calmind-host.cjs). MindSuite holds no copy: without the app, that pane
+  // says how to get it. A test may name a CalMind of its own (MINDSUITE_SMOKE_CALMIND, an app.asar or a staged folder).
+  const calmindFixture = testing ? process.env.MINDSUITE_SMOKE_CALMIND : undefined;
+  const calmindPlace = calmindFixture === undefined ? location() : { app: calmindFixture, archive: calmindFixture };
+  const calmind = createCalMind({
+    place: calmindPlace ?? { app: '', archive: '' }, scratch: join(app.getPath('userData'), 'calmind-app'),
+    trusted: () => !isMac || calmindFixture !== undefined || signedAsCalMind(calmindPlace.app, join(process.resourcesPath, '../..')),
+    ...(calmindFixture !== undefined && { minimum: '0.0.0' }),
+  });
+  let useCalMind = () => {};
   const icon = join(__dirname, 'assets/icon.png');
   const stateFile = join(app.getPath('userData'), 'workspace.json');
   let initial;
@@ -78,7 +88,7 @@ function start() {
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, queuedLayout, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSessions = new Map(), nativeSignins = new Map();
-  let suiteSignin = null;
+  let suiteSignin = null, following = false;
   // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs), each in a
   // session of its own (NATIVE_APP_PARTITIONS). Their panes open the paths in NATIVE_PANE_PATHS.
   const NATIVE_APPS = { planmind: { app: 'planmind', name: 'PlanMind' }, taskmind: { app: 'taskmind', name: 'TaskMind' } };
@@ -99,6 +109,7 @@ function start() {
   const snapshot = () => ({
     ...state, apps,
     errors: Object.fromEntries(errors),
+    offers: { ...(errors.has('calmind') && !calmind.state().ok && { calmind: calmind.state().offer }) },
     ready: [...views.keys()].filter(key => !pending.has(key) && !errors.has(key)),
     ...(testing && {
       bounds: Object.fromEntries([...views].map(([key, view]) => [key, view.getBounds()])),
@@ -212,15 +223,17 @@ function start() {
 
   async function createView(key) {
     const local = localSessions.get(key) ?? null, own = local ?? nativeSessions.get(key) ?? session.defaultSession;
-    if (key === 'calmind' && !calmind.ok) throw new Error(calmind.why);
-    const web = key === 'calmind' ? calmind.web : join(runtime, key);
-    if (local && !existsSync(join(web, 'index.html'))) {
+    if (key === 'calmind') {
+      if (calmind.follow()) useCalMind();
+      if (!calmind.state().ok) throw new Error(calmind.state().why);
+    }
+    if (localApps[key] && !existsSync(join(runtime, key, 'index.html'))) {
       throw new Error(`The bundled ${appFor(key).label} export is missing.`);
     }
     const view = new WebContentsView({ webPreferences: {
       ...preferences, session: own,
       ...(key === 'acctmind' && { preload: join(__dirname, 'acctmind-preload.cjs') }),
-      ...(key === 'calmind' && { preload: calmind.shell.preload }),
+      ...(key === 'calmind' && { preload: calmind.state().shell.preload }),
       ...(key === 'mealmind' && { preload: join(__dirname, 'mealmind-preload.cjs') }),
     } });
     const contents = view.webContents;
@@ -264,6 +277,37 @@ function start() {
     if (view) view.webContents.reload();
     errors.delete(key);
     return update(state);
+  }
+
+  /**
+   * The installed CalMind changed (it updated itself, or was just installed): show that one. The open page is replaced only
+   * while nothing is typed in it; else at the next look.
+   */
+  async function followCalMind() {
+    if (closing || following || pending.has('calmind')) return;
+    following = true;
+    try {
+      const view = views.get('calmind');
+      if (view && !view.webContents.isDestroyed()) {
+        const typing = await view.webContents.executeJavaScript(TYPING).catch(() => false);
+        if (typing || closing) return;
+      }
+      if (!calmind.follow() || !calmind.state().ok) return;
+      useCalMind();
+      if (view) {
+        views.delete('calmind');
+        window?.contentView.removeChildView(view);
+        if (!view.webContents.isDestroyed()) view.webContents.close();
+      }
+      errors.delete('calmind');
+      update(state);
+    } finally { following = false; }
+  }
+
+  /** The button beside an app that cannot open: get CalMind, or open it so that it updates itself. */
+  async function offer(key) {
+    if (key !== 'calmind' || calmind.state().ok || testing) return;
+    if (calmind.state().offer === 'open') await shell.openPath(calmindPlace.app); else await openBrowser(GET_URL);
   }
 
   async function finishClose() {
@@ -397,6 +441,7 @@ function start() {
     window.webContents.on('will-navigate', event => event.preventDefault());
     keyboard(window.webContents);
     window.on('resize', queueLayout);
+    window.on('focus', () => { void followCalMind(); });
     // The content view changes size without a resize when the menu bar shows or hides (entering and leaving full screen).
     window.contentView.on('bounds-changed', queueLayout);
     for (const event of ['enter-full-screen', 'leave-full-screen']) window.on(event, queueLayout);
@@ -454,18 +499,15 @@ function start() {
       installLocalApp(local, entry, join(runtime, key), { offline: testing });
       localSessions.set(key, local);
     }
-    // CalMind: the session its pane always had, served by the CalMind app's own handler.
+    // MealMind is the live site's own page, in the session its pane always had, so what it saved there stays. Its service
+    // worker opens it without a network. A test gives it an export of its own (MINDSUITE_SMOKE_MEALMIND), offline.
+    const mealmindSession = session.fromPartition(MEALMIND.partition);
+    configurePermissions(mealmindSession);
+    if (testing) installLocalApp(mealmindSession, MEALMIND, process.env.MINDSUITE_SMOKE_MEALMIND || join(fixture, 'mealmind'), { offline: true });
+    localSessions.set('mealmind', mealmindSession);
+    // CalMind: the session its pane always had, served by the installed CalMind app's own handler.
     const calmindSession = session.fromPartition(CALMIND_PARTITION);
     configurePermissions(calmindSession);
-    // A test may give the CalMind pane a loopback stand-in for the site's API (MINDSUITE_SMOKE_CALMIND_API), as the CalMind
-    // app's own smoke does; anything else stays offline while testing.
-    const calmindApi = testing ? loopbackOrigin(process.env.MINDSUITE_SMOKE_CALMIND_API) : null;
-    const forward = calmindApi ? async request => {
-      const url = new URL(request.url);
-      const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer();
-      return fetch(calmindApi + url.pathname + url.search, { method: request.method, headers: request.headers, body, redirect: 'manual' });
-    } : null;
-    if (calmind.ok) calmind.shell.installPage(calmindSession, calmind.web, { offline: testing, forward });
     localSessions.set('calmind', calmindSession);
     // PlanMind and TaskMind load the live site, each in its own session; tests reach no network from them either.
     for (const [key, partition] of Object.entries(NATIVE_APP_PARTITIONS)) {
@@ -513,16 +555,32 @@ function start() {
         save: value => { writeFileSync(memoryFile + '.tmp', JSON.stringify(value), { mode: 0o600 }); renameSync(memoryFile + '.tmp', memoryFile); },
       },
     });
-    // CalMind's and MealMind's sign-in commands are the CalMind app's (its shell/appsignin.cjs: MealMind signs in to CalMind's
-    // API the same way), answered by the one sign-in.
-    const appSignin = calmind.ok ? calmind.shell.installSignin(ipcMain, {
-      apps: { calmind: 'CalMind', mealmind: 'MealMind' },
-      view: key => views.get(key)?.webContents ?? null, openExternal: openBrowser, focus: bringBack, suite: suiteSignin,
-    }) : null;
-    app.on('will-quit', () => { appSignin?.dispose(); suiteSignin.dispose(); for (const native of nativeSignins.values()) native.dispose(); });
+    // A test may give the CalMind pane a loopback stand-in for the site's API (MINDSUITE_SMOKE_CALMIND_API), as the CalMind
+    // app's own smoke does; anything else stays offline while testing.
+    const calmindApi = testing ? loopbackOrigin(process.env.MINDSUITE_SMOKE_CALMIND_API) : null;
+    const forward = calmindApi ? async request => {
+      const url = new URL(request.url);
+      const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer();
+      return fetch(calmindApi + url.pathname + url.search, { method: request.method, headers: request.headers, body, redirect: 'manual' });
+    } : null;
+    // CalMind's and MealMind's sign-in commands (MealMind signs in to CalMind's API the same way), answered by the one
+    // sign-in: the installed CalMind app's own (its shell/appsignin.cjs), or, without CalMind, MindSuite's for MealMind alone.
+    let appSignin = null;
+    useCalMind = () => {
+      const found = calmind.state();
+      const options = { view: key => views.get(key)?.webContents ?? null, openExternal: openBrowser, focus: bringBack, suite: suiteSignin };
+      if (appSignin) { appSignin.dispose(); ipcMain.removeHandler(SIGNIN_CHANNEL); }
+      if (found.ok) {
+        if (calmindSession.protocol.isProtocolHandled('https')) calmindSession.protocol.unhandle('https');
+        found.shell.installPage(calmindSession, found.web, { offline: testing, forward });
+        appSignin = found.shell.installSignin(ipcMain, { apps: { calmind: 'CalMind', mealmind: 'MealMind' }, ...options });
+      } else appSignin = installAppSignin(ipcMain, { apps: { mealmind: 'MealMind' }, origin, ...options });
+    };
+    useCalMind();
+    app.on('will-quit', () => { appSignin.dispose(); suiteSignin.dispose(); for (const native of nativeSignins.values()) native.dispose(); });
 
     const actions = {
-      state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry,
+      state: snapshot, select: selectApp, split: () => update(toggle(state)), resize: resizeSplit, retry, offer,
       picker: config => update({ ...state, picker: picker.normalize(apps.map(app => app.key), config) }),
       editing: editing => { editingPicker = editing === true; publish(); },
       external: () => { if (!testing) external(origin + paneFor(state.active)); },

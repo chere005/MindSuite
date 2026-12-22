@@ -1,7 +1,7 @@
 'use strict';
 
 // What any desktop host needs to show CalMind: the canonical CalMind app's own shell. The standalone CalMind app
-// (../main.cjs) uses it for its window; MindSuite Desktop loads this folder from the installed, pinned CalMind app
+// (../main.cjs) uses it for its window; MindSuite Desktop loads this folder from the installed CalMind app
 // (Desktop/stage-local.cjs copies Resources/app.asar's shell/ and web/) and gives CalMind only a pane and a session. A host
 // adds nothing of CalMind's own: the export it serves, the page policy, the preload and the sign-in commands all come from
 // here.

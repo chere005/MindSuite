@@ -12,8 +12,8 @@
 //     registry key, because signin_redeem takes the client key from the space, not the request.
 // A registry key that is no app's slug is reported too: a client nothing signs in as.
 // An app with a desktop app of its own (CalMind/apps/desktop) is held to it too: its appId is "<scheme>.desktop" (never the
-// phone's id, which a Mac can also run), its version and name are the app's, and MindSuite Desktop's pin of it
-// (Desktop/runtime-pins.json) names that same id.
+// phone's id, which a Mac can also run), its version and name are the app's, and MindSuite Desktop,
+// which opens that installed app, looks for the same id (Desktop/calmind-host.cjs).
 //
 // Fail-closed: a file that is missing, or a constant this reader cannot parse exactly, is a
 // failure, never a skip. Node built-ins only.
@@ -33,7 +33,7 @@ export const APPS = [
 ];
 export const REGISTRY = 'packages/mind-server/lib/mindsuite-app-signin.php';
 export const SPACE_APPS = 'CalMind/server/lib/app.php';
-export const PINS = 'Desktop/runtime-pins.json';
+export const HOST = 'Desktop/calmind-host.cjs';
 
 function read(root, rel) {
   const abs = path.join(root, ...rel.split('/'));
@@ -81,8 +81,8 @@ export function appIdProblems(root = SUITE_ROOT) {
   const registry = readRegistry(root);
   if (registry.size === 0) problems.push(`${REGISTRY}: MSA_APP_SIGNIN_CLIENTS is empty`);
   const slugs = new Set();
-  let pins;
-  try { pins = JSON.parse(read(root, PINS)); } catch (e) { throw new Error(`${PINS}: ${e.message}`); }
+  const opened = [...read(root, HOST).matchAll(/^const CALMIND_BUNDLE_ID = '([^']+)';$/gm)];
+  if (opened.length !== 1) throw new Error(`${HOST}: expected one CALMIND_BUNDLE_ID, found ${opened.length}`);
   for (const { app, appJson, desktop } of APPS) {
     let expo;
     try { expo = JSON.parse(read(root, appJson)).expo ?? {}; } catch (e) { throw new Error(`${appJson}: ${e.message}`); }
@@ -106,8 +106,7 @@ export function appIdProblems(root = SUITE_ROOT) {
       if (appId !== `${scheme}.desktop`) problems.push(`${desktop}: build.appId '${appId}' is not '${scheme}.desktop'`);
       if (pkg.productName !== app) problems.push(`${desktop}: productName '${pkg.productName}' is not '${app}'`);
       if (pkg.version !== expo.version) problems.push(`${desktop}: version '${pkg.version}' is not ${appJson}'s '${expo.version}'`);
-      const pin = pins[app.toLowerCase()];
-      if (pin && pin.bundleId !== appId) problems.push(`${PINS}: ${app.toLowerCase()}.bundleId '${pin.bundleId}' is not ${desktop}'s '${appId}'`);
+      if (app === 'CalMind' && opened[0][1] !== appId) problems.push(`${HOST}: CALMIND_BUNDLE_ID '${opened[0][1]}' is not ${desktop}'s '${appId}'`);
     }
   }
   for (const key of registry.keys()) {

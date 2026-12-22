@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('suite', Object.freeze({
   picker: config => ipcRenderer.invoke('suite:picker', config),
   editing: enabled => ipcRenderer.invoke('suite:editing', enabled),
   retry: key => ipcRenderer.invoke('suite:retry', key),
+  offer: key => ipcRenderer.invoke('suite:offer', key),
   external: () => ipcRenderer.invoke('suite:external'),
   subscribe: callback => ipcRenderer.on('suite:state', (_event, value) => callback(value)),
 }));

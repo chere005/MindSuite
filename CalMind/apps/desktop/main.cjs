@@ -2,8 +2,8 @@
 
 // CalMind for macOS (Apple silicon and Intel), Windows and Linux: one window around CalMind's own web export, bundled in the app and
 // served at the path the site serves it from (shell/calmind.cjs), syncing through the site's CalMind API and signing in
-// through the system browser (shell/appsignin.cjs). This is the canonical CalMind desktop app; MindSuite Desktop shows the
-// same export, shell and sign-in from the installed copy of this app (Desktop/stage-local.cjs).
+// through the system browser (shell/appsignin.cjs). This is the canonical CalMind desktop app; MindSuite Desktop's
+// CalMind tab is this installed app (Desktop/calmind-host.cjs); it carries no CalMind of its own.
 
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, session, shell, WebContentsView } = require('electron');
 const { appendFile, writeFile } = require('node:fs/promises');

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 'use strict';
 
-// Build the MindSuite Desktop Mac release locally: staged hosted apps -> CalMind's carry-over gate on the staged CalMind -> unsigned app -> Developer ID, hardened runtime,
+// Build the MindSuite Desktop Mac release locally: AcctMind staged -> CalMind's carry-over gate -> unsigned app -> Developer ID, hardened runtime,
 // notarized and stapled app (tools/mac-sign-install.sh) -> zip + latest-mac.yml (the update feed document) -> dmg, notarized
 // and stapled -> SHA256SUMS and release.json. Nothing is uploaded or installed; tools/publish-desktop.cjs publishes.
 //
 //   node tools/release-mac.cjs [--scratch] [--no-dmg] [--out DIR] [--repo OWNER/MindSuite]
 //
-// A release (no --scratch) needs a clean tracked tree and hosts only notarized, hardened CalMind build
-// (stage-local.cjs --release). --scratch keeps every step but marks the result as not releasable (publish refuses it).
+// A release (no --scratch) needs a clean tracked tree and carries exactly the released AcctMind (../tools/check-hosted.mjs); no
+// build ever carries CalMind (check-no-copies.cjs). --scratch keeps every step but marks the result as not releasable (publish refuses it).
 // --no-dmg (scratch only) skips the dmg and its second Apple submission. The identity, team and notary profile come from
 // .local/machine.env or MIND_SIGN_IDENTITY / MIND_NOTARY_PROFILE (see tools/mac-sign-install.sh).
 
@@ -19,6 +19,7 @@ const lib = require('./release-lib.cjs');
 const { checkMacArchive, checkWebBundle } = require('./check-mac-archive.cjs');
 const { checkPackagedLicense, createLicensedDmg } = require('./installer-license.cjs');
 const { checkGate } = require('./calmind-carryover-gate.cjs');
+const { checkResources } = require('./check-no-copies.cjs');
 
 const root = path.resolve(__dirname, '..');
 const suite = path.resolve(root, '..');
@@ -45,6 +46,7 @@ if (!scratch) {
   if (noDmg) die('a release always includes the notarized dmg; --no-dmg is for --scratch only');
   const dirty = run('git', ['status', '--porcelain', '--untracked-files=no', '--', '.'], { capture: true }).trim();
   if (dirty) die('tracked files under Desktop/ have uncommitted changes; a release is built from the commit that gets tagged');
+  run('node', [path.join(suite, 'tools/check-hosted.mjs'), '--building']);
 }
 if (!fs.existsSync(path.join(root, 'node_modules/.bin/electron-builder'))) die('run npm ci in Desktop first');
 
@@ -52,7 +54,7 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const unsigned = path.join(root, 'dist/mac-universal/MindSuite.app');
 
-// 1. stage the hosted apps, run CalMind's carry-over gate on the staged CalMind (tools/calmind-carryover-gate.cjs: CalMind's
+// 1. stage AcctMind, run CalMind's carry-over gate (tools/calmind-carryover-gate.cjs: CalMind's
 // most critical feature; no flag skips it), then build the unsigned universal app, all holding the heavy-build lock. A red gate
 // stops here: nothing is built, signed, notarized or published. Both architectures use Electron's configured download cache.
 say(`staging, gating and building ${scratch ? 'a SCRATCH ' : ''}MindSuite ${version}`);
@@ -60,7 +62,7 @@ const stage = ['node', 'stage-local.cjs', ...(scratch ? [] : ['--release'])].joi
 const gateFile = path.join(out, 'carryover-gate.json');
 fs.rmSync(path.join(root, 'dist/mac-universal'), { recursive: true, force: true });
 const cache = process.env.electron_config_cache;
-run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release build" && ${stage} && node tools/calmind-carryover-gate.cjs runtime/calmind --out "$1" && node_modules/.bin/electron-builder --mac dir --universal --publish never \${2:+"$2"}`,
+run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release build" && ${stage} && node tools/calmind-carryover-gate.cjs --out "$1" && node_modules/.bin/electron-builder --mac dir --universal --publish never \${2:+"$2"}`,
   'sh', gateFile, ...(cache ? [`--config.electronDownload.cache=${cache}`] : [])]);
 const gates = JSON.parse(fs.readFileSync(gateFile, 'utf8'));
 fs.rmSync(gateFile);
@@ -72,18 +74,17 @@ const resources = path.join(unsigned, 'Contents/Resources');
 const headerHash = plist('ElectronAsarIntegrity:Resources/app.asar:hash');
 checkMacArchive(resources, pkg, headerHash, [
   'shell.html', 'shell.js', 'shell-preload.cjs', 'apps.json', 'picker.js', 'calmind-host.cjs',
-  'local-apps.cjs', 'mealmind-preload.cjs', 'acctmind-preload.cjs', 'updater.cjs', 'update-guard.cjs',
+  'appsignin.cjs', 'local-apps.cjs', 'mealmind-preload.cjs', 'acctmind-preload.cjs', 'updater.cjs', 'update-guard.cjs',
 ]);
 const runtime = path.join(resources, 'mindsuite-local');
 const readHosted = file => fs.readFileSync(path.join(runtime, file));
-checkWebBundle(readHosted, 'calmind/web', '/calmind/');
-checkWebBundle(readHosted, 'mealmind', '/MealMind/');
+try { checkResources(resources); } catch (error) { die(error.message); }
 checkWebBundle(readHosted, 'acctmind', '/AcctMind/');
 checkPackagedLicense(resources);
 lib.checkAppFeedFile(fs.readFileSync(path.join(resources, 'app-update.yml'), 'utf8'), repo);
 const staged = JSON.parse(readHosted('MANIFEST.json'));
-if (!scratch && (!staged.release || !staged.calmind?.notarized)) die('the hosted apps are not release builds');
-try { checkGate(gates, staged); } catch (error) { die(error.message); }
+if (!scratch && !staged.release) die('the staged AcctMind is not a release\'s');
+try { checkGate(gates); } catch (error) { die(error.message); }
 
 // The notary profile is resolved ONCE and handed to both submissions (the app and the dmg), in the order
 // mac-sign-install.sh uses: MIND_NOTARY_PROFILE, NOTARY_PROFILE in .local/machine.env, then DisplayMind.
@@ -105,7 +106,6 @@ const app = path.join(signedDir, 'MindSuite.app');
 const shown = spawnSync('/usr/bin/codesign', ['-dvv', app], { encoding: 'utf8' });
 const team = /^TeamIdentifier=([A-Z0-9]{10})$/m.exec(`${shown.stderr}${shown.stdout}`)?.[1];
 if (!team) die('the signed app has no team identifier');
-if (staged.team && team !== staged.team) die('the hosted apps are signed by a different team than MindSuite');
 const entitlements = spawnSync('/usr/bin/codesign', ['-d', '--entitlements', ':-', app], { encoding: 'utf8' });
 const granted = [...`${entitlements.stdout}${entitlements.stderr}`.matchAll(/<key>([^<]+)<\/key>/g)].map(match => match[1]).sort();
 if (granted.join() !== ['com.apple.security.cs.allow-jit'].join()) die(`unexpected entitlements: ${granted.join(', ')}`);
@@ -145,7 +145,7 @@ fs.writeFileSync(path.join(out, 'latest-mac.yml'), feedText);
   const commit = run('git', ['rev-parse', 'HEAD'], { capture: true }).trim();
   fs.writeFileSync(path.join(out, 'release.json'), `${JSON.stringify({
     app: 'MindSuite', version, repo, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, team, commit,
-    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], hosted: { calmind: staged.calmind }, gates,
+    release: !scratch && !noDmg, files: [...files, 'SHA256SUMS'], hosted: { acctmind: staged.acctmind }, gates,
   }, null, 2)}\n`);
   say(`${scratch ? 'scratch ' : ''}release ready in ${out}: ${files.join(', ')}`);
 })().catch(error => die(error.message));

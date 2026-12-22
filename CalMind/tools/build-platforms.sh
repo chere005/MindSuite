@@ -4,8 +4,8 @@
 # onto a paired Apple Watch when one is reachable — and an Android build on an
 # emulator; and the standalone CalMind desktop app (apps/desktop): the Mac half
 # built, signed, notarized, published and installed here, the Windows and Linux
-# half by the dispatched calmind-desktop-release.yml. MindSuite Desktop only
-# shows the installed, pinned copy of that app (../Desktop/runtime-pins.json).
+# half by the dispatched calmind-desktop-release.yml. MindSuite Desktop's CalMind
+# tab is that installed app (../Desktop/calmind-host.cjs).
 #
 #   sh tools/build-platforms.sh              iOS and Android
 #   sh tools/build-platforms.sh --ios        just the phones (watch rides along)

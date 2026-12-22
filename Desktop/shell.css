@@ -47,6 +47,7 @@ section { background: var(--bg); min-height: 0; min-width: 0; display: grid; ali
 section[hidden], nav[hidden], nav button[hidden], #divider[hidden] { display: none; }
 section p { margin: 0; max-width: 32ch; }
 section button { margin-top: 12px; padding: 7px 18px; border-radius: 16px; background: var(--line); }
+section button.main { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 @media (min-width: 761px) {
   body[data-split="true"] header { display: grid; padding-inline: 0;
     grid-template-columns: minmax(0, calc((100% - 8px) * var(--split-size, .5))) minmax(0, 1fr); }

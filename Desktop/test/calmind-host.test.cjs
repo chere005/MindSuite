@@ -1,103 +1,144 @@
 'use strict';
 
-// MindSuite is a viewer of the CalMind app: its CalMind pane runs the staged CalMind app's own shell and export
-// (calmind-host.cjs, stage-local.cjs), and Desktop/ grows no CalMind logic of its own.
+// calmind-host.cjs: the CalMind tab is the installed CalMind app, followed as it changes, and nothing else, ever.
 
-const { test } = require('node:test');
+const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { chooseCalMind, installedCalMind, loadCalMind } = require('../calmind-host.cjs');
+const { MINIMUM, CALMIND_BUNDLE_ID, location, signedAsCalMind, loadCalMind, createCalMind } = require('../calmind-host.cjs');
 
-const root = join(__dirname, '..');
-const read = file => fs.readFileSync(join(root, file), 'utf8');
+const desktop = join(__dirname, '..');
+const read = file => fs.readFileSync(join(desktop, file), 'utf8');
+const shellSource = version => `module.exports = { installPage() {}, installSignin() {}, CHANNEL: 'x', preload: require('path').join(__dirname, 'preload.cjs'), version: () => ${JSON.stringify(version)} };`;
 
-test('the staged CalMind app loads as the CalMind source tree it was staged from, and a missing or foreign one only fails its pane', () => {
-  // The real shell, as stage-local.cjs lays it out (runtime/calmind/{shell,web,package.json}).
-  const dir = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'calmind-host-')));
-  try {
-    assert.deepEqual(loadCalMind(dir), { ok: false, why: 'The bundled CalMind app is missing.' });
-    fs.cpSync(join(root, '../CalMind/apps/desktop/shell'), join(dir, 'shell'), { recursive: true });
-    fs.copyFileSync(join(root, '../CalMind/apps/desktop/package.json'), join(dir, 'package.json'));
-    fs.mkdirSync(join(dir, 'web'));
-    fs.writeFileSync(join(dir, 'web/index.html'), '<script src="/calmind/a.js"></script>');
-    const loaded = loadCalMind(dir);
-    assert.equal(loaded.ok, true, loaded.why);
-    assert.equal(loaded.web, join(dir, 'web'));
-    assert.equal(loaded.shell.preload, join(dir, 'shell/preload.cjs'));
-    assert.equal(loaded.shell.startUrl, 'https://seancheren.com/calmind/');
-    assert.match(loaded.version, /^\d+\.\d+\.\d+$/);
-    assert.equal(loadCalMind(dir, { load: () => { throw new Error('boom\nstack'); } }).why, 'The bundled CalMind app did not load: boom');
-    assert.equal(loadCalMind(dir, { load: () => ({ installPage() {} }) }).ok, false);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+function rig(t) {
+  const root = fs.mkdtempSync(join(tmpdir(), 'calmind-host-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const app = join(root, 'installed'), scratch = join(root, 'scratch');
+  const install = (version, page = version, source = shellSource(version)) => {
+    fs.rmSync(app, { recursive: true, force: true });
+    fs.mkdirSync(join(app, 'shell'), { recursive: true });
+    fs.mkdirSync(join(app, 'web'));
+    fs.writeFileSync(join(app, 'shell/calmind.cjs'), source);
+    fs.writeFileSync(join(app, 'shell/preload.cjs'), '');
+    fs.writeFileSync(join(app, 'web/index.html'), String(page));
+  };
+  return { root, app, scratch, install, open: options => createCalMind({ place: { app, archive: app }, scratch, platform: 'linux', ...options }) };
+}
+const page = state => fs.readFileSync(join(state.web, 'index.html'), 'utf8');
+
+test('the tab is the installed CalMind, and an update to CalMind is an update to the tab', t => {
+  const r = rig(t);
+  r.install('4.0.0');
+  const calmind = r.open();
+  assert.equal(calmind.state().version, '4.0.0');
+  assert.equal(page(calmind.state()), '4.0.0');
+  assert.equal(calmind.follow(), false, 'nothing changed');
+  r.install('4.1.0');
+  assert.equal(calmind.follow(), true);
+  assert.equal(calmind.state().version, '4.1.0');
+  assert.equal(page(calmind.state()), '4.1.0');
+  // The same version built again is still followed, and so is an older one that MindSuite can open: it is what is installed.
+  r.install('4.1.0', 'rebuilt');
+  assert.equal(calmind.follow(), true);
+  assert.equal(page(calmind.state()), 'rebuilt');
+  r.install('4.0.0');
+  assert.equal(calmind.follow(), true);
+  assert.equal(calmind.state().version, '4.0.0');
 });
 
-test('the pane is the installed CalMind unless that is older, broken or absent', () => {
-  const dir = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'calmind-choice-')));
-  try {
-    const make = (name, version, shell = {}) => {
-      const at = join(dir, name);
-      for (const part of ['shell', 'web']) fs.mkdirSync(join(at, part), { recursive: true });
-      for (const file of ['shell/calmind.cjs', 'shell/preload.cjs', 'web/index.html']) fs.writeFileSync(join(at, file), '');
-      shells.set(join(at, 'shell/calmind.cjs'), { installPage() {}, installSignin() {}, preload: join(at, 'shell/preload.cjs'), version: () => version, ...shell });
-      return at;
-    };
-    const shells = new Map(), options = { load: entry => shells.get(entry) };
-    const staged = make('staged', '3.10.0');
-    const web = installed => chooseCalMind(staged, installed, options).web;
-    assert.equal(web(null), join(staged, 'web'));
-    assert.equal(web(join(dir, 'none')), join(staged, 'web'));
-    assert.equal(web(make('older', '3.9.0')), join(staged, 'web'));
-    assert.equal(web(make('odd', 'nightly')), join(staged, 'web'));
-    assert.equal(web(make('broken', '3.12.0', { installPage: null })), join(staged, 'web'));
-    for (const [name, version] of [['same', '3.10.0'], ['newer', '3.11.0']]) {
-      const chosen = chooseCalMind(staged, make(name, version), options);
-      assert.deepEqual([chosen.web, chosen.version, chosen.installed], [join(dir, name, 'web'), version, true]);
-    }
-    assert.equal(chooseCalMind(join(dir, 'none'), join(dir, 'older'), options).version, '3.9.0', 'any CalMind beats none');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('only an intact CalMind app from MindSuite\'s own Developer ID team is run from its bundle', () => {
-  const bundle = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'calmind-app-')));
-  try {
-    const signed = 'Authority=Developer ID Application: Somebody (ABCDE12345)\nTeamIdentifier=ABCDE12345\n';
-    const run = (own, status, calls = []) => installedCalMind('/self.app', { bundle, spawn: (_, args) => {
-      calls.push(args);
-      return args[0] === '-dvv' ? { stderr: own } : { status };
-    } });
-    assert.equal(run(signed, 0), null, 'no archive');
-    const archive = join(bundle, 'Contents/Resources/app.asar');
-    fs.mkdirSync(join(archive, '..'), { recursive: true });
-    fs.writeFileSync(archive, '');
-    const calls = [];
-    assert.equal(run(signed, 0, calls), archive);
-    assert.deepEqual(calls[0], ['-dvv', '/self.app']);
-    assert.equal(calls[1].at(-1), bundle);
-    assert.match(calls[1].join(' '), /--verify --strict -R =anchor apple generic and identifier "com\.seancheren\.calmind\.desktop" and certificate leaf\[subject\.OU\] = "ABCDE12345"/);
-    assert.equal(run(signed, 1), null, 'altered, or another team\'s');
-    assert.equal(run(signed, null), null, 'codesign did not finish');
-    assert.equal(run('Signature=adhoc\nTeamIdentifier=not set\n', 0), null, 'a development MindSuite');
-    assert.equal(installedCalMind('/self.app', { bundle, spawn: () => { throw new Error('no codesign'); } }), null);
-  } finally { fs.rmSync(bundle, { recursive: true, force: true }); }
-});
-
-test('Desktop owns no CalMind logic: its pane, session and one sign-in only', () => {
-  for (const gone of ['calmind-preload.cjs', 'appsignin.cjs', 'test/appsignin.test.cjs', 'test/signin-loopback.test.cjs']) {
-    assert.equal(fs.existsSync(join(root, gone)), false, `${gone} is the CalMind app's (CalMind/apps/desktop)`);
+test('without a CalMind it can open, the tab says what to do and shows no other CalMind', t => {
+  const r = rig(t);
+  const calmind = r.open();
+  assert.deepEqual(calmind.state(), { ok: false, offer: 'get', why: 'Install CalMind’s .deb package to use it here.' });
+  r.install('3.9.0');
+  assert.equal(calmind.follow(), true);
+  assert.deepEqual(calmind.state(), { ok: false, offer: 'open', why: `This CalMind is 3.9.0. Update it to ${MINIMUM} or newer.` });
+  for (const version of [null, 'x', '']) {
+    r.install(version);
+    calmind.follow();
+    assert.equal(calmind.state().ok, false, String(version));
   }
-  const sources = fs.readdirSync(root).filter(name => /\.(cjs|js)$/.test(name));
-  for (const name of sources) {
-    const text = read(name);
-    assert.doesNotMatch(text, /prefix:\s*['"]\/calmind\//, `${name} defines CalMind's page`);
-    assert.doesNotMatch(text, /require\(['"][^'"]*appsignin\.cjs['"]\)/, `${name} loads a sign-in of its own`);
-    assert.doesNotMatch(text, /require\(['"][^'"]*CalMind\/apps\//, `${name} loads CalMind's source instead of the staged app`);
+  r.install('4.0.0', 'x', 'throw new Error("broken")');
+  calmind.follow();
+  assert.deepEqual(calmind.state(), { ok: false, offer: 'get', why: 'The installed CalMind could not be opened. Install it again.' });
+  // Installing or updating it is enough: no restart.
+  r.install('4.0.0');
+  assert.equal(calmind.follow(), true);
+  assert.equal(calmind.state().ok, true);
+});
+
+test('a CalMind that is being replaced, broken or removed never takes away the one showing', t => {
+  const r = rig(t);
+  r.install('4.0.0');
+  const calmind = r.open();
+  fs.rmSync(r.app, { recursive: true });
+  assert.equal(calmind.follow(), false);
+  r.install('4.1.0', 'x', 'throw new Error("half written")');
+  assert.equal(calmind.follow(), false);
+  assert.equal(calmind.state().version, '4.0.0');
+  assert.equal(page(calmind.state()), '4.0.0', 'its files are still there');
+  r.install('4.1.0');
+  assert.equal(calmind.follow(), true);
+  assert.equal(calmind.state().version, '4.1.0');
+});
+
+test('an app that is not trusted is never loaded, and a new start forgets every older snapshot', t => {
+  const r = rig(t);
+  r.install('4.0.0', 'x', 'globalThis.untrustedRan = true;' + shellSource('4.0.0'));
+  const refused = r.open({ trusted: () => false });
+  assert.equal(refused.state().ok, false);
+  assert.equal(refused.state().offer, 'get');
+  assert.equal(globalThis.untrustedRan, undefined);
+  fs.mkdirSync(join(r.scratch, '9/app.asar/web'), { recursive: true });
+  r.open();
+  assert.equal(fs.existsSync(join(r.scratch, '9')), false);
+});
+
+test('macOS: only an intact app signed as CalMind by MindSuite\'s own team counts', () => {
+  const signature = team => ({ status: 0, stdout: '', stderr: `Authority=Developer ID Application: X (${team})\nTeamIdentifier=${team}\nflags=0x10000(runtime)\n` });
+  const seen = [];
+  const spawn = (verify, own = signature('ABCDE12345')) => (file, args) => { seen.push(args); return args.includes('--verify') ? { status: verify } : own; };
+  assert.equal(signedAsCalMind('/Applications/CalMind.app', '/Applications/MindSuite.app', { spawn: spawn(0) }), true);
+  const verify = seen.find(args => args.includes('--verify'));
+  assert.ok(verify.includes('--strict') && verify.at(-1) === '/Applications/CalMind.app');
+  assert.match(verify.join(' '), /identifier "com\.seancheren\.calmind\.desktop" and certificate leaf\[subject\.OU\] = "ABCDE12345"/);
+  assert.equal(signedAsCalMind('/a', '/b', { spawn: spawn(3) }), false);
+  assert.equal(signedAsCalMind('/a', '/b', { spawn: spawn(0, { status: 0, stdout: '', stderr: 'Signature=adhoc\nTeamIdentifier=not set\n' }) }), false);
+  assert.equal(signedAsCalMind('/a', '/b', { spawn: () => { throw new Error('no codesign'); } }), false);
+});
+
+test('it looks where CalMind\'s own installers put the app', () => {
+  assert.equal(location('darwin').archive, '/Applications/CalMind.app/Contents/Resources/app.asar');
+  assert.equal(location('win32', { LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' }).archive, 'C:\\Users\\x\\AppData\\Local\\Programs\\calmind-desktop\\resources\\app.asar');
+  assert.equal(location('win32', {}), null);
+  assert.equal(location('linux').archive, '/opt/CalMind/resources/app.asar');
+  const pkg = JSON.parse(read('../CalMind/apps/desktop/package.json'));
+  assert.equal(pkg.name, 'calmind-desktop', 'the per-user NSIS folder is the package name');
+  assert.equal(pkg.productName, 'CalMind', 'the .app and the /opt folder are the product name');
+  assert.equal(pkg.build.appId, CALMIND_BUNDLE_ID);
+  assert.deepEqual([pkg.build.nsis.oneClick, pkg.build.nsis.perMachine], [true, false]);
+});
+
+test('this repository\'s CalMind app is one MindSuite can open: a change to its shell that breaks the tab fails here', () => {
+  const app = join(desktop, '../CalMind/apps/desktop');
+  const found = loadCalMind(app, { minimum: '0.0.0', exists: file => file.endsWith(join('web', 'index.html')) || fs.existsSync(file) });
+  assert.equal(found.ok, true, found.why);
+  assert.equal(found.version, JSON.parse(fs.readFileSync(join(app, 'package.json'), 'utf8')).version);
+  assert.equal(found.shell.CHANNEL, require('../appsignin.cjs').CHANNEL, 'one channel, whoever answers it');
+});
+
+test('MindSuite has no CalMind to fall back to, and MealMind, PlanMind and TaskMind are the live site', () => {
+  const main = read('main.cjs'), host = read('calmind-host.cjs');
+  assert.doesNotMatch(main + host, /runtime\/calmind|join\(runtime, 'calmind'|staged copy|runtime-pins/);
+  assert.equal(fs.existsSync(join(desktop, 'runtime-pins.json')), false);
+  assert.deepEqual(Object.keys(require('../local-apps.cjs').localApps), ['acctmind']);
+  assert.deepEqual(Object.keys(require('../stage-local.cjs').WEB_EXPORTS), ['acctmind']);
+  assert.match(main, /if \(testing\) installLocalApp\(mealmindSession/, 'MealMind has local files in a test only');
+  // Desktop's own code requires no file of CalMind's.
+  for (const name of fs.readdirSync(desktop).filter(file => /\.(cjs|js)$/.test(file))) {
+    assert.doesNotMatch(read(name), /require\([^)]*CalMind\/|from ['"][^'"]*CalMind\//, name);
   }
-  const main = read('main.cjs');
-  assert.match(main, /preload: calmind\.shell\.preload/, 'the pane\'s preload is the CalMind app\'s');
-  assert.match(main, /calmind\.shell\.installPage\(calmindSession, calmind\.web/, 'the pane\'s page handler is the CalMind app\'s');
-  assert.match(main, /calmind\.shell\.installSignin\(ipcMain,[^]*suite: suiteSignin/, 'the sign-in commands are the CalMind app\'s, answered by the one sign-in');
-  assert.match(read('local-apps.cjs'), /CALMIND_PARTITION = 'persist:calmind-local'/, 'MindSuite users keep their CalMind session');
-  assert.match(read('stage-local.cjs'), /\/Applications\/CalMind\.app/);
 });

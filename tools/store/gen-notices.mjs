@@ -139,9 +139,6 @@ function renderedFiles(catalog) {
   for (const [app, file] of Object.entries(desktopOutputs)) {
     files[file] = `${app} software licenses\n\nElectron and Chromium ship their own notices with this app.\n\n` +
       plainNotices(catalog, app);
-    if (app === 'MindSuite Desktop') {
-      files[file] += '\n================\nBundled CalMind\n================\n\n' + plainNotices(catalog, 'CalMind');
-    }
   }
   const readMind = catalog.apps.ReadMind.map((entry) => `<h2>${html(entry.name)}</h2>\n<pre>${html(catalog.texts[entry.text])}</pre>`).join('\n');
   files['ReadMind/public/licenses.html'] = `<!DOCTYPE html>

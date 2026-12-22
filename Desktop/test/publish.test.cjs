@@ -9,10 +9,9 @@ const lib = require('../tools/release-lib.cjs');
 const { publish } = require('../tools/publish-desktop.cjs');
 
 const REPO = 'o/MindSuite';
-/** The staged CalMind and CalMind's carry-over gate on it, as tools/release-mac.cjs records them. */
-const INDEX = 'a'.repeat(64);
-const HOSTED = { calmind: { source: 'installed', version: '3.0.0', index: INDEX } };
-const GATES = { carryover: 'passed', calmindIndex: INDEX, at: '2026-12-18T00:00:00.000Z' };
+/** The AcctMind it carries and CalMind's carry-over gate, as tools/release-mac.cjs records them. */
+const HOSTED = { acctmind: { version: '3.0.0' } };
+const GATES = { carryover: 'passed', at: '2026-12-18T00:00:00.000Z' };
 
 function release({ version = '0.4.0', releaseFlag = true, mutate = () => {} } = {}) {
   const dir = fs.mkdtempSync(join(tmpdir(), 'publish-test-'));
@@ -132,7 +131,7 @@ test('an earlier run that died after the release page is resumed at the feed, an
   assert.match(order[2], /^release upload MindSuiteDesktop-updates /);
 });
 
-test('refuses a release without CalMind\'s passed carry-over gate on the CalMind bundle it hosts', async () => {
+test('refuses a release without CalMind\'s passed carry-over gate', async () => {
   const edit = change => dir => {
     const file = join(dir, 'release.json');
     fs.writeFileSync(file, JSON.stringify(change(JSON.parse(fs.readFileSync(file, 'utf8')))));
@@ -140,9 +139,6 @@ test('refuses a release without CalMind\'s passed carry-over gate on the CalMind
   for (const [change, message] of [
     [r => { delete r.gates; return r; }, /no passed carry-over gate; rebuild with npm run release:mac/],
     [r => ({ ...r, gates: { ...r.gates, carryover: 'failed' } }), /no passed carry-over gate/],
-    [r => ({ ...r, gates: { ...r.gates, calmindIndex: 'b'.repeat(64) } }), /another CalMind bundle/],
-    [r => ({ ...r, hosted: { calmind: { ...r.hosted.calmind, index: 'c'.repeat(64) } } }), /another CalMind bundle/],
-    [r => { delete r.hosted; return r; }, /another CalMind bundle/],
   ]) {
     const built = release({ mutate: edit(change) });
     const { calls, deps: d } = deps();

@@ -8,7 +8,7 @@
 // the selected tab whole, hidden apps leave one spacer, and the menus. It never shows a window or reaches the network.
 
 const assert = require('node:assert/strict');
-const { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
+const { cpSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 
@@ -33,13 +33,16 @@ for (const name of readdirSync(desktop)) {
   if (/\.(cjs|js|html|css)$/.test(name) || name === 'package.json' || name === 'apps.json') cpSync(join(desktop, name), join(copy, name));
 }
 cpSync(join(desktop, 'assets'), join(copy, 'assets'), { recursive: true });
-for (const [key, dir] of [['calmind', 'calmind/web'], ['mealmind', 'mealmind'], ['acctmind', 'acctmind']]) {
-  mkdirSync(join(copy, 'runtime', dir), { recursive: true });
-  writeFileSync(join(copy, 'runtime', dir, 'index.html'), `<!doctype html><title>${key}</title><input><p>${key}</p>`);
+const installed = join(root, 'installed-calmind');
+for (const [key, dir] of [['calmind', join(installed, 'web')], ['mealmind', join(root, 'fixture', 'mealmind')], ['acctmind', join(copy, 'runtime', 'acctmind')]]) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'index.html'), `<!doctype html><title>${key}</title><input><p>${key}</p>`);
 }
 const calmind = join(desktop, '../CalMind/apps/desktop');
-cpSync(join(calmind, 'shell'), join(copy, 'runtime', 'calmind', 'shell'), { recursive: true });
-cpSync(join(calmind, 'package.json'), join(copy, 'runtime', 'calmind', 'package.json'));
+cpSync(join(calmind, 'shell'), join(installed, 'shell'), { recursive: true });
+cpSync(join(calmind, 'package.json'), join(installed, 'package.json'));
+renameSync(installed, installed + '-later');
+process.env.MINDSUITE_SMOKE_CALMIND = installed;
 process.env.MINDSUITE_SMOKE_ROOT = join(root, 'fixture');
 
 // The window is never shown, so the system gives no pane the keyboard: stand in for it. focus() moves it (and says so,
@@ -67,7 +70,20 @@ async function main() {
   const shell = window.webContents;
   const run = code => shell.executeJavaScript(code);
   const state = () => run('window.suite.state()');
-  await waitFor(async () => (await run('Boolean(window.suite)').catch(() => false)) && (await state()).ready.includes('calmind'), 'CalMind');
+  // 0. Without CalMind the tab says how to get it, MealMind can still sign in, and installing it is enough.
+  await waitFor(async () => (await run('Boolean(window.suite)').catch(() => false)) && (await state()).errors.calmind, 'the missing CalMind');
+  assert.equal((await state()).offers.calmind, 'get');
+  assert.match(await run('document.getElementById("left").textContent'), /^Install CalMind.*Get CalMindRetry$/);
+  await run('window.suite.select("mealmind", "left")');
+  await waitFor(async () => (await state()).ready.includes('mealmind'), 'MealMind');
+  assert.ok(Number.isInteger(await window.contentView.children.find(child => child.webContents?.getURL().includes('/MealMind/')).webContents
+    .executeJavaScript("window.__TAURI__.core.invoke('signin_listen', { state: 'a'.repeat(43) }).then(async port => { await window.__TAURI__.core.invoke('signin_cancel'); return port; })")));
+  await run('window.suite.select("calmind", "left")');
+  renameSync(installed + '-later', installed);
+  window.emit('focus');
+  await waitFor(async () => (await state()).ready.includes('calmind'), 'CalMind');
+  assert.deepEqual((await state()).offers, {});
+  console.log('Without CalMind the tab offers it, and opens it as soon as it is installed.');
   const view = key => window.contentView.children.find(child => child.webContents?.getURL().includes(key === 'calmind' ? '/calmind/' : key === 'mealmind' ? '/MealMind/' : '/AcctMind/'));
 
   // 1. The panes fill the content view, also when only the menu bar changes it (no resize).
@@ -220,6 +236,33 @@ async function main() {
   assert.equal(await inPane('acctmind', "window.__TAURI__.core.invoke('signin_listen', { state: 'a'.repeat(43) }).then(() => 'resolved', e => e.message)"),
     'signin_listen is not available');
   console.log('CalMind and MealMind sign in through the system browser; AcctMind has no sign-in.');
+
+  // 5. The CalMind tab follows the installed CalMind: an update shows without a restart (never while something is typed), and
+  // a CalMind that goes away leaves the open one alone.
+  const page = async () => (await waitFor(() => view('calmind'), 'the CalMind pane')).webContents;
+  const text = async () => (await page()).executeJavaScript('document.querySelector("p")?.textContent').catch(() => null);
+  const update = name => writeFileSync(join(installed, 'web', 'index.html'), `<!doctype html><title>calmind</title><input><p>${name}</p>`);
+  const touch = () => { rmSync(join(installed, 'stamp'), { force: true }); writeFileSync(join(installed, 'stamp'), ''); };
+  await run('window.suite.select("calmind", "left")');
+  await (await page()).executeJavaScript('document.querySelector("input").value = "half a reminder"; localStorage.setItem("kept", "yes")');
+  update('calmind updated'); touch();
+  window.emit('focus');
+  await sleep(500);
+  assert.equal(await text(), 'calmind', 'not while something is typed');
+  await (await page()).executeJavaScript('document.querySelector("input").value = ""');
+  window.emit('focus');
+  await waitFor(async () => await text() === 'calmind updated', 'the updated CalMind');
+  assert.equal(await (await page()).executeJavaScript('localStorage.getItem("kept")'), 'yes', 'what the page saved is still there');
+  assert.ok(Number.isInteger(await inPane('calmind', "window.__TAURI__.core.invoke('signin_listen', { state: 'a'.repeat(43) })")), 'and it still signs in');
+  await inPane('calmind', "window.__TAURI__.core.invoke('signin_cancel')");
+  const away = join(root, 'away');
+  renameSync(installed, away);
+  window.emit('focus');
+  await sleep(300);
+  assert.equal(await text(), 'calmind updated');
+  assert.deepEqual((await state()).errors, {});
+  renameSync(away, installed);
+  console.log('The CalMind tab follows the installed CalMind.');
 
   console.log(`Hidden ${process.platform} layout test passed.`);
 }

@@ -150,7 +150,7 @@ It runs before anything uploads:
 
 - `tools/suite/dtp.sh` and `tools/suite/deploy.sh`: `--core`, after the pre-flight and before the first app lane, for every plan (`--only PlanMind`, `--dry-run`, `--quick` and `--full` too). A missing gate refuses.
 - CalMind's own lanes: `server/deploy.sh` and `server/deploy-test.sh` (`--core`, then `--dist` on the exported bundle), `tools/dtp.sh` (`--core` before the version bump), `tools/build-platforms.sh` (`--core`; `--native` before iOS; `--dist` before the Mac desktop build), `calmind-desktop-release.yml` (`--core`).
-- MindSuite Desktop, which hosts the pinned CalMind: `release-mac.cjs` runs `Desktop/tools/calmind-carryover-gate.cjs` on the staged CalMind (`--core`, then `--dist` on its `web/`) between staging and electron-builder and records the result in `release.json`; `publish-desktop.cjs` refuses a release without it or for another bundle. `desktop-release.yml` runs `--core` and `--core-of` the pinned tree; `release-ci.cjs` records it and refuses to publish without it.
+- MindSuite Desktop, whose CalMind tab is the installed CalMind app and which ships none of it: `release-mac.cjs` and `desktop-release.yml` run `--core` before anything is built (`Desktop/tools/calmind-carryover-gate.cjs`), the release records the result, and both publishers refuse a release without it.
 
 Checks: `node --test tools/test-carryover-gate-wiring.mjs` (preflight, `--fast` too: every call is there, before the first upload, not behind a lane flag), `sh tools/suite/check-carryover-gate.sh` (a red or missing gate stops both suite lanes before any lane runs), `Desktop/test/calmind-gate.test.cjs`, CalMind's `tools/check-deploy-guards.sh`, and `npm run test:carryover`.
 

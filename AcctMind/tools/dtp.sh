@@ -95,6 +95,15 @@ if ! node "$SHARED_CHECK" --app AcctMind; then
   exit 1
 fi
 
+# ------------------------------------------------ MindSuite Desktop keeps up
+# MindSuite Desktop carries this app's web build, the one copy in the suite
+# (../tools/check-hosted.mjs). A new AcctMind waits until the last one is in
+# a released MindSuite, so the two are never more than this release apart.
+node ../tools/check-hosted.mjs --published || {
+  echo "refusing: MindSuite Desktop has not caught up with the last AcctMind. Nothing has shipped." >&2
+  exit 1
+}
+
 trap 'trap - INT; kill -s INT $$; exit 130' INT
 trap 'trap - TERM; kill -s TERM $$; exit 143' TERM
 
@@ -329,3 +338,4 @@ if [ -n "$DEVICE_FAILED" ] || [ -n "$SUITE_FAILED" ]; then
 fi
 
 echo "==> dtp done: $NEW is live on test and prod"
+node ../tools/check-hosted.mjs --owed || echo "==> still owed: a MindSuite Desktop release, so that it carries AcctMind $NEW"

@@ -135,26 +135,25 @@ test('the checker catches a gate that is missing, late, behind a flag or ignored
 test('MindSuite Desktop runs the gate before building, and its publishers refuse a release without it', () => {
   const mac = read('Desktop/tools/release-mac.cjs');
   const build = mac.split('\n').find((l) => l.includes('electron-builder --mac'));
-  assert.ok(build && build.indexOf('calmind-carryover-gate.cjs runtime/calmind') > build.indexOf('${stage}')
-    && build.indexOf('calmind-carryover-gate.cjs runtime/calmind') < build.indexOf('electron-builder'), 'release-mac: stage, gate, build');
-  assert.ok(mac.indexOf('checkGate(gates, staged)') > 0 && mac.indexOf('checkGate(gates, staged)') < mac.indexOf("'--no-install'"), 'release-mac checks the gate before signing');
-  assert.match(mac, /hosted: \{ calmind: staged\.calmind \}, gates,/);
+  assert.ok(build && build.indexOf('calmind-carryover-gate.cjs --out') > build.indexOf('${stage}')
+    && build.indexOf('calmind-carryover-gate.cjs --out') < build.indexOf('electron-builder'), 'release-mac: stage, gate, build');
+  assert.ok(mac.indexOf('checkGate(gates)') > 0 && mac.indexOf('checkGate(gates)') < mac.indexOf("'--no-install'"), 'release-mac checks the gate before signing');
+  assert.match(mac, /hosted: \{ acctmind: staged\.acctmind \}, gates,/);
 
   const pub = read('Desktop/tools/publish-desktop.cjs');
   const fn = pub.slice(pub.indexOf('async function publish('));
-  assert.ok(fn.indexOf('checkGate(record.gates, record.hosted)') > 0 && fn.indexOf('checkGate(record.gates, record.hosted)') < fn.indexOf('gh(['), 'publish-desktop checks the gate before GitHub');
+  assert.ok(fn.indexOf('checkGate(record.gates)') > 0 && fn.indexOf('checkGate(record.gates)') < fn.indexOf('gh(['), 'publish-desktop checks the gate before GitHub');
 
   const ci = read('Desktop/tools/release-ci.cjs');
   const asm = ci.slice(ci.indexOf('function assemble('), ci.indexOf('async function publish('));
-  assert.ok(asm.indexOf("checkGate(gate, { calmind: manifest.calmind }, { scope: 'core' })") < asm.indexOf('fs.copyFileSync'), 'assemble checks the gate first');
+  assert.ok(asm.indexOf("checkGate(gate)") < asm.indexOf('fs.copyFileSync'), 'assemble checks the gate first');
   assert.match(asm, /gates: gate,/);
   const ciPub = ci.slice(ci.indexOf('async function publish('));
-  assert.ok(ciPub.indexOf("checkGate(record.gates, record.hosted, { scope: 'core' })") > 0 && ciPub.indexOf("checkGate(record.gates, record.hosted, { scope: 'core' })") < ciPub.indexOf('gh(['), 'release-ci publish checks the gate before GitHub');
+  assert.ok(ciPub.indexOf("checkGate(record.gates)") > 0 && ciPub.indexOf("checkGate(record.gates)") < ciPub.indexOf('gh(['), 'release-ci publish checks the gate before GitHub');
 
   const tool = read('Desktop/tools/calmind-carryover-gate.cjs');
   assert.doesNotMatch(tool, /process\.env/, 'no variable switches the Desktop gate off');
-  assert.match(tool, /step\(exec, gate, \['--core'\]\);\n\s*step\(exec, gate, \['--dist', web\]\);/);
-  assert.match(tool, /step\(exec, gate, \['--core'\]\);\n\s*step\(exec, gate, \['--core-of', tree\]\);/);
+  assert.match(tool, /exec\(\['--core'\], gate\);\n\s*if \(status !== 0\) throw/);
 });
 
 test('CalMind\'s own desktop release runs the gate before building, and its publisher refuses a release without it', () => {
@@ -189,8 +188,8 @@ test('the release workflows run the gate before staging, building or publishing,
   const desk = read('.github/workflows/desktop-release.yml');
   const deskGate = step(desk, 'Carry-over gate');
   assert.ok(deskGate && !deskGate.skippable, 'desktop-release: an unconditional gate step');
-  assert.match(deskGate.body, /calmind-carryover-gate\.cjs --core-only --core-of "\$RUNNER_TEMP\/CalMindPin" --out "\$RUNNER_TEMP\/carryover-gate\.json"/);
-  assert.ok(step(desk, 'The pinned CalMind desktop app').at < deskGate.at && deskGate.at < step(desk, 'Stage and package').at, 'desktop-release: after the pin is checked out, before staging');
+  assert.match(deskGate.body, /calmind-carryover-gate\.cjs --out "\$RUNNER_TEMP\/carryover-gate\.json"/);
+  assert.ok(deskGate.at < step(desk, 'Stage and package').at, 'desktop-release: before staging');
   assert.match(step(desk, 'Assemble the release files').body, /--gate "\$RUNNER_TEMP\/carryover-gate\.json"/);
 });
 

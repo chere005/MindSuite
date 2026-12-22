@@ -38,8 +38,8 @@
 # feed stay retired). --mac builds, notarizes, publishes and installs it here;
 # --windows/--linux dispatch calmind-desktop-release.yml (one run builds both).
 # Its version is app.json's: the bump below moves apps/desktop/package.json and
-# its lock with it. MindSuite Desktop only shows the installed, pinned copy
-# (../Desktop/runtime-pins.json, moved by MindSuite Desktop's own release).
+# its lock with it. MindSuite Desktop's CalMind tab is the
+# installed app (../Desktop/calmind-host.cjs), so it needs no release of its own.
 #
 # THIS REPO SHIPS ITSELF. The device builds were CoreMind's alone
 # (bin/build-platforms.sh CalMind) until 2026-08-23. The owner, 2026-08-23:

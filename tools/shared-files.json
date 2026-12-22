@@ -513,6 +513,14 @@
       "note": "The local web-export handler: the CalMind desktop app's; MindSuite Desktop's copy hosts MealMind and AcctMind."
     },
     {
+      "id": "calmind-desktop-appsignin-cjs",
+      "origin": "CalMind/apps/desktop/shell/appsignin.cjs",
+      "copies": [
+        "Desktop/appsignin.cjs"
+      ],
+      "note": "The app sign-in commands; MindSuite Desktop's copy answers MealMind's pane when no CalMind is installed."
+    },
+    {
       "id": "calmind-desktop-signin-loopback-cjs",
       "origin": "CalMind/apps/desktop/shell/signin-loopback.cjs",
       "copies": ["Desktop/signin-loopback.cjs"],

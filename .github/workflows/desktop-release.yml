@@ -6,12 +6,12 @@
 #
 #   prepare  (ubuntu)   the tag equals Desktop/package.json's version; a release needs Desktop/docs/releases/<version>.md;
 #                       a platform whose live feed document already announces this version is not built again.
-#   build    (windows-latest, ubuntu-latest)  the pinned CalMind desktop app (Desktop/runtime-pins.json: a worktree of this
-#                       repository at its CalMind/<version> commit, its export staged); CalMind's carry-over gate on this
-#                       checkout and on the pinned CalMind (a red gate builds nothing); the MealMind and AcctMind web exports; Desktop's unit
-#                       tests; the stage (stage-local.cjs --release, from the checkouts); electron-builder; the hidden
-#                       integration smoke against the packaged app (test/smoke.cjs); tools/release-ci.cjs assemble, then
-#                       publish (release page files, installers, the feed document LAST, pruning).
+#   build    (windows-latest, ubuntu-latest)  AcctMind is the released one (tools/check-hosted.mjs); CalMind's carry-over
+#                       gate on this checkout (a red gate builds nothing); the AcctMind web export; Desktop's unit tests; the
+#                       stage (stage-local.cjs --release); electron-builder; the released CalMind, installed by its own
+#                       installer; the hidden integration smoke of the packaged app against it (test/smoke.cjs);
+#                       tools/release-ci.cjs assemble (which refuses a build holding any other app), then publish (release
+#                       page files, installers, the feed document LAST, pruning).
 #   finish   (ubuntu)   both feed documents announce the version, or the workflow dispatches itself again (input attempt,
 #                       at most 3 runs) and builds only what is missing.
 #
@@ -188,6 +188,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ inputs.preflight == true && github.sha || format('refs/tags/{0}', needs.prepare.outputs.tag) }}
+          # check-hosted.mjs reads the release tags and their trees
+          fetch-depth: 0
           persist-credentials: false
 
       # Chromium's sandbox needs unprivileged user namespaces, which Ubuntu 24.04 restricts through AppArmor.
@@ -197,59 +199,34 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
 
-      # The local web apps, each exported as its own web deploy does it, with Node 22: MealMind and AcctMind here, and CalMind
-      # as the pinned CalMind desktop app stages it (MindSuite shows that app; it adds nothing of CalMind's own).
+      # MindSuite carries AcctMind alone, exported as its own web deploy does it, with Node 22, and only the released one.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: |
             CalMind/package-lock.json
-            MealMind/package-lock.json
             AcctMind/package-lock.json
-      - name: Export MealMind and AcctMind for the web
+      - name: AcctMind is the released one
+        if: env.PREFLIGHT != 'true'
+        shell: bash
+        run: node tools/check-hosted.mjs --building
+      - name: Export AcctMind for the web
         shell: bash
         run: |
           set -euo pipefail
-          for app in MealMind AcctMind; do
-            echo "::group::${app}"
-            (cd "$app" && npm ci && npm run export:web)
-            echo "::endgroup::"
-          done
-          test -f MealMind/app/dist/index.html
+          (cd AcctMind && npm ci && npm run export:web)
           test -f AcctMind/apps/app/dist/index.html
 
-      - name: The pinned CalMind desktop app
-        shell: bash
-        run: |
-          set -euo pipefail
-          read -r tag commit < <(node -p "const p = require('./Desktop/runtime-pins.json').calmind; [p.tag, p.commit].join(' ')")
-          if ! printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
-            echo "::error title=CalMind not released::Desktop/runtime-pins.json pins ${tag} with no commit; release CalMind's desktop app first."
-            exit 1
-          fi
-          tagged=$(git ls-remote origin "refs/tags/${tag}^{}" | cut -f1)
-          [ -n "$tagged" ] || tagged=$(git ls-remote origin "refs/tags/${tag}" | cut -f1)
-          if [ "$tagged" != "$commit" ]; then
-            echo "::error title=Pin mismatch::${tag} is '${tagged}', but Desktop/runtime-pins.json pins ${commit}."
-            exit 1
-          fi
-          git -c core.autocrlf=false fetch --quiet --no-tags --depth 1 origin "$commit"
-          git -c core.autocrlf=false worktree add --quiet --detach "$RUNNER_TEMP/CalMindPin" "$commit"
-          (cd "$RUNNER_TEMP/CalMindPin/CalMind" && npm ci && npm run export:web && cd apps/desktop && node tools/stage-web.cjs)
-          test -f "$RUNNER_TEMP/CalMindPin/CalMind/apps/desktop/web/index.html"
-          echo "CalMind ${tag} at ${commit}"
-
       # CalMind's carry-over gate (CalMind's most critical feature: reminders on the calendar, open ones from earlier days on
-      # today) before anything is staged, built or published: this checkout's rule, then the pinned CalMind's rule through
-      # this checkout's vectors. No input skips it; a red gate builds nothing. assemble records the result and publish
-      # refuses a release without it.
+      # today) before anything is staged, built or published. No input skips it; a red gate builds nothing. assemble records
+      # the result and publish refuses a release without it.
       - name: Carry-over gate
         shell: bash
         run: |
           set -euo pipefail
           (cd CalMind && npm ci)
-          node Desktop/tools/calmind-carryover-gate.cjs --core-only --core-of "$RUNNER_TEMP/CalMindPin" --out "$RUNNER_TEMP/carryover-gate.json"
+          node Desktop/tools/calmind-carryover-gate.cjs --out "$RUNNER_TEMP/carryover-gate.json"
 
       # Desktop itself builds and tests with Node 24.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -264,8 +241,6 @@ jobs:
 
       - name: Stage and package
         working-directory: Desktop
-        env:
-          MINDSUITE_CALMIND_SOURCE: ${{ runner.temp }}/CalMindPin
         run: |
           set -euo pipefail
           if [ "$PREFLIGHT" = true ]; then node stage-local.cjs --for "$PLATFORM"; else node stage-local.cjs --release --for "$PLATFORM"; fi
@@ -276,7 +251,27 @@ jobs:
           fi
           ls -l dist
 
-      # The packaged app, hidden, with disposable data: CalMind, MealMind and AcctMind open locally, close and restore.
+      # MindSuite's CalMind tab is the installed CalMind app: install the released one with its own installer, where it puts it.
+      - name: Install the released CalMind
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$PLATFORM" = win32 ]; then pattern='CalMind-*-x64-setup.exe'; else pattern='CalMind-*-amd64.deb'; fi
+          version=$(gh release download CalMindDesktop-updates --repo "$GH_REPO" --pattern "$([ "$PLATFORM" = win32 ] && echo latest.yml || echo latest-linux.yml)" --output - | sed -n 's/^version: *//p' | head -1)
+          mkdir -p "$RUNNER_TEMP/calmind"
+          gh release download "CalMind/$version" --repo "$GH_REPO" --pattern "$pattern" --dir "$RUNNER_TEMP/calmind"
+          if [ "$PLATFORM" = win32 ]; then
+            "$RUNNER_TEMP"/calmind/CalMind-*.exe //S
+            for _ in $(seq 60); do [ -f "$LOCALAPPDATA/Programs/calmind-desktop/resources/app.asar" ] && break; sleep 2; done
+            sleep 5; taskkill //F //IM CalMind.exe || true
+          else
+            sudo apt-get install -y "$RUNNER_TEMP"/calmind/CalMind-*.deb
+          fi
+          echo "CalMind $version is installed"
+
+      # The packaged app, hidden, with disposable data: the installed CalMind, a MealMind page and AcctMind open, close and restore.
       - name: Smoke the packaged app
         working-directory: Desktop
         timeout-minutes: 40

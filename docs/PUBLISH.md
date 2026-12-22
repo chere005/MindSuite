@@ -317,7 +317,7 @@ Desktop's own feed is below ("The update feed").
 
 ## MindSuite Desktop (the Electron shell)
 
-`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind from the installed, pinned CalMind desktop app (a viewer of it: see "The CalMind desktop app"), MealMind and AcctMind from their bundled web exports, PlanMind and TaskMind as the live site (each in a session of its own). Besides it, only CalMind has a desktop app of its own (the other Tauri desktop apps were folded into it; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon and Intel), Windows (x64) and Linux (x64). A release `MindSuiteDesktop/<x.y.z>` has two halves on one release page
+`Desktop/` is an Electron app that hosts every app of the suite in one window: CalMind from the installed CalMind desktop app (see "The CalMind desktop app"), MealMind, PlanMind and TaskMind as the live site, and AcctMind from its bundled web export (each in a session of its own). Besides it, only CalMind has a desktop app of its own (the other Tauri desktop apps were folded into it; see "The retired Tauri desktop apps"). It ships on macOS (Apple silicon and Intel), Windows (x64) and Linux (x64). A release `MindSuiteDesktop/<x.y.z>` has two halves on one release page
 and one feed release: the Mac half is signed, notarized, packaged and published by the local lane (`Desktop/tools/release-mac.cjs`,
 `publish-desktop.cjs`); the Windows and Linux half is built, smoked and published by `.github/workflows/desktop-release.yml`, which
 the tag push starts (below, "Windows and Linux").
@@ -338,9 +338,8 @@ copies must not be offered an Electron update).
   `publish:mac` and `install:mac` (`/Applications/CalMind.app`).
 - Windows (NSIS) and Linux (AppImage + deb), x64: `.github/workflows/calmind-desktop-release.yml`, dispatched by the lane's
   `--windows`/`--linux` (and every tdtp) for the pushed tag. Quiet CI; a sparse checkout of `CalMind/` and `packages/` only.
-- MindSuite Desktop pins it in `Desktop/runtime-pins.json` (`calmind`: bundle id, version, tag, commit). The Mac stage copies the
-  installed app's `shell/`, `web/` and `package.json`; CI checks out the pinned commit into a worktree, exports and stages it.
-  A Desktop release refuses a pin with no commit, so the CalMind release comes first, then the pin moves, then Desktop ships.
+- MindSuite Desktop opens this installed app as its CalMind tab and carries none of it (`Desktop/calmind-host.cjs`), so a CalMind
+  release needs no MindSuite release. `MINIMUM` there is the oldest CalMind it opens; that version is released first.
 
 ### The retired Tauri desktop apps
 
@@ -373,28 +372,23 @@ Entitlements (`Desktop/entitlements.mac.plist`, used for the app and the Electro
 `allow-unsigned-executable-memory`, no `disable-library-validation`, no camera, no microphone. `release-mac.cjs` reads the signed
 app's entitlements back and refuses any other set.
 
-### The hosted apps (why the Mac half is local)
+### The apps inside it
 
-Desktop does not contain CalMind source: `stage-local.cjs` copies its running parts out of the INSTALLED app, and takes the
-web exports of MealMind and AcctMind from `MealMind/app/dist` and `AcctMind/apps/app/dist` (`npm --prefix <App> run export:web`;
-`MINDSUITE_MEALMIND_DIST`, `MINDSUITE_ACCTMIND_DIST`), each refused unless its `index.html` loads its bundle from the app's own base
-path. CalMind comes from the installed CalMind desktop app (`/Applications/CalMind.app` or `MINDSUITE_CALMIND_APP`): its
-`Resources/app.asar`'s `package.json`, `shell/` and `web/`, at the pinned version, signed by the same team. So Desktop cannot
-be built on a GitHub runner: there is no installed copy there. This lane is therefore LOCAL-ONLY, on a Mac that has the pinned
-build installed, and it is kept honest like this:
+MindSuite never carries a second version of an app. CalMind is the installed app, on every platform; MealMind, PlanMind and
+TaskMind are the live site; AcctMind, which works with no network at all, is the one web export it packs. These hold it, with
+no switch to turn them off:
 
-- `Desktop/runtime-pins.json` pins the bundle id and exact version of the hosted app. A different version stops the stage.
-- It must be intact (`codesign --verify --deep --strict`) and signed by a Developer ID and by the same team as
-  MindSuite itself.
-- A release (`stage-local.cjs --release`, which `release-mac.cjs` passes unless `--scratch`) accepts only a hardened and notarized
-  hosted app, so a release cannot embed a development build. A scratch build skips that check.
-- What went in is recorded in `Resources/mindsuite-local/MANIFEST.json` inside the app (versions, team, SHA-256 of the CalMind tree,
-  of each web export's `index.html` and staged tree) and copied into `release.json`.
-- `runtime-pins.json` also pins the app's repository, tag and commit. Windows and Linux stage from that checkout
-  instead (`MINDSUITE_CALMIND_SOURCE`; `--for <platform>` refuses any other host, and the Mac
-  never stages from checkouts, because the hosted app's native parts are the host's): the
-  commit must be the pinned one. `MANIFEST.json` then records `source: git`, the platform, the tags,
-  commits and tree digests. A pin bump changes all three platforms at once.
+- `Desktop/tools/check-no-copies.cjs`, run on the staged folder and on the packaged app by `release-mac.cjs` and `release-ci.cjs`:
+  a build that holds any app but AcctMind is refused before it is signed or assembled.
+- `tools/check-hosted.mjs --building`, first in every MindSuite Desktop release: AcctMind's sources are exactly those of its
+  newest tag, and the oldest CalMind MindSuite opens is released.
+- `tools/check-hosted.mjs --published`, in AcctMind's lane before anything ships: the newest MindSuite Desktop carries the newest
+  AcctMind. After an AcctMind release the lane says a MindSuite Desktop release is owed.
+- `Desktop/test/calmind-host.test.cjs` loads this repository's CalMind shell as MindSuite does, so a change there that would
+  break the tab fails the tests.
+
+Order: AcctMind, CalMind (its desktop app on all three platforms), then MindSuite Desktop. What went in is recorded in
+`Resources/mindsuite-local/MANIFEST.json` and `release.json`.
 
 ### The update feed
 
@@ -467,8 +461,8 @@ An unpacked folder does not update itself, and Windows and Linux arm64 copies sa
 
 `.github/workflows/desktop-release.yml` (quiet CI: handoff, bot-only jobs, `continue-on-error`, self-retry up to three runs):
 `prepare` checks the tag against `Desktop/package.json` and the notes file, and skips a platform whose live feed document already
-announces the version; `build` (windows-latest, ubuntu-latest) exports CalMind (at the pinned tag and commit), MealMind and AcctMind, runs `npm run check`, stages with `--release --for <platform>`, runs electron-builder, runs the hidden
-integration smoke (`test/smoke.cjs`) against the packaged app, then `tools/release-ci.cjs assemble` and `publish`. `publish`
+announces the version; `build` (windows-latest, ubuntu-latest) checks the hosted apps, exports AcctMind, runs `npm run check`, stages with `--release --for <platform>`, runs electron-builder, installs the released CalMind with its own
+installer, runs the hidden integration smoke (`test/smoke.cjs`) against the packaged app, then `tools/release-ci.cjs assemble` and `publish`. `publish`
 refuses a scratch build, files that do not match their checksums or feed, a version not newer than the live feed document, a
 missing tag or notes; it then creates the release page (`--latest=false`) or joins the one the Mac half made (adding missing files and
 replacing this platform's files left by an earlier attempt, which the older live feed shows were never announced; a draft left by

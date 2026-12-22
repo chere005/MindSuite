@@ -10,10 +10,9 @@
 //   node tools/release-ci.cjs publish  --platform win32|linux [--dir dist/ci-release] [--repo OWNER/MindSuite] [--keep 2] [--dry-run]
 //
 // assemble: after `electron-builder`, checks what was built (installers by their magic bytes, the packaged update feed
-// address, the staged hosted apps at their pinned commits) and writes the platform's feed document (latest.yml or
+// address, that MindSuite carries AcctMind and no other app) and writes the platform's feed document (latest.yml or
 // latest-linux.yml), SHA256SUMS-<windows|linux>.txt and release-<windows|linux>.json beside copies of the installers. It
-// refuses without CalMind's passed carry-over gate for the hosted CalMind's commit (--gate: the file
-// tools/calmind-carryover-gate.cjs --core-only wrote) and records it as `gates`; publish refuses a record without it.
+// refuses without CalMind's passed carry-over gate (--gate: the file tools/calmind-carryover-gate.cjs wrote) and records it as `gates`; publish refuses a record without it.
 // publish: the checks again, then the release page (created, or the missing files added to an existing one; a file
 // that is there with other bytes is refused), the feed release if it does not exist, the installers, the feed document
 // LAST, a read-back, and pruning of that platform's installers beyond --keep. Installers are not Authenticode signed
@@ -23,8 +22,8 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const lib = require('./release-lib.cjs');
-const pins = require('../runtime-pins.json');
 const { checkGate } = require('./calmind-carryover-gate.cjs');
+const { checkResources } = require('./check-no-copies.cjs');
 
 const root = path.resolve(__dirname, '..');
 const compare = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
@@ -40,23 +39,22 @@ function checkMagic(file) {
   if (head.toString('latin1') !== magic) throw new Error(`${path.basename(file)} is not ${what}`);
 }
 
-/** The staged hosted apps recorded in the packaged app must be the pinned checkouts (and a release's). */
+/** What the packaged app says it carries: AcctMind, staged for this platform by a release. */
 function checkManifest(manifest, platform, { scratch }) {
-  if (manifest.source !== 'git' || manifest.platform !== platform) throw new Error(`the hosted apps were not staged from the pinned checkouts for ${platform}`);
-  if (!scratch && manifest.release !== true) throw new Error('the hosted apps were staged without --release');
-  for (const name of ['calmind']) {
-    if (manifest[name]?.commit !== pins[name].commit || manifest[name]?.version !== pins[name].version) throw new Error(`the hosted ${name} is not the pinned ${pins[name].tag}`);
-  }
+  if (manifest.platform !== platform) throw new Error(`AcctMind was not staged for ${platform}`);
+  if (!scratch && manifest.release !== true) throw new Error('AcctMind was staged without --release');
+  if (!/^\d+\.\d+\.\d+$/.test(manifest.acctmind?.version || '')) throw new Error('the build does not say which AcctMind it carries');
 }
 
-function assemble({ platform, dist, out, version, repo, scratch = false, commit = null, gate = null }) {
+function assemble({ platform, dist, out, version, repo, scratch = false, commit = null, gate = null }, { copies = checkResources } = {}) {
   const spec = lib.ciPlatform(platform);
   const unpacked = path.join(dist, platform === 'win32' ? 'win-unpacked' : 'linux-unpacked', 'resources');
   require('./installer-license.cjs').checkPackagedLicense(unpacked);
   lib.checkAppFeedFile(fs.readFileSync(path.join(unpacked, 'app-update.yml'), 'utf8'), repo);
   const manifest = JSON.parse(fs.readFileSync(path.join(unpacked, 'mindsuite-local', 'MANIFEST.json'), 'utf8'));
   checkManifest(manifest, platform, { scratch });
-  checkGate(gate, { calmind: manifest.calmind }, { scope: 'core' });
+  copies(unpacked);
+  checkGate(gate);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   const files = spec.files(version).map(name => {
@@ -72,7 +70,7 @@ function assemble({ platform, dist, out, version, repo, scratch = false, commit 
   fs.writeFileSync(path.join(out, spec.sums), listed.map(name => lib.sha256Line(lib.sha256Hex(fs.readFileSync(path.join(out, name))), name)).join(''));
   const record = {
     app: 'MindSuite', version, platform, repo, tag: lib.releaseTag(version), feedTag: lib.FEED_TAG, commit, release: !scratch,
-    files: [...listed, spec.sums], hosted: { calmind: manifest.calmind }, gates: gate,
+    files: [...listed, spec.sums], hosted: { acctmind: manifest.acctmind }, gates: gate,
   };
   fs.writeFileSync(path.join(out, spec.record), `${JSON.stringify(record, null, 2)}\n`);
   return record;
@@ -90,7 +88,7 @@ async function publish({ platform, dir, repo, keep = 2, dryRun = false, version,
   if (record.release !== true) fail(`this is a scratch build (${spec.record} says release: false)`);
   if (record.platform !== platform || record.version !== version) fail(`the build is ${record.platform} ${record.version}, not ${platform} ${version}`);
   if (record.tag !== lib.releaseTag(version) || record.feedTag !== lib.FEED_TAG || record.repo !== repo) fail(`${spec.record} names another tag, feed or repository`);
-  checkGate(record.gates, record.hosted, { scope: 'core' });
+  checkGate(record.gates);
   const expected = [...installers, spec.feed, spec.sums];
   if (JSON.stringify([...record.files].sort()) !== JSON.stringify([...expected].sort())) fail(`${spec.record} lists other files than the release`);
   for (const name of expected) if (!fs.existsSync(path.join(dir, name))) fail(`${name} is missing from ${dir}`);
@@ -186,7 +184,7 @@ if (require.main === module) {
     if (args[0] === 'assemble') {
       const commit = run('git', ['rev-parse', 'HEAD']).stdout.trim() || null;
       const gateFile = option('--gate');
-      if (!gateFile || !fs.existsSync(gateFile)) throw new Error('no carry-over gate result (--gate FILE, written by tools/calmind-carryover-gate.cjs --core-only); CalMind\'s gate runs before every release');
+      if (!gateFile || !fs.existsSync(gateFile)) throw new Error('no carry-over gate result (--gate FILE, written by tools/calmind-carryover-gate.cjs); CalMind\'s gate runs before every release');
       const record = assemble({ platform, repo, version: pkg.version, commit, scratch: args.includes('--scratch'), gate: JSON.parse(fs.readFileSync(gateFile, 'utf8')),
         dist: path.resolve(option('--dist', path.join(root, 'dist'))), out: path.resolve(option('--out', path.join(root, 'dist/ci-release'))) });
       console.log(`release-ci: ${record.files.join(', ')}`);

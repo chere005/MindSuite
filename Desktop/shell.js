@@ -18,12 +18,20 @@ const slots = ['left', 'right'];
 let size = .5;
 let config, lastOrder, lastState, resizeFrame, dragPoint;
 
-function showSlot(side, key, error, ready) {
+function showSlot(side, key, error, ready, offer) {
   const pane = document.getElementById(side);
   if (ready) { pane.replaceChildren(); return; }
   const message = document.createElement('p');
   message.textContent = error || (key ? 'Opening app…' : 'Choose another tab for the second pane.');
   pane.replaceChildren(message);
+  if (offer) {
+    const get = document.createElement('button');
+    get.type = 'button';
+    get.className = 'main';
+    get.textContent = offer === 'open' ? 'Open CalMind' : 'Get CalMind';
+    get.onclick = () => void window.suite.offer(key);
+    pane.append(get);
+  }
   if (error) {
     const retry = document.createElement('button');
     retry.type = 'button';
@@ -134,7 +142,7 @@ function draw(state) {
   for (const side of slots) {
     const key = state[side], error = state.errors[key], ready = state.ready.includes(key);
     if (!previous || key !== previous[side] || error !== previous.errors[key] || ready !== previous.ready.includes(key)) {
-      showSlot(side, key, error, ready);
+      showSlot(side, key, error, ready, state.offers?.[key]);
     }
   }
   if (pickerChanged || leftChanged || splitChanged || ratioChanged) {

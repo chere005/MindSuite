@@ -9,6 +9,10 @@ const { join, resolve } = require('node:path');
 
 // The hidden integration smoke, on macOS, Windows and Linux (CI runs it on the packaged Windows and Linux builds):
 //   node test/smoke.cjs [<packaged MindSuite executable>]
+// The CalMind tab is the installed CalMind app: a packaged MindSuite looks for it where CalMind's installer puts it, as it
+// does for a person. MINDSUITE_SMOKE_CALMIND names another (an app.asar or a staged CalMind/apps/desktop, the default from
+// source). MINDSUITE_SMOKE_MEALMIND names a MealMind export; without one a stand-in page is used, since the pane is the live
+// site and this reaches no network.
 
 const directory = resolve(__dirname, '..');
 const options = process.argv.slice(2);
@@ -17,6 +21,14 @@ const electron = supplied ? resolve(supplied) : require('electron');
 const appArgs = supplied ? [] : [directory];
 // Hosted runners are slower than a developer's Mac; there every wait gets three times as long.
 const patience = process.env.CI ? 3 : 1;
+const calmind = process.env.MINDSUITE_SMOKE_CALMIND || (supplied ? null : resolve(directory, '../CalMind/apps/desktop'));
+
+/** The page the CalMind app at hand opens with, read from the app itself. */
+async function calmindPage() {
+  const archive = calmind || require('../calmind-host.cjs').location().archive;
+  if ((await stat(archive)).isDirectory()) return readFile(join(archive, 'web', 'index.html'), 'utf8');
+  return require('@electron/asar').extractFile(archive, join('web', 'index.html')).toString('utf8');
+}
 
 async function waitFor(fn, description) {
   for (let attempt = 0; attempt < 100 * patience; attempt++) {
@@ -55,7 +67,7 @@ async function evaluate(target, expression) {
 async function launch(root) {
   const args = [...appArgs, '--remote-debugging-port=0', '--user-data-dir=' + join(root, 'profile')];
   const child = spawn(electron, args, {
-    env: { ...process.env, MINDSUITE_SMOKE_ROOT: root }, stdio: ['ignore', 'ignore', 'pipe'],
+    env: { ...process.env, MINDSUITE_SMOKE_ROOT: root, ...(calmind && { MINDSUITE_SMOKE_CALMIND: calmind }) }, stdio: ['ignore', 'ignore', 'pipe'],
   });
   let log = '';
   child.stderr.on('data', chunk => { log += chunk; });
@@ -95,11 +107,11 @@ async function cleanup(root, running) {
   await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(error => console.error('cleanup:', error.message));
 }
 
-// MealMind and AcctMind run their own local exports in sessions of their own; AcctMind has its Tauri shell's iCloud bridge; CalMind and MealMind only the browser sign-in's.
+// MealMind (the live site's page) and AcctMind (the one local export) run in sessions of their own; AcctMind has its Tauri shell's iCloud bridge; CalMind and MealMind only the browser sign-in's.
 async function localApps(shell, running) {
   await evaluate(shell, 'window.suite.select("mealmind", "left")');
   const meal = await running.page('/MealMind/');
-  const mealUi = await waitFor(() => evaluate(meal, 'document.querySelector("#root")?.textContent?.trim()'), 'the local MealMind page');
+  const mealUi = await waitFor(() => evaluate(meal, 'document.querySelector("#root")?.textContent?.trim()'), 'the MealMind page');
   assert.match(mealUi, /MealMind|Sign in|Recipe|Meal|Pantry/i, mealUi);
   // MealMind's bridge is the browser sign-in's four commands only (the CalMind app's shell/appsignin.cjs): nothing else gets through.
   assert.equal(await evaluate(meal, 'typeof window.__TAURI__?.core?.invoke'), 'function', 'MealMind signs in through the browser');
@@ -125,7 +137,7 @@ async function localApps(shell, running) {
     assert.equal(await invoke('icloud_write', { value: 'x' }), false);
   }
   await evaluate(shell, 'window.suite.select("calmind", "left")');
-  console.log('MealMind and AcctMind opened locally; AcctMind took over the standalone ledger and has its iCloud bridge.');
+  console.log('MealMind and AcctMind opened; AcctMind took over the standalone ledger and has its iCloud bridge.');
 }
 
 async function main() {
@@ -137,18 +149,20 @@ async function main() {
     // The standalone AcctMind's final release leaves its ledger here; MindSuite's AcctMind takes it over once.
     await writeFile(join(root, 'profile', 'handoff', 'acctmind.json'), JSON.stringify({ key: 'acctmind.store.v1', value: '{"v":1,"txns":[]}' }));
     if (process.platform === 'darwin') await mkdir(join(root, 'Library/Mobile Documents/iCloud~com~seancheren~acctmind'), { recursive: true });
+    if (!process.env.MINDSUITE_SMOKE_MEALMIND) {
+      await mkdir(join(root, 'mealmind'));
+      await writeFile(join(root, 'mealmind', 'index.html'), '<!doctype html><title>MealMind</title><div id="root">MealMind</div>');
+    }
     running = await launch(root);
     const shell = await running.page('/shell.html');
     const cal = await running.page('/calmind/');
     const ui = await waitFor(() => evaluate(cal, 'document.querySelector("#root")?.textContent?.trim()'), 'the local CalMind title');
     assert.match(ui, /CalMind|Reminders|Calendar/i);
-    // MindSuite only shows the CalMind app: the page it serves is the staged copy of the CalMind app's own export.
-    const calmindRuntime = supplied
-      ? join(process.platform === 'darwin' ? resolve(electron, '../../Resources') : resolve(electron, '..', 'resources'), 'mindsuite-local', 'calmind')
-      : join(directory, 'runtime', 'calmind');
-    const staged = await readFile(join(calmindRuntime, 'web', 'index.html'), 'utf8');
-    assert.equal(await evaluate(cal, 'fetch("/calmind/index.html").then(r => r.text())'), staged, 'the CalMind pane serves the CalMind app\'s staged export');
-    await stat(join(calmindRuntime, 'shell', 'calmind.cjs'));
+    // The CalMind tab is the installed CalMind app: byte for byte its page, and nothing of CalMind's is in MindSuite.
+    assert.equal(await evaluate(cal, 'fetch("/calmind/index.html").then(r => r.text())'), await calmindPage(), 'the CalMind tab is the installed CalMind');
+    if (supplied) {
+      require('../tools/check-no-copies.cjs').checkResources(process.platform === 'darwin' ? resolve(electron, '../../Resources') : resolve(electron, '..', 'resources'));
+    }
     // CalMind's bridge is the browser sign-in's four commands only (the CalMind app's shell/appsignin.cjs): nothing else gets through.
     assert.equal(await evaluate(cal, 'typeof window.__TAURI__?.core?.invoke'), 'function', 'CalMind signs in through the browser');
     await assert.rejects(evaluate(cal, 'window.__TAURI__.core.invoke("plugin:fs|read", {})'));
@@ -192,7 +206,7 @@ async function main() {
     await running.page('/MealMind/');
     console.log('The second window restored the saved split proportions.');
     await closeAndCheck(running, restored);
-    console.log(`Hidden ${process.platform} smoke passed: three local apps, split layout and restart.`);
+    console.log(`Hidden ${process.platform} smoke passed: the installed CalMind, MealMind, AcctMind, split layout and restart.`);
   } catch (error) {
     if (running) console.error(running.log());
     throw error;

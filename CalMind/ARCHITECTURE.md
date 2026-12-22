@@ -244,8 +244,8 @@ the site's API and signing in through the system browser (`shell/appsignin.cjs`,
 commands `appsignin-browser.ts` calls). macOS (Apple silicon), Windows and Linux; bundle id
 `com.seancheren.calmind.desktop` (the Tauri app's, so it installs over one), feed release `CalMindDesktop-updates`.
 `apps/desktop/shell/` is the host contract (`calmind.cjs`: the page, the preload, the sign-in commands): MindSuite Desktop
-(`../Desktop/`) copies `shell/` and `web/` out of the installed, pinned CalMind app (`../Desktop/runtime-pins.json`) and
-adds only a pane and a session, so it is a viewer of this app, never a second implementation. The Tauri shell
+(`../Desktop/calmind-host.cjs`) reads `shell/` and `web/` from the installed CalMind app and adds only a pane and a
+session. It carries no CalMind of its own. The Tauri shell
 (`desktop/`), its workflow, the Arch packaging and the `CalMind-updates` feed stay retired (2026-11-29).
 
 `AGENTS.md`'s "Platforms" section is where the release lane's own order is

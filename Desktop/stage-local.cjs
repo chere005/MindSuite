@@ -1,39 +1,20 @@
 'use strict';
 
-// Stage the hosted apps into Desktop/runtime, which electron-builder packs as resources/mindsuite-local.
+// Stage what MindSuite carries into Desktop/runtime, which electron-builder packs as resources/mindsuite-local: AcctMind's web
+// export (AcctMind/apps/app/dist, or MINDSUITE_ACCTMIND_DIST), built for the path the site serves it from, and nothing else.
+// CalMind is the installed app (calmind-host.cjs); MealMind, PlanMind and TaskMind are the live site.
 //
-// Two sources, one result:
-//   macOS (default there): the INSTALLED CalMind.app, which must be intact, pinned and
-//     signed by a Developer ID (with --release: notarized and hardened too).
-//   Windows and Linux: a Git checkout of CalMind at the commit runtime-pins.json pins.
-//     MINDSUITE_CALMIND_SOURCE is a MindSuite checkout at the pinned CalMind/<version> commit after CalMind's
-//     `npm run export:web` and apps/desktop's `npm run stage` (its CalMind/apps/desktop shell/ and web/ are what a CalMind
-//     install runs).
-// CalMind is the canonical CalMind app's (CalMind/apps/desktop): its shell/ and web/ go to runtime/calmind, and MindSuite
-// adds nothing of CalMind's own (calmind-host.cjs). MINDSUITE_CALMIND_DEV, a CalMind/apps/desktop folder after its
-// `npm run stage`, stands in for it in development only (never with --release).
-// MealMind and AcctMind are their web exports in both cases (MealMind/app/dist and AcctMind/apps/app/dist, or
-// MINDSUITE_<APP>_DIST), each built for the path the site serves it from (local-apps.cjs).
-// The stage is for the platform it runs on: the hosted app may carry native parts of the host, so `--for <platform>`
-// (the build:* scripts pass it) refuses any other, and the Mac never stages from checkouts.
+//   node stage-local.cjs [--release] [--for <platform>]
+//
+// --release: the export must come from this checkout's AcctMind, which must be the released one (tools/check-hosted.mjs).
 
-const { access, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } = require('node:fs/promises');
+const { access, cp, mkdtemp, readFile, readdir, rename, rm, writeFile } = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { dirname, join, relative, resolve, sep } = require('node:path');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
-
-const exec = promisify(execFile);
-const filePins = require('./runtime-pins.json');
-// The pins in force: runtime-pins.json, or a test's own for one stage() call.
-let pins = filePins;
-const { parseSignature } = require('./update-guard.cjs');
 const { localApps } = require('./local-apps.cjs');
+const { checkNoCopies, listFolder } = require('./tools/check-no-copies.cjs');
 
-const WEB_EXPORTS = {
-  mealmind: { name: 'MealMind', dist: 'MealMind/app/dist', variable: 'MINDSUITE_MEALMIND_DIST' },
-  acctmind: { name: 'AcctMind', dist: 'AcctMind/apps/app/dist', variable: 'MINDSUITE_ACCTMIND_DIST' },
-};
+const WEB_EXPORTS = { acctmind: { name: 'AcctMind', dist: 'AcctMind/apps/app/dist', variable: 'MINDSUITE_ACCTMIND_DIST' } };
 
 /** An export built for `prefix`: its index.html loads its bundle from there and every script it names is in the folder. */
 async function checkExport(dir, name, prefix) {
@@ -61,172 +42,25 @@ async function digestTree(root) {
   return createHash('sha256').update(lines.join('')).digest('hex');
 }
 
-/** The CalMind app's package.json: the pinned CalMind desktop app. */
-function checkCalMindPackage(pkg, { dev = false } = {}) {
-  if (pkg?.name !== 'calmind-desktop' || pkg.productName !== 'CalMind') throw new Error('The selected CalMind source is not the CalMind desktop app.');
-  if (!dev && pkg.version !== pins.calmind.version) {
-    throw new Error(`The hosted CalMind requires ${pins.calmind.version} (runtime-pins.json); found ${pkg.version}.`);
-  }
-}
-
-/** What MindSuite takes from the CalMind app: its shell modules and its staged web export (and its package.json). */
-function isCalMindRuntimeFile(file) {
-  if (file.split('/').some(part => part.startsWith('.'))) return false;
-  return file === 'package.json' || file === 'shell/fonts/source-sans-3.woff2' || /^shell\/[^/]+\.cjs$/.test(file) || /^web\/.+/.test(file);
-}
-
-/** The package.json, shell/ and web/ files of a CalMind/apps/desktop folder, as paths with /. */
-async function desktopFiles(desktop) {
-  const files = ['package.json'];
-  for (const top of ['shell', 'web']) {
-    for (const entry of await readdir(join(desktop, top), { recursive: true, withFileTypes: true }).catch(() => [])) {
-      if (entry.isFile()) files.push(relative(desktop, join(entry.parentPath ?? entry.path, entry.name)).split(sep).join('/'));
-    }
-  }
-  return files;
-}
-
-/** The FILES of an asar archive, as paths with /: its listing names folders too, and a folder cannot be extracted. */
-function archiveFiles(asar, archive) {
-  // ASAR resolves nested paths using the host separator. Normalize after its lookup.
-  return asar.listPackage(archive).map(item => item.slice(1))
-    .filter(file => !('files' in asar.statFile(archive, file)))
-    .map(file => file.split(sep).join('/'));
-}
-
-/** Write the CalMind files named by `files` (paths with /) into build/calmind; read(file) gives the bytes. */
-async function copyCalMind(files, read, build) {
-  const target = join(build, 'calmind');
-  for (const file of files) {
-    if (!isCalMindRuntimeFile(file)) continue;
-    const dest = join(target, ...file.split('/'));
-    await mkdir(dirname(dest), { recursive: true });
-    await writeFile(dest, await read(file));
-  }
-  for (const file of ['shell/calmind.cjs', 'shell/preload.cjs', 'shell/appsignin.cjs', 'shell/local-app.cjs', 'web/index.html']) {
-    try { await access(join(target, file)); } catch { throw new Error(`The CalMind app lacks ${file}; build CalMind's desktop app with its web export staged (npm run stage).`); }
-  }
-  await checkExport(join(target, 'web'), 'CalMind', '/calmind/');
-  return target;
-}
-
-/** Facts about a hosted app bundle; throws unless it is intact, pinned and signed by a Developer ID. */
-async function inspectInstalled(app, name, release) {
-  const pin = pins[name];
-  await exec('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
-  const { stdout: bundleId } = await exec('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', join(app, 'Contents/Info.plist')]);
-  const { stdout: version } = await exec('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', join(app, 'Contents/Info.plist')]);
-  if (bundleId.trim() !== pin.bundleId || version.trim() !== pin.version) {
-    throw new Error(`The hosted ${name} runtime requires ${pin.bundleId} ${pin.version} (runtime-pins.json); found ${bundleId.trim()} ${version.trim()}.`);
-  }
-  const shown = await exec('/usr/bin/codesign', ['-dvv', app]).catch(error => error);
-  const signature = parseSignature(`${shown.stderr ?? ''}${shown.stdout ?? ''}`);
-  if (signature.adhoc || !signature.developerId || !signature.team) throw new Error(`The hosted ${name} app is not signed by a Developer ID.`);
-  const assessed = await exec('/usr/sbin/spctl', ['--assess', '--type', 'execute', '--verbose=4', app]).catch(error => error);
-  const notarized = /Notarized Developer ID/.test(`${assessed.stderr ?? ''}${assessed.stdout ?? ''}`);
-  if (release && (!notarized || !signature.hardened)) {
-    throw new Error(`A release hosts only the notarized, hardened ${name} build; this one is ${notarized ? 'notarized' : 'not notarized'} and ${signature.hardened ? 'hardened' : 'not hardened'}. Release ${name} first.`);
-  }
-  return { version: version.trim(), team: signature.team, notarized, hardened: signature.hardened };
-}
-
-const git = async (dir, args) => (await exec('git', ['-C', dir, ...args], { maxBuffer: 64 * 1024 * 1024 })).stdout;
-
-/**
- * A checkout of a hosted app: exactly the pinned commit, and (unless `built`) no tracked file changed. Returns { commit, tag }.
- * CalMind's export and stage regenerate files, so its checkout is `built`: the release workflow checks it is clean right
- * after the clone, before those, and stages only their output.
- */
-async function inspectCheckout(dir, name, { run = git, built = false } = {}) {
-  const pin = pins[name];
-  const commit = (await run(dir, ['rev-parse', 'HEAD'])).trim();
-  if (commit !== pin.commit) throw new Error(`The ${name} checkout is at ${commit.slice(0, 12)}, not the pinned ${pin.tag} (${pin.commit.slice(0, 12)}; runtime-pins.json).`);
-  if (built) return { commit, tag: pin.tag };
-  const changed = (await run(dir, ['status', '--porcelain', '--untracked-files=no'])).split('\n').filter(Boolean).map(line => line.slice(3));
-  if (changed.length) throw new Error(`The ${name} checkout has changed tracked files (${changed.join(', ')}); stage only the pinned ${pin.tag} as it is.`);
-  return { commit, tag: pin.tag };
-}
-
-/** macOS: the installed CalMind app. */
-async function stageInstalled(build, { env, release, calmindDev }) {
-  const asar = await import('@electron/asar');
-  let calFacts = null;
-  if (!calmindDev) {
-    const calApp = resolve(env.MINDSUITE_CALMIND_APP || '/Applications/CalMind.app');
-    try { await access(join(calApp, 'Contents/Info.plist')); } catch {
-      throw new Error(`MindSuite hosts the installed CalMind ${pins.calmind.version} app, and there is none at ${calApp}: install CalMind's desktop release, or set MINDSUITE_CALMIND_DEV to a staged CalMind/apps/desktop for development.`);
-    }
-    calFacts = await inspectInstalled(calApp, 'calmind', release);
-    const calArchive = join(calApp, 'Contents/Resources/app.asar');
-    checkCalMindPackage(JSON.parse(asar.extractFile(calArchive, 'package.json')));
-    const calDir = await copyCalMind(archiveFiles(asar, calArchive), async file => asar.extractFile(calArchive, file.split('/').join(sep)), build);
-    calFacts = { source: 'installed', ...calFacts, sha256: await digestTree(calDir), index: await digestFile(join(calDir, 'web', 'index.html')) };
-  }
-  return { source: 'installed', ...(calFacts && { team: calFacts.team, calmind: calFacts }) };
-}
-
-/** Windows and Linux: the pinned checkouts. */
-async function stageCheckouts(build, { env, run = git, calmindDev }) {
-  let calFacts = null;
-  if (!calmindDev) {
-    if (!env.MINDSUITE_CALMIND_SOURCE) throw new Error('Set MINDSUITE_CALMIND_SOURCE to a MindSuite checkout at the pinned CalMind (runtime-pins.json), with its desktop app staged.');
-    if (!pins.calmind.commit) throw new Error(`CalMind ${pins.calmind.version} is not released yet (runtime-pins.json has no commit); release CalMind's desktop app first.`);
-    const calRoot = resolve(env.MINDSUITE_CALMIND_SOURCE);
-    // The export and the stage write untracked build output only; the pinned commit is what is checked.
-    const facts = await inspectCheckout(calRoot, 'calmind', { run, built: true });
-    const desktop = join(calRoot, 'CalMind', 'apps', 'desktop');
-    const pkg = JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8'));
-    checkCalMindPackage(pkg);
-    const files = await desktopFiles(desktop);
-    const calDir = await copyCalMind(files, file => readFile(join(desktop, ...file.split('/'))), build);
-    calFacts = { source: 'git', version: pkg.version, ...facts, sha256: await digestTree(calDir), index: await digestFile(join(calDir, 'web', 'index.html')) };
-  }
-  return { source: 'git', ...(calFacts && { calmind: calFacts }) };
-}
-
-async function stage({ platform = process.platform, env = process.env, argv = process.argv, run = git, target = join(__dirname, 'runtime'), pins: testPins = null } = {}) {
-  pins = testPins ?? filePins;
-  try { return await stageWith({ platform, env, argv, run, target }); } finally { pins = filePins; }
-}
-
-async function stageWith({ platform, env, argv, run, target }) {
-  const release = argv.includes('--release') || env.MINDSUITE_STAGE_RELEASE === '1';
+async function stage({ platform = process.platform, env = process.env, argv = process.argv, target = join(__dirname, 'runtime'), suite = join(__dirname, '..') } = {}) {
+  const release = argv.includes('--release');
   const forIndex = argv.indexOf('--for');
   const wanted = forIndex >= 0 ? argv[forIndex + 1] : platform;
-  if (wanted !== platform) throw new Error(`a ${wanted} build is staged on ${wanted}, not on ${platform}: the hosted apps' native parts are the host's (the release workflow builds it)`);
-  const fromSource = platform !== 'darwin';
-  // Development only: a CalMind/apps/desktop folder (after its `npm run stage`) in place of the installed, pinned CalMind.
-  const calmindDev = env.MINDSUITE_CALMIND_DEV ? resolve(env.MINDSUITE_CALMIND_DEV) : null;
-  if (calmindDev && release) throw new Error('A release hosts only the installed, pinned CalMind app; MINDSUITE_CALMIND_DEV is for development.');
-  if (release && !pins.calmind.commit) throw new Error(`A release hosts CalMind ${pins.calmind.version}, which is not released yet (runtime-pins.json has no commit).`);
-  const exports = {};
-  for (const [key, { name, dist, variable }] of Object.entries(WEB_EXPORTS)) {
-    exports[key] = resolve(env[variable] || join(__dirname, '..', dist));
-    await checkExport(exports[key], name, localApps[key].prefix);
-  }
-
+  if (wanted !== platform) throw new Error(`a ${wanted} build is staged on ${wanted}, not on ${platform}`);
   const build = await mkdtemp(join(dirname(target), 'runtime-'));
   try {
-    const web = {};
-    for (const [key, source] of Object.entries(exports)) {
+    const manifest = { release, platform };
+    for (const [key, { name, dist, variable }] of Object.entries(WEB_EXPORTS)) {
+      if (release && env[variable]) throw new Error(`A release carries this checkout's ${name}; ${variable} is for development.`);
+      const source = resolve(env[variable] || join(suite, dist));
+      await checkExport(source, name, localApps[key].prefix);
       await cp(source, join(build, key), { recursive: true, filter: file => !['.sources.json', 'sw.js'].includes(relative(source, file)) });
-      web[key] = { sha256: await digestFile(join(source, 'index.html')), files: await digestTree(join(build, key)) };
+      const { version } = JSON.parse(await readFile(join(suite, name, 'package.json'), 'utf8'));
+      manifest[key] = { version, sha256: await digestFile(join(source, 'index.html')), files: await digestTree(join(build, key)) };
     }
-    let calDev = null;
-    if (calmindDev) {
-      const pkg = JSON.parse(await readFile(join(calmindDev, 'package.json'), 'utf8'));
-      checkCalMindPackage(pkg, { dev: true });
-      const files = await desktopFiles(calmindDev);
-      const calDir = await copyCalMind(files, file => readFile(join(calmindDev, ...file.split('/'))), build);
-      calDev = { source: 'dev', version: pkg.version, sha256: await digestTree(calDir), index: await digestFile(join(calDir, 'web', 'index.html')) };
-    }
-    const hosted = fromSource ? await stageCheckouts(build, { env, run, calmindDev }) : await stageInstalled(build, { env, release, calmindDev });
-    if (calDev) hosted.calmind = calDev;
     // What went into this build, kept inside the app (resources/mindsuite-local/MANIFEST.json) and read by the release tools.
-    // calmind.index is the SHA-256 of the hosted CalMind's web/index.html: the bundle CalMind's carry-over gate ran on
-    // (tools/calmind-carryover-gate.cjs) must be this one before a release is published.
-    const manifest = { release, platform, ...hosted, ...web };
     await writeFile(join(build, 'MANIFEST.json'), JSON.stringify(manifest, null, 2) + '\n');
+    checkNoCopies(listFolder(build));
     await rm(target, { recursive: true, force: true });
     await rename(build, target);
     return manifest;
@@ -235,8 +69,7 @@ async function stageWith({ platform, env, argv, run, target }) {
   }
 }
 
-module.exports = {
-  archiveFiles, stage, digestTree, isCalMindRuntimeFile, inspectCheckout, checkExport, WEB_EXPORTS };
+module.exports = { stage, digestTree, checkExport, WEB_EXPORTS };
 
 if (require.main === module) {
   stage().catch(error => {

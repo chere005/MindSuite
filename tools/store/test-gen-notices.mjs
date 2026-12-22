@@ -38,7 +38,7 @@ test('notices cover locked packages, include separately shipped assets, and reje
   assert.equal(catalog.texts[catalog.apps.MealMind.find((entry) => entry.name === 'Bundled model').text], 'Model notice.');
   const desktopNotices = fs.readFileSync(path.join(root, 'Desktop/THIRD-PARTY-NOTICES.txt'), 'utf8');
   assert.match(desktopNotices, /Example notice/);
-  assert.match(desktopNotices, /Bundled CalMind[\s\S]*Example notice/);
+  assert.doesNotMatch(desktopNotices, /CalMind/, 'MindSuite Desktop carries no CalMind');
   assert.match(fs.readFileSync(path.join(root, 'ReadMind/public/licenses.html'), 'utf8'), /Copyright the app authors/);
   sample.integrity = 'sha512-replacement';
   write('AcctMind/package-lock.json', locks);

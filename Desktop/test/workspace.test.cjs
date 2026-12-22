@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { restore, select, toggle, paneBounds } = require('../workspace.cjs');
-const { assetPath, contentSecurityPolicy, localApps } = require('../local-apps.cjs');
+const { assetPath, contentSecurityPolicy, localApps, CALMIND_PARTITION, MEALMIND } = require('../local-apps.cjs');
 const { visible, shownSpacers } = require('../picker.js');
 const layout = ({ picker, ...state }) => state;
 
@@ -64,25 +64,21 @@ test('wide panes share the width and narrow panes stack below the toolbar', () =
   ]);
 });
 
-test('MealMind and AcctMind are served from their own paths and each local page runs under the Tauri shells\' policy', () => {
+test('AcctMind is served from its own path under the Tauri shells\' policy, and it is the only app with local files', () => {
   const asset = (url, key) => assetPath(new URL(url, 'https://seancheren.com'), localApps[key].prefix);
-  assert.equal(asset('/MealMind/', 'mealmind'), 'index.html');
-  assert.equal(asset('/MealMind/_expo/b.js', 'mealmind'), '_expo/b.js');
-  assert.equal(asset('/calmind/api/index.php', 'mealmind'), null, 'MealMind syncs through CalMind\'s API on the network');
+  assert.equal(asset('/AcctMind/', 'acctmind'), 'index.html');
+  assert.equal(asset('/calmind/api/index.php', 'acctmind'), null);
   assert.equal(asset('/AcctMind/_expo/c.js', 'acctmind'), '_expo/c.js');
   assert.equal(asset('/AcctMind/%E0%A4%A', 'acctmind'), '', 'a malformed escape is refused, not thrown');
   assert.equal(localApps.acctmind.network, false, 'AcctMind never reaches a network');
-  assert.deepEqual(Object.values(localApps).map(app => app.partition).length, new Set(Object.values(localApps).map(app => app.partition)).size);
+  const partitions = [localApps.acctmind.partition, CALMIND_PARTITION, MEALMIND.partition];
+  assert.deepEqual(partitions, ['persist:acctmind-local', 'persist:calmind-local', 'persist:mealmind-local'], 'the sessions people already have');
   const csp = contentSecurityPolicy('<script id="x">boot()</script><script src="/a.js"></script>');
   assert.match(csp, /script-src 'self' 'sha256-[A-Za-z0-9+/]+=*'(;|$)/);
   assert.equal((csp.match(/sha256-/g) || []).length, 1, 'only the inline script is hashed');
   for (const directive of ["object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-src 'none'", "connect-src 'self'"]) assert(csp.includes(directive), directive);
   assert(!csp.includes('wasm-unsafe-eval') && !/connect-src[^;]*blob:/.test(csp), 'no app gets the photo reader\'s additions by default');
-  // MealMind's photo reader: onnxruntime-web compiles wasm and reads the picked photo from its blob: URL.
-  const meal = contentSecurityPolicy('<script>boot()</script>', localApps.mealmind.csp);
-  assert.match(meal, /script-src 'self' 'wasm-unsafe-eval' 'sha256-[A-Za-z0-9+/]+=*'(;|$)/);
-  assert(meal.includes("connect-src 'self' blob:;"), meal);
-  assert.equal(localApps.calmind, undefined, 'CalMind is the CalMind app\'s own (calmind-host.cjs), not a table entry here');
+  assert.deepEqual(Object.keys(localApps), ['acctmind']);
   assert.equal(localApps.acctmind.csp, undefined);
 });
 
