@@ -120,8 +120,14 @@ test('a stranger requests, the busy hour is not offered, and the owner answers a
   // Accept Sam, decline Bob, propose Cee a new hour on the same day.
   await rows.filter({ hasText: 'Sam' }).getByTestId('request-accept').click();
   await expect(page.getByTestId('requests-msg')).toContainText('Accepted');
+  // Bob's mail fails: he is declined all the same, and the page says he was not told.
+  await page.route('**/*', (route) => (route.request().postData()?.includes('"meetreq_mail"')
+    ? route.fulfill({ status: 429, contentType: 'application/json', body: '{"ok":false,"error":"too many answers sent"}' })
+    : route.fallback()));
   await rows.filter({ hasText: 'Bob' }).getByTestId('request-decline').click();
   await expect(rows).toHaveCount(1);
+  await expect(page.getByTestId('requests-msg')).toHaveText(/^Declined\. The email to .+ could not be sent\.$/);
+  await page.unroute('**/*');
   await rows.filter({ hasText: 'Cee' }).getByTestId('request-newtime').click();
   await page.getByTestId('request-time').fill('11am');
   await page.getByTestId('request-savetime').click();

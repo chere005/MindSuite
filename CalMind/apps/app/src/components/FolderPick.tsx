@@ -87,7 +87,7 @@ export function FolderPick({ app }: { app: 'reminders' | 'notes' }) {
 
   return (
     <>
-      <Pressable testID={`pick-${app}`} style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
+      <Pressable testID={`pick-${app}`} accessibilityRole="button" accessibilityLabel="Choose folders" style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
         {/* One folder = its colour; several = the pie; everything on = the rainbow. */}
         <PieDot rainbow={!active && hidden.length === 0 && hiddenShared.length === 0} colors={active ? [active.payload.color] : visible.map((f) => f.payload.color)} size={16} />
       </Pressable>

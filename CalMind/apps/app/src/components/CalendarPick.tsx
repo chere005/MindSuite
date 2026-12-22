@@ -84,7 +84,7 @@ export function CalendarPick({ renderImport, subscriptionLabel }: CalendarPickPr
 
   return (
     <>
-      <Pressable testID="pick-calendar" style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
+      <Pressable testID="pick-calendar" accessibilityRole="button" accessibilityLabel="Choose calendars" style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
         {/* Visible SHARED calendars are in the pie too — the half that made
             isolating a partner's calendar possible at all: a view holding
             only theirs used to draw a blank button (TODO §1, decided

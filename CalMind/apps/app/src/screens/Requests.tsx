@@ -102,10 +102,13 @@ export function Requests({ onClose }: { onClose: () => void }) {
   const dayLabel = (iso: string) =>
     new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
-  /** Fired and forgotten: the answer must not hang on the mail. */
-  const mail = (id: string, to: string, kind: 'accepted' | 'declined' | 'newtime', when: string) => {
+  /** Say what was done and mail the guest. The answer does not wait for the mail; if the mail fails, that is said too. */
+  const answer = (r: Rec<'meetreq'>, kind: 'accepted' | 'declined' | 'newtime', when: string, done: string) => {
+    setMsg(done);
     if (!session) return;
-    void apiPost(session.serverUrl, { action: 'meetreq_mail', id, to, kind, when }, session.token).catch(() => {});
+    const failed = () => setMsg(`${done} The email to ${r.payload.email} could not be sent.`);
+    apiPost<{ sent?: string }>(session.serverUrl, { action: 'meetreq_mail', id: r.id, to: r.payload.email, kind, when }, session.token)
+      .then(({ sent }) => { if (sent === 'not-sent' || sent === 'MAIL REFUSED') failed(); }, failed);
   };
 
   const accept = (r: Rec<'meetreq'>) => {
@@ -123,14 +126,12 @@ export function Requests({ onClose }: { onClose: () => void }) {
       e.put({ id: newId(), type: 'event', updated: 0, payload: meetreqEvent(r.payload, calId, ord) });
       e.del(r.id);
     });
-    mail(r.id, r.payload.email, 'accepted', `${r.payload.date} ${timeLabel(r.payload.time, clock24)}`);
-    setMsg(`Accepted — on the calendar, ${dayLabel(r.payload.date)} ${timeLabel(r.payload.time, clock24)}.`);
+    answer(r, 'accepted', `${r.payload.date} ${timeLabel(r.payload.time, clock24)}`, `Accepted — on the calendar, ${dayLabel(r.payload.date)} ${timeLabel(r.payload.time, clock24)}.`);
   };
 
   const decline = (r: Rec<'meetreq'>) => {
     mutate((e) => e.del(r.id));
-    mail(r.id, r.payload.email, 'declined', '');
-    setMsg('Declined.');
+    answer(r, 'declined', '', 'Declined.');
   };
 
   const saveNewTime = () => {
@@ -142,8 +143,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
       return;
     }
     mutate((e) => e.put({ ...retiming, payload: { ...retiming.payload, date, time: t, status: 'proposed' } }));
-    mail(retiming.id, retiming.payload.email, 'newtime', `${date} ${timeLabel(t, clock24)}`);
-    setMsg(`Proposed ${dayLabel(date)} ${timeLabel(t, clock24)} to ${retiming.payload.name}.`);
+    answer(retiming, 'newtime', `${date} ${timeLabel(t, clock24)}`, `Proposed ${dayLabel(date)} ${timeLabel(t, clock24)} to ${retiming.payload.name}.`);
     setRetiming(null);
     setNewDate(null);
     setTimeField('');

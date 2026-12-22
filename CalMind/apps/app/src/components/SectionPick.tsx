@@ -45,7 +45,7 @@ export function SectionPick() {
 
   return (
     <>
-      <Pressable testID="pick-habits" style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
+      <Pressable testID="pick-habits" accessibilityRole="button" accessibilityLabel="Choose sections" style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
         {/* size={16} explicitly, like the other three pickers. Passing
             nothing took PieDot's own default of 22, so the Habits button drew
             a glyph 6px wider than the identical button on Reminders, Notes

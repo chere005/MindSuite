@@ -106,7 +106,7 @@ export function FolderPick({ app, open: openProp, onClose, button = true }: {
   return (
     <>
       {button && (
-        <Pressable testID={`pick-${app}`} style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
+        <Pressable testID={`pick-${app}`} accessibilityRole="button" accessibilityLabel="Choose folders" style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
           <FolderDot app={app} size={16} />
         </Pressable>
       )}
