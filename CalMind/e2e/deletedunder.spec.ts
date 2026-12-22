@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { enroll, signIn } from './account';
 
 /**
@@ -30,6 +30,11 @@ test('a note deleted on another device leaves its editor gracefully, not blank',
   await page.getByTestId('note-back').click();
   await page.waitForTimeout(2_000); // let the push land
 
+  // This device hears nothing until the reload below: its own live sync would otherwise take the row away before it is
+  // opened, whenever the other device's half of this takes longer than one poll.
+  const deaf = (route: Route) => route.abort();
+  await page.route('**/api/index.php*', deaf);
+
   // The other device deletes it.
   const other = await context.browser()!.newContext();
   const p2 = await other.newPage();
@@ -54,6 +59,7 @@ test('a note deleted on another device leaves its editor gracefully, not blank',
   await expect(page.getByTestId('note-body-view')).toBeVisible();
 
   // The delete arrives. The editor's record vanishes under it.
+  await page.unroute('**/api/index.php*', deaf);
   await page.reload();
   await page.getByTestId('tab-notes').click();
 
