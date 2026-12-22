@@ -13,6 +13,7 @@ import { CheckMark } from '../components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { prefsOf, prefsPut, searchRecords, type SearchHit, type SearchKind, type SearchSort } from '@calmind/core';
 import { useStore } from '../store';
+import { Chevron } from '../components/Chevron';
 import { themed, T } from '../theme';
 import { CircleBtn, Field, Scroll } from '../ui';
 import { Dropdown } from '../components/Dropdown';
@@ -73,7 +74,7 @@ export function Search({ onClose, onOpen }: { onClose: () => void; onOpen: (hit:
         <View style={s.controls}>
           <Pressable testID="search-kinds" style={s.kindsPill} onPress={() => setKindsOpen(true)}>
             <Text style={s.kindsText} numberOfLines={1}>{filterLabel}</Text>
-            <Text style={s.chev}>⌄</Text>
+            <Chevron open size={10} />
           </Pressable>
           <Dropdown
             testID="search-sort"
@@ -137,7 +138,6 @@ const s = themed(() => StyleSheet.create({
     borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: T.surface, flexShrink: 1,
   },
   kindsText: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  chev: { color: T.dim, fontSize: 13 },
   dirBtn: {
     width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: T.line,
     backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center',

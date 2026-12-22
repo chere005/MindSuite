@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
 import { CheckMark } from './components/CheckMark';
 import { addDays, monthLabel } from '@acctmind/core';
-import { CogIcon } from './Icons';
+import { Arrow, CogIcon } from './Icons';
 import * as shared from './icloudfile';
 import { SPACE, T, TAP } from './theme';
 import { ACCOUNT_RING, topBarColors } from './TopBar';
@@ -130,7 +130,7 @@ export function AppMenu({ readOnly = false, openSignal = 0, onImport, onExport, 
                       accessibilityLabel="Start a day earlier"
                       testID="menu-start-prev"
                     >
-                      <Text style={styles.startArrow}>‹</Text>
+                      <Arrow to="left" size={12} color={T.text} />
                     </Pressable>
                     <Text style={styles.startMonth} testID="menu-start-day">{shortDay(start)}</Text>
                     <Pressable
@@ -140,7 +140,7 @@ export function AppMenu({ readOnly = false, openSignal = 0, onImport, onExport, 
                       accessibilityLabel="Start a day later"
                       testID="menu-start-next"
                     >
-                      <Text style={styles.startArrow}>›</Text>
+                      <Arrow to="right" size={12} color={T.text} />
                     </Pressable>
                   </View>
                 )}

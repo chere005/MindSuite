@@ -45,6 +45,19 @@ export function ReportsIcon({ color = T.dim, size = 22 }: { color?: string; size
 }
 
 /**
+ * The one arrow for a menu, a fold and a step to the month beside this one. A typed ⌄ or ‹ hangs on its text baseline, so it sat low
+ * in a row and off centre in a round button; this one turns about its own middle.
+ */
+const TURN = { down: '0deg', up: '180deg', left: '90deg', right: '-90deg' } as const;
+export function Arrow({ to = 'down', size = 10, color = T.dim }: { to?: keyof typeof TURN; size?: number; color?: string }) {
+  return (
+    <Svg accessible={false} aria-hidden width={size} height={size} viewBox="0 0 12 12" style={{ transform: [{ rotate: TURN[to] }] }}>
+      <Path d="M1.5 3.75 L6 8.25 L10.5 3.75" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/**
  * A stroked cross.
  *
  * Not a `+` in a Text: the line box reserves descender space a plus never

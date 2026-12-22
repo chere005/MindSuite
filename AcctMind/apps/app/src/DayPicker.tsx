@@ -13,6 +13,7 @@ import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useState } from 'react';
 import { WEEKDAYS, addMonths, monthGrid, monthLabel, startOfMonth, today } from '@acctmind/core';
+import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 type Props = {
@@ -50,7 +51,7 @@ export function DayPicker({ visible, value, onPick, onCancel }: Props) {
               accessibilityLabel="Previous month"
               testID="month-prev"
             >
-              <Text style={styles.arrowText}>‹</Text>
+              <Arrow to="left" size={15} color={T.accent} />
             </Pressable>
             <Text style={styles.month} testID="month-label">{monthLabel(month)}</Text>
             <Pressable
@@ -59,7 +60,7 @@ export function DayPicker({ visible, value, onPick, onCancel }: Props) {
               accessibilityLabel="Next month"
               testID="month-next"
             >
-              <Text style={styles.arrowText}>›</Text>
+              <Arrow to="right" size={15} color={T.accent} />
             </Pressable>
           </View>
 
@@ -124,7 +125,6 @@ const styles = StyleSheet.create({
   // TAP square: hitSlop is a no-op under react-native-web, so a control is
   // exactly as big as it is drawn here. Draw it big enough.
   arrow: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
-  arrowText: { color: T.accent, fontSize: 28, lineHeight: 32 },
   month: { color: T.text, fontSize: 17, fontWeight: '600' },
   week: { flexDirection: 'row' },
   weekday: {

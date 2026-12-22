@@ -6,6 +6,7 @@ import {
 } from '@acctmind/core';
 import type { CategoryRulesProps } from '../AutoCategorize';
 import { Dot } from '../Dot';
+import { Arrow } from '../Icons';
 import { SPACE, T, TAP } from '../theme';
 import { Btn, SELECTED_ROW } from './shared';
 import { WideDialog } from './WideDialog';
@@ -137,7 +138,7 @@ export function WideCategoryRules({
               <Text style={[styles.pathText, styles.pickValue, chosen === undefined && styles.hint]} numberOfLines={2} testID="category-value">
                 {chosen?.name ?? 'Choose a budget line'}
               </Text>
-              <Text style={styles.hint}>{pickerOpen ? '⌃' : '⌄'}</Text>
+              <Arrow to={pickerOpen ? 'up' : 'down'} />
             </Pressable>
             {pickerOpen && (
               <DestinationPicker

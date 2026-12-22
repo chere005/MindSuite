@@ -131,14 +131,15 @@ const s = themed(() => StyleSheet.create({
   account: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   // A block of its own, so a narrow bar ends the name in the shared ellipsis instead of cutting it mid-letter.
   titleClip: (isWeb ? { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : {}) as object,
-  title: { fontSize: 24, fontWeight: '500', lineHeight: 28, color: T.text, fontFamily: FONT },
+  title: { fontSize: 24, fontWeight: '800', lineHeight: 28, color: T.text, fontFamily: FONT },
   status: { fontSize: 11, color: T.dim, maxWidth: 110 },
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   pickerSlot: { flexDirection: 'row', alignItems: 'center' },
   target: { height: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   face: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: T.line, backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center' },
   icon44: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  toolbar: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, minWidth: 0 },
+  // One pixel down: the bar above is opaque to its last pixel, which lies over this row (its marginBottom), and it hid the pill's top line.
+  toolbar: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, minWidth: 0, top: 1 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0, width: '100%' },
   pill: { borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
   pillText: { fontSize: 13, color: T.text },

@@ -532,9 +532,9 @@ const s = themed(() => StyleSheet.create({
   // 2026-08-13) after 32 → 26 → 32 → 26. A 22 was briefly tried on a misread
   // instruction and reverted unshipped.
   pillCompact: { height: 26, paddingVertical: 3 },
-  pillPrimary: { backgroundColor: T.accentInk, borderColor: T.accentInk },
+  pillPrimary: { backgroundColor: T.accent, borderColor: T.accent },
   pillText: { color: T.text, fontSize: 14 },
-  pillTextPrimary: { color: T.accent, fontWeight: '600' },
+  pillTextPrimary: { color: T.accentInk, fontWeight: '600' },
   circle: {
     borderWidth: 1,
     borderColor: T.line,

@@ -18,6 +18,7 @@ import {
 import { CategoryPick } from './CategoryPick';
 import { DayPicker } from './DayPicker';
 import { Toggle } from './Toggle';
+import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 export type TxnFormProps = {
@@ -636,7 +637,7 @@ function AccountSelect({ accounts, value, onPick }: {
         testID="account-select"
       >
         <Text style={[styles.pillText, styles.grow]} numberOfLines={1}>{current?.name ?? 'Pick an account'}</Text>
-        <Text style={styles.chev}>⌄</Text>
+        <Arrow />
       </Pressable>
       {open && (
         <View style={styles.options}>
@@ -713,7 +714,6 @@ export const styles = StyleSheet.create({
   },
   pillText: { color: T.text, fontSize: 14 },
   grow: { flex: 1 },
-  chev: { color: T.dim, fontSize: 13 },
   select: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: 36, borderRadius: 8,
     paddingHorizontal: SPACE.md, backgroundColor: T.card,

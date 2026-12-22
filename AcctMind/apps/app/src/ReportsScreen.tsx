@@ -26,6 +26,7 @@ import {
 import { Dot } from './Dot';
 import { ColumnChart, Donut, type Column } from './ReportCharts';
 import { TopBar } from './TopBar';
+import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 type Report = 'spending' | 'trends' | 'flow';
@@ -137,7 +138,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
             <Text style={styles.pickText} numberOfLines={1}>
               <Text style={styles.dim}>Category </Text>{categoryFilterLabel(category, store)}
             </Text>
-            <Text style={styles.caret}>{picking ? '⌃' : '⌄'}</Text>
+            <Arrow to={picking ? 'up' : 'down'} color={T.accent} />
           </Pressable>
           {picking && (
             <View style={styles.pickList} testID="report-category-list">
@@ -301,7 +302,7 @@ function SpendingReport({ breakdown, drill, onDrill, wide, width }: {
                     <Text style={styles.barName} numberOfLines={1} testID="report-row-name">{r.name}</Text>
                     <Text style={styles.barShare} testID="report-row-share">{shareLabel(r.share)}</Text>
                     <Text style={[styles.barAmount, r.amount < 0 && styles.pos]} testID="report-row-amount">{formatAmount(r.amount)}</Text>
-                    <Text style={styles.chev}>{drills ? '›' : ''}</Text>
+                    <View style={styles.chev}>{drills && <Arrow to="right" />}</View>
                   </View>
                   <View style={styles.track}>
                     {r.amount > 0 && max > 0 && (
@@ -440,7 +441,6 @@ const styles = StyleSheet.create({
     minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start', maxWidth: '100%',
   },
   pickText: { color: T.text, fontSize: 14, flexShrink: 1 },
-  caret: { color: T.accent, fontSize: 14 },
   pickList: {
     backgroundColor: T.card, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
     maxWidth: 420, marginBottom: SPACE.sm, overflow: 'hidden',
@@ -472,7 +472,7 @@ const styles = StyleSheet.create({
   barName: { flex: 1, color: T.text, fontSize: 15 },
   barShare: { color: T.dim, fontSize: 13, minWidth: 38, textAlign: 'right', fontVariant: ['tabular-nums'] },
   barAmount: { color: T.text, fontSize: 15, fontWeight: '500', minWidth: 92, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  chev: { color: T.dim, fontSize: 16, width: 10 },
+  chev: { width: 10, alignItems: 'center' },
   pos: { color: T.positive },
   track: { height: 6, borderRadius: 3, backgroundColor: T.card, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3 },

@@ -12,6 +12,7 @@ import {
   EMPTY_TXN_FILTER, INCOME, INCOME_NAME, formatAmount, formatDay, prepareLedgerTable, quickDraft, splitLabel, today,
   type Account, type AmountMode, type Category, type CategoryChoice, type CategoryRule, type Draft, type Txn,
 } from '@acctmind/core';
+import { Arrow } from '../Icons';
 import { T } from '../theme';
 import { useProgressive } from '../progressive';
 import { AcceptCategory } from '../AcceptCategory';
@@ -264,7 +265,7 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
           testID={canFile ? 'wide-row-category-pick' : undefined}
         >
           <Text style={[styles.td, styles.grow, cat === null && styles.dim]} numberOfLines={1} testID="wide-row-category">{category}</Text>
-          {canFile && <Text aria-hidden style={styles.chevron}>⌄</Text>}
+          {canFile && <View style={styles.chevron}><Arrow size={9} /></View>}
         </Pressable>
         {!readOnly && txn.categoryNeedsReview && cat !== null && (
           <AcceptCategory name={txn.name} category={cat} onPress={() => h.onAcceptCategory(txn)} />
@@ -389,7 +390,7 @@ const styles = StyleSheet.create({
   categoryCell: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
   categoryButton: { flex: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', gap: 4, alignItems: 'center', borderRadius: 4 },
   categoryPressed: { backgroundColor: T.card },
-  chevron: { color: T.dim, fontSize: 13, paddingRight: 3 },
+  chevron: { paddingRight: 3 },
   amountCells: { flexDirection: 'row', gap: COLUMN_GAP, alignItems: 'center', alignSelf: 'stretch' },
   name: { fontWeight: '500' },
   dim: { color: T.dim },

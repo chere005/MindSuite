@@ -8,7 +8,7 @@ import {
 } from '@acctmind/core';
 import { CategoryMenu, NO_CATEGORY } from './CategoryPick';
 import { DayPicker } from './DayPicker';
-import { XIcon } from './Icons';
+import { Arrow, XIcon } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 const DATES = [['from', 'From'], ['through', 'Through']] as const;
@@ -53,7 +53,7 @@ export function TransactionFilters({ value, categories, choices, onApply, onClos
               testID="txn-filter-category"
             >
               <Text style={styles.value} numberOfLines={1}>{categoryName}</Text>
-              <Text style={styles.secondary}>⌄</Text>
+              <Arrow />
             </Pressable>
             <Text style={styles.label}>Date range</Text>
             <View style={styles.columns}>

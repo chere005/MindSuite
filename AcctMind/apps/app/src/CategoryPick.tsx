@@ -20,6 +20,7 @@ import { Text, TextInput } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { INCOME, INCOME_NAME, filterByName, type Category, type CategoryChoice } from '@acctmind/core';
 import { Dot } from './Dot';
+import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 /** What an unfiled transaction reads as — the Budget tab's word for it too. */
@@ -56,7 +57,7 @@ export function CategoryPick({ categories, lines, value, onPick, allowNone = tru
         <Text style={[styles.value, compact && styles.valueCompact, chosen === null && styles.none]} numberOfLines={1} testID={testID === 'category-button' ? 'category-value' : `${testID}-value`}>
           {label}
         </Text>
-        <Text style={styles.chev}>⌄</Text>
+        <Arrow />
       </Pressable>
 
       {open && (
@@ -185,7 +186,6 @@ const styles = StyleSheet.create({
   valueCompact: { fontSize: 14, fontWeight: '400' },
   none: { color: T.dim },
   split: { color: T.accent },
-  chev: { color: T.dim, fontSize: 13 },
   rowGroup: { color: T.gold, fontSize: 13, flexShrink: 0 },
   backdrop: { flex: 1, backgroundColor: '#00000088' },
   wideBackdrop: { justifyContent: 'center', alignItems: 'center' },

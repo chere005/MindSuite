@@ -11,6 +11,7 @@ import { Text } from './Typography';
 import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Dot, RainbowDot } from './Dot';
+import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 export type Section = { id: string; name: string; color: string };
@@ -69,7 +70,7 @@ export function SectionPick({
             <Text style={styles.buttonText} numberOfLines={1} testID="section-pick-label">
               {active === null ? `All ${label}` : active.name}
             </Text>
-            <Text style={styles.chev}>⌄</Text>
+            <Arrow />
           </>
         )}
       </Pressable>
@@ -144,7 +145,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
     backgroundColor: T.card, alignItems: 'center', justifyContent: 'center',
   },
-  chev: { color: T.dim, fontSize: 13 },
   backdrop: { flex: 1, backgroundColor: '#00000088' },
   menu: {
     marginHorizontal: SPACE.lg, maxHeight: 420, borderRadius: 14,

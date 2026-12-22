@@ -29,6 +29,7 @@ import { sectionLimits, useProgressive, type DrawnSection } from './progressive'
 import { useRowDrag, type RowDrag } from './rowdrag';
 import { TipBubble, useTip } from './Tip';
 import { BarRow, CircleBtn, TopBar } from './TopBar';
+import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
 import { useIsReadOnly } from './readonly';
 
@@ -789,7 +790,7 @@ function Section({
           accessibilityHint="Hold to fold or unfold every account"
           testID={`account-head-${account.id}`}
         >
-          <Text style={[styles.chev, shut && styles.chevShut]}>⌄</Text>
+          <View style={styles.chev}><Arrow to={shut ? 'right' : 'down'} /></View>
           <Dot colors={[account.color]} size={11} />
           <Text style={styles.headName} numberOfLines={1}>{account.name}</Text>
         </Pressable>
@@ -1792,8 +1793,7 @@ const styles = StyleSheet.create({
   // A 20x20 box, not the glyph's own. Written with a width and no height the
   // box IS the chevron — 7pt tall against the 20 everything else gets — and
   // on the web, where hitSlop does nothing, that is the whole target.
-  chev: { color: T.dim, fontSize: 15, width: 20, height: 20, lineHeight: 20, textAlign: 'center' },
-  chevShut: { transform: [{ rotate: '-90deg' }] },
+  chev: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   // GOLD, and the only gold on the screen. CalMind's `secName` exactly: a
   // section is not a row, and a grey heading over grey rows is a list with no
   // shape to it — which is what "looks terrible" was looking at.

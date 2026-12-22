@@ -9,6 +9,7 @@
 import { useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
+import { Chevron } from './Chevron';
 import { Scroll } from '../ui';
 import { themed, T } from '../theme';
 
@@ -49,7 +50,7 @@ export function Dropdown({
         <Text style={[s.text, gold && s.textGold]} numberOfLines={1}>
           {current}
         </Text>
-        <Text style={[s.chev, gold && s.textGold]}>⌄</Text>
+        <Chevron open size={10} color={gold ? T.gold : undefined} />
       </Pressable>
         {(open || Platform.OS !== 'web') && <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}
           onDismiss={() => {
@@ -102,7 +103,6 @@ const s = themed(() => StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   text: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
   textGold: { color: T.gold },
-  chev: { color: T.dim, fontSize: 13 },
   backdrop: { flex: 1, backgroundColor: '#0009', alignItems: 'center', justifyContent: 'center', padding: 24 },
   menu: {
     width: '100%',

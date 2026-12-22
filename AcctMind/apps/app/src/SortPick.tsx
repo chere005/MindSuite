@@ -17,6 +17,7 @@ import { Text } from './Typography';
 import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SortMode } from '@acctmind/core';
+import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 const MODES: [SortMode, string][] = [
@@ -48,7 +49,7 @@ export function SortPick({ mode, onPick, visible, onOpen, onClose }: {
         <Text style={styles.buttonText} numberOfLines={1} testID="sort-pick-label">
           {NAME(mode)}
         </Text>
-        <Text style={styles.chev}>⌄</Text>
+        <Arrow />
       </Pressable>
 
       {visible && (
@@ -87,7 +88,6 @@ const styles = StyleSheet.create({
     minHeight: TAP, paddingLeft: SPACE.sm,
   },
   buttonText: { color: T.text, fontSize: 15, fontWeight: '600' },
-  chev: { color: T.dim, fontSize: 13 },
   backdrop: { flex: 1, backgroundColor: '#00000088' },
   menu: {
     marginHorizontal: SPACE.lg, borderRadius: 14,

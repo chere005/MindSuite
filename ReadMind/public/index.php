@@ -694,7 +694,6 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .ms-app-bar .backbtn.exitedit { display: none; background: var(--bg); border-color: var(--line); color: var(--text); font-size: 1.2rem; }
     body.editing .backbtn.exitedit { display: inline-flex; }
     body.editing .backbtn.goback { display: none; }
-    body .ms-app-bar .ms-app-title { font-weight: 500; }
     .htitle h1 { font-size: 1.35rem; }
     .htitle .ht-sub { font-size: 1.05rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 52vw; }
 

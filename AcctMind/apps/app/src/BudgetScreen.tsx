@@ -48,6 +48,7 @@ import { SectionPick } from './SectionPick';
 import { SpendingPreview } from './SpendingPreview';
 import { Tip, TipBubble, useTip } from './Tip';
 import { BarRow, CircleBtn, TopBar } from './TopBar';
+import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
 
 export type LinePick = {
@@ -551,7 +552,7 @@ export function BudgetScreen({
             accessibilityLabel="Previous month"
             testID="budget-month-prev"
           >
-            <Text style={styles.monthArrowText}>‹</Text>
+            <Arrow to="left" size={13} color={T.accent} />
           </Pressable>
           <Text style={styles.monthName} testID="budget-month">{monthName(budgetMonth)}</Text>
           <Pressable
@@ -561,7 +562,7 @@ export function BudgetScreen({
             accessibilityLabel="Next month"
             testID="budget-month-next"
           >
-            <Text style={styles.monthArrowText}>›</Text>
+            <Arrow to="right" size={13} color={T.accent} />
           </Pressable>
         </View>
       </BarRow>
@@ -649,7 +650,7 @@ export function BudgetScreen({
                 accessibilityHint="Hold to fold or unfold every category"
                 testID="category-head-none"
               >
-                <Text style={[styles.chev, collapsed.includes(NONE) && styles.chevShut]}>⌄</Text>
+                <View style={styles.chev}><Arrow to={collapsed.includes(NONE) ? 'right' : 'down'} /></View>
                 <Dot colors={[T.faint]} size={11} />
                 <Text style={styles.headName} numberOfLines={1}>No category</Text>
                 <Money style={styles.headNum} cents={total(loose)} testID="category-none-total" tone />
@@ -868,7 +869,7 @@ function CategorySection({
             accessibilityHint="Hold to fold or unfold every category"
             testID={`category-head-${category.id}`}
           >
-            <Text style={[styles.chev, shut && styles.chevShut]}>⌄</Text>
+            <View style={styles.chev}><Arrow to={shut ? 'right' : 'down'} /></View>
             <Dot colors={[category.color]} size={11} />
           </Pressable>
           {edit && naming === category.id ? (
@@ -1514,7 +1515,6 @@ const styles = StyleSheet.create({
   // with a shrinkable view name until 2026-09-21 and has it to itself now.
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 0 },
   monthArrow: { minWidth: TAP, minHeight: TAP, alignItems: 'center', justifyContent: 'center' },
-  monthArrowText: { color: T.accent, fontSize: 22, lineHeight: 24 },
   // Tabular so stepping through the year does not shuffle the arrows about.
   monthName: {
     color: T.text, fontSize: 15, fontWeight: '600',
@@ -1544,8 +1544,7 @@ const styles = StyleSheet.create({
   headMain: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: 1, minHeight: TAP },
   headCaret: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, width: TAP, height: TAP },
   headAction: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: TAP },
-  chev: { color: T.dim, fontSize: 15, width: 20, height: 20, lineHeight: 20, textAlign: 'center' },
-  chevShut: { transform: [{ rotate: '-90deg' }] },
+  chev: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   // Gold, like every section name in the app — see theme.ts.
   headName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600', flex: 1, minWidth: 0 },
   headNum: {

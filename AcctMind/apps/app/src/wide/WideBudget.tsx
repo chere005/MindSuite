@@ -16,6 +16,7 @@ import { AssignmentButtons } from '../AssignmentButtons';
 import { Dot } from '../Dot';
 import { PickBar } from '../PickBar';
 import type { BudgetColumn, BudgetColumnWidths } from '../prefs';
+import { Arrow } from '../Icons';
 import { T, TAP } from '../theme';
 import { ColumnGrip } from './ColumnGrip';
 import { fitColumnWidths } from './fitColumnWidths';
@@ -103,11 +104,11 @@ export function WideBudget({
       <View style={styles.col} testID="wide-col">
         <View style={styles.head} testID="wide-head">
           <Pressable onPress={() => onMonth(step(budgetMonth, -1))} accessibilityRole="button" accessibilityLabel="Previous month" style={styles.step} testID="wide-month-prev">
-            <Text style={styles.stepText}>‹</Text>
+            <Arrow to="left" color={T.text} />
           </Pressable>
           <Text style={styles.month} testID="wide-month">{monthName}</Text>
           <Pressable onPress={() => onMonth(step(budgetMonth, 1))} accessibilityRole="button" accessibilityLabel="Next month" style={styles.step} testID="wide-month-next">
-            <Text style={styles.stepText}>›</Text>
+            <Arrow to="right" color={T.text} />
           </Pressable>
           <View style={styles.grow} />
           {!readOnly && groups.length > 0 && (
@@ -240,8 +241,7 @@ const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10, flexWrap: 'wrap' },
   month: { color: T.text, fontSize: 15, fontWeight: '500', minWidth: 120, textAlign: 'center' },
-  step: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
-  stepText: { color: T.text, fontSize: 18 },
+  step: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
   totals: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 2, paddingHorizontal: 16, paddingBottom: 10 },
   total: { fontSize: 14, color: T.text, fontVariant: ['tabular-nums'] },
   b: { fontWeight: '600', color: T.text },
