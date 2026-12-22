@@ -1396,6 +1396,8 @@ t_package() {
   echo '<?php // bootstrap' > "$d/server/lib/bootstrap.php"; : > "$d/server/lib/.DS_Store"
   echo '<?php // stale: removed from server/lib since' > "$d/dist/protected/lib/removed_since.php"
   echo 'stale' > "$d/dist/public/TaskMind/assets/old.js"
+  # the suite's web fonts, beside the app's folder as in the repository
+  mkdir -p "$d/../packages/typography/web"; echo '@font-face{}' > "$d/../packages/typography/web/suite.css"
   # the Expo web export: one entry script named by index.html, its lazy chunks under _expo/, the images it bundles under assets/
   mkdir -p "$d/apps/app/dist/_expo/static/js/web" "$d/apps/app/dist/assets/assets" "$d/apps/app/web"
   printf '<html><head></head><body><script src="/TaskMind/_expo/static/js/web/index-abc.js" defer></script></body></html>\n' > "$d/apps/app/dist/index.html"
@@ -1410,6 +1412,7 @@ t_package() {
   check 'the public side is packaged' test -f "$d/dist/public/TaskMind/index.php"
   check 'the export entry script ships as assets/app.js' test "$(cat "$d/dist/public/TaskMind/assets/app.js")" = entry
   check 'its chunks under _expo/ and its images under assets/ ride beside it' test -f "$d/dist/public/TaskMind/_expo/static/js/web/Crypto-def.js" -a -f "$d/dist/public/TaskMind/assets/assets/icon.123.png"
+  check 'and the suite fonts as assets/fonts/' test "$(cat "$d/dist/public/TaskMind/assets/fonts/suite.css")" = '@font-face{}'
   check 'with the web stylesheet as assets/app.css' test "$(cat "$d/dist/public/TaskMind/assets/app.css")" = 'body{}'
   check 'the export own index.html and metadata do not ship (index.php is the page)' test ! -e "$d/dist/public/TaskMind/index.html" -a ! -e "$d/dist/public/TaskMind/metadata.json"
   check 'nothing from an earlier build lingers' test ! -e "$d/dist/public/TaskMind/assets/old.js"
