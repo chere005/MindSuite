@@ -561,14 +561,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         ];
         $new = $clean($title, $body, $section);
         if (mb_strlen($new['body']) > NOTE_MAX) { refuse_change(413, 'long', 'This note is too long to save.'); }
-        // The page says which copy it was editing. If another tab or phone has saved since, its words are not written over;
-        // a page leaving while its last save is still on the way also sends what that save carries (prev_*), which is its own.
-        $rev = (string) ($_POST['rev'] ?? '');
-        $now = note_rev($was);
-        if ($rev !== '' && $rev !== $now && note_rev($new) !== $now
-            && !(isset($_POST['prev_body']) && note_rev($clean((string) ($_POST['prev_title'] ?? ''), (string) $_POST['prev_body'], (string) ($_POST['prev_section'] ?? ''))) === $now)) {
-            refuse_change(409, 'stale', 'This note was changed somewhere else.');
+        // The page says which copy it was editing. If another tab or phone has saved since, its words are not written over.
+        // A save whose answer never came may have landed: the page sends what those carried (prev), and that copy is its own.
+        $rev  = (string) ($_POST['rev'] ?? '');
+        $now  = note_rev($was);
+        $mine = $rev === '' || $rev === $now || note_rev($new) === $now;
+        foreach (array_slice(is_array($_POST['prev'] ?? null) ? $_POST['prev'] : [], 0, 2) as $p) {
+            $p    = is_array($p) ? array_map(fn($v) => is_string($v) ? $v : '', $p) : [];
+            $mine = $mine || note_rev($clean($p['title'] ?? '', $p['body'] ?? '', $p['section'] ?? '')) === $now;
         }
+        if (!$mine) { refuse_change(409, 'stale', 'This note was changed somewhere else.'); }
         if (note_rev($new) !== $now) {
             $notes[$ni] = $new + ['updated' => time()] + $was;
             $saveNotes($notes);
@@ -1625,32 +1627,43 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     // yes keeps the words here, says so and tries again.
     const show = (id, on) => { document.getElementById(id).hidden = !on; };
     const say = (text, bad) => { if (status) { status.textContent = text; status.classList.toggle('bad', !!bad); } };
-    const SMALL = 60000;   // browsers carry at most 64 KB for a page that is leaving
-    let edits = 0, saved = 0, rev = noteForm.dataset.rev, timer = null, wait = 5000, trouble = '', sending = null;
+    const SMALL = 60000;   // browsers carry at most 64 KB, over all its requests, for a page that is leaving
+    let edits = 0, saved = 0, rev = noteForm.dataset.rev, timer = null, wait = 5000, trouble = '', sending = null, flying = 0;
+    let unsure = [];   // the last two saves with no answer yet, or none that came: the server may hold either
     const dirty = () => edits !== saved;
     const fields = () => ({ title: titleInput ? titleInput.value : '', body: noteForm.elements.body.value, section: noteForm.elements.section.value });
+    const request = (now) => {
+      const body = new URLSearchParams({ csrf: noteForm.elements.csrf.value, action: 'save_note', ajax: '1', book: noteForm.elements.book.value, id: noteForm.elements.id.value, rev, ...now });
+      unsure.filter(u => JSON.stringify(u.now) !== JSON.stringify(now)).forEach((u, i) => { for (const k in u.now) body.set(`prev[${i}][${k}]`, u.now[k]); });
+      return body;
+    };
     const save = (leaving) => {
       clearTimeout(timer);
-      if (!dirty() || trouble === 'stop' || (sending && sending.edits === edits)) return;
-      const before = sending;
-      if (before && leaving !== true) return;   // the save on its way sends the rest when it is back
-      const now = fields(), mine = sending = { edits, ...now };
-      const body = new URLSearchParams({ csrf: noteForm.elements.csrf.value, action: 'save_note', ajax: '1', book: noteForm.elements.book.value, id: noteForm.elements.id.value, rev, ...now });
-      if (before) { for (const k of ['title', 'body', 'section']) body.set('prev_' + k, before[k]); }
+      if (!dirty() || trouble === 'stop' || (sending && !leaving)) return;   // the save on its way sends the rest when it is back
+      if (sending && sending.leaving && sending.edits === edits) return;
+      const now = fields(), body = request(now), size = body.toString().length;
+      const mine = sending = { edits, now, leaving };
+      unsure = [...unsure, mine].slice(-2);
+      // Only a save made while leaving asks to outlive the page: the browser counts them all against one limit.
+      const keepalive = !!leaving && flying + size < SMALL;
+      if (keepalive) flying += size;
       if (!trouble) say('Saving…');
-      fetch('', { method: 'POST', body, keepalive: body.toString().length < SMALL, headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': body.get('csrf') } })
+      fetch('', { method: 'POST', body, keepalive, headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': body.get('csrf') } })
         .then(r => r.json().catch(() => ({})).then(d => ({ code: r.status, d })))
         .catch(() => ({ code: 0, d: {} }))
         .then(({ code, d }) => {
+          if (keepalive) flying -= size;
           if (sending === mine) sending = null;
           if (code === 200 && d.ok) {
             if (mine.edits < saved) return;   // an older save answering after a newer one
+            unsure = unsure.filter(u => u.edits > mine.edits);
             saved = mine.edits; rev = d.rev; trouble = ''; wait = 5000;
             show('saveMine', false); show('saveTheirs', false); show('saveSignin', false);
-            if (d.title && titleInput && document.activeElement !== titleInput && titleInput.value === mine.title) titleInput.value = d.title;
+            if (d.title && titleInput && document.activeElement !== titleInput && titleInput.value === mine.now.title) titleInput.value = d.title;
             if (dirty()) save(); else say('Saved');
             return;
           }
+          if (code >= 400 && code < 500) unsure = unsure.filter(u => u !== mine);   // refused: it is not there
           if (mine.edits <= saved || sending) return;
           if (code === 409) { trouble = 'stop'; say('Changed somewhere else. Your words are not saved.', true); show('saveMine', true); show('saveTheirs', true); return; }
           if (code === 404 || code === 413) { trouble = code === 404 ? 'stop' : 'long'; say((d.error || 'Not saved.') + ' Your words are only on this page.', true); return; }
@@ -1670,13 +1683,14 @@ function books_header(string $titleHtml, bool $withEdit = false): void
       edits++;
       if (trouble === 'stop' || trouble === 'retry') return;   // waiting for a choice, or already trying again
       if (!trouble) say('Editing…');
-      clearTimeout(timer); timer = setTimeout(save, 800);
+      clearTimeout(timer); timer = setTimeout(() => save(), 800);
     };
     noteForm.querySelectorAll('input, textarea, select').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', changed));
     document.getElementById('saveMine').addEventListener('click', () => {
-      // His choice: these words replace the other copy, as it is now.
-      fetch(location.href).then(r => r.text()).then(html => {
+      // The reader's choice: these words replace the other copy, as it is now.
+      fetch(location.href).then(r => Promise.all([r.redirected || !r.ok, r.text()])).then(([elsewhere, html]) => {
         const f = new DOMParser().parseFromString(html, 'text/html').querySelector('form.editor');
+        if (!f && elsewhere) { say('Signed out. Sign in, then press Keep mine again.', true); show('saveSignin', true); return; }
         if (!f) { say('This note was deleted somewhere else. Your words are only on this page.', true); return; }
         rev = f.dataset.rev; trouble = ''; show('saveMine', false); show('saveTheirs', false); save();
       }).catch(() => say('Not saved. Check your connection and press Keep mine again.', true));
@@ -1694,8 +1708,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     });
     // Ask before leaving only when the words could be lost: not saved so far, or too long to send while leaving.
     window.addEventListener('beforeunload', e => {
-      const size = () => new URLSearchParams(fields()).toString().length * (sending ? 2 : 1);
-      if (!leaving && dirty() && (trouble || size() > SMALL - 1000)) e.preventDefault();
+      if (!leaving && dirty() && (trouble || flying + request(fields()).toString().length >= SMALL)) e.preventDefault();
     });
   }
 

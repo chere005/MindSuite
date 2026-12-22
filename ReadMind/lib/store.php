@@ -39,7 +39,10 @@ function data_key(): string
                 foreach (glob(dirname($keyFile) . '/*.json') ?: [] as $f) {
                     if (file_get_contents($f, false, null, 0, 5) === 'ENC1:') { throw new RuntimeException('The data key is missing.'); }
                 }
-                \MindSuite\Files\atomic_write($keyFile, bin2hex(random_bytes(32)));
+                // Linked into place, not renamed: a link never replaces a key that is there after all.
+                \MindSuite\Files\atomic_write($keyFile . '.new', bin2hex(random_bytes(32)));
+                @link($keyFile . '.new', $keyFile);
+                @unlink($keyFile . '.new');
             });
         }
         $secret = trim((string) @file_get_contents($keyFile));

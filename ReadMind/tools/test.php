@@ -767,9 +767,15 @@ try {
         ok(raw_store('booknotes')['b1'][0]['body'] === '<div>laptop</div>', 'and the newer words stay');
         ok($save('<div>laptop</div>', $rev)['status'] === 200, 'a repeat of what is stored is not a conflict');
         // Leaving while a save is still on its way: the last one names the words that save carries.
-        $c = $save('<div>laptop, more</div>', $rev, ['prev_title' => 'Note n1', 'prev_section' => '', 'prev_body' => '<div>laptop</div>']);
+        $c = $save('<div>laptop, more</div>', $rev, ['prev' => [['title' => 'Note n1', 'section' => '', 'body' => '<div>never arrived</div>'], ['title' => 'Note n1', 'section' => '', 'body' => '<div>laptop</div>']]]);
         ok($c['status'] === 200 && raw_store('booknotes')['b1'][0]['body'] === '<div>laptop, more</div>', 'the last words before leaving land after the save before them');
         ok($xhr(['action' => 'save_note', 'ajax' => '1', 'book' => 'b1', 'id' => 'n1', 'title' => 'T', 'body' => '<div>page from before</div>'])['status'] === 200, 'a page opened before this version still saves');
+    });
+    t('the editor\'s save loop, driven through lost answers, conflicts and leaving', function () use ($ROOT) {
+        $node = trim((string) shell_exec(PHP_OS_FAMILY === 'Windows' ? 'where node 2>NUL' : 'command -v node 2>/dev/null'));
+        if ($node === '') { echo "      (skipped: no node here)\n"; return; }
+        exec('node ' . escapeshellarg("$ROOT/tools/editor-test.mjs") . ' 2>&1', $said, $code);
+        ok($code === 0, implode("\n      ", $said));
     });
     t('a long note is stored whole, or refused; it is never cut', function () use ($book, $note, $xhr) {
         reset_shelves(); put_store('books', [$book('b1')]); put_store('booknotes', ['b1' => [$note('n1')]]);
