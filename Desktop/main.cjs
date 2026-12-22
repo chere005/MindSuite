@@ -6,7 +6,7 @@ const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = requi
 const { join } = require('node:path');
 const { homedir } = require('node:os');
 const { origin, localApps, CALMIND_PARTITION, installLocalApp } = require('./local-apps.cjs');
-const { loadCalMind } = require('./calmind-host.cjs');
+const { chooseCalMind, installedCalMind } = require('./calmind-host.cjs');
 const { installAcctMind } = require('./acctmind.cjs');
 const { createPageReader, installPageReader } = require('./pagereader.cjs');
 const { configurePermissions, external, lockWebContents, preferences, refuseAppleSignIn } = require('./web-contents.cjs');
@@ -64,9 +64,11 @@ function start() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
   const runtime = app.isPackaged ? join(process.resourcesPath, 'mindsuite-local') : join(__dirname, 'runtime');
-  // CalMind's pane is the installed CalMind app's own shell and export, staged into runtime/calmind (calmind-host.cjs). A
-  // copy without it still opens: only that pane (and MealMind's sign-in) says so.
-  const calmind = loadCalMind(join(runtime, 'calmind'));
+  // CalMind's pane is the CalMind app's own shell and export: the installed app's on a Mac that has it, else the copy staged
+  // into runtime/calmind (calmind-host.cjs). A MindSuite with neither still opens: only that pane (and MealMind's sign-in)
+  // says so. Tests run the staged copy.
+  const calmind = chooseCalMind(join(runtime, 'calmind'),
+    isMac && app.isPackaged && !testing ? installedCalMind(join(process.resourcesPath, '../..')) : null);
   const icon = join(__dirname, 'assets/icon.png');
   const stateFile = join(app.getPath('userData'), 'workspace.json');
   let initial;
