@@ -247,6 +247,7 @@ mutant "another TZ in the environment moves it"                 moves ':' TZ=Pac
 mutant "a shared @mind/core stub moves it"                      moves 'printf "\n// x\n" >> packages/core/src/parse.ts'
 mutant "the @mind/core code a stub re-exports moves it"         moves 'printf "\n// x\n" >> ../packages/mind-core/src/parse.ts'
 mutant "the @mind/core tsconfig.json moves it (vitest reads it)" moves 'printf " " >> ../packages/mind-core/tsconfig.json'
+mutant "the shared typeface code moves it (tsc reads it)"      moves 'printf "\n// x\n" >> ../packages/typography/expo.js'
 mutant "a tools script the app imports moves it (tsc reads it)" moves 'printf "\n// x\n" >> tools/stage-ort-web.mjs'
 mutant "that script missing gives NO key, so the checks run"    nokey 'rm tools/stage-ort-web.mjs'
 # Git Bash's `ln -s` copies without Developer Mode; a junction is Windows' directory link that needs no privilege (node reports it as a symlink).

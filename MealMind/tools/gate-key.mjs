@@ -34,6 +34,8 @@
  *     tsconfig.json included (it extends nothing, so vitest's transform
  *     reads no config beyond it). tsc --listFilesOnly names those files, and
  *     tools/check-deploy-guards.sh fails if one is not keyed.
+ *   - the shared typeface code, ../packages/typography, whole: app.config.js
+ *     and metro.config.js load it, and tsc follows them.
  *   - the scripts under tools/ that app/ imports (IMPORTED below): tsc follows
  *     app/tools/expo-web.mjs to tools/stage-ort-web.mjs and typechecks it. The
  *     same --listFilesOnly check fails when app/ imports another one.
@@ -77,7 +79,7 @@ const TREES = ['app', 'packages', 'spec'];
 // package itself, whose src/ holds the bodies this repo's one-line stubs
 // re-export. The whole package is keyed, more than the stubs reach, which
 // only costs a run that did not need to happen. Missing it means no key.
-const LINKED = ['../packages/mind-core'];
+const LINKED = ['../packages/mind-core', '../packages/typography'];
 // Scripts outside the trees above that a file under app/ imports, so tsc reads
 // them too. Missing one means no key.
 const IMPORTED = ['tools/stage-ort-web.mjs'];
@@ -147,7 +149,7 @@ function walk(rel) {
 function key() {
   for (const t of TREES) if (existsSync(t)) walk(t);
   for (const l of LINKED) {
-    if (!existsSync(l)) throw new Unkeyable(`no ${l} to key the shared @mind/core code by`);
+    if (!existsSync(l)) throw new Unkeyable(`no ${l} to key the shared code by`);
     walk(l);
   }
   for (const f of IMPORTED) {
