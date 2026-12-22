@@ -25,6 +25,11 @@ import { dragGrip, pickSort, stored, withStore } from './helpers';
  */
 test.skip(({ browserName }, _info) => browserName !== 'chromium', 'render counts');
 
+// No trace here. Its page snapshot reads the scroll position of every element, and in
+// a row the browser is skipping (OFFSCREEN_ROW) each read lays that row out by itself:
+// at 2,000 rows the snapshot takes half a minute, the list itself about a second.
+test.use({ trace: 'off' });
+
 const ROWS = 240;
 /** A whole-list render of this ledger is ~10 000; a row's own tap is a few hundred. */
 const MEMOISED = 1500;
@@ -527,4 +532,14 @@ test.describe('a year that rolls over while the ledger is open', () => {
       expect(again, 'a selection once the year has moved').toBeLessThan(MEMOISED);
     });
   });
+});
+
+test('rows off screen are skipped, except while editing, when a dragged row leaves its own box', async ({ page }) => {
+  await openPhoneLedger(page, ledger(ROWS));
+  await expect(page.getByTestId('txn-row')).toHaveCount(ROWS);
+  const skipped = () => page.getByTestId('txn-row').evaluateAll(
+    (rows) => rows.filter((r) => getComputedStyle(r.parentElement!).contentVisibility === 'auto').length);
+  expect(await skipped()).toBe(ROWS);
+  await page.getByTestId('edit-toggle').click();
+  await expect.poll(skipped).toBe(0);
 });

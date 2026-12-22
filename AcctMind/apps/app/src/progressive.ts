@@ -14,6 +14,7 @@
  * render as before.
  */
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 export const FIRST_ROWS = 50;
 export const MORE_ROWS = 150;
@@ -78,3 +79,12 @@ export function sectionLimits(
     return have + more;
   });
 }
+
+/**
+ * On the web a long ledger's rows are all in the page, and every scroll and tick
+ * laid out and painted the ones off screen too. This skips them (they are still
+ * found by find-in-page and by a screen reader). NOT in edit mode: it clips what
+ * leaves the row's box, and a row being dragged does. `37px` is only the height
+ * assumed for a row not drawn yet. Android and iPhone have no such property.
+ */
+export const OFFSCREEN_ROW: object | false = Platform.OS === 'web' && { contentVisibility: 'auto', containIntrinsicSize: 'auto 37px' };

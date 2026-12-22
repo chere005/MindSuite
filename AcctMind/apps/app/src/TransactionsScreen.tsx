@@ -25,7 +25,7 @@ import {
   ClipboardIcon, DuplicateIcon, HammerIcon, PencilIcon, XIcon,
 } from './Icons';
 import { PickBar } from './PickBar';
-import { sectionLimits, useProgressive, type DrawnSection } from './progressive';
+import { OFFSCREEN_ROW, sectionLimits, useProgressive, type DrawnSection } from './progressive';
 import { useRowDrag, type RowDrag } from './rowdrag';
 import { TipBubble, useTip } from './Tip';
 import { BarRow, CircleBtn, TopBar } from './TopBar';
@@ -1014,7 +1014,7 @@ const RowCell = memo(function RowCell(p: {
 }) {
   const { t, h } = p;
   return (
-    <View ref={p.reg} collapsable={false}>
+    <View ref={p.reg} collapsable={false} style={!p.edit && OFFSCREEN_ROW}>
       {/* One line, at the boundary the row would land on. Nothing else
           moves while a drag is live — a list that rearranges under a
           moving finger is a list you cannot aim at. */}

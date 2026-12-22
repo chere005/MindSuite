@@ -14,7 +14,7 @@ import {
 } from '@acctmind/core';
 import { Arrow } from '../Icons';
 import { T } from '../theme';
-import { useProgressive } from '../progressive';
+import { OFFSCREEN_ROW, useProgressive } from '../progressive';
 import { AcceptCategory } from '../AcceptCategory';
 import { CategoryMenu } from '../CategoryPick';
 import type { TransactionColumnWidths } from '../prefs';
@@ -243,7 +243,7 @@ const WideRow = memo(function WideRow({ txn, year, balance, cat, one, readOnly, 
   const category = cat ?? 'Uncategorized';
   return (
     <View
-      style={[styles.row, styles.trow, selected && { backgroundColor: SELECTED_ROW }]}
+      style={[styles.row, styles.trow, OFFSCREEN_ROW, selected && { backgroundColor: SELECTED_ROW }]}
       testID="wide-row"
     >
       <Pressable onPress={open} tabIndex={-1} style={[styles.rowCell, { width: columns.date }]} testID="wide-row-date">
