@@ -21,7 +21,7 @@ function page() {
   const document = listen({ hidden: false, activeElement: null, getElementById: (i) => ids[i] }), window = listen({});
   const answer = (p) => {
     const n = { title: p.get('title'), body: p.get('body'), section: p.get('section') }, now = rev(W.stored);
-    const prev = [0, 1].filter((i) => p.has(`prev[${i}][body]`)).map((i) => rev({ title: p.get(`prev[${i}][title]`), body: p.get(`prev[${i}][body]`), section: p.get(`prev[${i}][section]`) }));
+    const prev = [0, 1, 2, 3].filter((i) => p.has(`prev[${i}][body]`)).map((i) => rev({ title: p.get(`prev[${i}][title]`), body: p.get(`prev[${i}][body]`), section: p.get(`prev[${i}][section]`) }));
     if (![p.get('rev'), rev(n), ...prev].includes(now)) return { status: 409, json: async () => ({ ok: false }) };
     W.stored = n; return { status: 200, json: async () => ({ ok: true, title: n.title, rev: rev(n) }) };
   };
@@ -48,11 +48,26 @@ const cases = {
   },
   async 'a save that landed but whose answer was lost is not a conflict'() {
     const p = page(); p.type('a'); await p.wait(800); p.type('ab'); await p.sent[0].lose(true);
-    await p.wait(5000); await p.sent[1].arrive(); assert(!p.conflict()); assert.equal(p.stored.body, 'ab'); assert.equal(p.status(), 'Saved');
+    await p.wait(5000); await p.sent[1].arrive(); assert(!p.conflict()); assert.notEqual(p.status(), 'Saved');
+    await p.sent[2].arrive(); assert.equal(p.stored.body, 'ab'); assert.equal(p.status(), 'Saved');
   },
   async 'nor is it when the one after it never arrived'() {
     const p = page(); p.type('a'); await p.wait(800); await p.sent[0].lose(true); p.type('ab'); await p.wait(5000); await p.sent[1].lose(false);
-    p.type('abc'); await p.wait(10000); await p.sent[2].arrive(); assert(!p.conflict()); assert.equal(p.stored.body, 'abc');
+    p.type('abc'); await p.wait(10000); await p.sent[2].arrive(); assert(!p.conflict()); await p.sent[3].arrive(); assert.equal(p.stored.body, 'abc'); assert.equal(p.status(), 'Saved');
+  },
+  async 'nor after a long time offline, typing all the while'() {
+    const p = page(); p.type('a'); await p.wait(800); await p.sent[0].lose(true);
+    for (let i = 1; i <= 6; i++) { p.type('a' + i); await p.wait(60000); await p.sent[i].lose(false); }
+    await p.wait(60000); await p.sent[7].arrive(); assert(!p.conflict()); await p.sent[8].arrive(); assert.equal(p.stored.body, 'a6'); assert.equal(p.status(), 'Saved'); assert.equal(p.sent.length, 9);
+  },
+  async 'nor after leaving and coming back offline'() {
+    const p = page(); p.type('a'); await p.leave(); p.type('ab'); await p.leave(); p.type('abc'); await p.leave();
+    await p.sent[0].lose(true); await p.sent[1].lose(false); await p.sent[2].lose(false); await p.back(false); p.type('abcd'); await p.wait(60000);
+    await p.sent[3].arrive(); await p.sent[4].arrive(); assert(!p.conflict()); assert.equal(p.stored.body, 'abcd'); assert.equal(p.status(), 'Saved');
+  },
+  async 'words that were too long and have been shortened since are sent'() {
+    const p = page(); p.type('long'); await p.wait(800); p.type('short'); await p.wait(800); await p.sent[0].refuse(413);
+    await p.sent[1].arrive(); assert.equal(p.stored.body, 'short'); assert.equal(p.status(), 'Saved');
   },
   async 'another tab\'s words are never written over, and nothing more is sent until the reader chooses'() {
     const p = page(); p.stored = { title: 'T', body: 'theirs', section: '' }; p.type('mine'); await p.wait(800); await p.sent[0].arrive();
@@ -67,7 +82,7 @@ const cases = {
   },
   async 'back to a page the browser kept: the lost save is sent again, without a conflict'() {
     const p = page(); p.type('a'); await p.leave(); p.type('ab'); await p.sent[0].lose(true); await p.back(true); await p.wait(9999);
-    await p.sent.at(-1).arrive(); assert(!p.conflict()); assert.equal(p.stored.body, 'ab');
+    await p.sent.at(-1).arrive(); await p.sent.at(-1).arrive(); assert(!p.conflict()); assert.equal(p.stored.body, 'ab'); assert.equal(p.status(), 'Saved');
     const q = page(); await q.leave(); await q.back(true); assert.equal(q.reloads, 1);
   },
   async 'more than a leaving page can carry is asked about, never sent and dropped'() {

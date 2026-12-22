@@ -566,7 +566,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['action']))
         $rev  = (string) ($_POST['rev'] ?? '');
         $now  = note_rev($was);
         $mine = $rev === '' || $rev === $now || note_rev($new) === $now;
-        foreach (array_slice(is_array($_POST['prev'] ?? null) ? $_POST['prev'] : [], 0, 2) as $p) {
+        foreach (array_slice(is_array($_POST['prev'] ?? null) ? $_POST['prev'] : [], 0, 4) as $p) {
             $p    = is_array($p) ? array_map(fn($v) => is_string($v) ? $v : '', $p) : [];
             $mine = $mine || note_rev($clean($p['title'] ?? '', $p['body'] ?? '', $p['section'] ?? '')) === $now;
         }
@@ -1629,21 +1629,25 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     const say = (text, bad) => { if (status) { status.textContent = text; status.classList.toggle('bad', !!bad); } };
     const SMALL = 60000;   // browsers carry at most 64 KB, over all its requests, for a page that is leaving
     let edits = 0, saved = 0, rev = noteForm.dataset.rev, timer = null, wait = 5000, trouble = '', sending = null, flying = 0;
-    let unsure = [];   // the last two saves with no answer yet, or none that came: the server may hold either
+    let unsure = [];   // different words sent with no answer yet, or none that came: the server may hold any of them
     const dirty = () => edits !== saved;
     const fields = () => ({ title: titleInput ? titleInput.value : '', body: noteForm.elements.body.value, section: noteForm.elements.section.value });
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const request = (now) => {
       const body = new URLSearchParams({ csrf: noteForm.elements.csrf.value, action: 'save_note', ajax: '1', book: noteForm.elements.book.value, id: noteForm.elements.id.value, rev, ...now });
-      unsure.filter(u => JSON.stringify(u.now) !== JSON.stringify(now)).forEach((u, i) => { for (const k in u.now) body.set(`prev[${i}][${k}]`, u.now[k]); });
+      unsure.filter(u => !same(u.now, now)).forEach((u, i) => { for (const k in u.now) body.set(`prev[${i}][${k}]`, u.now[k]); });
       return body;
     };
     const save = (leaving) => {
       clearTimeout(timer);
       if (!dirty() || trouble === 'stop' || (sending && !leaving)) return;   // the save on its way sends the rest when it is back
       if (sending && sending.leaving && sending.edits === edits) return;
-      const now = fields(), body = request(now), size = body.toString().length;
-      const mine = sending = { edits, now, leaving };
-      unsure = [...unsure, mine].slice(-2);
+      // After a lost answer the same words go again until there is one, and the newer ones after that:
+      // so however long the connection is gone, the server never holds words of this page it cannot name.
+      const again = leaving ? null : unsure.at(-1);
+      const now = again ? again.now : fields(), body = request(now), size = body.toString().length;
+      const mine = sending = { edits: again ? again.edits : edits, now, leaving };
+      unsure = [...unsure.filter(u => !same(u.now, now)), mine].slice(-5);
       // Only a save made while leaving asks to outlive the page: the browser counts them all against one limit.
       const keepalive = !!leaving && flying + size < SMALL;
       if (keepalive) flying += size;
@@ -1666,6 +1670,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
           if (code >= 400 && code < 500) unsure = unsure.filter(u => u !== mine);   // refused: it is not there
           if (mine.edits <= saved || sending) return;
           if (code === 409) { trouble = 'stop'; say('Changed somewhere else. Your words are not saved.', true); show('saveMine', true); show('saveTheirs', true); return; }
+          if (code === 413 && mine.edits !== edits) { trouble = ''; save(); return; }   // shortened since
           if (code === 404 || code === 413) { trouble = code === 404 ? 'stop' : 'long'; say((d.error || 'Not saved.') + ' Your words are only on this page.', true); return; }
           trouble = 'retry';
           if (code === 401) { say('Signed out. Your words are not saved yet.', true); show('saveSignin', true); }
