@@ -25,6 +25,7 @@ which is why they are listed here rather than left to be discovered.
 | `npm run test:contract` | black-box API checks on a disposable local server, or a supplied URL | no |
 | `npm run test:e2e` | gestures, real mouse, on the EXPORTED app | **yes** |
 | `npm run test:webkit` | the spine + header rules + scaling, in the owner's engine | **yes** |
+| `npm run test:round` | every rounded corner on the exported app, measured in screenshots at each display scale (100 to 250%, phone 1.5x to 3x) and window size, dark and light, with AgentSuite's `tools/round-check` (`AGENTSUITE_DIR`, beside the MindSuite checkout by default); `CALMIND_ROUND=quick` runs three scales, `CALMIND_ROUND_OUT=dir` keeps crops of what failed, `CALMIND_ROUND_SHOTS=dir` every measured screen; port 8796 | **yes** |
 | `npm run test:e2e:shared` | the web build on the suite's shared sign-in, against the real API and the real `/account/` page of a site checkout (`CALMIND_SITE_LIB_TEST`), port 8795 | no |
 | `npm run test:watch` | both Swift clock copies; core's JSON through the wrist's real decoder, `drawnGroups` and `drawnWidgetDays` | no |
 | `npm run test:widget` | core's JSON through HomeWidget's real decoder and `drawnDays`; a stale or rolled feed draws what core draws for the new day (vectors + fuzz); the source table; the widget's bundled core is fresh and equals node under JavaScriptCore, owed edits included, and its run guard survives overlapping calls (`check-widget-core.sh`); the pull's reply table and account/install checks (`check-widget-fetch.sh`); the widget's real pull and core against a real local API: another client's writes drawn with no app, `unchanged` from the tag, the app's owed tick laid over, tomorrow's roll offline, a 403 challenge backing off and a JSON 401 forgetting (`check-widget-pull-e2e.sh`, ports 8981-8989); every App Group key read has a writer on its own device, and the widget session's keychain item, files and back-off reset match | no |
@@ -78,7 +79,8 @@ costs seconds stays — lint, both typechecks, core, server — and the
 full gesture+WebKit gate (about six minutes since it went to parallel
 shards on 2026-10-01; eleven and a half before) becomes a ~40s spot test
 (a fresh account signed in through `/account/`, land on the calendar, add a
-reminder into a section, against the exported dist).
+reminder into a section, against the exported dist) plus the rounded-corner
+check at the three scales that catch a thin outline (2026-12-22).
 "dtp" means this lane; "tdtp" means the full one, and it is where anything
 the quick lane let through gets caught. A red spot test still ships nothing.
 

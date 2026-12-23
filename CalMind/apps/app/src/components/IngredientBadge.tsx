@@ -15,6 +15,7 @@
  * editor's rows and the note's rendered body), so the treatment cannot drift
  * between them.
  */
+import { RING, ringPad } from '../ring';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import { themed, T } from '../theme';
@@ -32,10 +33,10 @@ export function UnitBadge({ qty, unit }: { qty: string; unit: string | null }) {
 const s = themed(() => StyleSheet.create({
   chip: {
     backgroundColor: T.surface2,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: ringPad(8),
+    paddingVertical: ringPad(2),
     borderRadius: 999,
     overflow: 'hidden',
     // Beside the name, not banished to the edge. flexShrink 0 so a long

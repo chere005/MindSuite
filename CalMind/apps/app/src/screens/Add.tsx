@@ -4,6 +4,7 @@
  * (+ Folder/Section, + Date/Time, + Repeat), a full-width accent Done that
  * adds and returns, and the typed-pattern help block underneath.
  */
+import { RING, ringPad } from '../ring';
 import React, { useState } from 'react';
 import { StyleSheet, Pressable, View } from 'react-native';
 import { Text } from '../Typography';
@@ -286,9 +287,9 @@ const s = themed(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 18,
+    paddingVertical: ringPad(18),
     borderRadius: 14,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     backgroundColor: T.surface,
   },
@@ -299,10 +300,10 @@ const s = themed(() => StyleSheet.create({
   // Each reveal is its own full-width button on its own line (the owner,
   // 2026-09-15), pressed to swap in its editor.
   revealBtn: {
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 999,
-    paddingVertical: 11,
+    paddingVertical: ringPad(11),
     alignItems: 'center',
     backgroundColor: T.surface,
   },
@@ -321,7 +322,7 @@ const s = themed(() => StyleSheet.create({
   // that and no wider — the owner, 2026-09-15: "make the time fields smaller so
   // they fit on one line." Field's own flex made each one take the row, so
   // Time, its start, "to" and its end wrapped onto two lines at 480.
-  miniField: { flex: 0, flexGrow: 0, flexBasis: 'auto', width: 92, minWidth: 0, paddingVertical: 8, paddingHorizontal: 10 },
+  miniField: { flex: 0, flexGrow: 0, flexBasis: 'auto', width: 92, minWidth: 0, paddingVertical: ringPad(8), paddingHorizontal: ringPad(10) },
   repN: { color: T.text, fontSize: 14, minWidth: 20, textAlign: 'center' },
   err: { color: T.danger, fontSize: 13 },
   sharedNote: { color: T.accent, fontSize: 12, fontWeight: '600', marginTop: 6 },

@@ -12,6 +12,7 @@
  * `id` pins the record). The pending count is worn as a badge by chrome.tsx
  * (core's meetreqBadgeCount).
  */
+import { RING, ringPad } from '../ring';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -306,8 +307,8 @@ const s = themed(() => StyleSheet.create({
   empty: { color: T.dim, fontSize: 14, marginTop: 16, textAlign: 'center' },
   msg: { color: T.accent, fontSize: 13 },
   row: {
-    borderWidth: 1, borderColor: T.line, borderRadius: 12,
-    backgroundColor: T.surface, padding: 14, gap: 4,
+    borderWidth: RING, borderColor: T.line, borderRadius: 12,
+    backgroundColor: T.surface, padding: ringPad(14), gap: 4,
   },
   rowTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rowName: { color: T.text, fontSize: 16, fontWeight: '600' },
@@ -334,7 +335,7 @@ const s = themed(() => StyleSheet.create({
   avDayHead: { color: T.gold, fontSize: 15, fontWeight: '600', marginTop: 6 },
   slotWrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   slot: {
-    borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9,
+    borderWidth: RING, borderRadius: 999, paddingHorizontal: ringPad(14), paddingVertical: ringPad(9),
     flexDirection: 'row', alignItems: 'center', gap: 6,
   },
   allBtn: { paddingHorizontal: 16 },
@@ -351,8 +352,8 @@ const s = themed(() => StyleSheet.create({
   avEmpty: { color: T.dim, fontSize: 13 },
   avErr: { color: T.gold, fontSize: 13 },
   dateBtn: {
-    borderWidth: 1, borderColor: T.line, borderRadius: 10, backgroundColor: T.surface2,
-    paddingHorizontal: 12, paddingVertical: 10,
+    borderWidth: RING, borderColor: T.line, borderRadius: 10, backgroundColor: T.surface2,
+    paddingHorizontal: ringPad(12), paddingVertical: ringPad(10),
   },
   dateBtnText: { color: T.text, fontSize: 14, fontWeight: '600' },
   timeField: { width: 110 },

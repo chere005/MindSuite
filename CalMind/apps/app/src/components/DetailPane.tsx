@@ -11,6 +11,7 @@
  * with the phone modal. Under WIDE_MIN_WIDTH <ItemSheet> is the unchanged
  * ItemModal.
  */
+import { RING, ringPad } from '../ring';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -182,8 +183,8 @@ const s = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
   label: { color: T.dim, fontSize: 13, width: 72 },
   value: { color: T.text, fontSize: 14, flex: 1 },
-  banner: { borderWidth: 1, borderColor: T.gold, backgroundColor: T.gold + '22', borderRadius: 8, padding: 10 },
+  banner: { borderWidth: RING, borderColor: T.gold, backgroundColor: T.gold + '22', borderRadius: 8, padding: ringPad(10) },
   bannerText: { color: T.text, fontSize: 13 },
-  action: { alignSelf: 'flex-start', borderWidth: 1, borderColor: T.line, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  action: { alignSelf: 'flex-start', borderWidth: RING, borderColor: T.line, borderRadius: 8, paddingHorizontal: ringPad(12), paddingVertical: ringPad(8) },
   actionText: { color: T.accent, fontSize: 14, fontWeight: '600' },
 }));

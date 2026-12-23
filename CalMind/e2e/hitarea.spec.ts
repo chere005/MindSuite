@@ -60,12 +60,13 @@ test('an icon button answers a press outside its drawn edge', async ({ page }) =
     const c = (el.firstElementChild as HTMLElement).getBoundingClientRect();
     return { left: p.left - c.left, right: c.right - p.right, top: p.top - c.top, bottom: c.bottom - p.bottom };
   });
-  // Seven, not eight: an absolute child is placed from its parent's PADDING
-  // box, and these circles carry a 1px border, so -8px lands 7px past the
-  // drawn edge. Worth pinning rather than rounding away — a slop that quietly
+  // Eight less the border: an absolute child is placed from its parent's PADDING
+  // box, and these circles carry an outline of RING, so -8px lands 6px past the
+  // drawn edge at 1x (Chromium here) and 7 at 2x (the WebKit config). Worth pinning rather than rounding away — a slop that quietly
   // grew would cover the neighbours, which is what the next test is about.
+  const ring = (await page.evaluate(() => window.devicePixelRatio)) < 2 ? 2 : 1;
   for (const [side, px] of Object.entries(reach)) {
-    expect(Math.round(px), `the extra area reaches ${side} by what hitSlop asks for, no further`).toBe(7);
+    expect(Math.round(px), `the extra area reaches ${side} by what hitSlop asks for, no further`).toBe(8 - ring);
   }
 });
 

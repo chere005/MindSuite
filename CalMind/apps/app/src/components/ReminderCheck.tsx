@@ -19,10 +19,12 @@ type Props = {
   onPress: () => void;
 };
 
-// The calendar keeps its small face and the list its larger one. Both use
+// The calendar keeps its small face and the list a slightly larger one, sized to
+// its 16px words (24 looked too large beside them, the owner, 2026-12-22). Both use
 // the same centred stroke, independent of the font and its line metrics.
 export function ReminderCheck({ testID, label, checked, overdue, compact, onPress }: Props) {
-  const size = compact ? 11 : 16;
+  const size = compact ? 11 : 12;
+  const slop = compact ? 8 : 11;   // the list's smaller face keeps the reach the larger one had
   // React Native Web handles Space for buttons but skips role="checkbox".
   const keyboard = Platform.OS === 'web' ? {
     onKeyDown(event: React.KeyboardEvent) {
@@ -33,9 +35,9 @@ export function ReminderCheck({ testID, label, checked, overdue, compact, onPres
   } : {};
   return (
     <Pressable {...keyboard} testID={testID} accessibilityRole="checkbox" accessibilityLabel={label}
-      aria-checked={checked} onPress={onPress} hitSlop={8}
+      aria-checked={checked} onPress={onPress} hitSlop={slop}
       style={[s.circle, compact && s.compact, overdue && s.overdue, checked && s.checked]}>
-      <WebHitSlop />
+      <WebHitSlop slop={slop} />
       {checked && <CheckMark size={size} color={T.accentInk} />}
     </Pressable>
   );
@@ -43,7 +45,7 @@ export function ReminderCheck({ testID, label, checked, overdue, compact, onPres
 
 const s = themed(() => StyleSheet.create({
   circle: {
-    width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: T.muted,
+    width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: T.muted,
     alignItems: 'center', justifyContent: 'center',
   },
   compact: { width: 16, height: 16, borderRadius: 8 },

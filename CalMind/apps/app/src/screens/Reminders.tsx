@@ -20,6 +20,7 @@
  * rewrite: the blur-time save, and the held-open cluster (holdCluster) that
  * lets a cluster button's press outlive the field's blur.
  */
+import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -1223,7 +1224,7 @@ const s = themed(() => StyleSheet.create({
   // control, three sizes and two symbols. 26 is the largest of them, and
   // the circle IS the tap target here — the chevron inside is decoration.
   secName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600' },
-  secRename: { flex: 1, paddingVertical: 4 },
+  secRename: { flex: 1, paddingVertical: ringPad(4) },
   // …and the same for a ROW, whose text swaps for an inline field two
   // points taller.
   // The vertical padding lives on rowBody, not here. On the row it was space
@@ -1248,7 +1249,7 @@ const s = themed(() => StyleSheet.create({
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   emptySlot: { height: 0, overflow: 'hidden' },
   askBackdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 20, gap: 14 },
+  askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16, padding: ringPad(20), gap: 14 },
   askText: { color: T.text, fontSize: 15, lineHeight: 22 },
   askRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   // A swipe target never starts a text selection (a selection terminates the pan).
@@ -1262,7 +1263,7 @@ const s = themed(() => StyleSheet.create({
   rowBody: { flex: 1, alignSelf: 'stretch', paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   // The inline field wears the row's own height so swapping text for input
   // cannot change a single measurement — the row is minHeight 36 and stays 36.
-  editField: { flex: 1, height: 20, paddingVertical: 0, paddingHorizontal: 6, borderRadius: 6 },
+  editField: { flex: 1, height: 20, paddingVertical: 0, paddingHorizontal: ringPad(6), borderRadius: 6 },
   // The parked swipe-delete floats over the row's right edge, OUT of the flex
   // flow, exactly as the edit cluster does and for the same reason: as a flex
   // child it squeezed the body and every chip slid left the moment the ×

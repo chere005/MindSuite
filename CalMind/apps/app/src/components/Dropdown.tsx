@@ -6,6 +6,7 @@
  * border tints to match, so the destination reads as the thing it files into.
  * The `gold` variant is the fallback tint where no colour is supplied.
  */
+import { RING, ringPad } from '../ring';
 import { useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -91,11 +92,11 @@ const s = themed(() => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: ringPad(14),
+    paddingVertical: ringPad(8),
     backgroundColor: T.surface,
     maxWidth: 220,
   },
@@ -109,10 +110,10 @@ const s = themed(() => StyleSheet.create({
     maxWidth: 340,
     maxHeight: '70%',
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 14,
-    paddingVertical: 6,
+    paddingVertical: ringPad(6),
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 11 },
   rowText: { color: T.text, fontSize: 15, flexShrink: 1 },

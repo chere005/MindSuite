@@ -3,6 +3,7 @@
  * plus a plain-text body autosaving on the store's debounce. Notes never
  * convert out and never repeat; a date in the title puts one on the calendar.
  */
+import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { Dimensions, Keyboard, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -2147,7 +2148,7 @@ const s = themed(() => StyleSheet.create({
   folderRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   section: { gap: 6 },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  secRename: { flex: 1, paddingVertical: 4 },
+  secRename: { flex: 1, paddingVertical: ringPad(4) },
   secName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600' },
   // An explicit HEIGHT, not the glyph's. This box had width 20 and no
   // height, so its height WAS the chevron — and on the web, where
@@ -2195,14 +2196,14 @@ const s = themed(() => StyleSheet.create({
   // different kind of thing.
   planPill: {
     alignSelf: 'flex-start', marginTop: 8,
-    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999,
-    borderWidth: 1, borderColor: T.line, backgroundColor: T.surface,
+    paddingHorizontal: ringPad(12), paddingVertical: ringPad(7), borderRadius: 999,
+    borderWidth: RING, borderColor: T.line, backgroundColor: T.surface,
   },
   planPillOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
   planText: { color: T.dim, fontSize: 13, fontWeight: '600' },
   planTextOn: { color: T.accent },
   dateBackdrop: { flex: 1, backgroundColor: '#0009', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  dateCard: { width: '100%', maxWidth: 340, backgroundColor: T.surface, borderRadius: 14, borderWidth: 1, borderColor: T.line, padding: 16, gap: 12 },
+  dateCard: { width: '100%', maxWidth: 340, backgroundColor: T.surface, borderRadius: 14, borderWidth: RING, borderColor: T.line, padding: ringPad(16), gap: 12 },
   dateTitle: { color: T.text, fontSize: 15, fontWeight: '500' },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 4 },
   rowGrip: { width: 16, alignItems: 'center', justifyContent: 'center' },
@@ -2210,7 +2211,7 @@ const s = themed(() => StyleSheet.create({
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   emptySlot: { height: 0, overflow: 'hidden' },
   askBackdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 20, gap: 14 },
+  askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16, padding: ringPad(20), gap: 14 },
   askText: { color: T.text, fontSize: 15, lineHeight: 22 },
   askRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   rowTitle: { color: T.text, fontSize: 16, flex: 1 },
@@ -2219,12 +2220,12 @@ const s = themed(() => StyleSheet.create({
   logHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   logHeading: { flex: 1, fontSize: 18, fontWeight: '500', color: T.text },
   logDay: { flex: 1, fontSize: 16, fontWeight: '600', color: T.text },
-  logAdd: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: T.accentSoft, borderColor: T.accent, borderWidth: 1 },
+  logAdd: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: T.accentSoft, borderColor: T.accent, borderWidth: RING },
   logPlus: { fontSize: 26, color: T.accent },
   logCard: { padding: 14, gap: 12, borderRadius: 12, borderLeftWidth: 3, borderLeftColor: T.accent, backgroundColor: T.surface },
   logFieldWrap: { gap: 6 },
   logLabel: { color: T.dim, fontSize: 13, fontWeight: '600' },
-  logField: { color: T.text, fontSize: 16, lineHeight: 24, minHeight: 72, padding: 10, textAlignVertical: 'top', borderRadius: 8, backgroundColor: T.bg, borderWidth: 1, borderColor: T.line },
+  logField: { color: T.text, fontSize: 16, lineHeight: 24, minHeight: 72, padding: ringPad(10), textAlignVertical: 'top', borderRadius: 8, backgroundColor: T.bg, borderWidth: RING, borderColor: T.line },
   editor: { padding: 16, gap: 10 },
   // 52pt is the Done overlay plus a small gap; 20pt of tolerance keeps the
   // final card's last line reachable when safe-area and keyboard insets land
@@ -2241,11 +2242,11 @@ const s = themed(() => StyleSheet.create({
   // Copy and Delete are a PAIR at the foot of the note, so Copy wears the same
   // pill as Delete rather than the smaller one it had in the corner.
   footActs: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  copyBtnText: { color: T.dim, fontSize: 15, borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, overflow: 'hidden' },
-  ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: T.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: T.surface },
+  copyBtnText: { color: T.dim, fontSize: 15, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(14), paddingVertical: ringPad(5), overflow: 'hidden' },
+  ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: RING, borderColor: T.line, borderRadius: 10, paddingHorizontal: ringPad(12), paddingVertical: ringPad(8), backgroundColor: T.surface },
   backText: { color: T.accent, fontSize: 15, fontWeight: '600' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  addDate: { borderWidth: 1, borderColor: T.accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
+  addDate: { borderWidth: RING, borderColor: T.accent, borderRadius: 999, paddingHorizontal: ringPad(16), paddingVertical: ringPad(10) },
   addDateText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   footRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
@@ -2261,11 +2262,11 @@ const s = themed(() => StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: ringPad(12),
+    paddingVertical: ringPad(10),
   },
   bodyPlaceholder: { color: T.muted, fontSize: 16, lineHeight: 24 },
   rtLine: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -2336,7 +2337,7 @@ const s = themed(() => StyleSheet.create({
   rtNum: { color: T.dim, fontSize: 16, lineHeight: 24, marginRight: 8, minWidth: 20 },
   rtStep: { marginTop: 6 },
   scaleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  scalePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: T.line },
+  scalePill: { paddingHorizontal: ringPad(12), paddingVertical: ringPad(5), borderRadius: 999, borderWidth: RING, borderColor: T.line },
   scalePillOn: { borderColor: T.accent, backgroundColor: T.accent + '22' },
   scaleText: { color: T.dim, fontSize: 14 },
   scaleTextOn: { color: T.accent, fontWeight: '600' },
@@ -2352,9 +2353,9 @@ const s = themed(() => StyleSheet.create({
     minHeight: 280,
     textAlignVertical: 'top',
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 12,
-    padding: 12,
+    padding: ringPad(12),
   },
 }));

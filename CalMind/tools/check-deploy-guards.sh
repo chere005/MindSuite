@@ -247,6 +247,56 @@ else
   rm -f "$copy"
 fi
 
+echo "rounded corners — a quick release measures them too"
+# The owner has reported pixelated corners again and again (2026-12-22), so the fast lane may not skip the check. An npx that
+# passes everything except the rounded-corner run stands in for the browser; the export and the suites are proven elsewhere.
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/npx" <<'NPX'
+#!/bin/sh
+case "$*" in
+  *playwright.round.config.ts*) echo "ROUND ${CALMIND_ROUND:-all}" >> "$GUARD_CALLS"; echo "$GUARD_ROUND_SAYS"; exit "$GUARD_ROUND_RC" ;;
+esac
+exit 0
+NPX
+chmod +x "$TMP/bin/npx"
+round_try() { # round_try <label> <stops|runs> <rc> <what the check prints> <script> <args...>
+  label="$1"; want="$2"; rc="$3"; says="$4"; script="$5"; shift 5
+  copy="server/_guardcheck-round-$$.sh"
+  sed -e 's|^\( *\)ssh |\1echo "   [guardcheck] would ssh: " |' \
+      -e 's|^\( *\)rsync |\1echo "   [guardcheck] would rsync: " |' \
+      -e "$CONF_SED" \
+      -e 's|^npm run test:core .*|: # suites skipped in the guard copy|' \
+      -e 's|^php server/tools/test.php .*|: # suites skipped in the guard copy|' \
+      -e 's|^  npm run export:web$|  : # exported already|' \
+      -e 's|sh tools/carryover-gate.sh --[a-z]*|true|' \
+      "server/$script" > "$copy"
+  chmod +x "$copy"; : > "$TMP/calls"
+  if PATH="$TMP/bin:$PATH" GUARD_CALLS="$TMP/calls" GUARD_ROUND_RC="$rc" GUARD_ROUND_SAYS="$says" "./$copy" "$@" >"$TMP/round" 2>&1; then ran=0; else ran=$?; fi
+  if ! grep -qx 'ROUND quick' "$TMP/calls"; then
+    bad "$label — the rounded-corner check was never asked for — check $TMP/round"
+  elif [ "$want" = runs ]; then
+    if [ "$ran" = 0 ]; then ok "$label"; else bad "$label — it stopped (exit $ran) — check $TMP/round"; fi
+  elif [ "$ran" = 0 ]; then
+    bad "$label — it RAN (exit 0)"
+  elif grep -q '\[guardcheck\] would' "$TMP/round"; then
+    bad "$label — it stopped, but only after an ssh/rsync — check $TMP/round"
+  elif ! grep -q 'rounded-corner check failed' "$TMP/round"; then
+    bad "$label — it stopped, but not at the rounded-corner check — check $TMP/round"
+  else
+    ok "$label"
+  fi
+  rm -f "$copy"
+}
+if [ -f apps/app/dist/index.html ]; then
+  round_try "deploy.sh --quick stops on a pixelated corner"           stops 1 "  1 failed" deploy.sh --dry-run --quick
+  round_try "deploy.sh prod+test --quick stops on it too"             stops 1 "  1 failed" deploy.sh prod test --yes-prod --dry-run --quick
+  round_try "deploy.sh --quick stops when the check measured nothing" stops 0 ""           deploy.sh --dry-run --quick
+  round_try "deploy-test.sh --quick stops on a pixelated corner"      stops 1 "  1 failed" deploy-test.sh --dry-run --quick
+  round_try "deploy.sh --quick goes on when every corner is smooth"   runs  0 "  3 passed (20s)" deploy.sh --dry-run --quick
+else
+  bad "no export to test the rounded-corner step with (npm run export:web)"
+fi
+
 echo
 echo "────────────────────────────────"
 echo "$PASS passed, $FAIL failed"

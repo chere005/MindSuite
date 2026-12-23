@@ -3,6 +3,7 @@
  * palette as a row of dots; tapping one sets it and the tray folds away.
  * The swatch never moves — the tray drops in beneath the row.
  */
+import { RING, ringPad } from '../ring';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { themed, T } from '../theme';
@@ -47,12 +48,12 @@ export function SwatchTray({
 }
 
 const s = themed(() => StyleSheet.create({
-  swatch: { borderWidth: 1, borderColor: T.line },
+  swatch: { borderWidth: RING, borderColor: T.line },
   swatchOpen: { borderColor: T.accent, borderWidth: 2 },
   tray: {
     position: 'absolute', top: 26, left: -4, zIndex: 50,
-    flexDirection: 'row', gap: 7, padding: 7,
-    backgroundColor: T.surface2, borderWidth: 1, borderColor: T.line, borderRadius: 999,
+    flexDirection: 'row', gap: 7, padding: ringPad(7),
+    backgroundColor: T.surface2, borderWidth: RING, borderColor: T.line, borderRadius: 999,
   },
   trayDot: { width: 20, height: 20, borderRadius: 10 },
   trayDotOn: { borderWidth: 2, borderColor: T.text },

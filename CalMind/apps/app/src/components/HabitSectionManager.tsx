@@ -4,6 +4,7 @@
  * (tap cycles the habits palette), a pencil rename, and a two-press × whose
  * refusals (the last section stays) surface from core.
  */
+import { RING, ringPad } from '../ring';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -133,7 +134,7 @@ export function HabitSectionManager({ onClose }: { onClose: () => void }) {
 
 const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 420, maxHeight: '88%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16 },
+  card: { width: '100%', maxWidth: 420, maxHeight: '88%', backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16 },
   scroll: { padding: 18, gap: 12 },
   h2: { color: T.text, fontSize: 18, fontWeight: '500' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -143,7 +144,7 @@ const s = themed(() => StyleSheet.create({
   gripText: { color: T.muted, fontSize: 15, userSelect: 'none' },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   rowText: { color: T.text, fontSize: 15, flex: 1 },
-  renameField: { flex: 1, paddingVertical: 6 },
+  renameField: { flex: 1, paddingVertical: ringPad(6) },
   err: { color: T.danger, fontSize: 13 },
   doneRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 },
 }));

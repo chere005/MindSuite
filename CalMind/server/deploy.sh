@@ -369,6 +369,16 @@ if [ "$WEB" = 1 ]; then
       echo "full output: $QLOG" >&2
       exit 1
     fi
+    # Rounded corners too, at the three scales that catch a thin outline: a quick
+    # release may not ship what the owner has reported again and again
+    # (2026-12-22). The full step below has the reasons and the other scales.
+    echo "==> rounded corners at the three scales that catch a thin outline"
+    if ! CALMIND_ROUND=quick npx playwright test -c playwright.round.config.ts >"$QLOG" 2>&1 || ! grep -qE "^ +3 passed" "$QLOG"; then
+      echo "rounded-corner check failed — not deploying. A corner looks pixelated at some scale, or the check did not run:" >&2
+      grep -E '✘|device px\]|^ +(top|bottom) (left|right): |see /|Error:|Timeout|[0-9]+ failed|webServer|already used|Cannot find' "$QLOG" | tail -40 >&2
+      echo "full output: $QLOG" >&2
+      exit 1
+    fi
     rm -f "$QLOG"
   elif [ "$GESTURES" = 1 ]; then
     # Kept, not discarded. This gate stopped a deploy once with its output
@@ -484,6 +494,33 @@ if [ "$WEB" = 1 ]; then
       exit 1
     fi
     echo "    $LISTED tests, every one accounted for, and WebKit, in $(( $(date +%s) - G0 ))s"
+
+    # ROUNDED CORNERS, measured at every display scale and window size
+    # (playwright.round.config.ts). The owner found stair-stepped pills on
+    # Windows at 125% after several UI passes had called the screens done
+    # (2026-12-22): nobody had looked at that scale, and no suite could.
+    # After the shards, not beside them: it launches a Chromium per scale, and
+    # the gesture specs that wait on real clocks do not need the company. Its
+    # own port (8796, pinned in its config). The count is checked for the same
+    # reason the shards' is: a run that measured nothing must not pass.
+    echo "==> rounded corners at every display scale"
+    R0=$(date +%s)
+    RLISTED=$("$PW" test -c playwright.round.config.ts --list 2>/dev/null | sed -n 's/^Total: \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p')
+    case "$RLISTED" in
+      ''|*[!0-9]*|0) echo "could not count the rounded-corner check (playwright test --list) — not deploying" >&2; exit 1 ;;
+    esac
+    if ! "$PW" test -c playwright.round.config.ts >"$GDIR/round.log" 2>&1; then
+      echo "rounded-corner check failed — not deploying. A corner looks pixelated at some scale:" >&2
+      grep -E '✘|device px\]|^ +(top|bottom) (left|right): |see /|Error:|Timeout|[0-9]+ failed|webServer|already used|Cannot find' "$GDIR/round.log" | tail -40 >&2
+      echo "full output: $GDIR" >&2
+      exit 1
+    fi
+    grep -qE "^ +$RLISTED passed" "$GDIR/round.log" || {
+      echo "the rounded-corner check exited 0 without passing all $RLISTED of its scales — not deploying" >&2
+      echo "full output: $GDIR" >&2
+      exit 1
+    }
+    echo "    $RLISTED scales and sizes in $(( $(date +%s) - R0 ))s"
     rm -rf "$GDIR"
   fi
 

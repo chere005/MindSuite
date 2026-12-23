@@ -8,6 +8,9 @@ import { enroll } from './account';
  * wait until the pane's height budget has stopped moving.
  */
 let seq = 0;
+/** An outline's width at this suite's 1x display scale (apps/app/src/ring.ts: two device pixels, never one). */
+export const RING = '2px';
+
 export async function signup(page: Page): Promise<string> {
   const user = `pc${Date.now() % 1e8}${seq++}`;
   await enroll(page, user);

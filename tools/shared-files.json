@@ -10,6 +10,7 @@
     {"id": "typography-source-sans-3-italic-woff2", "origin": "packages/typography/web/source-sans-3-italic.woff2", "copies": ["Desktop/fonts/source-sans-3-italic.woff2", "ReadMind/public/fonts/source-sans-3-italic.woff2"]},
     {"id": "app-components-check-mark-tsx", "origin": "CalMind/apps/app/src/components/CheckMark.tsx", "copies": ["MealMind/app/src/components/CheckMark.tsx", "AcctMind/apps/app/src/components/CheckMark.tsx", "PlanMind/apps/app/src/components/CheckMark.tsx"]},
     {"id": "suite-typography", "origin": "CalMind/apps/app/src/Typography.tsx", "copies": ["PlanMind/apps/app/src/Typography.tsx", "AcctMind/apps/app/src/Typography.tsx", "TaskMind/apps/app/src/Typography.tsx", "MealMind/app/src/Typography.tsx"]},
+    {"id": "suite-ring", "origin": "CalMind/apps/app/src/ring.ts", "copies": ["PlanMind/apps/app/src/ring.ts", "AcctMind/apps/app/src/ring.ts", "TaskMind/apps/app/src/ring.ts", "MealMind/app/src/ring.ts"]},
 
     {
       "id": "app-components-license-notices-tsx",

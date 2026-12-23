@@ -1,0 +1,104 @@
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
+import { seedDays, signup } from './panehelpers';
+
+/**
+ * No rounded corner may look pixelated, at any display scale or window size.
+ *
+ * The owner kept finding stair-stepped pills on Windows at 125% (2026-12-22):
+ * an outline one device pixel wide is solid on its straight edges and broken
+ * on its curves. Outlines take their width from src/ring.ts, and this walks
+ * the app and measures every rounded box on screen in a screenshot, with
+ * AgentSuite's round-check (rounded.md there says what it measures).
+ *
+ * playwright.round.config.ts runs it (it is no *.spec.ts, so the gesture suite leaves it alone) once per display scale and window size;
+ * the scale comes from the project, so nothing here sets a viewport.
+ * A new kind of control or state gets a stop in the walk in the same change.
+ */
+// AgentSuite sits beside the MindSuite checkout, as tools/preflight.sh expects; a missing tool fails the run.
+const TOOL = join(process.env.AGENTSUITE_DIR || join(process.cwd(), '../../AgentSuite'), 'tools/round-check/web.mjs');
+const OUT = process.env.CALMIND_ROUND_OUT || '';
+const SHOTS = process.env.CALMIND_ROUND_SHOTS || ''; // every measured screen, saved to look at
+
+type Failure = { label: string; name: string; kind?: string; widthPx?: number; problems: string[]; crop?: string };
+
+test('every rounded corner is smooth at this scale', async ({ page }, info) => {
+  test.setTimeout(300_000);
+  const { checkPage } = await import(pathToFileURL(TOOL).href);
+  const failures: Failure[] = [];
+  const seen = new Set<string>();
+  let corners = 0;
+  const check = async (label: string) => {
+    await page.waitForTimeout(250); // fades and slides have ended
+    const r = await checkPage(page, { label: `${info.project.name} ${label}`, seen: new Set(), outDir: OUT ? join(OUT, info.project.name) : null, shotDir: SHOTS ? join(SHOTS, info.project.name) : null });
+    corners += r.counts.corners;
+    for (const f of r.failures as Failure[]) {
+      const key = f.name + f.problems.join();
+      if (!seen.has(key)) { seen.add(key); failures.push(f); }
+    }
+  };
+  const wide = (page.viewportSize()?.width ?? (await page.evaluate(() => window.innerWidth))) >= 1000;
+
+  await signup(page);
+  await page.getByTestId('tab-calendar').click();
+  if (wide) await seedDays(page);
+
+  // What was found is reported even when the walk itself breaks.
+  let broke: unknown = null;
+  try {
+    for (const theme of ['midnight', 'sage'] as const) {
+      if (theme === 'sage') await useTheme(page, theme);
+      await walk(page, wide, (label) => check(`${theme} ${label}`));
+    }
+  } catch (e) { broke = e; }
+
+  if (broke) expect.soft(String(broke), 'the walk reached every stop').toBe('');
+  expect(corners, 'corners were measured').toBeGreaterThan(50);
+  expect(failures.map((f) => `${f.name} [${f.label}${f.kind ? `, ${f.kind} ${f.widthPx} device px` : ''}]\n    ${f.problems.join('\n    ')}${f.crop ? `\n    see ${f.crop}` : ''}`).join('\n'), 'pixelated rounded corners').toBe('');
+});
+
+async function useTheme(page: Page, theme: 'midnight' | 'sage') {
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Settings', { exact: true }).click();
+  await page.getByTestId(`theme-${theme}`).click();
+  await page.reload();
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+}
+
+async function walk(page: Page, wide: boolean, check: (label: string) => Promise<void>) {
+  // Calendar: the grid, the quick-add line with its kind buttons and destination pill.
+  await page.getByTestId('tab-calendar').click();
+  await check('calendar');
+  if (wide) {
+    await page.getByTestId('dp-ev-body').first().click();
+    await check('calendar, an event open');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('pick-calendar').click();
+    await check('calendar, the calendar list');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('quick-dest').click();
+    await check('calendar, the destination menu');
+    await page.keyboard.press('Escape');
+  }
+  // Reminders and notes: the same line, a coloured destination pill, rows and their ticks.
+  await page.getByTestId('tab-reminders').click();
+  await check('reminders');
+  await page.getByTestId('tab-notes').click();
+  await check('notes');
+  await page.getByTestId('tab-habits').click();
+  await check('habits');
+  if (!wide) {
+    await page.getByTestId('tab-add').click();
+    await check('add');
+    await page.getByTestId('add-text').fill('Lunch with Ada tomorrow 12pm');
+    await check('add, a line typed');
+    await page.getByTestId('tab-calendar').click();
+  }
+  await page.getByTestId('topbar-sync').click();
+  await check('the account menu');
+  await page.getByText('Settings', { exact: true }).click();
+  await check('settings');
+  await page.reload(); // Settings covers the tabs
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DAY_MIN, EDITOR_MIN, UPCOMING_MIN, upcomingMin } from '../apps/app/src/components/panecards';
-import { LONG_TITLES, cardBoxes, enterQuick, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, subscribeTeamSync, useTheme, type Box } from './panehelpers';
+import { LONG_TITLES, RING, cardBoxes, enterQuick, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, subscribeTeamSync, useTheme, type Box } from './panehelpers';
 
 /**
  * The Calendar's right pane at desktop width: a column of cards on a recessed
@@ -125,7 +125,9 @@ async function expectLook(page: Page, shown: Id[]) {
   for (const id of shown) styles[id] = await styleOf(page, id);
   for (const id of shown) {
     const st = styles[id]!;
-    expect(st.borderW, `${id} has a border on every side`).toEqual(['1px', '1px', '1px', '1px']);
+    // The open item's accent edge is the border itself, 4px wider on the left (a bar laid beside it left a seam round the corners).
+    const left = id === 'cal-pane-editor' ? `${parseFloat(RING) + 4}px` : RING;
+    expect(st.borderW, `${id} has a border on every side`).toEqual([RING, RING, RING, left]);
     expect(contrast(st.bg, well), `${id}: card fill against the well`).toBeGreaterThanOrEqual(1.15);
     expect(contrast(st.borderC[0]!, well), `${id}: border against the well`).toBeGreaterThanOrEqual(2);
     expect(contrast(st.borderC[0]!, st.bg), `${id}: border against the card`).toBeGreaterThanOrEqual(2);

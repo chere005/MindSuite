@@ -3,6 +3,7 @@
  * glyph buttons (always flex-centred — the rule the web checks by eye is the
  * default here), and the two-press delete that replaces every confirm box.
  */
+import { RING, ringPad } from './ring';
 import { type ReactNode, type Ref, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, type ScrollViewProps, StyleSheet, type TextInputProps, View } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -510,18 +511,18 @@ const s = themed(() => StyleSheet.create({
   dayPickWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dayPickCircle: {
     width: 32, height: 32, borderRadius: 16,
-    borderWidth: 1, borderColor: T.line, backgroundColor: T.surface,
+    borderWidth: RING, borderColor: T.line, backgroundColor: T.surface,
     alignItems: 'center', justifyContent: 'center',
   },
   dayPickLabel: { color: T.text, fontSize: 15, fontWeight: '600' },
   // The note editor's numbers, verbatim — one source now (DeletePill).
-  delText: { color: T.dim, fontSize: 15, borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, overflow: 'hidden' },
+  delText: { color: T.dim, fontSize: 15, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(14), paddingVertical: ringPad(5), overflow: 'hidden' },
   delArmed: { color: '#fff', backgroundColor: T.danger, borderColor: T.danger },
   pill: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
+    paddingVertical: ringPad(6),
+    paddingHorizontal: ringPad(14),
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     alignItems: 'center',
     justifyContent: 'center',
@@ -531,12 +532,12 @@ const s = themed(() => StyleSheet.create({
   // 26 drawn, and SETTLED there: "the add button looks fine now" (the owner,
   // 2026-08-13) after 32 → 26 → 32 → 26. A 22 was briefly tried on a misread
   // instruction and reverted unshipped.
-  pillCompact: { height: 26, paddingVertical: 3 },
+  pillCompact: { height: 26, paddingVertical: ringPad(3) },
   pillPrimary: { backgroundColor: T.accent, borderColor: T.accent },
   pillText: { color: T.text, fontSize: 14 },
   pillTextPrimary: { color: T.accentInk, fontWeight: '600' },
   circle: {
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     alignItems: 'center',
     justifyContent: 'center',
@@ -551,12 +552,12 @@ const s = themed(() => StyleSheet.create({
   disabled: { opacity: 0.4 },
   field: {
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 10,
     color: T.text,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: ringPad(12),
+    paddingVertical: ringPad(10),
     fontSize: 16, // iOS doesn't zoom on focus at 16
   },
   error: { color: T.danger, marginTop: 8, fontSize: 13 },

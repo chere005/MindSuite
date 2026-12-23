@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { RING } from './panehelpers';
 
 /**
  * The app at DESKTOP width.
@@ -222,9 +223,9 @@ test('calendar quick add stays pinned above an upcoming section that fits its co
   }
 
   await expect(upcoming.getByRole('heading', { name: 'Coming up' })).toBeVisible();
-  await expect(addSection).toHaveCSS('border-top-width', '1px');
-  await expect(selectedDay).toHaveCSS('border-top-width', '1px');
-  await expect(upcoming).toHaveCSS('border-top-width', '1px');
+  await expect(addSection).toHaveCSS('border-top-width', RING);
+  await expect(selectedDay).toHaveCSS('border-top-width', RING);
+  await expect(upcoming).toHaveCSS('border-top-width', RING);
   const addBox = (await addSection.boundingBox())!;
   const dayBox = (await selectedDay.boundingBox())!;
   expect(dayBox.y).toBeGreaterThan(addBox.y + addBox.height);

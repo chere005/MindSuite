@@ -8,6 +8,7 @@
  * themselves. Saving writes the fixed nice-looking recipe block back to the
  * note (any non-recipe text rides along after it, still editable there).
  */
+import { ringPad } from '../ring';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -525,7 +526,7 @@ const s = themed(() => StyleSheet.create({
   // The marker doubles as the drag handle, so it carries the tap target.
   handle: { minWidth: 22, alignItems: 'center', justifyContent: 'center' },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
-  rowField: { flex: 1, paddingVertical: 4 },
+  rowField: { flex: 1, paddingVertical: ringPad(4) },
   incRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 14 },
   incBox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: T.muted, alignItems: 'center', justifyContent: 'center' },
   incBoxOn: { borderColor: T.accent, backgroundColor: T.accent },

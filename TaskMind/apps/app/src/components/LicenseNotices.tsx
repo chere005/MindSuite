@@ -1,3 +1,4 @@
+import { RING } from '../ring';
 import { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -92,7 +93,7 @@ const styles = StyleSheet.create({
   header: { paddingLeft: 16, paddingRight: 4, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { flex: 1, fontSize: 18, fontWeight: '600' },
   action: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
-  input: { marginHorizontal: 16, marginBottom: 8, borderWidth: 1, borderRadius: 8, minHeight: 44, paddingHorizontal: 12, fontSize: 16 },
+  input: { marginHorizontal: 16, marginBottom: 8, borderWidth: RING, borderRadius: 8, minHeight: 44, paddingHorizontal: 12, fontSize: 16 },
   row: { borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 48, padding: 12, paddingHorizontal: 16, justifyContent: 'center', gap: 3 },
   empty: { padding: 16 },
   retry: { minHeight: 44, justifyContent: 'center' },

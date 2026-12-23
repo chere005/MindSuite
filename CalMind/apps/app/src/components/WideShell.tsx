@@ -19,6 +19,7 @@
  * 2026-11-28): quick add, the open reminder, Today and Coming up. Each section
  * hands its own two resting cards through restpane.ts; the planner is one.
  */
+import { RING, ringPad } from '../ring';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -427,16 +428,16 @@ const s = themed(() => StyleSheet.create({
   paneEditTitle: { color: T.text, fontSize: 13, fontWeight: '500', letterSpacing: 0.8, textTransform: 'uppercase' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   paneAddRow: { justifyContent: 'space-between' },
-  addField: { flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 200, maxWidth: 560, paddingVertical: 8, fontSize: 14, backgroundColor: T.bg },
+  addField: { flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 200, maxWidth: 560, paddingVertical: ringPad(8), fontSize: 14, backgroundColor: T.bg },
   paneAddField: { flexBasis: '100%', minWidth: 0, maxWidth: '100%' },
   // A capsule with the picked kind as a round pill inside it, 2px in on every side.
-  kindBar: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 2, borderWidth: 1, borderColor: T.line, borderRadius: 999, backgroundColor: T.surface },
+  kindBar: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: ringPad(2), borderWidth: RING, borderColor: T.line, borderRadius: 999, backgroundColor: T.surface },
   kindBtn: { width: 34, height: 30, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   kindBtnOn: { backgroundColor: T.accentSoft },
   destWrap: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 80, maxWidth: 220 },
   err: { color: T.danger, fontSize: 12 },
-  search: { fontSize: 14, paddingVertical: 7, marginBottom: 8, backgroundColor: T.bg },
+  search: { fontSize: 14, paddingVertical: ringPad(7), marginBottom: 8, backgroundColor: T.bg },
   swatch: { width: 12, height: 12, borderRadius: 3, borderWidth: 2 },
-  tag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
+  tag: { borderWidth: RING, borderRadius: 999, paddingHorizontal: ringPad(6), paddingVertical: ringPad(1) },
   tagText: { color: T.dim, fontSize: 11 },
 }));

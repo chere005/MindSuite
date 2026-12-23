@@ -205,6 +205,16 @@ if [ "$WEB" = 1 ]; then
       echo "full output: $QLOG" >&2
       exit 1
     fi
+    # Rounded corners too, at the three scales that catch a thin outline: a quick
+    # release may not ship what the owner has reported again and again
+    # (2026-12-22). The full step below has the other scales.
+    echo "==> rounded corners at the three scales that catch a thin outline"
+    if ! CALMIND_ROUND=quick npx playwright test -c playwright.round.config.ts >"$QLOG" 2>&1 || ! grep -qE "^ +3 passed" "$QLOG"; then
+      echo "rounded-corner check failed — not deploying. A corner looks pixelated at some scale, or the check did not run:" >&2
+      grep -E '✘|device px\]|^ +(top|bottom) (left|right): |see /|Error:|Timeout|[0-9]+ failed|webServer|already used|Cannot find' "$QLOG" | tail -40 >&2
+      echo "full output: $QLOG" >&2
+      exit 1
+    fi
     rm -f "$QLOG"
   elif [ "$GESTURES" = 1 ]; then
     echo "==> gestures (--no-gestures to skip)"
@@ -239,6 +249,22 @@ if [ "$WEB" = 1 ]; then
       exit 1
     fi
     rm -f "$WLOG"
+
+    # Rounded corners, measured at every display scale and window size: see
+    # the same step in server/deploy.sh for why it is a gate.
+    echo "==> rounded corners at every display scale"
+    RLOG=$(mktemp "${TMPDIR:-/tmp}/calmind-round.XXXXXX")
+    RLISTED=$(npx playwright test -c playwright.round.config.ts --list 2>/dev/null | sed -n 's/^Total: \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p')
+    case "$RLISTED" in
+      ''|*[!0-9]*|0) echo "could not count the rounded-corner check (playwright test --list) — not deploying" >&2; exit 1 ;;
+    esac
+    if ! npx playwright test -c playwright.round.config.ts >"$RLOG" 2>&1 || ! grep -qE "^ +$RLISTED passed" "$RLOG"; then
+      echo "rounded-corner check failed — not deploying. A corner looks pixelated at some scale:" >&2
+      grep -E '✘|device px\]|^ +(top|bottom) (left|right): |see /|Error:|Timeout|[0-9]+ failed|webServer|already used|Cannot find' "$RLOG" | tail -40 >&2
+      echo "full output: $RLOG" >&2
+      exit 1
+    fi
+    rm -f "$RLOG"
   fi
 
   # A native build's bundling step writes over dist, and an xcodebuild that

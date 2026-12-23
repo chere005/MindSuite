@@ -10,6 +10,7 @@
  * It replaces an inline add row and an inline rename field, neither of which
  * had anywhere to put a second field.
  */
+import { RING, ringPad } from '../ring';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -121,10 +122,10 @@ const s = themed(() => StyleSheet.create({
     maxWidth: 420,
     maxHeight: '85%',
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 16,
-    padding: 18,
+    padding: ringPad(18),
   },
   title: { color: T.text, fontSize: 20, fontWeight: '500' },
   where: { color: T.muted, fontSize: 13, marginTop: 2, marginBottom: 12 },
@@ -134,7 +135,7 @@ const s = themed(() => StyleSheet.create({
     flex: 1,
     height: 38,
     borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     alignItems: 'center',
     justifyContent: 'center',

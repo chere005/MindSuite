@@ -13,6 +13,7 @@
  * e2e/habitpick.spec.ts pins them against the section list rather than
  * against this menu's own ticks.
  */
+import { RING, ringPad } from '../ring';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -133,7 +134,7 @@ export function SectionPick() {
 
 const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#0009', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  menu: { width: '100%', maxWidth: 340, maxHeight: '70%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 14, paddingVertical: 6 },
+  menu: { width: '100%', maxWidth: 340, maxHeight: '70%', backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 14, paddingVertical: ringPad(6) },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },

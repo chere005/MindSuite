@@ -10,6 +10,7 @@
  * No session, no store: the two API calls here are the anonymous pair. The
  * server answers only for its configured owner.
  */
+import { RING, ringPad } from '../ring';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -208,8 +209,8 @@ const s = themed(() => StyleSheet.create({
   dayHead: { color: T.gold, fontSize: 15, fontWeight: '600', marginTop: 6 },
   slotWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slot: {
-    borderWidth: 1, borderColor: T.line, borderRadius: 999,
-    paddingHorizontal: 14, paddingVertical: 9, backgroundColor: T.surface,
+    borderWidth: RING, borderColor: T.line, borderRadius: 999,
+    paddingHorizontal: ringPad(14), paddingVertical: ringPad(9), backgroundColor: T.surface,
   },
   slotOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
   slotText: { color: T.text, fontSize: 14, fontWeight: '600' },

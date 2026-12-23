@@ -7,6 +7,7 @@
  * counted set — with the key underneath. The section dropdown (the pie by
  * the username) filters sections and opens Manage sections.
  */
+import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../Typography';
@@ -733,7 +734,7 @@ const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
   // paddingTop 0 — the gap below the divider is TopBar's now (chrome.tsx).
   controlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 0 },
-  segmented: { flexDirection: 'row', backgroundColor: T.surface, borderRadius: 999, padding: 3, borderWidth: 1, borderColor: T.lineSoft },
+  segmented: { flexDirection: 'row', backgroundColor: T.surface, borderRadius: 999, padding: ringPad(3), borderWidth: RING, borderColor: T.lineSoft },
   segBtn: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999 },
   segOn: { backgroundColor: T.accentSoft },
   segText: { color: T.dim, fontSize: 15, fontWeight: '600' },

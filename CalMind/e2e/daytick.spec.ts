@@ -5,7 +5,7 @@
  * big and is off on the calendar app", then — after the first fix took it
  * from 22 to 18 — "is now huge". The suite draws the day panel's check at
  * 17px OUTER (.dp-check, calendar/index.php — a native checkbox whose glyph
- * sits inside that box) against the main list's 24: the panel is the SMALL
+ * sits inside that box) against the main list's 18: the panel is the SMALL
  * scale. 16 drawn now, the suite's visual weight, and pinned, because a
  * size that drifts once drifts again.
  *
@@ -71,7 +71,7 @@ test('the day-panel tick is the small scale, and level with its words', async ({
   const tick = page.getByTestId('day-tick').first();
   await expect(tick).toBeVisible({ timeout: 10_000 });
   const t = (await tick.boundingBox())!;
-  expect(Math.round(t.width), 'the suite’s day-panel scale, not the list’s 24').toBe(16);
+  expect(Math.round(t.width), 'the suite’s day-panel scale, not the list’s 18').toBe(16);
   expect(Math.round(t.height)).toBe(16);
 
   // Level: the circle's centre and the row text's centre agree within a
@@ -84,10 +84,11 @@ test('the day-panel tick is the small scale, and level with its words', async ({
 
   await checkStroke(tick);
 
-  // The main reminders list keeps its OWN scale — 24, the suite's .check —
+  // The main reminders list keeps its OWN scale — 18, down from the suite's 24, which
+  // looked too large beside its words (the owner, 2026-12-22) —
   // so the two circles stay two deliberate sizes, not one drifting value.
   await page.getByTestId('tab-reminders').click();
   const listTick = page.getByTestId('tick').first();
-  expect(Math.round((await listTick.boundingBox())!.width)).toBe(24);
+  expect(Math.round((await listTick.boundingBox())!.width)).toBe(18);
   await checkStroke(listTick);
 });

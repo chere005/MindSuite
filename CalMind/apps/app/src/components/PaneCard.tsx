@@ -16,8 +16,9 @@
  * styles and the empty slots change, so the editor inside never remounts when
  * the window crosses 1180 px and keeps what was typed.
  */
+import { RING, ringPad, useRingPx } from '../ring';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent, type ViewProps } from 'react-native';
+import { Platform, StyleSheet, View, type LayoutChangeEvent, type ViewProps } from 'react-native';
 import { themed, T } from '../theme';
 import { paneColors } from './panecolors';
 import { PANE_GAP, PANE_PAD } from './panecards';
@@ -104,8 +105,9 @@ export function PaneCard({
   const [headH, setHeadH] = useState(0);
   const [bodyH, setBodyH] = useState<number | null>(null);
   const [markBottom, setMarkBottom] = useState<number | null>(null);
+  const edges = 2 * useRingPx(); // the border above and below
   // Reported once header and body have both been measured, never from half of it.
-  const natural = bodyH === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + bodyH) + 2;
+  const natural = bodyH === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + bodyH) + edges;
   const { report, reportMin } = ctx;
   useEffect(() => {
     if (natural === null) return;
@@ -113,7 +115,7 @@ export function PaneCard({
     onNatural?.(natural);
   }, [id, natural, report, onNatural]);
   // Header, the marked block and the two border lines; nothing until both are measured.
-  const min = markBottom === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + markBottom) + 2;
+  const min = markBottom === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + markBottom) + edges;
   useEffect(() => {
     if (!id || !reportMin || min === null) return;
     reportMin(id, min);
@@ -124,20 +126,19 @@ export function PaneCard({
     <View
       testID={testID}
       onLayout={onHeight ? (e: LayoutChangeEvent) => onHeight(e.nativeEvent.layout.height) : undefined}
-      style={bare ? s.bare : [s.card, { backgroundColor: pc.card, borderColor: edit ? T.accent : pc.edge }, cap !== undefined && { maxHeight: cap }]}
+      style={bare ? s.bare : [s.card, { backgroundColor: pc.card, borderColor: edit ? T.accent : pc.edge }, edit && s.edge, cap !== undefined && { maxHeight: cap }]}
     >
-      {edit ? <View style={s.bar} /> : false}
       {header !== undefined && !bare ? (
         <View
           testID={headProps?.testID}
           onLayout={(e: LayoutChangeEvent) => setHeadH(e.nativeEvent.layout.height)}
-          style={[s.head, { backgroundColor: edit ? T.accentSoft : pc.head, borderBottomColor: edit ? T.accent : pc.rule }]}
+          style={[s.head, edit && s.tuck, { backgroundColor: edit ? T.accentSoft : pc.head, borderBottomColor: edit ? T.accent : pc.rule }]}
         >
           {header}
         </View>
       ) : false}
       <MinMarkCtx.Provider value={setMarkBottom}>
-        <PaneBody bare={bare} onContent={setBodyH}>{children}</PaneBody>
+        <PaneBody bare={bare} edit={edit} onContent={setBodyH}>{children}</PaneBody>
       </MinMarkCtx.Provider>
     </View>
   );
@@ -150,13 +151,14 @@ export function PaneCard({
  * and rebuilding it on every measure undid the 2.3.0 render savings. It only
  * renders again when its owner hands it new children.
  */
-const PaneBody = React.memo(function PaneBody({ bare, onContent, children }: {
+const PaneBody = React.memo(function PaneBody({ bare, edit, onContent, children }: {
   bare: boolean;
+  edit: boolean;
   onContent: (h: number) => void;
   children: React.ReactNode | ((onContent: (h: number) => void) => React.ReactNode);
 }) {
   return (
-    <View style={bare ? s.bareBody : s.body}>
+    <View style={bare ? s.bareBody : [s.body, edit && s.tuck]}>
       {typeof children === 'function' ? children(onContent) : children}
     </View>
   );
@@ -182,12 +184,16 @@ export function PaneWell({ cards, testID, onHeight, ready, children }: {
   );
 }
 
+const EDGE = 4;
+
 const s = themed(() => StyleSheet.create({
   well: { flex: 1, minHeight: 0, padding: PANE_PAD, gap: PANE_GAP, overflow: 'hidden' },
-  card: { flexShrink: 0, borderWidth: 1, borderRadius: 10, overflow: 'hidden' },
-  // The open item's edge: an accent bar down the left, over the border.
-  bar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: T.accent, zIndex: 1, pointerEvents: 'none' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderBottomWidth: 1 },
+  card: { flexShrink: 0, borderWidth: RING, borderRadius: 10, overflow: 'hidden' },
+  // The open item's edge: a thicker left border. A bar laid against the border left a seam round both corners, where
+  // two softened curves of one colour met. The header and body reach under it, so nothing in the card moves.
+  edge: { borderLeftWidth: (Platform.OS === 'web' ? `calc(var(--ring, 1px) + ${EDGE}px)` : 1 + EDGE) as number },
+  tuck: { marginLeft: -EDGE },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: ringPad(10), paddingHorizontal: ringPad(14), borderBottomWidth: 1 },
   body: { flexShrink: 1, minHeight: 0 },
   bare: { flex: 1, minHeight: 0 },
   bareBody: { flex: 1, minHeight: 0 },
