@@ -88,6 +88,8 @@ export function applyTheme(name: ThemeName): void {
       sheet.id = 'ms-focus';
       document.head.appendChild(sheet);
       sheet.sheet?.insertRule(':where(:focus-visible){outline:2px solid var(--ms-focus);outline-offset:1px}');
+      // Inside a menu's row: outside it, the ring would touch the menu's own outline.
+      sheet.sheet?.insertRule(':where([role=menuitem]:focus-visible){outline-offset:-2px}', 1);
     }
   }
   if (changed) listeners.forEach((fn) => fn());

@@ -97,6 +97,10 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
   }
   await page.getByTestId('topbar-sync').click();
   await check('the account menu');
+  await page.keyboard.press('Home'); // the ring round the first row, beside the menu's own corner
+  await check('the account menu, a row focused');
+  await page.keyboard.press('End');
+  await check('the account menu, the last row focused');
   await page.getByText('Settings', { exact: true }).click();
   await check('settings');
   await page.reload(); // Settings covers the tabs
