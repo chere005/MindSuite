@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
   },
   title: { color: T.text, fontSize: 17, fontWeight: '500', flex: 1, minHeight: TAP, lineHeight: TAP },
-  barBtn: { height: TAP, justifyContent: 'center', paddingLeft: SPACE.md },
+  barBtn: { minHeight: TAP, justifyContent: 'center', paddingLeft: SPACE.md },
   barBtnText: { color: T.accent, fontSize: 16 },
   body: { padding: SPACE.lg, gap: SPACE.sm, paddingBottom: 48 },
   help: { color: T.dim, fontSize: 14, lineHeight: 20 },
