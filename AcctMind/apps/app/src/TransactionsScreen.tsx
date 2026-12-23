@@ -6,7 +6,7 @@ import { RING, ringPad } from './ring';
 import {
   createContext, memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
-import { Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, type PanResponderInstance, type TextStyle } from 'react-native';
+import { Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type PanResponderInstance, type TextStyle } from 'react-native';
 import { Text, TextInput } from './Typography';
 import { CheckMark } from './components/CheckMark';
 import {
@@ -26,6 +26,8 @@ import {
   ClipboardIcon, DuplicateIcon, HammerIcon, PencilIcon, XIcon,
 } from './Icons';
 import { PickBar } from './PickBar';
+import { amountWidth } from './budgetColumns';
+import { useNarrowPhone } from './narrow';
 import { OFFSCREEN_ROW, sectionLimits, useProgressive, type DrawnSection } from './progressive';
 import { useRowDrag, type RowDrag } from './rowdrag';
 import { TipBubble, useTip } from './Tip';
@@ -768,17 +770,15 @@ function Section({
   const dismiss = () => setSwipedId(null);
   const hammerTip = useTip();
   const clearedTip = useTip();
+  // The head stays one line while the name and both figures fit beside the hammers and the +.
+  const narrowPhone = useNarrowPhone();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const needed = HEAD_FIXED + fontScale * (account.name.length * 0.52 * 18 + amountWidth(formatAmount(balance), 18)
+    + Math.max(46, amountWidth(formatAmount(clearedBalance), 15)));
+  const narrow = narrowPhone && needed > windowWidth - 2 * SPACE.lg;
 
-  return (
-    <View testID="account-section" style={styles.section}>
-      {/* The boundary ABOVE this heading: the end of whatever is drawn over
-          it. Each entry draws its own line, so only the very last boundary
-          is the screen's to draw. */}
-      {drag.slot === headIdx && <View style={styles.dropLine} testID="drop-line" />}
-      {/* THE HEADING IS A DROP TARGET, and has to be measured to be one —
-          see the screen's `flatRows`. Registered open or shut, which is what
-          lets a row be dropped into a folded account. */}
-      <View style={styles.head} ref={drag.registerKey(headKey(account.id))} collapsable={false}>
+  const title = (
+    <>
         <Pressable
           onPress={parked ? dismiss : onToggle}
           // Hold it and every account follows this one — see foldAllAccounts.
@@ -796,6 +796,10 @@ function Section({
           <Text style={styles.headName} numberOfLines={1}>{account.name}</Text>
         </Pressable>
 
+    </>
+  );
+  const figures = (
+    <>
         {/*
           What the account holds, IMMEDIATELY right of its name, and the
           hammer that reconciles it right of that — the owner's placement,
@@ -904,23 +908,10 @@ function Section({
           <TipBubble text="Reconcile cleared" shown={clearedTip.shown} />
         </Pressable>}
 
-        {/* Whatever the row has left, so the + keeps the right-hand edge. */}
-        <View style={styles.headSpacer} />
-
-        {/*
-          IMPORT, left of the + — the owner, 2026-09-18. It was a circle in the
-          top bar; the account line is where the rows it makes will land, and
-          the bar is what the screen is rather than what a list does. Hammer-
-          sized rather than a 44-point circle: the head has nothing to spare
-          on a phone, and the target is the row's full height either way.
-        */}
-        {/* THE IMPORT ARROW IS GONE FROM HERE — the owner, 2026-09-21: "drop the
-            import button next to the + button in transactions." It came down
-            to the account line on 2026-09-18 to give the top bar room, and
-            it never belonged on a heading: an import is not about the
-            account whose + happens to be beside it, it opens a screen that
-            asks which account to file into. It is a row in the cog menu now. */}
-
+    </>
+  );
+  const add = (
+    <>
         {/* Each account adds into ITSELF: the + is the only thing that tells
             the form which section it was opened from. */}
         {!readOnly && <Pressable
@@ -932,6 +923,31 @@ function Section({
         >
           <Text style={styles.headAddText}>+</Text>
         </Pressable>}
+    </>
+  );
+
+  return (
+    <View testID="account-section" style={styles.section}>
+      {/* The boundary ABOVE this heading: the end of whatever is drawn over
+          it. Each entry draws its own line, so only the very last boundary
+          is the screen's to draw. */}
+      {drag.slot === headIdx && <View style={styles.dropLine} testID="drop-line" />}
+      {/* THE HEADING IS A DROP TARGET, and has to be measured to be one —
+          see the screen's `flatRows`. Registered open or shut, which is what
+          lets a row be dropped into a folded account. */}
+      <View style={[styles.head, narrow && styles.headWrap]} ref={drag.registerKey(headKey(account.id))} collapsable={false}>
+        {narrow ? <>
+          {title}
+          <View style={styles.headSpacer} />
+          {add}
+          <View style={styles.headFigures}>{figures}</View>
+        </> : <>
+          {title}
+          {figures}
+          {/* Whatever the row has left, so the + keeps the right-hand edge. */}
+          <View style={styles.headSpacer} />
+          {add}
+        </>}
       </View>
 
       {!shut && (rows.length > limit ? rows.slice(0, limit) : rows).map((t) => {
@@ -1134,12 +1150,162 @@ function Row({
    * `rowTap`; the precedence is the rule, and this is the one place that
    * reads it.
    */
+  const narrow = useNarrowPhone();
+  const verySmall = useWindowDimensions().width < 360 && narrow;
   const tap = rowTap(parked, edit);
   /** The category dropdown, open on THIS row. */
   const [filing, setFiling] = useState(false);
   /** The tap handler every part of the row shares, `undefined` for none. */
   const onTap = (own: (() => void) | undefined): (() => void) | undefined =>
     tap === 'dismiss' ? onDismiss : tap === 'pick' ? onPick : own;
+
+  const main = (
+    <>
+      <View style={styles.rowMain}>
+        {inline === 'name' && onInline !== undefined ? (
+          <InlineText
+            value={txn.name}
+            style={styles.name}
+            onDone={(next) => { onCloseInline(); if (next !== txn.name) onInline({ name: next }); }}
+            testID="txn-name-input"
+          />
+        ) : (
+          <Pressable
+            /*
+             * In edit mode these wrappers must PICK, not do nothing.
+             *
+             * Left as `undefined` they still render a view that swallows the
+             * press, so a tap on the name — which is most of the row —
+             * selected nothing while a tap on the thin strip beside it did.
+             * A tap has one meaning per mode; the wrapper has to carry it too.
+             */
+            onPress={onTap(onInline === undefined ? undefined : () => onOpenInline('name'))}
+            testID="txn-name-tap"
+          >
+            <Text
+              style={styles.name}
+              numberOfLines={verySmall ? 2 : 1}
+              ellipsizeMode="tail"
+              testID="txn-name"
+            >
+              {txn.name}
+            </Text>
+          </Pressable>
+        )}
+        {txn.description !== '' && (
+          <Text
+            style={styles.desc}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            testID="txn-description"
+          >
+            {txn.description}
+          </Text>
+        )}
+      </View>
+    </>
+  );
+  const category = (
+    <>
+      {/*
+        What it is filed against — the owner, 2026-09-15, "a category column on
+        transactions in the middle".
+
+        The LINE's name, because that is what a transaction points at since
+        v4; the category above it is one more hop and would not fit anyway.
+
+        ALWAYS SAYS SOMETHING, and it is a control. The owner, 2026-09-25: "always
+        show a category and clicking the category in the row brings a
+        dropdown to select category". It was blank for an unfiled row until
+        then, on the reading that two thousand dashes after an import is
+        noise; but a blank is not something you can see to tap, and filing
+        is the thing an unfiled row is waiting for. So it reads No Category —
+        the Budget tab's word for the same money — faint, where a filed row
+        reads its line in the ordinary dim.
+
+        Under `rowTap` like the name and the amount: a parked delete or edit
+        mode wins, so this is one more field that defers to the row.
+
+        A SPLIT row reads "Split · Groceries, Household" (core's `splitLabel`)
+        and a tap opens the whole editor rather than the one-category list:
+        picking one category here would end the split, which is not what a tap
+        on its name should do.
+      */}
+      <Pressable
+        onPress={onTap(onInline === undefined ? undefined
+          : txn.splits !== undefined ? () => onAction('edit') : () => setFiling(true))}
+        style={[styles.catTap, narrow && styles.catTapNarrow]}
+        accessibilityRole="button"
+        accessibilityLabel={`Category: ${lineName === '' ? NO_CATEGORY : lineName}`}
+        testID={`txn-category-tap-${txn.id}`}
+      >
+        <Text
+          style={[styles.cat, narrow && styles.catNarrow, lineName === '' && styles.catNone]}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          testID="txn-category"
+        >
+          {lineName === '' ? NO_CATEGORY : lineName}
+        </Text>
+      </Pressable>
+    </>
+  );
+  const amount = (
+    <>
+      {/* Money in is the only row that gets a colour. Everything else is an
+          expense, and colouring those red would make the whole list red —
+          which is the same as colouring nothing. */}
+      {inline === 'amount' && onInline !== undefined ? (
+        <InlineAmount
+          value={txn.amount}
+          mode={amountMode}
+          onDone={(next) => { onCloseInline(); if (next !== null && next !== txn.amount) onInline({ amount: next }); }}
+          testID="txn-amount-input"
+        />
+      ) : (
+        <Pressable
+          onPress={onTap(onInline === undefined ? undefined : () => onOpenInline('amount'))}
+          testID="txn-amount-tap"
+        >
+          <Text
+            style={[styles.amount, txn.amount > 0 && styles.amountUp]}
+            testID="txn-amount"
+          >
+            {formatAmount(txn.amount)}
+          </Text>
+        </Pressable>
+      )}
+    </>
+  );
+  const date = (
+    <>
+      {/* To the RIGHT of the amount, on the same line — the owner, 2026-08-21. It
+          sat under it, which cost every row a second line for four
+          characters and left the amounts and the dates in one ragged
+          column. A tap opens the day grid: a date is picked, never typed. */}
+      <Pressable
+        onPress={onTap(onDate)}
+        testID="txn-date-tap"
+      >
+        <Text style={[styles.date, narrow && styles.dateNarrow]} testID="txn-date">{formatDay(txn.date, `${year}-01-01`)}</Text>
+      </Pressable>
+    </>
+  );
+  const extras = (
+    <>
+      {!edit && onInline !== undefined && txn.categoryNeedsReview && lineName !== '' && (
+        <AcceptCategory name={txn.name} category={lineName} onPress={() => onTap(() => onAction('accept-category'))?.()} />
+      )}
+      {filing && onInline !== undefined && (
+        <RowCategoryMenu
+          onPick={(id) => { if (id !== txn.category) onInline({ category: id }); }}
+          onSplit={() => onAction('split')}
+          onClose={() => setFiling(false)}
+        />
+      )}
+
+    </>
+  );
 
   return (
     <View testID="txn-row">
@@ -1215,133 +1381,13 @@ function Row({
           {picked && <CheckMark size={10} color={T.bg} />}
         </View>
       </Pressable>}
-      <View style={styles.rowMain}>
-        {inline === 'name' && onInline !== undefined ? (
-          <InlineText
-            value={txn.name}
-            style={styles.name}
-            onDone={(next) => { onCloseInline(); if (next !== txn.name) onInline({ name: next }); }}
-            testID="txn-name-input"
-          />
-        ) : (
-          <Pressable
-            /*
-             * In edit mode these wrappers must PICK, not do nothing.
-             *
-             * Left as `undefined` they still render a view that swallows the
-             * press, so a tap on the name — which is most of the row —
-             * selected nothing while a tap on the thin strip beside it did.
-             * A tap has one meaning per mode; the wrapper has to carry it too.
-             */
-            onPress={onTap(onInline === undefined ? undefined : () => onOpenInline('name'))}
-            testID="txn-name-tap"
-          >
-            <Text
-              style={styles.name}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              testID="txn-name"
-            >
-              {txn.name}
-            </Text>
-          </Pressable>
-        )}
-        {txn.description !== '' && (
-          <Text
-            style={styles.desc}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            testID="txn-description"
-          >
-            {txn.description}
-          </Text>
-        )}
-      </View>
-      {/*
-        What it is filed against — the owner, 2026-09-15, "a category column on
-        transactions in the middle".
-
-        The LINE's name, because that is what a transaction points at since
-        v4; the category above it is one more hop and would not fit anyway.
-
-        ALWAYS SAYS SOMETHING, and it is a control. The owner, 2026-09-25: "always
-        show a category and clicking the category in the row brings a
-        dropdown to select category". It was blank for an unfiled row until
-        then, on the reading that two thousand dashes after an import is
-        noise; but a blank is not something you can see to tap, and filing
-        is the thing an unfiled row is waiting for. So it reads No Category —
-        the Budget tab's word for the same money — faint, where a filed row
-        reads its line in the ordinary dim.
-
-        Under `rowTap` like the name and the amount: a parked delete or edit
-        mode wins, so this is one more field that defers to the row.
-
-        A SPLIT row reads "Split · Groceries, Household" (core's `splitLabel`)
-        and a tap opens the whole editor rather than the one-category list:
-        picking one category here would end the split, which is not what a tap
-        on its name should do.
-      */}
-      <Pressable
-        onPress={onTap(onInline === undefined ? undefined
-          : txn.splits !== undefined ? () => onAction('edit') : () => setFiling(true))}
-        style={styles.catTap}
-        accessibilityRole="button"
-        accessibilityLabel={`Category: ${lineName === '' ? NO_CATEGORY : lineName}`}
-        testID={`txn-category-tap-${txn.id}`}
-      >
-        <Text
-          style={[styles.cat, lineName === '' && styles.catNone]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          testID="txn-category"
-        >
-          {lineName === '' ? NO_CATEGORY : lineName}
-        </Text>
-      </Pressable>
-      {!edit && onInline !== undefined && txn.categoryNeedsReview && lineName !== '' && (
-        <AcceptCategory name={txn.name} category={lineName} onPress={() => onTap(() => onAction('accept-category'))?.()} />
-      )}
-      {filing && onInline !== undefined && (
-        <RowCategoryMenu
-          onPick={(id) => { if (id !== txn.category) onInline({ category: id }); }}
-          onSplit={() => onAction('split')}
-          onClose={() => setFiling(false)}
-        />
-      )}
-
-      {/* Money in is the only row that gets a colour. Everything else is an
-          expense, and colouring those red would make the whole list red —
-          which is the same as colouring nothing. */}
-      {inline === 'amount' && onInline !== undefined ? (
-        <InlineAmount
-          value={txn.amount}
-          mode={amountMode}
-          onDone={(next) => { onCloseInline(); if (next !== null && next !== txn.amount) onInline({ amount: next }); }}
-          testID="txn-amount-input"
-        />
-      ) : (
-        <Pressable
-          onPress={onTap(onInline === undefined ? undefined : () => onOpenInline('amount'))}
-          testID="txn-amount-tap"
-        >
-          <Text
-            style={[styles.amount, txn.amount > 0 && styles.amountUp]}
-            testID="txn-amount"
-          >
-            {formatAmount(txn.amount)}
-          </Text>
-        </Pressable>
-      )}
-      {/* To the RIGHT of the amount, on the same line — the owner, 2026-08-21. It
-          sat under it, which cost every row a second line for four
-          characters and left the amounts and the dates in one ragged
-          column. A tap opens the day grid: a date is picked, never typed. */}
-      <Pressable
-        onPress={onTap(onDate)}
-        testID="txn-date-tap"
-      >
-        <Text style={styles.date} testID="txn-date">{formatDay(txn.date, `${year}-01-01`)}</Text>
-      </Pressable>
+      {narrow ? (
+        // Two lines on a narrow phone: the name with the amount, then what it is filed against with the date.
+        <View style={styles.rowStack}>
+          <View style={styles.rowLine}>{main}{amount}</View>
+          <View style={styles.rowLine}>{category}{extras}{date}</View>
+        </View>
+      ) : <>{main}{category}{extras}{amount}{date}</>}
       {/*
         CLEARED — the far-right column (the owner, 2026-09-15): has this row shown
         up on the statement? A checkbox because it is a per-row yes/no flipped
@@ -1478,6 +1524,8 @@ function ReconcileField({ value, onDone, style, testID }: {
   style?: object;
   testID: string;
 }) {
+  // A web field's own width is wider than a phone's head has to give.
+  const narrow = useNarrowPhone();
   const [text, setText] = useState(() => amountInput(value));
   const field = useRef<TextInput>(null);
   // The same opening-blur guard the budget's rename needs: the tap that
@@ -1493,7 +1541,7 @@ function ReconcileField({ value, onDone, style, testID }: {
         onDone(parseAmount(text));
       }}
       onSubmitEditing={() => onDone(parseAmount(text))}
-      style={[style ?? styles.headSum, styles.reconcileField]}
+      style={[style ?? styles.headSum, styles.reconcileField, narrow && styles.reconcileNarrow]}
       autoFocus
       selectTextOnFocus
       keyboardType="numbers-and-punctuation"
@@ -1743,6 +1791,8 @@ const HEAD_GAP = SPACE.sm;
 const HAMMER_PAD = 6;
 /** What a neighbour of a hammer adds, so the two together come to HEAD_GAP. */
 const BESIDE_HAMMER = HEAD_GAP - HAMMER_PAD;
+/** What an account head holds beside its three texts: chevron, dot, two hammers, the + and the gaps. */
+const HEAD_FIXED = 157;
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: T.bg },
@@ -1826,6 +1876,7 @@ const styles = StyleSheet.create({
     padding: 0, margin: 0, marginLeft: HEAD_GAP, marginRight: BESIDE_HAMMER,
     minWidth: 90, textAlign: 'left', color: T.text,
   },
+  reconcileNarrow: { width: 130 },
   // 26 drawn, two of them now; the glyph is 14 and the target is the row's
   // full height, so the width was never the hit area. The 6 either side of
   // that glyph is most of the gap its neighbours see — see HEAD_GAP.
@@ -1846,6 +1897,9 @@ const styles = StyleSheet.create({
   },
   headClearedNum: { color: T.faint, fontSize: 12, lineHeight: 14, fontVariant: ['tabular-nums'] },
   headSpacer: { flex: 1 },
+  headWrap: { flexWrap: 'wrap' },
+  // The second line of a narrow phone's head, under the name (the chevron and dot with their gaps).
+  headFigures: { width: '100%', flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', paddingLeft: 20 + SPACE.sm },
   headAdd: {
     width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center',
   },
@@ -1998,6 +2052,11 @@ const styles = StyleSheet.create({
   // The width is the PRESSABLE's, so the whole column is the target and not
   // just however many letters the name happens to have.
   catTap: { width: 74, flexShrink: 1, alignSelf: 'stretch', justifyContent: 'center' },
+  rowStack: { flex: 1, minWidth: 0, gap: 2 },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  catTapNarrow: { flex: 1, width: undefined },
+  catNarrow: { textAlign: 'left' },
+  dateNarrow: { width: undefined },
   cat: { color: T.dim, fontSize: 12, lineHeight: 16, textAlign: 'right' },
   catNone: { color: T.faint },
   name: { color: T.text, fontSize: 16, lineHeight: 20 },

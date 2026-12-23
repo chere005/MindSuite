@@ -420,7 +420,7 @@ export function RecipeEditor({ note, onClose, put }: {
           <Pill testID="recipe-shop" label="Shop" compact onPress={shop} />
           <Pill testID="recipe-cook" label="Cook" compact primary onPress={() => setCooking(true)} />
         </View>
-        <Text style={s.h1}>Recipe</Text>
+        <Text step="title" style={s.h1}>Recipe</Text>
         {urlOpen && (
           <View style={s.urlRow}>
             <Field
@@ -433,7 +433,7 @@ export function RecipeEditor({ note, onClose, put }: {
               onSubmitEditing={() => void importUrl()}
             />
             <Pressable testID="recipe-url-go" onPress={() => void importUrl()} style={s.urlGo}>
-              <Text style={s.urlGoText}>Get</Text>
+              <Text step="body" style={s.urlGoText}>Get</Text>
             </Pressable>
           </View>
         )}
@@ -587,7 +587,7 @@ export function RecipeEditor({ note, onClose, put }: {
               </Text>
             )}
             {extra.map((x, i) => (
-              <Text key={i} style={[s.extraLine, !includeNotes && s.extraDropped]}>{x}</Text>
+              <Text step="body" key={i} style={[s.extraLine, !includeNotes && s.extraDropped]}>{x}</Text>
             ))}
           </>
         )}

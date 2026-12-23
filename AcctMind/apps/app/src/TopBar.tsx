@@ -22,6 +22,9 @@ export const topBarColors: TopBarColors = { background: T.bg, surface: T.card, l
  */
 export const ACCOUNT_RING = '#34d399';
 
+/** Each tab's title and the most controls beside it, for the phone's one title size; the cog is the account control. */
+const BAR_FIT = { left: 0, tabs: [{ title: 'Budget', controls: 3 }, { title: 'Transactions', controls: 4 }, { title: 'Reports', controls: 0 }] };
+
 export function TopBar({ title, titleTestID, controls, picker, menu, showAppStatus = true }: {
   title: string;
   titleTestID?: string | undefined;
@@ -52,7 +55,7 @@ export function TopBar({ title, titleTestID, controls, picker, menu, showAppStat
   const { badge } = useReadOnly();
   const status = showAppStatus ? badge : null;
   return <TopBarFrame title={status === null ? title : 'AcctMind'} titleTestID={titleTestID} titleAfter={status} colors={topBarColors}
-    controls={<>{controls}{picker}</>} account={menu} />;
+    controls={<>{controls}{picker}</>} account={menu} fit={BAR_FIT} />;
 }
 
 /**

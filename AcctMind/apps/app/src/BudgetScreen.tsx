@@ -26,9 +26,10 @@
  * about what a pencil means.
  */
 import { RING, ringPad } from './ring';
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
-import { Text, TextInput } from './Typography';
+import { Text, TextInput, usePhoneText } from './Typography';
+import { budgetColumns, type BudgetColumns } from './budgetColumns';
 import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -103,6 +104,9 @@ function assignmentContext(open?: (at: AssignmentPoint) => void) {
  */
 // Built rather than written as an escape: a literal NUL in the source makes
 // git call this file binary, which costs every diff and every grep on it.
+/** The money columns' widths on a phone layout; null is the wide layout, whose columns are as written. */
+const Columns = createContext<BudgetColumns | null>(null);
+
 const NONE = `${String.fromCharCode(31)}none`;
 
 /**
@@ -316,6 +320,21 @@ export function BudgetScreen({
    * here as everywhere else; it just cannot be renamed, dated, snoozed,
    * dragged or deleted, because there is no record to do any of that to.
    */
+  const phone = usePhoneText();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // What a line's numbers have: the list's padding, the row's own, then (for four) the snooze box they stand beside.
+  const inner = windowWidth - 2 * SPACE.lg - SPACE.xs;
+  const spare = inner - (LINE_INDENT + 22 + SPACE.xs);
+  const columns = !phone ? null : budgetColumns(
+    [
+      lines.map((l) => formatAmount(l.needs)),
+      lines.map((l) => formatAmount(budgetOf(l))),
+      [...lines.map((l) => formatAmount(spentOn(l.id))), formatAmount(total(loose))],
+      [...lines.map((l) => formatAmount(availableOf(budgetOf(l), spentOn(l.id), carryOf(l)))), formatAmount(total(loose))],
+    ],
+    spare - 3 * SPACE.xs, (spare - SPACE.xs) / 2, COL, fontScale,
+  );
+
   const noneLine: Line = {
     id: 'none', name: 'No Category', category: NONE, budget: 0, needs: 0, snoozed: false,
     order: 0, created: 0, updated: 0,
@@ -454,6 +473,7 @@ export function BudgetScreen({
   const openUnfiledSpending = () => setSpending({ kind: 'category', id: NONE });
 
   return (
+    <Columns.Provider value={columns}>
     <View style={styles.fill}>
       <TopBar
         title="Budget"
@@ -659,11 +679,11 @@ export function BudgetScreen({
             </View>
             {!collapsed.includes(NONE) && (
               <>
-                <View style={styles.colHead}>
-                  <Tip style={styles.colLabel} text="Needs"><FlagIcon /></Tip>
-                  <Tip style={styles.colLabel} text="Assigned"><CheckIcon /></Tip>
-                  <Tip style={styles.colLabel} text="Spent" onPress={openUnfiledSpending}><DollarIcon color={T.danger} /></Tip>
-                  <Tip style={styles.colLabel} text="Available"><DollarIcon color={T.positive} /></Tip>
+                <View style={[styles.colHead, columns?.kind === 'two' && styles.wrap]}>
+                  <Tip style={[styles.colLabel, columnWidth(columns, 0)]} text="Needs"><FlagIcon /></Tip>
+                  <Tip style={[styles.colLabel, columnWidth(columns, 1)]} text="Assigned"><CheckIcon /></Tip>
+                  <Tip style={[styles.colLabel, columnWidth(columns, 2)]} text="Spent" onPress={openUnfiledSpending}><DollarIcon color={T.danger} /></Tip>
+                  <Tip style={[styles.colLabel, columnWidth(columns, 3)]} text="Available"><DollarIcon color={T.positive} /></Tip>
                 </View>
                 {/* Never in edit mode, whatever the page is doing: that is
                     what "can't be deleted" means in this row's terms — no
@@ -740,6 +760,7 @@ export function BudgetScreen({
         />
       )}
     </View>
+    </Columns.Provider>
   );
 }
 
@@ -784,6 +805,12 @@ function AssignmentMenu({ name, at, onAssign, onClose }: {
  * The component stays a component rather than a loop body because it is
  * still the only thing that knows how a category renders.
  */
+/** A money column's width on a phone layout. */
+function columnWidth(columns: BudgetColumns | null, i: number) {
+  if (columns === null) return null;
+  return { width: columns.kind === 'two' ? columns.width : columns.widths[i], flexShrink: 0 };
+}
+
 function CategorySection({
   category, rows, shut, onToggle, onFoldAll, onAdd, edit, naming, setNaming,
   spentOn, budgetOf, carryOf, snoozed, set,
@@ -835,6 +862,7 @@ function CategorySection({
 }) {
   const readOnly = useIsReadOnly();
   const budgeted = rows.reduce((n, l) => n + budgetOf(l), 0);
+  const columns = useContext(Columns);
   const spent = rows.reduce((n, l) => n + spentOn(l.id), 0);
   // Summed the same way the rows are, so a folded category and its open one
   // cannot disagree about what is left in it.
@@ -937,7 +965,7 @@ function CategorySection({
       )}
 
       {!shut && rows.length > 0 && (
-        <View style={styles.colHead}>
+        <View style={[styles.colHead, columns?.kind === 'two' && styles.wrap]}>
           {/*
             MARKS, not words — see Icons.tsx. At 56 points a column
             `BUDGETED` and `AVAILABLE` broke mid-word on a phone and drew as
@@ -968,16 +996,16 @@ function CategorySection({
             field is `budget` and always was, and a column head is not the
             place to make anyone care about that.
           */}
-          <Tip style={styles.colLabel} text="Needs" testID="col-needs">
+          <Tip style={[styles.colLabel, columnWidth(columns, 0)]} text="Needs" testID="col-needs">
             <FlagIcon />
           </Tip>
-          <Tip style={styles.colLabel} text="Assigned" testID="col-budgeted">
+          <Tip style={[styles.colLabel, columnWidth(columns, 1)]} text="Assigned" testID="col-budgeted">
             <CheckIcon />
           </Tip>
-          <Tip style={styles.colLabel} text="Spent" testID="col-spent" onPress={onSpentCategory}>
+          <Tip style={[styles.colLabel, columnWidth(columns, 2)]} text="Spent" testID="col-spent" onPress={onSpentCategory}>
             <DollarIcon color={T.danger} />
           </Tip>
-          <Tip style={styles.colLabel} text="Available" testID="col-available">
+          <Tip style={[styles.colLabel, columnWidth(columns, 3)]} text="Available" testID="col-available">
             <DollarIcon color={T.positive} />
           </Tip>
         </View>
@@ -1074,6 +1102,9 @@ function LineRow({
   fixed?: boolean;
 }) {
   const locked = fixed || useIsReadOnly();
+  const columns = useContext(Columns);
+  const cell = (i: number) => [styles.rowNum, toneStyle(tone), columnWidth(columns, i)];
+  const numStep = columns === null ? undefined : columns.kind === 'two' ? 'small' : columns.step;
   const pick = { line, spent, budgeted, carry, set };
   // One word, from core. Four colours decided in a component is four chances
   // for the Mac and the phone to disagree about what a yellow line means.
@@ -1182,7 +1213,7 @@ function LineRow({
       )}
       </View>
 
-      <View style={styles.rowNums}>
+      <View style={[styles.rowNums, columns?.kind === 'two' && styles.wrap]}>
       {/*
         Snooze — on the NUMBERS line, its box starting exactly under the
         first letter of the name above it (the owner, 2026-09-16: "immediately
@@ -1224,7 +1255,8 @@ function LineRow({
         testID={`line-needs-tap-${line.id}`}
       >
         <Money
-          style={[styles.rowNum, toneStyle(tone)]}
+          style={cell(0)}
+          step={numStep}
           cents={line.needs}
           testID={`line-needs-${line.id}`}
         />
@@ -1241,7 +1273,8 @@ function LineRow({
         testID={`line-budgeted-tap-${line.id}`}
       >
         <Money
-          style={[styles.rowNum, toneStyle(tone)]}
+          style={cell(1)}
+          step={numStep}
           cents={budgeted}
           testID={`line-budgeted-${line.id}`}
         />
@@ -1253,7 +1286,7 @@ function LineRow({
         testID={`line-spent-tap-${line.id}`}
         onPress={onSpent}
       >
-        <Money style={[styles.rowNum, toneStyle(tone)]} cents={spent} testID={`line-spent-${line.id}`} />
+        <Money style={cell(2)} step={numStep} cents={spent} testID={`line-spent-${line.id}`} />
       </Tip>
       <AmountCell
         onPress={(at) => onEditAmount(pick, 'available', at)}
@@ -1263,7 +1296,8 @@ function LineRow({
         testID={`line-available-tap-${line.id}`}
       >
         <Money
-          style={[styles.rowNum, toneStyle(tone)]}
+          style={cell(3)}
+          step={numStep}
           cents={availableOf(budgeted, spent, carry)}
           testID={`line-available-${line.id}`}
         />
@@ -1445,11 +1479,12 @@ function toneStyle(tone: LineTone): object {
  * `tone` colours it: an overspent line is the one thing on this screen that
  * has to be seen without reading, and it is the only place red is used here.
  */
-function Money({ cents, style, testID, tone = false }: {
-  cents: number; style: object; testID: string; tone?: boolean;
+function Money({ cents, style, testID, tone = false, step }: {
+  cents: number; style: object; testID: string; tone?: boolean; step?: 'small' | 'min' | undefined;
 }) {
   return (
     <Text
+      {...(step === undefined ? null : { step })}
       style={[style, tone && cents < 0 && styles.over, tone && cents > 0 && styles.under]}
       numberOfLines={1}
       testID={testID}
@@ -1569,6 +1604,7 @@ const styles = StyleSheet.create({
   // A box that holds an icon at the right of its column, matching the
   // numbers below it. It was a Text with uppercase letter-spacing until the
   // labels stopped fitting.
+  wrap: { flexWrap: 'wrap' },
   colLabel: { width: COL, flexShrink: 1, alignItems: 'flex-end', justifyContent: 'center' },
   // The row is a COLUMN of two lines now, not a row of seven things.
   //

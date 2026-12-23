@@ -56,6 +56,7 @@ import { DEFAULTS, loadPrefs, savePrefs, type Prefs } from './src/prefs';
 import { SPACE, T, TAP } from './src/theme';
 import './src/focusring';
 import { useWide } from './src/components/WideFrame';
+import { PhoneText } from './src/Typography';
 import { WideApp } from './src/wide/WideApp';
 import { SnoozeLineContext } from './src/wide/snooze';
 import { ReportsScreen } from './src/ReportsScreen';
@@ -705,6 +706,8 @@ export default function App() {
   ) : null;
 
   return (
+    // The sizes of a phone's text go with the phone layout: the same width decision the frame makes.
+    <PhoneText.Provider value={!wide}>
     <SafeAreaProvider>
       <ReadOnlyProvider readOnly={readOnly} badge={badge}>
       <StatusBar style="light" />
@@ -1159,6 +1162,7 @@ export default function App() {
       </SafeAreaView>
       </ReadOnlyProvider>
     </SafeAreaProvider>
+    </PhoneText.Provider>
   );
 }
 

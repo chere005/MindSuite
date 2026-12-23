@@ -1,7 +1,7 @@
 import { RING, ringPad } from '../../ring';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
-import { StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { choreMark, choreTurns, isSolo, type ChoreRow, type ChoreRowKind, type ChoreSection, type ChoreTap } from '@planmind/core';
 import { tone, type Tone, onLine } from '../../colors';
 import { useCtx, type PanelContext } from '../../store';
@@ -9,6 +9,7 @@ import { T, themed } from '../../theme';
 import { Box, Btn, Dom, Txt, isWeb } from '../../ui';
 import { cls } from '../../web';
 import { CheckMark } from '../../components/CheckMark';
+import { usePhoneText } from '../../Typography';
 
 /**
  * The one chore row of the Chores view (Day, Week and Month), and how a tap on it is written (the DOM app's panels/chores/ChoreRow.ts). A row
@@ -101,6 +102,9 @@ function Circle({ row, size, chip, t, onPress }: { row: ChoreRow; size: RowSize;
 
 /** One row. `ctx` is the panel's (the screen reads useCtx() once; its rows share it). */
 export function ChoreRowView({ row, ctx, options = {} }: { row: ChoreRow; ctx: PanelContext; options?: RowOptions }) {
+  // Phone text is larger: on the narrowest phones a title takes a second line rather than being cut.
+  const narrow = useWindowDimensions().width < 360;
+  const phone = usePhoneText() && narrow;
   const size = options.size ?? 'desk', chip = !!options.chip, t = tone(row.color);
   const write = (tap: ChoreTap) => writeTurn(ctx, row.rule.id, row.date, row.kind, tap);
   const faded = row.kind === 'done' || row.kind === 'moved' || row.kind === 'letgo';
@@ -164,7 +168,7 @@ export function ChoreRowView({ row, ctx, options = {} }: { row: ChoreRow; ctx: P
     return (
       <Box ref={box} role="listitem" className={className} data={data} style={rowStyle}>
         <View aria-hidden style={[s.ghost, { width: CIRCLE[size], height: CIRCLE[size], borderRadius: CIRCLE[size] / 2, borderColor: chip ? t.fg : t.line, marginHorizontal: cell ? 0 : 2 }]} />
-        <Txt className="ch-title" numberOfLines={1}
+        <Txt className="ch-title" numberOfLines={phone ? 2 : 1}
           style={[s.title, s.titlePlain, cell && s.titleCell, cell && s.titleWrapCell, titleText]}>{row.title}</Txt>
         {chips}
         {chipButton('undo', moved ? '→ Fri' : 'Let go', 'ch-undo', `${row.title} was ${moved ? 'sent to Friday' : 'let go'}. Undo`, () => write(moved ? 'unmove' : 'unletgo'))}
@@ -175,8 +179,8 @@ export function ChoreRowView({ row, ctx, options = {} }: { row: ChoreRow; ctx: P
     <Box ref={box} role="listitem" className={className} data={data} style={rowStyle}>
       <Circle row={row} size={size} chip={chip} t={t} onPress={() => write('check')} />
       <Btn className="ch-title" data={{ act: 'owner' }} label={titleName(row)} disabled={isSolo()} onPress={() => write('owner')}
-        style={[s.title, s.titleBtn, list ? s.titleList : s.titleOneLine, cell && s.titleCell, webColor(titleColor), isWeb && ({ textDecorationLine: titleText.textDecorationLine } as ViewStyle)]}>
-        <Txt numberOfLines={isWeb ? undefined : list ? undefined : 1} style={[titleText, isWeb && !list && s.nowrap, isWeb && list && s.wrapAnywhere]}>{row.title}</Txt>
+        style={[s.title, s.titleBtn, list ? s.titleList : phone ? null : s.titleOneLine, cell && s.titleCell, webColor(titleColor), isWeb && ({ textDecorationLine: titleText.textDecorationLine } as ViewStyle)]}>
+        <Txt numberOfLines={isWeb || list || phone ? undefined : 1} style={[titleText, isWeb && !list && !phone && s.nowrap, isWeb && (list || phone) && s.wrapAnywhere]}>{row.title}</Txt>
       </Btn>
       {chips}
       {row.kind === 'missed' ? [smallButton('move', 'Fri', 'move', `Move ${row.title} to Friday`, 'move'), smallButton('letgo', 'Let go', 'letgo', `Let go of ${row.title}`, 'letgo')] : null}

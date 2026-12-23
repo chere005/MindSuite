@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   },
   itemTop: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   swatchBtn: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
-  name: { flex: 1, color: T.text, fontSize: 17, minHeight: TAP },
+  name: { flex: 1, minWidth: 0, color: T.text, fontSize: 17, minHeight: TAP },
   del: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: SPACE.sm },
   delText: { color: T.danger, fontSize: 15 },
   tray: { flexDirection: 'row', gap: SPACE.md, paddingVertical: SPACE.sm, paddingLeft: SPACE.sm },

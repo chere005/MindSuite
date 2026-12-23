@@ -155,7 +155,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
       <View style={[s.page, { paddingTop: insets.top }]}>
         <View style={s.head}>
           <CircleBtn testID="requests-back" glyph="‹" size={32} label="Back" onPress={onClose} />
-          <Text style={s.h1}>Requests</Text>
+          <Text step="title" style={s.h1}>Requests</Text>
         </View>
         <Scroll style={s.list} contentContainerStyle={s.listInner}>
           {reqs.length === 0 && <Text style={s.empty}>No meeting requests.</Text>}
@@ -214,7 +214,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
               </Text>
               <View style={s.gridHead}>
                 <CircleBtn testID="av-prev" glyph="‹" size={30} label="Previous month" onPress={() => pageMonth(-1)} />
-                <Text testID="av-ym" style={s.ymLabel}>{monthLabel}</Text>
+                <Text step="heading" testID="av-ym" style={s.ymLabel}>{monthLabel}</Text>
                 <CircleBtn testID="av-next" glyph="›" size={30} label="Next month" onPress={() => pageMonth(1)} />
               </View>
               <View style={s.weekRow}>
@@ -243,7 +243,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
                 ))}
               </View>
 
-              <Text testID="av-dayhead" style={s.avDayHead}>
+              <Text step="heading" testID="av-dayhead" style={s.avDayHead}>
                 {new Date(`${avDate}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
               </Text>
               <View style={s.slotWrap}>
@@ -256,7 +256,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
                     onPress={() => putAv(dayToggleAll(av, avSlots))}
                     style={[s.slot, s.allBtn, dayAnyOpen(av, avSlots) ? s.slotOpen : s.slotShut]}
                   >
-                    <Text style={s.slotText}>All</Text>
+                    <Text step="body" style={s.slotText}>All</Text>
                   </Pressable>
                 )}
                 {(avSlots ?? []).map((sl) => {
@@ -269,7 +269,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
                       onPress={() => putAv(slotToggle(av, sl.time, sl.busy))}
                       style={[s.slot, open ? s.slotOpen : s.slotShut]}
                     >
-                      <Text style={s.slotText}>{timeLabel(sl.time, clock24)}</Text>
+                      <Text step="body" style={s.slotText}>{timeLabel(sl.time, clock24)}</Text>
                       {sl.busy && <View testID="av-busy" style={s.busyDot} />}
                     </Pressable>
                   );

@@ -257,7 +257,7 @@ export function Pill({
       style={({ pressed }) => [s.pill, compact && s.pillCompact, primary && s.pillPrimary, pressed && s.pressed, disabled && s.disabled]}
     >
       {compact && <WebHitSlop slop={5} />}
-      {icon ?? <Text style={[s.pillText, primary && s.pillTextPrimary]}>{label}</Text>}
+      {icon ?? <Text step={primary ? 'body' : 'small'} style={[s.pillText, primary && s.pillTextPrimary]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -293,7 +293,7 @@ export function CircleBtn({
   const icon = DRAWN[glyph] ? (
     <DrawnGlyph glyph={glyph} size={size * 0.55} color={active ? T.accent : color} />
   ) : (
-    <Text style={{ color: active ? T.accent : color, fontSize: size * 0.55, lineHeight: size * 0.62, fontWeight: '600' }}>{glyph}</Text>
+    <Text step="keep" style={{ color: active ? T.accent : color, fontSize: size * 0.55, lineHeight: size * 0.62, fontWeight: '600' }}>{glyph}</Text>
   );
   return (
     <Pressable
@@ -398,7 +398,7 @@ export function ConfirmDelete({ onDelete, onPressIn, size = 26, testID, forceArm
       style={[s.circle, { width: size, height: size, borderRadius: size / 2 }, armed && s.armed]}
     >
       <WebHitSlop />
-      <Text style={{ color: armed ? '#fff' : T.dim, fontSize: size * 0.55, lineHeight: size * 0.62, fontWeight: '600' }}>×</Text>
+      <Text step="keep" style={{ color: armed ? '#fff' : T.dim, fontSize: size * 0.55, lineHeight: size * 0.62, fontWeight: '600' }}>×</Text>
     </Pressable>
   );
 }
@@ -475,7 +475,7 @@ export function DayPickBtn({ value, onPress, testID }: {
           />
         </Svg>
       </View>
-      {label && <Text style={s.dayPickLabel}>{label}</Text>}
+      {label && <Text step="small" style={s.dayPickLabel}>{label}</Text>}
     </Pressable>
   );
 }
@@ -502,7 +502,7 @@ export function DeletePill({ onDelete, testID }: { onDelete: () => void; testID?
         timer.current = setTimeout(() => setArmed(false), 2500);
       }}
     >
-      <Text style={[s.delText, armed && s.delArmed]}>Delete</Text>
+      <Text step="small" style={[s.delText, armed && s.delArmed]}>Delete</Text>
     </Pressable>
   );
 }

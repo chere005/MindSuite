@@ -417,7 +417,7 @@ function FlagList({ kind }: { kind: Kind }) {
               {/* One heading per run. Drawn even when a single row is under
                   it: a list where some rows wear an aisle and others do not
                   reads as a bug rather than as a tidy shortcut. */}
-              <Text testID={`${copy.prefix}-aisle-${g.aisle}`} style={s.aisle}>{g.aisle}</Text>
+              <Text step="small" testID={`${copy.prefix}-aisle-${g.aisle}`} style={s.aisle}>{g.aisle}</Text>
               {g.rows.map((r) => {
                 const i = idxById.get(r.id) ?? -1;
                 // A SELECTOR DOT, ALWAYS, on both lists (the owner, 2026-09-16:
@@ -460,7 +460,7 @@ function FlagList({ kind }: { kind: Kind }) {
         <Modal transparent animationType="fade" onRequestClose={() => setScanned(null)}>
           <Pressable style={s.backdrop} onPress={() => setScanned(null)}>
             <Pressable style={s.card} onPress={() => {}}>
-              <Text style={s.h2}>Add to the pantry</Text>
+              <Text step="heading" style={s.h2}>Add to the pantry</Text>
               <Text style={s.cardNote}>Untick anything that is not on the shelf.</Text>
               <Scroll style={s.cardList}>
                 {scanned.map((x, i) => (

@@ -11,7 +11,7 @@
  */
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Text } from '../Typography';
+import { Text, usePhoneText } from '../Typography';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { Pill, Scroll } from '../ui';
@@ -35,6 +35,7 @@ export type ShoppingReviewProps = {
 };
 
 export function ShoppingReview({ review, onChange, onCancel, onAdded, fill = false }: ShoppingReviewProps) {
+  const phone = usePhoneText();
   const { recs, mutate } = useStore();
   const toast = useToast();
   const { plan, sources } = review;
@@ -82,7 +83,7 @@ export function ShoppingReview({ review, onChange, onCancel, onAdded, fill = fal
         )}
         {groups.map((g) => (
           <View key={g.aisle}>
-            <Text style={s.aisle}>{g.aisle}</Text>
+            <Text step="small" style={s.aisle}>{g.aisle}</Text>
             {g.rows.map(({ row, index }) => {
               const target = merges.get(row.text);
               const into = target !== undefined && open.has(target) ? target : undefined;
@@ -113,7 +114,7 @@ export function ShoppingReview({ review, onChange, onCancel, onAdded, fill = fal
           </View>
         ))}
       </Scroll>
-      <View style={s.bar}>
+      <View style={[s.bar, phone && s.barPhone]}>
         <Pill testID="review-cancel" label="Cancel" onPress={onCancel} />
         <Pill testID="review-add" primary disabled={lines.length === 0} label={`Add ${lines.length} to shopping list`} onPress={add} />
       </View>
@@ -142,4 +143,6 @@ const s = themed(() => StyleSheet.create({
   merge: { color: T.accent, fontSize: 13, marginTop: 1 },
   match: { color: T.muted, fontSize: 13, marginTop: 1 },
   bar: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, padding: 12, borderTopWidth: 1, borderTopColor: T.line },
+  // Where a phone's larger words do not share one line, the buttons take two.
+  barPhone: { flexWrap: 'wrap' },
 }));

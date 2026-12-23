@@ -10,6 +10,7 @@ import { RING, ringPad } from './ring';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
+import { useNarrowPhone } from './narrow';
 import {
   addDraftPart, amountDigits, amountField, amountInput, amountKeyed, amountSeed, draftOf, draftRemainder, emptyDraft,
   autoCategoryAssignment, formatAmount, formatDay, isValid, removeDraftPart, setDraftPart, signedCents, splitDraft, today, validateDraft,
@@ -543,6 +544,7 @@ function SplitRows({ parts, rest, total, gen, categories, lines, mode, compact, 
   onAdd: () => void;
   onRemove: (index: number) => void;
 }) {
+  const narrow = useNarrowPhone();
   // Past zero: the other rows already come to more than the whole.
   const over = rest !== null && total !== null && rest !== 0 && Math.sign(rest) !== Math.sign(total);
   return (
@@ -550,8 +552,8 @@ function SplitRows({ parts, rest, total, gen, categories, lines, mode, compact, 
       {parts.map((p, i) => {
         const last = i === parts.length - 1;
         return (
-          <View key={`${gen}:${i}`} style={styles.splitRow} testID={`split-row-${i}`}>
-            <View style={styles.grow}>
+          <View key={`${gen}:${i}`} style={[styles.splitRow, narrow && styles.splitWrap]} testID={`split-row-${i}`}>
+            <View style={[styles.grow, narrow && styles.splitPick]}>
               <CategoryPick
                 categories={categories}
                 lines={lines}
@@ -716,6 +718,9 @@ export const styles = StyleSheet.create({
   },
   pillText: { color: T.text, fontSize: 14 },
   grow: { flex: 1 },
+  // A narrow phone: the category takes the line, and its amount drops under it when both do not fit.
+  splitWrap: { flexWrap: 'wrap', justifyContent: 'flex-end' },
+  splitPick: { minWidth: 170 },
   select: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: 36, borderRadius: 8,
     paddingHorizontal: ringPad(SPACE.md), backgroundColor: T.card,
@@ -744,7 +749,7 @@ export const styles = StyleSheet.create({
   body: { padding: SPACE.lg, gap: SPACE.lg },
   field: { gap: SPACE.xs },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  nameField: { flex: 1 },
+  nameField: { flex: 1, minWidth: 0 },
   calBtn: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
     minHeight: TAP, paddingHorizontal: ringPad(SPACE.md), borderRadius: 999,

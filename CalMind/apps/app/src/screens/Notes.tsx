@@ -6,7 +6,8 @@
 import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { Dimensions, Keyboard, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../Typography';
+import { Text, TextInput, usePhoneText } from '../Typography';
+import { dayLabelFor } from '../daylabel';
 import { noteType, setNoteType, addDailyLogCard, updateDailyLogCard, removeDailyLogCard, noteBodyText, noteBulletDots, type Note, type NoteType, chefDateOf, setChefDate, dayHeading, LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, sectionNameTaken, byRecOrd, ingredientParts, isRecipeNote, joinRecipeBody, richLines, scaleRecipeBody, splitRecipeBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, insertTimestamp, nowStr, ordBetween, parseWhenFromText, stampParts, todayStr, type Rec, splitNote, noteTooLong, phpJsonBytes, MAX_PAYLOAD_BYTES } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
@@ -201,6 +202,7 @@ function DailyLogField({ label, value, onChange, onEnsureVisible = () => {} }: {
 }
 
 function DailyLogCards({ note, onChange, onEnsureVisible = () => {} }: { note: Note; onChange: (next: Note) => void; onEnsureVisible?: NoteInputReveal }) {
+  const phone = usePhoneText();
   const today = useToday();
   const [dateFor, setDateFor] = useState<string | null>(null);
   return (
@@ -210,13 +212,13 @@ function DailyLogCards({ note, onChange, onEnsureVisible = () => {} }: { note: N
         <Text style={s.logHeading}>Daily log</Text>
         <Pressable testID="daily-log-add" accessibilityRole="button" accessibilityLabel="Add daily log card" style={s.logAdd}
           onPress={() => { Keyboard.dismiss(); onChange(addDailyLogCard(note, newId(), todayStr())); }}>
-          <Text style={s.logPlus}>+</Text>
+          <Text step="keep" style={s.logPlus}>+</Text>
         </Pressable>
       </View>
       {(note.logCards ?? []).map((card) => (
         <View key={card.id} testID="daily-log-card" style={s.logCard}>
           <View style={s.logHead}>
-            <Text style={s.logDay}>{dayHeading(card.date, today)}</Text>
+            <Text step="small" style={s.logDay}>{dayLabelFor(dayHeading(card.date, today), phone)}</Text>
             <DayPickBtn value={card.date} onPress={() => setDateFor(dateFor === card.id ? null : card.id)} />
             <DeletePill key={card.id} onDelete={() => onChange(removeDailyLogCard(note, card.id))} />
           </View>
@@ -299,6 +301,7 @@ function NoteBody({ body, recipe, onLine }: { body: string; recipe: boolean; onL
 export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | null; onOpenConsumed?: () => void }) {
   const today = useToday();
   const store = useStore();
+  const phone = usePhoneText();
   const { recs, mutate, sharedRecs, sharedPartnerLabel, syncState, persistFailed, chefRecs } = store;
   // Notes the server refused as too long (#84 names them, #75 offers the way
   // out). Optional: an edition with no server has no refusals to report.
@@ -932,7 +935,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
       <Modal transparent animationType="fade" onRequestClose={() => setDateFor(null)}>
         <Pressable style={s.dateBackdrop} onPress={() => setDateFor(null)}>
           <Pressable style={s.dateCard} onPress={() => {}}>
-            <Text style={s.dateTitle} numberOfLines={1}>{note.payload.title}</Text>
+            <Text step="heading" style={s.dateTitle} numberOfLines={1}>{note.payload.title}</Text>
             {/* The circle-with-a-calendar, replacing the typed m/d box
                 everywhere (the owner, 2026-08-20). Picking through the grid
                 stores YYYY-MM-DD by construction — the class of bug the
@@ -1037,7 +1040,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
             style={s.ddPill}
             onPress={() => leaveEditorAfterKeyboard(() => { cameFromTab.current = false; setOpenId(null); })}
           >
-            <Text style={s.backText}>All notes</Text>
+            <Text step="small" style={s.backText}>All notes</Text>
           </Pressable>
           <Dropdown
             value={open.payload.folderId}
@@ -1086,12 +1089,12 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
           keyboardDismissMode={Platform.OS === 'ios' || Platform.OS === 'android' ? 'on-drag' : 'none'}
           automaticallyAdjustKeyboardInsets
         >
-          <View style={s.titleRow}>
+          <View style={[s.titleRow, phone && s.titleRowPhone]}>
             <TitleInput
               key={open.id}
               ref={titleRef}
               testID="note-title"
-              style={s.title}
+              style={[s.title, phone && s.titlePhone]}
               // A note is born titled "Aug 12, 2026 at 10:17am" so it is not
               // blank in the list, and tapping the title to type over it is
               // deliberate. That was done with select-all, and select-all is a
@@ -1158,7 +1161,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
             )}
           </View>
           {/* The format pills live under the name, as prod places them. */}
-          <View style={s.toolRow}>
+          <View testID="note-tools" style={[s.toolRow, phone && s.toolRowPhone]}>
             <Dropdown key={typePickerSession} testID="note-type" deferSelection value={noteType(open.payload)}
               options={[{ id: 'note', label: 'Note' }, { id: 'recipe', label: 'Recipe' }, { id: 'daily-log', label: 'Daily log' }]}
               onPick={(type) => {
@@ -1423,7 +1426,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                     .catch(() => toast('Could not copy'));
                 }}
               >
-                <Text style={s.copyBtnText}>Copy</Text>
+                <Text step="small" style={s.copyBtnText}>Copy</Text>
               </Pressable>
               {/* ui's DeletePill — the same control the item sheet wears now
                   (the owner, 2026-08-20). Keyed by note so arming one can never
@@ -1982,7 +1985,7 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
       <View style={s.page}>
         <View style={s.edHead}>
           <Pressable style={s.ddPill} onPress={() => setOpenShared(null)}>
-            <Text style={s.backText}>← @{shown}: {folder?.payload.name ?? ''}</Text>
+            <Text step="small" style={s.backText}>← @{shown}: {folder?.payload.name ?? ''}</Text>
           </Pressable>
         </View>
         <Scroll contentContainerStyle={s.editor}>
@@ -2100,6 +2103,11 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
   toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Closer together, so all seven share a line from 390 wide; narrower than that they wrap.
+  toolRowPhone: { flexWrap: 'wrap', gap: 4 },
+  // Where the title and the date no longer share a line, the date goes under it.
+  titleRowPhone: { flexWrap: 'wrap' },
+  titlePhone: { minWidth: 0, flexBasis: 180 },
   // flexGrow so the edit backdrop below the list has leftover height to take.
   // 8pt below the divider on every tab. Measured before touching it: 6 on
   // Reminders, 9 on Habits, 11 on Calendar, 16 on Notes. The owner named Habits as

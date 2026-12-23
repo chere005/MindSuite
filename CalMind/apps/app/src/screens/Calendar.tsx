@@ -12,7 +12,8 @@ import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '../Typography';
+import { Text, usePhoneText } from '../Typography';
+import { dayLabelFor } from '../daylabel';
 import {
   LONG_PRESS_MS,
   addDays,
@@ -78,6 +79,9 @@ let calDay: string | null = null;
  *  today across midnight even while this screen is unmounted. */
 let calDayToday: string | null = null;
 
+/** Whose calendars a legend row holds: capitals in the wide layout, the name as written on a phone. */
+const ownerLabel = (name: string, phone: boolean) => (phone ? name : name.toUpperCase());
+
 function readCalDay(): string | null {
   if (calDay !== null && calDayToday !== null) {
     const now = todayStr();
@@ -108,6 +112,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   const toast = useToast();
   // Wide windows: text-bearing cells, the editor in the detail pane.
   const { wide, detailBeside } = useWide();
+  const phone = usePhoneText();
   const dateSlot = useDateSlot();
   // Room for the day to rest in the right pane beside the grid (>= 1180 px).
   const beside = wide && detailBeside;
@@ -595,7 +600,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             the day. The hat, not a page glyph: a recipe is not one of this
             store's notes and reads wrong wearing its icon. */}
         {chefDays.has(d) && <ChefHatGlyph color={T.accent} size={11} />}
-        {all.length > 6 && <Text style={s.markMore}>+</Text>}
+        {all.length > 6 && <Text step="keep" style={s.markMore}>+</Text>}
       </View>
     );
   };
@@ -729,8 +734,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         onPress={onHead}
         style={s.listHead}
       >
-        <Text style={[s.listHeadText, d === today && s.listHeadToday]}>
-          {dayHeading(d, today)}
+        <Text step="small" style={[s.listHeadText, phone && s.listHeadTextPhone, d === today && s.listHeadToday]}>
+          {dayLabelFor(dayHeading(d, today), phone)}
         </Text>
       </Pressable>
     );
@@ -757,7 +762,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       }),
       ...it.notes.map((n) => (
         <View key={n.id} style={s.listRow}>
-          <Text style={[s.markGlyph, { color: T.dim }]}>▤</Text>
+          <Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text>
           <Text numberOfLines={1} style={s.rowText}>{n.payload.title}</Text>
         </View>
       )),
@@ -810,7 +815,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           {/* Just the day now: the "+ Add" pill that sat beside it was "the
               additional add button" (the owner, 2026-08-20) — the Add tab, which
               defaults to this selected day, is the one way to add. */}
-          <Text testID="cal-day-title" style={s.panelTitle}>{dayLabel}</Text>
+          <Text step="heading" testID="cal-day-title" style={s.panelTitle}>{dayLabel}</Text>
         </View>}
         {items.events.length > 0 && (
           <Pressable
@@ -821,7 +826,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('events')} />
-            <Text style={s.groupTitle}>Events</Text>
+            <Text step="body" style={s.groupTitle}>Events</Text>
           </Pressable>
         )}
         {!folded.has('events') && items.events.map((e) => (
@@ -862,7 +867,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('events:@')} />
-            <Text style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s events</Text>
+            <Text step="body" style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s events</Text>
           </Pressable>
         )}
         {!folded.has('events:@') && sharedItems.events.map((e) => (
@@ -886,7 +891,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('events:sub')} />
-            <Text style={s.groupTitle}>Subscribed</Text>
+            <Text step="body" style={s.groupTitle}>Subscribed</Text>
           </Pressable>
         )}
         {!folded.has('events:sub') && subDay.map((o, i) => (
@@ -913,7 +918,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('reminders')} />
-            <Text style={s.groupTitle}>Reminders</Text>
+            <Text step="body" style={s.groupTitle}>Reminders</Text>
           </Pressable>
         )}
         {!folded.has('reminders') && myReminders.map(({ rec: r, overdue, rider }) => (
@@ -960,7 +965,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('reminders:@')} />
-            <Text style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s reminders</Text>
+            <Text step="body" style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s reminders</Text>
           </Pressable>
         )}
         {!folded.has('reminders:@') && theirReminders.map(({ rec: r, overdue }) => (
@@ -983,12 +988,12 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('notes')} />
-            <Text style={s.groupTitle}>Notes</Text>
+            <Text step="body" style={s.groupTitle}>Notes</Text>
           </Pressable>
         )}
         {!folded.has('notes') && items.notes.map((n) => (
           <View key={n.id} {...swipe.handlersFor(n.id)} style={[s.row, s.rowNoSelect]}>
-            <Text style={[s.markGlyph, { color: T.dim }]}>▤</Text>
+            <Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text>
             {/* the owner: tapping a note here goes straight into EDITING it, not
                 to a read view and not to the notes list. A note on a day is
                 something you opened the calendar to work on. The double-tap
@@ -1029,12 +1034,12 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('notes:@')} />
-            <Text style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s notes</Text>
+            <Text step="body" style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s notes</Text>
           </Pressable>
         )}
         {!folded.has('notes:@') && sharedItems.notes.map((n) => (
           <View key={`sh${n.id}`} style={s.row}>
-            <Text style={[s.markGlyph, { color: T.dim }]}>▤</Text>
+            <Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text>
             <Pressable testID="shared-note-row" style={s.rowBodyFlex} onPress={() => setModal({ mode: 'edit', kind: 'note', rec: n })}>
               <Text numberOfLines={1} style={s.rowText}>{n.payload.title}</Text>
             </Pressable>
@@ -1054,7 +1059,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('recipes')} />
-            <Text style={s.groupTitle}>Recipes</Text>
+            <Text step="body" style={s.groupTitle}>Recipes</Text>
             <ChefHatGlyph color={T.gold} size={13} />
           </Pressable>
         )}
@@ -1108,7 +1113,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         id="day"
         testID="cal-pane-day"
         headProps={{ testID: 'cal-pane-day-head' }}
-        header={<Text testID="cal-day-title" accessibilityRole="header" style={s.panelTitle}>{dayLabel}</Text>}
+        header={<Text step="heading" testID="cal-day-title" accessibilityRole="header" style={s.panelTitle}>{dayLabel}</Text>}
       >
         {(onContent) => dayPanel(true, onContent)}
       </PaneCard>
@@ -1155,7 +1160,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           same place rather than the bar having a hole on one tab. */}
       <TopBar
         title="Calendar"
-        titleAfter={wide && !beside ? <Text testID="cal-day-title" style={s.panelTitle}>{dayLabel}</Text> : undefined}
+        titleAfter={wide && !beside ? <Text step="heading" testID="cal-day-title" style={s.panelTitle}>{dayLabel}</Text> : undefined}
         copyMarkdown={() => viewMarkdown(dayLabel, [
           { name: 'Events', lines: items.events.map((e) => ({ text: e.payload.text, chip: eventChip(e.payload, day, clock24) })) },
           { name: 'Reminders', lines: myReminders.map(({ rec: r }) => ({ text: r.payload.text, chip: r.payload.time ? timeLabel(r.payload.time, clock24) : null })) },
@@ -1177,7 +1182,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         <View testID="cal-list" style={s.listWrap} {...gridPan.panHandlers}>
           <Scroll contentContainerStyle={s.listInner}>
             {agenda.length === 0 && (
-              <Text testID="cal-list-empty" style={s.listEmpty}>Nothing in the next three months</Text>
+              <Text step="small" testID="cal-list-empty" style={s.listEmpty}>Nothing in the next three months</Text>
             )}
             {agenda.map(({ date: d, items: it, chef }) => renderAgendaDay(d, it, chef, LIST_IDS, () => { setDay(d); setCalView('month'); }))}
           </Scroll>
@@ -1189,7 +1194,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       ) : (
       <View testID="cal-grid" style={s.grid} {...gridPan.panHandlers}>
         {WEEKDAYS.map((w, i) => (
-          <Text key={i} style={s.weekday}>{w}</Text>
+          <Text step="min" key={i} style={s.weekday}>{w}</Text>
         ))}
         {cells.map((d) => (
           <Pressable key={d} testID="cal-cell" aria-selected={d === day} onPress={() => setDay(d)} style={s.cell}>
@@ -1246,10 +1251,10 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
               balancing chips, none of which is a label. */}
           {legend.length > 0 && (
             <View style={s.legendRow}>
-              <Text style={s.legendOwner}>{(session?.username ?? 'me').toUpperCase()}</Text>
+              <Text style={s.legendOwner}>{ownerLabel(session?.username ?? 'me', phone)}</Text>
               <BalancedRow testID="legend-me" style={s.legendChips} gap={10} rowGap={4} groups={legend.map((l) => (l.kind === 'event' ? 0 : l.kind === 'reminder' ? 1 : 2))}>
               {legend.map((l) => (
-                <View key={`${l.kind}:${l.id}`} style={s.legendItem}>
+                <View key={`${l.kind}:${l.id}`} style={[s.legendItem, phone && s.legendItemPhone]}>
                   {l.kind === 'event' ? <CalGlyph color={l.color} size={14} /> : l.kind === 'reminder' ? <TickBoxGlyph color={l.color} size={14} /> : <PageGlyph color={l.color} size={14} />}
                   <Text style={s.legendText}>{l.name}</Text>
                 </View>
@@ -1259,10 +1264,10 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           )}
           {sharedLegend.length > 0 && (
             <View style={s.legendRow}>
-              <Text style={s.legendOwner}>{(sharedPartnerLabel ?? '').toUpperCase()}</Text>
+              <Text style={s.legendOwner}>{ownerLabel(sharedPartnerLabel ?? '', phone)}</Text>
               <BalancedRow testID="legend-partner" style={s.legendChips} gap={10} rowGap={4} groups={sharedLegend.map((l) => (l.kind === 'event' ? 0 : l.kind === 'reminder' ? 1 : 2))}>
               {sharedLegend.map((l) => (
-                <View key={`sh:${l.kind}:${l.id}`} style={s.legendItem}>
+                <View key={`sh:${l.kind}:${l.id}`} style={[s.legendItem, phone && s.legendItemPhone]}>
                   {l.kind === 'event' ? <CalGlyph color={l.color} size={14} /> : l.kind === 'reminder' ? <TickBoxGlyph color={l.color} size={14} /> : <PageGlyph color={l.color} size={14} />}
                   <Text style={s.legendText}>{l.name}</Text>
                 </View>
@@ -1299,6 +1304,7 @@ const s = themed(() => StyleSheet.create({
   // day reads as a section rather than as the first row in it.
   listHead: { paddingTop: 10, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   listHeadText: { color: T.muted, fontSize: 12, fontWeight: '600', letterSpacing: 0.6 },
+  listHeadTextPhone: { letterSpacing: 0 },
   listHeadToday: { color: T.accent },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3, paddingLeft: 8 },
   listEmpty: { color: T.muted, fontSize: 15, paddingVertical: 24, textAlign: 'center' },
@@ -1344,6 +1350,8 @@ const s = themed(() => StyleSheet.create({
   legendOwner: { color: T.muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, lineHeight: 20, paddingTop: 1 },
   legendChips: { flex: 1, minWidth: 0 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 20 },
+  // A phone's larger names, and the iPhone's text size setting, grow the row instead of cutting it.
+  legendItemPhone: { height: 'auto', minHeight: 22 },
   legendText: { color: T.text, fontSize: 13 },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   groupTitleShared: { color: T.muted },

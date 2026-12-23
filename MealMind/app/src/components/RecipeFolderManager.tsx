@@ -102,7 +102,7 @@ function useFolderSections(): (folder: Rec<'folder'>) => ReactNode {
                   onSubmitEditing={() => commitRename(sec)}
                 />
               ) : (
-                <Text style={s.name} numberOfLines={1}>{sec.payload.name}</Text>
+                <Text step="body" style={s.name} numberOfLines={1}>{sec.payload.name}</Text>
               )}
               <CircleBtn testID={`mgr-secedit-${sec.payload.name}`} glyph="✎" label="Edit" size={26} onPress={() => { setRenaming(sec.id); setRenameText(sec.payload.name); }} />
               {/* A folder keeps its last section, so it has no × (as on the recipe list). */}

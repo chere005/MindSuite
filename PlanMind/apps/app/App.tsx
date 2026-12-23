@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { setPeople, type Session } from '@planmind/core';
 import { createApi } from './src/api';
@@ -8,7 +8,8 @@ import { createState, type AppState } from './src/state';
 import { createReleaseWatch } from './src/release';
 import { parsePlace, type Place } from './src/place';
 import { lifecycle, appHidden } from './src/lifecycle';
-import { makeContext, PlanProvider, type PanelContext } from './src/store';
+import { makeContext, PlanProvider, PHONE_MAX, type PanelContext } from './src/store';
+import { PhoneText } from './src/Typography';
 import { setTheme } from './src/colors';
 import { onThemeChange, T } from './src/theme';
 import { Shell, Closed, announce } from './src/shell/Shell';
@@ -31,6 +32,8 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [, setThemeGen] = useState(0); // a theme switch re-renders the tree (the themed() style sheets re-read the palette) without remounting it
   useEffect(() => onThemeChange(() => setThemeGen(g => g + 1)), []);
+  // The sizes of a phone's text go with the phone layout: the same width decision the shell makes.
+  const phone = useWindowDimensions().width <= PHONE_MAX;
 
   const open = useCallback(async () => {
     setPhase({ kind: 'loading' });
@@ -75,9 +78,11 @@ export default function App() {
     body = <Closed kind={phase.kind} onRetry={() => { if (isWeb) { location.href = './'; } else { void open(); } }} />;
   } else { body = <PlanProvider ctx={phase.ctx}><Shell /></PlanProvider>; }
   return (
-    <SafeAreaProvider>
-      <SafeAreaView edges={['left', 'right']} style={[s.root, { backgroundColor: T.bg }]}>{body}</SafeAreaView>
-    </SafeAreaProvider>
+    <PhoneText.Provider value={phone}>
+      <SafeAreaProvider>
+        <SafeAreaView edges={['left', 'right']} style={[s.root, { backgroundColor: T.bg }]}>{body}</SafeAreaView>
+      </SafeAreaProvider>
+    </PhoneText.Provider>
   );
 }
 

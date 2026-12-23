@@ -74,7 +74,7 @@ const oldLedger = (): string => {
 };
 
 /** A host that is not local, so a plain browser there is always read-only. */
-const REAL_HOST = { baseURL: 'http://acct.example.com:8791/AcctMind/' };   // mapped in playwright.config.ts
+const REAL_HOST = { baseURL: `http://acct.example.com:${process.env.ACCTMIND_E2E_PORT || 8791}/AcctMind/` };   // mapped in playwright.config.ts
 
 /** Remaining's tint per tone (WideBudget's REMAINING_TONE), as computed colours. */
 const TINT = {

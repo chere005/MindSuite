@@ -16,7 +16,7 @@
 import { RING, ringPad } from './ring';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text } from './Typography';
+import { Text, usePhoneText } from './Typography';
 import { CheckMark } from './components/CheckMark';
 import {
   categoryFilterLabel, categoryOptions, DEFAULT_REPORT_PERIOD, formatAmount, incomeExpense, live, liveAccountFilter,
@@ -72,6 +72,7 @@ const monthYear = (m: string) => `${monthShort(m)} ${m.slice(0, 4)}`;
 
 export function ReportsBody({ store, wide = false }: { store: Store; wide?: boolean }) {
   const [view, set] = useReportView();
+  const phone = usePhoneText();
   const [width, setWidth] = useState(0);
   const chartWidth = wide ? width : Math.min(width, CHART_MAX);
   const [picking, setPicking] = useState(false);
@@ -106,7 +107,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
             accessibilityRole="tab" accessibilityState={{ selected: view.report === r.id }} testID={`report-tab-${r.id}`}
           >
             <View style={[styles.segment, view.report === r.id && styles.segmentOn]}>
-              <Text style={[styles.segmentText, view.report === r.id && styles.segmentTextOn]} numberOfLines={1}>{r.label}</Text>
+              <Text style={[styles.segmentText, view.report === r.id && styles.segmentTextOn]} numberOfLines={phone ? 2 : 1}>{r.label}</Text>
             </View>
           </Pressable>
         ))}
@@ -429,7 +430,7 @@ const styles = StyleSheet.create({
   segmentWide: { flex: 1.5 },
   segment: { borderRadius: 999, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' },
   segmentOn: { backgroundColor: T.accent },
-  segmentText: { color: T.dim, fontSize: 13, fontWeight: '500' },
+  segmentText: { color: T.dim, fontSize: 13, fontWeight: '500', textAlign: 'center' },
   segmentTextOn: { color: T.accentInk, fontWeight: '600' },
   chipHit: { minHeight: TAP, justifyContent: 'center' },
   chip: {

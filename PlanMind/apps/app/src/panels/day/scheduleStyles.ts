@@ -99,6 +99,8 @@ export const s = themed(() => StyleSheet.create({
   evStored: { overflow: 'visible' },
   evPhone: { paddingHorizontal: ringPad(6) },
   evCompact: { paddingVertical: ringPad(2) },
+  // A phone's words are larger: the padding gives way, so that an hour still holds two lines of them.
+  evTight: { paddingVertical: 0 },
   evN1: { paddingVertical: ringPad(1) },
   evHalfCompact: { alignItems: 'center', paddingVertical: 0 },
   evShort: { paddingVertical: 0, borderRadius: 3, zIndex: 'auto' as never },

@@ -1205,7 +1205,7 @@ test.describe('phone', () => {
     expect(Math.abs(prio - weekBox), 'a Month priorities box is as tall as a Week one').toBeLessThanOrEqual(1);
     await page.getByRole('tab', { name: 'Notes', exact: true }).click();
     const notes = (await right(page.getByLabel(`${OWNER_NAME} notes`, { exact: true }))).height;
-    expect(await page.getByLabel(`${OWNER_NAME} notes`, { exact: true }).evaluate(el => getComputedStyle(el).fontSize), 'a phone keeps 16px so the keyboard does not zoom the page').toBe('16px');
+    expect(await page.getByLabel(`${OWNER_NAME} notes`, { exact: true }).evaluate(el => getComputedStyle(el).fontSize), 'a phone keeps 16px or more so the keyboard does not zoom the page').toBe('18px');
     expect(Math.abs(notes - weekBox), 'a Month notes box is as tall as a Week priorities box').toBeLessThanOrEqual(1);
     expect(await noSideScroll(page)).toBe(true);
   });
@@ -1224,7 +1224,7 @@ test.describe('phone', () => {
       await expect(page.getByText('Nothing here yet')).toHaveCount(0);
       // A finger needs 40px a line, and a field under 16px makes the phone zoom in when it is tapped.
       await expect(input).toBeVisible();
-      await expect(input).toHaveCSS('font-size', '16px');
+      await expect(input).toHaveCSS('font-size', '18px');
       await expectRuled(lines);
       expect(Math.min(...(await lines.evaluateAll(els => els.map(el => el.getBoundingClientRect().height))))).toBeGreaterThanOrEqual(39.5);
       await expect(add).toBeHidden();

@@ -74,7 +74,7 @@ export function Search({ onClose, onOpen }: { onClose: () => void; onOpen: (hit:
         </View>
         <View style={s.controls}>
           <Pressable testID="search-kinds" style={s.kindsPill} onPress={() => setKindsOpen(true)}>
-            <Text style={s.kindsText} numberOfLines={1}>{filterLabel}</Text>
+            <Text step="small" style={s.kindsText} numberOfLines={1}>{filterLabel}</Text>
             <Chevron open size={10} />
           </Pressable>
           <Dropdown
@@ -90,7 +90,7 @@ export function Search({ onClose, onOpen }: { onClose: () => void; onOpen: (hit:
             accessibilityRole="button"
             accessibilityLabel={desc ? 'Largest first — tap for smallest first' : 'Smallest first — tap for largest first'}
           >
-            <Text style={s.dirText}>{desc ? '↓' : '↑'}</Text>
+            <Text step="small" style={s.dirText}>{desc ? '↓' : '↑'}</Text>
           </Pressable>
         </View>
         <Scroll style={s.results} keyboardShouldPersistTaps="handled">

@@ -1,6 +1,6 @@
 import React, { forwardRef, useCallback } from 'react';
 import { Platform, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { FONT, Text } from './Typography';
+import { FONT, phoneTextStyle, Text, usePhoneText } from './Typography';
 import { cls, data } from './web';
 import { T, themed } from './theme';
 
@@ -66,6 +66,8 @@ export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d,
 /** Words. `tag` is the web element role (heading levels, paragraph). */
 export function Txt({ className, data: d, id, style, children, heading, numberOfLines, role, ...rest }: Hooks & {
   style?: StyleProp<TextStyle>; children?: React.ReactNode; heading?: 1 | 2 | 3; numberOfLines?: number; role?: string; 'aria-hidden'?: boolean; 'aria-live'?: 'polite' | 'assertive' | 'off';
+  /** Typography's phone size step. */
+  step?: 'keep';
 }) {
   const roleProps = heading ? { role: 'heading', 'aria-level': heading } : role ? { role } : {};
   return <Text {...roleProps as object} {...(isWeb ? { id, dataSet: data(d ?? {}) } as object : { testID: id })} numberOfLines={numberOfLines} style={[cls(className), s.txt, style, heading ? s.heading : null] as any} {...rest}>{children}</Text>;
@@ -102,10 +104,13 @@ export function focusFree(own?: Node | null) {
 
 /** A web-only DOM element (a date input, a form) where React Native has none; nothing on native. */
 export function Dom({ tag, ...props }: { tag: string; [k: string]: unknown }) {
+  const phone = usePhoneText();
   if (!isWeb) { return null; }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { unstable_createElement } = require('react-native-web');
-  return unstable_createElement(tag, props);
+  // A raw element does not pass through Typography: a size written in its style takes the phone size here.
+  const sized = phone && props.style ? phoneTextStyle(StyleSheet.flatten(props.style as StyleProp<TextStyle>)) : null;
+  return unstable_createElement(tag, sized ? { ...props, style: [props.style, sized] } : props);
 }
 
 const s = themed(() => StyleSheet.create({

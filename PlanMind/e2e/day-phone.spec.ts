@@ -332,7 +332,7 @@ for (const [width, height] of [[375, 667], [320, 568]] as const) {
         await expect(bar).toHaveAttribute('data-n', '2');
         await expect(bar).toHaveAttribute('aria-label', `Quick call, 2p to 2:30p, ${PARTNER_NAME}`);
         const look = await bar.evaluate(el => { const text = el.querySelector<HTMLElement>('.day-ev-text')!, own = getComputedStyle(text); return { font: own.fontSize, line: own.lineHeight, overflow: getComputedStyle(el).overflow, height: el.getBoundingClientRect().height, words: text.getBoundingClientRect().height }; });
-        expect(look).toMatchObject({ font: '13px', line: '14px', overflow: 'visible', words: 14 });
+        expect(look).toMatchObject({ font: '15px', line: '16px', overflow: 'visible', words: 16 });
         expect(Math.abs(look.height - (2 * quarter - 2)), 'two quarter-hour rows, less the inset').toBeLessThanOrEqual(1);
         expect(Math.abs((await page.locator(`.day-ev[data-id="${dentist}"]`).boundingBox())!.height - (4 * quarter - 2)), 'an hour is four quarter-hour rows').toBeLessThanOrEqual(1);
         await expectFits(page, 'schedule, a half-hour card');

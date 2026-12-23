@@ -34,25 +34,25 @@ export function LicenseNotices({ app, colors, onClose }: {
         <View accessibilityViewIsModal style={[styles.panel, { backgroundColor: colors.background }]}>
           <View style={styles.header}>
             {selected && <Pressable accessibilityRole="button" onPress={() => setSelected(undefined)} style={styles.action}>
-              <Text style={{ color: colors.text }}>Back</Text>
+              <Text step="body" style={{ color: colors.text }}>Back</Text>
             </Pressable>}
             <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{selected?.name ?? 'Software licenses'}</Text>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.action}>
-              <Text style={{ color: colors.text }}>Done</Text>
+              <Text step="body" style={{ color: colors.text }}>Done</Text>
             </Pressable>
           </View>
           {!ready ? <View style={styles.empty}>
-            <Text style={{ color: colors.muted }}>{notices === 'loading' ? 'Loading…' : 'The licenses could not be loaded.'}</Text>
+            <Text step="small" style={{ color: colors.muted }}>{notices === 'loading' ? 'Loading…' : 'The licenses could not be loaded.'}</Text>
             {notices === 'failed' && <Pressable accessibilityRole="button" onPress={() => setNotices('loading')} style={styles.retry}>
-              <Text style={{ color: colors.text }}>Try again</Text>
+              <Text step="body" style={{ color: colors.text }}>Try again</Text>
             </Pressable>}
           </View> : selected ? <FlatList
             key={selected.name}
             data={texts[selected.text].split(/\n\n+/)}
             keyExtractor={(_, index) => String(index)}
             ListHeaderComponent={<View style={styles.summary}>
-              <Text style={{ color: colors.text }}>{selected.license}</Text>
-              <Text selectable style={{ color: colors.muted }}>{selected.source}</Text>
+              <Text step="small" style={{ color: colors.text }}>{selected.license}</Text>
+              <Text step="small" selectable style={{ color: colors.muted }}>{selected.source}</Text>
             </View>}
             renderItem={({ item }) => <Text selectable style={[styles.license, { color: colors.text }]}>{item}</Text>}
           /> : <>
@@ -70,14 +70,14 @@ export function LicenseNotices({ app, colors, onClose }: {
               data={entries}
               keyboardShouldPersistTaps="handled"
               keyExtractor={(entry) => entry.name}
-              ListEmptyComponent={<Text style={[styles.empty, { color: colors.muted }]}>No matching licenses.</Text>}
+              ListEmptyComponent={<Text step="small" style={[styles.empty, { color: colors.muted }]}>No matching licenses.</Text>}
               renderItem={({ item }) => <Pressable
                 accessibilityRole="button"
                 onPress={() => setSelected(item)}
                 style={[styles.row, { borderBottomColor: colors.border }]}
               >
-                <Text style={{ color: colors.text }}>{item.name}</Text>
-                <Text style={{ color: colors.muted }}>{item.license}</Text>
+                <Text step="body" style={{ color: colors.text }}>{item.name}</Text>
+                <Text step="small" style={{ color: colors.muted }}>{item.license}</Text>
               </Pressable>}
             />
           </>}

@@ -11,7 +11,7 @@ import { Icon } from '../icons';
 import { ListPicker } from '../picker/ListPicker';
 import { DateSheet } from '../components/DateSheet';
 import { Settings } from './Settings';
-import { ACCOUNT_MANAGED_FACE, ACCOUNT_MANAGED_LABEL, AccountMenu, TopBarFrame, useAccountManaged, type AccountMenuItem, type TopBarColors } from '../components/SuiteTopBar';
+import { ACCOUNT_MANAGED_FACE, ACCOUNT_MANAGED_LABEL, AccountMenu, TopBarFrame, useAccountManaged, useBarTitleSize, type AccountMenuItem, type TopBarColors } from '../components/SuiteTopBar';
 import { signOut, accountHref, webSignOutForm } from '../session';
 import { SIGN_OUT } from '@planmind/core';
 
@@ -49,7 +49,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
   </>;
   // The page's own heading in the frame's title place: "PlanMind" on a phone, the planner's mode on a desktop.
   const heading = <Txt heading={1} className="ms-app-title" style={s.title} numberOfLines={1}>
-    {phone ? <Txt className="mobile-only" style={[s.title, s.titleClip]}>PlanMind</Txt> : <Txt id="mode-heading" className="desktop-only" style={s.title}>{MODES[ctx.view]}</Txt>}
+    {phone ? <PhoneTitle /> : <Txt id="mode-heading" className="desktop-only" style={s.title}>{MODES[ctx.view]}</Txt>}
   </Txt>;
   const controls = <>
     <Txt id="sync-status" role="status" style={phone || !isWide() ? s.srOnly : s.status} numberOfLines={1}>{status}</Txt>
@@ -58,7 +58,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
   return (
     <>
       <Box className={['topbar ms-app-bar', back && 'data-back'].filter(Boolean).join(' ')} role="banner" data={{ back: !!back }} pointerEvents="box-none" style={[s.bar, { paddingTop: topInset }]}>
-        <TopBarFrame title={phone ? 'PlanMind' : MODES[ctx.view]} titleNode={heading} left={left} controls={controls} account={<Account ctx={ctx} />} colors={barColors()} />
+        <TopBarFrame title={phone ? 'PlanMind' : MODES[ctx.view]} fit={{ left: 1, name: ctx.lists.find(l => l.id === ctx.me)?.name ?? ctx.me, tabs: [{ title: 'PlanMind', controls: 1 }] }} titleNode={heading} left={left} controls={controls} account={<Account ctx={ctx} />} colors={barColors()} />
       </Box>
       {phone && <Box className="phone-toolbar mobile-only" style={s.toolbar}>
         <Box className="phone-nav" style={s.nav}>
@@ -75,6 +75,11 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
       {sheet && <DateSheet close={() => setSheet(false)} />}
     </>
   );
+}
+/** The phone's heading, at the size the bar chose. Read inside the bar, which provides it. */
+function PhoneTitle() {
+  const size = useBarTitleSize();
+  return <Txt step={size ? 'keep' : undefined} className="mobile-only" style={[s.title, s.titleClip, size ? { fontSize: size } : null]}>PlanMind</Txt>;
 }
 const isWide = () => !isWeb || window.innerWidth > 1100;
 

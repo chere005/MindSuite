@@ -1043,6 +1043,62 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .setmodal .setpwtoggle:hover, .setmodal .setact:hover { border-color: var(--muted); color: var(--text); }
 <?= confirm_delete_styles() ?>
 <?= rt_styles() ?>
+    /* Phone text (owner, 2026-12-23), on the phone layout only: titles 28, headings and dialog titles 20, rows, fields,
+       body text and main buttons 18, hints, dates and secondary buttons 15, nothing under 13. Source Sans 3 runs small
+       beside Apple's font. In rem, so a larger browser text size still grows them. Icons drawn as characters (stars,
+       crosses, the folder) keep their size. `body` outranks suite-topbar.css, which loads after this. */
+    @media (max-width: 559px) {
+      /* The top bar, the tab bar and the title drawn in a cover are shapes of a set size: px, not rem. */
+      body .ms-app-bar .ms-app-title { font-size: 28px; }
+      body .ms-app-bar .ms-app-account-face, :root[data-ms-account-managed="true"] body .ms-app-bar .ms-app-account-face::before { font-size: 15px; }
+      body .ms-app-bar .ms-app-menu .ms-app-menu-row { font-size: 1.125rem; }
+
+      .shelfbar a { flex: 1 1 auto; padding: 0.55rem 0.15rem; font-size: 15px; white-space: nowrap; }
+      .bar { flex-wrap: wrap; }
+      #toast { font-size: 0.9375rem; }
+
+      .bar .addbook, .setcoverform .addbook, .chaptersbtn, .addchapter, .rt-modal-actions .rt-insert { font-size: 1.125rem; }
+      .readchk, .bar .editbtn, .bh-cover-edit .editbtn, .editor .savebtn, .editor button.del, .rrow .radd,
+      .rt-btn, .rt-stamp, .rt-modal-actions .rt-cancel { font-size: 0.9375rem; }
+
+      .sortmenu .smhead { font-size: 0.9375rem; text-transform: none; letter-spacing: normal; }
+      .sortmenu a { font-size: 1.125rem; }
+
+      .booklink .btitle, .foldertile .fname, .noteitem .ntitle, .rrow .rtitle { font-size: 1.125rem; }
+      .booklink .bauthor, .foldertile .fcount, .rrow .rauthor { font-size: 0.9375rem; }
+      .booklink .btitle, .booklink .bauthor { overflow-wrap: anywhere; }
+      /* The title drawn where a cover is missing sits in a fixed 2:3 box: in the small cover of the book page it is
+         the smallest step, not the reading one (the title stands beside it in full). */
+      .coverbox .ph { font-size: 15px; overflow: hidden; }
+      .bookhead .coverbox .ph { font-size: 13px; padding: 0.3rem; }
+      .folderback a { font-size: 0.9375rem; }
+      .folderback .folder-h { font-size: 1.25rem; }
+      .empty { font-size: 1.125rem; }
+      .stat .lbl, .stat .lbl span { font-size: 0.9375rem; }
+
+      .modal .mhead h2, .rt-modal h2, .setmodal h2, .section-title, .bookhead .bh-title { font-size: 1.25rem; }
+      .results .hint, .results .loading { font-size: 0.9375rem; }
+      .setmodal .setwho, .setmodal .setnote, .setmodal .setlabel { font-size: 0.9375rem; }
+      .rt-modal label { font-size: 0.9375rem; }
+
+      /* Beside a cover, a long title needs the width: Set cover goes under the details. */
+      .bookhead { flex-wrap: wrap; }
+      .bookhead > div:not(.bh-cover-edit) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      body.editing .bh-cover-edit { height: auto; flex-basis: 100%; justify-content: flex-end; }
+      .bookhead .bh-author, .bookhead .bh-dates, .bookhead .flaghint, .editor .meta, .editor .meta.bad { font-size: 0.9375rem; }
+      .bookhead .chk, .editor select.secsel { font-size: 1.125rem; }
+
+      .setcoverform input[type=url], .modal .msearch input, .newsection-form input, .editor input[type=text],
+      .editor textarea, .rt-body, .rt-modal textarea, .rt-modal input[type=text] { font-size: 1.125rem; }
+      .rt-body .rt-meta { font-size: 0.9375rem; }
+    }
+    /* The narrowest phones: at 28 the app's name does not fit between the buttons, so there it keeps its old size. */
+    @media (max-width: 359px) {
+      body .ms-app-bar { gap: 4px; padding-left: calc(12px + env(safe-area-inset-left, 0px)); padding-right: calc(12px + env(safe-area-inset-right, 0px)); }
+      body .ms-app-bar .ms-app-brand, body .ms-app-bar .ms-app-actions { gap: 4px; }
+      body .ms-app-bar .ms-app-title { font-size: 24px; }
+      body .ms-app-bar .ms-app-account-label { max-width: 40px; }
+    }
   </style>
   <link rel="stylesheet" href="<?= suite_base() ?>/ReadMind/suite-topbar.css?v=<?= e(substr(hash_file('sha256', __DIR__ . '/suite-topbar.css'), 0, 16)) ?>">
   <script defer src="<?= suite_base() ?>/ReadMind/suite-topbar.js?v=<?= e(substr(hash_file('sha256', __DIR__ . '/suite-topbar.js'), 0, 16)) ?>"></script>

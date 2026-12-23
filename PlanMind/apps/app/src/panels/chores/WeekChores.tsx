@@ -5,6 +5,7 @@ import { tone } from '../../colors';
 import type { PanelContext } from '../../store';
 import { T, themed } from '../../theme';
 import { Box, Btn, Txt, isWeb } from '../../ui';
+import { usePhoneText } from '../../Typography';
 import { cls } from '../../web';
 import { Sections, webColor, writeTurn } from './ChoreRow';
 
@@ -40,6 +41,7 @@ function Cell({ ctx, row, cell }: { ctx: PanelContext; row: ChoreGridRow; cell: 
 }
 
 function Grid({ ctx, week }: { ctx: PanelContext; week: Week }) {
+  const phone = usePhoneText();
   if (!week.grid.length) { return null; }
   return (
     <El tag="table" className="ch-grid" style={s.grid}>
@@ -60,7 +62,7 @@ function Grid({ ctx, week }: { ctx: PanelContext; week: Week }) {
           <El key={row.rule.id} tag="tr" dataSet={{ c: row.color }} style={[s.tr, r > 0 && s.trLine]}>
             <El tag="th" scope="row" className="ch-gname" style={[s.nameCol, s.gname]}>
               <View aria-hidden style={[s.dot, { backgroundColor: tone(row.color).line }]} />
-              <Txt numberOfLines={1} style={s.gnameText}>{row.title}</Txt>
+              <Txt numberOfLines={phone ? 2 : 1} style={s.gnameText}>{row.title}</Txt>
             </El>
             {row.cells.map(cell => <Cell key={cell.date} ctx={ctx} row={row} cell={cell} />)}
           </El>

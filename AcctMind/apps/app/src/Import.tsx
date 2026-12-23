@@ -28,7 +28,7 @@
 import { RING, ringPad } from './ring';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from './Typography';
+import { Text, TextInput, usePhoneText } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   formatAmount, planImport, readCsv, wellsFargoName,
@@ -50,6 +50,7 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
   onImport: (account: string, rows: readonly CsvRow[], mode: ImportMode) => boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const phone = usePhoneText();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [destination, setDestination] = useState<{ id: string; explicit: boolean } | null>(null);
   const [pasted, setPasted] = useState('');
@@ -306,9 +307,9 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
                   </Text>
                   {plan.missing.slice(0, LISTED).map((t) => (
                     <View key={t.id} style={styles.preview} testID={`import-missing-${t.id}`}>
-                      <Text style={styles.pvDate}>{t.date}</Text>
+                      <Text style={[styles.pvDate, phone && styles.pvDatePhone]}>{t.date}</Text>
                       <Text style={styles.pvName} numberOfLines={1}>{t.name}</Text>
-                      <Text style={[styles.pvAmt, t.amount > 0 && styles.pvUp]}>
+                      <Text style={[styles.pvAmt, phone && styles.pvAmtPhone, t.amount > 0 && styles.pvUp]}>
                         {formatAmount(t.amount)}
                       </Text>
                     </View>
@@ -324,9 +325,9 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
               <Text style={styles.label}>The first few, as they would be filed</Text>
               {loaded.rows.slice(0, 8).map((r, i) => (
                 <View key={`${r.date}-${i}`} style={styles.preview}>
-                  <Text style={styles.pvDate}>{r.date}</Text>
+                  <Text style={[styles.pvDate, phone && styles.pvDatePhone]}>{r.date}</Text>
                   <Text style={styles.pvName} numberOfLines={1}>{wellsFargoName(r.description)}</Text>
-                  <Text style={[styles.pvAmt, r.amount > 0 && styles.pvUp]}>
+                  <Text style={[styles.pvAmt, phone && styles.pvAmtPhone, r.amount > 0 && styles.pvUp]}>
                     {formatAmount(r.amount)}
                   </Text>
                 </View>
@@ -501,6 +502,9 @@ const styles = StyleSheet.create({
   pvName: { color: T.text, fontSize: 13, flex: 1, minWidth: 0 },
   pvAmt: { color: T.text, fontSize: 13, width: 84, textAlign: 'right', fontVariant: ['tabular-nums'] },
   pvUp: { color: T.positive },
+  // Phone text is larger: the columns grow with what they hold.
+  pvDatePhone: { width: undefined, minWidth: 82 },
+  pvAmtPhone: { width: undefined, minWidth: 84 },
   // GOLD, like `warn`: this is the file telling you something you did not
   // type moved, which is worth catching an eye on the way past.
   pvChange: {

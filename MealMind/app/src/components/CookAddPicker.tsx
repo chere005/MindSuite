@@ -30,7 +30,7 @@ export function CookAddPicker({ cooking, onPick, onClose, tall = false }: {
       <View style={s.head}>
         <Text style={s.h}>Cook another recipe</Text>
         <Pressable testID="cook-add-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={s.x}>
-          <Text style={s.xText}>✕</Text>
+          <Text step="small" style={s.xText}>✕</Text>
         </Pressable>
       </View>
       <Text style={s.sub}>It opens in its own tab beside the one you are cooking.</Text>
@@ -48,7 +48,7 @@ export function CookAddPicker({ cooking, onPick, onClose, tall = false }: {
             {g.notes.map((n) => (
               <Pressable key={n.id} testID={`cook-add-${n.payload.title}`} accessibilityRole="button" onPress={() => onPick(n.id)} style={s.row}>
                 <Text style={s.rowText} numberOfLines={1}>{n.payload.title}</Text>
-                <Text style={s.plus}>+</Text>
+                <Text step="keep" style={s.plus}>+</Text>
               </Pressable>
             ))}
           </View>

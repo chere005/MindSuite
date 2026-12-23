@@ -19,6 +19,7 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 ```
 php -S 127.0.0.1:8795 -t public     # the app; sign-in needs a reachable CalMind
 php tools/test.php                  # lint, store round-trip, the shared sign-in against a copy of the site lib (READMIND_TEST_SITE_LIB; else the paired seancheren-site-<suffix> worktree, then seancheren-site; an older ?array door fails)
+node tools/phone-text.mjs           # phone text at 320-430 (nothing under 13, cut or overlapping) and the old sizes at 1280; needs Playwright
 node tools/round-check.mjs          # every screen at every display scale: no pixelated rounded corner (--quick; needs Playwright, --playwright <dir>; port 8801)
 ./deploy.sh | prod | all            # lint, then the rounded-corner check (all scales; --quick: five), then rsync to seancheren.com subpath /ReadMind; readmind-data* never synced
 ```

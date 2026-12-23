@@ -277,7 +277,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
               )}
               {keys.map((k) => (
                 <View key={k.id} style={s.pkRow}>
-                  <Text style={s.pkLabel} numberOfLines={1}>{k.label}</Text>
+                  <Text step="body" style={s.pkLabel} numberOfLines={1}>{k.label}</Text>
                   <Pressable
                     testID="passkey-remove"
                     hitSlop={8}
@@ -287,7 +287,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                         .catch((e: unknown) => setErr(e instanceof Error ? e.message : 'could not remove it'));
                     }}
                   >
-                    <Text style={s.pkX}>×</Text>
+                    <Text step="keep" style={s.pkX}>×</Text>
                   </Pressable>
                 </View>
               ))}
@@ -322,7 +322,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
             ))}
           </View>
           <View style={s.clockRow}>
-            <Text style={s.clockLabel}>Time format</Text>
+            <Text step="body" style={s.clockLabel}>Time format</Text>
             <View style={s.clockSeg}>
               <Pressable
                 testID="clock-12"
@@ -373,7 +373,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
             </View>
           ) : (
             <View testID="delete-account-confirm" style={s.deleteBox}>
-              <Text style={s.deleteTitle}>Delete this account?</Text>
+              <Text step="body" style={s.deleteTitle}>Delete this account?</Text>
               <Text style={s.deleteCopy}>
                 This permanently deletes your account from the server and this device — every synced CalMind and
                 MealMind item and your passkeys — and signs out every device. It cannot be undone.

@@ -10,7 +10,7 @@
 import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Text } from '../Typography';
+import { Text, usePhoneText } from '../Typography';
 import Svg, { Circle, Path } from 'react-native-svg';
 import {
   byRecOrd,
@@ -157,7 +157,10 @@ export function Habits() {
   const setView = (v: 'week' | 'month') => mutate((e) => e.put(prefsPut(recs, 'habits', { view: v })));
 
   // The owner's rule: five day columns on a phone, seven where there's room.
+  const phone = usePhoneText();
   const cols = winWidth >= WIDE_AT ? 7 : 5;
+  // Under 360 the name gets its room from the margins and the columns: they close up, and the name takes the small step.
+  const tight = phone && winWidth < 360;
   const days = useMemo(() => weekDates(w, cols), [w, cols]);
   const [year, month] = ym.split('-').map(Number) as [number, number];
   const cells = useMemo(() => monthGrid(year, month), [year, month]);
@@ -425,18 +428,18 @@ export function Habits() {
       {/* Week|Month segmented at the left; the labelled pager at the right.
           Wide: this bar and the grid below are capped, and both centre in the
           pane so they stay one block with no dead strip on the right. */}
-      <View testID="habits-controls" style={[s.controlRow, wide && s.controlRowWide, wide && view === 'month' && s.controlRowWideMonth]}>
+      <View testID="habits-controls" style={[s.controlRow, phone && s.controlRowPhone, wide && s.controlRowWide, wide && view === 'month' && s.controlRowWideMonth]}>
         <View style={s.segmented}>
-          <Pressable style={[s.segBtn, view === 'week' && s.segOn]} onPress={() => setView('week')}>
-            <Text style={[s.segText, view === 'week' && s.segTextOn]}>Week</Text>
+          <Pressable style={[s.segBtn, phone && s.segBtnPhone, view === 'week' && s.segOn]} onPress={() => setView('week')}>
+            <Text step="small" style={[s.segText, view === 'week' && s.segTextOn]}>Week</Text>
           </Pressable>
-          <Pressable style={[s.segBtn, view === 'month' && s.segOn]} onPress={() => setView('month')}>
-            <Text style={[s.segText, view === 'month' && s.segTextOn]}>Month</Text>
+          <Pressable style={[s.segBtn, phone && s.segBtnPhone, view === 'month' && s.segOn]} onPress={() => setView('month')}>
+            <Text step="small" style={[s.segText, view === 'month' && s.segTextOn]}>Month</Text>
           </Pressable>
         </View>
-        <View style={s.pager}>
+        <View style={[s.pager, phone && s.pagerPhone]}>
           <CircleBtn testID="habits-prev" glyph="‹" label="Previous" size={30} onPress={() => page(-1)} />
-          <Text testID="habits-pager-label" style={s.pagerLabel}>{pagerLabel}</Text>
+          <Text testID="habits-pager-label" style={[s.pagerLabel, phone && s.pagerLabelPhone]}>{pagerLabel}</Text>
           <CircleBtn glyph="›" label="Next" size={30} onPress={() => page(1)} />
         </View>
       </View>
@@ -465,11 +468,11 @@ export function Habits() {
                   name, where Reminders and Notes now have theirs. Leaving a
                   second copy here would have been two controls doing one
                   thing, which is how they drift apart. */}
-              <View style={[s.nameCol, wide && s.nameColWide]} />
+              <View style={[s.nameCol, wide && s.nameColWide, tight && s.nameColTight]} />
               {days.map((d) => (
-                <View key={d} testID="habit-daycol" style={[s.dayCol, wide && s.dayColWide]}>
-                  <View testID="habit-dayhead" style={[s.dayHead, d === today && s.dayHeadToday]}>
-                    <Text style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
+                <View key={d} testID="habit-daycol" style={[s.dayCol, wide && s.dayColWide, tight && s.dayColTight]}>
+                  <View testID="habit-dayhead" style={[s.dayHead, tight && s.dayHeadTight, d === today && s.dayHeadToday]}>
+                    <Text step="min" style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
                       {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(`${d}T12:00:00`).getDay()]}
                     </Text>
                     <Text style={[s.dayHeadNum, d === today && s.dayHeadTextToday]}>{Number(d.slice(8))}</Text>
@@ -495,11 +498,11 @@ export function Habits() {
                     <View
                       testID={`hsec-grip-${sec.payload.name}`}
                       {...secDrag.gripFor(sec.id)}
-                      style={[s.gripFloat, s.gripFloatSec]}
+                      style={[s.gripFloat, s.gripFloatSec, tight && s.gripFloatSecTight]}
                       hitSlop={6}
                     >
                       <WebHitSlop slop={6} />
-                      <Text style={s.rowGripText}>≡</Text>
+                      <Text step="keep" style={s.rowGripText}>≡</Text>
                     </View>
                   )}
                   <FoldCaret
@@ -558,7 +561,7 @@ export function Habits() {
                           drag.dragIdx !== null && flatIdxOf(h.id) === drag.dragIdx && { opacity: 0.55 },
                         ]}
                       >
-                      <View style={[s.nameCol, wide && s.nameColWide]}>
+                      <View style={[s.nameCol, wide && s.nameColWide, tight && s.nameColTight]}>
                         {/* The edit controls FLOAT over the habit rather than
                             taking space in its row — the owner, 2026-08-12: "the
                             icons should appear on top of the habit, the sizes
@@ -579,11 +582,11 @@ export function Habits() {
                           <View
                             testID="habit-grip"
                             {...drag.handleFor(flatIdxOf(h.id))}
-                            style={s.gripFloat}
+                            style={[s.gripFloat, tight && s.gripFloatTight]}
                             hitSlop={6}
                           >
                             <WebHitSlop slop={6} />
-                            <Text style={s.rowGripText}>≡</Text>
+                            <Text step="keep" style={s.rowGripText}>≡</Text>
                           </View>
                         )}
                         {/* Holding a habit no longer starts typing over its
@@ -595,7 +598,7 @@ export function Habits() {
                             same screen, so the edit pencil and the row agree. */}
                         <Pressable
                           testID="habit-namebox"
-                          style={wide ? s.nameBoxWide : s.nameBox}
+                          style={wide ? s.nameBoxWide : [s.nameBox, tight && s.nameBoxTight]}
                           onPress={() => {
                             if (edit) { setEditor({ sectionId: sec.id, habit: h }); return; }
                             // DOUBLE-CLICK IS THE WAY IN WITH A MOUSE, and I
@@ -619,7 +622,7 @@ export function Habits() {
                           onLongPress={() => setEdit(true)}
                           delayLongPress={350}
                         >
-                          <Text testID="habit-name" style={s.habitName} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
+                          <Text testID="habit-name" step={tight ? 'small' : undefined} style={s.habitName} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
                         </Pressable>
                         {edit && (
                           <View style={s.ctrlFloat}>
@@ -648,7 +651,7 @@ export function Habits() {
                         const off = !habitOnScheduleOn(h, d);
                         const future = d > today;
                         return (
-                          <View key={d} style={[s.dayCol, wide && s.dayColWide]}>
+                          <View key={d} style={[s.dayCol, wide && s.dayColWide, tight && s.dayColTight]}>
                             <Pressable
                               disabled={future}
                               onPress={() => toggle(h.id, d)}
@@ -671,9 +674,14 @@ export function Habits() {
                                 d === today && s.tickCellToday,
                                 future && s.tickCellFuture,
                                 off && s.tickCellOff,
+                                tight && s.tickCellTight,
                               ]}
+                              hitSlop={tight ? 2 : undefined}
                               testID={off ? 'habit-cell-off' : undefined}
-                            />
+                            >
+                              {/* The smaller ring keeps the 38 it was tapped by. */}
+                              {tight && <WebHitSlop slop={2} />}
+                            </Pressable>
                           </View>
                         );
                       })}
@@ -737,10 +745,15 @@ const s = themed(() => StyleSheet.create({
   segmented: { flexDirection: 'row', backgroundColor: T.surface, borderRadius: 999, padding: ringPad(3), borderWidth: RING, borderColor: T.lineSoft },
   segBtn: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999 },
   segOn: { backgroundColor: T.accentSoft },
+  // A phone's larger words: the bar and the pager close up, and the pager takes a line of its own where they no longer share one.
+  controlRowPhone: { flexWrap: 'wrap', rowGap: 8, columnGap: 8 },
+  segBtnPhone: { paddingHorizontal: 12 },
   segText: { color: T.dim, fontSize: 15, fontWeight: '600' },
   segTextOn: { color: T.accent },
   pager: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   pagerLabel: { color: T.text, fontSize: 16, fontWeight: '600', minWidth: 96, textAlign: 'center' },
+  pagerPhone: { gap: 6, marginLeft: 'auto' },
+  pagerLabelPhone: { minWidth: 0 },
   // 8pt below the divider on every tab. Measured before touching it: 6 on
   // Reminders, 9 on Habits, 11 on Calendar, 16 on Notes. The owner named Habits as
   // closest and a hair tall, so 8 is the target and every screen is tuned to
@@ -820,6 +833,15 @@ const s = themed(() => StyleSheet.create({
   habitName: { color: T.text, fontSize: 16, lineHeight: 19, fontWeight: '600' },
   // An empty day is the suite's empty ring: 2px, and readable on every theme (the habit's own color at a quarter strength was 1.19:1 on cream).
   tickCell: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: T.muted },
+  // Under 360 wide: narrower margins, columns and rings, so a name's words fit whole.
+  scrollTight: { paddingHorizontal: 8 },
+  nameColTight: { gap: 2, paddingRight: 2 },
+  dayColTight: { width: 38 },
+  dayHeadTight: { paddingHorizontal: 2 },
+  tickCellTight: { width: 34, height: 34, borderRadius: 17 },
+  nameBoxTight: { paddingLeft: 18, paddingRight: 0 },
+  gripFloatTight: { width: 18 },
+  gripFloatSecTight: { left: -8 },
   tickCellToday: { borderColor: T.accent, borderWidth: 2 },
   tickCellFuture: { opacity: 0.35 },
   // Faint, not gone: an off-schedule day is still tickable, so it has to look
