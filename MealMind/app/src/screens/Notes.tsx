@@ -2076,7 +2076,7 @@ const s = themed(() => StyleSheet.create({
   // `gap: 18` between itself and the first folder. That is the 28px the owner saw
   // as "the notes gap is huge" — the divider spacing was 8 here, the smallest
   // of the five screens, and this row was hiding above everything.
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   // The parked swipe-delete floats over the row's right edge, out of the
   // flex flow — as a flex child it squeezed the title and chevron sideways
   // the moment the × parked ("things shift with slide to delete" — the owner,
@@ -2160,7 +2160,7 @@ const s = themed(() => StyleSheet.create({
   footActs: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   copyBtnText: { color: T.dim, fontSize: 15, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(14), paddingVertical: ringPad(5), overflow: 'hidden' },
   // The top bar's own height, so it stands level with the round buttons beside it.
-  allPill: { height: TOPBAR_CTRL, justifyContent: 'center', borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(14), backgroundColor: T.surface },
+  allPill: { minHeight: TOPBAR_CTRL, justifyContent: 'center', borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(14), backgroundColor: T.surface },
   ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), paddingVertical: ringPad(8), backgroundColor: T.surface },
   backText: { color: T.accent, fontSize: 15, fontWeight: '600' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

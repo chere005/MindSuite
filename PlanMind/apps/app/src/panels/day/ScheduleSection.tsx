@@ -1,4 +1,5 @@
 import { randomUUID } from 'expo-crypto';
+import { usePhoneText } from '../../Typography';
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Keyboard, ScrollView, View, type GestureResponderEvent } from 'react-native';
 import { TextInput } from '../../Typography';
@@ -900,9 +901,10 @@ function SkipButton({ onPress }: { onPress(): void }) {
 /** The span of the entry being edited ("7:30p – 8:30p"): a small pill in the owner's tone above the start grip, or below the end grip where there is no room above. */
 function WhenPill({ sess, color, at, hidden }: { sess: DaySession; color: string; at: { x: number; y: number } | null; hidden: boolean }) {
   const t = tone(color as never);
+  const phone = usePhoneText();
   return (
-    <Txt className="day-when" aria-hidden data={{ c: color, hidden: hidden || null }}
-      style={[s.when, { left: at?.x ?? 0, top: at?.y ?? 0, backgroundColor: t.bg, color: t.fg, borderColor: t.line }, hidden && { display: 'none' }, webOnly({ position: 'absolute' } as object)]}>
+    <Txt maxFontSizeMultiplier={1.35} className="day-when" aria-hidden data={{ c: color, hidden: hidden || null }}
+      style={[s.when, phone && { height: 'auto', minHeight: 16 }, { left: at?.x ?? 0, top: at?.y ?? 0, backgroundColor: t.bg, color: t.fg, borderColor: t.line }, hidden && { display: 'none' }, webOnly({ position: 'absolute' } as object)]}>
       {spanLabel(sess.draft.start, sess.draft.length)}
     </Txt>
   );

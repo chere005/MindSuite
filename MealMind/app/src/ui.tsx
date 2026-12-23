@@ -6,7 +6,7 @@
 import { RING, ringPad } from './ring';
 import { type ReactNode, type Ref, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, type ScrollViewProps, StyleSheet, type TextInputProps, View } from 'react-native';
-import { Text, TextInput } from './Typography';
+import { Text, TextInput, usePhoneText } from './Typography';
 import Svg, { Polyline } from 'react-native-svg';
 import { LONG_PRESS_MS } from '@calmind/core';
 import { themed, T } from './theme';
@@ -233,6 +233,7 @@ export function Pill({
   /** Drawn in place of the label — give it a `label` anyway: that is what a screen reader says. */
   icon?: ReactNode;
 }) {
+  const phone = usePhoneText();
   return (
     <Pressable
       // A Pill IS a button, and react-native-web only says so when asked.
@@ -254,7 +255,7 @@ export function Pill({
       onPress={onPress}
       disabled={disabled}
       hitSlop={compact ? 5 : 0}
-      style={({ pressed }) => [s.pill, compact && s.pillCompact, primary && s.pillPrimary, pressed && s.pressed, disabled && s.disabled]}
+      style={({ pressed }) => [s.pill, compact && s.pillCompact, phone && (compact ? s.pillCompactPhone : s.pillPhone), primary && s.pillPrimary, pressed && s.pressed, disabled && s.disabled]}
     >
       {compact && <WebHitSlop slop={5} />}
       {icon ?? <Text step={primary ? 'body' : 'small'} style={[s.pillText, primary && s.pillTextPrimary]}>{label}</Text>}
@@ -533,6 +534,10 @@ const s = themed(() => StyleSheet.create({
   // 2026-08-13) after 32 → 26 → 32 → 26. A 22 was briefly tried on a misread
   // instruction and reverted unshipped.
   pillCompact: { height: 26, paddingVertical: ringPad(3) },
+  // A phone's words are larger: the same 32 and 26 at the default size, with less padding so a whole line fits, and the pill grows with
+  // the text setting instead of cutting it.
+  pillPhone: { height: 'auto', minHeight: 32, paddingVertical: ringPad(3) },
+  pillCompactPhone: { height: 'auto', minHeight: 26, paddingVertical: ringPad(0) },
   pillPrimary: { backgroundColor: T.accent, borderColor: T.accent },
   pillText: { color: T.text, fontSize: 14 },
   pillTextPrimary: { color: T.accentInk, fontWeight: '600' },

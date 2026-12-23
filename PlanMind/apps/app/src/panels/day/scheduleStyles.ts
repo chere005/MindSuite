@@ -13,6 +13,9 @@ const web = Platform.OS === 'web';
 const hex = (c: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(c.trim()); const h = m ? m[1]! : '000000'; return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
 const toHex = (c: number[]) => '#' + c.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('');
 /** color-mix(in srgb, a share, b): `share` of `a` over `b`. */
+/** How far the timetable's words follow the text setting: its hours are a fixed shape (at 1.2 they are as large as main's at 1.35). */
+export const GRID_SCALE = 1.2;
+
 export const mix = (a: string, share: number, b: string) => { const x = hex(a), y = hex(b); return toHex(x.map((v, i) => v * share + y[i]! * (1 - share))); };
 /** A color at an alpha (color-mix with transparent). */
 export const alpha = (a: string, share: number) => { const [r, g, b] = hex(a); return `rgba(${r}, ${g}, ${b}, ${share})`; };

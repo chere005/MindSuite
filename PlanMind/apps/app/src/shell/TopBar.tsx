@@ -149,6 +149,6 @@ const s = themed(() => StyleSheet.create({
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0, width: '100%' },
   // A 34 px face in a 44 px target, as the bar's round buttons are: its outline clears the bar's line above and the lane names below.
   pill: { minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
-  pillFace: { height: 34, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), justifyContent: 'center', minWidth: 0 },
+  pillFace: { minHeight: 34, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), justifyContent: 'center', minWidth: 0 },
   pillText: { fontSize: 13, color: T.text },
 }));

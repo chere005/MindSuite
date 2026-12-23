@@ -360,7 +360,7 @@ const s = themed(() => StyleSheet.create({
   name: { flex: 1, minWidth: 0, fontSize: 14, color: T.text },
   text: { flexShrink: 0, fontSize: 12, color: T.dim },
   input: { flex: 1, minWidth: 0, height: 28, marginLeft: 6, padding: 0, borderWidth: 0, fontSize: 14, color: T.text, fontFamily: FONT, backgroundColor: 'transparent', boxShadow: `inset 0 -1.5px 0 ${T.accent}`, ...(isWeb ? { outlineStyle: 'none' } as object : {}) } as ViewStyle,
-  inputPhone: { fontSize: 16, height: 32 },
+  inputPhone: { fontSize: 16, height: 'auto', minHeight: 32 },
   count: { flexShrink: 0, fontSize: 11, color: T.dim, marginHorizontal: 6 },
   countOver: { color: '#f29090' },
   del: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },

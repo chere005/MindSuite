@@ -245,7 +245,7 @@ export function ListManager({ close }: { close: () => void }) {
           <Swatch color={editing.color} />
           <TextInput id="manager-edit-name" {...{ dataSet: { field: 'edit', focus: 'edit-name' } } as object} aria-label={`Edit list: ${list.name}`}
             value={editing.name} autoComplete="off" autoCorrect={false} spellCheck={false} enterKeyHint="done" blurOnSubmit={false} submitBehavior="submit" autoFocus={!isWeb}
-            style={[cls('manager-input'), s.input, phone && { fontSize: 16, height: 32 }]}
+            style={[cls('manager-input'), s.input, phone && { fontSize: 16, height: 'auto', minHeight: 32 }]}
             onChangeText={text => { editing.name = text; if (editing.error) { editing.error = ''; } bump(); }}
             onSubmitEditing={e => { if (!heldKey(e)) { void saveEdit('enter'); } }}
             onBlur={isWeb ? undefined : () => { void saveEdit('leave', editing); }} />
