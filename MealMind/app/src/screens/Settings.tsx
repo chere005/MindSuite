@@ -9,6 +9,7 @@
  * every account-only part is absent — password, passkeys, sharing, sign-out,
  * deletion — and one "Sign in to sync and share" opens the Login card.
  */
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RING, ringPad } from '../ring';
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -22,13 +23,17 @@ import { addPasskey, listPasskeys, passkeyAvailable, removePasskey, type Passkey
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { syncLook } from '../components/SyncDot';
-import { CircleBtn, Field, Pill, ErrorLine } from '../ui';
+import { CircleBtn, Field, Pill, ErrorLine, Scroll } from '../ui';
 import { applyTheme, currentTheme, themed, T, THEMES, type ThemeName } from '../theme';
 import { ShareModal } from '../components/ShareModal';
 import { LicenseNotices } from '../components/LicenseNotices';
 import { APP_NAME } from '../brand';
 
 export function Settings({ onClose }: { onClose: () => void }) {
+  // The sheet keeps inside the safe area, by the same at both ends so that it stays centred.
+  const insets = useSafeAreaInsets();
+  const edge = Math.max(24, insets.top, insets.bottom);
+
   const store = useStore();
   const { session, setSession, signOut, clearDeletedAccount, recs, mutate, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble, localMode, openSignIn } = store;
   const refusedNotes = (store as typeof store & { refusedNotes?: { id: string; label: string }[] }).refusedNotes ?? [];
@@ -178,8 +183,10 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose}>
+      <Pressable style={[s.backdrop, edge > 24 && { paddingTop: edge, paddingBottom: edge }]} onPress={onClose}>
         <Pressable style={s.card} onPress={() => {}}>
+          {/* Longer than the screen at a large text setting or in a short window: it scrolls, and Done stays reachable. */}
+          <Scroll style={s.cardScroll} contentContainerStyle={s.cardInner} keyboardShouldPersistTaps="handled">
           <Text style={s.h2}>Settings</Text>
           {/* Colour AND words from the one rule now. This screen used to
               carry its own copy of the sentence beside a dot that read the
@@ -329,14 +336,14 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 onPress={() => setClock24(false)}
                 style={[s.clockOpt, !clock24 && s.clockOptOn]}
               >
-                <Text style={[s.clockOptText, !clock24 && s.clockOptTextOn]}>12h</Text>
+                <Text maxFontSizeMultiplier={1.35} style={[s.clockOptText, !clock24 && s.clockOptTextOn]}>12h</Text>
               </Pressable>
               <Pressable
                 testID="clock-24"
                 onPress={() => setClock24(true)}
                 style={[s.clockOpt, clock24 && s.clockOptOn]}
               >
-                <Text style={[s.clockOptText, clock24 && s.clockOptTextOn]}>24h</Text>
+                <Text maxFontSizeMultiplier={1.35} style={[s.clockOptText, clock24 && s.clockOptTextOn]}>24h</Text>
               </Pressable>
             </View>
           </View>
@@ -406,6 +413,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
               </View>
             </View>
           )}
+          </Scroll>
         </Pressable>
       </Pressable>
     </Modal>
@@ -418,13 +426,15 @@ const s = themed(() => StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 360,
+    maxHeight: '100%',
     backgroundColor: T.surface,
     borderWidth: RING,
     borderColor: T.line,
     borderRadius: 16,
     padding: ringPad(20),
-    gap: 10,
   },
+  cardScroll: { flexGrow: 0 },
+  cardInner: { gap: 10 },
   h2: { color: T.text, fontSize: 18, fontWeight: '600' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },
   statusDot: { width: 9, height: 9, borderRadius: 5 },
@@ -434,7 +444,7 @@ const s = themed(() => StyleSheet.create({
   who: { color: T.dim, fontSize: 13 },
   themeRow: { flexDirection: 'row', gap: 12, justifyContent: 'center', marginTop: 4 },
   clockRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
-  clockLabel: { color: T.text, fontSize: 14 },
+  clockLabel: { color: T.text, fontSize: 14, flexShrink: 1 },
   clockSeg: { flexDirection: 'row', borderWidth: RING, borderColor: T.line, borderRadius: 999, overflow: 'hidden' },
   // paddingVertical 9, not 6: at 6 both segments measured 28pt tall, under the
   // 30 the tap-target sweep calls awkward. Real padding rather than a

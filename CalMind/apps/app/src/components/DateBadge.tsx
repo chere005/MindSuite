@@ -8,8 +8,11 @@ import { contrast } from './panecolors';
 // Both layouts reserve the same space for every day, marked or plain.
 const DATE_SLOT = 22;
 const RING_WIDTH = 2;
+/** The month grid is a fixed shape: its numbers follow the text setting only this far. */
+export const GRID_SCALE = 1.35;
+
 function slotForScale(fontScale: number) {
-  return Math.max(DATE_SLOT, Math.ceil(20 * fontScale) + RING_WIDTH);
+  return Math.max(DATE_SLOT, Math.ceil(20 * Math.min(fontScale, GRID_SCALE)) + RING_WIDTH);
 }
 
 export function useDateSlot() {
@@ -23,7 +26,7 @@ const figureBox = Platform.OS === 'web' ? { textBox: 'trim-both cap alphabetic' 
 function MarkedDate({ day, today, selected }: {
   day: number; today: boolean; selected: boolean;
 }) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = Math.min(useWindowDimensions().fontScale, GRID_SCALE);
   const diameter = slotForScale(fontScale) + RING_WIDTH;
   const radius = diameter / 2;
   // A 648-unit numeral spans ten pixels at the default size, keeping

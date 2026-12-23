@@ -28,7 +28,7 @@ const BAR_TABS = [
 function WrappedTitle({ title }: { title: string }) {
   const { width } = useWindowDimensions();
   const barSize = useBarTitleSize();
-  return <Text step={barSize ? 'keep' : undefined} numberOfLines={2} adjustsFontSizeToFit style={{ color: T.text, fontSize: barSize ?? (width < 350 ? 16 : 24), lineHeight: barSize ? Math.round(barSize * 1.1) : width < 350 ? 19 : 26, fontWeight: '600' }}>{title}</Text>;
+  return <Text step={barSize ? 'keep' : undefined} numberOfLines={2} adjustsFontSizeToFit={!barSize} style={{ color: T.text, fontSize: barSize ?? (width < 350 ? 16 : 24), lineHeight: barSize ? undefined : width < 350 ? 19 : 26, fontWeight: '600' }}>{title}</Text>;
 }
 
 export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showCompleted, onToggleCompleted }: {
