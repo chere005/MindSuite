@@ -312,7 +312,7 @@ test.describe('a ledger longer than the first slice can still be dragged', () =>
 });
 
 test.describe('read-only (a signed-in browser reading the phone\'s copy)', () => {
-  test.use({ baseURL: 'http://acct.example.com:8791/AcctMind/' });   // mapped in playwright.config.ts
+  test.use({ baseURL: `http://acct.example.com:${process.env.ACCTMIND_E2E_PORT || 8791}/AcctMind/` });   // mapped in playwright.config.ts
 
   test('an app-level change does not re-render the ledger', async ({ page }) => {
     const record = deflateRawSync(Buffer.from(ledger(), 'utf8')).toString('base64');

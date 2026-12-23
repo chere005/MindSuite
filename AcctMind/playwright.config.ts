@@ -6,7 +6,7 @@ import { assertFresh } from './e2e/freshness';
 assertFresh(__dirname);
 
 const BASE = process.env.ACCTMIND_BASE_URL || '/AcctMind';
-const PORT = 8791;
+const PORT = Number(process.env.ACCTMIND_E2E_PORT || 8791);
 
 export default defineConfig({
   testDir: './e2e',
@@ -39,6 +39,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node e2e/serve.mjs',
+    env: { PORT: String(PORT) },
     url: `http://127.0.0.1:${PORT}${BASE}/`,
     reuseExistingServer: !process.env.CI,
     stdout: 'ignore',

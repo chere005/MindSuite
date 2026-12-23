@@ -200,7 +200,7 @@ async function asCopy(page: Page, raw: string): Promise<void> {
 
 test.describe('read-only (the phone\'s copy through CloudKit)', () => {
   test.beforeEach(({ browserName }) => { test.skip(browserName !== 'chromium'); });
-  test.use({ baseURL: 'http://acct.example.com:8791/AcctMind/' });   // mapped in playwright.config.ts
+  test.use({ baseURL: `http://acct.example.com:${process.env.ACCTMIND_E2E_PORT || 8791}/AcctMind/` });   // mapped in playwright.config.ts
 
   test.describe('phone width', () => {
     test.use({ viewport: { width: 420, height: 860 } });
