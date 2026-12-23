@@ -9,6 +9,7 @@
 #   ./deploy.sh prod       -> production only
 #   ./deploy.sh all        -> all three
 #   ./deploy.sh --dry-run  -> say what would happen, change nothing
+#   ./deploy.sh --quick    -> the rounded-corner check at five scales, not all twenty-two (tools/dtp.sh's, the fast lane)
 #
 # The instance split rides seancheren-site's .htaccess: test./dev. subdomains
 # rewrite into /test/ and /dev/, so ReadMind only has to BE there. Data dirs
@@ -37,7 +38,7 @@ else
   [[ -n ${HOST:-} ]] || { echo "$CONF sets no HOST" >&2; exit 1; }
 fi
 
-MODE="test"; DRY=""
+MODE="test"; DRY=""; QUICK=""
 # BatchMode everywhere: an ssh that wants to ask a question must FAIL, not
 # wait — the first deploy hung ten silent minutes on exactly that. The flag
 # set is the site deploy's proven -rLptzv, verbatim: openrsync (macOS) against
@@ -48,6 +49,7 @@ for a in "$@"; do
   case "$a" in
     test|prod|all) MODE="$a" ;;
     --dry-run)     DRY="--dry-run" ;;
+    --quick)       QUICK="--quick" ;;
     *) echo "unknown arg: $a" >&2; exit 1 ;;
   esac
 done
@@ -57,6 +59,36 @@ for f in public/*.php lib/*.php tools/*.php; do
   php -l "$f" >/dev/null || { echo "SYNTAX ERROR in $f" >&2; exit 1; }
 done
 echo "    all PHP OK."
+
+# ROUNDED CORNERS, measured at every display scale and window size
+# (tools/round-check.mjs; AgentSuite/rounded.md has the rule). The owner found
+# stair-stepped pills on Windows at 125% after several UI passes had called the
+# screens done (2026-12-22): nobody had looked at that scale, and no suite
+# could. It runs before anything is sent, whichever instance is the target.
+# --quick (dtp, the fast lane) measures the five scales and sizes that catch a
+# thin outline; tdtp and a deploy by hand measure all twenty-two. The count is
+# checked as well as the exit status: a run that measured nothing must not
+# pass. A dry run sends nothing, so it measures nothing.
+if [[ -z $DRY ]]; then
+  if [[ -n $QUICK ]]; then echo "==> rounded corners at the five scales that catch a thin outline"
+  else echo "==> rounded corners at every display scale"; fi
+  R0=$(date +%s)
+  RLOG=$(mktemp "${TMPDIR:-/tmp}/readmind-round.XXXXXX")
+  if ! node tools/round-check.mjs $QUICK >"$RLOG" 2>&1; then
+    echo "rounded-corner check failed — not deploying. A corner looks pixelated at some scale, or the check could not run:" >&2
+    grep -E '^FAIL|^ +(top|bottom) (left|right): |^ +see: |Error|Timeout|not found|Cannot find|in use' "$RLOG" | tail -40 >&2 || true
+    echo "full output: $RLOG" >&2
+    exit 1
+  fi
+  RSAID=$(sed -n 's/^ok: 0 rounded-corner defects; \([1-9][0-9]*\) corners on \([1-9][0-9]*\) boxes measured in \([1-9][0-9]*\) views.*/\1 corners on \2 boxes in \3 views/p' "$RLOG" | tail -1)
+  if [[ -z $RSAID ]]; then
+    echo "the rounded-corner check exited 0 without saying that it measured a corner — not deploying" >&2
+    echo "full output: $RLOG" >&2
+    exit 1
+  fi
+  echo "    $RSAID, in $(( $(date +%s) - R0 ))s"
+  rm -f "$RLOG"
+fi
 
 push() {  # $1 public dest, $2 lib dest, $3 data dir, $4 label
   echo "==> [$4] public/ -> $1  lib/ -> $2"

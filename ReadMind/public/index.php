@@ -698,6 +698,11 @@ function books_header(string $titleHtml, bool $withEdit = false): void
   <link rel="stylesheet" href="<?= suite_base() ?>/ReadMind/fonts/suite.css">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    /* The width of every outline on a rounded shape, here and in lib/ (border, outline, box-shadow ring): never under
+       two device pixels, or its curves break up on a display below 200% scale. A state changes its colour, never its
+       width. AgentSuite/rounded.md has the rule; tools/round-check.mjs checks it. Dividers on square boxes stay 1px. */
+    :root { --ring: 1px; }
+    @media (max-resolution: 1.99dppx) { :root { --ring: 2px; } }
     body { font-family: "Source Sans 3", sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 0; }
     .wrap { max-width: 760px; margin: 0 auto; padding: 0 calc(16px + env(safe-area-inset-right, 0px)) 0 calc(16px + env(safe-area-inset-left, 0px)); }
     /* Local edit states; the shared app-bar geometry loads after these styles. */
@@ -708,7 +713,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .hleft { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
     .backbtn, .usermenu .who {
       height: 32px; display: inline-flex; align-items: center; justify-content: center;
-      border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text-dim);
+      border: var(--ring) solid var(--line); border-radius: 999px; background: none; color: var(--text-dim);
       font-family: inherit; line-height: 1; cursor: pointer; flex: 0 0 auto;
     }
     .backbtn { width: 32px; background: var(--surface); font-size: 1.35rem; padding: 0; }
@@ -730,7 +735,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     /* Edit (a pencil) beside the username, the same pill and the same size. */
     .hedit {
       height: 32px; display: inline-flex; align-items: center; justify-content: center;
-      padding: 0 0.6rem; background: none; border: 1px solid var(--line); border-radius: 999px;
+      padding: 0 0.6rem; background: none; border: var(--ring) solid var(--line); border-radius: 999px;
       color: var(--text-dim); font-size: 0.95rem; font-family: inherit; line-height: 1;
       cursor: pointer; flex: 0 0 auto;
     }
@@ -743,7 +748,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .usermenu .who:hover { border-color: var(--accent); }
     .usermenu .menu {
       position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 120px;
+      background: var(--surface); border: var(--ring) solid var(--line); border-radius: 12px; min-width: 120px;
       box-shadow: 0 8px 20px rgba(0,0,0,0.5); overflow: hidden;
     }
     /* Account, Settings and Sign out, same as the rest of the suite; the button is dressed to be
@@ -767,7 +772,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     }
     .shelfbar .inner {
       display: flex; gap: 3px; width: 100%; max-width: 480px; margin: 0 auto;
-      background: var(--bg); border: 1px solid var(--surface-2); border-radius: 999px; padding: 3px;
+      background: var(--bg); border: var(--ring) solid var(--surface-2); border-radius: 999px; padding: 3px;
     }
     .shelfbar a {
       flex: 1; text-align: center; padding: 0.55rem 0.3rem; text-decoration: none; color: var(--muted);
@@ -780,12 +785,12 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     /* Top bar */
     .bar { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-bottom: 1.25rem; }
     .bar .addbook {
-      padding: 0.5rem 1rem; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent);
+      padding: 0.5rem 1rem; background: var(--accent); color: var(--accent-ink); border: var(--ring) solid var(--accent);
       border-radius: 999px; font-size: 0.95rem; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
     .bar .addbook:hover { background: var(--accent); }
     .bar .editbtn {
-      padding: 0.5rem 1rem; background: none; border: 1px solid var(--line); color: var(--text-dim);
+      padding: 0.5rem 1rem; background: none; border: var(--ring) solid var(--line); color: var(--text-dim);
       border-radius: 999px; font-size: 0.95rem; cursor: pointer;
     }
     .bar .editbtn:hover { border-color: var(--muted); color: var(--text); }
@@ -794,7 +799,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     #sortBtn svg { pointer-events: none; }
     .sortmenu {
       position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; min-width: 190px;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.3rem;
+      background: var(--surface); border: var(--ring) solid var(--line); border-radius: 12px; padding: 0.3rem;
       box-shadow: 0 8px 20px rgba(0,0,0,0.5);
     }
     .sortmenu .smhead { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 0.45rem 0.6rem 0.2rem; }
@@ -810,13 +815,13 @@ function books_header(string $titleHtml, bool $withEdit = false): void
       display: flex; align-items: center; height: calc(84px * 3 / 2);
     }
     .bh-cover-edit .editbtn {
-      padding: 0.5rem 1rem; background: none; border: 1px solid var(--line); color: var(--text-dim);
+      padding: 0.5rem 1rem; background: none; border: var(--ring) solid var(--line); color: var(--text-dim);
       border-radius: 999px; font-size: 0.95rem; cursor: pointer; font-family: inherit; white-space: nowrap;
     }
     .bh-cover-edit .editbtn:hover { border-color: var(--muted); color: var(--text); }
     .setcoverform { display: flex; gap: 0.5rem; margin: -0.6rem 0 1.25rem; }
     .setcoverform[hidden] { display: none; }   /* make the hidden attribute win over display:flex */
-    .setcoverform input[type=url] { flex: 1; min-width: 0; padding: 0.5rem 0.7rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 16px; }
+    .setcoverform input[type=url] { flex: 1; min-width: 0; padding: 0.5rem 0.7rem; background: var(--surface); border: var(--ring) solid var(--line); border-radius: 10px; color: var(--text); font-size: 16px; }
     .setcoverform input[type=url]:focus { outline: none; border-color: var(--muted); }
 
     /* Book cards grid */
@@ -835,7 +840,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .booklink { display: flex; flex-direction: column; text-decoration: none; color: var(--text); }
     .coverbox {
       position: relative; width: 100%; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden;
-      background: var(--surface); border: 1px solid var(--surface-2); display: flex; align-items: center; justify-content: center;
+      background: var(--surface); border: var(--ring) solid var(--surface-2); display: flex; align-items: center; justify-content: center;
       box-shadow: 0 4px 12px rgba(0,0,0,0.4);
     }
     .coverbox .ph {
@@ -858,7 +863,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .stars.editable .star:hover { color: var(--gold); }
     /* Card stars: read-only until Edit mode, then tappable to set the rating (= read). */
     .stars.cardrate .star { cursor: default; }
-    body.editing .stars.cardrate { font-size: 1.15rem; outline: 1px solid var(--line); outline-offset: -1px; border-radius: 999px; padding: 3px 8px; }
+    body.editing .stars.cardrate { font-size: 1.15rem; outline: var(--ring) solid var(--line); outline-offset: calc(-1 * var(--ring)); border-radius: 999px; padding: 3px 8px; }
     body.editing .stars.cardrate .star { cursor: pointer; }
     body.editing .stars.cardrate .star:hover { color: var(--gold); }
 
@@ -875,7 +880,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
 
     .bookcard .bdel {
       position: absolute; top: 18px; right: 18px; display: none; z-index: 2;
-      background: rgba(0,0,0,0.7); border: 1px solid var(--muted); color: #fff; border-radius: 50%;
+      background: rgba(0,0,0,0.7); border: var(--ring) solid var(--muted); color: #fff; border-radius: 50%;
       width: 26px; height: 26px; padding: 0; font-size: 1rem; line-height: 1; cursor: pointer;
     }
     .bookcard .bdel:hover { border-color: #f66; color: #f66; }
@@ -886,7 +891,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
 
     /* Data tab */
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; }
-    .stat { display: block; background: var(--surface); border: 1px solid var(--surface-2); border-radius: 12px; padding: 1.4rem 1rem; text-align: center; text-decoration: none; color: inherit; cursor: pointer; }
+    .stat { display: block; background: var(--surface); border: var(--ring) solid var(--surface-2); border-radius: 12px; padding: 1.4rem 1rem; text-align: center; text-decoration: none; color: inherit; cursor: pointer; }
     a.stat:hover { border-color: var(--accent); }
     .stat .num { font-size: 2.4rem; font-weight: 600; color: var(--accent); line-height: 1; }
     .stat .lbl { margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted); }
@@ -897,7 +902,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .foldertile {
       display: flex; flex-direction: column; justify-content: center; gap: 0.2rem;
       aspect-ratio: 3 / 2; padding: 0.9rem; text-decoration: none; color: var(--text);
-      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+      background: var(--surface); border: var(--ring) solid var(--line); border-radius: 10px;
     }
     .foldertile:hover { border-color: var(--gold); }
     .foldertile .ficon { font-size: 1.6rem; }
@@ -910,25 +915,25 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     /* Search modal */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 60; display: none; align-items: flex-start; justify-content: center; padding: 1.2rem 1rem; }
     .modal-backdrop.open { display: flex; }
-    .modal { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; width: 100%; max-width: 520px; margin-top: 4vh; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
+    .modal { background: var(--surface); border: var(--ring) solid var(--line); border-radius: 12px; width: 100%; max-width: 520px; margin-top: 4vh; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
     .modal .mhead { display: flex; align-items: center; gap: 0.5rem; padding: 1rem 1rem 0.75rem; }
     .modal .mhead h2 { font-size: 1.05rem; flex: 1; }
     .modal .mhead .mclose { background: none; border: none; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
     .modal .mhead .mclose:hover { color: var(--text); }
     .modal .msearch { padding: 0 1rem 0.75rem; }
-    .modal .msearch input { width: 100%; padding: 0.6rem 0.75rem; background: var(--surface-2); border: 1px solid var(--surface-2); border-radius: 10px; color: var(--text); font-size: 1rem; }
+    .modal .msearch input { width: 100%; padding: 0.6rem 0.75rem; background: var(--surface-2); border: var(--ring) solid var(--surface-2); border-radius: 10px; color: var(--text); font-size: 1rem; }
     .modal .msearch input:focus { outline: none; border-color: var(--accent); }
     .results { overflow-y: auto; padding: 0 0.5rem 0.5rem; }
     .results .hint, .results .loading { color: var(--muted); font-size: 0.9rem; text-align: center; padding: 1.5rem 0; }
-    #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 0.6rem 1rem; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; font-size: 0.9rem; z-index: 60; }
+    #toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 0.6rem 1rem; background: var(--surface-2); color: var(--text); border: var(--ring) solid var(--line); border-radius: 10px; font-size: 0.9rem; z-index: 60; }
     #toast[hidden] { display: none; }
     .rrow { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; display: flex; gap: 0.75rem; align-items: center; padding: 0.5rem; border-radius: 8px; cursor: pointer; }
     .rrow:hover { background: var(--surface-2); }
-    .rrow .rcover { width: 44px; height: 66px; flex: 0 0 auto; border-radius: 4px; object-fit: cover; background: var(--line-soft); border: 1px solid var(--line); }
+    .rrow .rcover { width: 44px; height: 66px; flex: 0 0 auto; border-radius: 4px; object-fit: cover; background: var(--line-soft); border: var(--ring) solid var(--line); }
     .rrow .rmeta { flex: 1; min-width: 0; }
     .rrow .rtitle { display: block; font-size: 0.95rem; font-weight: 600; }
     .rrow .rauthor { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 0.1rem; }
-    .rrow .radd { flex: 0 0 auto; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; font-weight: 600; }
+    .rrow .radd { flex: 0 0 auto; background: var(--accent-soft); color: var(--accent); border: var(--ring) solid var(--line); border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.8rem; font-weight: 600; }
 
     /* ---- Book page (notes) ---- */
     .bookhead { display: flex; gap: 0.9rem; align-items: flex-start; margin-bottom: 1.25rem; }
@@ -949,7 +954,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     .noteitem:hover { background: var(--surface); }
     .noteitem .ntitle { flex: 1; font-size: 1.02rem; word-break: break-word; }
     .noteitem .nchev { color: var(--muted); font-size: 1.1rem; }
-    .ndel .del { display: none; background: none; border: 1px solid var(--line); color: var(--text-dim); cursor: pointer; margin-left: 0.5rem; border-radius: 999px; padding: 0.3rem 0.6rem; min-width: 40px; min-height: 36px; font-size: 0.95rem; line-height: 1; }
+    .ndel .del { display: none; background: none; border: var(--ring) solid var(--line); color: var(--text-dim); cursor: pointer; margin-left: 0.5rem; border-radius: 999px; padding: 0.3rem 0.6rem; min-width: 40px; min-height: 36px; font-size: 0.95rem; line-height: 1; }
     body.editing .ndel .del { display: inline-block; }
     .ndel .del:hover { border-color: #f66; color: #f66; }
 
@@ -959,7 +964,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     body.editing .nlist .drag-handle { visibility: visible; }
     .nlist .drag-handle:active { cursor: grabbing; color: #8b6ef0; }
     .nlist li.dragging { background: var(--surface-2); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,0.45); }
-    body.editing #bnotes-root ul.nlist:empty { min-height: 1.5rem; border: 1px solid var(--line); border-radius: 6px; margin: 0.3rem 0; }
+    body.editing #bnotes-root ul.nlist:empty { min-height: 1.5rem; border: var(--ring) solid var(--line); border-radius: 6px; margin: 0.3rem 0; }
     /* Hold-to-drag: stop iOS text selection / callout on the rows while editing. */
     body.editing #bnotes-root li { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
@@ -976,7 +981,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
 
     /* Book-note sections */
     .newsection-form { margin-bottom: 0.75rem; }
-    .newsection-form input { width: 190px; max-width: 100%; padding: 0.35rem 0.8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; color: var(--gold); font-size: 16px; }
+    .newsection-form input { width: 190px; max-width: 100%; padding: 0.35rem 0.8rem; background: var(--surface); border: var(--ring) solid var(--line); border-radius: 999px; color: var(--gold); font-size: 16px; }
     .newsection-form input::placeholder { color: var(--gold); opacity: 0.85; }
     .newsection-form input:focus { outline: none; border-style: solid; border-color: var(--gold); }
     /* Same side padding as a note row, so the section's X sits under the rows' Xs. */
@@ -986,21 +991,21 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     /* A section can't be dragged here, but it keeps the handle's slot so its name
        starts level with the note titles under it. */
     .section-head .sec-handle { flex: 0 0 auto; width: 1rem; margin-right: -0.5rem; }
-    .section-del { display: none; background: none; border: 1px solid var(--line); color: var(--text-dim); border-radius: 999px; padding: 0.3rem 0.6rem; font-size: 0.95rem; line-height: 1; cursor: pointer; font-family: inherit; }
+    .section-del { display: none; background: none; border: var(--ring) solid var(--line); color: var(--text-dim); border-radius: 999px; padding: 0.3rem 0.6rem; font-size: 0.95rem; line-height: 1; cursor: pointer; font-family: inherit; }
     body.editing .section-del { display: inline-block; }
     .section-del:hover { border-color: #f66; color: #f66; }
-    .editor select.secsel { padding: 0.5rem 0.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--gold); font-size: 0.9rem; color-scheme: var(--scheme); cursor: pointer; align-self: flex-start; }
+    .editor select.secsel { padding: 0.5rem 0.6rem; background: var(--surface); border: var(--ring) solid var(--line); border-radius: 10px; color: var(--gold); font-size: 0.9rem; color-scheme: var(--scheme); cursor: pointer; align-self: flex-start; }
     .editor select.secsel:focus { outline: none; border-color: var(--gold); }
 
     /* ---- Note editor ---- */
     .editor { display: flex; flex-direction: column; gap: 0.6rem; }
-    .editor input[type=text] { padding: 0.6rem 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-size: 1.05rem; font-weight: 600; }
+    .editor input[type=text] { padding: 0.6rem 0.75rem; background: var(--surface); border: var(--ring) solid var(--line); border-radius: 10px; color: var(--text); font-size: 1.05rem; font-weight: 600; }
     .editor input:focus, .editor textarea:focus { outline: none; border-color: var(--muted); }
-    .editor textarea { width: 100%; min-height: 320px; resize: vertical; padding: 0.8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 0.95rem; line-height: 1.5; }
+    .editor textarea { width: 100%; min-height: 320px; resize: vertical; padding: 0.8rem; background: var(--surface); border: var(--ring) solid var(--line); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 0.95rem; line-height: 1.5; }
     .editor .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
     .editor .meta { font-size: 0.72rem; color: var(--muted); }
     .editor .meta.bad { flex-basis: 100%; font-size: 0.85rem; color: #f66; }
-    .editor .savebtn { padding: 0.4rem 0.8rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; color: var(--text); font: inherit; font-size: 0.8rem; text-decoration: none; cursor: pointer; }
+    .editor .savebtn { padding: 0.4rem 0.8rem; background: var(--surface-2); border: var(--ring) solid var(--line); border-radius: 999px; color: var(--text); font: inherit; font-size: 0.8rem; text-decoration: none; cursor: pointer; }
     .editor .savebtn[hidden] { display: none; }
     .editor button.del { margin-left: auto; background: none; border: none; color: var(--muted); font-size: 0.8rem; cursor: pointer; }
     .editor button.del:hover { color: #f66; }
@@ -1017,7 +1022,7 @@ function books_header(string $titleHtml, bool $withEdit = false): void
     /* Each swatch is the theme's own page with its accent as a dot, because eight
        accent-only circles can't tell Midnight from Forest. */
     .setmodal .bkthemebtn {
-      width: 30px; height: 30px; border-radius: 50%; border: 1px solid;
+      width: 30px; height: 30px; border-radius: 50%; border: var(--ring) solid;
       display: inline-flex; align-items: center; justify-content: center;
       cursor: pointer; padding: 0; outline: 2px solid transparent; outline-offset: 1px;
     }

@@ -97,6 +97,66 @@ t('every PHP file parses', function () use ($ROOT) {
     }
 });
 
+// ------------------------------------------------- the deploy lane's gates
+// deploy.sh itself, in a scratch tree with stand-ins for node, rsync and ssh: what it runs, in which order, and what stops it.
+t('no deploy sends anything before the rounded corners are measured, and a failed or empty check sends nothing', function () use ($ROOT) {
+    if (PHP_OS_FAMILY === 'Windows') { echo "      (skipped: the deploy lane is a bash script, run from a Mac or Linux)\n"; return; }
+    $d = $GLOBALS['TMP'] . '/lane';
+    foreach (['public', 'lib', 'tools', 'bin'] as $sub) { @mkdir("$d/$sub", 0700, true); }
+    copy("$ROOT/deploy.sh", "$d/deploy.sh");
+    foreach (['public', 'lib', 'tools'] as $sub) { file_put_contents("$d/$sub/x.php", "<?php\n"); }
+    file_put_contents("$d/deploy.conf", "HOST=host.invalid\n");
+    file_put_contents("$d/bin/node", "#!/bin/sh\necho \"node \$*\" >> \"\$LANE_CALLS\"\nprintf '%s\\n' \"\$LANE_NODE_SAYS\"\nexit \"\$LANE_NODE_RC\"\n");
+    foreach (['rsync', 'ssh'] as $tool) { file_put_contents("$d/bin/$tool", "#!/bin/sh\necho \"$tool\" >> \"\$LANE_CALLS\"\n"); }
+    foreach (['node', 'rsync', 'ssh'] as $tool) { chmod("$d/bin/$tool", 0755); }
+    $okLine = 'ok: 0 rounded-corner defects; 28011 corners on 8164 boxes measured in 858 views.';
+    $deploy = function (string $args, int $rc, string $says) use ($d): array {
+        @unlink("$d/calls"); touch("$d/calls");
+        $cmd = 'cd ' . escapeshellarg($d) . ' && PATH=' . escapeshellarg("$d/bin") . ':"$PATH" MIND_DEPLOY_LOCK=off TMPDIR=' . escapeshellarg($d)
+             . ' LANE_CALLS=' . escapeshellarg("$d/calls") . ' LANE_NODE_RC=' . $rc . ' LANE_NODE_SAYS=' . escapeshellarg($says) . ' bash deploy.sh ' . $args . ' 2>&1';
+        $out = []; exec($cmd, $out, $code);
+        return [$code, implode("\n", $out), array_values(array_filter(explode("\n", (string) file_get_contents("$d/calls"))))];
+    };
+    [$code, $out, $calls] = $deploy('all', 0, $okLine);
+    ok($code === 0, "a passed check deploys (got $code): $out");
+    ok(($calls[0] ?? '') === 'node tools/round-check.mjs' && in_array('rsync', $calls, true), 'the whole matrix first, then the upload: ' . implode(', ', $calls));
+    has('==> rounded corners at every display scale', $out, 'it says so');
+    has('28011 corners on 8164 boxes in 858 views', $out, 'and how much it measured');
+    ok(glob("$d/readmind-round.*") === [], 'the log of a passed check is removed');
+    [$code, $out, $calls] = $deploy('all --quick', 0, $okLine);
+    ok($code === 0 && ($calls[0] ?? '') === 'node tools/round-check.mjs --quick' && in_array('rsync', $calls, true), '--quick measures the short matrix, and still measures: ' . implode(', ', $calls));
+    [$code, $out, $calls] = $deploy('', 0, $okLine);
+    ok($code === 0 && ($calls[0] ?? '') === 'node tools/round-check.mjs', 'a deploy to test alone is measured too');
+    $refused = [
+        'a pixelated corner' => [1, "FAIL button.addbook \"Add book\" [border, 1 device px]\n     top left: the curve is thin\n     see: /tmp/crops/001.png\nFAILED: 1 rounded-corner defects; 9 corners on 3 boxes measured in 2 views."],
+        'a check that could not run' => [1, 'Playwright was not found in /nowhere. Pass --playwright <a folder that has it installed>.'],
+        'a failed run that prints the passing line' => [1, $okLine],
+        'a run that exits 0 and says nothing' => [0, ''],
+        'a run that exits 0 having measured nothing' => [0, 'ok: 0 rounded-corner defects; 0 corners on 0 boxes measured in 858 views.'],
+        'a run that exits 0 with defects' => [0, 'FAILED: 3 rounded-corner defects; 9 corners on 3 boxes measured in 2 views.'],
+    ];
+    foreach ($refused as $what => [$rc, $says]) {
+        foreach (['all', 'all --quick', 'prod', ''] as $args) {
+            [$code, $out, $calls] = $deploy($args, $rc, $says);
+            ok($code !== 0 && count($calls) === 1 && str_starts_with($calls[0], 'node tools/round-check.mjs'), "$what stops ./deploy.sh $args before anything is sent (exit $code; ran: " . implode(', ', $calls) . ')');
+            has('not deploying', $out, "$what says why");
+        }
+    }
+    [$code, $out] = $deploy('all', 1, $refused['a pixelated corner'][1]);
+    has('FAIL button.addbook', $out, 'the failing box is named');
+    has('see: /tmp/crops/001.png', $out, 'with its crop');
+    [$code, $out, $calls] = $deploy('all --dry-run', 1, '');
+    ok($code === 0 && !in_array('node tools/round-check.mjs', $calls, true), 'a dry run sends nothing and measures nothing: ' . implode(', ', $calls));
+    $lane = (string) file_get_contents("$ROOT/deploy.sh");
+    ok(preg_match('/round-check\.mjs[^\n]*(\|\| *(true|:)|; *true)/', $lane) === 0 && !str_contains($lane, 'SKIP_ROUND') && !str_contains($lane, 'NO_ROUND'), 'no variable or fallback skips it');
+    $dtp = (string) file_get_contents("$ROOT/tools/dtp.sh");
+    has('if [ "$FULL" = 1 ]; then ./deploy.sh all; else ./deploy.sh all --quick; fi', $dtp, 'tdtp measures every scale, dtp the short matrix');
+    ok(substr_count($dtp, './deploy.sh all') === 3 && strpos($dtp, 'if [ "$FULL" = 1 ]; then ./deploy.sh all') < strpos($dtp, 'git tag -a'), 'and nothing is tagged before it');
+    $config = (string) file_get_contents("$ROOT/tools/round-check.config.mjs");
+    ok(preg_match_all('/\{ match: /', $config) === 1 && str_contains($config, "{ match: 'span.coverbox > img'"), 'one thing on the page is excused, the cover photo, and nothing else');
+    rm_rf($d);
+});
+
 t('the manifest the page links is there, reads as JSON and names icons that exist', function () use ($ROOT) {
     has('/ReadMind/manifest.webmanifest', (string) file_get_contents("$ROOT/public/index.php"), 'the page links the manifest');
     $m = json_decode((string) @file_get_contents("$ROOT/public/manifest.webmanifest"), true);

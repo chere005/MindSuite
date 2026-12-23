@@ -34,7 +34,7 @@ php -S 127.0.0.1:8795 -t public     # sign-in needs a reachable CalMind
 php tools/test.php                  # lint, store round-trip, mocked login
 ```
 
-Deploy: `./deploy.sh` (test) or `./deploy.sh all`. Release: `sh tools/dtp.sh` (`--full` runs the test first). The tag is the version.
+Deploy: `./deploy.sh` (test) or `./deploy.sh all`; it measures every rounded corner first (`tools/round-check.mjs`, needs Node, Playwright and AgentSuite) and sends nothing if one looks pixelated. Release: `sh tools/dtp.sh` (`--full` runs the test first and measures every display scale, not five). The tag is the version.
 
 ## Documentation
 

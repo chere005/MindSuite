@@ -11,7 +11,8 @@
 #   2. bump the MINOR version tag (--major: the MAJOR; x.y.0; this repo has no version FILE — the
 #      tag is the version, so a previous bare tag is the counter). A bump that
 #      failed to deploy is reused, not skipped past, same as the apps.
-#   3. ./deploy.sh all   (prod + test + dev; the lint gate lives in there)
+#   3. ./deploy.sh all   (prod + test + dev; the lint gate and the rounded-corner check live in
+#      there: tdtp measures every display scale, dtp the five that catch a thin outline)
 #   4. tag, push the app tag and main atomically
 #   5. record the tag in MindSuite's version (../tools/mindsuite-release.mjs)
 #
@@ -76,7 +77,7 @@ node -e 'process.exit(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.0$/.test(process.argv[1]) ? 
 }
 
 # ----------------------------------------------------------------- the deploy
-./deploy.sh all
+if [ "$FULL" = 1 ]; then ./deploy.sh all; else ./deploy.sh all --quick; fi
 
 # --------------------------------------------------------------- tag and push
 TAG="ReadMind/$NEW"

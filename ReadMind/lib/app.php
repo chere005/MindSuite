@@ -278,7 +278,7 @@ function settings_modal_styles(): string
     .setmodal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none;
                          align-items: center; justify-content: center; z-index: 60; }
     .setmodal-backdrop.open { display: flex; }
-    .setmodal { background: var(--surface, #1d2124); border: 1px solid var(--line, #32383c);
+    .setmodal { background: var(--surface, #1d2124); border: var(--ring) solid var(--line, #32383c);
                 border-radius: 14px; padding: 1.4rem 1.6rem; width: min(340px, 88vw); }
     .setmodal h2 { margin: 0 0 0.3rem; font-size: 1.05rem; }
     .setmodal .setwho { margin: 0; color: var(--text-dim, #a9a59a); font-size: 0.85rem; }

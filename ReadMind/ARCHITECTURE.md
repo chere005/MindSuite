@@ -37,6 +37,7 @@ core package. One page renders everything and one lib backs it.
     lib/richtext.php     the note-body allowlist sanitiser and its toolbar
     lib/hitlog.php       one line per request, host-wide (the suite canon's copy)
     tools/test.php       the whole test run: lint, store, the mocked login
+    tools/round-check.mjs  no pixelated rounded corner at any display scale (scenes: round-check.config.mjs)
     tools/dtp.sh         deploy, tag, push
     tools/tdtp.sh        the same lane with the full test run in front
     deploy.sh            one-way rsync onto the three instances
