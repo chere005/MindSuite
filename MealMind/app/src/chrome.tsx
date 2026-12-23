@@ -24,11 +24,14 @@ const BAR_TABS = [
   { title: TAB_LABEL.shopping, controls: 0 }, { title: TAB_LABEL.pantry, controls: 0 },
 ];
 
+/** The bar is a fixed height: two lines of a title follow the text setting only as far as they fit in it. */
+const TWO_LINES = 62;
+
 /** The wrapping title takes the bar's size too. It is read inside the bar, which provides it. */
 function WrappedTitle({ title }: { title: string }) {
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const barSize = useBarTitleSize();
-  return <Text step={barSize ? 'keep' : undefined} numberOfLines={2} adjustsFontSizeToFit={!barSize} style={{ color: T.text, fontSize: barSize ?? (width < 350 ? 16 : 24), lineHeight: barSize ? undefined : width < 350 ? 19 : 26, fontWeight: '600' }}>{title}</Text>;
+  return <Text step={barSize ? 'keep' : undefined} numberOfLines={2} adjustsFontSizeToFit={!barSize || fontScale > 1} maxFontSizeMultiplier={barSize && title.includes(' ') ? Math.max(1, TWO_LINES / (2 * 1.26 * barSize)) : undefined} style={{ color: T.text, fontSize: barSize ?? (width < 350 ? 16 : 24), lineHeight: barSize ? undefined : width < 350 ? 19 : 26, fontWeight: '600' }}>{title}</Text>;
 }
 
 export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showCompleted, onToggleCompleted }: {

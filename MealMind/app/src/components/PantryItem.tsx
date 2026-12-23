@@ -117,5 +117,5 @@ const s = themed(() => StyleSheet.create({
   renameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
   renameField: { flex: 1 },
   bar: { gap: 8, padding: 12, borderTopWidth: 1, borderTopColor: T.line, alignItems: 'stretch' },
-  barRow: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end' },
+  barRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' },
 }));

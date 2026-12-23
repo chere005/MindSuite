@@ -12,7 +12,7 @@
  */
 import { RING, ringPad } from '../ring';
 import React, { memo, useEffect, useMemo, useState, useRef } from 'react';
-import { Modal, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, type PanResponderInstance, useWindowDimensions } from 'react-native';
 import { Text, TextInput, usePhoneText } from '../Typography';
 import { CheckMark } from '../components/CheckMark';
 import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant, recipeStillToBuy } from '@calmind/core';
@@ -236,6 +236,8 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
    */
   const [editing, setEditing] = useNoteScoped(openId, false);
   const [moreOpen, setMoreOpen] = useNoteScoped(openId, false);
+  // The … menu stays inside the screen at any text setting.
+  const { width: windowWidth } = useWindowDimensions();
   const reading = !wide && !editing;
   // The recipe-note editor splits into [above][blob][below] (the owner,
   // 2026-08-18): the blob is the marker region, not editable here and not
@@ -950,7 +952,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
             <TextInput
               ref={titleRef}
               testID="note-title"
-              style={[s.title, phone ? s.titlePhone : s.titleFill]}
+              style={[s.title, phone && s.titlePhone]}
               // A note is born titled "Aug 12, 2026 at 10:17am" so it is not
               // blank in the list, and tapping the title to type over it is
               // deliberate. That was done with select-all, and select-all is a
@@ -1291,7 +1293,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
         {reading && moreOpen && (
           <>
             <Pressable testID="note-more-backdrop" accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMoreOpen(false)} />
-            <View testID="note-more-menu" style={s.moreMenu}>
+            <View testID="note-more-menu" style={[s.moreMenu, { maxWidth: windowWidth - 96 }]}>
               <Pressable testID="note-edit" accessibilityRole="menuitem" style={s.moreRow} onPress={() => { setMoreOpen(false); setEditing(true); }}>
                 <Text style={s.moreRowText}>Edit recipe</Text>
               </Pressable>
@@ -1503,7 +1505,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                 onPress={() => toggleFolderFold(f.id)}
                 onLongPress={() => foldAllFolders(!foldedFolders.has(f.id))}
               />
-              <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+              <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]} numberOfLines={1}>{f.payload.name}</Text>
               {!planning && <CircleBtn testID={`foldadd-${f.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAddingSection(f.id); setNewSecName(''); }} />}
               <View style={s.folderRule} />
             </View>
@@ -1639,7 +1641,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                   hitSlop={8}
                 >
                   <View style={s.chevWrap}><WebHitSlop /><Chevron open={!foldedFolders.has(`sh:${f.id}`)} color={T.text} /></View>
-                  <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+                  <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]} numberOfLines={1}>{f.payload.name}</Text>
                   {/* Beside the name, LEFT of the divider. It used to sit
                       between two rule segments, which read as a label on the
                       line rather than on the folder. */}
@@ -1883,7 +1885,7 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
       <TopBar title="Recipes" picker={<FolderPick app="notes" />} />
       <Scroll contentContainerStyle={s.scroll}>
         <View style={s.folderHead}>
-          <Text style={s.sharedFolderChip}>@{shown}: {folder?.payload.name ?? '…'}</Text>
+          <Text style={[s.sharedFolderChip, s.chipGives]} numberOfLines={1}>@{shown}: {folder?.payload.name ?? '…'}</Text>
         </View>
         {sections.map((sec) => (
           <View key={sec.id} style={s.section}>
@@ -2037,6 +2039,8 @@ const s = themed(() => StyleSheet.create({
   folderBlock: { gap: 8 },
   folderHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   folderName: {
+    // A long name ends in an ellipsis; the + beside it stays on the screen.
+    flexShrink: 1, minWidth: 0,
     color: T.text,
     fontSize: 17,
     lineHeight: 22,
@@ -2097,6 +2101,7 @@ const s = themed(() => StyleSheet.create({
   sharedDate: { color: T.dim, fontSize: 13, marginTop: 2 },
   sharedFolderChip: { color: T.text, fontSize: 15, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   gripHidden: { opacity: 0 },
+  chipGives: { flexShrink: 1, minWidth: 0 },
   editBackdropFill: { flexGrow: 1, minHeight: 160 },
   pickGo: { backgroundColor: T.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
   pickGoText: { color: T.accentInk, fontSize: 14, fontWeight: '600' },
@@ -2166,7 +2171,7 @@ const s = themed(() => StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   // Where the title and the date no longer share a line, the date goes under it.
   titleRowPhone: { flexWrap: 'wrap' },
-  titlePhone: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 180 },
+  titlePhone: { minWidth: 0, flexBasis: 180 },
   // Reading: the title as a heading, not a field.
   readHead: { gap: 2, marginBottom: 2 },
   readTitle: { color: T.text, fontSize: 24, fontWeight: '500', lineHeight: 30 },
@@ -2183,8 +2188,8 @@ const s = themed(() => StyleSheet.create({
   saved: { color: T.muted, fontSize: 12 },
   // The word turns with the state; a grey 'Not saved' would read as furniture.
   savedBad: { color: T.danger, fontWeight: '600' },
-  titleFill: { flex: 1 },
   title: {
+    flex: 1,
     color: T.text,
     fontSize: 18,
     fontWeight: '600',

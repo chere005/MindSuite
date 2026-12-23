@@ -175,7 +175,7 @@ export function CookView({ notes, initialId, initialVariantId = null, onClose, w
           <CircleBtn testID="cook-close" glyph="‹" size={32} targetSize={44} label="Close Cook" onPress={onClose} />
         )}
         <Text style={s.topTitle} numberOfLines={1}>Cook</Text>
-        {awake && <Text testID="cook-awake" style={s.awake}>Screen stays on</Text>}
+        {awake && <Text testID="cook-awake" style={s.awake} numberOfLines={1}>Screen stays on</Text>}
         <View style={s.grow} />
         <Pill testID="cook-finish-open" compact label="Finish" onPress={() => setFinishOpen(true)} />
       </View>
@@ -376,7 +376,7 @@ const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: T.bg },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6 },
   topTitle: { color: T.text, fontSize: 24, fontWeight: '800' },
-  awake: { color: okColor(), fontSize: 12, fontWeight: '600' },
+  awake: { flexShrink: 1, minWidth: 0, color: okColor(), fontSize: 12, fontWeight: '600' },
   grow: { flex: 1 },
   tabsWrap: { flexGrow: 0, borderBottomWidth: 1, borderBottomColor: T.line },
   tabs: { paddingHorizontal: 12, gap: 6, paddingBottom: 8 },
