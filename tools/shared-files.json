@@ -23,6 +23,11 @@
       "copies": ["MealMind/app/src/components/SuiteTopBar.tsx", "AcctMind/apps/app/src/components/SuiteTopBar.tsx", "PlanMind/apps/app/src/components/SuiteTopBar.tsx", "TaskMind/apps/app/src/components/SuiteTopBar.tsx"]
     },
     {
+      "id": "app-components-barfit-ts",
+      "origin": "CalMind/apps/app/src/components/barfit.ts",
+      "copies": ["MealMind/app/src/components/barfit.ts", "AcctMind/apps/app/src/components/barfit.ts", "PlanMind/apps/app/src/components/barfit.ts", "TaskMind/apps/app/src/components/barfit.ts"]
+    },
+    {
       "id": "app-components-wide-frame-tsx",
       "origin": "CalMind/apps/app/src/components/WideFrame.tsx",
       "copies": ["MealMind/app/src/components/WideFrame.tsx", "AcctMind/apps/app/src/components/WideFrame.tsx"]

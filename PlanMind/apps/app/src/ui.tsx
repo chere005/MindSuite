@@ -66,6 +66,8 @@ export const Btn = forwardRef<View, BtnProps>(function Btn({ className, data: d,
 /** Words. `tag` is the web element role (heading levels, paragraph). */
 export function Txt({ className, data: d, id, style, children, heading, numberOfLines, role, ...rest }: Hooks & {
   style?: StyleProp<TextStyle>; children?: React.ReactNode; heading?: 1 | 2 | 3; numberOfLines?: number; role?: string; 'aria-hidden'?: boolean; 'aria-live'?: 'polite' | 'assertive' | 'off';
+  /** Typography's phone size step. */
+  step?: 'keep';
 }) {
   const roleProps = heading ? { role: 'heading', 'aria-level': heading } : role ? { role } : {};
   return <Text {...roleProps as object} {...(isWeb ? { id, dataSet: data(d ?? {}) } as object : { testID: id })} numberOfLines={numberOfLines} style={[cls(className), s.txt, style, heading ? s.heading : null] as any} {...rest}>{children}</Text>;

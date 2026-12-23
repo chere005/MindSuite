@@ -51,3 +51,8 @@ test('a step names the role; keep leaves the size; an unsized text inherits', ()
   expect(phoneTextStyle({ color: 'red' })).toBeNull();
   expect(phoneTextStyle(undefined)).toBeNull();
 });
+
+test('small all-capital headings lose their capitals and spacing on a phone', () => {
+  expect(phoneTextStyle({ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 }))
+    .toEqual({ fontSize: 13, textTransform: 'none', letterSpacing: 0 });
+});

@@ -23,6 +23,12 @@ import { useWide } from './components/WideFrame';
  */
 export const BelowTopBar = React.createContext<React.ReactNode>(null);
 
+/** Each tab's title and the number of controls beside it (the picker), for the phone's one title size. */
+const BAR_TABS = [
+  { title: 'Reminders', controls: 1 }, { title: 'Calendar', controls: 1 }, { title: 'Add', controls: 0 },
+  { title: 'Notes', controls: 1 }, { title: 'Habits', controls: 1 },
+];
+
 export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, showCompleted, onToggleCompleted }: {
   title: string;
   titleAfter?: React.ReactNode;
@@ -57,7 +63,7 @@ export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, show
     } }] : []),
     { key: 'settings', label: 'Settings', onPress: () => setSettingsOpen(true) },
     { key: 'search', label: 'Search', testID: 'menu-search', onPress: nav.openSearch },
-    { key: 'requests', label: 'Requests', testID: 'menu-requests', onPress: () => setRequestsOpen(true), trailing: requests > 0 ? <View testID="menu-requests-badge" style={s.menuBadge}><Text style={s.badgeText}>{requests > 99 ? '99+' : requests}</Text></View> : undefined },
+    { key: 'requests', label: 'Requests', testID: 'menu-requests', onPress: () => setRequestsOpen(true), trailing: requests > 0 ? <View testID="menu-requests-badge" style={s.menuBadge}><Text maxFontSizeMultiplier={1.2} style={s.badgeText}>{requests > 99 ? '99+' : requests}</Text></View> : undefined },
     { key: 'undo', label: 'Undo last delete', testID: 'undo-delete', onPress: () => {
       const back = undoLastDelete();
       toast(back === null ? 'Nothing to undo' : `Restored “${back}”`, 2600);
@@ -76,11 +82,12 @@ export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, show
     : publicAccount ? accountItems.filter((i) => i.key !== 'requests') : accountItems;
   return <>
     <TopBarFrame title={title} titleAfter={titleAfter} colors={colors}
+      fit={{ left: 1, name: localMode ? 'Local' : session?.username, tabs: BAR_TABS }}
       left={wide ? undefined : <TopBarIconButton colors={colors} label="Back" testID="nav-back" onPress={nav.goBack}><DrawnGlyph glyph="‹" size={17.6} color={T.dim} /></TopBarIconButton>}
       controls={controls} picker={picker}
       account={<AccountMenu colors={colors} username={localMode ? 'Local' : session?.username} statusColor={look.color} statusLabel={look.text}
         label={`${localMode ? 'Local' : session?.username ?? ''} — account menu. ${look.text}` + (requests > 0 ? ` ${requests} new meeting request${requests === 1 ? '' : 's'}.` : '')}
-        badge={requests > 0 ? <View testID="who-badge" style={s.badge} pointerEvents="none"><Text style={s.badgeText}>{requests > 99 ? '99+' : requests}</Text></View> : undefined} items={items} />}
+        badge={requests > 0 ? <View testID="who-badge" style={[s.badge, !wide && s.badgePhone]} pointerEvents="none"><Text maxFontSizeMultiplier={1.2} style={s.badgeText}>{requests > 99 ? '99+' : requests}</Text></View> : undefined} items={items} />}
     />
     {wide && below}
     {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
@@ -91,6 +98,8 @@ export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, show
 const s = themed(() => StyleSheet.create({
   badge: { position: 'absolute', top: -5, right: -6, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4,
     backgroundColor: T.overdue, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: T.bg },
+  // A phone's count is 13: the circle grows round it.
+  badgePhone: { minWidth: 20, height: 20, borderRadius: 10 },
   badgeText: { color: T.bg, fontSize: 10, fontWeight: '600' },
   menuBadge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: T.overdue, alignItems: 'center', justifyContent: 'center' },
 }));

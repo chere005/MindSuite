@@ -1,20 +1,35 @@
 /** App actions in the suite's shared top-bar presentation. */
 import React, { useEffect, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { Text } from './Typography';
 import * as Clipboard from 'expo-clipboard';
 import { SIGN_OUT } from '@calmind/core';
 import { logout, sharedAccount } from './api';
 import { signInFacts } from './appsignin';
 import { openAccountPage } from './appsignin-browser';
-import { AccountMenu, TopBarFrame, TopBarIconButton, type AccountMenuItem } from './components/SuiteTopBar';
+import { AccountMenu, TopBarFrame, TopBarIconButton, useBarTitleSize, type AccountMenuItem } from './components/SuiteTopBar';
 import { useStore } from './store';
 import { T } from './theme';
 import { DrawnGlyph } from './ui';
 import { Settings } from './screens/Settings';
 import { syncLook } from './components/SyncDot';
 import { useToast } from './components/Toast';
-import { useNav } from './nav';
+import { TAB_LABEL, useNav } from './nav';
 import { useWide } from './components/WideFrame';
+
+/** Each tab's title and the number of controls beside it (the picker), for the phone's one title size. Meal Planning wraps
+    onto two lines, so its longest word is what has to fit. */
+const BAR_TABS = [
+  { title: TAB_LABEL.notes, controls: 1 }, { title: 'Planning', controls: 1 },
+  { title: TAB_LABEL.shopping, controls: 0 }, { title: TAB_LABEL.pantry, controls: 0 },
+];
+
+/** The wrapping title takes the bar's size too. It is read inside the bar, which provides it. */
+function WrappedTitle({ title }: { title: string }) {
+  const { width } = useWindowDimensions();
+  const barSize = useBarTitleSize();
+  return <Text step={barSize ? 'keep' : undefined} numberOfLines={2} adjustsFontSizeToFit style={{ color: T.text, fontSize: barSize ?? (width < 350 ? 16 : 24), lineHeight: barSize ? Math.round(barSize * 1.1) : width < 350 ? 19 : 26, fontWeight: '600' }}>{title}</Text>;
+}
 
 export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showCompleted, onToggleCompleted }: {
   title: string;
@@ -27,7 +42,7 @@ export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showC
   onToggleCompleted?: () => void;
 }) {
   const nav = useNav();
-  const { wide, width } = useWide();
+  const { wide } = useWide();
   const { session, signOut, undoLastDelete, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, localMode, openSignIn } = useStore();
   const publicAccount = session?.publicAccount === true;
   const [sharedSeen, setSharedSeen] = useState(false);
@@ -66,8 +81,9 @@ export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showC
     : accountItems;
   return <>
     <TopBarFrame title={title} colors={colors}
+      fit={{ left: 1, name: localMode ? 'Local' : session?.username, tabs: BAR_TABS }}
       titleNode={wrapTitle ? (
-        <Text numberOfLines={2} adjustsFontSizeToFit style={{ color: T.text, fontSize: width < 350 ? 16 : 24, lineHeight: width < 350 ? 19 : 26, fontWeight: '600' }}>{title}</Text>
+        <WrappedTitle title={title} />
       ) : undefined}
       left={wide ? undefined : <TopBarIconButton colors={colors} label="Back" testID="nav-back" disabled={!nav.canBack} onPress={nav.goBack}><DrawnGlyph glyph="‹" size={17.6} color={T.dim} /></TopBarIconButton>}
       controls={controls} picker={picker}

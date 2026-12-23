@@ -1,8 +1,9 @@
 /** Suite presentation only: apps supply their identity, colors and actions. */
 import { RING, useRingPx } from '../ring';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Text } from '../Typography';
+import { FONT, Text, usePhoneText } from '../Typography';
+import { fitBarTitle, PILL_NAME_SIZE, TITLE_SIZE, type BarFit } from './barfit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type TopBarColors = {
@@ -16,29 +17,87 @@ export const TOP_BAR_HEIGHT = 64;
 export const TOP_BAR_TARGET = 44;
 export const TOP_BAR_FACE = 32;
 
-export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, controls, picker, account, colors }: {
+/** The size the bar settled on for this app's titles on a phone, for an app that draws its own title element. */
+const BarTitleSize = createContext<number | null>(null);
+export const useBarTitleSize = () => useContext(BarTitleSize);
+/** What the account pill may give its name when the titles need the room. */
+const BarNameWidth = createContext<number | null>(null);
+/** The account pill's name is cut at this width, by window width. */
+const nameWidthFor = (width: number) => (width <= 420 ? 64 : width <= 600 ? 96 : 160);
+
+export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, controls, picker, account, colors, fit }: {
   title: string; titleTestID?: string; /** Rendered right after the title, baseline-aligned with it. */ titleAfter?: React.ReactNode;
   /** An app's own title element (a heading carrying the app's hooks) drawn in the title's place, with the title's flex. */ titleNode?: React.ReactNode;
   left?: React.ReactNode; controls?: React.ReactNode;
   picker?: React.ReactNode; account?: React.ReactNode; colors: TopBarColors;
+  /** The app's tab titles and what stands beside them: on a phone one title size is chosen for all of them, so none is cut. */
+  fit?: BarFit;
 }) {
-  return <>
-    <View testID="suite-topbar" style={[s.bar, { backgroundColor: colors.background }]}>
+  const phone = usePhoneText();
+  const { width } = useWindowDimensions();
+  const titles = phone && fit ? fit.tabs.map((tab) => tab.title) : [];
+  const names = phone && fit?.name ? [fit.name] : [];
+  const { widths, measurers } = useTextWidths([
+    ...titles.map((text) => ({ text, size: TITLE_SIZE, weight: '800' as const })),
+    ...names.map((text) => ({ text, size: PILL_NAME_SIZE, weight: '600' as const })),
+  ]);
+  const fitted = phone && fit && widths
+    ? fitBarTitle(width, fit, widths.slice(0, titles.length), names.length ? widths[titles.length]! : null, nameWidthFor(width))
+    : null;
+  const sized = fitted ? { fontSize: fitted.size } : null;
+  const step = fitted ? 'keep' as const : undefined;
+  const close = fitted && !fitted.stacked ? { gap: fitted.gap } : null;
+  const stacked = !!fitted?.stacked;
+  const heading = titleNode ? <View style={s.titleBox}>{titleNode}</View> : titleAfter
+    ? <View style={s.titleRow}>
+        <Text step={step} testID={titleTestID} style={[s.title, s.titleSolo, { color: colors.text }, sized]} numberOfLines={1}>{title}</Text>
+        {titleAfter}
+      </View>
+    : <Text step={step} testID={titleTestID} style={[s.title, { color: colors.text }, sized]} numberOfLines={1}>{title}</Text>;
+  return <BarNameWidth.Provider value={fitted?.nameWidth ?? null}><BarTitleSize.Provider value={fitted?.size ?? null}>
+    {measurers}
+    {stacked && <View testID="suite-topbar-title" style={[s.stackedTitle, { backgroundColor: colors.background }]}>{heading}</View>}
+    <View testID="suite-topbar" style={[s.bar, { backgroundColor: colors.background }, close]}>
       {left}
-      {titleNode ? <View style={s.titleBox}>{titleNode}</View> : titleAfter
-        ? <View style={s.titleRow}>
-            <Text testID={titleTestID} style={[s.title, s.titleSolo, { color: colors.text }]} numberOfLines={1}>{title}</Text>
-            {titleAfter}
-          </View>
-        : <Text testID={titleTestID} style={[s.title, { color: colors.text }]} numberOfLines={1}>{title}</Text>}
-      <View style={s.controls}>
+      {stacked ? <View style={s.titleBox} /> : heading}
+      <View style={[s.controls, close]}>
         {controls}
         {picker && <View style={s.target}><View pointerEvents="none" style={[s.ring, s.pickerRing, { backgroundColor: colors.surface, borderColor: colors.line }]} />{picker}</View>}
         {account}
       </View>
     </View>
     <View testID="top-rule" style={[s.rule, { backgroundColor: colors.line }]} />
-  </>;
+  </BarTitleSize.Provider></BarNameWidth.Provider>;
+}
+
+/**
+ * How wide each string is drawn, at the current text size setting. The web asks a canvas, so no copy of a title is put on the
+ * page; a phone app lays the strings out unseen. `widths` is null until all are known.
+ */
+function useTextWidths(items: { text: string; size: number; weight: '600' | '800' }[]): { widths: number[] | null; measurers: React.ReactNode } {
+  const web = Platform.OS === 'web' && typeof document !== 'undefined';
+  const [, setFontsReady] = useState(false);
+  const [laid, setLaid] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!web) return;
+    let open = true;
+    void Promise.all(['600', '800'].map((weight) => document.fonts?.load(`${weight} 20px ${FONT}`)))
+      .then(() => { if (open) setFontsReady(true); }, () => {});
+    return () => { open = false; };
+  }, [web]);
+  if (!items.length) return { widths: null, measurers: null };
+  if (web) {
+    const pen = document.createElement('canvas').getContext('2d');
+    return { measurers: null, widths: pen ? items.map((item) => { pen.font = `${item.weight} ${item.size}px ${FONT}`; return pen.measureText(item.text).width; }) : null };
+  }
+  const key = (item: (typeof items)[number]) => `${item.weight} ${item.size} ${item.text}`;
+  return {
+    widths: items.every((item) => laid[key(item)] !== undefined) ? items.map((item) => laid[key(item)]!) : null,
+    measurers: <View style={s.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {items.map((item) => <Text key={key(item)} step="keep" numberOfLines={1} style={{ fontSize: item.size, fontWeight: item.weight }}
+        onLayout={(e) => { const w = e.nativeEvent.layout.width; setLaid((now) => (now[key(item)] === w ? now : { ...now, [key(item)]: w })); }}>{item.text}</Text>)}
+    </View>,
+  };
 }
 
 /** A real 44px target on web and native around the common 32px face. */
@@ -155,7 +214,8 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
   const edgeLeft = insets.left + 8;
   const edgeRight = window.width - insets.right - 8;
   const width = Math.min(216, Math.max(0, edgeRight - edgeLeft));
-  const usernameWidth = window.width <= 420 ? 64 : window.width <= 600 ? 96 : 160;
+  const phone = usePhoneText();
+  const usernameWidth = useContext(BarNameWidth) ?? nameWidthFor(window.width);
   const ringPx = useRingPx();
   const maxHeight = Math.max(0, window.height - insets.top - insets.bottom - 16);
   const contentHeight = Math.max(0, maxHeight - 2 * ringPx);
@@ -184,10 +244,10 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
               accessibilityLabel={item.checked === undefined ? item.label : `${item.label}, ${item.checked ? 'checked' : 'not checked'}`}
               accessibilityState={{ disabled: item.disabled }}
               onPress={() => { if (!item.keepOpen) close(false); void item.onPress(); }}
-              style={({ pressed }) => [s.menuRow, item.disabled && s.disabled, pressed && { backgroundColor: colors.background }]}>
-              {item.checked !== undefined && <Text style={[s.check, { color: item.checked ? colors.accent : colors.dim }]}>{item.checked ? '☑' : '☐'}</Text>}
+              style={({ pressed }) => [s.menuRow, phone && s.menuRowPhone, item.disabled && s.disabled, pressed && { backgroundColor: colors.background }]}>
+              {item.checked !== undefined && <Text step="body" style={[s.check, { color: item.checked ? colors.accent : colors.dim }]}>{item.checked ? '☑' : '☐'}</Text>}
               {item.leading}
-              <Text style={[s.menuText, { color: colors.text }]}>{item.label}</Text>
+              <Text step="body" style={[s.menuText, { color: colors.text }]}>{item.label}</Text>
               {item.trailing}
             </Pressable>{item.content}</React.Fragment>)}
             {typeof content === 'function' ? content(close) : content}
@@ -204,11 +264,15 @@ const s = StyleSheet.create({
   titleRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   titleSolo: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   titleBox: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  // A title too long to stand beside the controls: its own line, above them.
+  stackedTitle: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   target: { width: TOP_BAR_TARGET, height: TOP_BAR_TARGET, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   ring: { width: TOP_BAR_FACE, height: TOP_BAR_FACE, borderRadius: 16, borderWidth: RING, alignItems: 'center', justifyContent: 'center' },
   pickerRing: { position: 'absolute' },
   rule: { height: StyleSheet.hairlineWidth, marginBottom: 10 },
+  // Room for any title on one line, seen by nobody.
+  measure: { position: 'absolute', left: 0, top: 0, width: 1000, opacity: 0, alignItems: 'flex-start' },
   accountTarget: { minWidth: 44, height: 44, justifyContent: 'center', alignItems: 'center', flexShrink: 0 },
   accountFace: { minWidth: 32, height: 32, borderRadius: 16, borderWidth: 2, paddingHorizontal: 10, gap: 7, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   username: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
@@ -217,6 +281,8 @@ const s = StyleSheet.create({
   menu: { position: 'absolute', borderWidth: RING, borderRadius: 12, overflow: 'hidden' },
   menuContent: { padding: 4 },
   menuRow: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // A phone's 18pt row keeps the 44 height; at larger text settings it still grows.
+  menuRowPhone: { paddingVertical: 8 },
   menuText: { fontSize: 14, fontWeight: '600', flex: 1 },
   check: { fontSize: 17 },
   pressed: { opacity: 0.7 },

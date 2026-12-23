@@ -44,13 +44,15 @@ export function phoneInputSize(size = 14): number {
 /** What a phone layout changes in a text style: nothing, or its fontSize (with the lineHeight that goes with it). */
 export function phoneTextStyle(style: TextStyle | undefined, step?: TextStep, input = false): TextStyle | null {
   if (step === 'keep') return null;
+  // Small all-capital headings lose their capitals and spacing: at a phone's sizes the words are read, not shouted.
+  const plain: TextStyle | null = style?.textTransform === 'uppercase' ? { textTransform: 'none', letterSpacing: 0 } : null;
   const written = style?.fontSize;
   // A Text with no size of its own inherits the one around it, as before; an input has none to inherit.
-  if (written === undefined && !step && !input) return null;
+  if (written === undefined && !step && !input) return plain;
   const size = step ? PHONE_STEPS[step] : input ? phoneInputSize(written) : phoneSize(written!);
-  if (size === written) return null;
+  if (size === written) return plain;
   const line = style?.lineHeight;
-  return line === undefined ? { fontSize: size } : { fontSize: size, lineHeight: Math.round(line * size / (written ?? 14)) };
+  return { ...plain, fontSize: size, ...(line === undefined ? null : { lineHeight: Math.round(line * size / (written ?? 14)) }) };
 }
 
 /** True on a phone layout. Each app provides the decision its own layout makes; without one the sizes are as written. */
