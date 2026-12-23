@@ -97,7 +97,7 @@ bash tools/ci/test-macos-signing.sh
 bash tools/ci/test-mac-sign-install.sh
 # MindSuite Desktop (Electron shell): updater, guard, feed, publishers (Mac and Windows/Linux), platform choices, that it
 # carries AcctMind and no other app, entitlement and sign-in tests (one MindSuite sign-in, iCloud sharing) need no install; the release tools are syntax-checked
-node --test Desktop/test/calmind-gate.test.cjs Desktop/test/updater.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs Desktop/test/pagereader.test.cjs \
+node --test Desktop/test/calmind-gate.test.cjs Desktop/test/updater.test.cjs Desktop/test/sister-updates.test.cjs Desktop/test/release.test.cjs Desktop/test/publish.test.cjs Desktop/test/release-ci.test.cjs Desktop/test/platform.test.cjs Desktop/test/stage.test.cjs Desktop/test/pagereader.test.cjs \
   Desktop/test/web-contents.test.cjs Desktop/test/calmind-host.test.cjs Desktop/test/native-signin.test.cjs Desktop/test/suite-signin.test.cjs
 node --check Desktop/tools/release-lib.cjs
 node --check Desktop/tools/release-ci.cjs

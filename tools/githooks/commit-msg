@@ -9,5 +9,5 @@ check="$root/tools/suite/check-names.sh"
 if [ -z "${MIND_NEEDLES:-}" ]; then
   n=$(git config --type=path --get mindsuite.needles 2>/dev/null) && [ -n "$n" ] && { MIND_NEEDLES=$n; export MIND_NEEDLES; }
 fi
-case "$1" in /*) msg=$1 ;; *) msg=$PWD/$1 ;; esac
+case "$1" in /*|[A-Za-z]:*) msg=$1 ;; *) msg=$PWD/$1 ;; esac
 exec sh "$check" message "$msg"

@@ -439,6 +439,18 @@ Tests: `npm run check` (guard, eligibility, flows, feed, publisher with a fake `
 copy and a loopback feed on 127.0.0.1, `node test/update-e2e.cjs --app <signed MindSuite.app> --feed <dir> --to <x.y.z>`
 (`--reject` for a refused update; `--unnotarized-ok` is honoured only with the smoke root and a loopback feed).
 
+**The suite's own apps first.** `Desktop/sister-updates.cjs` (MindSuite only; CalMind's copy of `updater.cjs` is given nothing)
+brings the suite's own installed apps, today CalMind, up to date before MindSuite downloads its own update, and Check for
+Updates… offers them when MindSuite is current. It reads CalMind's `latest*.yml` on `CalMindDesktop-updates`, so a release must
+keep that name and its file names, or MindSuite reports CalMind as not checked. A changed installer file name, install folder,
+uninstall key or bundle id needs the same change in `SISTERS`, and reaches people only with the next MindSuite release.
+Downloads are https only, to a private temporary folder, checked for size and hash before they run; the Windows installer runs
+silently and is never told to start the app; on the Mac the unpacked copy passes the same checks as MindSuite's own update
+before it is swapped in. An open app is never closed. After an installer the installed version decides. One file may take 30
+minutes; what a cut-off run leaves (a download, on the Mac an unpacked app) is removed a day later.
+It first applies to the update after the one that brings it in, which the old updater still runs. Tests:
+`Desktop/test/sister-updates.test.cjs` (fakes only).
+
 ### Installer licenses
 
 MindSuite Desktop and CalMind use the [BSD 3-Clause License](../LICENSE). The Mac disk image presents it before mounting,

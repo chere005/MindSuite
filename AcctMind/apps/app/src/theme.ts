@@ -39,6 +39,16 @@ export const T = {
    * grey rows is what "looks terrible" looked like.
    */
   gold: '#f0b429',
+  /** The budget's section block (the owner, 2026-12-23): a step up from `bg`, with no edge. */
+  block: '#1a1a1c',
+  /** A budget line's Needs, Assigned and Spent: read, but behind its name and what is Available. */
+  muted: '#b4b4ba',
+  /** A snoozed line, and an empty selector: gray, and still 3:1 on a block and on a picked line. */
+  asleep: '#6e6e74',
+  /** A picked line's tint on its block. */
+  picked: '#232327',
+  /** The outline of a pill on the budget's pick bar. */
+  pillEdge: '#38383b',
 } as const;
 
 export const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;

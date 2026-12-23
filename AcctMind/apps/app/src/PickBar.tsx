@@ -41,7 +41,7 @@ import { Text } from './Typography';
 import { useNarrowPhone } from './narrow';
 import { SPACE, T, TAP } from './theme';
 
-export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelete }: {
+export function PickBar({ prefix, count, detail, extras, spread = false, onAll, onClear, onDelete }: {
   /** Names the testIDs, so the controls stay findable by name. */
   prefix: string;
   count: number;
@@ -56,6 +56,10 @@ export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelet
    * is — it knows where things go and that Delete ends the row.
    */
   extras?: ReactNode;
+  /**
+   * The phone budget's bar (the owner, 2026-12-23): equal pills spread over the width, the slot's buttons included.
+   */
+  spread?: boolean;
   /** Pick everything the screen is showing. */
   onAll: () => void;
   onClear: () => void;
@@ -108,8 +112,8 @@ export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelet
   };
 
   return (
-    <View style={[styles.bar, narrow && styles.barWrap]} testID={`${prefix}-bar`}>
-      <Text style={[styles.count, narrow && styles.countWhole, ownLine && styles.countLine]} numberOfLines={1} testID={`${prefix}-count`}>
+    <View style={[styles.bar, narrow && styles.barWrap, spread && styles.barSpread]} testID={`${prefix}-bar`}>
+      <Text {...(spread ? { step: 'keep' as const } : null)} style={[styles.count, narrow && styles.countWhole, ownLine && styles.countLine]} numberOfLines={1} testID={`${prefix}-count`}>
         {count} selected{detail === undefined ? '' : ` · ${detail}`}
       </Text>
       {/* Two buttons, not one toggle: "select none" and "select all" are
@@ -122,7 +126,9 @@ export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelet
         onPress={onAll}
         style={styles.hit}
       >
-        <View style={styles.pick}><Text style={styles.pickText}>All</Text></View>
+        <View style={[styles.pick, spread && styles.pickSpread]}>
+          <Text {...(spread ? { step: 'keep' as const } : null)} style={[styles.pickText, spread && styles.pickTextSpread]}>All</Text>
+        </View>
       </Pressable>
       <Pressable
         testID={`${prefix}-clear`}
@@ -131,14 +137,16 @@ export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelet
         onPress={onClear}
         style={styles.hit}
       >
-        <View style={styles.pick}><Text style={styles.pickText}>Clear</Text></View>
+        <View style={[styles.pick, spread && styles.pickSpread]}>
+          <Text {...(spread ? { step: 'keep' as const } : null)} style={[styles.pickText, spread && styles.pickTextSpread]}>Clear</Text>
+        </View>
       </Pressable>
       {extras}
       {/* The space in "All, Clear, space, Delete". It takes whatever is left,
           so Delete ends the bar at every width instead of following Clear
           about — and with no Delete it pushes the rest of the row left,
           which is where the eye already is. */}
-      <View style={styles.spacer} />
+      {!spread && <View style={styles.spacer} />}
       {onDelete !== undefined && (
       <Pressable
         testID={`${prefix}-delete`}
@@ -192,6 +200,9 @@ const styles = StyleSheet.create({
   // A narrow phone: the count is never cut, the buttons drop to a second line instead.
   barWrap: { flexWrap: 'wrap' },
   countWhole: { flexShrink: 0 },
+  barSpread: { justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: SPACE.xs },
+  pickSpread: { minHeight: 34, justifyContent: 'center', borderColor: T.pillEdge, paddingHorizontal: ringPad(9) },
+  pickTextSpread: { color: T.text, fontSize: 14 },
   countLine: { width: '100%', paddingTop: SPACE.xs },
   hit: { minHeight: TAP, justifyContent: 'center', flexShrink: 0 },
   // A shade smaller than Delete, and the same rounded rectangle, so the pair

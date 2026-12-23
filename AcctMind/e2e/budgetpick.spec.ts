@@ -152,10 +152,11 @@ test('= 0 adjusts the selected line until available is zero including carryover'
   expect(await assignedIn(page, 'l3')).toBe(120000);
 });
 
-test('tapping a line opens its assignment actions independently of the selection', async ({ page }) => {
+test('holding a line\'s name opens its assignment actions independently of the selection', async ({ page }) => {
   await onBudget(page);
   await pick(page, 'l2');
-  await page.getByTestId('line-name-l1').click();
+  // A tap snoozes since 2026-12-23; the menu is a hold.
+  await page.getByTestId('line-name-l1').click({ delay: 900 });
   const menu = page.getByTestId('assignment-menu');
   await expect(menu.getByRole('heading')).toHaveText('Groceries');
   const scopedNeeds = page.getByTestId('scope-assign-needs');

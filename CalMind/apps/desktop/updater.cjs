@@ -12,6 +12,10 @@
 // download only after "Download", and the restart only after "Restart to Update". Before the download is handed to
 // Squirrel.Mac, update-guard.cjs verifies the app inside it.
 //
+// `before` (MindSuite's sister-updates.cjs; CalMind passes none) is work to do first: the suite's own installed apps,
+// today CalMind. Its look() is asked only when there is something to say, its run() only after the person's yes, ahead
+// of this app's own download.
+//
 // One file, two apps: MindSuite Desktop is its origin and the standalone CalMind app carries a byte copy
 // (CalMind/apps/desktop/updater.cjs, tools/shared-files.json). `name` is the app's name in what a person reads (MindSuite
 // when it is left out).
@@ -94,11 +98,11 @@ function platformUpdater(kind, updates, { options, mac, name = 'MindSuite' } = {
 const oneLine = error => String(error?.message ?? error).split('\n')[0].slice(0, 300);
 
 function createUpdater({
-  autoUpdater, dialog, getWindow, version, install, log = () => {}, name = 'MindSuite',
+  autoUpdater, dialog, getWindow, version, install, log = () => {}, name = 'MindSuite', before = null,
   setTimer = setTimeout, setRepeat = setInterval, clear = clearTimeout, firstCheckMs = FIRST_CHECK_MS, now = Date.now,
 }) {
   const putOff = new Set();
-  let busy = false, downloading = null, ready = null, timers = [];
+  let busy = false, downloading = null, ready = null, report = '', timers = [];
 
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
@@ -116,18 +120,24 @@ function createUpdater({
   };
 
   async function offerRestart(next) {
-    const { response } = await say(`${name} ${next} is ready`, 'Restart to finish updating. Your writing is saved first. Choose Later to keep working; the update stays ready until the next check.', ['Restart to Update', 'Later']);
+    const said = report;
+    report = ''; // once: by a later press the other apps can have changed
+    const { response } = await say(`${name} ${next} is ready`, `${said}Restart to finish updating. Your writing is saved first. Choose Later to keep working; the update stays ready until the next check.`, ['Restart to Update', 'Later']);
     if (response === 0) install();
   }
 
-  async function download(next) {
-    downloading = autoUpdater.downloadUpdate();
+  async function download(next, others) {
+    report = '';
+    downloading = (async () => {
+      if (others?.run) report = `${await others.run()}\n\n`;
+      await autoUpdater.downloadUpdate();
+    })();
     try {
       await downloading;
     } catch (error) {
       downloading = null;
       log('error', `download failed: ${oneLine(error)}`);
-      await say(`${name} could not download the update`, oneLine(error));
+      await say(`${name} could not download the update`, report + oneLine(error));
       return;
     }
     if (ready) await offerRestart(next);
@@ -135,22 +145,29 @@ function createUpdater({
 
   async function check({ manual = false } = {}) {
     if (ready) { if (manual) await offerRestart(ready); return; }
-    if (downloading) { if (manual) await say('Downloading the update', `${name} will offer to restart when it finishes.`); return; }
+    if (downloading) { if (manual) await say('Updating', `${name} will tell you when it finishes.`); return; }
     if (busy) return;
     busy = true;
     try {
       const result = await autoUpdater.checkForUpdates();
       const next = result?.updateInfo?.version;
-      if (!result?.isUpdateAvailable || !next || !(compareVersions(next, version) > 0)) {
-        log('info', `up to date at ${version}`);
-        if (manual) await say(`${name} is up to date`, `You have the latest version, ${version}.`);
+      const newer = Boolean(result?.isUpdateAvailable && next && compareVersions(next, version) > 0);
+      if (!newer) log('info', `up to date at ${version}`);
+      if (!manual && (!newer || putOff.has(next))) return;
+      const others = before ? await before.look({ first: newer }) : null; // never rejects
+      const list = others ? `${others.text}\n\n` : '';
+      if (!newer) {
+        const { response } = await say(`${name} is up to date`, `You have the latest version, ${version}.${others ? ` ${others.text}` : ''}`, others?.run ? ['Update', 'Later'] : ['OK']);
+        if (!others?.run || response !== 0) return;
+        downloading = others.run();
+        const done = await downloading.finally(() => { downloading = null; });
+        await say('App updates', done);
         return;
       }
-      if (!manual && putOff.has(next)) return;
-      const { response } = await say(`${name} ${next} is available`, `You have ${version}. Download the update now? It installs when you restart, and your writing is saved first.`, ['Download', 'Later']);
+      const { response } = await say(`${name} ${next} is available`, `You have ${version}. ${list}${others?.run ? `Update now? ${others.one ? 'It installs' : 'They install'} right away. ${name} installs` : 'Download the update now? It installs'} when you restart, and your writing is saved first.`, [others?.run ? 'Update' : 'Download', 'Later']);
       if (response !== 0) { putOff.add(next); return; }
       busy = false;
-      await download(next);
+      await download(next, others);
     } catch (error) {
       log('error', `check failed: ${oneLine(error)}`);
       if (manual) await say(`${name} could not check for updates`, oneLine(error));
