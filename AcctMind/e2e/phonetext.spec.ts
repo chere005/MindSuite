@@ -122,6 +122,20 @@ for (const width of [320, 390]) {
   });
 }
 
+test('in a short window the header scrolls away and the last row is reached', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 480 });
+  await withStore(page, bigLedger());
+  await page.getByTestId('tab-budget').click();
+  const bar = (await page.getByTestId('budget-picked-bar').boundingBox())!;
+  const last = page.locator('[data-testid^="line-budgeted-tap-"]:not([data-testid$="-none"])').last();
+  await last.scrollIntoViewIfNeeded();
+  const box = (await last.boundingBox())!;
+  expect(box.y + box.height, 'above the selection bar').toBeLessThanOrEqual(bar.y + 1);
+  await expect(page.getByTestId('budget-month')).not.toBeInViewport();
+  await last.click();
+  await expect(page.getByTestId('pad-amount')).toBeVisible();
+});
+
 /** The size of the first visible text of a test id, in the wide layout. */
 const sizeOf = (page: Page, id: string) => page.getByTestId(id).first().evaluate((el) => {
   const text = el.matches('input') ? el : [el, ...el.querySelectorAll('*')].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))!;

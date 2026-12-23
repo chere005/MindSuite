@@ -17,7 +17,7 @@ export function AssignmentButtons({ prefix, off = false, scoped = false, tall = 
   return (
     <>
       <AssignBtn onPress={() => onAssign('zero')} label="Set available to zero" off={off} wide={scoped} tall={tall} testID={`${prefix}-zero`}>
-        <Text {...(tall ? { step: 'keep' as const } : null)} style={[styles.assignZero, tall && styles.assignEqTall]}>0</Text>
+        <Text {...(tall ? { step: 'keep' as const, maxFontSizeMultiplier: 1.35 } : null)} style={[styles.assignZero, tall && styles.assignEqTall]}>0</Text>
       </AssignBtn>
       <AssignBtn onPress={() => onAssign('needs')} label="Assign up to what is needed" off={off} wide={scoped} tall={tall} testID={`${prefix}-needs`}>
         <FlagIcon />
@@ -65,7 +65,7 @@ function AssignBtn({ onPress, label, testID, off = false, wide = false, tall = f
       testID={testID}
     >
       <View style={[styles.assign, tall && styles.assignTall, off && styles.assignOff]}>
-        <Text {...(tall ? { step: 'keep' as const } : null)} style={[styles.assignEq, tall && styles.assignEqTall]}>{sign}</Text>
+        <Text {...(tall ? { step: 'keep' as const, maxFontSizeMultiplier: 1.35 } : null)} style={[styles.assignEq, tall && styles.assignEqTall]}>{sign}</Text>
         {children}
       </View>
     </Pressable>

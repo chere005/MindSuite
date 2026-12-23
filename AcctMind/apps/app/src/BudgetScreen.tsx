@@ -56,6 +56,7 @@ import { Tip, TipBubble, useTip } from './Tip';
 import { BarRow, CircleBtn, TopBar } from './TopBar';
 import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
+import { TOP_BAR_HEIGHT } from './components/SuiteTopBar';
 
 export type LinePick = {
   line: Line;
@@ -325,7 +326,11 @@ export function BudgetScreen({
    * dragged or deleted, because there is no record to do any of that to.
    */
   const phone = usePhoneText();
-  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
+  // At a large text setting, or in a short window, what stands above the list would leave it almost nothing: it becomes the
+  // list's own header and scrolls away with it. The title bar stays.
+  const [aboveHeight, setAboveHeight] = useState(0);
+  const headScrolls = phone && (fontScale > 1.4 || windowHeight < 560 || aboveHeight + TOP_BAR_HEIGHT > windowHeight * 0.4);
   // What a line's numbers have: the screen less the block's margin and padding, less the line's indent.
   const spare = windowWidth - 2 * SPACE.sm - 2 * SPACE.md - LINE_INDENT;
   const columns = !phone ? null : budgetColumns(
@@ -479,6 +484,83 @@ export function BudgetScreen({
   };
   const openUnfiledSpending = () => setSpending({ kind: 'category', id: NONE });
 
+  const above = (
+    <View onLayout={(e) => setAboveHeight(e.nativeEvent.layout.height)}>
+        {/* Amount above its label, the three in one even row (the owner, 2026-12-23; side by side before). */}
+        <View style={styles.totals}>
+            {/* AVAILABLE, ASSIGNED, ACCOUNT — the owner, 2026-09-21, reversing the
+                2026-09-18 order. The arithmetic still reads left to right, as
+                available = account − assigned did, but the ANSWER now comes
+                first: the one figure that decides whether there is money to
+                spend is the one your eye lands on. */}
+            {/* ONE COLOURED NUMBER, and only this one. Account carried a tone
+                too until today, so two of the three went red together on a
+                short month and neither stood out — a colour that appears on
+                everything says nothing. Available is the figure that is
+                actually good or bad news; the other two are just facts. */}
+            <Text step="keep" style={styles.total} testID="budget-available-line">
+              <Money style={styles.totalNum} step={totalStep} cents={available} testID="budget-available" tone />{'\n'}Available
+            </Text>
+            <Text step="keep" style={styles.total} testID="budget-assigned">
+              <Text step={totalStep} style={styles.totalNum}>{formatAmount(assigned)}</Text>{'\n'}Assigned
+            </Text>
+            <Text step="keep" style={styles.total} testID="budget-account-line">
+              <Money style={styles.totalNum} step={totalStep} cents={held} testID="budget-account" />{'\n'}Account
+            </Text>
+        </View>
+        {(overspent > 0 || balanceSpending !== undefined) && (
+          <View style={styles.coverageRow}>
+            {overspent > 0 && (
+              <Text step="keep" style={styles.coverage} testID="budget-overspent">
+                {formatAmount(overspent)} overspent
+              </Text>
+            )}
+            {balanceSpending !== undefined && (
+              <Pressable
+                onPress={balanceSpending} disabled={!canBalance}
+                accessibilityRole="button" accessibilityState={{ disabled: !canBalance }}
+                style={[styles.textButton, styles.balanceButton]} testID="budget-balance-spending"
+              >
+                <Text step="keep" style={[styles.textButtonLabel, !canBalance && styles.textButtonDisabled]}>Balance categorized spending</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        {/* THE MONTH, and nothing beside it.
+            
+            It shared this row with a `View:` dropdown from 2026-09-16 until
+            2026-09-21, when the owner took the dropdown out: "always have a month
+            selected." What is left is the one control that was ever pressed —
+            arrows either side, because stepping to the month before or after
+            is almost always what is wanted and a picker makes that two taps
+            and a decision. */}
+        <BarRow>
+          <View style={styles.monthRow}>
+            <Pressable
+              onPress={() => onBudgetMonth(stepMonth(budgetMonth, -1))}
+              style={styles.monthArrow}
+              accessibilityRole="button"
+              accessibilityLabel="Previous month"
+              testID="budget-month-prev"
+            >
+              <Arrow to="left" size={13} color={T.accent} />
+            </Pressable>
+            <Text step="body" style={styles.monthName} testID="budget-month">{monthName(budgetMonth)}</Text>
+            <Pressable
+              onPress={() => onBudgetMonth(stepMonth(budgetMonth, 1))}
+              style={styles.monthArrow}
+              accessibilityRole="button"
+              accessibilityLabel="Next month"
+              testID="budget-month-next"
+            >
+              <Arrow to="right" size={13} color={T.accent} />
+            </Pressable>
+          </View>
+        </BarRow>
+    </View>
+  );
+
   return (
     <Columns.Provider value={columns}>
     <View style={styles.fill}>
@@ -519,83 +601,14 @@ export function BudgetScreen({
           reading that you pick a budget before you read it; in use the
           opposite is true, because the figures are what the tab is OPENED
           for and the view and the month are changed occasionally. */}
-      {/* Amount above its label, the three in one even row (the owner, 2026-12-23; side by side before). */}
-      <View style={styles.totals}>
-          {/* AVAILABLE, ASSIGNED, ACCOUNT — the owner, 2026-09-21, reversing the
-              2026-09-18 order. The arithmetic still reads left to right, as
-              available = account − assigned did, but the ANSWER now comes
-              first: the one figure that decides whether there is money to
-              spend is the one your eye lands on. */}
-          {/* ONE COLOURED NUMBER, and only this one. Account carried a tone
-              too until today, so two of the three went red together on a
-              short month and neither stood out — a colour that appears on
-              everything says nothing. Available is the figure that is
-              actually good or bad news; the other two are just facts. */}
-          <Text step="keep" style={styles.total} testID="budget-available-line">
-            <Money style={styles.totalNum} step={totalStep} cents={available} testID="budget-available" tone />{'\n'}Available
-          </Text>
-          <Text step="keep" style={styles.total} testID="budget-assigned">
-            <Text step={totalStep} style={styles.totalNum}>{formatAmount(assigned)}</Text>{'\n'}Assigned
-          </Text>
-          <Text step="keep" style={styles.total} testID="budget-account-line">
-            <Money style={styles.totalNum} step={totalStep} cents={held} testID="budget-account" />{'\n'}Account
-          </Text>
-      </View>
-      {(overspent > 0 || balanceSpending !== undefined) && (
-        <View style={styles.coverageRow}>
-          {overspent > 0 && (
-            <Text step="keep" style={styles.coverage} testID="budget-overspent">
-              {formatAmount(overspent)} overspent
-            </Text>
-          )}
-          {balanceSpending !== undefined && (
-            <Pressable
-              onPress={balanceSpending} disabled={!canBalance}
-              accessibilityRole="button" accessibilityState={{ disabled: !canBalance }}
-              style={[styles.textButton, styles.balanceButton]} testID="budget-balance-spending"
-            >
-              <Text step="keep" style={[styles.textButtonLabel, !canBalance && styles.textButtonDisabled]}>Balance categorized spending</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
-
-      {/* THE MONTH, and nothing beside it.
-          
-          It shared this row with a `View:` dropdown from 2026-09-16 until
-          2026-09-21, when the owner took the dropdown out: "always have a month
-          selected." What is left is the one control that was ever pressed —
-          arrows either side, because stepping to the month before or after
-          is almost always what is wanted and a picker makes that two taps
-          and a decision. */}
-      <BarRow>
-        <View style={styles.monthRow}>
-          <Pressable
-            onPress={() => onBudgetMonth(stepMonth(budgetMonth, -1))}
-            style={styles.monthArrow}
-            accessibilityRole="button"
-            accessibilityLabel="Previous month"
-            testID="budget-month-prev"
-          >
-            <Arrow to="left" size={13} color={T.accent} />
-          </Pressable>
-          <Text step="body" style={styles.monthName} testID="budget-month">{monthName(budgetMonth)}</Text>
-          <Pressable
-            onPress={() => onBudgetMonth(stepMonth(budgetMonth, 1))}
-            style={styles.monthArrow}
-            accessibilityRole="button"
-            accessibilityLabel="Next month"
-            testID="budget-month-next"
-          >
-            <Arrow to="right" size={13} color={T.accent} />
-          </Pressable>
-        </View>
-      </BarRow>
+      {!headScrolls && above}
 
       <ScrollView
-        contentContainerStyle={styles.list}
-        scrollEnabled={shown.length > 0 && !dragging}
+        contentContainerStyle={headScrolls ? undefined : styles.list}
+        scrollEnabled={(shown.length > 0 || headScrolls) && !dragging}
       >
+        {headScrolls && above}
+        <ListBody inset={headScrolls}>
         {shown.length === 0 && !showNone && (
           <View style={styles.empty} testID="budget-empty">
             <Text style={styles.emptyTitle}>No categories yet</Text>
@@ -718,6 +731,7 @@ export function BudgetScreen({
             )}
           </View>
         )}
+        </ListBody>
       </ScrollView>
 
       {/*
@@ -769,6 +783,11 @@ export function BudgetScreen({
     </View>
     </Columns.Provider>
   );
+}
+
+/** The list's own padding and gaps, on a box of its own where the header scrolls above it. */
+function ListBody({ inset, children }: { inset: boolean; children: ReactNode }) {
+  return inset ? <View style={styles.list}>{children}</View> : <>{children}</>;
 }
 
 function AssignmentMenu({ name, at, onAssign, onClose }: {
@@ -874,6 +893,8 @@ function CategorySection({
   flatIdxOf: (id: string) => number;
 }) {
   const readOnly = useIsReadOnly();
+  const phone = usePhoneText();
+  const larger = useWindowDimensions().fontScale > 1 && phone;
   const budgeted = rows.reduce((n, l) => n + budgetOf(l), 0);
   const columns = useContext(Columns);
   const spent = rows.reduce((n, l) => n + spentOn(l.id), 0);
@@ -929,14 +950,14 @@ function CategorySection({
               onPress={edit ? () => setNaming(category.id) : (event) => onAssignCategory(tapPoint(event))}
               disabled={!edit && rows.length === 0}
               {...(edit ? KEEP_FOCUS : {})}
-              style={styles.headAction}
+              style={[styles.headAction, larger && styles.headWrap]}
               accessibilityRole="button"
               accessibilityLabel={`${edit ? 'Rename' : 'Budget actions for'} ${category.name || 'Untitled'}`}
               testID={`category-action-${category.id}`}
             >
-              <Text step="body" style={styles.headName} numberOfLines={1}>{category.name || 'Untitled'}</Text>
+              <Text step="body" style={[styles.headName, larger && styles.headNameWhole]} numberOfLines={1}>{category.name || 'Untitled'}</Text>
               <Money
-                style={styles.headNum}
+                style={[styles.headNum, larger && styles.headNumEnd]}
                 step="small"
                 cents={availableOf(budgeted, spent, carried)}
                 testID={`category-available-${category.id}`}
@@ -1541,6 +1562,10 @@ const styles = StyleSheet.create({
   // A 44pt target that reaches into the block's padding, so the name starts where the lines' amounts do.
   headCaret: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, width: TAP, height: TAP, marginLeft: -SPACE.sm, paddingLeft: SPACE.sm },
   headAction: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: TAP },
+  // Larger text on a phone: a name and amount that do not fit side by side take two lines, the name first.
+  headWrap: { flexWrap: 'wrap', rowGap: 0 },
+  headNameWhole: { flexBasis: 'auto', maxWidth: '100%' },
+  headNumEnd: { marginLeft: 'auto' },
   chev: { width: 14, height: 20, alignItems: 'center', justifyContent: 'center' },
   // Gold, like every section name in the app — see theme.ts.
   headName: { color: T.gold, fontSize: 18, lineHeight: 23, fontWeight: '600', flex: 1, minWidth: 0 },
