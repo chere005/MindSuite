@@ -1,0 +1,53 @@
+/**
+ * The phone text sizes (the owner, 2026-12-23). src/Typography.tsx is the one place for them, in every React Native app of the
+ * suite; these pin the map, and that a wide layout changes nothing.
+ */
+import { expect, test, vi } from 'vitest';
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' }, Text: 'Text', TextInput: 'TextInput', StyleSheet: { flatten: (s: unknown) => s },
+}));
+
+const { PHONE_STEPS, phoneSize, phoneInputSize, phoneTextStyle } = await import('../src/Typography');
+
+test('every written size lands on its step', () => {
+  const table: [number[], number][] = [
+    [[8, 9, 10, 11, 11.5], 13],
+    [[12, 12.5, 13, 14], 15],
+    [[15, 16, 17], 18],
+    [[18, 19, 20, 22], 20],
+    [[24, 26], 28],
+  ];
+  for (const [written, drawn] of table) for (const size of written) expect(phoneSize(size), `${size}`).toBe(drawn);
+  expect(phoneSize(34)).toBe(34);
+});
+
+test('a larger written size is never drawn smaller than a smaller one, and nothing under 13', () => {
+  let last = 0;
+  for (let size = 6; size <= 48; size += 0.5) {
+    const drawn = phoneSize(size);
+    expect(drawn, `${size}`).toBeGreaterThanOrEqual(Math.max(last, PHONE_STEPS.min));
+    last = drawn;
+  }
+});
+
+test('an input reads as body text', () => {
+  expect(phoneInputSize()).toBe(18);
+  for (const size of [14, 15, 16, 17]) expect(phoneInputSize(size)).toBe(18);
+  expect(phoneInputSize(12)).toBe(15);
+  expect(phoneInputSize(22)).toBe(20);
+  expect(phoneTextStyle(undefined, undefined, true)).toEqual({ fontSize: 18 });
+});
+
+test('the line height grows with its size', () => {
+  expect(phoneTextStyle({ fontSize: 14, lineHeight: 21 })).toEqual({ fontSize: 15, lineHeight: 23 });
+  expect(phoneTextStyle({ fontSize: 15, lineHeight: 21 }, 'body')).toEqual({ fontSize: 18, lineHeight: 25 });
+});
+
+test('a step names the role; keep leaves the size; an unsized text inherits', () => {
+  expect(phoneTextStyle({ fontSize: 14 }, 'body')).toEqual({ fontSize: 18 });
+  expect(phoneTextStyle(undefined, 'heading')).toEqual({ fontSize: 20 });
+  expect(phoneTextStyle({ fontSize: 9 }, 'keep')).toBeNull();
+  expect(phoneTextStyle({ color: 'red' })).toBeNull();
+  expect(phoneTextStyle(undefined)).toBeNull();
+});

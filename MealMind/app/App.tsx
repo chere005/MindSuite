@@ -11,6 +11,7 @@ import { Notes } from './src/screens/Notes';
 import { Pantry, Shopping } from './src/screens/Shopping';
 import { Search } from './src/screens/Search';
 import { useWide } from './src/components/WideFrame';
+import { PhoneText } from './src/Typography';
 import { PhoneFlows } from './src/components/PhoneFlows';
 import { ChefSessionProvider, pruneIds, useChefSession } from './src/session';
 import { ChefWide } from './src/wide/ChefWide';
@@ -115,6 +116,11 @@ function Root() {
   );
 }
 
+/** The sizes of a phone's text go with the phone layout: the same width decision the frame makes. */
+function PhoneSizes({ children }: { children: React.ReactNode }) {
+  return <PhoneText.Provider value={!useWide().wide}>{children}</PhoneText.Provider>;
+}
+
 export default function App() {
   // A theme switch remounts the whole tree: every themed() sheet re-creates
   // itself under the new palette, and no component has to know.
@@ -131,9 +137,11 @@ export default function App() {
               out in here, and therefore the thing drawn on top. Inside the
               safe area, so a centred notice is centred in the PAGE rather than
               in the screen the status bar is part of. */}
-          <ToastProvider>
-            <Root />
-          </ToastProvider>
+          <PhoneSizes>
+            <ToastProvider>
+              <Root />
+            </ToastProvider>
+          </PhoneSizes>
         </SafeAreaView>
       </SafeAreaProvider>
       </ChefSessionProvider>

@@ -17,6 +17,7 @@ import { Search } from './src/screens/Search';
 import { DetailProvider, PhoneItemHost, layoutCrossing, useDetail } from './src/components/DetailPane';
 import { WideShell, focusSidebarSearch } from './src/components/WideShell';
 import { useWide } from './src/components/WideFrame';
+import { PhoneText } from './src/Typography';
 import { inlineCarry } from './src/carry';
 import { Request } from './src/screens/Request';
 import { themed, currentTheme, onThemeChange, T, THEMES_LIGHT, PAGE_MAX_WIDTH } from './src/theme';
@@ -159,6 +160,11 @@ function Root() {
   );
 }
 
+/** The sizes of a phone's text go with the phone layout: the same width decision the frame makes. */
+function PhoneSizes({ children }: { children: React.ReactNode }) {
+  return <PhoneText.Provider value={!useWide().wide}>{children}</PhoneText.Provider>;
+}
+
 export default function App() {
   // A theme switch remounts the whole tree: every themed() sheet re-creates
   // itself under the new palette, and no component has to know.
@@ -174,11 +180,13 @@ export default function App() {
               out in here, and therefore the thing drawn on top. Inside the
               safe area, so a centred notice is centred in the PAGE rather than
               in the screen the status bar is part of. */}
-          <ToastProvider>
-            <DetailProvider>
-              <Root />
-            </DetailProvider>
-          </ToastProvider>
+          <PhoneSizes>
+            <ToastProvider>
+              <DetailProvider>
+                <Root />
+              </DetailProvider>
+            </ToastProvider>
+          </PhoneSizes>
         </SafeAreaView>
       </SafeAreaProvider>
     </StoreProvider>
