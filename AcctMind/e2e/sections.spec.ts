@@ -325,7 +325,8 @@ test('a wide balance keeps ONE line, and the name is what gives', async ({ page 
 
   // One line. A wrap is what a second line costs and it is what a person
   // sees: the minus sign drew ABOVE the amount, in a head one line tall.
-  expect(height).toBeLessThan(24);
+  // One line of phone text is about 25 tall, two about 50.
+  expect(height).toBeLessThan(32);
   // And all of it: the row's shortfall is spent on the NAME, never on money.
   expect(drawn).toBeGreaterThanOrEqual(wanted - 0.5);
 });
