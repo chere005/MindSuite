@@ -937,9 +937,12 @@ function Section({
           lets a row be dropped into a folded account. */}
       <View style={[styles.head, narrow && styles.headWrap]} ref={drag.registerKey(headKey(account.id))} collapsable={false}>
         {narrow ? <>
-          {title}
-          <View style={styles.headSpacer} />
-          {add}
+          {/* A row of its own, which never wraps: a long name is shortened and the + stays at its right end. */}
+          <View style={styles.headTop}>
+            {title}
+            <View style={styles.headSpacer} />
+            {add}
+          </View>
           <View style={styles.headFigures}>{figures}</View>
         </> : <>
           {title}
@@ -1898,6 +1901,7 @@ const styles = StyleSheet.create({
   headClearedNum: { color: T.faint, fontSize: 12, lineHeight: 14, fontVariant: ['tabular-nums'] },
   headSpacer: { flex: 1 },
   headWrap: { flexWrap: 'wrap' },
+  headTop: { width: '100%', flexDirection: 'row', alignItems: 'center' },
   // The second line of a narrow phone's head, under the name (the chevron and dot with their gaps).
   headFigures: { width: '100%', flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', paddingLeft: 20 + SPACE.sm },
   headAdd: {

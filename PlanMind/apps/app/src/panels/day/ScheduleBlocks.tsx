@@ -1,6 +1,6 @@
 import { RING, useRingPx } from '../../ring';
 import React, { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { TextInput } from '../../Typography';
 import { textLimit, timeLabel, type EventCell } from '@planmind/core';
 import { tone } from '../../colors';
@@ -12,8 +12,8 @@ import { usePhoneText } from '../../Typography';
 import { cls } from '../../web';
 import { Tag, useDomBits } from './scheduleDom';
 import { fieldName, type DaySession } from './entryEdit';
-import { INSET, QUARTERS, onGrid, shape, spoken, type Win } from './scheduleGeom';
-import { editTokens, s, webOnly } from './scheduleStyles';
+import { INSET, QUARTERS, halfLine, onGrid, shape, spoken, type Win } from './scheduleGeom';
+import { editTokens, s, webOnly, GRID_SCALE } from './scheduleStyles';
 
 /**
  * The blocks of the schedule: a stored entry (a button), the entry being edited (its title a field, a handle at each edge) and an entry's
@@ -39,7 +39,8 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
   const ref = useRef<View>(null);
   const phoneText = usePhoneText();
   // The words' line height as drawn: a phone's 13px words are 15px, their 16px line 18.
-  const lineOf = (written: number) => phoneText ? Math.round(written * 15 / 13) : written;
+  const larger = Math.min(Math.max(1, useWindowDimensions().fontScale || 1), GRID_SCALE);
+  const lineOf = (written: number) => phoneText ? Math.round(written * 15 / 13) * larger : written;
   const { item } = cell, text = item.text || 'New entry';
   const t = tone(cell.color);
   const place = placeOf(f, cell.lane, cell.span, at.q, at.n);
@@ -49,10 +50,13 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
   const g = useDrag(drag);
   useDomBits(ref, { '--lines': String(lines) }, { title: item.text, type: 'button' });
   const clip = at.clip.split(' ');
+  // A phone app's half-hour card: time and name on one baseline, lifted so their tails stay inside its two 1pt borders.
+  const tight = !isWeb && f.phone && half ? halfLine(place.height - 2, Math.round(16 * 15 / 13), larger, GRID_SCALE) : null;
+  const lifted = tight ? { transform: [{ translateY: tight.lift }] } : null;
   return (
     <Btn ref={ref} className={`day-ev ${laneCls(cell.lane, cell.span)}`} label={spoken(text, cell.start, cell.end, who)} title={item.text}
       data={{ c: cell.color, id: item.id, key: `event:${item.id}`, who, q: at.q, n: at.n, clip: at.clip, swiped: swiped || null, moving: moving || null }}
-      style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, f.phone && compact && at.n > 1 && s.evTight, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: RING }], one && s.evShort,
+      style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, f.phone && compact && at.n > 1 && s.evTight, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: RING }], tight && s.evHalfNative, one && s.evShort,
         onGrid({ left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0) }, f.width, f.height),
         { backgroundColor: t.bg, borderColor: t.line, ...webOnly({ color: t.fg } as object) },
         clip.includes('top') && s.clipTop, clip.includes('bottom') && s.clipBottom, swiped && s.evSwiped, moving && s.evMoving, webOnly({ cursor: 'grab' } as object)]}
@@ -60,8 +64,10 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
       onPress={() => { if (!g.didDrag()) { onPress(); } }}
       {...g.props}>
       {one && <View style={[s.shortStripe, { backgroundColor: t.line }]} />}
-      <Txt className="day-ev-time" style={[s.evTime, (narrow || one) && { display: 'none' }]}>{timeLabel(cell.start)}</Txt>
-      <Txt className="day-ev-text" style={[s.evText, { color: t.fg }, half && s.evTextOne, one && [s.shortText, { backgroundColor: t.bg, borderColor: t.line }], webOnly({ WebkitLineClamp: lines, lineClamp: lines } as object)]}>{text}</Txt>
+      <Txt maxFontSizeMultiplier={tight?.cap ?? GRID_SCALE} className="day-ev-time" style={[s.evTime, tight && s.evTimeHalfPhone, lifted, (narrow || one) && { display: 'none' }]}>{timeLabel(cell.start)}</Txt>
+      <Txt maxFontSizeMultiplier={tight?.cap ?? GRID_SCALE} className="day-ev-text" style={[s.evText, { color: t.fg }, lifted, half && s.evTextOne, tight && s.evTextOnePhone, one && [s.shortText, !isWeb && f.phone && s.shortTextPhone, { backgroundColor: t.bg, borderColor: t.line }], webOnly({ WebkitLineClamp: lines, lineClamp: lines } as object)]}
+        // The web clamps by the style above; a phone app ends a cut title in an ellipsis only when told the lines.
+        numberOfLines={isWeb ? undefined : one || half ? 1 : lines}>{text}</Txt>
     </Btn>
   );
 }
@@ -134,14 +140,14 @@ export function EditBlock({ cell, at, who, primary, sess, f, finger, grips, drag
         webOnly({ boxShadow: lift, clipPath } as object)]}
       {...g.props}
       {...(isWeb ? { onPointerDown, onMouseDown: (e: { target: HTMLElement; preventDefault(): void }) => { if (!e.target.closest('input,select,textarea,label,option')) { e.preventDefault(); } } } as object : {})}>
-      <Txt className="day-ev-time" style={[s.evTime, s.editTime, { color: k.ink, backgroundColor: k.chip }]}>{timeLabel(cell.start)}</Txt>
+      <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-ev-time" style={[s.evTime, s.editTime, { color: k.ink, backgroundColor: k.chip }]}>{timeLabel(cell.start)}</Txt>
       {primary
-        ? <TextInput ref={inputRef} value={text} onChangeText={onText} onBlur={onBlur as never} onKeyPress={onKey as never} maxLength={limit} editable={!sess.saving}
+        ? <TextInput maxFontSizeMultiplier={GRID_SCALE} ref={inputRef} value={text} onChangeText={onText} onBlur={onBlur as never} onKeyPress={onKey as never} maxLength={limit} editable={!sess.saving}
             aria-label={sess.meta.stored ? fieldName('Edit entry', sess.base.text) : 'New entry'} autoComplete="off" autoCapitalize="sentences" autoCorrect={false} spellCheck={false} enterKeyHint="done"
             submitBehavior="submit" selectionColor={T.accent}
             {...(isWeb ? { dataSet: { ip: 'text' } } as object : {})}
             style={[cls('ip-input day-ev-input'), s.input, { color: k.ink }, finger && s.inputPhone, (finger && at.n === 2) && s.inputHalfPhone, webOnly({ caretColor: k.caret } as object)] as never} />
-        : <Txt className="day-ev-text" style={[s.evText, { color: k.ink }]}>{text.trim() || 'New entry'}</Txt>}
+        : <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-ev-text" style={[s.evText, { color: k.ink }]}>{text.trim() || 'New entry'}</Txt>}
       {(['start', 'end'] as const).map(edge => (
         <Handle key={edge} edge={edge} hidden={clip.includes(edge === 'start' ? 'top' : 'bottom')} finger={finger} shift={grips[edge]} outset={grips.outset[edge]}
           active={dragEdge === edge} k={k} drag={handleDrag[edge]} />

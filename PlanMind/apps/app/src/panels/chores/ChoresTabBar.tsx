@@ -85,7 +85,8 @@ const s = themed(() => StyleSheet.create({
   // The suite's chosen tab: a short rounded line under the label, no filled block.
   line: { position: 'absolute', bottom: 0, alignSelf: 'center', width: 22, height: 2, borderRadius: 1, backgroundColor: T.accent },
   wide: { flex: 1.8 },
-  labelBox: { lineHeight: 14 },
+  // The label's own size and line: a shorter line here would cut its top on iOS.
+  labelBox: { fontSize: 11, lineHeight: 14 },
   label: { fontSize: 11, lineHeight: 14 },
   // The Month's five tabs show the chosen one's label alone; the others keep theirs as their name (aria-label) and in the page, hidden.
   hidden: { display: 'none' },

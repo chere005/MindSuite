@@ -1,6 +1,7 @@
 import { RING } from '../ring';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, ScrollView, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCtx } from '../store';
 import { THEMES, T, themed, type ThemeName } from '../theme';
 import { Box, Btn, Txt, focusSoon, isWeb } from '../ui';
@@ -28,10 +29,15 @@ export function Settings({ close }: { close: () => void }) {
     if (!alive.current) { if (!result.ok) { ctx.report(result.message); } return; }
     setMessage(result.ok ? '' : result.message);
   };
+  // It scrolls within a height in points: a percent of its parents does not hold it on iOS.
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   if (licensesOpen) return <LicenseNotices app="PlanMind"
     colors={{ background: T.surface, text: T.text, muted: T.dim, border: T.line }} onClose={() => setLicensesOpen(false)} />;
   return (
     <Dialog className="settings" labelledBy="settings-title" onClose={close}>
+      {/* Longer than the screen at a large text setting: it scrolls, and Done stays reachable. */}
+      <ScrollView style={[s.scroll, { maxHeight: windowHeight - 2 * Math.max(24, insets.top, insets.bottom) - 2 }]}>
       <View style={s.body}>
         <Txt id="settings-title" className="settings-title" heading={2} style={s.title}>Settings</Txt>
         <Txt className="settings-who" style={s.who}>Signed in as <Txt style={s.strong}>{me}</Txt></Txt>
@@ -51,11 +57,13 @@ export function Settings({ close }: { close: () => void }) {
           <Btn className="settings-done" title="Done" label="Done" style={s.done} onPress={close}><Icon name="done" color={T.accent} /></Btn>
         </View>
       </View>
+      </ScrollView>
     </Dialog>
   );
 }
 
 const s = themed(() => StyleSheet.create({
+  scroll: { flexGrow: 0, flexShrink: 1 },
   body: { padding: 20 },
   title: { fontSize: 17, fontWeight: '500', marginBottom: 6, color: T.text },
   who: { fontSize: 13, color: T.dim, marginBottom: 18 },

@@ -33,7 +33,7 @@ function PhoneCategoryRules({ categories, lines, rules, onSave, onRemove, onClos
     <Modal animationType="slide" onRequestClose={onClose}>
       <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>Auto-categorize</Text>
+          <Text accessibilityRole="header" style={styles.title} numberOfLines={1}>Auto-categorize</Text>
           <Pressable accessibilityRole="button" onPress={onClose} style={styles.button} testID="auto-category-done">
             <Text style={styles.action}>Done</Text>
           </Pressable>
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
     paddingHorizontal: SPACE.md,
   },
-  title: { color: T.text, fontSize: 20, fontWeight: '500' },
+  title: { flexShrink: 1, minWidth: 0, color: T.text, fontSize: 20, fontWeight: '500' },
   body: { padding: SPACE.md },
   fields: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.sm },
   field: { flex: 1, minWidth: 0 },

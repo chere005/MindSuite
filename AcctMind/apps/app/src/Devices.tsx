@@ -85,7 +85,7 @@ export function Devices({ visible, peers, onClose }: Props) {
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
       <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.bar}>
-          <Text style={styles.title} testID="devices-title">Devices</Text>
+          <Text style={styles.title} testID="devices-title" numberOfLines={1}>Devices</Text>
           <Pressable onPress={onClose} style={styles.barBtn} testID="devices-close">
             <Text style={styles.barBtnText}>Done</Text>
           </Pressable>
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm,
   },
-  title: { color: T.text, fontSize: 28, fontWeight: '500', letterSpacing: -0.5 },
+  title: { flexShrink: 1, minWidth: 0, color: T.text, fontSize: 28, fontWeight: '500', letterSpacing: -0.5 },
   shared: { color: T.dim, fontSize: 13, lineHeight: 18 },
   // Drawn at TAP rather than padded up to it: hitSlop is a no-op on the web.
   barBtn: { minHeight: TAP, minWidth: TAP, justifyContent: 'center', alignItems: 'flex-end' },

@@ -22,7 +22,7 @@
  */
 import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, usePhoneText } from '../Typography';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
@@ -907,6 +907,8 @@ type RemRowProps = {
 const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pageEdit, editingThis, editText, swipedThis, today, clock24, slot, api }: RemRowProps) {
   const { wide } = useWide();
   const phone = usePhoneText();
+  // A larger text setting grows the edit field with its words.
+  const larger = Math.max(1, useWindowDimensions().fontScale || 1);
   const chip = (() => {
     const { due, time, repeat, done } = r.payload;
     if (!due && !time && !repeat) return null;
@@ -914,7 +916,7 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
     // carries the row onto the calendar's today (mind-core day.ts, CARRY-OVER).
     const overdue = !done && due !== null && due < today;
     // The same words as the wide pane's rows (reminderrows.ts).
-    return <Text testID="rem-due" style={[s.chip, overdue && s.chipOverdue, rolled && s.chipRolled]}>{dueChip(r.payload, clock24)}</Text>;
+    return <Text testID="rem-due" maxFontSizeMultiplier={1.35} style={[s.chip, overdue && s.chipOverdue, rolled && s.chipRolled]}>{dueChip(r.payload, clock24)}</Text>;
   })();
   return (
         <View>
@@ -950,7 +952,7 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
                 value={editText}
                 onChangeText={(t) => api.current.setEditText(t)}
                 autoFocus
-                style={[s.editField, phone && s.editFieldPhone]}
+                style={[s.editField, phone && s.editFieldPhone, phone && larger > 1 && { height: 23 * larger }]}
                 onBlur={() => {
                   api.current.saveEdit(r);
                   // A pointer already down on a cluster button: keep the
@@ -1170,7 +1172,7 @@ function SharedReminders({ viewKey, partner }: { viewKey: string; partner: strin
 function dueChipStatic(r: ReminderRec, today: string, clock24: boolean) {
   if (!r.payload.due) return null;
   const overdue = r.payload.due < today && !r.payload.done; // CARRY-OVER's late test (mind-core day.ts)
-  return <Text style={[s.chip, overdue && s.chipOverdue]}>{r.payload.due}{r.payload.time ? ` ${timeLabel(r.payload.time, clock24)}` : ''}</Text>;
+  return <Text maxFontSizeMultiplier={1.35} style={[s.chip, overdue && s.chipOverdue]}>{r.payload.due}{r.payload.time ? ` ${timeLabel(r.payload.time, clock24)}` : ''}</Text>;
 }
 
 const s = themed(() => StyleSheet.create({

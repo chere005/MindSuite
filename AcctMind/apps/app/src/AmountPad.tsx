@@ -19,8 +19,9 @@
  * the row behind shows it land, and `−` puts back whatever `+` just added.
  */
 import { RING, ringPad } from './ring';
-import { Dimensions, Modal, Pressable, StyleSheet } from 'react-native';
+import { Dimensions, Modal, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNarrowPhone } from './narrow';
 import { OpAmount } from './OpAmount';
 import { SPACE, T } from './theme';
 
@@ -35,6 +36,8 @@ export type Anchor = { x: number; y: number; w: number; h: number };
  * in it shrank with it; see OpAmount's compact styles.
  */
 const BOX = 168;
+/** A phone's words are larger: still a small box, with room for $123,456.78 beside the three buttons, and more as the text setting grows. */
+const PHONE_BOX = 192;
 
 export function AmountPad({ visible, value, anchor, onValue, onDone }: {
   visible: boolean;
@@ -45,6 +48,8 @@ export function AmountPad({ visible, value, anchor, onValue, onDone }: {
   onDone: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const narrow = useNarrowPhone();
+  const { fontScale } = useWindowDimensions();
   if (!visible) return null;
 
   const { width: screenW, height: screenH } = Dimensions.get('window');
@@ -74,10 +79,11 @@ export function AmountPad({ visible, value, anchor, onValue, onDone }: {
    * at the margin instead. Nothing is ever partly off-screen, and nothing
    * needs a special case for the first or last column.
    */
+  const box = narrow ? Math.min(screenW - 2 * SPACE.sm, PHONE_BOX * Math.max(1, fontScale || 1)) : BOX;
   const middle = (anchor?.x ?? 0) + (anchor?.w ?? 0) / 2;
   const left = anchor === null
-    ? (screenW - BOX) / 2
-    : Math.max(SPACE.sm, Math.min(screenW - BOX - SPACE.sm, middle - BOX / 2));
+    ? (screenW - box) / 2
+    : Math.max(SPACE.sm, Math.min(screenW - box - SPACE.sm, middle - box / 2));
 
   return (
     <Modal transparent animationType="none" onRequestClose={onDone}>
@@ -85,7 +91,7 @@ export function AmountPad({ visible, value, anchor, onValue, onDone }: {
           edit, and paints nothing so the page behind stays readable. */}
       <Pressable style={styles.backdrop} onPress={onDone} testID="pad-backdrop">
         {/* Swallows the tap so a press inside does not commit and close. */}
-        <Pressable style={[styles.box, vertical, { left, width: BOX }]} onPress={() => {}}>
+        <Pressable style={[styles.box, vertical, { left, width: box }]} onPress={() => {}}>
           <OpAmount value={value} onValue={onValue} onSubmit={onDone} autoFocus compact testID="pad-amount" />
         </Pressable>
       </Pressable>

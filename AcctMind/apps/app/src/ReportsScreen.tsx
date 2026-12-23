@@ -107,7 +107,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
             accessibilityRole="tab" accessibilityState={{ selected: view.report === r.id }} testID={`report-tab-${r.id}`}
           >
             <View style={[styles.segment, view.report === r.id && styles.segmentOn]}>
-              <Text style={[styles.segmentText, view.report === r.id && styles.segmentTextOn]} numberOfLines={phone ? 2 : 1}>{r.label}</Text>
+              <Text style={[styles.segmentText, view.report === r.id && styles.segmentTextOn]} numberOfLines={phone && r.id === 'flow' ? 2 : 1} adjustsFontSizeToFit={phone && r.id !== 'flow'} maxFontSizeMultiplier={1.35}>{r.label}</Text>
             </View>
           </Pressable>
         ))}
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
   segmentTextOn: { color: T.accentInk, fontWeight: '600' },
   chipHit: { minHeight: TAP, justifyContent: 'center' },
   chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: ringPad(12), borderRadius: 16,
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: ringPad(12), borderRadius: 16,
     backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   chipOn: { backgroundColor: 'rgba(10,132,255,0.22)', borderColor: T.accent },

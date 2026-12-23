@@ -11,7 +11,7 @@ import { DateBadge, useDateSlot } from '../components/DateBadge';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, usePhoneText } from '../Typography';
 import { dayLabelFor } from '../daylabel';
 import {
@@ -114,6 +114,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   const { wide, detailBeside } = useWide();
   const phone = usePhoneText();
   const dateSlot = useDateSlot();
+  const { fontScale, height: windowHeight } = useWindowDimensions();
+  const larger = fontScale > 1;
   // Room for the day to rest in the right pane beside the grid (>= 1180 px).
   const beside = wide && detailBeside;
   const today = useToday();
@@ -1194,7 +1196,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       ) : (
       <View testID="cal-grid" style={s.grid} {...gridPan.panHandlers}>
         {WEEKDAYS.map((w, i) => (
-          <Text step="min" key={i} style={s.weekday}>{w}</Text>
+          <Text step="min" maxFontSizeMultiplier={1.35} key={i} style={s.weekday}>{w}</Text>
         ))}
         {cells.map((d) => (
           <Pressable key={d} testID="cal-cell" aria-selected={d === day} onPress={() => setDay(d)} style={s.cell}>
@@ -1235,6 +1237,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         // drag from the far right worked and one from the middle, where the
         // chips are, did nothing. Passing them through costs nothing that was
         // ever used.
+        <LegendBox height={larger ? windowHeight * 0.22 : null}>
         <View testID="cal-legend" style={[s.legend, s.legendInner]} {...legendPan.panHandlers}>
           {/* One row per owner, the owner named ONCE in small caps — the
               suite's legend, not a soup of @-prefixed items.
@@ -1276,6 +1279,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             </View>
           )}
         </View>
+        </LegendBox>
       )}
       {/* The legend's closing rule belongs to the legend. A month holding
           nothing shows no key at all, and two hairlines stacked on each
@@ -1291,6 +1295,13 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       {modal && <ItemSheet mode="edit" kind={modal.kind} rec={modal.rec} onClose={() => setModal(null)} onSaved={(id, kind) => kind === 'note' && onNoteCreated?.(id)} />}
     </View>
   );
+}
+
+/** Under a larger text setting a long key scrolls in this much height; otherwise it is as tall as its names, as before. */
+function LegendBox({ height, children }: { height: number | null; children: React.ReactNode }) {
+  if (height === null) return <>{children}</>;
+    // Room for a focus outline, taken back outside: a scroll view cuts at its edges.
+  return <Scroll style={{ flexGrow: 0, flexShrink: 1, maxHeight: height, marginHorizontal: -4 }} contentContainerStyle={{ paddingHorizontal: 4 }}>{children}</Scroll>;
 }
 
 const s = themed(() => StyleSheet.create({

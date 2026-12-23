@@ -104,7 +104,7 @@ export function CircleBtn({ glyph, label, onPress, on = false, off = false, test
         {/* Three characters do not fit a 32pt circle at a single glyph's
             size — `.00` is a label, not an icon, and gets the smaller face. */}
         {children ?? (
-          <Text style={[styles.glyph, (glyph ?? '').length > 1 && styles.glyphSmall, on && styles.glyphOn]}>
+          <Text maxFontSizeMultiplier={1.2} style={[styles.glyph, (glyph ?? '').length > 1 && styles.glyphSmall, on && styles.glyphOn]}>
             {glyph}
           </Text>
         )}

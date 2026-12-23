@@ -57,7 +57,7 @@ export function Manage({ visible, wide, label, rows, onClose, onAdd, onChange, o
       {/* Its own window: the app's safe area does not reach in here. */}
       <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.bar}>
-          <Text style={styles.title} testID="manage-title">{label}</Text>
+          <Text style={styles.title} testID="manage-title" numberOfLines={1}>{label}</Text>
           <Pressable onPress={onClose} style={styles.barBtn} testID="manage-done">
             <Text style={styles.barText}>Done</Text>
           </Pressable>
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm,
   },
-  title: { color: T.text, fontSize: 28, fontWeight: '500', letterSpacing: -0.5 },
+  title: { flexShrink: 1, minWidth: 0, color: T.text, fontSize: 28, fontWeight: '500', letterSpacing: -0.5 },
   barBtn: { minHeight: TAP, minWidth: TAP, justifyContent: 'center', alignItems: 'flex-end' },
   barText: { color: T.accent, fontSize: 17 },
   body: { padding: SPACE.lg, gap: SPACE.md },

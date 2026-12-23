@@ -37,7 +37,9 @@ export function RecipeImport({ onClose, onSave, initial }: {
 }) {
   const phone = usePhoneText();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  // At a larger text setting the title stays on one line, shrunk to fit between the two buttons.
+  const oneLine = !phone || fontScale > 1.2;
   const wide = width >= 820;
   const [stage, setStage] = useState<Stage>(initial ? { kind: 'review' } : { kind: 'choose' });
   const [images, setImages] = useState<PickedImage[]>(initial?.images ?? []);
@@ -199,7 +201,7 @@ export function RecipeImport({ onClose, onSave, initial }: {
       <View style={[s.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]} testID="recipe-import-sheet">
         <View style={s.head}>
           <Pill testID="import-cancel" label="Cancel" onPress={() => { stopped.current = true; onClose(); }} />
-          <Text step="heading" style={s.title} numberOfLines={phone ? 2 : 1}>Import from photo</Text>
+          <Text step="heading" style={s.title} numberOfLines={oneLine ? 1 : 2} adjustsFontSizeToFit={phone && oneLine}>Import from photo</Text>
           {stage.kind === 'review' && draft ? (
             <Pill testID="import-save" primary label="Save recipe" disabled={!draftHasText(draft)} onPress={save} />
           ) : <View style={s.headSpacer} />}

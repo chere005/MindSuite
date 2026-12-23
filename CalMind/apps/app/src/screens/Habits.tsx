@@ -472,10 +472,10 @@ export function Habits() {
               {days.map((d) => (
                 <View key={d} testID="habit-daycol" style={[s.dayCol, wide && s.dayColWide, tight && s.dayColTight]}>
                   <View testID="habit-dayhead" style={[s.dayHead, tight && s.dayHeadTight, d === today && s.dayHeadToday]}>
-                    <Text step="min" style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
+                    <Text step="min" maxFontSizeMultiplier={1.35} style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
                       {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(`${d}T12:00:00`).getDay()]}
                     </Text>
-                    <Text style={[s.dayHeadNum, d === today && s.dayHeadTextToday]}>{Number(d.slice(8))}</Text>
+                    <Text maxFontSizeMultiplier={1.35} style={[s.dayHeadNum, d === today && s.dayHeadTextToday]}>{Number(d.slice(8))}</Text>
                   </View>
                 </View>
               ))}
@@ -622,7 +622,7 @@ export function Habits() {
                           onLongPress={() => setEdit(true)}
                           delayLongPress={350}
                         >
-                          <Text testID="habit-name" step={tight ? 'small' : undefined} style={s.habitName} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
+                          <Text testID="habit-name" maxFontSizeMultiplier={1.2} step={tight ? 'small' : undefined} style={[s.habitName, phone && s.habitNamePhone]} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
                         </Pressable>
                         {edit && (
                           <View style={s.ctrlFloat}>
@@ -831,6 +831,8 @@ const s = themed(() => StyleSheet.create({
   // Plain text, as on the wide page: the left 28 is the edit grip's, so a name never moves or hides under it.
   nameBox: { flex: 1, minWidth: 0, minHeight: 38, paddingLeft: 28, paddingRight: 4, justifyContent: 'center' },
   habitName: { color: T.text, fontSize: 16, lineHeight: 19, fontWeight: '600' },
+  // Room for the letters' tops on iOS at a phone's size.
+  habitNamePhone: { fontSize: 16, lineHeight: 20 },
   // An empty day is the suite's empty ring: 2px, and readable on every theme (the habit's own color at a quarter strength was 1.19:1 on cream).
   tickCell: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: T.muted },
   // Under 360 wide: narrower margins, columns and rings, so a name's words fit whole.

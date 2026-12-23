@@ -157,7 +157,7 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={close}>
       <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.bar}>
-          <Text style={styles.title} testID="import-title">Import CSV</Text>
+          <Text style={styles.title} testID="import-title" numberOfLines={1}>Import CSV</Text>
           <Pressable onPress={close} accessibilityRole="button" style={styles.barBtn} testID="import-close">
             <Text style={styles.barBtnText}>Done</Text>
           </Pressable>
@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
   },
   title: { color: T.text, fontSize: 17, fontWeight: '500', flex: 1, minHeight: TAP, lineHeight: TAP },
-  barBtn: { height: TAP, justifyContent: 'center', paddingLeft: SPACE.md },
+  barBtn: { minHeight: TAP, justifyContent: 'center', paddingLeft: SPACE.md },
   barBtnText: { color: T.accent, fontSize: 16 },
   body: { padding: SPACE.lg, gap: SPACE.sm, paddingBottom: 48 },
   help: { color: T.dim, fontSize: 14, lineHeight: 20 },

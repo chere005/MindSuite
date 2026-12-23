@@ -667,7 +667,7 @@ function AccountSelect({ accounts, value, onPick }: {
 function CalendarIcon({ day }: { day: string }) {
   return (
     <View style={styles.cal}>
-      <Text style={styles.calDay}>{Number(day.slice(8, 10))}</Text>
+      <Text style={styles.calDay} maxFontSizeMultiplier={1}>{Number(day.slice(8, 10))}</Text>
     </View>
   );
 }

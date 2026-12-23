@@ -48,7 +48,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
       aria={{ controls: 'sidebar', expanded: String(!hidden) }} style={s.target} onPress={() => ctx.state.setSidebar(hidden ? 'shown' : 'hidden')}><Face><Icon name="sidebar" color={T.dim} /></Face></Btn>}
   </>;
   // The page's own heading in the frame's title place: "PlanMind" on a phone, the planner's mode on a desktop.
-  const heading = <Txt heading={1} className="ms-app-title" style={s.title} numberOfLines={1}>
+  const heading = <Txt heading={1} className="ms-app-title" style={[s.title, phone && s.titlePhone]} numberOfLines={1}>
     {phone ? <PhoneTitle /> : <Txt id="mode-heading" className="desktop-only" style={s.title}>{MODES[ctx.view]}</Txt>}
   </Txt>;
   const controls = <>
@@ -79,7 +79,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
 /** The phone's heading, at the size the bar chose. Read inside the bar, which provides it. */
 function PhoneTitle() {
   const size = useBarTitleSize();
-  return <Txt step={size ? 'keep' : undefined} className="mobile-only" style={[s.title, s.titleClip, size ? { fontSize: size } : null]}>PlanMind</Txt>;
+  return <Txt step={size ? 'keep' : undefined} className="mobile-only" style={[s.title, s.titlePhone, s.titleClip, size ? { fontSize: size } : null]}>PlanMind</Txt>;
 }
 const isWide = () => !isWeb || window.innerWidth > 1100;
 
@@ -138,6 +138,8 @@ const s = themed(() => StyleSheet.create({
   // A block of its own, so a narrow bar ends the name in the shared ellipsis instead of cutting it mid-letter.
   titleClip: (isWeb ? { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : {}) as object,
   title: { fontSize: 24, fontWeight: '800', lineHeight: 28, color: T.text, fontFamily: FONT },
+  // A phone's title takes the line its own size needs: a set height under that cuts the letters' tops on iOS.
+  titlePhone: { lineHeight: undefined },
   status: { fontSize: 11, color: T.dim, maxWidth: 110 },
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   pickerSlot: { flexDirection: 'row', alignItems: 'center' },
@@ -149,6 +151,6 @@ const s = themed(() => StyleSheet.create({
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0, width: '100%' },
   // A 34 px face in a 44 px target, as the bar's round buttons are: its outline clears the bar's line above and the lane names below.
   pill: { minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
-  pillFace: { height: 34, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), justifyContent: 'center', minWidth: 0 },
+  pillFace: { minHeight: 34, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), justifyContent: 'center', minWidth: 0 },
   pillText: { fontSize: 13, color: T.text },
 }));

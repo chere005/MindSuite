@@ -2,7 +2,7 @@
 import { RING, useRingPx } from '../ring';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { FONT, Text, usePhoneText } from '../Typography';
+import { FONT, fittedSize, Text, usePhoneText } from '../Typography';
 import { fitBarTitle, PILL_NAME_SIZE, TITLE_SIZE, type BarFit } from './barfit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,17 +34,23 @@ export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, c
   fit?: BarFit;
 }) {
   const phone = usePhoneText();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  // The account button is a fixed shape: its name grows a little and is never squeezed to make room for a larger title.
+  const larger = (fontScale || 1) > 1;
+  const nameLimit = nameWidthFor(width) * Math.min(Math.max(1, fontScale || 1), NAME_SCALE);
   const titles = phone && fit ? fit.tabs.map((tab) => tab.title) : [];
   const names = phone && fit?.name ? [fit.name] : [];
   const { widths, measurers } = useTextWidths([
     ...titles.map((text) => ({ text, size: TITLE_SIZE, weight: '800' as const })),
-    ...names.map((text) => ({ text, size: PILL_NAME_SIZE, weight: '600' as const })),
+    ...names.map((text) => ({ text, size: PILL_NAME_SIZE, weight: '600' as const, cap: NAME_SCALE })),
   ]);
+  // A large text setting takes back part of the phone's larger title, as it does of every text.
+  const handed = (size: number) => fittedSize(size, PAGE_TITLE, fontScale || 1);
   const fitted = phone && fit && widths
-    ? fitBarTitle(width, fit, widths.slice(0, titles.length), names.length ? widths[titles.length]! : null, nameWidthFor(width))
+    ? fitBarTitle(width, fit, widths.slice(0, titles.length), names.length ? widths[titles.length]! : null, nameLimit, larger ? nameLimit : undefined, handed)
     : null;
-  const sized = fitted ? titleSizes[fitted.size as keyof typeof titleSizes] : null;
+  const titleSize = fitted ? handed(fitted.size) : null;
+  const sized = !fitted ? null : titleSize === fitted.size ? titleSizes[fitted.size as keyof typeof titleSizes] : { fontSize: titleSize! };
   const step = fitted ? 'keep' as const : undefined;
   const close = fitted && !fitted.stacked ? { gap: fitted.gap } : null;
   const stacked = !!fitted?.stacked;
@@ -54,7 +60,7 @@ export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, c
         {titleAfter}
       </View>
     : <Text step={step} testID={titleTestID} style={[s.title, { color: colors.text }, sized]} numberOfLines={1}>{title}</Text>;
-  return <BarNameWidth.Provider value={fitted?.nameWidth ?? null}><BarTitleSize.Provider value={fitted?.size ?? null}>
+  return <BarNameWidth.Provider value={fitted?.nameWidth ?? null}><BarTitleSize.Provider value={titleSize}>
     {measurers}
     {stacked && <View testID="suite-topbar-title" style={[s.stackedTitle, { backgroundColor: colors.background }]}>{heading}</View>}
     <View testID="suite-topbar" style={[s.bar, { backgroundColor: colors.background }, close]}>
@@ -74,7 +80,7 @@ export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, c
  * How wide each string is drawn, at the current text size setting. The web asks a canvas, so no copy of a title is put on the
  * page; a phone app lays the strings out unseen. `widths` is null until all are known.
  */
-function useTextWidths(items: { text: string; size: number; weight: '600' | '800' }[]): { widths: number[] | null; measurers: React.ReactNode } {
+function useTextWidths(items: { text: string; size: number; weight: '600' | '800'; cap?: number }[]): { widths: number[] | null; measurers: React.ReactNode } {
   const web = Platform.OS === 'web' && typeof document !== 'undefined';
   const [, setFontsReady] = useState(false);
   const [laid, setLaid] = useState<Record<string, number>>({});
@@ -94,7 +100,7 @@ function useTextWidths(items: { text: string; size: number; weight: '600' | '800
   return {
     widths: items.every((item) => laid[key(item)] !== undefined) ? items.map((item) => laid[key(item)]!) : null,
     measurers: <View style={s.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {items.map((item) => <Text key={key(item)} step="keep" numberOfLines={1} style={{ fontSize: item.size, fontWeight: item.weight }}
+      {items.map((item) => <Text key={key(item)} step="keep" maxFontSizeMultiplier={item.cap} numberOfLines={1} style={{ fontSize: item.size, fontWeight: item.weight }}
         onLayout={(e) => { const w = e.nativeEvent.layout.width; setLaid((now) => (now[key(item)] === w ? now : { ...now, [key(item)]: w })); }}>{item.text}</Text>)}
     </View>,
   };
@@ -213,21 +219,25 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
   }, [open, itemKeys]);
   const edgeLeft = insets.left + 8;
   const edgeRight = window.width - insets.right - 8;
-  const width = Math.min(216, Math.max(0, edgeRight - edgeLeft));
+  // A larger text setting widens the menu with it, so no word is broken or cut. At the default size nothing changes.
+  const scale = Math.max(1, window.fontScale || 1);
+  const width = Math.min(216 * scale, Math.max(0, edgeRight - edgeLeft));
   const phone = usePhoneText();
-  const usernameWidth = useContext(BarNameWidth) ?? nameWidthFor(window.width);
+  const usernameWidth = useContext(BarNameWidth) ?? nameWidthFor(window.width) * Math.min(scale, NAME_SCALE);
   const ringPx = useRingPx();
-  const maxHeight = Math.max(0, window.height - insets.top - insets.bottom - 16);
+  // Under larger text the menu starts below its button and scrolls, instead of rising over the top bar.
+  const under = scale > 1 && anchor ? anchor.y + anchor.h + 6 : insets.top + 8;
+  const maxHeight = Math.max(0, window.height - under - insets.bottom - 8);
   const contentHeight = Math.max(0, maxHeight - 2 * ringPx);
   const height = Math.min(menuHeight || items.length * 44 + 10, maxHeight);
   const left = Math.max(edgeLeft, Math.min((anchor ? anchor.x + anchor.w : edgeRight) - width, edgeRight - width));
-  const top = Math.max(insets.top + 8, Math.min(anchor ? anchor.y + anchor.h + 6 : insets.top + 60, window.height - insets.bottom - 8 - height));
+  const top = Math.max(under, Math.min(anchor ? anchor.y + anchor.h + 6 : insets.top + 60, window.height - insets.bottom - 8 - height));
   return <>
     <Pressable ref={triggerRef} testID={testID} nativeID={nativeID} accessibilityRole="button" {...webTriggerProps}
       accessibilityLabel={label ?? `${username ?? 'Settings'} — account menu.${statusLabel ? ` ${statusLabel}` : ''}`}
       accessibilityState={{ expanded: open }} onPress={() => openMenu()} style={({ pressed }) => [s.accountTarget, pressed && s.pressed]}>
       <View testID={`${testID}-face`} style={[trigger ? s.ring : s.accountFace, { backgroundColor: colors.surface, borderColor: statusColor ?? colors.line }]}>
-        {trigger ?? <><Text testID={`${testID}-name`} numberOfLines={1} style={[s.username, { color: colors.text, maxWidth: usernameWidth }]}>{username}</Text>
+        {trigger ?? <><Text testID={`${testID}-name`} maxFontSizeMultiplier={NAME_SCALE} numberOfLines={1} style={[s.username, { color: colors.text, maxWidth: usernameWidth }]}>{username}</Text>
           <View testID={`${testID}-chevron`} style={[s.chevron, { borderColor: colors.dim }]} /></>}
         {badge}
       </View>
@@ -257,6 +267,12 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
     </Modal>}
   </>;
 }
+
+/** The page title's size in a wide layout, which the phone's sizes stand in for. */
+const PAGE_TITLE = 24;
+
+/** How far the account button's name follows the text size setting. */
+const NAME_SCALE = 1.2;
 
 /** The sizes barfit.ts chooses between, registered so the page carries no inline size. */
 const titleSizes = StyleSheet.create({ 28: { fontSize: 28 }, 24: { fontSize: 24 }, 20: { fontSize: 20 } });

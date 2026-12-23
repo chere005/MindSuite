@@ -13,6 +13,9 @@ const web = Platform.OS === 'web';
 const hex = (c: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(c.trim()); const h = m ? m[1]! : '000000'; return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
 const toHex = (c: number[]) => '#' + c.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('');
 /** color-mix(in srgb, a share, b): `share` of `a` over `b`. */
+/** How far the timetable's words follow the text setting: its hours are a fixed shape (at 1.2 they are as large as main's at 1.35). */
+export const GRID_SCALE = 1.2;
+
 export const mix = (a: string, share: number, b: string) => { const x = hex(a), y = hex(b); return toHex(x.map((v, i) => v * share + y[i]! * (1 - share))); };
 /** A color at an alpha (color-mix with transparent). */
 export const alpha = (a: string, share: number) => { const [r, g, b] = hex(a); return `rgba(${r}, ${g}, ${b}, ${share})`; };
@@ -85,6 +88,7 @@ export const s = themed(() => StyleSheet.create({
   grid: { flexGrow: 1, flexShrink: 0, flexDirection: 'row', minHeight: 14 * 32 + 1, borderBottomWidth: 1, borderBottomColor: T.line },
   hours: { width: GUT, flexDirection: 'column' },
   hour: { position: 'absolute', left: 0, right: 0, paddingTop: 2, fontSize: 11, color: T.dim, fontFamily: FONT, lineHeight: 13, overflow: 'hidden', ...webOnly({ display: 'block', boxSizing: 'border-box' } as object) },
+  hourPhone: { fontSize: 11, lineHeight: 14 },
   lanes: { position: 'relative', flex: 1, minWidth: 0 },
   layer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   layerNone: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'none' },
@@ -103,6 +107,8 @@ export const s = themed(() => StyleSheet.create({
   evTight: { paddingVertical: 0 },
   evN1: { paddingVertical: ringPad(1) },
   evHalfCompact: { alignItems: 'center', paddingVertical: 0 },
+  // A phone app keeps the baseline the other cards use: centred boxes of two sizes put the time below the name.
+  evHalfNative: { alignItems: 'baseline' },
   evShort: { paddingVertical: 0, borderRadius: 3, zIndex: 'auto' as never },
   evMoving: { zIndex: 5, ...webOnly({ boxShadow: '0 6px 18px rgba(0,0,0,.35)', filter: 'brightness(1.12)' } as object) },
   evSwiped: { paddingRight: ringPad(58) },
@@ -111,13 +117,17 @@ export const s = themed(() => StyleSheet.create({
   evTime: { flexShrink: 0, color: T.dim, fontSize: 11, lineHeight: 16, fontFamily: FONT, ...webOnly({ fontVariantNumeric: 'tabular-nums' } as object) },
   evText: { flexShrink: 1, flexGrow: 0, minWidth: 0, fontSize: 13, lineHeight: 16, fontFamily: FONT, overflow: 'hidden', ...webOnly({ overflowWrap: 'anywhere', display: '-webkit-box', WebkitBoxOrient: 'vertical' } as object) },
   evTextOne: { lineHeight: 14, ...webOnly({ display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis' } as object) },
+  // iOS cuts the letters' tops in a line under about 1.26 times their size, so a phone's one-line blocks take a taller line.
+  evTextOnePhone: { fontSize: 13, lineHeight: 16 },
+  evTimeHalfPhone: { fontSize: 11, lineHeight: 15 },
   shortStripe: { position: 'absolute', zIndex: 2, left: 0, top: 0, bottom: 0, width: 4, borderTopLeftRadius: 3, borderBottomLeftRadius: 3 },
   shortText: { position: 'absolute', zIndex: 2, top: '50%', marginTop: SHORT_UP, right: 3, paddingHorizontal: ringPad(5), borderRadius: 3, lineHeight: 15, borderWidth: RING, ...webOnly({ display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis', maxWidth: 'calc(100% - 10px)' } as object) },
+  shortTextPhone: { fontSize: 13, lineHeight: 16 },
 
   editing: { zIndex: 3, overflow: 'visible' },
   input: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' as never, minWidth: 0, padding: 0, margin: 0, borderWidth: 0, backgroundColor: 'transparent', fontSize: 13, lineHeight: 16, fontFamily: FONT,
     ...webOnly({ outlineStyle: 'none', boxShadow: 'none', cursor: 'text', height: 'auto' } as object) },
-  inputPhone: { fontSize: 16, lineHeight: 16 },
+  inputPhone: { fontSize: 16, lineHeight: 20 },
   inputHalfPhone: { height: 44 },
   editTime: { paddingHorizontal: 3, marginHorizontal: -3, borderRadius: 4, ...webOnly({ cursor: 'grab' } as object) },
   handle: { position: 'absolute', left: '50%', width: 56, height: 20, marginLeft: -28, zIndex: 4, flexDirection: 'row', justifyContent: 'center', ...webOnly({ touchAction: 'none', cursor: 'ns-resize' } as object) },
@@ -140,6 +150,7 @@ export const s = themed(() => StyleSheet.create({
   calTime: { flexShrink: 0, fontSize: 11, lineHeight: 16, opacity: 0.8, fontFamily: FONT, ...webOnly({ fontVariantNumeric: 'tabular-nums' } as object) },
   calText: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, fontSize: 13, lineHeight: 16, fontFamily: FONT, overflow: 'hidden', ...webOnly({ overflowWrap: 'anywhere', display: '-webkit-box', WebkitBoxOrient: 'vertical' } as object) },
   calTextOne: { lineHeight: 14, ...webOnly({ display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis' } as object) },
+  calTextOnePhone: { fontSize: 13, lineHeight: 16 },
 
   allday: { flexDirection: 'row', marginBottom: 3 },
   alldayGut: { width: GUT, alignSelf: 'flex-start', paddingTop: 4, fontSize: 10, lineHeight: 12, color: T.dim, fontFamily: FONT },
@@ -149,6 +160,7 @@ export const s = themed(() => StyleSheet.create({
     ...webOnly({ boxSizing: 'border-box' } as object) },
   adMoreIn: { borderLeftWidth: RING, justifyContent: 'center', paddingHorizontal: ringPad(4) },
   adText: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 14, fontFamily: FONT, ...webOnly({ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', display: 'block' } as object) },
+  adTextPhone: { fontSize: 12, lineHeight: 15 },
   adMoreText: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as never, ...webOnly({ fontVariantNumeric: 'tabular-nums' } as object) },
 }));
 

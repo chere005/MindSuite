@@ -1,12 +1,12 @@
 import { RING, ringPad } from '../../ring';
 import React, { useRef, useState } from 'react';
-import { StyleSheet, type View } from 'react-native';
+import { StyleSheet, type View, useWindowDimensions } from 'react-native';
 import { useDomBits } from './scheduleDom';
 import { itemColor, spanBox, timeLabel, type AllDayChip, type CalmindCell, type DayView } from '@planmind/core';
 import type { PanelContext } from '../../store';
-import { Box, Txt } from '../../ui';
-import { INSET, onGrid, type Win } from './scheduleGeom';
-import { SHORT_UP, calPaint, s } from './scheduleStyles';
+import { Box, Txt, isWeb } from '../../ui';
+import { INSET, halfLine, onGrid, type Win } from './scheduleGeom';
+import { SHORT_UP, calPaint, s, GRID_SCALE } from './scheduleStyles';
 
 /**
  * CalMind's events on the Day: faint, under the planner's own entries, and never a control (a tap or a hover goes through a card to the
@@ -14,7 +14,11 @@ import { SHORT_UP, calPaint, s } from './scheduleStyles';
  * (core spanBox and calmindCells), since CalMind's times are not on the quarter hours; overlapping ones share their lane's width. The
  * all-day ones are a read-only strip above the timeline (#171), outside the grid, so nothing in it moves a timed card or a slot.
  */
+/** How far the all-day chips' words, and their rows, follow the text setting. */
+const ROW_SCALE = 1.35;
+
 export function CalCard({ cell, color, win, width, height, phone }: { cell: CalmindCell; color: string; win: Win; width: number; height: number; phone: boolean }) {
+  const larger = Math.min(Math.max(1, useWindowDimensions().fontScale || 1), GRID_SCALE);
   const { event } = cell;
   // The same function that seats the planner's own entries, so the two cannot drift apart.
   const at = spanBox(event.start, event.length, win);
@@ -32,18 +36,23 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
   // The planner's own entries give up their padding on a compact phone (scheduleStyles' evTight), so the words here start where theirs do.
   const pad = roomy ? 4 : phone && at.n > 1 ? 0 : 2;
   // A phone's lines are 18px: no more of them than the card holds.
-  const lines = phone ? Math.max(1, Math.min(steps, Math.floor((h - 2 - 2 * pad) / 18))) : steps;
+  const lines = phone ? Math.max(1, Math.min(steps, Math.floor((h - 2 - 2 * pad) / (18 * larger)))) : steps;
   const hideTime = phone || box.width < 96 || chip;
+  // A phone app's one-line card: the line ends inside its two 1pt borders, as the planner's half-hour cards do. A browser cuts
+  // no letters in a shorter line, so it keeps that one.
+  const tight = !isWeb && phone && oneLine && !chip ? halfLine(h - 2, 18, larger, GRID_SCALE) : null;
+  const lifted = tight ? { transform: [{ translateY: tight.lift }] } : null;
   return (
     <Box className="day-cal" role="listitem" data={{ c: color, span: cell.span, cal: event.color, clip: at.clip, n: at.n, y: at.y, h: at.h, x: cell.x, w: cell.w }}
       aria-label={`CalMind${cell.owners.length === 2 ? ', both of you' : ''}: ${event.text}, ${timeLabel(event.start)} to ${timeLabel(end)}`}
       style={[s.cal, onGrid(box, width, height), phone && { paddingHorizontal: 6 }]}>
       <Box className="day-cal-in" style={[inline(s.calIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe, paddingTop: ringPad(pad), paddingBottom: ringPad(pad) },
         clip.includes('top') && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, clip.includes('bottom') && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-        oneLine && !chip && { alignItems: 'center', paddingTop: 0, paddingBottom: 0 }, chip && { overflow: 'visible' }]}>
-        <Txt className="day-cal-time" style={[s.calTime, { color: paint.ink }, hideTime && { display: 'none' }]}>{timeLabel(event.start)}</Txt>
-        <Txt className="day-cal-text" style={[s.calText, { color: paint.ink, WebkitLineClamp: lines } as object, oneLine && s.calTextOne,
-          chip && { position: 'absolute', top: '50%', marginTop: SHORT_UP, right: 3, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: ringPad(5), borderRadius: 3, backgroundColor: paint.bg, borderWidth: RING, borderColor: paint.border, lineHeight: 15 }]}>{event.text}</Txt>
+        oneLine && !chip && { alignItems: 'center', paddingTop: 0, paddingBottom: 0 }, tight && s.evHalfNative, chip && { overflow: 'visible' }]}>
+        <Txt maxFontSizeMultiplier={tight?.cap ?? GRID_SCALE} className="day-cal-time" style={[s.calTime, { color: paint.ink }, hideTime && { display: 'none' }]}>{timeLabel(event.start)}</Txt>
+        <Txt maxFontSizeMultiplier={tight?.cap ?? GRID_SCALE} className="day-cal-text" style={[s.calText, { color: paint.ink, WebkitLineClamp: lines } as object, lifted, oneLine && s.calTextOne, oneLine && phone && !isWeb && s.calTextOnePhone,
+          chip && { position: 'absolute', top: '50%', marginTop: SHORT_UP, right: 3, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: ringPad(5), borderRadius: 3, backgroundColor: paint.bg, borderWidth: RING, borderColor: paint.border, lineHeight: phone && !isWeb ? 16 : 15 }]}
+          numberOfLines={isWeb ? undefined : oneLine || chip ? 1 : lines}>{event.text}</Txt>
       </Box>
     </Box>
   );
@@ -51,25 +60,28 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
 
 /** The strip of CalMind's all-day events above the timeline: absent (no element at all) when the day has none. A lane with more than fits ends in a "+N" that lists what it hides. */
 export function AllDayStrip({ chips, view, ctx, barOver }: { chips: readonly AllDayChip[]; view: DayView; ctx: PanelContext; barOver: boolean }) {
+  const larger = Math.min(Math.max(1, useWindowDimensions().fontScale || 1), ROW_SCALE);
   const [width, setWidth] = useState(0);
   if (!chips.length) { return null; }
+  // The all-day rows grow with the text setting, as far as their words do.
+  const row = Math.round(22 * larger);
   const rows = Math.max(...chips.map(c => c.row)) + 1;
   const n = Math.min(Math.max(view.lanes.length, 1), 4), lw = width / n;
   return (
     <Box className="day-allday" data={{ rows }} style={[s.allday, barOver && s.barOver]}>
-      <Txt className="day-allday-gut" aria-hidden style={s.alldayGut}>all day</Txt>
-      <Box className={`day-allday-chips n${n}`} role="list" aria-label="CalMind all-day events" style={[s.alldayChips, { height: rows * 22 }]} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
+      <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-allday-gut" aria-hidden style={s.alldayGut}>all day</Txt>
+      <Box className={`day-allday-chips n${n}`} role="list" aria-label="CalMind all-day events" style={[s.alldayChips, { height: rows * row }]} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
         {chips.map((chip, i) => {
-          const box = { left: chip.lane * lw + 1, top: chip.row * 22 + 1, width: Math.max(0, chip.span * lw - 2) };
+          const box = { left: chip.lane * lw + 1, top: chip.row * row + 1, width: Math.max(0, chip.span * lw - 2) };
           const where = { row: chip.row, lane: chip.lane, span: chip.span };
           if (!chip.cell) {
             const names = chip.hidden.map(h => h.text).join(', ');
             const paint = calPaint(undefined, view.lanes[chip.lane]!.color);
             return (
               <Titled key={`more:${chip.lane}:${chip.row}`} title={names} className="day-ad day-ad-more" role="listitem" data={{ ...where, c: view.lanes[chip.lane]!.color }} aria-label={`${chip.more} more CalMind all-day events: ${names}`}
-                style={[s.ad, box]}>
+                style={[s.ad, box, larger > 1 && { height: row - 2 }]}>
                 <Box className="day-ad-in" style={[inline(s.adIn), inline(s.adMoreIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.border }]}>
-                  <Txt className="day-ad-text" style={[s.adText, s.adMoreText, { color: paint.ink }]}>{`+${chip.more}`}</Txt>
+                  <Txt maxFontSizeMultiplier={ROW_SCALE} className="day-ad-text" style={[s.adText, ctx.phone && s.adTextPhone, s.adMoreText, { color: paint.ink }]}>{`+${chip.more}`}</Txt>
                 </Box>
               </Titled>
             );
@@ -79,9 +91,9 @@ export function AllDayStrip({ chips, view, ctx, barOver }: { chips: readonly All
           const paint = calPaint(item.color, color);
           return (
             <Titled key={`${item.id}:${i}`} title={item.text} className="day-ad" role="listitem" data={{ ...where, c: color, cal: item.color }} aria-label={`CalMind all day${owners.length === 2 ? ', both of you' : ''}: ${item.text}`}
-              style={[s.ad, box]}>
+              style={[s.ad, box, larger > 1 && { height: row - 2 }]}>
               <Box className="day-ad-in" style={[inline(s.adIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe }]}>
-                <Txt className="day-ad-text" style={[s.adText, { color: paint.ink }]}>{item.text}</Txt>
+                <Txt maxFontSizeMultiplier={ROW_SCALE} className="day-ad-text" style={[s.adText, ctx.phone && s.adTextPhone, { color: paint.ink }]} numberOfLines={isWeb ? undefined : 1}>{item.text}</Txt>
               </Box>
             </Titled>
           );

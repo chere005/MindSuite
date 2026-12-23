@@ -68,6 +68,8 @@ export function Txt({ className, data: d, id, style, children, heading, numberOf
   style?: StyleProp<TextStyle>; children?: React.ReactNode; heading?: 1 | 2 | 3; numberOfLines?: number; role?: string; 'aria-hidden'?: boolean; 'aria-live'?: 'polite' | 'assertive' | 'off';
   /** Typography's phone size step. */
   step?: 'keep';
+  /** A fixed shape's words follow the text setting only so far. */
+  maxFontSizeMultiplier?: number;
 }) {
   const roleProps = heading ? { role: 'heading', 'aria-level': heading } : role ? { role } : {};
   return <Text {...roleProps as object} {...(isWeb ? { id, dataSet: data(d ?? {}) } as object : { testID: id })} numberOfLines={numberOfLines} style={[cls(className), s.txt, style, heading ? s.heading : null] as any} {...rest}>{children}</Text>;

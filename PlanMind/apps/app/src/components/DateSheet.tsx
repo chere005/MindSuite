@@ -205,7 +205,7 @@ const s = themed(() => StyleSheet.create({
   week: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: ringPad(16), borderWidth: RING, borderColor: 'transparent', borderRadius: 999 },
   months: { gap: 6 },
   monthRow: { flexDirection: 'row', gap: 6 },
-  month: { flex: 1, minWidth: 0, height: 44, borderWidth: RING, borderColor: 'transparent', borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  month: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: RING, borderColor: 'transparent', borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   today: { borderColor: T.accent },
   current: { backgroundColor: T.accent, borderColor: T.accent },
   text: { fontSize: 14, color: T.text, fontFamily: FONT },

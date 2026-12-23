@@ -154,8 +154,8 @@ export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, on
                   testID={income ? 'category-income' : `category-opt-${choice.id}`}
                 >
                   <Dot colors={[income ? T.positive : group?.color ?? T.faint]} size={12} />
-                  <Text style={styles.rowText} numberOfLines={1}>{choice.name}</Text>
-                  {group && <Text style={[styles.rowGroup, wide && styles.wideGroup]} numberOfLines={1}>{group.name}</Text>}
+                  <Text style={[styles.rowName, wide ? styles.nameFill : styles.nameFirst]} numberOfLines={1}>{choice.name}</Text>
+                  {group && <Text style={[styles.rowGroup, wide ? styles.wideGroup : styles.groupGives]} numberOfLines={1}>{group.name}</Text>}
                 </Pressable>
               );
             })}
@@ -210,6 +210,11 @@ const styles = StyleSheet.create({
   // a line thicker than its corners.
   last: { borderBottomWidth: 0 },
   rowText: { color: T.text, fontSize: 16, flex: 1 },
+  rowName: { color: T.text, fontSize: 16 },
+  nameFill: { flex: 1 },
   wideGroup: { maxWidth: '42%' },
+  // A phone: the category keeps its room, and a long group name ends in an ellipsis.
+  nameFirst: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
+  groupGives: { flexShrink: 1000, minWidth: 0 },
   nothing: { color: T.dim, fontSize: 15, padding: SPACE.lg },
 });

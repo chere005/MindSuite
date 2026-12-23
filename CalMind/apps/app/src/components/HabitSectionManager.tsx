@@ -139,7 +139,7 @@ const s = themed(() => StyleSheet.create({
   h2: { color: T.text, fontSize: 18, fontWeight: '500' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   addField: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 44 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   grip: { width: 22, alignItems: 'center', justifyContent: 'center' },
   gripText: { color: T.muted, fontSize: 15, userSelect: 'none' },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
