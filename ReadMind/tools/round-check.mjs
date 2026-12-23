@@ -83,7 +83,8 @@ function mss_app_gate_with(array $site, string $app, array $opts): ?array {
     $as = (string) ($_GET['as'] ?? $_COOKIE['round_as'] ?? '');
     if (!in_array($as, $themes, true)) { $as = $themes[0]; }
     if (isset($_GET['as'])) { setcookie('round_as', $as, ['path' => '/']); }
-    return ['user' => 'reader-' . $as, 'csrf' => str_repeat('c', 32)];
+    $reader = "reader-$as";
+    return ['user' => $reader, 'csrf' => str_repeat('c', 32)];
 }
 `;
 
