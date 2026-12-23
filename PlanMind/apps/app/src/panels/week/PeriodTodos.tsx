@@ -380,7 +380,7 @@ const ts = themed(() => StyleSheet.create({
   addTitlePhone: { fontSize: 16 },
   addCount: { flexShrink: 0, fontSize: 11, color: T.dim },
   go: { display: 'flex', flexShrink: 0, height: 24, paddingHorizontal: 10, borderRadius: 999, borderWidth: 0, backgroundColor: T.accent, color: T.accentInk, fontFamily: FONT, fontSize: 12, fontWeight: '600', alignItems: 'center', justifyContent: 'center', ...Platform.select({ web: { cursor: 'pointer' } as object, default: {} }) } as ViewStyle,
-  goPhone: { height: 28 },
+  goPhone: { height: 'auto', minHeight: 28 },
   goText: { color: T.accentInk, fontSize: 12, fontWeight: '600' },
   gone: { display: 'none' },
   check: { position: 'relative', flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
@@ -391,6 +391,6 @@ const ts = themed(() => StyleSheet.create({
   field: { flexGrow: 1, flexShrink: 1, flexBasis: 60, paddingVertical: 6, fontSize: 14, lineHeight: 19.6 },
   fieldPhone: { fontSize: 16 },
   date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
-  datePhone: { width: 118, height: 30 },
+  datePhone: { width: 118, height: 'auto', minHeight: 30 },
   errorPad: { paddingLeft: 36 },
 }));

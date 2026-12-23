@@ -335,7 +335,7 @@ const ps = themed(() => StyleSheet.create({
   move: { minWidth: 24, height: 24, paddingHorizontal: ringPad(4), borderWidth: RING, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   moveOff: { opacity: 0.35 },
   movesPhone: { gap: 4 },
-  movePhone: { position: 'relative', minWidth: 32 },
+  movePhone: { position: 'relative', minWidth: 32, height: 'auto', minHeight: 24 },
   moveText: { fontSize: 13, lineHeight: 14 },
   // A message under a cell hangs below it instead of making the line taller.
   error: { position: 'absolute', top: '100%', left: (isWeb ? 'calc(0px - var(--ring, 1px))' : -1) as number, right: (isWeb ? 'calc(0px - var(--ring, 1px))' : -1) as number, zIndex: 6, marginTop: 3, paddingVertical: ringPad(3), paddingHorizontal: ringPad(8), backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 6, fontSize: 11, lineHeight: 14 },
