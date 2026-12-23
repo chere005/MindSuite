@@ -19,8 +19,8 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2), arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const SHOTS = arg('--shots') || '', LOOK = args.includes('--look');
 const WIDTHS = (arg('--only') || '320,390,430,1280').split(',').map(Number);
-/** The wide layout's sizes, as written before the phone's steps. */
-const WIDE = { 'recipe-row': 15, 'wide-search-field': 14, 'shopping-add': 16, 'pantry-add': 16 };
+/** The wide layout's sizes, as written before the phone's steps (a recipe's name is 17 since the list pages' indents, 2026-12-23). */
+const WIDE = { 'recipe-row': 17, 'wide-search-field': 14, 'shopping-add': 16, 'pantry-add': 16 };
 
 const ts = createRequire(join(ROOT, 'x.js'))('typescript');
 const source = readFileSync(join(process.env.CALMIND_REPO || join(ROOT, '../CalMind'), 'e2e/phonetext-check.ts'), 'utf8');

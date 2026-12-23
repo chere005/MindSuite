@@ -18,6 +18,7 @@ import { themed, T } from '../theme';
 import { Field, Pill, Scroll } from '../ui';
 import { PickBar } from '../components/PickBar';
 import { TickBox } from '../components/chefui';
+import { useListText, useMark } from '../listlayout';
 import { useToast } from '../components/Toast';
 import { OCR_UNSUPPORTED, ocrImages, ocrSupported, pickPhotoUris } from '../components/ocr';
 import { EMPTY_SHOPPING, applyOps, listOf, newRow, toggleCartOp, type ListKind } from '../chefflows';
@@ -59,6 +60,10 @@ export function WideShopping({ openRowId, onOpenRow, doneOpen, onDoneShopping }:
   const add = useAdder('shopping');
   const [field, setField] = useState('');
   const [selecting, setSelecting] = useState(false);
+  const sizes = useListText();
+  const box = useMark('box');
+  // The box's target reaches as far as the large one's did (50 by 38), and no further than the words.
+  const mark = { size: box.size, raise: box.raise, left: 2, right: 11, slop: { top: (38 - box.size) / 2, bottom: (38 - box.size) / 2, left: 50 - 11 - box.size - 2, right: 0 } };
   const [selected, setSelected] = useState<string[]>([]);
   const rows = list?.rows ?? [];
   const runs = useMemo(() => aisleRuns(rows.map((r) => ({ text: r.payload.text, row: r }))), [rows]);
@@ -95,14 +100,14 @@ export function WideShopping({ openRowId, onOpenRow, doneOpen, onDoneShopping }:
           {rows.length === 0 && <Text style={s.empty}>{EMPTY_SHOPPING}</Text>}
           {runs.map((g) => (
             <View key={g.aisle} style={s.group}>
-              <Text testID={`shopping-aisle-${g.aisle}`} style={s.aisle}>{g.aisle}</Text>
+              <Text step="keep" testID={`shopping-aisle-${g.aisle}`} style={[s.aisle, sizes.aisle]}>{g.aisle}</Text>
               {g.rows.map(({ row }) => (
                 <Pressable key={row.id} testID="shopping-row" accessibilityRole="button" onPress={() => onOpenRow(row.id)}
                   style={(st: PressableStateCallbackType) => [s.row, openRowId === row.id && s.rowOpen, (st as { hovered?: boolean }).hovered && s.rowHover]}>
                   {selecting
-                    ? <TickBox round testID="shopping-pick" on={picked.includes(row.id)} label={`Select ${row.payload.text}`} onPress={() => toggle(row.id)} />
-                    : <TickBox testID="shopping-cart" on={row.payload.done} label={`${row.payload.text} in my cart`} onPress={() => mutate((e) => applyOps(e, [toggleCartOp(row)]))} />}
-                  <Text style={[s.rowText, s.shoppingText, row.payload.done && s.rowDone]}>{row.payload.text}</Text>
+                    ? <TickBox round list={mark} testID="shopping-pick" on={picked.includes(row.id)} label={`Select ${row.payload.text}`} onPress={() => toggle(row.id)} />
+                    : <TickBox list={mark} testID="shopping-cart" on={row.payload.done} label={`${row.payload.text} in my cart`} onPress={() => mutate((e) => applyOps(e, [toggleCartOp(row)]))} />}
+                  <Text step="keep" style={[s.rowText, s.shoppingText, sizes.line, row.payload.done && s.rowDone]}>{row.payload.text}</Text>
                 </Pressable>
               ))}
             </View>

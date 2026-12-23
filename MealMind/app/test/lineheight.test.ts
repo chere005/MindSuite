@@ -14,6 +14,7 @@ const ALLOWED: Record<string, string> = {
   "chrome.tsx inline": "no set line where the bar chose the title's size; 19 or 26 only where it chose none (a wide layout)",
   "screens/Settings.tsx pkX": "a single ×",
   "ui.tsx inline": "the single glyph of a round button, centred in the circle",
+  "listlayout.ts inline": "computed: at least 1.26 times the size it stands beside (tools/list-layout.mjs measures the lines drawn)",
 };
 
 /** Typography.tsx's map of a written size to a phone's. */
