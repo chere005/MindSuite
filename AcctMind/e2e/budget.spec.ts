@@ -397,7 +397,8 @@ test('the box is small, centred under what was tapped, and never off-screen', as
  * The arithmetic is core's — `lineTone` and `stillNeeded`, replayed from
  * spec/budget.json. What is only checkable here is that the screen ASKS it:
  * that the fourth column is wired to `needs` rather than to budget, that the
- * checkbox writes `snoozed`, and that each verdict reaches the right colour.
+ * tap on the name writes the snooze (2026-12-23; a checkbox before), and that each verdict reaches the right
+ * colour, which Available alone carries since the same day.
  *
  * These read the COMPUTED COLOUR, not visibility. Every one of these states
  * has the same numbers on screen, laid out identically, all "visible" — the
@@ -406,14 +407,14 @@ test('the box is small, centred under what was tapped, and never off-screen', as
  * same lesson from the other direction.
  */
 const TONE = {
-  snoozed: 'rgb(72, 72, 74)',
+  snoozed: 'rgb(110, 110, 116)',
   over: 'rgb(255, 69, 58)',
   short: 'rgb(240, 180, 41)',
   funded: 'rgb(48, 209, 88)',
 };
 
 const colourOf = (page: Page, id: string) =>
-  page.getByTestId(`line-budgeted-${id}`).evaluate((el) => getComputedStyle(el).color);
+  page.getByTestId(`line-available-${id}`).evaluate((el) => getComputedStyle(el).color);
 
 test('Needs is its own stored number, beside budgeted and not the same as it', async ({ page }) => {
   const line = await seed(page);
@@ -502,7 +503,7 @@ test('overspending is red, and beats being short', async ({ page }) => {
 
 test('a line is two lines, so the name and the numbers both fit', async ({ page }) => {
   // The owner, 2026-09-15: "always make this two lines". One row could not hold
-  // them — four money columns, the snooze box and the grip left the name 52
+  // them — four money columns, a snooze box and the grip left the name 52
   // points on a phone and drew `New line` as `New li…`, and widening the name
   // truncated the numbers instead.
   //
@@ -537,32 +538,3 @@ test('a line is two lines, so the name and the numbers both fit', async ({ page 
     expect(cell.client, col).toBeGreaterThanOrEqual(cell.scroll);
   }
 });
-
-test('the snooze box sits under the first letter of the name', async ({ page }) => {
-  // The owner, 2026-09-15: "put the snooze button under the category name." It sat
-  // at the right margin and read as an afterthought; at the head of the row
-  // it reads the way a checkbox does everywhere else — a thing you tick about
-  // the name beside it.
-  //
-  // ALIGNED with the name, not left of it. The owner refined the placement on
-  // 2026-09-16 — "immediately under the M in Milk" — and the row became two
-  // lines, so the box moved onto the numbers line with its left edge on the
-  // name's. This read `<` until then, which is the same claim about a row
-  // that no longer exists.
-  const line = await seed(page);
-  const box = await page.getByTestId(`line-snooze-${line}`).boundingBox();
-  const name = await page.getByTestId(`line-name-${line}`).boundingBox();
-  expect(Math.abs(box!.x - name!.x), 'the box starts where the name does').toBeLessThanOrEqual(1);
-
-  // Under the CATEGORY name, not out at the margin: within a grip's width of
-  // where the heading's own text starts.
-  const head = await page.getByTestId('category-head-' + (await catId(page))).boundingBox();
-  expect(box!.x).toBeGreaterThan(head!.x);
-  expect(box!.x - head!.x).toBeLessThan(60);
-});
-
-/** The one category `seed` made. */
-async function catId(page: Page): Promise<string> {
-  const s = await stored(page) as Stored;
-  return s.categories.filter((c) => c.deleted !== true).slice(-1)[0]?.id ?? '';
-}

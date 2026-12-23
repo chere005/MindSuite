@@ -18,6 +18,10 @@
  * The category's own row shows those three summed over its lines, so a
  * folded category still answers the question the tab exists for.
  *
+ * A NAME IS THE SNOOZE (the owner, 2026-12-23): tap a budget item's name to snooze it for the month and again to wake it;
+ * its name and amounts turn gray. Press and hold, or right click, opens its budget actions. This replaces the snooze box
+ * of 2026-09-16, and each section is one soft block with no lines inside it.
+ *
  * EVERYTHING IS EDITED HERE. The owner, 2026-09-15: "get rid of the edit screen
  * for budget, everything can be edited from the screen itself." There was a
  * `LineEditor` modal that owned renaming and deleting a line; it is gone, and
@@ -28,8 +32,8 @@
 import { RING, ringPad } from './ring';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
-import { Text, TextInput, usePhoneText } from './Typography';
-import { budgetColumns, type BudgetColumns } from './budgetColumns';
+import { PHONE_STEPS, Text, TextInput, usePhoneText } from './Typography';
+import { BOLD, amountWidth, budgetColumns, type BudgetColumns } from './budgetColumns';
 import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -210,7 +214,7 @@ export function BudgetScreen({
   onRenameCategory: (category: Category, name: string) => void;
   /** Edit mode only, and both are armed by a first press — see `DoubleTap`. */
   onDeleteLine: (line: Line) => void;
-  /** The checkbox beside a line: stop it asking for money, or start again. */
+  /** A tap on a line's name: stop it asking for money, or start again. */
   onSnoozeLine: (line: Line, next: boolean) => void;
   /** Tombstones the category AND its lines, and un-files its transactions. */
   onDeleteCategory: (category: Category) => void;
@@ -238,7 +242,7 @@ export function BudgetScreen({
   ) => void;
   onBalanceSpending?: (() => void) | undefined;
 }) {
-  // Read-only: no pencil, no +, no pick bar, no snooze box, amounts are plain text.
+  // Read-only: no pencil, no +, no pick bar, no snoozing, amounts are plain text.
   const readOnly = useIsReadOnly();
   const [picking, setPicking] = useState(false);
   const [view, setView] = useState<string | null>(null);
@@ -322,9 +326,8 @@ export function BudgetScreen({
    */
   const phone = usePhoneText();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  // What a line's numbers have: the list's padding, the row's own, then (for four) the snooze box they stand beside.
-  const inner = windowWidth - 2 * SPACE.lg - SPACE.xs;
-  const spare = inner - (LINE_INDENT + 22 + SPACE.xs);
+  // What a line's numbers have: the screen less the block's margin and padding, less the line's indent.
+  const spare = windowWidth - 2 * SPACE.sm - 2 * SPACE.md - LINE_INDENT;
   const columns = !phone ? null : budgetColumns(
     [
       lines.map((l) => formatAmount(l.needs)),
@@ -332,8 +335,12 @@ export function BudgetScreen({
       [...lines.map((l) => formatAmount(spentOn(l.id))), formatAmount(total(loose))],
       [...lines.map((l) => formatAmount(availableOf(budgetOf(l), spentOn(l.id), carryOf(l)))), formatAmount(total(loose))],
     ],
-    spare - 3 * SPACE.xs, (spare - SPACE.xs) / 2, COL, fontScale,
+    spare - 3 * SPACE.xs, Math.floor((spare - SPACE.xs) / 2), fontScale,
   );
+  // The three totals share one row; where they will not fit at their size they step down, and past that they wrap.
+  const totalsWide = [available, assigned, held]
+    .reduce((sum, cents) => sum + amountWidth(formatAmount(cents), PHONE_STEPS.body * fontScale) * BOLD, 2 * SPACE.md);
+  const totalStep = totalsWide > windowWidth - 2 * SPACE.lg ? 'small' : 'body';
 
   const noneLine: Line = {
     id: 'none', name: 'No Category', category: NONE, budget: 0, needs: 0, snoozed: false,
@@ -512,35 +519,32 @@ export function BudgetScreen({
           reading that you pick a budget before you read it; in use the
           opposite is true, because the figures are what the tab is OPENED
           for and the view and the month are changed occasionally. */}
-      <BarRow>
-        <View style={styles.totals}>
+      {/* Amount above its label, the three in one even row (the owner, 2026-12-23; side by side before). */}
+      <View style={styles.totals}>
           {/* AVAILABLE, ASSIGNED, ACCOUNT — the owner, 2026-09-21, reversing the
               2026-09-18 order. The arithmetic still reads left to right, as
               available = account − assigned did, but the ANSWER now comes
               first: the one figure that decides whether there is money to
-              spend is the one your eye lands on. Amount-then-label on all
-              three, so they read as one row rather than three kinds of
-              thing. */}
+              spend is the one your eye lands on. */}
           {/* ONE COLOURED NUMBER, and only this one. Account carried a tone
               too until today, so two of the three went red together on a
               short month and neither stood out — a colour that appears on
               everything says nothing. Available is the figure that is
               actually good or bad news; the other two are just facts. */}
-          <Text style={styles.total} testID="budget-available-line">
-            <Money style={styles.total} cents={available} testID="budget-available" tone /> Available
+          <Text step="keep" style={styles.total} testID="budget-available-line">
+            <Money style={styles.totalNum} step={totalStep} cents={available} testID="budget-available" tone />{'\n'}Available
           </Text>
-          <Text style={styles.total} testID="budget-assigned">
-            {formatAmount(assigned)} Assigned
+          <Text step="keep" style={styles.total} testID="budget-assigned">
+            <Text step={totalStep} style={styles.totalNum}>{formatAmount(assigned)}</Text>{'\n'}Assigned
           </Text>
-          <Text style={styles.total} testID="budget-account-line">
-            <Money style={styles.total} cents={held} testID="budget-account" /> Account
+          <Text step="keep" style={styles.total} testID="budget-account-line">
+            <Money style={styles.totalNum} step={totalStep} cents={held} testID="budget-account" />{'\n'}Account
           </Text>
-        </View>
-      </BarRow>
+      </View>
       {(overspent > 0 || balanceSpending !== undefined) && (
         <View style={styles.coverageRow}>
           {overspent > 0 && (
-            <Text style={styles.coverage} testID="budget-overspent">
+            <Text step="keep" style={styles.coverage} testID="budget-overspent">
               {formatAmount(overspent)} overspent
             </Text>
           )}
@@ -550,7 +554,7 @@ export function BudgetScreen({
               accessibilityRole="button" accessibilityState={{ disabled: !canBalance }}
               style={[styles.textButton, styles.balanceButton]} testID="budget-balance-spending"
             >
-              <Text style={[styles.textButtonLabel, !canBalance && styles.textButtonDisabled]}>Balance categorized spending</Text>
+              <Text step="keep" style={[styles.textButtonLabel, !canBalance && styles.textButtonDisabled]}>Balance categorized spending</Text>
             </Pressable>
           )}
         </View>
@@ -575,7 +579,7 @@ export function BudgetScreen({
           >
             <Arrow to="left" size={13} color={T.accent} />
           </Pressable>
-          <Text style={styles.monthName} testID="budget-month">{monthName(budgetMonth)}</Text>
+          <Text step="body" style={styles.monthName} testID="budget-month">{monthName(budgetMonth)}</Text>
           <Pressable
             onPress={() => onBudgetMonth(stepMonth(budgetMonth, 1))}
             style={styles.monthArrow}
@@ -659,7 +663,7 @@ export function BudgetScreen({
           zero would just restate the same number a second time.
         */}
         {showNone && (
-          <View testID="category-section-none" style={styles.section}>
+          <View testID="category-section-none" style={[styles.section, !collapsed.includes(NONE) && styles.sectionOpen]}>
             <View style={styles.head}>
               <Pressable
                 onPress={() => toggle(NONE)}
@@ -671,10 +675,12 @@ export function BudgetScreen({
                 accessibilityHint="Hold to fold or unfold every category"
                 testID="category-head-none"
               >
-                <View style={styles.chev}><Arrow to={collapsed.includes(NONE) ? 'right' : 'down'} /></View>
-                <Dot colors={[T.faint]} size={11} />
-                <Text style={styles.headName} numberOfLines={1}>No category</Text>
-                <Money style={styles.headNum} cents={total(loose)} testID="category-none-total" tone />
+                <View style={styles.headCaret}>
+                  <View style={styles.chev}><Arrow to={collapsed.includes(NONE) ? 'right' : 'down'} /></View>
+                  <Dot colors={[T.faint]} size={11} />
+                </View>
+                <Text step="body" style={[styles.headName, styles.headNameNone]} numberOfLines={1}>No category</Text>
+                <Money style={styles.headNum} step="small" cents={total(loose)} testID="category-none-total" tone />
               </Pressable>
             </View>
             {!collapsed.includes(NONE) && (
@@ -740,7 +746,8 @@ export function BudgetScreen({
         count={picked.length}
         onAll={() => setPicked(visible)}
         onClear={() => setPicked([])}
-        extras={<AssignmentButtons prefix="budget-assign" off={picked.length === 0} onAssign={(mode) => assign(pickedLines(), mode)} />}
+        spread
+        extras={<AssignmentButtons prefix="budget-assign" tall off={picked.length === 0} onAssign={(mode) => assign(pickedLines(), mode)} />}
       />}
       {assignment !== null && actionRows.length > 0 && (
         <AssignmentMenu
@@ -869,7 +876,7 @@ function CategorySection({
   const carried = rows.reduce((n, l) => n + carryOf(l), 0);
 
   return (
-    <View testID="category-section" style={styles.section}>
+    <View testID="category-section" style={[styles.section, !shut && rows.length > 0 && styles.sectionOpen]}>
       {/* The boundary ABOVE this heading: the end of whatever is drawn over
           it. Every entry carries its own line this way, so the last one in
           the list is the only case the screen has to draw itself. */}
@@ -921,9 +928,10 @@ function CategorySection({
               accessibilityLabel={`${edit ? 'Rename' : 'Budget actions for'} ${category.name || 'Untitled'}`}
               testID={`category-action-${category.id}`}
             >
-              <Text style={styles.headName} numberOfLines={1}>{category.name || 'Untitled'}</Text>
+              <Text step="body" style={styles.headName} numberOfLines={1}>{category.name || 'Untitled'}</Text>
               <Money
                 style={styles.headNum}
+                step="small"
                 cents={availableOf(budgeted, spent, carried)}
                 testID={`category-available-${category.id}`}
                 tone
@@ -1095,15 +1103,28 @@ function LineRow({
   dy: number;
   /**
    * A row with NO RECORD behind it — the No Category line. It draws the
-   * same four columns, but a snooze box that snoozes nothing and amounts
-   * that open a pad with nothing to write into are controls that lie, so
-   * neither is drawn; the box's width stays, so the columns line up.
+   * same four columns, but a name that snoozes nothing and amounts that
+   * open a pad with nothing to write into are controls that lie, so its
+   * name and amounts are plain text.
    */
   fixed?: boolean;
 }) {
   const locked = fixed || useIsReadOnly();
   const columns = useContext(Columns);
-  const cell = (i: number) => [styles.rowNum, toneStyle(tone), columnWidth(columns, i)];
+  // Only Available carries the line's tone; the other three are muted, and a snoozed line is gray throughout.
+  const cell = (i: number) => [
+    styles.rowNum,
+    i === 3 ? [styles.rowAvailable, toneStyle(tone)] : tone === 'snoozed' ? styles.toneSnoozed : null,
+    columnWidth(columns, i),
+  ];
+  const nameRef = useRef<View>(null);
+  // The menu hangs under the name, wherever the press, the key or the screen reader came from.
+  const openActions = () => {
+    if (onAssignments === undefined) return;
+    const node = nameRef.current;
+    if (node === null) { onAssignments({ x: NaN, y: NaN }); return; }
+    node.measureInWindow((x, y, w, h) => onAssignments({ x: x + Math.min(w, TAP * 3) / 2, y: y + h }));
+  };
   const numStep = columns === null ? undefined : columns.kind === 'two' ? 'small' : columns.step;
   const pick = { line, spent, budgeted, carry, set };
   // One word, from core. Four colours decided in a component is four chances
@@ -1111,43 +1132,24 @@ function LineRow({
   // The line is handed over wearing THIS SET's amount, so a month where the
   // groceries are unfunded reads red there and nowhere else.
   const tone = lineTone({ needs: line.needs, snoozed, budget: budgeted }, spent, carry);
+  const asleep = tone === 'snoozed';
+  const shownName = line.name === '' ? 'Untitled' : line.name;
+  const nameText = <Text step="body" style={[styles.rowName, asleep && styles.toneSnoozed]} numberOfLines={1}>{shownName}</Text>;
   return (
     <Animated.View
       style={[
         styles.row,
         lifted && styles.rowLifted,
-        picked && styles.rowPicked,
         { transform: [{ translateY: dy }], zIndex: lifted ? 2 : 0 },
       ]}
       testID={`line-row-${line.id}`}
     >
+      {/* The picked tint, drawn behind the line: it sits around the name and amounts rather than the gap above them. */}
+      {picked && <View style={styles.rowPicked} pointerEvents="none" />}
       {/*
-        TWO LINES, always — the owner, 2026-09-15.
-        
-        One line could not hold them. Four money columns, the snooze box and
-        the grip left the NAME 52 points on a phone, which drew `New line` as
-        `New li…`; widening the name truncated the numbers instead, and a
-        truncated number is worse because it still looks like a number.
-        Neither is a trade worth making on the screen whose whole job is
-        showing what a thing is called and what it costs.
-        
-        Always, not below a breakpoint: a row that rearranges itself between
-        the Mac and the phone is two layouts to keep right, and the second one
-        is only ever seen when something has already gone wrong with it.
-      */}
-      <View style={styles.rowTop}>
-      {/*
-        THE SELECTOR, first on the line and drawn whether or not edit mode is
-        on — the ledger's dot, in the ledger's shape: ROUND, where the snooze
-        box below it is square. Two controls on one row that both tick need
-        to be told apart at a glance, and the same pair says the same thing
-        one tab over (see TransactionsScreen's `boxRound`).
-        
-        On the TOP line rather than beside the snooze box, because the
-        numbers line has 300 of a phone's 307 points spent on four money
-        columns — which is why the snooze box is absolutely positioned out
-        of the flow there. There is room up here, next to the name it picks.
-        
+        THE SELECTOR, beside both of the line's rows, and drawn whether or not edit mode is on — the ledger's dot, in the
+        ledger's shape.
+
         Never on the No Category row: there is no record to select.
       */}
       {locked || onPick === undefined ? <View style={styles.pickCol} /> : (
@@ -1159,93 +1161,76 @@ function LineRow({
           accessibilityLabel={picked ? `${line.name} selected` : `Select ${line.name}`}
           testID={`line-pick-${line.id}`}
         >
-          <View style={[styles.box, styles.boxRound, picked && styles.boxPicked]}>
-            {picked && <CheckMark size={10} color={T.bg} />}
+          <View style={[styles.box, picked && styles.boxPicked]}>
+            {picked && <CheckMark size={11} color={T.bg} />}
           </View>
         </Pressable>
       )}
+      <View style={styles.rowBody}>
       {/*
-        The grip, drawn faint and always occupying its space — hidden by
-        OPACITY, not by being absent, so turning edit mode on does not slide
-        every line name in the budget sideways. The Transactions tab learned
-        this the same way.
+        TWO LINES, always — the owner, 2026-09-15: four money columns and a name on one line cut one or the other short.
       */}
-      <View
-        style={[styles.grip, grip === undefined && styles.gripOff]}
-        pointerEvents={grip === undefined ? 'none' : 'auto'}
-        accessibilityLabel="Drag to reorder"
-        testID={`line-grip-${line.id}`}
-        {...(grip ?? {})}
-      >
-        <Text style={styles.gripText}>≡</Text>
-      </View>
-
-
+      <View style={styles.rowTop}>
       {naming ? (
-        <NameField
-          value={line.name}
-          style={[styles.rowName, styles.nameFill]}
-          onDone={onNamed}
-          testID={`line-name-input-${line.id}`}
-        />
-      ) : (
+        <View style={[styles.nameFill, styles.nameBox]}>
+          <NameField
+            value={line.name}
+            style={styles.rowName}
+            onDone={onNamed}
+            testID={`line-name-input-${line.id}`}
+          />
+        </View>
+      ) : edit ? (
         <Pressable
-          onPress={edit ? onName : onAssignments && ((event) => onAssignments(tapPoint(event)))}
-          {...(edit ? KEEP_FOCUS : {})}
-          style={[styles.nameFill, !edit && onAssignments && styles.lineAction]}
-          accessibilityRole={edit || onAssignments ? 'button' : undefined}
-          accessibilityLabel={edit ? `Rename ${line.name}` : onAssignments ? `Budget actions for ${line.name || 'Untitled'}` : undefined}
+          onPress={onName}
+          {...KEEP_FOCUS}
+          style={[styles.nameFill, styles.nameBox]}
+          accessibilityRole="button"
+          accessibilityLabel={`Rename ${line.name}`}
           testID={`line-name-${line.id}`}
         >
-          <Text style={styles.rowName} numberOfLines={1}>
-            {line.name === '' ? 'Untitled' : line.name}
-          </Text>
+          {nameText}
+        </Pressable>
+      ) : locked ? (
+        <View style={[styles.nameFill, styles.nameBox]} testID={`line-name-${line.id}`}>{nameText}</View>
+      ) : (
+        // The name is the snooze (the owner, 2026-12-23); holding it is the menu a tap used to open. Right click reaches
+        // the same menu through the row's own context menu.
+        <Pressable
+          onPress={() => onSnooze(!snoozed)}
+          onLongPress={openActions}
+          delayLongPress={LONG_PRESS_MS}
+          style={styles.nameFill}
+          accessibilityRole="button"
+          accessibilityState={{ selected: snoozed }}
+          aria-pressed={snoozed}
+          accessibilityLabel={snoozed ? `Wake ${shownName}` : `Snooze ${shownName}`}
+          accessibilityHint="Hold for budget actions"
+          accessibilityActions={[{ name: 'budgetActions', label: 'Budget actions' }]}
+          onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'budgetActions') openActions(); }}
+          testID={`line-name-${line.id}`}
+        >
+          <View ref={nameRef} style={styles.nameBox} testID={`line-snooze-${line.id}`}>{nameText}</View>
         </Pressable>
       )}
-
-
+      {/* The grip is at the right, so turning edit mode on moves no name sideways (2026-12-23; it sat in the indent). */}
+      {grip !== undefined && (
+        <View style={styles.grip} accessibilityLabel="Drag to reorder" testID={`line-grip-${line.id}`} {...grip}>
+          <Text style={styles.gripText}>≡</Text>
+        </View>
+      )}
       {edit && (
-        <DoubleTap
-          onConfirm={onDelete}
-          label={`Delete ${line.name}`}
-          testID={`line-delete-${line.id}`}
-        />
+        <View style={styles.rowDelete}>
+          <DoubleTap
+            onConfirm={onDelete}
+            label={`Delete ${line.name}`}
+            testID={`line-delete-${line.id}`}
+          />
+        </View>
       )}
       </View>
 
       <View style={[styles.rowNums, columns?.kind === 'two' && styles.wrap]}>
-      {/*
-        Snooze — on the NUMBERS line, its box starting exactly under the
-        first letter of the name above it (the owner, 2026-09-16: "immediately
-        under the M in Milk"). It sat first on line one until then, which
-        pushed the name 26pt right of every category heading and left the
-        checkbox floating against nothing.
-
-        ABSOLUTE, and that is the point: in the flow it would be 26 more
-        points on a line that already spends 300 of a phone's 307 on four
-        money columns, and the columns shrink first. A truncated number is
-        the one thing this row must never draw, so the control that is not a
-        number is the one taken out of the flex line.
-
-        A checkbox rather than a menu because it is a per-line yes/no flipped
-        often, and it is the one control here that changes nothing about the
-        money.
-      */}
-      {locked ? <View style={styles.snoozeCol} /> : (
-      <Pressable
-        onPress={() => onSnooze(!snoozed)}
-        style={styles.snoozeCol}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: snoozed }}
-        accessibilityLabel={snoozed ? `Wake ${line.name}` : `Snooze ${line.name}`}
-        testID={`line-snooze-${line.id}`}
-      >
-        <View style={[styles.box, snoozed && styles.boxOn]}>
-          {snoozed && <CheckMark size={10} color={T.bg} />}
-        </View>
-      </Pressable>
-      )}
-
       {/* What the line is AIMING at. Editable like the other two. */}
       <AmountCell
         onPress={(at) => onEditAmount(pick, 'needs', at)}
@@ -1302,6 +1287,7 @@ function LineRow({
           testID={`line-available-${line.id}`}
         />
       </AmountCell>
+      </View>
       </View>
     </Animated.View>
   );
@@ -1398,6 +1384,7 @@ function NameField({ value, style, onDone, testID }: {
         onDone(text.trim());
       }}
       onSubmitEditing={() => onDone(text.trim())}
+      step="body"
       style={[style, styles.nameField]}
       autoFocus
       selectTextOnFocus
@@ -1494,152 +1481,92 @@ function Money({ cents, style, testID, tone = false, step }: {
   );
 }
 
-/**
- * How far a LINE sits in from the list edge, so it reads as belonging to the
- * category above it.
- *
- * The category head carries its own name in this far with furniture: the
- * chevron, the colour dot, and a gap either side. The line block had none of
- * it and sat flush at the edge — which drew every line 47pt to the LEFT of the
- * category it belongs to, further out than the chevron, reading as a list with
- * a heading floating off to the right rather than a heading with lines under
- * it. Measured, not eyeballed: category name at x=63, line name at x=16.
- *
- * DERIVED from the four values the head lays out rather than typed as 47, so
- * resizing the dot or the gap moves both together instead of silently parting.
- *
- * The GRIP is drawn inside that indent rather than added to it, so turning
- * edit mode on moves nothing sideways.
- */
-const GRIP = 16;
-/*
- * A money column, now that the numbers have a LINE OF THEIR OWN.
- *
- * Four of these plus three gaps is 300 points, which fits the 327 a 390-point
- * phone leaves after the list's margins and a line's indent — with the name
- * no longer competing for any of it. It was 52 when all seven things shared
- * one row, which is what made `$1,234.56` a risk and the name unreadable.
- */
+/** A money column where the layout gives none of its own. */
 const COL = 72;
-const INDENT = 20 + SPACE.sm + 11 + SPACE.sm;
-/** The selector column, the ledger's width exactly (see its `pickCol`). */
-const PICK = 18;
 /**
- * How far a LINE sits in — the selector, the grip, and the gap after each.
- *
- * The owner, 2026-09-16: "move the budget items and their check marks further to
- * the left, closer to vertically aligned with the caret." So a line name
- * starts where the caret's own box ends rather than at INDENT (47) under the
- * category NAME. The lines read as a column under the carets now instead of
- * under the headings' text.
- *
- * DERIVED, and that is what matters here rather than the number it comes to.
- * Both controls are drawn INSIDE the indent, so edit mode slides nothing
- * sideways — and the SNOOZE BOX is positioned at this same x, because it has
- * to sit under the first letter of the name above it (the owner, same day:
- * "immediately under the M in Milk"). Adding the selector on 2026-09-21
- * moved the name 22 points right; typing the old 20 in two places is how the
- * box would have been left behind under nothing.
+ * How far a line's name and amounts sit in from its block's padding: the selector and the gap after it (the owner,
+ * 2026-12-23; it also held the grip from 2026-09-21).
  */
-const LINE_INDENT = PICK + SPACE.xs + GRIP + SPACE.xs;
+const LINE_INDENT = 28;
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: T.bg },
-  total: { color: T.dim, fontSize: 15 },
+  total: { color: T.dim, fontSize: 14, lineHeight: 20, flexShrink: 0 },
+  totalNum: { color: T.text, fontSize: 18, fontWeight: '600', lineHeight: 23, fontVariant: ['tabular-nums'] },
   // Never shrinks: its arrows are 44pt targets and its name is tabular so
   // that stepping through the year does not shuffle them. It shared this row
   // with a shrinkable view name until 2026-09-21 and has it to itself now.
-  monthRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 0 },
+  monthRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
   monthArrow: { minWidth: TAP, minHeight: TAP, alignItems: 'center', justifyContent: 'center' },
   // Tabular so stepping through the year does not shuffle the arrows about.
   monthName: {
-    color: T.text, fontSize: 15, fontWeight: '600',
-    minWidth: 130, textAlign: 'center', fontVariant: ['tabular-nums'],
+    color: T.text, fontSize: 18, fontWeight: '600',
+    minWidth: 160, textAlign: 'center', fontVariant: ['tabular-nums'],
   },
-  // `flex: 1` is what makes the wrap real: a row child with no width of its
-  // own grows to fit its content and overflows the bar instead of wrapping.
-  // Three figures arrived on 2026-09-18 and the third drew as `Availa` on a
-  // phone until this took the bar's width.
-  coverageRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm, marginHorizontal: SPACE.lg },
-  coverage: { color: T.dim, fontSize: 12 },
+  // The thin line between the totals and what is overspent.
+  coverageRow: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm, marginHorizontal: SPACE.lg,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.cardEdge,
+  },
+  coverage: { color: T.dim, fontSize: 14 },
   textButton: { minHeight: TAP, justifyContent: 'center' },
   balanceButton: { marginLeft: 'auto' },
   textButtonLabel: { color: T.accent, fontSize: 14, fontWeight: '600' },
   textButtonDisabled: { color: T.faint },
-  totals: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, flexWrap: 'wrap' },
-  list: { paddingHorizontal: SPACE.lg, paddingBottom: 48, flexGrow: 1, gap: 18 },
-  section: { gap: SPACE.xs },
-  head: {
-    flexDirection: 'row', alignItems: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
-    // Matching `row`, so the heading's delete and every line's delete stand in
-    // ONE column. Without it the heading had no right padding at all and its X
-    // sat 4pt further out than the ones under it.
-    paddingRight: SPACE.xs,
+  // Even across the width; a third figure that will not fit drops to a second row whole.
+  totals: {
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: SPACE.md, rowGap: SPACE.sm,
+    paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm,
   },
-  headMain: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: 1, minHeight: TAP },
-  headCaret: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, width: TAP, height: TAP },
+  list: { paddingHorizontal: SPACE.sm, paddingBottom: 48, flexGrow: 1, gap: 10 },
+  // One soft block per section, with no lines inside it (the owner, 2026-12-23).
+  section: { backgroundColor: T.block, borderRadius: 14, paddingHorizontal: SPACE.md, paddingVertical: SPACE.xs },
+  sectionOpen: { paddingBottom: 14 },
+  head: { flexDirection: 'row', alignItems: 'center' },
+  headMain: { flexDirection: 'row', alignItems: 'center', flex: 1, minHeight: TAP },
+  // A 44pt target that reaches into the block's padding, so the name starts where the lines' amounts do.
+  headCaret: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, width: TAP, height: TAP, marginLeft: -SPACE.sm, paddingLeft: SPACE.sm },
   headAction: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: TAP },
-  chev: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  chev: { width: 14, height: 20, alignItems: 'center', justifyContent: 'center' },
   // Gold, like every section name in the app — see theme.ts.
-  headName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600', flex: 1, minWidth: 0 },
+  headName: { color: T.gold, fontSize: 18, lineHeight: 23, fontWeight: '600', flex: 1, minWidth: 0 },
+  headNameNone: { marginRight: SPACE.sm },
   headNum: {
-    color: T.dim, fontSize: 13, lineHeight: 18, flexShrink: 0,
+    color: T.dim, fontSize: 15, lineHeight: 20, fontWeight: '600', flexShrink: 0,
     textAlign: 'right', fontVariant: ['tabular-nums'],
   },
-  headAdd: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
+  headAdd: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center', marginRight: -SPACE.md },
   headAddText: { color: T.accent, fontSize: 22, lineHeight: 24, fontWeight: '400' },
+  // The marks stand right over their columns. Drawn above the line under them, so a tip hanging off one is not painted
+  // over; the line's top is blank, so they may reach into it.
   colHead: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
-    justifyContent: 'flex-end',
-    paddingTop: SPACE.xs, paddingRight: SPACE.xs, paddingLeft: INDENT,
-    // Above the lines underneath, so a tip hanging off a column head is not
-    // painted over by the first row it hangs across.
-    zIndex: 2,
+    flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, justifyContent: 'flex-end',
+    marginBottom: -SPACE.sm, zIndex: 2,
   },
-  // 56, not 68. A fourth money column arrived on 2026-09-15 and four at the
-  // old width plus the snooze box leave a phone about seventy points for the
-  // NAME — which is how `Groceries` became `Groc…` on the category heading
-  // the first time this screen grew a column.
-  // A box that holds an icon at the right of its column, matching the
-  // numbers below it. It was a Text with uppercase letter-spacing until the
-  // labels stopped fitting.
   wrap: { flexWrap: 'wrap' },
   colLabel: { width: COL, flexShrink: 1, alignItems: 'flex-end', justifyContent: 'center' },
-  // The row is a COLUMN of two lines now, not a row of seven things.
-  //
-  // No padding of its own: the grip and the gap after it ARE the indent, so
-  // the name lands at LINE_INDENT and edit mode still slides nothing.
-  row: {
-    paddingRight: SPACE.xs,
-    paddingVertical: SPACE.sm, gap: 2, backgroundColor: T.bg,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.lineSoft,
-  },
-  // Line one: the grip, the name, and (in edit mode) delete.
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 26 },
-  // Line two: the four money columns, hard right so they line up with the
-  // icons above them and with every other row.
-  // `relative` so the snooze box can be positioned against this line rather
-  // than take width from it.
-  rowNums: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
-    justifyContent: 'flex-end', paddingLeft: GRIP, position: 'relative',
-  },
-  // The name now has the whole of line one to itself.
+  // The selector beside a column of two lines.
+  row: { flexDirection: 'row' },
+  rowBody: { flex: 1, minWidth: 0 },
+  // Line one: the name, and (in edit mode) the grip and delete.
+  rowTop: { flexDirection: 'row', alignItems: 'flex-end', minHeight: TAP },
+  // Line two: the four money columns, hard right under their marks.
+  rowNums: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, justifyContent: 'flex-end', minHeight: 19 },
   nameFill: { flex: 1, minWidth: 0 },
-  lineAction: { minHeight: TAP, justifyContent: 'center' },
-  // A row riding the finger paints over its neighbours, so it has to be
-  // opaque — `row` sets the background for exactly that reason.
-  rowLifted: { opacity: 0.96 },
-  grip: { width: GRIP, alignItems: 'center', justifyContent: 'center' },
-  gripOff: { opacity: 0 },
+  // 44 tall with the name at its foot: the blank above it parts one line from the next, and belongs to the target.
+  nameBox: { minHeight: TAP, justifyContent: 'flex-end', paddingBottom: 3 },
+  // A row riding the finger paints over its neighbours, so it has to be opaque.
+  rowLifted: { backgroundColor: T.picked, borderRadius: 10, opacity: 0.96 },
+  grip: { width: SPACE.xl, height: 29, alignItems: 'center', justifyContent: 'center', marginLeft: SPACE.sm },
+  rowDelete: { paddingBottom: 3 },
   gripText: { color: T.faint, fontSize: 15, lineHeight: 18 },
-  rowName: { color: T.text, fontSize: 15, lineHeight: 20 },
+  rowName: { color: T.text, fontSize: 18, lineHeight: 23 },
   nameField: { padding: 0, margin: 0, backgroundColor: 'transparent' },
   rowNum: {
-    color: T.text, fontSize: 13, lineHeight: 18, width: COL, flexShrink: 1,
+    color: T.muted, fontSize: 15, lineHeight: 19, width: COL, flexShrink: 1,
     textAlign: 'right', fontVariant: ['tabular-nums'],
   },
+  rowAvailable: { fontWeight: '600' },
   /*
    * The delete, in edit mode only — 22 points, not 28, and never touching the
    * name it belongs to (the owner, 2026-09-16: "the X button should have proper
@@ -1669,8 +1596,8 @@ const styles = StyleSheet.create({
   delText: { color: '#ffffff', fontSize: 11, fontWeight: '600' },
   dropLine: { height: 2, backgroundColor: T.accent, marginLeft: LINE_INDENT },
   // The four states a line can be in — see core's `lineTone`. Gray reads as
-  // "not asking", which is exactly what a snoozed line is.
-  toneSnoozed: { color: T.faint },
+  // "not asking", which is exactly what a snoozed line is, and it stays readable (3:1 on the block).
+  toneSnoozed: { color: T.asleep },
   toneOver: { color: T.danger },
   toneShort: { color: T.gold },
   toneFunded: { color: T.positive },
@@ -1678,33 +1605,16 @@ const styles = StyleSheet.create({
   // short of and so only ever answers "is there any left".
   over: { color: T.danger },
   under: { color: T.positive },
-  // `left` is measured from this line's own left edge, and the row keeps no
-  // padding of its own — so LINE_INDENT lands the BOX exactly under the first
-  // letter of the name above it. flex-start, not center: it is the box's left
-  // edge that has to line up, not the middle of the column it sits in.
-  snoozeCol: {
-    position: 'absolute', left: LINE_INDENT, top: 0, bottom: 0,
-    width: 22, alignItems: 'flex-start', justifyContent: 'center',
-  },
-  // The selector's column — the ledger's `pickCol` width, so a line and a
-  // transaction wear the same control at the same distance from the edge.
-  pickCol: { width: PICK, alignItems: 'center', justifyContent: 'center' },
+  // The selector's column: the circle, beside both of the line's rows. Its target reaches the block's edge.
+  pickCol: { width: LINE_INDENT + SPACE.md, marginLeft: -SPACE.md, paddingLeft: SPACE.md, paddingTop: 18, alignItems: 'flex-start', justifyContent: 'center' },
   box: {
-    width: 16, height: 16, borderRadius: 5,
-    borderWidth: 2, borderColor: T.dim,
+    width: 18, height: 18, borderRadius: 999,
+    borderWidth: 2, borderColor: T.asleep,
     alignItems: 'center', justifyContent: 'center',
   },
-  boxOn: { backgroundColor: T.dim, borderColor: T.dim },
-  // ROUND for the selector, square for snooze — the ledger's pair and its
-  // reason: two controls on one row that both tick have to be told apart
-  // before they are read.
-  boxRound: { borderRadius: 999 },
-  // ACCENT, where snooze is grey. Snoozed is a standing fact about the line;
-  // a selection is something you are doing right now, and the accent is this
-  // app's one colour for that.
+  // ACCENT: a selection is something you are doing right now.
   boxPicked: { backgroundColor: T.accent, borderColor: T.accent },
-  // A picked line gets a tinted ground, the ledger's `rowPicked` exactly.
-  rowPicked: { backgroundColor: T.card },
+  rowPicked: { position: 'absolute', top: 9, bottom: -9, left: -SPACE.sm, right: -SPACE.sm, borderRadius: 10, backgroundColor: T.picked },
   assignmentOverlay: { flex: 1 },
   assignmentMenu: {
     position: 'absolute', backgroundColor: T.card, borderRadius: 12, padding: ringPad(SPACE.md),
