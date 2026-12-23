@@ -6,7 +6,7 @@ vi.mock('expo-crypto', () => ({
 }));
 vi.mock('react-native', async (importOriginal) => {
   const { Platform, ...rest } = await importOriginal<typeof import('react-native')>();
-  return { ...rest, Platform: { ...Platform, OS: 'android' } };
+  return { ...rest, Platform: { ...Platform, OS: 'android' }, StyleSheet: { create: <T,>(styles: T) => styles } };
 });
 vi.mock('../src/icons', () => ({ Icon: () => null }));
 vi.mock('../src/components/CheckMark', () => ({ CheckMark: () => null }));
