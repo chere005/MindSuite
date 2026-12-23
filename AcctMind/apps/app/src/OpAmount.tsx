@@ -19,7 +19,7 @@
 import { RING, ringPad } from './ring';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from './Typography';
+import { Text, TextInput, usePhoneText } from './Typography';
 
 /** `preventDefault` on mousedown, so a tap on a button beside the field does
  *  not move focus out of it. See BudgetScreen's KEEP_FOCUS for the history. */
@@ -53,6 +53,7 @@ export function OpAmount({
   compact?: boolean;
 }) {
   const [op, setOp] = useState<AmountOp>(defaultOp);
+  const phone = usePhoneText();
   const [text, setText] = useState('');
   const [base, setBase] = useState(value);
   const [editing, setEditing] = useState(false);
@@ -164,7 +165,7 @@ export function OpAmount({
         testID={testID}
       />
       {/* UNDERNEATH the field — the owner's placement. */}
-      <View style={[styles.ops, compact && styles.opsCompact]}>
+      <View style={[styles.ops, compact && styles.opsCompact, compact && phone && styles.opsWrap]}>
         {AMOUNT_OPS.map((o) => (
           <Pressable
             key={o}
@@ -194,7 +195,7 @@ export function OpAmount({
             not the answer, so without this you are doing the sum yourself —
             which is the thing the operator exists to avoid. */}
         <Text
-          style={[styles.result, compact && styles.resultCompact]}
+          style={[styles.result, compact && styles.resultCompact, compact && phone && styles.resultWhole]}
           numberOfLines={1}
           testID={`${testID}-result`}
         >
@@ -235,6 +236,9 @@ const styles = StyleSheet.create({
   opCompact: { width: 30, height: 30, borderRadius: 15 },
   opTextCompact: { fontSize: 14 },
   resultCompact: { fontSize: 11 },
+  // A phone: the answer is never cut, it takes a second line instead.
+  opsWrap: { flexWrap: 'wrap' },
+  resultWhole: { flexBasis: 'auto', flexShrink: 0 },
   // Drawn at TAP, like every control in this app — hitSlop is a no-op on web.
   op: {
     width: TAP, height: TAP, borderRadius: TAP / 2,

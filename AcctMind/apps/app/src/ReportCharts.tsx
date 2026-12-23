@@ -23,15 +23,19 @@ export type Column = {
   /** A dot at this value (net), or nothing. */
   marker?: number | undefined;
 };
+import { usePhoneText, useTextSize } from './Typography';
 
-const AXIS_W = 46;
 const FONT = 'Source Sans 3';
-const LABEL_H = 30;
 const PAD_TOP = 8;
 
 export function ColumnChart({ width, height = 200, columns, markerColor = T.gold, testID }: {
   width: number; height?: number; columns: readonly Column[]; markerColor?: string; testID?: string;
 }) {
+  const phone = usePhoneText();
+  // Phone text is larger, so the axis and the two lines under it take more room.
+  const AXIS_W = phone ? 52 : 46;
+  const LABEL_H = phone ? 38 : 30;
+  const text = useTextSize();
   if (width <= AXIS_W + 20 || columns.length === 0) return <View style={{ height }} testID={testID} />;
   // The axis holds every stack's top and bottom and every marker.
   let lo = 0;
@@ -58,7 +62,7 @@ export function ColumnChart({ width, height = 200, columns, markerColor = T.gold
   const bw = plotW / columns.length;
   const groupW = Math.min(bw * 0.72, 22 * Math.max(1, columns[0]?.bars.length ?? 1) + 8);
   // A label needs about 30 px; past that, every k-th month is named.
-  const every = Math.max(1, Math.ceil(30 / bw));
+  const every = Math.max(1, Math.ceil((phone ? 36 : 30) / bw));
 
   return (
     <View testID={testID}>
@@ -66,7 +70,7 @@ export function ColumnChart({ width, height = 200, columns, markerColor = T.gold
         {ticks.map((v) => (
           <G key={v}>
             <Line x1={AXIS_W} x2={width} y1={y(v)} y2={y(v)} stroke={v === 0 ? T.faint : T.lineSoft} strokeWidth={1} />
-            <SvgText fontFamily={FONT} x={AXIS_W - 6} y={y(v) + 4} fill={T.dim} fontSize={10} textAnchor="end">{shortAmount(v)}</SvgText>
+            <SvgText fontFamily={FONT} x={AXIS_W - 6} y={y(v) + 4} fill={T.dim} fontSize={text(10)} textAnchor="end">{shortAmount(v)}</SvgText>
           </G>
         ))}
         {columns.map((c, i) => {
@@ -101,12 +105,12 @@ export function ColumnChart({ width, height = 200, columns, markerColor = T.gold
                 <Circle cx={x0 + groupW / 2} cy={y(c.marker)} r={3.5} fill={markerColor} stroke={T.bg} strokeWidth={1.5} />
               )}
               {named && (
-                <SvgText fontFamily={FONT} x={AXIS_W + i * bw + bw / 2} y={height - LABEL_H + 13} fill={T.dim} fontSize={10} textAnchor="middle">
+                <SvgText fontFamily={FONT} x={AXIS_W + i * bw + bw / 2} y={height - LABEL_H + (phone ? 16 : 13)} fill={T.dim} fontSize={text(10)} textAnchor="middle">
                   {c.label}
                 </SvgText>
               )}
               {named && c.sub !== undefined && (
-                <SvgText fontFamily={FONT} x={AXIS_W + i * bw + bw / 2} y={height - LABEL_H + 25} fill={T.faint} fontSize={9} textAnchor="middle">
+                <SvgText fontFamily={FONT} x={AXIS_W + i * bw + bw / 2} y={height - LABEL_H + (phone ? 32 : 25)} fill={T.faint} fontSize={text(9)} textAnchor="middle">
                   {c.sub}
                 </SvgText>
               )}

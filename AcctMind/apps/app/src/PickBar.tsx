@@ -36,8 +36,9 @@
  */
 import { RING, ringPad } from './ring';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from './Typography';
+import { useNarrowPhone } from './narrow';
 import { SPACE, T, TAP } from './theme';
 
 export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelete }: {
@@ -83,6 +84,9 @@ export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelet
    * fourth would otherwise leave a press that deletes something the arming
    * never saw.
    */
+  const narrow = useNarrowPhone();
+  // Too narrow for the count beside the budget's six buttons: it takes a line of its own.
+  const ownLine = useWindowDimensions().width < 360 && narrow && extras !== undefined;
   const [armed, setArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -104,8 +108,8 @@ export function PickBar({ prefix, count, detail, extras, onAll, onClear, onDelet
   };
 
   return (
-    <View style={styles.bar} testID={`${prefix}-bar`}>
-      <Text style={styles.count} numberOfLines={1} testID={`${prefix}-count`}>
+    <View style={[styles.bar, narrow && styles.barWrap]} testID={`${prefix}-bar`}>
+      <Text style={[styles.count, narrow && styles.countWhole, ownLine && styles.countLine]} numberOfLines={1} testID={`${prefix}-count`}>
         {count} selected{detail === undefined ? '' : ` · ${detail}`}
       </Text>
       {/* Two buttons, not one toggle: "select none" and "select all" are
@@ -185,6 +189,10 @@ const styles = StyleSheet.create({
   // 44-over-32 shape (see TopBar's CircleBtn), and the reason is the same:
   // hitSlop is a no-op on the web, so a control is exactly as big as it is
   // drawn there.
+  // A narrow phone: the count is never cut, the buttons drop to a second line instead.
+  barWrap: { flexWrap: 'wrap' },
+  countWhole: { flexShrink: 0 },
+  countLine: { width: '100%', paddingTop: SPACE.xs },
   hit: { minHeight: TAP, justifyContent: 'center', flexShrink: 0 },
   // A shade smaller than Delete, and the same rounded rectangle, so the pair
   // reads as one kind of control and Delete as another. They change a
