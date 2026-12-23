@@ -1,7 +1,8 @@
 'use strict';
 
-// The other apps' updates, with temporary folders for the program folders, a fetch that throws on any address it was not
+// The suite apps' updates, with temporary folders for the program folders, a fetch that throws on any address it was not
 // given, and recorded commands: nothing here reaches the network, this computer's registry or an installed app.
+// CalMind is the one real entry; where a list of two is needed, the test gives a made-up SideMind as the second.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,14 +13,26 @@ const { EventEmitter } = require('node:events');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
-const { SISTERS, createSisterUpdates, netFetch, productVersion, programsFolder } = require('../sister-updates.cjs');
+const { SISTERS, createSisterUpdates, netFetch, programsFolder } = require('../sister-updates.cjs');
 
 const GH = 'https://github.com/chere005/';
 const CALMIND = `${GH}MindSuite/releases/download/CalMindDesktop-updates/`;
 const TEAM = 'ABCDE12345';
-const KEYS = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const sha = (algorithm, data, encoding) => crypto.createHash(algorithm).update(data).digest(encoding);
-const spec = name => SISTERS.find(sister => sister.name === name);
+
+// A made-up second app with its own installer and feed, as another suite app would be added.
+const SIDE = 'https://example.test/sidemind/';
+const sideFeed = document => async (get, file) => {
+  const { version, size, sha512 } = JSON.parse(await get(SIDE + document));
+  return { version, url: SIDE + file(version), size, sha512 };
+};
+const SIDEMIND = {
+  name: 'SideMind', page: SIDE,
+  win32: { folder: 'sidemind', key: 'sidemind-key', args: ['/S'], file: v => `SideMind-${v}-setup.exe`, feed: sideFeed('win.json') },
+  darwin: { id: 'com.example.sidemind', file: v => `SideMind-${v}.zip`, feed: sideFeed('mac.json') },
+};
+const BOTH = [...SISTERS, SIDEMIND];
+const spec = name => BOTH.find(sister => sister.name === name);
 const temporary = t => {
   const folder = fs.mkdtempSync(path.join(tmpdir(), 'sister-test-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
@@ -28,35 +41,16 @@ const temporary = t => {
 
 const yml = (version, name, data, { size = data.length, hash = sha('sha512', data, 'base64') } = {}) =>
   `version: ${version}\nfiles:\n  - url: ${name}\n    sha512: ${hash}\n    size: ${size}\npath: ${name}\nsha512: ${hash}\n`;
-const ELECTRON = {
-  CalMind: [`${CALMIND}latest.yml`, () => CALMIND],
-  NoteMind: [`${GH}NoteMind/releases/latest/download/latest.yml`, v => `${GH}NoteMind/releases/download/v${v}/`],
-  ScrollMind: [`${GH}ScrollMind/releases/latest/download/latest.yml`, v => `${GH}ScrollMind/releases/download/v${v}/`],
-  KinoMind: [`${GH}KinoMind/releases/latest/download/latest.yml`, v => `${GH}KinoMind/releases/download/v${v}/`],
-};
 
 /** Publish a release of an app for Windows into `web` (address -> bytes). */
 function publish(web, name, version, data = Buffer.from(`setup of ${name} ${version}`), changes = {}) {
   const file = spec(name).win32.file(version);
-  if (ELECTRON[name]) {
-    const [feed, folder] = ELECTRON[name];
-    web.set(feed, yml(version, changes.name ?? file, data, changes));
-    web.set(folder(version) + file, changes.served ?? data);
-  } else if (name === 'DisplayMind') {
-    const folder = `${GH}DisplayMind/releases/download/windows-v${version}/`;
-    const release = (tag, extra = {}) => ({ tag_name: tag, assets: [{ name: file, size: data.length }], ...extra });
-    web.set('https://api.github.com/repos/chere005/DisplayMind/releases?per_page=100', JSON.stringify([
-      release('v99.0.0'), release('windows-v98.0.0', { draft: true }), release(`windows-v${version}`), release('windows-v0.0.1'),
-    ]));
-    web.set(`${folder}${file}.sha256`, `${sha('sha256', data, 'hex')}  ${changes.name ?? file}\n`);
-    web.set(folder + file, changes.served ?? data);
+  if (name === 'CalMind') {
+    web.set(`${CALMIND}latest.yml`, yml(version, changes.name ?? file, data, changes));
+    web.set(CALMIND + file, changes.served ?? data);
   } else {
-    const folder = `https://seancheren.com/${name.toLowerCase()}/downloads/`;
-    const sums = Buffer.from(`${sha('sha256', data, 'hex')}  ${changes.name ?? file}\n`);
-    web.set(`${folder}release.json`, JSON.stringify({ tag_name: version, assets: [{ name: file, size: data.length }] }));
-    web.set(`${folder}SHA256SUMS.txt`, sums);
-    web.set(`${folder}SHA256SUMS.txt.sig`, crypto.sign('sha256', changes.signedText ?? sums, KEYS.privateKey));
-    web.set(folder + file, changes.served ?? data);
+    web.set(`${SIDE}win.json`, JSON.stringify({ version, size: data.length, sha512: sha('sha512', data, 'base64') }));
+    web.set(SIDE + file, changes.served ?? data);
   }
   return data;
 }
@@ -64,9 +58,8 @@ function publish(web, name, version, data = Buffer.from(`setup of ${name} ${vers
 function fakeFetch(web, asked = []) {
   return async url => {
     asked.push(url);
-    const bare = url.replace(/\?x=[\w-]+$/, '');
-    if (!web.has(bare)) throw new Error(`unexpected address ${url}`);
-    const answer = web.get(bare);
+    if (!web.has(url)) throw new Error(`unexpected address ${url}`);
+    const answer = web.get(url);
     if (typeof answer === 'number') return { ok: false, status: answer, body: Readable.from([]) };
     if (typeof answer === 'function') return answer();
     return { ok: true, status: 200, body: Readable.from([Buffer.from(answer)]) };
@@ -99,7 +92,7 @@ function windows(t, installed, { setup, busy, ...options } = {}) {
       throw new Error(`unexpected command ${file}`);
     },
     start: async (file, args) => {
-      const name = SISTERS.find(sister => path.basename(file).startsWith(sister.name)).name;
+      const name = BOTH.find(sister => path.basename(file).startsWith(sister.name)).name;
       started.push({ name, file, args, bytes: fs.readFileSync(file) });
       const version = /\d+\.\d+\.\d+/.exec(path.basename(file))[0];
       if (setup) return setup({ name, version, put, world });
@@ -108,8 +101,8 @@ function windows(t, installed, { setup, busy, ...options } = {}) {
     },
   };
   world.updates = createSisterUpdates({
-    platform: 'win32', arch: 'x64', programs, work, fetch: fakeFetch(web, asked), run: world.run, start: world.start, busy,
-    key: KEYS.publicKey, env: {}, limits: { pollMs: 1, verifyMs: 5, installMs: 40, feedMs: 100, idleMs: 40 }, ...options,
+    platform: 'win32', programs, work, fetch: fakeFetch(web, asked), run: world.run, start: world.start, busy,
+    env: {}, limits: { pollMs: 1, verifyMs: 5, installMs: 40, feedMs: 100, idleMs: 40 }, ...options,
   });
   return world;
 }
@@ -123,78 +116,111 @@ test('every outside door has to be handed in', () => {
   assert.equal(programsFolder('darwin', {}), '/Applications');
 });
 
+test('the list holds the suite\'s own apps that are installed separately, today CalMind alone', () => {
+  assert.deepEqual(SISTERS.map(sister => sister.name), ['CalMind']);
+  assert.deepEqual(Object.keys(SISTERS[0]), ['name', 'page', 'win32', 'darwin', 'linux']);
+});
+
+test('CalMind\'s entry names what CalMind\'s own build installs and publishes', () => {
+  const pkg = require('../../CalMind/apps/desktop/package.json');
+  const { zipName } = require('../../CalMind/apps/desktop/tools/release-lib.cjs');
+  const [{ name, win32, darwin, linux }] = SISTERS;
+  const artifact = (pattern, ext) => pattern.replace('${version}', '1.2.3').replace('${ext}', ext);
+  // electron-builder's uninstall key: the UUID v5 of the appId in its own namespace
+  const hash = sha('sha1', Buffer.concat([Buffer.from('50e065bc313411e69bab38c9862bdaf3', 'hex'), Buffer.from(pkg.build.appId)]));
+  hash[6] = (hash[6] & 0x0f) | 0x50;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const key = hash.toString('hex', 0, 16).replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+  assert.equal(name, pkg.productName, 'the .exe and the .app');
+  assert.deepEqual([win32.folder, win32.key, win32.file('1.2.3')], [pkg.name, key, artifact(pkg.build.win.artifactName, 'exe')]);
+  assert.deepEqual([darwin.id, darwin.file('1.2.3')], [pkg.build.appId, zipName('1.2.3')]);
+  assert.deepEqual([linux.pkg, linux.folder, linux.command, linux.file('1.2.3')],
+    [pkg.name, pkg.productName, pkg.build.linux.executableName, artifact(pkg.build.deb.artifactName, 'deb')]);
+});
+
 test('nothing installed, or nothing newer, is nothing to say', async t => {
   const none = windows(t, {});
   assert.equal(await none.updates.look({ first: true }), null);
   assert.deepEqual(none.asked, [], 'an app that is not installed has no feed read');
-  const same = windows(t, { CalMind: '4.4.0', BoardMind: '1.8.0' });
+  const same = windows(t, { CalMind: '4.4.0' });
+  publish(same.web, 'CalMind', '4.3.0');
+  assert.equal(await same.updates.look({ first: true }), null);
   publish(same.web, 'CalMind', '4.4.0');
-  publish(same.web, 'BoardMind', '1.7.0');
   assert.equal(await same.updates.look({ first: true }), null);
 });
 
-test('each app is found in its own feed, updated one after another with its own switches, and the checked file is run', async t => {
-  const names = SISTERS.map(sister => sister.name);
+test('CalMind is found in its feed, updated with its own switches, and the checked file is run', async t => {
   const calls = [];
-  const world = windows(t, Object.fromEntries(names.map(name => [name, '1.0.0'])), { busy: on => calls.push(on) });
-  const files = new Map();
-  for (const name of names) if (name !== 'DisplayMind') files.set(name, publish(world.web, name, '2.0.0'));
-  files.set('DisplayMind', publish(world.web, 'DisplayMind', '2.0.0', peWithVersion(2, 0, 0)));
+  const world = windows(t, { CalMind: '1.0.0' }, { busy: on => calls.push(on) });
+  const data = publish(world.web, 'CalMind', '2.0.0');
   const found = await world.updates.look({ first: true });
-  assert.equal(found.text, ['These apps are updated first:', ...names.map(name => `${name} 1.0.0 → 2.0.0`)].join('\n'));
-  assert.equal(await found.run(), names.map(name => `${name} is now 2.0.0.`).join('\n'));
-  assert.deepEqual(world.started.map(entry => [entry.name, entry.args]), names.map((name, i) => [name, i < 4 ? ['--updated', '/S'] : ['/S']]));
-  for (const entry of world.started) {
-    assert.deepEqual(entry.bytes, files.get(entry.name), entry.name);
-    assert.equal(path.basename(entry.file), spec(entry.name).win32.file('2.0.0'));
-  }
+  assert.equal(found.text, 'This app is updated first:\nCalMind 1.0.0 → 2.0.0');
+  assert.equal(found.one, true);
+  assert.equal((await world.updates.look()).text, 'This app has an update:\nCalMind 1.0.0 → 2.0.0');
+  assert.equal(await found.run(), 'CalMind is now 2.0.0.');
+  assert.deepEqual(world.started.map(entry => [entry.name, entry.args]), [['CalMind', ['--updated', '/S']]]);
+  assert.deepEqual(world.started[0].bytes, data);
+  assert.equal(path.basename(world.started[0].file), 'CalMind-2.0.0-x64-setup.exe');
   assert.deepEqual(calls, [true, false]);
-  assert.deepEqual(fs.readdirSync(world.work), [], 'the downloads are removed');
-  assert.ok(world.asked.every(url => url.startsWith('https://')));
-  assert.ok(world.asked.some(url => /release\.json\?x=/.test(url)), 'past the website\'s cache');
+  assert.deepEqual(fs.readdirSync(world.work), [], 'the download is removed');
+  assert.ok(world.asked.every(url => url.startsWith(CALMIND)));
+});
+
+test('a longer list is updated one after another, each with its own feed and switches', async t => {
+  const calls = [];
+  const world = windows(t, { CalMind: '1.0.0', SideMind: '1.0.0' }, { apps: BOTH, busy: on => calls.push(on) });
+  publish(world.web, 'CalMind', '2.0.0');
+  publish(world.web, 'SideMind', '2.0.0');
+  const found = await world.updates.look({ first: true });
+  assert.equal(found.text, 'These apps are updated first:\nCalMind 1.0.0 → 2.0.0\nSideMind 1.0.0 → 2.0.0');
+  assert.equal(found.one, false);
+  assert.match((await world.updates.look()).text, /^These apps have an update:\n/);
+  assert.equal(await found.run(), 'CalMind is now 2.0.0.\nSideMind is now 2.0.0.');
+  assert.deepEqual(world.started.map(entry => [entry.name, entry.args]), [['CalMind', ['--updated', '/S']], ['SideMind', ['/S']]]);
+  assert.deepEqual(calls, [true, false]);
 });
 
 test('a feed that is offline, refused or wrong names that app and the rest goes on', async t => {
   const good = Buffer.from('x');
+  const feed = `${CALMIND}latest.yml`;
   const cases = {
-    'another file name': ['CalMind', web => publish(web, 'CalMind', '2.0.0', good, { name: 'other.exe' })],
-    'no hash': ['ScrollMind', web => publish(web, 'ScrollMind', '2.0.0', good, { hash: '' })],
-    'no plain version': ['KinoMind', web => publish(web, 'KinoMind', '2.0.0-beta.1')],
-    'rate limited': ['DisplayMind', web => web.set('https://api.github.com/repos/chere005/DisplayMind/releases?per_page=100', 403)],
-    'not signed by us': ['BoardMind', web => publish(web, 'BoardMind', '2.0.0', good, { signedText: 'something else' })],
-    'not in the signed list': ['GameMind', web => publish(web, 'GameMind', '2.0.0', good, { name: 'GameMind-1.0.0-windows-x64-setup.exe' })],
-    offline: ['JestMind', () => {}],
-    'no answer': ['NoteMind', web => web.set(ELECTRON.NoteMind[0], () => new Promise(() => {}))],
+    'another file name': web => publish(web, 'CalMind', '2.0.0', good, { name: 'other.exe' }),
+    'no hash': web => publish(web, 'CalMind', '2.0.0', good, { hash: '' }),
+    'no size': web => publish(web, 'CalMind', '2.0.0', good, { size: 0 }),
+    'no plain version': web => publish(web, 'CalMind', '2.0.0-beta.1'),
+    'rate limited': web => web.set(feed, 403),
+    offline: () => {},
+    'no answer': web => web.set(feed, () => new Promise(() => {})),
   };
-  for (const [what, [name, spoil]] of Object.entries(cases)) {
-    const world = windows(t, { [name]: '1.0.0' });
+  for (const [what, spoil] of Object.entries(cases)) {
+    const world = windows(t, { CalMind: '1.0.0' });
     spoil(world.web);
     const found = await world.updates.look();
-    assert.deepEqual(found, { text: `${name} could not be checked, so it stays at 1.0.0.` }, what);
+    assert.deepEqual(found, { text: 'CalMind could not be checked, so it stays at 1.0.0.' }, what);
   }
-  const world = windows(t, { CalMind: '1.0.0', ScrollMind: '1.0.0' });
-  publish(world.web, 'ScrollMind', '2.0.0');
+  const world = windows(t, { CalMind: '1.0.0', SideMind: '1.0.0' }, { apps: BOTH });
+  publish(world.web, 'SideMind', '2.0.0');
   const found = await world.updates.look();
-  assert.equal(found.text, 'These apps have an update:\nScrollMind 1.0.0 → 2.0.0\nCalMind could not be checked, so it stays at 1.0.0.');
-  assert.equal(await found.run(), 'ScrollMind is now 2.0.0.');
+  assert.equal(found.text, 'This app has an update:\nSideMind 1.0.0 → 2.0.0\nCalMind could not be checked, so it stays at 1.0.0.');
+  assert.equal(await found.run(), 'SideMind is now 2.0.0.');
 });
 
 test('an open app is named and left alone, whether it was open at the look or opened meanwhile', async t => {
-  const world = windows(t, { NoteMind: '3.5.0' });
-  publish(world.web, 'NoteMind', '3.6.0');
-  world.running.add('NoteMind');
+  const world = windows(t, { CalMind: '3.5.0' });
+  publish(world.web, 'CalMind', '3.6.0');
+  world.running.add('CalMind');
   const found = await world.updates.look({ first: true });
-  assert.match(found.text, /NoteMind 3\.5\.0 → 3\.6\.0 \(open: quit it now, or it is skipped\)/);
-  const skipped = 'NoteMind is open, so it stays at 3.5.0. It offers the update itself while it is open.';
+  assert.match(found.text, /CalMind 3\.5\.0 → 3\.6\.0 \(open: quit it now, or it is skipped\)/);
+  const skipped = 'CalMind is open, so it stays at 3.5.0. It offers the update itself while it is open.';
   const before = world.asked.length;
   assert.equal(await found.run(), skipped);
   assert.equal(world.asked.length, before, 'not even downloaded');
 
   // opened during the download
-  const late = windows(t, { NoteMind: '3.5.0' });
-  const data = publish(late.web, 'NoteMind', '3.6.0');
-  late.web.set(`${ELECTRON.NoteMind[1]('3.6.0')}${spec('NoteMind').win32.file('3.6.0')}`, () => {
-    late.running.add('notemind');
+  const late = windows(t, { CalMind: '3.5.0' });
+  const data = publish(late.web, 'CalMind', '3.6.0');
+  late.web.set(CALMIND + spec('CalMind').win32.file('3.6.0'), () => {
+    late.running.add('calmind');
     return { ok: true, status: 200, body: Readable.from([data]) };
   });
   assert.equal(await (await late.updates.look()).run(), skipped);
@@ -206,7 +232,7 @@ test('an app that cannot be told to be closed counts as open', async t => {
   publish(world.web, 'CalMind', '2.0.0');
   for (const answer of [async () => { throw new Error('denied'); }, async () => ({ stdout: '' })]) {
     const updates = createSisterUpdates({
-      platform: 'win32', arch: 'x64', programs: path.join(world.work, '../Programs'), work: world.work, fetch: fakeFetch(world.web),
+      platform: 'win32', programs: path.join(world.work, '../Programs'), work: world.work, fetch: fakeFetch(world.web),
       run: (file, args) => (file.endsWith('tasklist.exe') ? answer() : world.run(file, args)), start: world.start, env: {},
     });
     assert.match(await (await updates.look()).run(), /^CalMind is open/);
@@ -224,12 +250,12 @@ test('a download of the wrong size or bytes, or one that stops, is never run', a
     [stalls, 'the download stopped'],
     [404, 'the server answered 404'],
   ]) {
-    const world = windows(t, { CalMind: '1.0.0', ScrollMind: '1.0.0' });
+    const world = windows(t, { CalMind: '1.0.0', SideMind: '1.0.0' }, { apps: BOTH });
     publish(world.web, 'CalMind', '2.0.0', data, { served });
-    publish(world.web, 'ScrollMind', '2.0.0');
+    publish(world.web, 'SideMind', '2.0.0');
     assert.equal(await (await world.updates.look()).run(),
-      `CalMind could not be updated and stays at 1.0.0: ${why}.\nScrollMind is now 2.0.0.`);
-    assert.deepEqual(world.started.map(entry => entry.name), ['ScrollMind']);
+      `CalMind could not be updated and stays at 1.0.0: ${why}.\nSideMind is now 2.0.0.`);
+    assert.deepEqual(world.started.map(entry => entry.name), ['SideMind']);
     assert.deepEqual(fs.readdirSync(world.work), []);
   }
 });
@@ -255,13 +281,13 @@ test('after the installer the installed version decides, not the exit code', asy
 });
 
 test('an app updated or removed since the look is not installed again', async t => {
-  const world = windows(t, { CalMind: '1.0.0', ScrollMind: '1.0.0' });
+  const world = windows(t, { CalMind: '1.0.0', SideMind: '1.0.0' }, { apps: BOTH });
   publish(world.web, 'CalMind', '2.0.0');
-  publish(world.web, 'ScrollMind', '2.0.0');
+  publish(world.web, 'SideMind', '2.0.0');
   const found = await world.updates.look();
   world.put('CalMind', '2.0.0');
-  world.remove('ScrollMind');
-  assert.equal(await found.run(), 'CalMind is now 2.0.0.\nScrollMind is no longer installed.');
+  world.remove('SideMind');
+  assert.equal(await found.run(), 'CalMind is now 2.0.0.\nSideMind is no longer installed.');
   assert.deepEqual(world.started, []);
 
   // while its file downloads: it installs its own waiting update, or it is removed
@@ -296,9 +322,9 @@ test('a download that only trickles is given up after a total time', async t => 
 
 test('no second installer is started while the first has not ended', async t => {
   let end;
-  const world = windows(t, { BoardMind: '1.0.0' }, { setup: () => new Promise(resolve => { end = resolve; }) });
-  publish(world.web, 'BoardMind', '2.0.0');
-  const still = 'BoardMind\'s installer is still working. Check BoardMind later.';
+  const world = windows(t, { CalMind: '1.0.0' }, { setup: () => new Promise(resolve => { end = resolve; }) });
+  publish(world.web, 'CalMind', '2.0.0');
+  const still = 'CalMind\'s installer is still working. Check CalMind later.';
   assert.equal(await (await world.updates.look()).run(), still);
   assert.equal(await (await world.updates.look()).run(), still);
   assert.equal(world.started.length, 1);
@@ -325,60 +351,21 @@ test('what a cut off run left is removed after a day, and nothing younger', asyn
   await world.updates.look();
   assert.deepEqual([old, fresh, other].map(folder => fs.existsSync(folder)), [false, true, true]);
 
-  const apple = mac(t, { NoteMind: '3.5.0' });
+  const apple = mac(t, { CalMind: '3.5.0' });
   const unpacked = leftovers(apple.programs, '.mindsuite-update-');
   await apple.updates.look();
   assert.deepEqual([unpacked.old, unpacked.fresh].map(folder => fs.existsSync(folder)), [false, true]);
 });
 
-/** The smallest Windows program with a version resource. */
-function peWithVersion(major, minor, patch) {
-  const data = Buffer.alloc(0x400);
-  data.writeUInt32LE(0x80, 0x3c);
-  data.writeUInt32LE(0x4550, 0x80);
-  data.writeUInt16LE(1, 0x86); // one section
-  data.writeUInt16LE(240, 0x94);
-  data.writeUInt16LE(0x20b, 0x98);
-  data.writeUInt32LE(0x1000, 0x98 + 112 + 16); // the resource directory's address
-  const section = 0x98 + 240;
-  data.writeUInt32LE(0x1000, section + 12);
-  data.writeUInt32LE(0x200, section + 16);
-  data.writeUInt32LE(0x200, section + 20);
-  const folder = (at, id, to) => {
-    data.writeUInt16LE(1, 0x200 + at + 14);
-    data.writeUInt32LE(id, 0x200 + at + 16);
-    data.writeUInt32LE(to, 0x200 + at + 20);
-  };
-  folder(0, 16, 0x80000000 + 24);
-  folder(24, 1, 0x80000000 + 48);
-  folder(48, 0x409, 72);
-  data.writeUInt32LE(0x1000 + 88, 0x200 + 72);
-  data.writeUInt32LE(52, 0x200 + 76);
-  const fixed = 0x200 + 88;
-  data.writeUInt32LE(0xfeef04bd, fixed);
-  data.writeUInt32LE(major * 65536 + minor, fixed + 16);
-  data.writeUInt32LE(patch * 65536, fixed + 20);
-  return data;
-}
-
-test('a setup that names its own version must be the announced one', async t => {
-  assert.equal(productVersion(peWithVersion(2, 8, 1)), '2.8.1');
-  assert.equal(productVersion(Buffer.from('not a program')), null);
-  const world = windows(t, { DisplayMind: '1.0.0' });
-  publish(world.web, 'DisplayMind', '2.0.0', peWithVersion(1, 9, 0));
-  assert.equal(await (await world.updates.look()).run(), 'DisplayMind could not be updated and stays at 1.0.0: the setup is not version 2.0.0.');
-  assert.deepEqual(world.started, []);
-});
-
 test('Linux installs CalMind\'s .deb through pkexec, and says when the password was not given', async t => {
-  for (const code of [0, 126]) {
+  for (const code of [0, 126, 127]) {
     const root = temporary(t), web = new Map(), started = [];
     const data = Buffer.from('deb'), name = 'CalMind-4.4.0-amd64.deb';
     web.set(`${CALMIND}latest-linux.yml`, yml('4.4.0', name, data));
     web.set(CALMIND + name, data);
     let version = '4.3.0';
     const updates = createSisterUpdates({
-      platform: 'linux', arch: 'x64', programs: '/opt', work: root, fetch: fakeFetch(web),
+      platform: 'linux', programs: '/opt', work: root, fetch: fakeFetch(web), limits: { pollMs: 1, verifyMs: 5 },
       run: async file => (file.endsWith('dpkg-query') ? { stdout: `install ok installed|${version}` } : { stdout: '/sbin/init\n' }),
       start: async (file, args) => { started.push([file, args.slice(0, 2), path.basename(args[2])]); if (!code) version = '4.4.0'; return code; },
     });
@@ -386,10 +373,61 @@ test('Linux installs CalMind\'s .deb through pkexec, and says when the password 
       code ? 'CalMind could not be updated and stays at 4.3.0: the password was not accepted.' : 'CalMind is now 4.4.0.');
     assert.deepEqual(started, [['/usr/bin/pkexec', ['/usr/bin/dpkg', '-i'], name]]);
   }
+
+  // open, or nothing to tell by: named, and no installer is started
+  for (const stdout of [`/sbin/init\n${path.join('/opt', 'CalMind', 'calmind')} --x\n`, '/sbin/init\ncalmind\n', `/sbin/init\n${path.join('/opt', 'CalMind', 'chrome_crashpad_handler')}\n`, '']) {
+    const root = temporary(t), web = new Map(), started = [];
+    const data = Buffer.from('deb'), name = 'CalMind-4.4.0-amd64.deb';
+    web.set(`${CALMIND}latest-linux.yml`, yml('4.4.0', name, data));
+    web.set(CALMIND + name, data);
+    const updates = createSisterUpdates({
+      platform: 'linux', programs: '/opt', work: root, fetch: fakeFetch(web), limits: { pollMs: 1, verifyMs: 5 },
+      run: async file => (file.endsWith('dpkg-query') ? { stdout: 'install ok installed|4.3.0' } : { stdout }),
+      start: async file => { started.push(file); return 0; },
+    });
+    assert.match(await (await updates.look()).run(), /^CalMind is open, so it stays at 4\.3\.0\./, JSON.stringify(stdout));
+    assert.deepEqual(started, []);
+  }
 });
 
-/** A Mac: apps are folders holding a note of their id, team, version and processor. */
-function mac(t, installed, { arch = 'arm64' } = {}) {
+test('a package that dpkg lists as removed but configured is not installed', async t => {
+  const asked = [];
+  const updates = createSisterUpdates({
+    platform: 'linux', programs: '/opt', work: temporary(t), fetch: fakeFetch(new Map(), asked),
+    run: async () => ({ stdout: 'deinstall ok config-files|4.3.0' }), start: async () => 0,
+  });
+  assert.equal(await updates.look(), null);
+  assert.deepEqual(asked, []);
+});
+
+test('a file address that is not https is never fetched', async t => {
+  const address = 'http://example.test/sidemind/SideMind-2.0.0-setup.exe';
+  const data = Buffer.from('setup');
+  const feed = async () => ({ version: '2.0.0', url: address, size: data.length, sha512: sha('sha512', data, 'base64') });
+  const world = windows(t, { SideMind: '1.0.0' }, { apps: [{ ...SIDEMIND, win32: { ...SIDEMIND.win32, feed } }] });
+  world.web.set(address, data);
+  assert.equal(await (await world.updates.look()).run(), 'SideMind could not be updated and stays at 1.0.0: the address is not https.');
+  assert.deepEqual([world.asked, world.started], [[], []]);
+});
+
+test('a feed over the size limit is not read', async t => {
+  const world = windows(t, { CalMind: '1.0.0' }, { limits: { feedMs: 5000 } });
+  publish(world.web, 'CalMind', '2.0.0');
+  const feed = `${CALMIND}latest.yml`;
+  world.web.set(feed, world.web.get(feed) + '#'.repeat(8 << 20));
+  assert.deepEqual(await world.updates.look(), { text: 'CalMind could not be checked, so it stays at 1.0.0.' });
+});
+
+test('a look whose feed and log both throw still answers', async t => {
+  const said = [];
+  const log = level => { said.push(level); if (level === 'warn') throw new Error('the log is closed'); };
+  const world = windows(t, { CalMind: '1.0.0' }, { log }); // no feed is published
+  assert.equal(await world.updates.look(), null);
+  assert.deepEqual(said, ['warn', 'error']);
+});
+
+/** A Mac: apps are folders holding a note of their id, team and version. */
+function mac(t, installed, options = {}) {
   const root = temporary(t), programs = path.join(root, 'Applications'), work = path.join(root, 'work');
   fs.mkdirSync(programs);
   fs.mkdirSync(work);
@@ -398,7 +436,7 @@ function mac(t, installed, { arch = 'arm64' } = {}) {
   const put = (name, version, changes = {}, folder = programs) => {
     const app = path.join(folder, `${name}.app`);
     fs.mkdirSync(app, { recursive: true });
-    fs.writeFileSync(path.join(app, 'note.json'), JSON.stringify({ id: spec(name).darwin.id, team: TEAM, cpu: arch === 'x64' ? 'x86_64' : 'arm64', version, ...changes }));
+    fs.writeFileSync(path.join(app, 'note.json'), JSON.stringify({ id: spec(name).darwin.id, team: TEAM, version, ...changes }));
   };
   for (const [name, version] of Object.entries(installed)) put(name, version);
   const run = async (file, args) => {
@@ -411,13 +449,9 @@ function mac(t, installed, { arch = 'arm64' } = {}) {
       if (args[0] !== '-dvv') return { stdout: '', stderr: '' };
       return { stdout: '', stderr: `Identifier=${signature.id}\nCodeDirectory v=20500 flags=0x10000(runtime)\nAuthority=Developer ID Application: X\nTimestamp=now\nTeamIdentifier=${signature.team}\n` };
     }
-    if (file.endsWith('defaults')) {
-      const app = path.dirname(path.dirname(args[1]));
-      return { stdout: `${args[2] === 'CFBundleExecutable' ? 'program' : note(app).version}\n` };
-    }
+    if (file.endsWith('defaults')) return { stdout: `${note(path.dirname(path.dirname(args[1]))).version}\n` };
     if (file.endsWith('spctl')) return { stdout: '', stderr: 'source=Notarized Developer ID' };
-    if (file.endsWith('/file')) return { stdout: `Mach-O 64-bit executable ${note(path.resolve(args[1], '../../..')).cpu}` };
-    if (file.endsWith('ps')) return { stdout: ['/sbin/launchd', ...running].join('\n') };
+    if (file.endsWith('ps')) return { stdout: running.listed ?? ['/sbin/launchd', ...running].join('\n') };
     if (file.endsWith('ditto')) {
       const [name, version, changes] = zips.get(fs.readFileSync(args[2], 'utf8'));
       put(name, version, changes, args[3]);
@@ -428,95 +462,90 @@ function mac(t, installed, { arch = 'arm64' } = {}) {
   };
   /** A release whose zip unpacks to that app. */
   const release = (name, version, changes) => {
-    const data = Buffer.from(`${name} ${version} zip`), file = spec(name).darwin.file(version, arch);
+    const data = Buffer.from(`${name} ${version} zip`), file = spec(name).darwin.file(version);
     zips.set(data.toString(), [name, version, changes]);
-    if (name === 'NoteMind') {
-      const folder = `${GH}NoteMind/releases/download/v${version}/`;
-      web.set('https://api.github.com/repos/chere005/NoteMind/releases/latest', JSON.stringify({ tag_name: `v${version}`, assets: [{ name: file, size: data.length }] }));
-      web.set(`${folder}NoteMind-${version}-mac-SHA256SUMS.txt`, `${sha('sha256', data, 'hex')}  ${file}\n`);
-      web.set(folder + file, data);
+    if (name === 'CalMind') {
+      web.set(`${CALMIND}latest-mac.yml`, yml(version, file, data));
+      web.set(CALMIND + file, data);
     } else {
-      web.set(`${GH}${name}/releases/latest/download/latest-mac.yml`, yml(version, file, data));
-      web.set(`${GH}${name}/releases/download/v${version}/${file}`, data);
+      web.set(`${SIDE}mac.json`, JSON.stringify({ version, size: data.length, sha512: sha('sha512', data, 'base64') }));
+      web.set(SIDE + file, data);
     }
   };
   const updates = createSisterUpdates({
-    platform: 'darwin', arch, programs, work, team: TEAM, fetch: fakeFetch(web), run,
-    start: async (file, args) => { started.push([file, args]); put('DisplayMind', '2.5.0'); return 0; },
-    limits: { pollMs: 1, verifyMs: 5 },
+    platform: 'darwin', programs, work, team: TEAM, fetch: fakeFetch(web), run,
+    start: async (file, args) => { started.push([file, args]); throw new Error('the Mac runs no installer'); },
+    limits: { pollMs: 1, verifyMs: 5 }, ...options,
   });
   const version = name => note(path.join(programs, `${name}.app`)).version;
   return { updates, release, put, programs, web, running, started, version, left: () => fs.readdirSync(programs).sort() };
 }
 
 test('the Mac swaps a checked app in and leaves nothing beside it', async t => {
-  for (const arch of ['arm64', 'x64']) {
-    const world = mac(t, { NoteMind: '3.5.0', ScrollMind: '3.1.0' }, { arch });
-    world.release('NoteMind', '3.6.0');
-    world.release('ScrollMind', '3.2.0');
-    assert.equal(await (await world.updates.look()).run(), 'NoteMind is now 3.6.0.\nScrollMind is now 3.2.0.');
-    assert.equal(world.version('NoteMind'), '3.6.0');
-    assert.deepEqual(world.left(), ['NoteMind.app', 'ScrollMind.app']);
-  }
+  const world = mac(t, { CalMind: '3.5.0' });
+  world.release('CalMind', '3.6.0');
+  assert.equal(await (await world.updates.look()).run(), 'CalMind is now 3.6.0.');
+  assert.equal(world.version('CalMind'), '3.6.0');
+  assert.deepEqual(world.left(), ['CalMind.app']);
+
+  const two = mac(t, { CalMind: '3.5.0', SideMind: '3.1.0' }, { apps: BOTH });
+  two.release('CalMind', '3.6.0');
+  two.release('SideMind', '3.2.0');
+  assert.equal(await (await two.updates.look()).run(), 'CalMind is now 3.6.0.\nSideMind is now 3.2.0.');
+  assert.deepEqual(two.left(), ['CalMind.app', 'SideMind.app']);
+  assert.deepEqual([...world.started, ...two.started], []);
 });
 
-test('the Mac refuses another app, team or processor, and an open app', async t => {
+test('the Mac refuses another app or team, and an open app', async t => {
   for (const [changes, why] of [
-    [{ id: 'com.example.other' }, 'the downloaded app is not NoteMind'],
+    [{ id: 'com.example.other' }, 'the downloaded app is not CalMind'],
     [{ team: 'ZZZZZ99999' }, 'signed by a different team'],
-    [{ cpu: 'x86_64' }, 'another kind of Mac'],
   ]) {
-    const world = mac(t, { NoteMind: '3.5.0' });
-    world.release('NoteMind', '3.6.0', changes);
+    const world = mac(t, { CalMind: '3.5.0' });
+    world.release('CalMind', '3.6.0', changes);
     assert.match(await (await world.updates.look()).run(), new RegExp(`stays at 3\\.5\\.0.*${why}`, 'i'));
-    assert.equal(world.version('NoteMind'), '3.5.0');
-    assert.deepEqual(world.left(), ['NoteMind.app']);
+    assert.equal(world.version('CalMind'), '3.5.0');
+    assert.deepEqual(world.left(), ['CalMind.app']);
   }
-  const world = mac(t, { NoteMind: '3.5.0' });
-  world.release('NoteMind', '3.6.0');
-  world.running.push(path.join(world.programs, 'NoteMind.app', 'Contents', 'MacOS', 'NoteMind'));
-  assert.match(await (await world.updates.look()).run(), /^NoteMind is open/);
+  const world = mac(t, { CalMind: '3.5.0' });
+  world.release('CalMind', '3.6.0');
+  world.running.push(path.join(world.programs, 'CalMind.app', 'Contents', 'MacOS', 'CalMind'));
+  assert.match(await (await world.updates.look()).run(), /^CalMind is open/);
+  // a process list that comes back empty tells nothing
+  const silent = mac(t, { CalMind: '3.5.0' }, {});
+  silent.release('CalMind', '3.6.0');
+  silent.running.listed = '';
+  assert.match(await (await silent.updates.look()).run(), /^CalMind is open/);
+  assert.equal(silent.version('CalMind'), '3.5.0');
   // a quarantined app that macOS runs from elsewhere, and the data volume's own name for the folder
   for (const from of ['/private/var/folders/ab/cd/X/AppTranslocation/0F1E/d', '/System/Volumes/Data/Applications']) {
-    world.running.splice(0, 1, path.join(from, 'NoteMind.app', 'Contents', 'MacOS', 'NoteMind'));
+    world.running.splice(0, 1, path.join(from, 'CalMind.app', 'Contents', 'MacOS', 'CalMind'));
     const found = await world.updates.look();
     assert.match(found.text, /\(open: quit it now/, from);
-    assert.match(await found.run(), /^NoteMind is open/, from);
-    assert.equal(world.version('NoteMind'), '3.5.0');
+    assert.match(await found.run(), /^CalMind is open/, from);
+    assert.equal(world.version('CalMind'), '3.5.0');
   }
   const foreign = mac(t, {});
-  foreign.put('NoteMind', '3.5.0', { team: 'ZZZZZ99999' });
+  foreign.put('CalMind', '3.5.0', { team: 'ZZZZZ99999' });
   assert.equal(await foreign.updates.look(), null, 'a copy another team signed is not ours to replace');
 });
 
 test('a Mac swap that fails puts the old copy back, and so does the look after a power cut', async t => {
-  const world = mac(t, { ScrollMind: '3.1.0' });
-  world.release('ScrollMind', '3.2.0');
+  const world = mac(t, { CalMind: '3.1.0' });
+  world.release('CalMind', '3.2.0');
   const found = await world.updates.look();
   const rename = fs.renameSync;
   t.mock.method(fs, 'renameSync', (from, to) => {
     if (from.includes('.mindsuite-update-')) throw new Error('operation not permitted');
     rename(from, to);
   });
-  assert.equal(await found.run(), 'ScrollMind could not be updated and stays at 3.1.0: operation not permitted.');
+  assert.equal(await found.run(), 'CalMind could not be updated and stays at 3.1.0: operation not permitted.');
   t.mock.restoreAll();
-  assert.deepEqual(world.left(), ['ScrollMind.app']);
-  assert.equal(world.version('ScrollMind'), '3.1.0');
-  fs.renameSync(path.join(world.programs, 'ScrollMind.app'), path.join(world.programs, '.ScrollMind.app.mindsuite-old'));
+  assert.deepEqual(world.left(), ['CalMind.app']);
+  assert.equal(world.version('CalMind'), '3.1.0');
+  fs.renameSync(path.join(world.programs, 'CalMind.app'), path.join(world.programs, '.CalMind.app.mindsuite-old'));
   await world.updates.look();
-  assert.deepEqual(world.left(), ['ScrollMind.app']);
-});
-
-test('DisplayMind on the Mac installs itself with its own switch, from the first version that has it', async t => {
-  const releases = 'https://api.github.com/repos/chere005/DisplayMind/releases?per_page=100';
-  const world = mac(t, { DisplayMind: '2.4.0' });
-  world.web.set(releases, JSON.stringify([{ tag_name: 'v2.5.0' }, { tag_name: 'windows-v2.8.0' }]));
-  assert.equal(await (await world.updates.look()).run(), 'DisplayMind is now 2.5.0.');
-  assert.deepEqual(world.started, [[path.join(world.programs, 'DisplayMind.app', 'Contents', 'MacOS', 'DisplayMind'), ['--install-update']]]);
-  const old = mac(t, { DisplayMind: '1.0.0' });
-  old.web.set(releases, JSON.stringify([{ tag_name: 'v2.5.0' }]));
-  assert.match(await (await old.updates.look()).run(), /too old/);
-  assert.deepEqual(old.started, []);
+  assert.deepEqual(world.left(), ['CalMind.app']);
 });
 
 test('the app\'s fetch follows redirects only to https', async () => {
@@ -565,16 +594,6 @@ test('an installer is started so that it outlives MindSuite, except where pkexec
   assert.deepEqual(calls, [['setup.exe', ['/S'], { detached: process.platform !== 'linux', stdio: 'ignore', windowsHide: true }], 'unref']);
 });
 
-test('without a key of its own it checks the games against the built-in one', async t => {
-  const keys = [];
-  t.mock.method(crypto, 'verify', (algorithm, data, key) => { keys.push(key); return false; });
-  const world = windows(t, { BoardMind: '1.0.0' }, { key: undefined });
-  publish(world.web, 'BoardMind', '2.0.0');
-  await world.updates.look();
-  const der = crypto.createPublicKey(keys[0]).export({ type: 'spki', format: 'der' });
-  assert.equal(sha('sha256', der, 'hex'), 'db8904e334fd6af2ea9c46d68aadb50cdbc3762a2722976d8620d4db33d69d35');
-});
-
 test('MindSuite looks for no real app while testing, and leaves CalMind\'s tab alone while updating', () => {
   const main = fs.readFileSync(path.join(__dirname, '../main.cjs'), 'utf8');
   assert.match(main, /before: testing \? null : sisterUpdates\(/);
@@ -582,29 +601,27 @@ test('MindSuite looks for no real app while testing, and leaves CalMind\'s tab a
   for (const [, file] of main.matchAll(/require\('(\.\/[^']+)'\)/g)) assert.ok(fs.existsSync(path.join(__dirname, '..', file)), file);
 });
 
-test('main.cjs builds the other apps\' updater with its own doors, and shows it at work', () => {
+test('main.cjs builds the suite apps\' updater with its own doors, and shows it at work', () => {
   const main = fs.readFileSync(path.join(__dirname, '../main.cjs'), 'utf8');
   const source = /^  function sisterUpdates\(team\) \{[\s\S]*?\r?\n  \}/m.exec(main)[0];
-  for (const translated of [false, true]) {
-    const bar = [], made = [];
-    let followed = 0;
-    const stubs = {
-      programsFolder: () => path.resolve('programs'),
-      createSisterUpdates: options => { made.push(options); return createSisterUpdates(options); },
-      system: { run: () => {}, start: () => {} },
-      netFetch, net: {}, logUpdate: () => {},
-      app: { getPath: name => path.resolve(name), runningUnderARM64Translation: translated },
-      window: { isDestroyed: () => false, setProgressBar: value => bar.push(value) },
-      followCalMind: async () => { followed++; },
-    };
-    const built = new Function(...Object.keys(stubs), `let updatingOthers = false;\n${source}\nreturn { sisterUpdates, updating: () => updatingOthers };`)(...Object.values(stubs));
-    assert.ok(built.sisterUpdates(TEAM).look);
-    assert.equal(made[0].team, TEAM);
-    assert.equal(made[0].arch, translated ? 'arm64' : process.arch);
-    assert.equal(made[0].work, path.resolve('temp'));
-    made[0].busy(true);
-    assert.deepEqual([built.updating(), bar, followed], [true, [2], 0]);
-    made[0].busy(false);
-    assert.deepEqual([built.updating(), bar, followed], [false, [2, -1], 1]);
-  }
+  const bar = [], made = [];
+  let followed = 0;
+  const stubs = {
+    programsFolder: () => path.resolve('programs'),
+    createSisterUpdates: options => { made.push(options); return createSisterUpdates(options); },
+    system: { run: () => {}, start: () => {} },
+    netFetch, net: {}, logUpdate: () => {},
+    app: { getPath: name => path.resolve(name) },
+    window: { isDestroyed: () => false, setProgressBar: value => bar.push(value) },
+    followCalMind: async () => { followed++; },
+  };
+  const built = new Function(...Object.keys(stubs), `let updatingOthers = false;\n${source}\nreturn { sisterUpdates, updating: () => updatingOthers };`)(...Object.values(stubs));
+  assert.ok(built.sisterUpdates(TEAM).look);
+  assert.equal(made[0].team, TEAM);
+  assert.equal(made[0].apps, undefined, 'the app takes the module\'s own list');
+  assert.equal(made[0].work, path.resolve('temp'));
+  made[0].busy(true);
+  assert.deepEqual([built.updating(), bar, followed], [true, [2], 0]);
+  made[0].busy(false);
+  assert.deepEqual([built.updating(), bar, followed], [false, [2, -1], 1]);
 });

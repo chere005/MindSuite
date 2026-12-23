@@ -285,7 +285,7 @@ function start() {
    * while nothing is typed in it; else at the next look.
    */
   async function followCalMind() {
-    // Not while the other apps are being updated: a copy of CalMind's archive then could be of a half-written one.
+    // Not while CalMind is being updated: a copy of CalMind's archive then could be of a half-written one.
     if (closing || following || updatingOthers || pending.has('calmind')) return;
     following = true;
     try {
@@ -342,13 +342,11 @@ function start() {
     void appendFile(join(app.getPath('userData'), 'update.log'), `${new Date().toISOString()} ${level} ${text}\n`).catch(() => {});
   };
 
-  /** The other apps of the suite that are installed, updated before MindSuite itself (sister-updates.cjs). */
+  /** The suite's own apps that are installed, today CalMind, updated before MindSuite itself (sister-updates.cjs). */
   function sisterUpdates(team) {
     const programs = programsFolder();
     return programs && createSisterUpdates({
       ...system, programs, team, fetch: netFetch(net), work: app.getPath('temp'), log: logUpdate,
-      // Under Rosetta this process is x64 on an Apple silicon Mac; the other apps are fetched for the computer.
-      arch: app.runningUnderARM64Translation ? 'arm64' : process.arch,
       busy: on => {
         updatingOthers = on;
         if (window && !window.isDestroyed()) window.setProgressBar(on ? 2 : -1); // over 1: working, no amount to show

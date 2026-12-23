@@ -261,7 +261,7 @@ test('checks start 20 s after launch and then every 12 hours, and stop on dispos
   assert.equal(timers.every(timer => timer.cleared), true);
 });
 
-/** MindSuite with the other apps of the suite behind it (`before`, sister-updates.cjs's shape). */
+/** MindSuite with the suite's own apps behind it (`before`, sister-updates.cjs's shape). */
 function withOthers({ next = '0.4.0', found, answers = [], fail = false, held = null }) {
   const updater = new EventEmitter(), order = [], dialogs = [];
   updater.checkForUpdates = async () => ({ isUpdateAvailable: next !== '0.3.0', updateInfo: { version: next } });
@@ -273,7 +273,7 @@ function withOthers({ next = '0.4.0', found, answers = [], fail = false, held = 
   const before = {
     look: async ({ first }) => {
       order.push(`look ${first}`);
-      return found && { text: found.text, ...(found.done && { run: async () => { order.push('sisters'); await held; return found.done; } }) };
+      return found && { text: found.text, ...(found.done && { one: found.one ?? true, run: async () => { order.push('sisters'); await held; return found.done; } }) };
     },
   };
   const controller = createUpdater({
@@ -282,16 +282,23 @@ function withOthers({ next = '0.4.0', found, answers = [], fail = false, held = 
   });
   return { controller, order, dialogs };
 }
-const behind = { text: 'These apps are updated first:\nCalMind 4.3.0 → 4.4.0', done: 'CalMind is now 4.4.0.' };
+const behind = { text: 'This app is updated first:\nCalMind 4.3.0 → 4.4.0', done: 'CalMind is now 4.4.0.' };
 
 test('the other apps are updated first and MindSuite last, after one question', async () => {
   const { controller, order, dialogs } = withOthers({ found: behind });
   await controller.check();
   assert.deepEqual(order, ['look true', 'sisters', 'mindsuite', 'restart']);
   assert.equal(dialogs.length, 2);
-  assert.equal(dialogs[0].detail, 'You have 0.3.0. These apps are updated first:\nCalMind 4.3.0 → 4.4.0\n\nUpdate now? They install right away. MindSuite installs when you restart, and your writing is saved first.');
+  assert.equal(dialogs[0].detail, 'You have 0.3.0. This app is updated first:\nCalMind 4.3.0 → 4.4.0\n\nUpdate now? It installs right away. MindSuite installs when you restart, and your writing is saved first.');
   assert.deepEqual(dialogs[0].buttons, ['Update', 'Later']);
   assert.match(dialogs[1].detail, /^CalMind is now 4\.4\.0\.\n\nRestart to finish updating\./);
+});
+
+test('with more than one app behind, the question says they install', async () => {
+  const two = { text: 'These apps are updated first:\nCalMind 4.3.0 → 4.4.0\nSideMind 1.0.0 → 2.0.0', done: 'Both.', one: false };
+  const { controller, dialogs } = withOthers({ found: two, answers: [1] });
+  await controller.check();
+  assert.match(dialogs[0].detail, /Update now\? They install right away\./);
 });
 
 test('Later touches no app', async () => {
@@ -302,15 +309,15 @@ test('Later touches no app', async () => {
 });
 
 test('with MindSuite current the background does not look at the other apps, and a press offers them', async () => {
-  const { controller, order, dialogs } = withOthers({ next: '0.3.0', found: { text: 'These apps have an update:\nCalMind 4.3.0 → 4.4.0', done: behind.done } });
+  const { controller, order, dialogs } = withOthers({ next: '0.3.0', found: { text: 'This app has an update:\nCalMind 4.3.0 → 4.4.0', done: behind.done } });
   await controller.check();
   assert.deepEqual(order, []);
   assert.equal(dialogs.length, 0);
   await controller.check({ manual: true });
   assert.deepEqual(order, ['look false', 'sisters']);
-  assert.equal(dialogs[0].detail, 'You have the latest version, 0.3.0. These apps have an update:\nCalMind 4.3.0 → 4.4.0');
+  assert.equal(dialogs[0].detail, 'You have the latest version, 0.3.0. This app has an update:\nCalMind 4.3.0 → 4.4.0');
   assert.deepEqual(dialogs[0].buttons, ['Update', 'Later']);
-  assert.equal(dialogs[1].message, 'Your other apps');
+  assert.equal(dialogs[1].message, 'App updates');
   assert.equal(dialogs[1].detail, behind.done);
 });
 

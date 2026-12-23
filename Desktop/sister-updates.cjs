@@ -1,8 +1,9 @@
 'use strict';
 
-// A MindSuite update brings the other apps of the suite that are installed up to date first. MindSuite reads each one's
-// released feed, downloads and checks the file, and runs that app's own installer (on the Mac it swaps the app in). Only
-// apps with a public feed are here, and only where their own installers put them.
+// A MindSuite update brings the suite's own apps that are installed up to date first, today CalMind: MealMind, PlanMind
+// and TaskMind are the live site inside MindSuite and AcctMind is carried in it, so none of them has an app of its own
+// to update. MindSuite reads the app's released feed, downloads and checks the file, and runs that app's own installer
+// (on the Mac it swaps the app in), only where that installer puts it.
 //
 // An open app is never closed or asked to quit, on any system: it can hold unsaved work, and most installers end a running
 // copy. So MindSuite looks before the download and again just before the installer starts, and an app it cannot tell about
@@ -19,131 +20,41 @@ const { compareVersions, verifyUpdateBundle } = require('./update-guard.cjs');
 
 const exec = promisify(execFile);
 const GH = 'https://github.com/chere005/';
-const SITE = 'https://seancheren.com/';
 const LIMITS = { feedMs: 10_000, idleMs: 60_000, fileMs: 30 * 60_000, installMs: 5 * 60_000, verifyMs: 60_000, pollMs: 2_000 };
 const FEED_BYTES = 8 << 20; // no feed is near this
 const DOWNLOAD = 'mindsuite-sister-', UNPACKED = '.mindsuite-update-';
 const LEFT_MS = 24 * 60 * 60_000;
 const PLAIN = /^\d+\.\d+\.\d+$/;
 
-// The key the games' checksum lists are signed with (the public half, as the games themselves carry it).
-const GAMES_KEY = `-----BEGIN PUBLIC KEY-----
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA5IjgcGKTF8suTtzfh7Gc
-+8hZWE7a1x85g3mv7Uv6w2p2otoN5FKJT4KAm0Q+2sitViEBnb0U+zHUvIWsIlZl
-MoHRGFFfGWvBqw+BYyyS+EQq05aWcUHssU77EaK3qRTaT5nqVapLQ6+3FI+pMVZs
-jtQPYZfMS77uu5y/yONSkx/3aUpJe4bPudd8ox1TqI38x4/6WbOGG/Kyv741h1eH
-VSbxGpV6IGCW4iZB1DSarN6jgsAWtyVvU+ml07s85XHFQchSqgy8BxmL6TmuLqce
-HsuVjZyxrdM4GAVhOqVjN+hI5vGh+q2ZBfAosj7v8xBoxMJdHG6J2viLfu1ngPw1
-IVbmY1RguDAXepEhEhv+WyWJTHJJtS4RKiqXis/VZZaBAuT75y2goCLAapMfH7pR
-+4NxuUaiJ3gynQqj7SJRvECklJ32CZaQb20BUw4v60IPHckMqvc8puRw/K1QUhJY
-HqxQTvD2qm1I576KCtJ19P/QkW+JeSjtAWSrEO5jUrG/AgMBAAE=
------END PUBLIC KEY-----
-`;
+// ---- the feeds: (get, file) -> { version, url, size, sha512 } ----
 
-// ---- the feeds: (get, file, { key }) -> { version, url, size, hash: [algorithm, encoding, digest] } ----
-
-const plain = version => {
-  if (!PLAIN.test(String(version))) throw new Error('the feed has no plain version');
-  return String(version);
-};
-
-function found(version, url, size, algorithm, encoding, digest) {
-  if (!Number.isSafeInteger(size) || size <= 0 || !digest) throw new Error('the feed does not list the file');
-  return { version, url, size, hash: [algorithm, encoding, digest] };
-}
-
-/** `<hex>  <name>` lines: the digest of exactly this file. */
-function listed(text, name) {
-  const lines = String(text).split(/\r?\n/).map(line => /^([0-9a-f]{64}) [ *](.+)$/i.exec(line));
-  return lines.find(match => match?.[2] === name)?.[1].toLowerCase();
-}
-
-/** An electron-updater feed document. The file must be named as this version's file is. */
-const yml = (feed, folder) => async (get, file) => {
-  const text = String(await get(feed)).replace(/\r/g, '');
-  const version = plain(/^version: (\S+)$/m.exec(text)?.[1]), name = file(version);
+/** An electron-updater feed document, its files beside it in `folder`. The file must be named as this version's file is. */
+const yml = (folder, document) => async (get, file) => {
+  const text = String(await get(folder + document)).replace(/\r/g, '');
+  const version = /^version: (\S+)$/m.exec(text)?.[1];
+  if (!PLAIN.test(version ?? '')) throw new Error('the feed has no plain version');
+  const name = file(version);
   const entry = text.split(/^ {2}- url: /m).slice(1).find(part => part.startsWith(`${name}\n`)) ?? '';
   const sha512 = /^ {4}sha512: ([A-Za-z0-9+/]{86}==)$/m.exec(entry)?.[1];
-  return found(version, folder(version) + name, Number(/^ {4}size: (\d+)$/m.exec(entry)?.[1]), 'sha512', 'base64', sha512);
+  const size = Number(/^ {4}size: (\d+)$/m.exec(entry)?.[1]);
+  if (!Number.isSafeInteger(size) || size <= 0 || !sha512) throw new Error('the feed does not list the file');
+  return { version, url: folder + name, size, sha512 };
 };
-const own = (repo, document) => yml(`${GH}${repo}/releases/latest/download/${document}`, v => `${GH}${repo}/releases/download/v${v}/`);
-const CALMIND_FEED = `${GH}MindSuite/releases/download/CalMindDesktop-updates/`;
-const calmind = document => yml(CALMIND_FEED + document, () => CALMIND_FEED);
-
-/** GitHub's release API, for the files no feed document lists. Without `sums` only the version is read. */
-const github = (repo, { prefix, latest = false, sums }) => async (get, file) => {
-  const answer = JSON.parse(await get(`https://api.github.com/repos/chere005/${repo}/releases${latest ? '/latest' : '?per_page=100'}`));
-  const version = release => release.tag_name.slice(prefix.length);
-  const newest = (latest ? [answer] : answer)
-    .filter(release => !release.draft && !release.prerelease && release.tag_name?.startsWith(prefix) && PLAIN.test(version(release)))
-    .sort((a, b) => compareVersions(version(a), version(b))).at(-1);
-  const next = plain(newest && version(newest));
-  if (!sums) return { version: next };
-  const name = file(next), folder = `${GH}${repo}/releases/download/${prefix}${next}/`;
-  const size = newest.assets?.find(asset => asset.name === name)?.size;
-  return found(next, folder + name, size, 'sha256', 'hex', listed(await get(folder + sums(next, name)), name));
-};
-
-/** The games' website: a release list, and a checksum list that must be signed. ?x= passes its cache. */
-const signed = slug => async (get, file, { key }) => {
-  const folder = `${SITE}${slug}/downloads/`, fresh = `?x=${crypto.randomUUID()}`;
-  const release = JSON.parse(await get(`${folder}release.json${fresh}`));
-  const version = plain(release.tag_name), name = file(version);
-  const sums = await get(`${folder}SHA256SUMS.txt${fresh}`);
-  if (!crypto.verify('sha256', sums, key, await get(`${folder}SHA256SUMS.txt.sig${fresh}`))) throw new Error('the checksums are not signed by us');
-  return found(version, folder + name, release.assets?.find(asset => asset.name === name)?.size, 'sha256', 'hex', listed(sums, name));
-};
+const calmind = document => yml(`${GH}MindSuite/releases/download/CalMindDesktop-updates/`, document);
 
 // ---- the apps ----
 
-const UPDATED = ['--updated', '/S']; // the Electron installers; never a switch that starts the app
-const electron = (folder, key, file, feed) => ({ folder, key, args: UPDATED, file, feed });
-const game = (name, id) => {
-  const slug = name.toLowerCase(), feed = signed(slug);
-  return {
-    name, page: `${SITE}${slug}/`,
-    win32: { folder: name, key: name, args: ['/S'], file: v => `${name}-${v}-windows-x64-setup.exe`, feed },
-    darwin: { id: `com.seancheren.${id}`, perArch: true, file: (v, arch) => `${name}-${v}-macOS-${arch === 'x64' ? 'x86_64' : 'arm64'}.zip`, feed },
-  };
-};
-
+// The suite's apps that are installed separately from MindSuite. An installer is never told to start the app.
 const SISTERS = [
   {
     name: 'CalMind', page: `${GH}MindSuite/releases`,
-    win32: electron('calmind-desktop', '9ddf27b4-73e9-52c4-ad49-e4fad35c9058', v => `CalMind-${v}-x64-setup.exe`, calmind('latest.yml')),
+    win32: {
+      folder: 'calmind-desktop', key: '9ddf27b4-73e9-52c4-ad49-e4fad35c9058', args: ['--updated', '/S'],
+      file: v => `CalMind-${v}-x64-setup.exe`, feed: calmind('latest.yml'),
+    },
     darwin: { id: 'com.seancheren.calmind.desktop', file: v => `CalMind-${v}-universal-mac.zip`, feed: calmind('latest-mac.yml') },
     linux: { pkg: 'calmind-desktop', folder: 'CalMind', command: 'calmind', file: v => `CalMind-${v}-amd64.deb`, feed: calmind('latest-linux.yml') },
   },
-  {
-    name: 'NoteMind', page: `${GH}NoteMind/releases`,
-    win32: electron('notemind', '26165485-1525-5cf7-8f9a-ccb230785d07', v => `NoteMind-${v}-win-x64-setup.exe`, own('NoteMind', 'latest.yml')),
-    darwin: {
-      id: 'com.seancheren.notemind', perArch: true, file: (v, arch) => `NoteMind-${v}-mac-${arch}.zip`,
-      feed: github('NoteMind', { prefix: 'v', latest: true, sums: v => `NoteMind-${v}-mac-SHA256SUMS.txt` }),
-    },
-  },
-  {
-    name: 'ScrollMind', page: `${GH}ScrollMind/releases`,
-    win32: electron('scrollmind', 'f829a980-362f-57ed-9a6f-d74246bf3090', v => `ScrollMind-Setup-${v}.exe`, own('ScrollMind', 'latest.yml')),
-    darwin: { id: 'com.seancheren.scrollmind', file: v => `ScrollMind-${v}-universal.zip`, feed: own('ScrollMind', 'latest-mac.yml') },
-  },
-  {
-    name: 'KinoMind', page: `${GH}KinoMind/releases`,
-    win32: electron('kinomind', '8cac5db9-cc44-5085-b8ef-72b44ebcac27', v => `KinoMind-${v}-win-x64-setup.exe`, own('KinoMind', 'latest.yml')),
-    darwin: { id: 'net.mindsuite.scriptmind', file: v => `KinoMind-${v}-universal.zip`, feed: own('KinoMind', 'latest-mac.yml') },
-  },
-  {
-    name: 'DisplayMind', page: `${GH}DisplayMind/releases`,
-    win32: {
-      folder: 'DisplayMind', key: 'DisplayMind', args: ['/S'], versioned: true, file: v => `DisplayMind-Setup-${v}-x64.exe`,
-      feed: github('DisplayMind', { prefix: 'windows-v', sums: (v, name) => `${name}.sha256` }),
-    },
-    // Its own switch downloads, verifies and swaps; an older copy does not know it and would just open.
-    darwin: { id: 'com.seancheren.DisplayMind', itself: '1.1.0', feed: github('DisplayMind', { prefix: 'v' }) },
-  },
-  game('BoardMind', 'boardmind'),
-  game('GameMind', 'sudokumind'),
-  game('JestMind', 'jestmind'),
 ];
 
 // ---- the system ----
@@ -192,38 +103,6 @@ function netFetch(net) {
   });
 }
 
-/** The product version in a Windows program's own version resource (not in the programs it carries), or null. */
-function productVersion(data) {
-  try {
-    const pe = data.readUInt32LE(0x3c);
-    if (data.readUInt32LE(pe) !== 0x4550) return null;
-    const optional = pe + 24, table = optional + data.readUInt16LE(pe + 20);
-    const directories = optional + (data.readUInt16LE(optional) === 0x20b ? 112 : 96);
-    const offset = address => {
-      for (let i = 0; i < data.readUInt16LE(pe + 6); i++) {
-        const at = table + i * 40, start = data.readUInt32LE(at + 12);
-        if (address >= start && address < start + data.readUInt32LE(at + 16)) return address - start + data.readUInt32LE(at + 20);
-      }
-      throw new Error('outside every section');
-    };
-    const root = offset(data.readUInt32LE(directories + 16));
-    const child = (folder, id) => {
-      const count = data.readUInt16LE(folder + 12) + data.readUInt16LE(folder + 14);
-      for (let i = 0; i < count; i++) {
-        const at = folder + 16 + i * 8;
-        if (id === undefined || data.readUInt32LE(at) === id) return root + (data.readUInt32LE(at + 4) & 0x7fffffff);
-      }
-      throw new Error('no such resource');
-    };
-    const leaf = child(child(child(root, 16))); // RT_VERSION, its first name, its first language
-    const block = data.subarray(offset(data.readUInt32LE(leaf)), offset(data.readUInt32LE(leaf)) + data.readUInt32LE(leaf + 4));
-    const fixed = block.indexOf(Buffer.from([0xbd, 0x04, 0xef, 0xfe]));
-    if (fixed < 0) return null;
-    const ms = block.readUInt32LE(fixed + 16), ls = block.readUInt32LE(fixed + 20);
-    return `${ms >>> 16}.${ms & 0xffff}.${ls >>> 16}`;
-  } catch { return null; }
-}
-
 const oneLine = error => String(error?.stderr || error?.message || error).trim().split('\n')[0].slice(0, 200).replace(/[.\s]+$/, '');
 const LATE = Symbol('late');
 /** `promise`, or LATE after `ms`. The work is not stopped. */
@@ -233,8 +112,8 @@ function within(promise, ms) {
 }
 
 function createSisterUpdates({
-  platform = process.platform, arch = process.arch, programs, team = null, fetch, run, start, work,
-  log = () => {}, busy = () => {}, limits = {}, key = GAMES_KEY, env = process.env,
+  platform = process.platform, programs, team = null, fetch, run, start, work,
+  log = () => {}, busy = () => {}, limits = {}, env = process.env, apps = SISTERS,
 }) {
   for (const [name, value] of Object.entries({ fetch, run, start, programs, work })) {
     if (!value) throw new Error(`Sister updates need \`${name}\`.`);
@@ -347,14 +226,14 @@ function createSisterUpdates({
     };
     const spec = sister[platform];
     try {
-      const release = await within(spec.feed(get, version => spec.file(version, arch), { key }), limit.feedMs);
+      const release = await within(spec.feed(get, spec.file), limit.feedMs);
       if (release === LATE) throw new Error('the server did not answer');
       return release;
     } finally { controller.abort(); }
   }
 
   /** The whole file on disk, then its size and hash. */
-  async function download({ url, size, hash: [algorithm, encoding, digest] }, file) {
+  async function download({ url, size, sha512 }, file) {
     const controller = new AbortController();
     const until = Date.now() + limit.fileMs;
     const response = await request(url, controller, limit.idleMs);
@@ -368,9 +247,9 @@ function createSisterUpdates({
       });
     } finally { await handle.close(); }
     if (fs.statSync(file).size !== size) throw new Error('the download is not the announced size');
-    const hash = crypto.createHash(algorithm);
+    const hash = crypto.createHash('sha512');
     for await (const part of fs.createReadStream(file)) hash.update(part);
-    if (hash.digest(encoding) !== digest) throw new Error('the download does not match its checksum');
+    if (hash.digest('base64') !== sha512) throw new Error('the download does not match its checksum');
   }
 
   /** Unpack beside the installed app and check the copy; the answer swaps it in. */
@@ -378,11 +257,6 @@ function createSisterUpdates({
     const spec = sister.darwin, app = `${sister.name}.app`, staged = path.join(stage, app);
     await run('/usr/bin/ditto', ['-x', '-k', zip, stage]);
     await verifyUpdateBundle({ bundle: staged, announced: version, running: { version: have, team }, app: { name: sister.name, bundleId: spec.id }, run });
-    if (spec.perArch) {
-      const program = path.join(staged, 'Contents', 'MacOS', await info(staged, 'CFBundleExecutable'));
-      const cpu = arch === 'x64' ? 'x86_64' : 'arm64';
-      if (!(await run('/usr/bin/file', ['-b', program])).stdout.includes(cpu)) throw new Error('the download is for another kind of Mac');
-    }
     return async () => {
       if (fs.existsSync(aside(sister))) await remove(aside(sister));
       fs.renameSync(bundle(sister), aside(sister)); // in this process: macOS lets an app replace one of its own team
@@ -413,21 +287,15 @@ function createSisterUpdates({
       if (working.has(name)) return busyStill;
       if (await open(sister)) return skipped(have);
 
+      folder = await fs.promises.mkdtemp(path.join(work, DOWNLOAD));
+      const file = path.join(folder, spec.file(version));
+      await download(release, file);
       let install;
-      if (spec.itself) {
-        if (!(compareVersions(have, spec.itself) >= 0)) throw new Error('this copy is too old to be updated from outside');
-        install = () => start(path.join(bundle(sister), 'Contents', 'MacOS', name), ['--install-update']);
-      } else {
-        folder = await fs.promises.mkdtemp(path.join(work, DOWNLOAD));
-        const file = path.join(folder, spec.file(version, arch));
-        await download(release, file);
-        if (spec.versioned && productVersion(fs.readFileSync(file)) !== version) throw new Error(`the setup is not version ${version}`);
-        if (platform === 'darwin') {
-          stage = await fs.promises.mkdtemp(path.join(programs, UNPACKED));
-          install = await prepareSwap(sister, file, stage, have, version);
-        } else if (platform === 'win32') install = () => start(file, spec.args);
-        else install = () => start('/usr/bin/pkexec', ['/usr/bin/dpkg', '-i', file]);
-      }
+      if (platform === 'darwin') {
+        stage = await fs.promises.mkdtemp(path.join(programs, UNPACKED));
+        install = await prepareSwap(sister, file, stage, have, version);
+      } else if (platform === 'win32') install = () => start(file, spec.args);
+      else install = () => start('/usr/bin/pkexec', ['/usr/bin/dpkg', '-i', file]);
 
       const current = await installed(sister);
       if (current === null) return gone; // removed, or its own installer is between the old copy and the new one
@@ -477,13 +345,14 @@ function createSisterUpdates({
   }
 
   /**
-   * What is behind: null, or { text, run? }. `first`: MindSuite has an update of its own, which these come before.
-   * run() updates them and returns their lines; it is absent when there is nothing to update. Neither rejects.
+   * What is behind: null, or { text, one?, run? }. `first`: MindSuite has an update of its own, which these come before.
+   * run() updates them and returns their lines; it is absent when there is nothing to update. `one`: a single app is
+   * behind. Neither rejects.
    */
   async function look({ first = false } = {}) {
     try {
       await sweep();
-      const rows = await Promise.all(SISTERS.filter(sister => sister[platform]).map(async sister => {
+      const rows = await Promise.all(apps.filter(sister => sister[platform]).map(async sister => {
         await repair(sister);
         const have = await installed(sister);
         if (have === null) return null;
@@ -498,14 +367,18 @@ function createSisterUpdates({
       }));
       const behind = rows.filter(row => row?.release), unknown = rows.filter(row => row && !row.release);
       if (!behind.length && !unknown.length) return null;
+      const one = behind.length === 1;
+      const heading = first
+        ? (one ? 'This app is updated first:' : 'These apps are updated first:')
+        : (one ? 'This app has an update:' : 'These apps have an update:');
       const lines = [
-        ...(behind.length ? [first ? 'These apps are updated first:' : 'These apps have an update:'] : []),
+        ...(behind.length ? [heading] : []),
         ...behind.map(row => `${row.sister.name} ${row.have} → ${row.release.version}${row.open ? ' (open: quit it now, or it is skipped)' : ''}`),
         ...unknown.map(row => `${row.sister.name} could not be checked, so it stays at ${row.have}.`),
       ];
-      return { text: lines.join('\n'), ...(behind.length && { run: () => runAll(behind) }) };
+      return { text: lines.join('\n'), ...(behind.length && { one, run: () => runAll(behind) }) };
     } catch (error) {
-      log('error', `the other apps: ${oneLine(error)}`);
+      log('error', `the suite's apps: ${oneLine(error)}`);
       return null;
     }
   }
@@ -513,4 +386,4 @@ function createSisterUpdates({
   return { look };
 }
 
-module.exports = { SISTERS, system, programsFolder, netFetch, productVersion, createSisterUpdates };
+module.exports = { SISTERS, system, programsFolder, netFetch, createSisterUpdates };

@@ -12,9 +12,9 @@
 // download only after "Download", and the restart only after "Restart to Update". Before the download is handed to
 // Squirrel.Mac, update-guard.cjs verifies the app inside it.
 //
-// `before` (MindSuite's sister-updates.cjs; CalMind passes none) is work to do first: the other installed apps of the
-// suite. Its look() is asked only when there is something to say, its run() only after the person's yes, ahead of this
-// app's own download.
+// `before` (MindSuite's sister-updates.cjs; CalMind passes none) is work to do first: the suite's own installed apps,
+// today CalMind. Its look() is asked only when there is something to say, its run() only after the person's yes, ahead
+// of this app's own download.
 //
 // One file, two apps: MindSuite Desktop is its origin and the standalone CalMind app carries a byte copy
 // (CalMind/apps/desktop/updater.cjs, tools/shared-files.json). `name` is the app's name in what a person reads (MindSuite
@@ -161,10 +161,10 @@ function createUpdater({
         if (!others?.run || response !== 0) return;
         downloading = others.run();
         const done = await downloading.finally(() => { downloading = null; });
-        await say('Your other apps', done);
+        await say('App updates', done);
         return;
       }
-      const { response } = await say(`${name} ${next} is available`, `You have ${version}. ${list}${others?.run ? `Update now? They install right away. ${name} installs` : 'Download the update now? It installs'} when you restart, and your writing is saved first.`, [others?.run ? 'Update' : 'Download', 'Later']);
+      const { response } = await say(`${name} ${next} is available`, `You have ${version}. ${list}${others?.run ? `Update now? ${others.one ? 'It installs' : 'They install'} right away. ${name} installs` : 'Download the update now? It installs'} when you restart, and your writing is saved first.`, [others?.run ? 'Update' : 'Download', 'Later']);
       if (response !== 0) { putOff.add(next); return; }
       busy = false;
       await download(next, others);
