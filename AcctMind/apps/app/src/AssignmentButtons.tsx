@@ -6,25 +6,27 @@ import type { AssignMode } from '@acctmind/core';
 import { DollarIcon, FlagIcon } from './Icons';
 import { T, TAP } from './theme';
 
-export function AssignmentButtons({ prefix, off = false, scoped = false, onAssign }: {
+export function AssignmentButtons({ prefix, off = false, scoped = false, tall = false, onAssign }: {
   prefix: string;
   off?: boolean;
   scoped?: boolean;
+  /** On the phone budget's bar: pills the height of All and Clear beside them (the owner, 2026-12-23). */
+  tall?: boolean;
   onAssign: (mode: AssignMode) => void;
 }) {
   return (
     <>
-      <AssignBtn onPress={() => onAssign('zero')} label="Set available to zero" off={off} wide={scoped} testID={`${prefix}-zero`}>
-        <Text style={styles.assignZero}>0</Text>
+      <AssignBtn onPress={() => onAssign('zero')} label="Set available to zero" off={off} wide={scoped} tall={tall} testID={`${prefix}-zero`}>
+        <Text {...(tall ? { step: 'keep' as const } : null)} style={[styles.assignZero, tall && styles.assignEqTall]}>0</Text>
       </AssignBtn>
-      <AssignBtn onPress={() => onAssign('needs')} label="Assign up to what is needed" off={off} wide={scoped} testID={`${prefix}-needs`}>
+      <AssignBtn onPress={() => onAssign('needs')} label="Assign up to what is needed" off={off} wide={scoped} tall={tall} testID={`${prefix}-needs`}>
         <FlagIcon />
       </AssignBtn>
-      <AssignBtn onPress={() => onAssign('spent')} label="Assign what was spent" off={off} wide={scoped} testID={`${prefix}-spent`}>
+      <AssignBtn onPress={() => onAssign('spent')} label="Assign what was spent" off={off} wide={scoped} tall={tall} testID={`${prefix}-spent`}>
         <DollarIcon color={T.positive} />
       </AssignBtn>
       {!scoped && (
-        <AssignBtn onPress={() => onAssign('add-needs')} label="Add full Needs to Assigned" off={off} sign="+" testID={`${prefix}-add-needs`}>
+        <AssignBtn onPress={() => onAssign('add-needs')} label="Add full Needs to Assigned" off={off} sign="+" tall={tall} testID={`${prefix}-add-needs`}>
           <FlagIcon />
         </AssignBtn>
       )}
@@ -41,13 +43,14 @@ export function AssignmentButtons({ prefix, off = false, scoped = false, onAssig
  * without reading. Disabled with nothing picked, for the reason Delete is:
  * a live control that does nothing is the one that gets pressed twice.
  */
-function AssignBtn({ onPress, label, testID, off = false, wide = false, sign = '=', children }: {
+function AssignBtn({ onPress, label, testID, off = false, wide = false, tall = false, sign = '=', children }: {
   onPress: () => void;
   label: string;
   testID: string;
   /** Nothing is picked, so there is nothing for this to assign to. */
   off?: boolean;
   wide?: boolean;
+  tall?: boolean;
   sign?: '=' | '+';
   children: ReactNode;
 }) {
@@ -61,8 +64,8 @@ function AssignBtn({ onPress, label, testID, off = false, wide = false, sign = '
       accessibilityState={{ disabled: off }}
       testID={testID}
     >
-      <View style={[styles.assign, off && styles.assignOff]}>
-        <Text style={styles.assignEq}>{sign}</Text>
+      <View style={[styles.assign, tall && styles.assignTall, off && styles.assignOff]}>
+        <Text {...(tall ? { step: 'keep' as const } : null)} style={[styles.assignEq, tall && styles.assignEqTall]}>{sign}</Text>
         {children}
       </View>
     </Pressable>
@@ -88,6 +91,8 @@ const styles = StyleSheet.create({
   // Dimmed AND disabled with nothing picked — Delete's rule, for Delete's
   // reason: a live control that does nothing is the one that gets pressed
   // twice.
+  assignTall: { minHeight: 34, justifyContent: 'center', borderColor: T.pillEdge, paddingHorizontal: ringPad(9) },
+  assignEqTall: { fontSize: 14 },
   assignOff: { opacity: 0.4 },
   assignEq: { color: T.dim, fontSize: 12, fontWeight: '600' },
   // The one button whose right half is a NUMBER rather than a column's mark.

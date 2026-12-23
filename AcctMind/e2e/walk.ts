@@ -33,6 +33,8 @@ export async function walkPhone(page: Page, stop: Stop) {
     await tid('line-name-l-rent').click();
     await expect(tid('line-name-input-l-rent')).toBeVisible();
   });
+  await stop('budget, a line snoozed', async () => { await tid('line-name-l-rent').click(); });
+  await stop('budget, a line\'s actions', async () => { await tid('line-name-l-rent').click({ delay: 900 }); await expect(tid('assignment-menu')).toBeVisible(); });
   await stop('budget, the amount pad', async () => { await tid('line-budgeted-tap-l-rent').click(); await expect(tid('pad-amount')).toBeVisible(); });
   await stop('budget, a line\'s spending', async () => { await tid('line-spent-tap-l-groc').click(); await expect(tid('spent-preview-title')).toBeVisible(); });
   await stop('budget, the section menu', async () => { await tid('section-pick').click(); await expect(tid('section-manage')).toBeVisible(); });

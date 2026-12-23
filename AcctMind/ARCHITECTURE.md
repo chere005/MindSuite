@@ -85,8 +85,16 @@ a full editor hides the list you were reading to decide. The pad has the
 amount and **=**, **+**, **−** underneath, **defaulting to +**: adjusting is
 the common case and setting is the one worth a deliberate tap. `+` and `−`
 work from the value as it stood when you chose the operator, so typing two
-digits does not compound. Tapping the line's NAME opens the whole line, to
-rename or remove it.
+digits does not compound. On a phone, **tapping a line's name snoozes it**
+for the month shown and tapping again wakes it (2026-12-23; there was a
+checkbox before): a snoozed line asks for no money and its name and amounts
+turn gray. **Press and hold** the name, or right click it, for the budget
+actions. Behind the pencil a tap on the name renames it.
+
+Each section is one soft block with no lines inside it. A line's name is on
+the first row and Needs, Assigned, Spent and Available on the second, under the
+column marks; only Available carries the line's colour (green, gold when short,
+red when over). The wide layout keeps its own table.
 
 Edit **either** budgeted or available and the other follows, because they are
 two views of one stored number.
