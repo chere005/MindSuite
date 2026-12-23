@@ -107,7 +107,7 @@ export function ReportsBody({ store, wide = false }: { store: Store; wide?: bool
             accessibilityRole="tab" accessibilityState={{ selected: view.report === r.id }} testID={`report-tab-${r.id}`}
           >
             <View style={[styles.segment, view.report === r.id && styles.segmentOn]}>
-              <Text style={[styles.segmentText, view.report === r.id && styles.segmentTextOn]} numberOfLines={phone ? 2 : 1}>{r.label}</Text>
+              <Text style={[styles.segmentText, view.report === r.id && styles.segmentTextOn]} numberOfLines={phone ? 2 : 1} maxFontSizeMultiplier={1.35}>{r.label}</Text>
             </View>
           </Pressable>
         ))}

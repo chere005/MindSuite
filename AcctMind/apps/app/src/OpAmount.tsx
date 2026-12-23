@@ -195,7 +195,7 @@ export function OpAmount({
             not the answer, so without this you are doing the sum yourself —
             which is the thing the operator exists to avoid. */}
         <Text
-          style={[styles.result, compact && styles.resultCompact, compact && phone && styles.resultWhole]}
+          style={[styles.result, compact && styles.resultCompact, compact && phone ? styles.resultWhole : styles.resultFill]}
           numberOfLines={1}
           testID={`${testID}-result`}
         >
@@ -238,7 +238,8 @@ const styles = StyleSheet.create({
   resultCompact: { fontSize: 11 },
   // A phone: the answer is never cut, it takes a second line instead.
   opsWrap: { flexWrap: 'wrap' },
-  resultWhole: { flexBasis: 'auto', flexShrink: 0 },
+  resultWhole: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto' },
+  resultFill: { flex: 1 },
   // Drawn at TAP, like every control in this app — hitSlop is a no-op on web.
   op: {
     width: TAP, height: TAP, borderRadius: TAP / 2,
@@ -249,7 +250,7 @@ const styles = StyleSheet.create({
   opText: { color: T.text, fontSize: 18, fontWeight: '600' },
   opTextOn: { color: T.accentInk },
   result: {
-    color: T.text, fontSize: 15, flex: 1, textAlign: 'right',
+    color: T.text, fontSize: 15, textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
 });
