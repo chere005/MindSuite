@@ -17,7 +17,7 @@
 import { RING, ringPad } from '../ring';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Text, TextInput } from '../Typography';
+import { Text, TextInput, usePhoneText } from '../Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOW_CONFIDENCE } from '@calmind/core';
 import { themed, T } from '../theme';
@@ -35,6 +35,7 @@ export function RecipeImport({ onClose, onSave, initial }: {
   /** Already-read pictures (tests and screenshots); skips the picker. */
   initial?: { images: PickedImage[]; readings: (Read | null)[] };
 }) {
+  const phone = usePhoneText();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= 820;
@@ -198,7 +199,7 @@ export function RecipeImport({ onClose, onSave, initial }: {
       <View style={[s.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]} testID="recipe-import-sheet">
         <View style={s.head}>
           <Pill testID="import-cancel" label="Cancel" onPress={() => { stopped.current = true; onClose(); }} />
-          <Text step="heading" style={s.title} numberOfLines={1}>Import from photo</Text>
+          <Text step="heading" style={s.title} numberOfLines={phone ? 2 : 1}>Import from photo</Text>
           {stage.kind === 'review' && draft ? (
             <Pill testID="import-save" primary label="Save recipe" disabled={!draftHasText(draft)} onPress={save} />
           ) : <View style={s.headSpacer} />}

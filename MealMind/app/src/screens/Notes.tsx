@@ -13,7 +13,7 @@
 import { RING, ringPad } from '../ring';
 import React, { memo, useEffect, useMemo, useState, useRef } from 'react';
 import { Modal, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
-import { Text, TextInput } from '../Typography';
+import { Text, TextInput, usePhoneText } from '../Typography';
 import { CheckMark } from '../components/CheckMark';
 import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant, recipeStillToBuy } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
@@ -178,6 +178,7 @@ function NoteBody({ body, recipe, onLine }: { body: string; recipe: boolean; onL
 export type NotesWide = { onExit: () => void; onCook: (noteId: string, variantId: string | null) => void };
 
 export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { planning?: boolean; openNoteId?: string | null; onOpenConsumed?: () => void; wide?: NotesWide }) {
+  const phone = usePhoneText();
   const { recs, mutate, sharedRecs, sharedPartnerLabel, syncState, persistFailed } = useStore();
   const nav = useNav();
   const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = useFolderView('notes');
@@ -945,11 +946,11 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
               {open.payload.date ? <Text style={s.readDate}>{open.payload.date}</Text> : null}
             </View>
           ) : (<>
-          <View style={s.titleRow}>
+          <View style={[s.titleRow, phone && s.titleRowPhone]}>
             <TextInput
               ref={titleRef}
               testID="note-title"
-              style={s.title}
+              style={[s.title, phone && s.titlePhone]}
               // A note is born titled "Aug 12, 2026 at 10:17am" so it is not
               // blank in the list, and tapping the title to type over it is
               // deliberate. That was done with select-all, and select-all is a
@@ -1017,7 +1018,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
             )}
           </View>
           {/* The format pills live under the name, as prod places them. */}
-          <View style={s.toolRow}>
+          <View style={[s.toolRow, phone && s.toolRowPhone]}>
             <Pill label={'”'} onPress={() => linePrefix('> ')} />
             <Pill label="B" onPress={() => wrapSel('**')} />
             <Pill label="I" onPress={() => wrapSel('*')} />
@@ -2019,6 +2020,7 @@ const s = themed(() => StyleSheet.create({
   filterTextOn: { color: T.accent },
   filterNote: { color: T.muted, fontSize: 13, flexShrink: 1 },
   toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toolRowPhone: { flexWrap: 'wrap' },
   // flexGrow so the edit backdrop below the list has leftover height to take.
   // 8pt below the divider on every tab. Measured before touching it: 6 on
   // Reminders, 9 on Habits, 11 on Calendar, 16 on Notes. The owner named Habits as
@@ -2162,6 +2164,9 @@ const s = themed(() => StyleSheet.create({
   ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), paddingVertical: ringPad(8), backgroundColor: T.surface },
   backText: { color: T.accent, fontSize: 15, fontWeight: '600' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // Where the title and the date no longer share a line, the date goes under it.
+  titleRowPhone: { flexWrap: 'wrap' },
+  titlePhone: { minWidth: 0, flexBasis: 180 },
   // Reading: the title as a heading, not a field.
   readHead: { gap: 2, marginBottom: 2 },
   readTitle: { color: T.text, fontSize: 24, fontWeight: '500', lineHeight: 30 },

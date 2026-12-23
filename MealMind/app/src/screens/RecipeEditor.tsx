@@ -433,7 +433,7 @@ export function RecipeEditor({ note, onClose, put }: {
               onSubmitEditing={() => void importUrl()}
             />
             <Pressable testID="recipe-url-go" onPress={() => void importUrl()} style={s.urlGo}>
-              <Text style={s.urlGoText}>Get</Text>
+              <Text step="body" style={s.urlGoText}>Get</Text>
             </Pressable>
           </View>
         )}
