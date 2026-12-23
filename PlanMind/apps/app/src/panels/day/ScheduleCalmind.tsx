@@ -4,7 +4,7 @@ import { StyleSheet, type View, useWindowDimensions } from 'react-native';
 import { useDomBits } from './scheduleDom';
 import { itemColor, spanBox, timeLabel, type AllDayChip, type CalmindCell, type DayView } from '@planmind/core';
 import type { PanelContext } from '../../store';
-import { Box, Txt } from '../../ui';
+import { Box, Txt, isWeb } from '../../ui';
 import { INSET, onGrid, type Win } from './scheduleGeom';
 import { SHORT_UP, calPaint, s, GRID_SCALE } from './scheduleStyles';
 
@@ -46,8 +46,9 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
         clip.includes('top') && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, clip.includes('bottom') && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
         oneLine && !chip && { alignItems: 'center', paddingTop: 0, paddingBottom: 0 }, chip && { overflow: 'visible' }]}>
         <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-cal-time" style={[s.calTime, { color: paint.ink }, hideTime && { display: 'none' }]}>{timeLabel(event.start)}</Txt>
-        <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-cal-text" style={[s.calText, { color: paint.ink, WebkitLineClamp: lines } as object, oneLine && s.calTextOne,
-          chip && { position: 'absolute', top: '50%', marginTop: SHORT_UP, right: 3, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: ringPad(5), borderRadius: 3, backgroundColor: paint.bg, borderWidth: RING, borderColor: paint.border, lineHeight: 15 }]}>{event.text}</Txt>
+        <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-cal-text" style={[s.calText, { color: paint.ink, WebkitLineClamp: lines } as object, oneLine && s.calTextOne, oneLine && phone && s.calTextOnePhone,
+          chip && { position: 'absolute', top: '50%', marginTop: SHORT_UP, right: 3, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: ringPad(5), borderRadius: 3, backgroundColor: paint.bg, borderWidth: RING, borderColor: paint.border, lineHeight: phone ? 16 : 15 }]}
+          numberOfLines={isWeb ? undefined : oneLine || chip ? 1 : lines}>{event.text}</Txt>
       </Box>
     </Box>
   );
@@ -76,7 +77,7 @@ export function AllDayStrip({ chips, view, ctx, barOver }: { chips: readonly All
               <Titled key={`more:${chip.lane}:${chip.row}`} title={names} className="day-ad day-ad-more" role="listitem" data={{ ...where, c: view.lanes[chip.lane]!.color }} aria-label={`${chip.more} more CalMind all-day events: ${names}`}
                 style={[s.ad, box, larger > 1 && { height: row - 2 }]}>
                 <Box className="day-ad-in" style={[inline(s.adIn), inline(s.adMoreIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.border }]}>
-                  <Txt maxFontSizeMultiplier={ROW_SCALE} className="day-ad-text" style={[s.adText, s.adMoreText, { color: paint.ink }]}>{`+${chip.more}`}</Txt>
+                  <Txt maxFontSizeMultiplier={ROW_SCALE} className="day-ad-text" style={[s.adText, ctx.phone && s.adTextPhone, s.adMoreText, { color: paint.ink }]}>{`+${chip.more}`}</Txt>
                 </Box>
               </Titled>
             );
@@ -88,7 +89,7 @@ export function AllDayStrip({ chips, view, ctx, barOver }: { chips: readonly All
             <Titled key={`${item.id}:${i}`} title={item.text} className="day-ad" role="listitem" data={{ ...where, c: color, cal: item.color }} aria-label={`CalMind all day${owners.length === 2 ? ', both of you' : ''}: ${item.text}`}
               style={[s.ad, box, larger > 1 && { height: row - 2 }]}>
               <Box className="day-ad-in" style={[inline(s.adIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe }]}>
-                <Txt maxFontSizeMultiplier={ROW_SCALE} className="day-ad-text" style={[s.adText, { color: paint.ink }]}>{item.text}</Txt>
+                <Txt maxFontSizeMultiplier={ROW_SCALE} className="day-ad-text" style={[s.adText, ctx.phone && s.adTextPhone, { color: paint.ink }]} numberOfLines={isWeb ? undefined : 1}>{item.text}</Txt>
               </Box>
             </Titled>
           );

@@ -830,7 +830,7 @@ export function ScheduleSection() {
         <View style={[cls('day-grid'), s.grid]}>
           <Box className="day-hours" aria-hidden style={s.hours}>
             {/* Each label is placed on its measured hour row, the slots' own hourH (hourLabelBox says why it is not laid out in flow). */}
-            {hours.map(({ label, hour }, row) => <Tag key={hour} tag="span" text style={[s.hour, hourLabelBox(size.height, row)]}>{label}</Tag>)}
+            {hours.map(({ label, hour }, row) => <Tag key={hour} tag="span" text style={[s.hour, phone && s.hourPhone, hourLabelBox(size.height, row)]}>{label}</Tag>)}
           </Box>
           <Box ref={lanesRect.ref} className={`day-lanes n${Math.min(Math.max(laneCount, 1), 4)}`} data={{ from: win.from, to: win.to, span: win.span }} style={s.lanes}
             onLayout={e => { const { width, height } = e.nativeEvent.layout; setSize(was => was.width === width && was.height === height ? was : { width, height }); lanesRect.onLayout(e); }}>

@@ -61,8 +61,10 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
       onPress={() => { if (!g.didDrag()) { onPress(); } }}
       {...g.props}>
       {one && <View style={[s.shortStripe, { backgroundColor: t.line }]} />}
-      <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-ev-time" style={[s.evTime, (narrow || one) && { display: 'none' }]}>{timeLabel(cell.start)}</Txt>
-      <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-ev-text" style={[s.evText, { color: t.fg }, half && s.evTextOne, one && [s.shortText, { backgroundColor: t.bg, borderColor: t.line }], webOnly({ WebkitLineClamp: lines, lineClamp: lines } as object)]}>{text}</Txt>
+      <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-ev-time" style={[s.evTime, f.phone && half && s.evTimeHalfPhone, (narrow || one) && { display: 'none' }]}>{timeLabel(cell.start)}</Txt>
+      <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-ev-text" style={[s.evText, { color: t.fg }, half && s.evTextOne, f.phone && half && s.evTextOnePhone, one && [s.shortText, f.phone && s.shortTextPhone, { backgroundColor: t.bg, borderColor: t.line }], webOnly({ WebkitLineClamp: lines, lineClamp: lines } as object)]}
+        // The web clamps by the style above; a phone app ends a cut title in an ellipsis only when told the lines.
+        numberOfLines={isWeb ? undefined : one || half ? 1 : lines}>{text}</Txt>
     </Btn>
   );
 }

@@ -306,7 +306,8 @@ function PriorityEditor({ kit, s, lane, span, line, color, item: drawn, name }: 
 
 const ps = themed(() => StyleSheet.create({
   secWide: { flexGrow: 2, flexShrink: 1, flexBasis: 'auto', minWidth: 0, flexDirection: 'column' },
-  secPhone: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minWidth: 0, flexDirection: 'column', ...Platform.select({ web: { minHeight: 'min-content' } as object, default: {} }) },
+  secPhone: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minWidth: 0, flexDirection: 'column', // On iOS a section that may shrink lets its last row run into the To-do heading under it.
+    ...Platform.select({ web: { minHeight: 'min-content' } as object, default: { flexShrink: 0 } }) },
   prows: { position: 'relative', margin: 0, padding: 0 },
   prowsWide: { flexGrow: 1, flexDirection: 'column' },
   prowsPhone: { flexGrow: 0, flexShrink: 1, minHeight: 0, flexDirection: 'column' },
@@ -330,7 +331,7 @@ const ps = themed(() => StyleSheet.create({
   },
   input: { fontSize: 13, lineHeight: 17, paddingVertical: 1 },
   // The field gives way to the count, the arrows and the bin, which are larger text now.
-  inputPhone: { fontSize: 16, minWidth: 0, width: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  inputPhone: { fontSize: 16, lineHeight: 20, minWidth: 0, width: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   moves: { flexShrink: 0, flexDirection: 'row', gap: 2 },
   move: { minWidth: 24, height: 24, paddingHorizontal: ringPad(4), borderWidth: RING, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   moveOff: { opacity: 0.35 },
