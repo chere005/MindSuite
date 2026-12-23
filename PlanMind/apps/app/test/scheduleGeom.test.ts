@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect } from 'vitest';
 import { Platform } from 'react-native';
-import { HOURS, grabShifts, hourLabelBox } from '../src/panels/day/scheduleGeom';
+import { HOURS, grabShifts, halfLine, hourLabelBox } from '../src/panels/day/scheduleGeom';
 
 // Pure geometry, in client pixels: where the grab area of each handle of an entry being edited stands (no DOM).
 const ROOM = { top: 60, bottom: 753 };
@@ -101,4 +101,17 @@ describe('the hour labels', () => {
   it('are shares of the column on web, whatever was last measured', () => {
     for (const grid of [0, 449, 1200]) { expect(hourLabelBox(grid, 7)).toEqual(share(7)); }
   });
+});
+
+it("a phone app's half-hour line ends inside its card at every height and text setting", () => {
+  for (let inner = 12; inner <= 32; inner++) {
+    for (const scale of [1, 1.2]) {
+      const { cap, lift } = halfLine(inner, 18, scale, 1.2);
+      const line = 18 * Math.min(scale, cap);
+      expect(line + lift, `${inner} at ${scale}`).toBeLessThanOrEqual(inner);
+      expect(cap).toBeGreaterThanOrEqual(1);
+      expect(cap).toBeLessThanOrEqual(1.2);
+      if (inner >= 16) expect(-lift, `${inner} at ${scale}: out of the top`).toBeLessThanOrEqual(2);
+    }
+  }
 });

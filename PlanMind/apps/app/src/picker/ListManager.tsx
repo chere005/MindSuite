@@ -324,7 +324,7 @@ const s = themed(() => StyleSheet.create({
   inner: { paddingTop: 22, paddingBottom: 24 },
   innerPhone: { paddingTop: 18, paddingBottom: 16 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  h2: { fontSize: 20, fontWeight: '500', color: T.text, fontFamily: FONT, ...(isWeb ? { outlineStyle: 'none' } as object : {}) },
+  h2: { flexShrink: 1, minWidth: 0, fontSize: 20, fontWeight: '500', color: T.text, fontFamily: FONT, ...(isWeb ? { outlineStyle: 'none' } as object : {}) },
   iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   error: { color: '#f29090', fontSize: 13, lineHeight: 21, marginTop: 6 },
   hidden: { display: 'none' },
@@ -338,8 +338,8 @@ const s = themed(() => StyleSheet.create({
   colorLinePhone: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   colorName: { flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 80 },
   tray: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  // Eight 44pt targets do not fit beside a row's indent: two rows of four at every phone width.
-  trayPhone: { gap: 0, width: 4 * 44 },
+  // Nine 44pt targets do not fit beside a row's indent: five and four, at every phone width.
+  trayPhone: { gap: 0, width: 5 * 44 },
   traySwatch: { width: 34, height: 34, padding: 4 },
   traySwatchPhone: { width: 44, height: 44, padding: 9 },
   trayDot: { flex: 1, borderRadius: 999, borderWidth: 2, borderColor: 'transparent' },

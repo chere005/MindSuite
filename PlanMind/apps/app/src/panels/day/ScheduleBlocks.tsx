@@ -12,7 +12,7 @@ import { usePhoneText } from '../../Typography';
 import { cls } from '../../web';
 import { Tag, useDomBits } from './scheduleDom';
 import { fieldName, type DaySession } from './entryEdit';
-import { INSET, QUARTERS, onGrid, shape, spoken, type Win } from './scheduleGeom';
+import { INSET, QUARTERS, halfLine, onGrid, shape, spoken, type Win } from './scheduleGeom';
 import { editTokens, s, webOnly, GRID_SCALE } from './scheduleStyles';
 
 /**
@@ -50,10 +50,13 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
   const g = useDrag(drag);
   useDomBits(ref, { '--lines': String(lines) }, { title: item.text, type: 'button' });
   const clip = at.clip.split(' ');
+  // A phone app's half-hour card: time and name on one baseline, lifted so their tails stay inside its two 1pt borders.
+  const tight = !isWeb && f.phone && half ? halfLine(place.height - 2, Math.round(16 * 15 / 13), larger, GRID_SCALE) : null;
+  const lifted = tight ? { transform: [{ translateY: tight.lift }] } : null;
   return (
     <Btn ref={ref} className={`day-ev ${laneCls(cell.lane, cell.span)}`} label={spoken(text, cell.start, cell.end, who)} title={item.text}
       data={{ c: cell.color, id: item.id, key: `event:${item.id}`, who, q: at.q, n: at.n, clip: at.clip, swiped: swiped || null, moving: moving || null }}
-      style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, f.phone && compact && at.n > 1 && s.evTight, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: RING }], one && s.evShort,
+      style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, f.phone && compact && at.n > 1 && s.evTight, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: RING }], tight && s.evHalfNative, one && s.evShort,
         onGrid({ left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0) }, f.width, f.height),
         { backgroundColor: t.bg, borderColor: t.line, ...webOnly({ color: t.fg } as object) },
         clip.includes('top') && s.clipTop, clip.includes('bottom') && s.clipBottom, swiped && s.evSwiped, moving && s.evMoving, webOnly({ cursor: 'grab' } as object)]}
@@ -61,8 +64,8 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
       onPress={() => { if (!g.didDrag()) { onPress(); } }}
       {...g.props}>
       {one && <View style={[s.shortStripe, { backgroundColor: t.line }]} />}
-      <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-ev-time" style={[s.evTime, f.phone && half && s.evTimeHalfPhone, (narrow || one) && { display: 'none' }]}>{timeLabel(cell.start)}</Txt>
-      <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-ev-text" style={[s.evText, { color: t.fg }, half && s.evTextOne, f.phone && half && s.evTextOnePhone, one && [s.shortText, f.phone && s.shortTextPhone, { backgroundColor: t.bg, borderColor: t.line }], webOnly({ WebkitLineClamp: lines, lineClamp: lines } as object)]}
+      <Txt maxFontSizeMultiplier={tight?.cap ?? GRID_SCALE} className="day-ev-time" style={[s.evTime, tight && s.evTimeHalfPhone, lifted, (narrow || one) && { display: 'none' }]}>{timeLabel(cell.start)}</Txt>
+      <Txt maxFontSizeMultiplier={tight?.cap ?? GRID_SCALE} className="day-ev-text" style={[s.evText, { color: t.fg }, lifted, half && s.evTextOne, tight && s.evTextOnePhone, one && [s.shortText, !isWeb && f.phone && s.shortTextPhone, { backgroundColor: t.bg, borderColor: t.line }], webOnly({ WebkitLineClamp: lines, lineClamp: lines } as object)]}
         // The web clamps by the style above; a phone app ends a cut title in an ellipsis only when told the lines.
         numberOfLines={isWeb ? undefined : one || half ? 1 : lines}>{text}</Txt>
     </Btn>

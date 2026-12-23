@@ -107,6 +107,8 @@ export const s = themed(() => StyleSheet.create({
   evTight: { paddingVertical: 0 },
   evN1: { paddingVertical: ringPad(1) },
   evHalfCompact: { alignItems: 'center', paddingVertical: 0 },
+  // A phone app keeps the baseline the other cards use: centred boxes of two sizes put the time below the name.
+  evHalfNative: { alignItems: 'baseline' },
   evShort: { paddingVertical: 0, borderRadius: 3, zIndex: 'auto' as never },
   evMoving: { zIndex: 5, ...webOnly({ boxShadow: '0 6px 18px rgba(0,0,0,.35)', filter: 'brightness(1.12)' } as object) },
   evSwiped: { paddingRight: ringPad(58) },
