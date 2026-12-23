@@ -156,10 +156,11 @@ export function Habits() {
   const view = prefsOf(recs, 'habits').view ?? 'week';
   const setView = (v: 'week' | 'month') => mutate((e) => e.put(prefsPut(recs, 'habits', { view: v })));
 
-  // The owner's rule: five day columns on a phone, seven where there's room. Under 360 a phone's larger names need
-  // the fifth column's width, so it shows four.
+  // The owner's rule: five day columns on a phone, seven where there's room.
   const phone = usePhoneText();
-  const cols = winWidth >= WIDE_AT ? 7 : phone && winWidth < 360 ? 4 : 5;
+  const cols = winWidth >= WIDE_AT ? 7 : 5;
+  // Under 360 the name gets its room from the margins and the columns: they close up, and the name takes the small step.
+  const tight = phone && winWidth < 360;
   const days = useMemo(() => weekDates(w, cols), [w, cols]);
   const [year, month] = ym.split('-').map(Number) as [number, number];
   const cells = useMemo(() => monthGrid(year, month), [year, month]);
@@ -467,10 +468,10 @@ export function Habits() {
                   name, where Reminders and Notes now have theirs. Leaving a
                   second copy here would have been two controls doing one
                   thing, which is how they drift apart. */}
-              <View style={[s.nameCol, wide && s.nameColWide]} />
+              <View style={[s.nameCol, wide && s.nameColWide, tight && s.nameColTight]} />
               {days.map((d) => (
-                <View key={d} testID="habit-daycol" style={[s.dayCol, wide && s.dayColWide]}>
-                  <View testID="habit-dayhead" style={[s.dayHead, d === today && s.dayHeadToday]}>
+                <View key={d} testID="habit-daycol" style={[s.dayCol, wide && s.dayColWide, tight && s.dayColTight]}>
+                  <View testID="habit-dayhead" style={[s.dayHead, tight && s.dayHeadTight, d === today && s.dayHeadToday]}>
                     <Text step="min" style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
                       {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(`${d}T12:00:00`).getDay()]}
                     </Text>
@@ -497,7 +498,7 @@ export function Habits() {
                     <View
                       testID={`hsec-grip-${sec.payload.name}`}
                       {...secDrag.gripFor(sec.id)}
-                      style={[s.gripFloat, s.gripFloatSec]}
+                      style={[s.gripFloat, s.gripFloatSec, tight && s.gripFloatSecTight]}
                       hitSlop={6}
                     >
                       <WebHitSlop slop={6} />
@@ -560,7 +561,7 @@ export function Habits() {
                           drag.dragIdx !== null && flatIdxOf(h.id) === drag.dragIdx && { opacity: 0.55 },
                         ]}
                       >
-                      <View style={[s.nameCol, wide && s.nameColWide]}>
+                      <View style={[s.nameCol, wide && s.nameColWide, tight && s.nameColTight]}>
                         {/* The edit controls FLOAT over the habit rather than
                             taking space in its row — the owner, 2026-08-12: "the
                             icons should appear on top of the habit, the sizes
@@ -581,7 +582,7 @@ export function Habits() {
                           <View
                             testID="habit-grip"
                             {...drag.handleFor(flatIdxOf(h.id))}
-                            style={s.gripFloat}
+                            style={[s.gripFloat, tight && s.gripFloatTight]}
                             hitSlop={6}
                           >
                             <WebHitSlop slop={6} />
@@ -597,7 +598,7 @@ export function Habits() {
                             same screen, so the edit pencil and the row agree. */}
                         <Pressable
                           testID="habit-namebox"
-                          style={wide ? s.nameBoxWide : s.nameBox}
+                          style={wide ? s.nameBoxWide : [s.nameBox, tight && s.nameBoxTight]}
                           onPress={() => {
                             if (edit) { setEditor({ sectionId: sec.id, habit: h }); return; }
                             // DOUBLE-CLICK IS THE WAY IN WITH A MOUSE, and I
@@ -621,7 +622,7 @@ export function Habits() {
                           onLongPress={() => setEdit(true)}
                           delayLongPress={350}
                         >
-                          <Text testID="habit-name" style={s.habitName} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
+                          <Text testID="habit-name" step={tight ? 'small' : undefined} style={s.habitName} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
                         </Pressable>
                         {edit && (
                           <View style={s.ctrlFloat}>
@@ -650,7 +651,7 @@ export function Habits() {
                         const off = !habitOnScheduleOn(h, d);
                         const future = d > today;
                         return (
-                          <View key={d} style={[s.dayCol, wide && s.dayColWide]}>
+                          <View key={d} style={[s.dayCol, wide && s.dayColWide, tight && s.dayColTight]}>
                             <Pressable
                               disabled={future}
                               onPress={() => toggle(h.id, d)}
@@ -673,9 +674,14 @@ export function Habits() {
                                 d === today && s.tickCellToday,
                                 future && s.tickCellFuture,
                                 off && s.tickCellOff,
+                                tight && s.tickCellTight,
                               ]}
+                              hitSlop={tight ? 2 : undefined}
                               testID={off ? 'habit-cell-off' : undefined}
-                            />
+                            >
+                              {/* The smaller ring keeps the 38 it was tapped by. */}
+                              {tight && <WebHitSlop slop={2} />}
+                            </Pressable>
                           </View>
                         );
                       })}
@@ -827,6 +833,15 @@ const s = themed(() => StyleSheet.create({
   habitName: { color: T.text, fontSize: 16, lineHeight: 19, fontWeight: '600' },
   // An empty day is the suite's empty ring: 2px, and readable on every theme (the habit's own color at a quarter strength was 1.19:1 on cream).
   tickCell: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: T.muted },
+  // Under 360 wide: narrower margins, columns and rings, so a name's words fit whole.
+  scrollTight: { paddingHorizontal: 8 },
+  nameColTight: { gap: 2, paddingRight: 2 },
+  dayColTight: { width: 38 },
+  dayHeadTight: { paddingHorizontal: 2 },
+  tickCellTight: { width: 34, height: 34, borderRadius: 17 },
+  nameBoxTight: { paddingLeft: 18, paddingRight: 0 },
+  gripFloatTight: { width: 18 },
+  gripFloatSecTight: { left: -8 },
   tickCellToday: { borderColor: T.accent, borderWidth: 2 },
   tickCellFuture: { opacity: 0.35 },
   // Faint, not gone: an off-schedule day is still tickable, so it has to look

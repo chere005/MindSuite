@@ -137,6 +137,23 @@ for (const width of [...phoneWidths, 1280]) {
           await page.screenshot({ path: join(dir, `${name}.png`) });
         }
         const found = phone ? await inspectText(page) : await inspectSizes(page);
+        // Sean's rule holds at the narrowest width: five day columns, and no habit name broken inside a word.
+        if (name === 'habits' && width < 900) {
+          const days = await page.getByTestId('habit-daycol').count();
+          if (days !== 5) found.push(`${days} day columns, not 5`);
+          const broken = await page.getByTestId('habit-name').evaluateAll((names) => names.flatMap((el) => {
+            const node = el.firstChild!;
+            return Array.from((node.textContent ?? '').matchAll(/\S+/g)).filter((word) => {
+              const range = document.createRange();
+              range.setStart(node, word.index);
+              range.setEnd(node, word.index + word[0].length);
+              const box = el.getBoundingClientRect();
+              const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.top < box.bottom - 2);
+              return new Set(rects.map((r) => Math.round(r.top))).size > 1;
+            }).map((word) => word[0]);
+          }));
+          if (broken.length) found.push(`broken inside a word: ${broken.join(', ')}`);
+        }
         // The note's seven format buttons share one line from 390 wide.
         if (name === 'note-editing' && width >= 390 && width < 900) {
           const lines = await page.getByTestId('note-tools').evaluate((row) => new Set(Array.from(row.children).filter((c) => c.getBoundingClientRect().height > 0)

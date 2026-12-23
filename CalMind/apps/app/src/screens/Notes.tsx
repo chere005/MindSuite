@@ -7,6 +7,7 @@ import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { Dimensions, Keyboard, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput, usePhoneText } from '../Typography';
+import { dayLabelFor } from '../daylabel';
 import { noteType, setNoteType, addDailyLogCard, updateDailyLogCard, removeDailyLogCard, noteBodyText, noteBulletDots, type Note, type NoteType, chefDateOf, setChefDate, dayHeading, LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, sectionNameTaken, byRecOrd, ingredientParts, isRecipeNote, joinRecipeBody, richLines, scaleRecipeBody, splitRecipeBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, insertTimestamp, nowStr, ordBetween, parseWhenFromText, stampParts, todayStr, type Rec, splitNote, noteTooLong, phpJsonBytes, MAX_PAYLOAD_BYTES } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
@@ -201,6 +202,7 @@ function DailyLogField({ label, value, onChange, onEnsureVisible = () => {} }: {
 }
 
 function DailyLogCards({ note, onChange, onEnsureVisible = () => {} }: { note: Note; onChange: (next: Note) => void; onEnsureVisible?: NoteInputReveal }) {
+  const phone = usePhoneText();
   const today = useToday();
   const [dateFor, setDateFor] = useState<string | null>(null);
   return (
@@ -216,7 +218,7 @@ function DailyLogCards({ note, onChange, onEnsureVisible = () => {} }: { note: N
       {(note.logCards ?? []).map((card) => (
         <View key={card.id} testID="daily-log-card" style={s.logCard}>
           <View style={s.logHead}>
-            <Text step="heading" style={s.logDay}>{dayHeading(card.date, today)}</Text>
+            <Text step="small" style={s.logDay}>{dayLabelFor(dayHeading(card.date, today), phone)}</Text>
             <DayPickBtn value={card.date} onPress={() => setDateFor(dateFor === card.id ? null : card.id)} />
             <DeletePill key={card.id} onDelete={() => onChange(removeDailyLogCard(note, card.id))} />
           </View>

@@ -13,6 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { Text, usePhoneText } from '../Typography';
+import { dayLabelFor } from '../daylabel';
 import {
   LONG_PRESS_MS,
   addDays,
@@ -80,8 +81,6 @@ let calDayToday: string | null = null;
 
 /** Whose calendars a legend row holds: capitals in the wide layout, the name as written on a phone. */
 const ownerLabel = (name: string, phone: boolean) => (phone ? name : name.toUpperCase());
-/** A list day's heading: the widget's capitals in the wide panel, words on a phone ("Today · Dec 23"). */
-const listDayLabel = (heading: string, phone: boolean) => (phone ? heading.replace(/\B[A-Z]+/g, (rest) => rest.toLowerCase()) : heading);
 
 function readCalDay(): string | null {
   if (calDay !== null && calDayToday !== null) {
@@ -736,7 +735,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         style={s.listHead}
       >
         <Text step="small" style={[s.listHeadText, phone && s.listHeadTextPhone, d === today && s.listHeadToday]}>
-          {listDayLabel(dayHeading(d, today), phone)}
+          {dayLabelFor(dayHeading(d, today), phone)}
         </Text>
       </Pressable>
     );
