@@ -19,6 +19,7 @@ import { shellStyles } from '../../shell/Shell';
 import { BlankLine, BothButton, newName, ownerColor, useBlanks } from '../BlankSlots';
 import { moveTask, placeSaid, stillSaving, titleOf, useRowDrag, useRowDragItem, type RowDrag } from '../RowDrag';
 import { CheckMark } from '../../components/CheckMark';
+import { todoWords, useTodoMark } from '../todoMark';
 
 /**
  * The to-do list of a week or a month (spec 6.1, 7.3; the DOM app's week/PeriodTodos.ts), drawn like the Day's: ruled lines like the paper
@@ -203,7 +204,13 @@ export function PeriodTodos({ scope, open, done, rerender, style }: { scope: Tod
 
 /** The faint circle of a ruled line (in the carried owners' color on the add line). */
 function Ghost({ color }: { color: ColorKey | null }) {
-  return <Box className="wm-ghost" aria-hidden style={[ts.ghost, color ? { borderColor: tone(color).line, opacity: 1 } : null]} />;
+  const mark = useListMark();
+  return <Box className="wm-ghost" aria-hidden style={[ts.ghost, mark.circle, color ? { borderColor: tone(color).line, opacity: 1 } : null]} />;
+}
+
+/** The Week's and Month's circle. */
+function useListMark() {
+  return useTodoMark(useCtx().phone, 36);
 }
 
 /** The circle of a row: complete or reopen, read from the record as the screen holds it now, so the tick shows at once. */
@@ -212,19 +219,20 @@ function Check({ row }: { row: TodoRow }) {
   const { item, color } = row;
   const live = ctx.session.tasks.find(t => t.id === item.id) ?? item;
   const t = tone(color);
+  const mark = useListMark();
   const label = `${live.done ? 'Reopen' : 'Complete'} ${item.title}`;
   const toggle = () => {
     const task = ctx.session.tasks.find(x => x.id === item.id);
     if (task) { void ctx.send({ action: 'complete', id: task.id, revision: task.revision, done: !task.done }, { optimistic: true }); }
   };
   if (!isWeb) {
-    return <Pressable role="checkbox" aria-checked={live.done} aria-label={label} onPress={toggle} hitSlop={{ top: 9, bottom: 9, left: 13, right: 13 }}
-      style={[ts.check, { borderColor: t.line }, live.done && { backgroundColor: t.line }]}>
-      {live.done ? <CheckMark size={11} color={onLine()} /> : null}
+    return <Pressable role="checkbox" aria-checked={live.done} aria-label={label} onPress={toggle} hitSlop={mark.hitSlop}
+      style={[ts.check, mark.circle, { borderColor: t.line }, live.done && { backgroundColor: t.line }]}>
+      {live.done ? <CheckMark size={mark.tick} color={onLine()} /> : null}
     </Pressable>;
   }
   return <Dom tag="input" type="checkbox" aria-label={label} checked={live.done} onChange={toggle}
-    style={[cls('wm-check'), { borderColor: t.line, backgroundColor: live.done ? t.line : 'transparent', '--circle-fg': onLine() }]} />;
+    style={[cls('wm-check'), mark.circle, mark.web, { borderColor: t.line, backgroundColor: live.done ? t.line : 'transparent', '--circle-fg': onLine() }]} />;
 }
 
 const rowCls = (row: TodoRow, editing: boolean) => `wm-todo${row.item.done ? ' done' : ''}${editing ? ' wm-editing' : ''}`;
@@ -245,7 +253,7 @@ function PlainRow({ row, drag, places, onOpen }: { row: TodoRow; drag: RowDrag; 
       style={[ts.line, ctx.phone && ts.linePhone, di.style]} {...di.props as object}>
       <Check row={row} />
       <Btn className="wm-todo-title" data={{ key: keyOf(item.id) }} label={`Edit ${item.title}`} onPress={openIt} style={[ts.titleBtn, noSelect, isWeb && ({ color: item.done ? T.dim : T.text, textDecorationLine: item.done ? 'line-through' : 'none' } as ViewStyle)]}>
-        <Txt style={[ts.title, item.done && ts.titleDone]}>{item.title}</Txt>
+        <Txt step={ctx.phone ? 'keep' : undefined} style={[ts.title, todoWords(ctx.phone), item.done && ts.titleDone]}>{item.title}</Txt>
       </Btn>
       <Txt className="wm-owner sr-only" style={shellStyles.srOnly}>{ownerName(ctx, item.owners)}</Txt>
     </Box>
@@ -355,10 +363,11 @@ function NewRow({ scope, s, line, rerender }: { scope: TodoScope; s: EditSession
   const v = verdict();
   const message = s.error || v.message || (s.restored ? RESTORED : '');
   const color = ownerColor(ctx, owners);
+  const mark = useListMark();
   return (
     <Box role="listitem" ref={root} className="wm-todo wm-editing wm-new" data={{ editing: true, key: s.key, slot: line, c: color }}
       style={[ts.line, ctx.phone && ts.linePhone, ts.editing]} {...r.props as object}>
-      <Box className="wm-check" aria-hidden style={[ts.check, { borderColor: tone(color).line }]} />
+      <Box className="wm-check" aria-hidden style={[ts.check, mark.circle, { borderColor: tone(color).line }]} />
       <InField name={newName(ctx, owners)} value={s.draft.text} className="wm-todo-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
         onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ts.field, ctx.phone && ts.fieldPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} />
@@ -374,7 +383,7 @@ const ts = themed(() => StyleSheet.create({
   ghost: { flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderColor: T.line, borderRadius: 9, opacity: 0.8 },
   add: { display: 'flex', flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 0 } as ViewStyle,
   addTitle: {
-    flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 14,
+    flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 15,
     ...Platform.select({ web: { outlineStyle: 'none' } as object, default: {} }),
   },
   addTitlePhone: { fontSize: 16 },
@@ -388,9 +397,9 @@ const ts = themed(() => StyleSheet.create({
   title: { fontSize: 14, lineHeight: 19.6, color: T.text, textAlign: 'left', ...Platform.select({ web: { overflowWrap: 'anywhere' } as object, default: {} }) },
   titleDone: { color: T.dim, textDecorationLine: 'line-through' },
   editing: { flexWrap: 'wrap', rowGap: 0, columnGap: 8, zIndex: 2 },
-  field: { flexGrow: 1, flexShrink: 1, flexBasis: 60, paddingVertical: 6, fontSize: 14, lineHeight: 19.6 },
+  field: { flexGrow: 1, flexShrink: 1, flexBasis: 60, paddingVertical: 6, fontSize: 15, lineHeight: 19.6 },
   fieldPhone: { fontSize: 16 },
   date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
   datePhone: { width: 118, height: 'auto', minHeight: 30, fontSize: 12, lineHeight: 16 },
-  errorPad: { paddingLeft: 36 },
+  errorPad: { paddingLeft: 32 },
 }));

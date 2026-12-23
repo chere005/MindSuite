@@ -13,6 +13,7 @@ import { RightColGrip } from './RightColGrip';
 import { useRightColWidth, weekRight } from './right-col-width';
 import { PeriodTodos } from './week/PeriodTodos';
 import { usePhoneTab } from './week/PhoneTabs';
+import { todoHeading } from './todoMark';
 
 /**
  * Week (the DOM app's panels/WeekPanel.ts): Priorities (a text block for each lane) and To-do (one reminder list for the week). Desktop shows
@@ -72,7 +73,7 @@ export function PanelSection({ sec, title, phone, hidden, style, labelStyle, chi
   return (
     <Box role="region" className={sec === 'notes' ? 'wm-sec wm-notes' : 'wm-sec'} id={`wm-sec-${sec}`} data={{ sec, ...data }} {...{ 'aria-labelledby': `wm-h-${sec}` } as object}
       style={[ws.sec, style as ViewStyle, hidden && ws.gone]}>
-      <Txt heading={2} className="panel-label" id={`wm-h-${sec}`} style={[ws.label, labelStyle as object, phone && ws.srOnly]}>{title}</Txt>
+      <Txt heading={2} className="panel-label" id={`wm-h-${sec}`} style={[ws.label, labelStyle as object, sec === 'todo' && !phone && todoHeading(false), phone && ws.srOnly]}>{title}</Txt>
       {children}
     </Box>
   );
