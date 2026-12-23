@@ -12,7 +12,7 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RING, ringPad } from '../ring';
 import { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../Typography';
 import { exportFilename, exportStore, exportText, prefsOf, prefsPut, splitNote, type AnyRec, type ExportAttachment, type Rec, SIGN_OUT } from '@calmind/core';
 import { changePassword, deleteAccount, logout, sharedAccount } from '../api';
@@ -33,6 +33,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
   // The sheet keeps inside the safe area, by the same at both ends so that it stays centred.
   const insets = useSafeAreaInsets();
   const edge = Math.max(24, insets.top, insets.bottom);
+  // The card scrolls within a height in points: a percent of its parents does not hold it on iOS.
+  const { height: windowHeight } = useWindowDimensions();
 
   const store = useStore();
   const { session, setSession, signOut, clearDeletedAccount, recs, mutate, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble, localMode, openSignIn } = store;
@@ -183,10 +185,12 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={[s.backdrop, edge > 24 && { paddingTop: edge, paddingBottom: edge }]} onPress={onClose}>
-        <Pressable style={s.card} onPress={() => {}}>
+      {/* The backdrop is behind the card, not around it: nothing over the card can take the drag that scrolls it. */}
+      <View style={[s.backdrop, edge > 24 && { paddingTop: edge, paddingBottom: edge }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} aria-hidden tabIndex={-1} />
+        <View style={s.card}>
           {/* Longer than the screen at a large text setting or in a short window: it scrolls, and Done stays reachable. */}
-          <Scroll style={s.cardScroll} contentContainerStyle={s.cardInner} keyboardShouldPersistTaps="handled">
+          <Scroll style={[s.cardScroll, { maxHeight: windowHeight - 2 * edge - CARD_FRAME }]} contentContainerStyle={s.cardInner} keyboardShouldPersistTaps="handled">
           <Text style={s.h2}>Settings</Text>
           {/* Colour AND words from the one rule now. This screen used to
               carry its own copy of the sentence beside a dot that read the
@@ -414,26 +418,28 @@ export function Settings({ onClose }: { onClose: () => void }) {
             </View>
           )}
           </Scroll>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
 
+
+/** The card's padding and border, above and below what scrolls. */
+const CARD_FRAME = 42;
 
 const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 24 },
   card: {
     width: '100%',
     maxWidth: 360,
-    maxHeight: '100%',
     backgroundColor: T.surface,
     borderWidth: RING,
     borderColor: T.line,
     borderRadius: 16,
     padding: ringPad(20),
   },
-  cardScroll: { flexGrow: 0 },
+  cardScroll: { flexGrow: 0, flexShrink: 1 },
   cardInner: { gap: 10 },
   h2: { color: T.text, fontSize: 18, fontWeight: '600' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },

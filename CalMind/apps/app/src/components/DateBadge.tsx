@@ -38,7 +38,7 @@ function MarkedDate({ day, today, selected }: {
   return (
     <View testID={today ? "cal-today" : "cal-picked-date"} pointerEvents="box-none" style={styles.badge}>
       {/* Retain the date as text for screen readers and text lookup. */}
-      <Text step="min" style={styles.label}>{day}</Text>
+      <Text step="min" maxFontSizeMultiplier={GRID_SCALE} style={styles.label}>{day}</Text>
       <Svg accessible={false} aria-hidden pointerEvents="none" style={styles.mark} width={diameter} height={diameter}
         viewBox={`${-radius} ${-radius} ${diameter} ${diameter}`}>
         <Circle cx={0} cy={0} r={radius - RING_WIDTH / 2} fill={today ? T.accentSoft : 'none'}
@@ -60,7 +60,7 @@ export function DateBadge({ date, today, selected, outside, wide = false }: {
   if (today || selected) return <MarkedDate day={day} today={today} selected={selected} />;
   return (
     <View pointerEvents="box-none" style={styles.badge}>
-      <Text style={{
+      <Text maxFontSizeMultiplier={GRID_SCALE} style={{
         fontSize: 13, fontWeight: wide ? '600' : '400',
         ...figureBox,
         color: outside ? T.muted : T.text,

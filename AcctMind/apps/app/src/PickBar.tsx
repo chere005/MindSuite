@@ -41,6 +41,9 @@ import { Text } from './Typography';
 import { useNarrowPhone } from './narrow';
 import { SPACE, T, TAP } from './theme';
 
+// The phone budget's bar is a row of fixed pills: past this much larger text they would take the list's room.
+const SPREAD = { step: 'keep', maxFontSizeMultiplier: 1.35 } as const;
+
 export function PickBar({ prefix, count, detail, extras, spread = false, onAll, onClear, onDelete }: {
   /** Names the testIDs, so the controls stay findable by name. */
   prefix: string;
@@ -113,7 +116,7 @@ export function PickBar({ prefix, count, detail, extras, spread = false, onAll, 
 
   return (
     <View style={[styles.bar, narrow && styles.barWrap, spread && styles.barSpread]} testID={`${prefix}-bar`}>
-      <Text {...(spread ? { step: 'keep' as const } : null)} style={[styles.count, narrow && styles.countWhole, ownLine && styles.countLine]} numberOfLines={1} testID={`${prefix}-count`}>
+      <Text {...(spread ? SPREAD : null)} style={[styles.count, narrow && styles.countWhole, ownLine && styles.countLine]} numberOfLines={1} testID={`${prefix}-count`}>
         {count} selected{detail === undefined ? '' : ` · ${detail}`}
       </Text>
       {/* Two buttons, not one toggle: "select none" and "select all" are
@@ -127,7 +130,7 @@ export function PickBar({ prefix, count, detail, extras, spread = false, onAll, 
         style={styles.hit}
       >
         <View style={[styles.pick, spread && styles.pickSpread]}>
-          <Text {...(spread ? { step: 'keep' as const } : null)} style={[styles.pickText, spread && styles.pickTextSpread]}>All</Text>
+          <Text {...(spread ? SPREAD : null)} style={[styles.pickText, spread && styles.pickTextSpread]}>All</Text>
         </View>
       </Pressable>
       <Pressable
@@ -138,7 +141,7 @@ export function PickBar({ prefix, count, detail, extras, spread = false, onAll, 
         style={styles.hit}
       >
         <View style={[styles.pick, spread && styles.pickSpread]}>
-          <Text {...(spread ? { step: 'keep' as const } : null)} style={[styles.pickText, spread && styles.pickTextSpread]}>Clear</Text>
+          <Text {...(spread ? SPREAD : null)} style={[styles.pickText, spread && styles.pickTextSpread]}>Clear</Text>
         </View>
       </Pressable>
       {extras}
