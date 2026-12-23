@@ -13,7 +13,7 @@ import { unsentRest, type Session } from '../../inplace/session';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
 import { Icon } from '../../icons';
-import { Box, Btn, Dom, FONT, Txt, isWeb } from '../../ui';
+import { Box, Btn, Dom, FONT, Txt, focusFree, isWeb } from '../../ui';
 import { cls, data } from '../../web';
 import { shellStyles } from '../../shell/Shell';
 import { BlankLine, BothButton, newName, ownerColor, useBlanks } from '../BlankSlots';
@@ -138,6 +138,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
   useLayoutEffect(() => {
     if (!todoAdd.refocus) { return; }
     todoAdd.refocus = false;
+    if (!focusFree((title.current as unknown as HTMLElement | null)?.parentElement)) { return; }
     title.current?.focus();
     // It kept the focus through the add, so focusing it scrolls nothing: a list scrolled away to the pile brings it back into view.
     if (isWeb) { (title.current as unknown as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' }); }

@@ -13,7 +13,7 @@ import { Icon } from '../../icons';
 import { useCtx, type PanelContext } from '../../store';
 import { T } from '../../theme';
 import { ui, useUi } from '../../ui-state';
-import { Box, Btn, Txt, isWeb } from '../../ui';
+import { Box, Btn, Txt, focusFree, isWeb } from '../../ui';
 import { edits, NONE } from './edits';
 import { told } from '../../inplace/session';
 import { RESTORED, cancel, commit, idle, takeBack, type DaySession, type Host, type Plan } from './entryEdit';
@@ -280,7 +280,7 @@ export function ScheduleSection() {
     if (!isWeb) { return; }
     const root = nodeOf(sectionRect.ref);
     const back = takeBack();
-    if (back && root) { root.querySelector<HTMLElement>(`[data-key="${back}"]`)?.focus({ preventScroll: true }); }
+    if (back && root && focusFree()) { root.querySelector<HTMLElement>(`[data-key="${back}"]`)?.focus({ preventScroll: true }); }
     if (focusAfter && root) {
       const again = Array.from(root.querySelectorAll<HTMLElement>('.day-ev:not(.day-editing)')).find(b => b.dataset.id === focusAfter);
       focusAfter = null;

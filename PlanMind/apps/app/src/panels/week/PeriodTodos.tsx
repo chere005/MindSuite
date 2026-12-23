@@ -12,7 +12,7 @@ import { createCarry } from '../../inplace/carry';
 import { createEdits, unsentRest, type Session } from '../../inplace/session';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
-import { Box, Btn, Dom, FONT, Txt, isWeb } from '../../ui';
+import { Box, Btn, Dom, FONT, Txt, focusFree, isWeb } from '../../ui';
 import { cls, data } from '../../web';
 import { shellStyles } from '../../shell/Shell';
 import { BlankLine, BothButton, newName, ownerColor, useBlanks } from '../BlankSlots';
@@ -118,10 +118,10 @@ export function PeriodTodos({ scope, open, done, rerender, style }: { scope: Tod
   // week or month is not in this list any more: the keyboard goes to the add field).
   const list = useRef<any>(null);
   useLayoutEffect(() => {
-    if (add.refocus) { add.refocus = false; title.current?.focus(); }
+    if (add.refocus) { add.refocus = false; if (focusFree((title.current as unknown as HTMLElement | null)?.parentElement)) { title.current?.focus(); } }
     if (!isWeb) { return; }
     const back = edits.takeBack();
-    if (back) {
+    if (back && focusFree()) {
       const root = list.current as HTMLElement | null;
       (root?.querySelector<HTMLElement>(`:is(button,input)[data-key="${CSS.escape(back)}"]`) ?? (back.startsWith('wm:todo:') ? root?.querySelector<HTMLElement>(`input[data-key="${ADD_KEY}"]`) : null))?.focus({ preventScroll: true });
     }

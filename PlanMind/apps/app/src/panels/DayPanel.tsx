@@ -5,7 +5,7 @@ import { useHeld } from '../inplace/quiet';
 import { useCtx } from '../store';
 import { T, themed } from '../theme';
 import { ui, useUi } from '../ui-state';
-import { Box, isWeb } from '../ui';
+import { Box, focusFree, isWeb } from '../ui';
 import { focusChosenTabNext } from './chores/ChoresTabBar';
 import { RightColGrip } from './RightColGrip';
 import { dayRight, useRightColWidth } from './right-col-width';
@@ -67,7 +67,7 @@ export function DayPanel() {
   useLayoutEffect(() => {
     if (!isWeb) { return; }
     const back = edits.takeBack();
-    if (back) {
+    if (back && focusFree()) {
       const panel = document.querySelector('.day-panel');
       const to = panel?.querySelector<HTMLElement>(`:is(button,input)[data-key="${CSS.escape(back)}"]`)
         ?? (back.startsWith('todo:') ? panel?.querySelector<HTMLElement>('[data-key="todo:add"]') ?? panel?.querySelector<HTMLElement>('.day-todo .day-task-title') : null);

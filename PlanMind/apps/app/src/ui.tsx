@@ -88,6 +88,16 @@ export function focusSoon(find: () => HTMLElement | null | undefined) {
   }, 0);
 }
 
+/**
+ * Web: whether a draw that follows a save may put the keyboard back: only while nothing else has it. The person may have opened a menu or gone to
+ * another field while the server answered, and that keeps the focus. `own` is the form the save came from, which may still hold it.
+ */
+export function focusFree(own?: Node | null) {
+  if (!isWeb) { return true; }
+  const now = document.activeElement;
+  return !now || now === document.body || !!own?.contains(now);
+}
+
 /** A web-only DOM element (a date input, a form) where React Native has none; nothing on native. */
 export function Dom({ tag, ...props }: { tag: string; [k: string]: unknown }) {
   if (!isWeb) { return null; }
