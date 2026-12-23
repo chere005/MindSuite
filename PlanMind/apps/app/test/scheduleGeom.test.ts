@@ -103,15 +103,18 @@ describe('the hour labels', () => {
   });
 });
 
-it("a phone app's half-hour line ends inside its card at every height and text setting", () => {
+it("a phone app's half-hour letters stay inside their card at every height and text setting", () => {
+  // Measured in the iPhone simulator (15pt words on an 18pt line): the letters and their tails leave 3pt free above and below.
+  const spare = 3 / 18;
   for (let inner = 12; inner <= 32; inner++) {
-    for (const scale of [1, 1.2]) {
+    for (const scale of [1, 1.1, 1.2]) {
       const { cap, lift } = halfLine(inner, 18, scale, 1.2);
       const line = 18 * Math.min(scale, cap);
-      expect(line + lift, `${inner} at ${scale}`).toBeLessThanOrEqual(inner);
+      expect(lift + line * spare, `${inner} at ${scale}: top`).toBeGreaterThanOrEqual(-0.5);
+      expect(lift + line * (1 - spare), `${inner} at ${scale}: tails`).toBeLessThanOrEqual(inner + 0.5);
       expect(cap).toBeGreaterThanOrEqual(1);
       expect(cap).toBeLessThanOrEqual(1.2);
-      if (inner >= 16) expect(-lift, `${inner} at ${scale}: out of the top`).toBeLessThanOrEqual(2);
     }
   }
+  expect(halfLine(14, 18, 1, 1.2).lift).toBe(-2);
 });
