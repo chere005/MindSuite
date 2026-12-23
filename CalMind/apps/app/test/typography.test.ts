@@ -5,7 +5,7 @@
 import { expect, test, vi } from 'vitest';
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' }, Text: 'Text', TextInput: 'TextInput', StyleSheet: { flatten: (s: unknown) => s },
+  Platform: { OS: 'ios' }, Text: 'Text', TextInput: 'TextInput', StyleSheet: { flatten: (s: unknown) => s, create: (styles: unknown) => styles },
 }));
 
 const { PHONE_STEPS, phoneSize, phoneInputSize, phoneTextStyle } = await import('../src/Typography');
@@ -55,4 +55,11 @@ test('a step names the role; keep leaves the size; an unsized text inherits', ()
 test('small all-capital headings lose their capitals and spacing on a phone', () => {
   expect(phoneTextStyle({ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 }))
     .toEqual({ fontSize: 13, textTransform: 'none', letterSpacing: 0 });
+});
+
+test('the same input gives the same registered style, never a fresh object', () => {
+  expect(phoneTextStyle({ fontSize: 14, lineHeight: 21 })).toBe(phoneTextStyle({ fontSize: 14, lineHeight: 21, color: 'red' }));
+  expect(phoneTextStyle(undefined, 'body')).toBe(phoneTextStyle({ fontSize: 14 }, 'body'));
+  expect(phoneTextStyle({ fontSize: 11, textTransform: 'uppercase' })).toBe(phoneTextStyle({ fontSize: 11, textTransform: 'uppercase' }));
+  expect(phoneTextStyle({ fontSize: 14 })).not.toBe(phoneTextStyle({ fontSize: 14, lineHeight: 21 }));
 });

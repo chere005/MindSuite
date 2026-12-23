@@ -44,7 +44,7 @@ export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, c
   const fitted = phone && fit && widths
     ? fitBarTitle(width, fit, widths.slice(0, titles.length), names.length ? widths[titles.length]! : null, nameWidthFor(width))
     : null;
-  const sized = fitted ? { fontSize: fitted.size } : null;
+  const sized = fitted ? titleSizes[fitted.size as keyof typeof titleSizes] : null;
   const step = fitted ? 'keep' as const : undefined;
   const close = fitted && !fitted.stacked ? { gap: fitted.gap } : null;
   const stacked = !!fitted?.stacked;
@@ -258,6 +258,8 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
   </>;
 }
 
+/** The sizes barfit.ts chooses between, registered so the page carries no inline size. */
+const titleSizes = StyleSheet.create({ 28: { fontSize: 28 }, 24: { fontSize: 24 }, 20: { fontSize: 20 } });
 const s = StyleSheet.create({
   bar: { height: TOP_BAR_HEIGHT, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, minWidth: 0, fontSize: 24, fontWeight: '800' },

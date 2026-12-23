@@ -18,7 +18,19 @@ if (typeof __DEV__ !== 'undefined' && __DEV__ && Platform.OS === 'web' && typeof
 export const FONT = Platform.OS === 'web' ? '"Source Sans 3", sans-serif' : 'Source Sans 3';
 const family = { fontFamily: FONT };
 /** A phone's larger text widens a field's own minimum; it must still give way in a row, so what stands beside it stays whole. */
-const yields = { minWidth: 0 };
+const yields = StyleSheet.create({ field: { minWidth: 0 } }).field;
+
+/*
+ * A phone's sized styles are registered, one for each set of values: a fresh object on every render would be written into the
+ * page as an inline style. The sizes are still the unscaled ones, so the text size setting acts on them as on any other.
+ */
+const sheet = new Map<string, TextStyle>();
+function registered(values: TextStyle): TextStyle {
+  const key = JSON.stringify(values);
+  let style = sheet.get(key);
+  if (!style) sheet.set(key, style = StyleSheet.create({ sized: values }).sized);
+  return style;
+}
 
 /*
  * Text sizes on a phone layout (the owner, 2026-12-23): the sizes screens were written with are wide-layout sizes, and on a
@@ -50,11 +62,11 @@ export function phoneTextStyle(style: TextStyle | undefined, step?: TextStep, in
   const plain: TextStyle | null = style?.textTransform === 'uppercase' ? { textTransform: 'none', letterSpacing: 0 } : null;
   const written = style?.fontSize;
   // A Text with no size of its own inherits the one around it, as before; an input has none to inherit.
-  if (written === undefined && !step && !input) return plain;
+  if (written === undefined && !step && !input) return plain && registered(plain);
   const size = step ? PHONE_STEPS[step] : input ? phoneInputSize(written) : phoneSize(written!);
-  if (size === written) return plain;
+  if (size === written) return plain && registered(plain);
   const line = style?.lineHeight;
-  return { ...plain, fontSize: size, ...(line === undefined ? null : { lineHeight: Math.round(line * size / (written ?? 14)) }) };
+  return registered({ ...plain, fontSize: size, ...(line === undefined ? null : { lineHeight: Math.round(line * size / (written ?? 14)) }) });
 }
 
 /** True on a phone layout. Each app provides the decision its own layout makes; without one the sizes are as written. */
