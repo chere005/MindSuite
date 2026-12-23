@@ -8,6 +8,7 @@ import { useDrag, type DragHandlers } from '../../gesture';
 import { Icon } from '../../icons';
 import { T } from '../../theme';
 import { Btn, Box, Txt, isWeb } from '../../ui';
+import { usePhoneText } from '../../Typography';
 import { cls } from '../../web';
 import { Tag, useDomBits } from './scheduleDom';
 import { fieldName, type DaySession } from './entryEdit';
@@ -36,6 +37,9 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
   onPress(): void; swiped: boolean; moving: boolean;
 }) {
   const ref = useRef<View>(null);
+  const phoneText = usePhoneText();
+  // The words' line height as drawn: a phone's 13px words are 15px, their 16px line 18.
+  const lineOf = (written: number) => phoneText ? Math.round(written * 15 / 13) : written;
   const { item } = cell, text = item.text || 'New entry';
   const t = tone(cell.color);
   const place = placeOf(f, cell.lane, cell.span, at.q, at.n);
@@ -48,11 +52,11 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
   return (
     <Btn ref={ref} className={`day-ev ${laneCls(cell.lane, cell.span)}`} label={spoken(text, cell.start, cell.end, who)} title={item.text}
       data={{ c: cell.color, id: item.id, key: `event:${item.id}`, who, q: at.q, n: at.n, clip: at.clip, swiped: swiped || null, moving: moving || null }}
-      style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: RING }], one && s.evShort,
+      style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, f.phone && compact && at.n > 1 && s.evTight, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: RING }], one && s.evShort,
         onGrid({ left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0) }, f.width, f.height),
         { backgroundColor: t.bg, borderColor: t.line, ...webOnly({ color: t.fg } as object) },
         clip.includes('top') && s.clipTop, clip.includes('bottom') && s.clipBottom, swiped && s.evSwiped, moving && s.evMoving, webOnly({ cursor: 'grab' } as object)]}
-      onLayout={e => { const { height, width } = e.nativeEvent.layout; const pad = one || half ? 0 : at.n === 1 ? 2 : compact ? 4 : 8; onLines(item.id, Math.max(1, Math.floor((height - 2 - pad + 0.5) / (half ? 14 : 16))), width); }}
+      onLayout={e => { const { height, width } = e.nativeEvent.layout; const pad = one || half ? 0 : at.n === 1 ? 2 : compact ? (f.phone ? 2 : 4) : 8; onLines(item.id, Math.max(1, Math.floor((height - 2 - pad + 0.5) / lineOf(half ? 14 : 16))), width); }}
       onPress={() => { if (!g.didDrag()) { onPress(); } }}
       {...g.props}>
       {one && <View style={[s.shortStripe, { backgroundColor: t.line }]} />}
@@ -123,7 +127,7 @@ export function EditBlock({ cell, at, who, primary, sess, f, finger, grips, drag
   return (
     <Box ref={ref} className={`day-ev day-editing ${laneCls(cell.lane, cell.span)}`}
       data={{ editing: true, primary: primary || null, c: cell.color, id: cell.item.id, key: sess.key, who, q: at.q, n: at.n, clip: at.clip, drag: dragEdge, moving: moving || null, error: sess.error ? true : null, saving: sess.saving || null }}
-      style={[s.ev, s.editing, f.phone && s.evPhone, compact && s.evCompact, at.n === 1 && s.evN1, (at.n === 1 && short) && { alignItems: 'center', paddingVertical: 0 }, (finger && at.n === 2) && { alignItems: 'center', paddingVertical: 0 },
+      style={[s.ev, s.editing, f.phone && s.evPhone, compact && s.evCompact, f.phone && compact && at.n > 1 && s.evTight, at.n === 1 && s.evN1, (at.n === 1 && short) && { alignItems: 'center', paddingVertical: 0 }, (finger && at.n === 2) && { alignItems: 'center', paddingVertical: 0 },
         onGrid({ left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0) }, f.width, f.height),
         { backgroundColor: k.fill, borderColor: k.edge },
         clip.includes('top') && s.clipTop, clip.includes('bottom') && s.clipBottom, moving && { zIndex: 5 },

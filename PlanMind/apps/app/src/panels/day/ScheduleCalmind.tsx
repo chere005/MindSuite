@@ -28,8 +28,11 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
   const h = box.height;
   // The look follows the card's height (the DOM app's container queries): a chip for a quarter hour, one line for a half hour, more lines when they fit.
   const chip = h < 13, oneLine = h < 20 || (!roomy && at.n === 2 && h >= 20);
-  const lines = h >= 138 ? 8 : h >= 122 ? 7 : h >= 106 ? 6 : h >= 90 ? 5 : h >= 74 ? 4 : h >= 58 ? 3 : h >= 42 ? 2 : 1;
-  const pad = roomy ? 4 : 2;
+  const steps = h >= 138 ? 8 : h >= 122 ? 7 : h >= 106 ? 6 : h >= 90 ? 5 : h >= 74 ? 4 : h >= 58 ? 3 : h >= 42 ? 2 : 1;
+  // The planner's own entries give up their padding on a compact phone (scheduleStyles' evTight), so the words here start where theirs do.
+  const pad = roomy ? 4 : phone && at.n > 1 ? 0 : 2;
+  // A phone's lines are 18px: no more of them than the card holds.
+  const lines = phone ? Math.max(1, Math.min(steps, Math.floor((h - 2 - 2 * pad) / 18))) : steps;
   const hideTime = phone || box.width < 96 || chip;
   return (
     <Box className="day-cal" role="listitem" data={{ c: color, span: cell.span, cal: event.color, clip: at.clip, n: at.n, y: at.y, h: at.h, x: cell.x, w: cell.w }}

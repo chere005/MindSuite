@@ -131,7 +131,7 @@ test.describe('the time pill on a phone', () => {
       await block(page, `Dentist, 9a to 10a, ${OWNER_NAME}`).tap();
       await expect(pill(page)).toBeVisible();
       const style = await pill(page).evaluate(el => { const c = getComputedStyle(el); return { position: c.position, events: c.pointerEvents, size: c.fontSize, hidden: el.getAttribute('aria-hidden') }; });
-      expect(style).toMatchObject({ position: 'absolute', events: 'none', size: '11px', hidden: 'true' });
+      expect(style).toMatchObject({ position: 'absolute', events: 'none', size: '13px', hidden: 'true' });
       const after = await page.evaluate(() => ({ lanes: document.querySelector('.day-lanes')!.getBoundingClientRect().toJSON(), other: (() => { const r = document.querySelector('.day-ev[aria-label^=Hers]')!.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })() }));
       expect(after, 'nothing moved').toEqual(before);
       const hits = await page.evaluate(() => {

@@ -391,6 +391,6 @@ const ts = themed(() => StyleSheet.create({
   field: { flexGrow: 1, flexShrink: 1, flexBasis: 60, paddingVertical: 6, fontSize: 14, lineHeight: 19.6 },
   fieldPhone: { fontSize: 16 },
   date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
-  datePhone: { width: 112, height: 30 },
+  datePhone: { width: 118, height: 30 },
   errorPad: { paddingLeft: 36 },
 }));

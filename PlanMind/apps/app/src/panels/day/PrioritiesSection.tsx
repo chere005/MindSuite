@@ -312,7 +312,7 @@ const ps = themed(() => StyleSheet.create({
   prowsPhone: { flexGrow: 0, flexShrink: 1, minHeight: 0, flexDirection: 'column' },
   prow: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: 1, borderBottomColor: T.line },
   prowWide: { flexGrow: 1, flexShrink: 1, flexBasis: 30, minHeight: 30, maxHeight: 54 },
-  prowPhone: { flexGrow: 1, flexShrink: 1, flexBasis: 32, minHeight: 28, maxHeight: 40 },
+  prowPhone: { flexGrow: 1, flexShrink: 1, flexBasis: 30, minHeight: 28, maxHeight: 40 },
   num: { width: GUT, flexShrink: 0, alignSelf: 'center', fontSize: 12, color: T.dim },
   pcells: { position: 'relative', flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: 'row', columnGap: 4, paddingVertical: 2 },
   slot: { flexDirection: 'row' },
@@ -329,7 +329,8 @@ const ps = themed(() => StyleSheet.create({
     position: 'relative', flexWrap: 'nowrap', borderColor: T.accent, gap: 6, ...Platform.select({ web: { boxShadow: `0 0 0 calc(2px - ${RING_CSS}) ${T.accent}`, cursor: 'text' } as object, default: {} }),
   },
   input: { fontSize: 13, lineHeight: 17, paddingVertical: 1 },
-  inputPhone: { fontSize: 16 },
+  // The field gives way to the count, the arrows and the bin, which are larger text now.
+  inputPhone: { fontSize: 16, minWidth: 0, width: 0, flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   moves: { flexShrink: 0, flexDirection: 'row', gap: 2 },
   move: { minWidth: 24, height: 24, paddingHorizontal: ringPad(4), borderWidth: RING, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   moveOff: { opacity: 0.35 },

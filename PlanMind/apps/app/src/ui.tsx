@@ -1,6 +1,6 @@
 import React, { forwardRef, useCallback } from 'react';
 import { Platform, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { FONT, Text } from './Typography';
+import { FONT, phoneTextStyle, Text, usePhoneText } from './Typography';
 import { cls, data } from './web';
 import { T, themed } from './theme';
 
@@ -104,10 +104,13 @@ export function focusFree(own?: Node | null) {
 
 /** A web-only DOM element (a date input, a form) where React Native has none; nothing on native. */
 export function Dom({ tag, ...props }: { tag: string; [k: string]: unknown }) {
+  const phone = usePhoneText();
   if (!isWeb) { return null; }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { unstable_createElement } = require('react-native-web');
-  return unstable_createElement(tag, props);
+  // A raw element does not pass through Typography: a size written in its style takes the phone size here.
+  const sized = phone && props.style ? phoneTextStyle(StyleSheet.flatten(props.style as StyleProp<TextStyle>)) : null;
+  return unstable_createElement(tag, sized ? { ...props, style: [props.style, sized] } : props);
 }
 
 const s = themed(() => StyleSheet.create({

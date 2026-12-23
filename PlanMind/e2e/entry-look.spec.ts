@@ -143,7 +143,8 @@ test('the timeline fits, short labels stay readable and cards keep their time po
         edgesVisible: label('Early').getBoundingClientRect().top >= frame.top && label('Close').getBoundingClientRect().bottom <= frame.bottom };
     });
     for (const gap of [look.across, look.down, look.shared]) { expect(Math.abs(gap - 2)).toBeLessThanOrEqual(0.5); }
-    expect(look.sizes).toEqual([['13px', '11px'], ['13px', '11px']]);
+    // A phone's words and times are one step larger; the wide page is as it was.
+    expect(look.sizes).toEqual(isPhone(info.project.name) ? [['15px', '13px'], ['15px', '13px']] : [['13px', '11px'], ['13px', '11px']]);
     expect(look.distinctTime).toBe(true);
     expect(look.timeVisible).toBe(true);
     expect(look.step).toBeGreaterThanOrEqual(8);

@@ -39,7 +39,7 @@ for (const [width, height] of sizes) {
       // Lane names, then the strip, then the timeline: nothing overlaps (the schedule choices are in the menu on a phone).
       expect(band.y).toBeGreaterThanOrEqual(names.y + names.height - 1);
       expect(band.y + band.height).toBeLessThanOrEqual(timeline.y + 1);
-      expect(band.height).toBeLessThan(30);
+      expect(band.height).toBeLessThan(38); // "all day" takes two lines of phone text
       // Inside the screen, each chip in its own half of the lane area.
       const lanes = (await page.locator('.day-lanes').boundingBox())!, mine = await box(chip(page, 'Anniversary')), hers = await box(chip(page, `${PARTNER_NAME} birthday`));
       expect(mine.x).toBeGreaterThanOrEqual(lanes.x - 0.5);

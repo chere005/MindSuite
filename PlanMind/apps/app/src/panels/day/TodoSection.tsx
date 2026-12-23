@@ -477,7 +477,7 @@ function NewRow({ kit, s, line, nearEnd }: { kit: Kit; s: DaySession; line: numb
 const wideErr: ViewStyle = { position: 'absolute', top: '100%', left: 30, right: 0, zIndex: 6, marginTop: 2, paddingVertical: ringPad(3), paddingHorizontal: ringPad(8), borderWidth: RING, borderRadius: 6 };
 const ts = themed(() => StyleSheet.create({
   secWide: { marginTop: 10, flexGrow: 3, flexShrink: 1, flexBasis: 'auto', flexDirection: 'column', minWidth: 0 },
-  secPhone: { marginTop: 6, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minHeight: 0, flexDirection: 'column', minWidth: 0 },
+  secPhone: { marginTop: 4, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minHeight: 0, flexDirection: 'column', minWidth: 0 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   msg: { marginBottom: 4, fontSize: 12, lineHeight: 16 },
   msgPhone: { flexShrink: 0, marginBottom: 2, lineHeight: 14 },
@@ -510,9 +510,9 @@ const ts = themed(() => StyleSheet.create({
   editingPhone: { columnGap: 6 },
   editingError: { maxHeight: 'none' as never },
   fieldTitle: { paddingVertical: 3, fontSize: 14 },
-  fieldPhone: { fontSize: 16 },
+  fieldPhone: { fontSize: 16, paddingVertical: 2 },
   date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
-  datePhone: { width: 112, height: 30 },
+  datePhone: { width: 118, height: 30 },
   errorWide: { ...wideErr, backgroundColor: T.surface, borderColor: T.line, fontSize: 11, lineHeight: 14 },
   errorAbove: { top: 'auto' as unknown as number, bottom: '100%', marginTop: 0, marginBottom: 2 },
   errorPad: { paddingLeft: 30 },

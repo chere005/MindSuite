@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { View, type LayoutChangeEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { Text } from '../../Typography';
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { phoneTextStyle, Text, usePhoneText } from '../../Typography';
 import { isWeb } from '../../ui';
 import { cls, data } from '../../web';
 
@@ -12,10 +12,13 @@ import { cls, data } from '../../web';
  */
 type Hooks = { className?: string | false | null; data?: Record<string, string | number | boolean | null | undefined> };
 export function Tag({ tag, text, className, data: d, style, children, ...rest }: Hooks & { tag: string; text?: boolean; style?: StyleProp<ViewStyle | TextStyle>; children?: React.ReactNode; [k: string]: unknown }) {
+  const phone = usePhoneText();
   if (isWeb) {
+    // A raw element does not pass through Typography: its words take the phone size here.
+    const sized = phone && text ? phoneTextStyle(StyleSheet.flatten(style as StyleProp<TextStyle>)) : null;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { unstable_createElement } = require('react-native-web');
-    return unstable_createElement(tag, { ...rest, dataSet: data(d ?? {}), style: [cls(className), style], children });
+    return unstable_createElement(tag, { ...rest, dataSet: data(d ?? {}), style: [cls(className), style, sized], children });
   }
   return text ? <Text style={style as StyleProp<TextStyle>} {...rest}>{children}</Text> : <View style={style as StyleProp<ViewStyle>} {...rest}>{children}</View>;
 }
