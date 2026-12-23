@@ -186,7 +186,7 @@ for (const width of [320, 390, 430]) {
         expect(drawn, `${col} ${id}`).toBeGreaterThanOrEqual(wanted - 0.5);
         expect(x, `${col} ${id} inside its block`).toBeGreaterThanOrEqual(block.x);
         expect(right, `${col} ${id} inside its block`).toBeLessThanOrEqual(block.x + block.width);
-        for (const other of boxes) if (Math.abs(other.y - y) < 4) expect(x, `${col} ${id} clear of the one before`).toBeGreaterThanOrEqual(other.right);
+        for (const other of boxes) if (Math.abs(other.y - y) < 4) expect(x, `${col} ${id} 6 clear of the one before`).toBeGreaterThanOrEqual(other.right + 5.5);
         boxes.push({ right, y });
         // Four in a row: each amount ends where its mark does. Two by two at the narrowest is a row of its own.
         if (boxes.length === 4 && boxes.every((b) => Math.abs(b.y - boxes[0]!.y) < 4)) {
@@ -214,6 +214,35 @@ for (const width of [320, 390, 430]) {
     if (width >= 390) for (const p of pills) expect(p.y, 'one row').toBe(pills[0]!.y);
   });
 }
+
+test('where 15 does not fit, the amounts take a size in between, all of them the same', async ({ page }) => {
+  // $1,850.00, $123,456.78 and two of -$987,4xx.07 overrun four columns at 390 by a point at 15, and fit at 14.5.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await withStore(page, JSON.stringify({
+    v: 4,
+    accounts: [{ id: 'a1', name: 'Account', color: '#4c8bf0', order: 0, ...rec }],
+    categories: [{ id: 'c1', name: 'Food', color: '#66d695', order: 0, ...rec }],
+    lines: [line('l1', 'Rent', 185000, 1), line('l2', 'Groceries', 60000, 2)],
+    txns: [spend('t2', 'l2', -98748107)],
+    budgets: [monthBudget('l1', 12345678), monthBudget('l2', 1000)],
+  }));
+  await page.getByTestId('tab-budget').click();
+  const found: { id: string; size: string; left: number; right: number }[] = [];
+  for (const id of ['l1', 'l2']) for (const col of AMOUNTS) {
+    found.push(await page.getByTestId(`line-${col}-${id}`).evaluate((el, key) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      const r = text.getBoundingClientRect();
+      return { id: key, size: getComputedStyle(el).fontSize, left: r.left, right: r.right };
+    }, id));
+    const whole = await page.getByTestId(`line-${col}-${id}`).evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(whole, `${col} ${id}`).toBe(true);
+  }
+  expect([...new Set(found.map((f) => f.size))]).toEqual(['14.5px']);
+  for (let i = 1; i < found.length; i++) {
+    if (found[i]!.id === found[i - 1]!.id) expect(found[i]!.left - found[i - 1]!.right, `${i}`).toBeGreaterThanOrEqual(6);
+  }
+});
 
 test('the wide layout keeps its own budget and its Snooze box', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });

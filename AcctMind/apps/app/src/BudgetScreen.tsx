@@ -33,7 +33,7 @@ import { RING, ringPad } from './ring';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { PHONE_STEPS, Text, TextInput, usePhoneText, type TextStep } from './Typography';
-import { BOLD, amountWidth, budgetColumns, type BudgetColumns } from './budgetColumns';
+import { AMOUNT_SIZES, BOLD, amountWidth, budgetColumns, type AmountSize, type BudgetColumns } from './budgetColumns';
 import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -1122,6 +1122,7 @@ function LineRow({
     styles.rowNum,
     i === 3 ? [styles.rowAvailable, toneStyle(tone)] : tone === 'snoozed' ? styles.toneSnoozed : null,
     columnWidth(columns, i),
+    columns !== null && amountSizes[numSize],
   ];
   const nameRef = useRef<View>(null);
   // The menu hangs under the name, wherever the press, the key or the screen reader came from.
@@ -1131,7 +1132,9 @@ function LineRow({
     if (node === null) { onAssignments({ x: NaN, y: NaN }); return; }
     node.measureInWindow((x, y, w, h) => onAssignments({ x: x + Math.min(w, TAP * 3) / 2, y: y + h }));
   };
-  const numStep = columns === null ? undefined : columns.kind === 'two' ? 'small' : columns.step;
+  // One size for the whole screen, set on the style and kept as written; two by two takes the largest.
+  const numSize: AmountSize = columns?.kind === 'four' ? columns.size : 15;
+  const numStep = columns === null ? undefined : 'keep';
   const pick = { line, spent, budgeted, carry, set };
   // One word, from core. Four colours decided in a component is four chances
   // for the Mac and the phone to disagree about what a yellow line means.
@@ -1494,6 +1497,11 @@ const COL = 72;
  * 2026-12-23; it also held the grip from 2026-09-21).
  */
 const LINE_INDENT = 28;
+
+/** The amounts' sizes (budgetColumns.ts), registered so the page carries no inline size. */
+const amountSizes = StyleSheet.create(
+  Object.fromEntries(AMOUNT_SIZES.map((size) => [size, { fontSize: size }])) as Record<AmountSize, { fontSize: number }>,
+);
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: T.bg },
