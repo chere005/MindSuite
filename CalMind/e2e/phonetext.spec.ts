@@ -137,6 +137,12 @@ for (const width of [...phoneWidths, 1280]) {
           await page.screenshot({ path: join(dir, `${name}.png`) });
         }
         const found = phone ? await inspectText(page) : await inspectSizes(page);
+        // The note's seven format buttons share one line from 390 wide.
+        if (name === 'note-editing' && width >= 390 && width < 900) {
+          const lines = await page.getByTestId('note-tools').evaluate((row) => new Set(Array.from(row.children).filter((c) => c.getBoundingClientRect().height > 0)
+            .map((c) => Math.round((c.getBoundingClientRect().top + c.getBoundingClientRect().bottom) / 20))).size);
+          if (lines !== 1) found.push(`the format buttons are on ${lines} lines`);
+        }
         problems.push(...found.map((f) => `${theme} ${name}: ${f}`));
       };
       // The wide layout has its own panes and no tabs for some of these; its pictures and sizes are of the main screens.

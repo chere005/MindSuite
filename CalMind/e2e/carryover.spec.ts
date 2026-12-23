@@ -131,7 +131,7 @@ test('the list view leads with today, carried reminders on it, and puts them on 
   await swipeUp(page);
   await expect(page.getByTestId('cal-list')).toBeVisible();
   const first = page.getByTestId('cal-list-day').first();
-  await expect(first.getByTestId('cal-list-head')).toContainText('TODAY');
+  await expect(first.getByTestId('cal-list-head')).toContainText('Today');
   await expect(first, 'the carried reminder is on today in the list').toContainText('return the library book');
   await expect(page.getByTestId('cal-list').getByText('return the library book'), 'and nowhere else').toHaveCount(1);
 });

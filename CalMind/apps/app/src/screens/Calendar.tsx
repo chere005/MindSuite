@@ -80,6 +80,8 @@ let calDayToday: string | null = null;
 
 /** Whose calendars a legend row holds: capitals in the wide layout, the name as written on a phone. */
 const ownerLabel = (name: string, phone: boolean) => (phone ? name : name.toUpperCase());
+/** A list day's heading: the widget's capitals in the wide panel, words on a phone ("Today · Dec 23"). */
+const listDayLabel = (heading: string, phone: boolean) => (phone ? heading.replace(/\B[A-Z]+/g, (rest) => rest.toLowerCase()) : heading);
 
 function readCalDay(): string | null {
   if (calDay !== null && calDayToday !== null) {
@@ -733,8 +735,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         onPress={onHead}
         style={s.listHead}
       >
-        <Text step="heading" style={[s.listHeadText, d === today && s.listHeadToday]}>
-          {dayHeading(d, today)}
+        <Text step="small" style={[s.listHeadText, phone && s.listHeadTextPhone, d === today && s.listHeadToday]}>
+          {listDayLabel(dayHeading(d, today), phone)}
         </Text>
       </Pressable>
     );
@@ -1303,6 +1305,7 @@ const s = themed(() => StyleSheet.create({
   // day reads as a section rather than as the first row in it.
   listHead: { paddingTop: 10, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   listHeadText: { color: T.muted, fontSize: 12, fontWeight: '600', letterSpacing: 0.6 },
+  listHeadTextPhone: { letterSpacing: 0 },
   listHeadToday: { color: T.accent },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3, paddingLeft: 8 },
   listEmpty: { color: T.muted, fontSize: 15, paddingVertical: 24, textAlign: 'center' },

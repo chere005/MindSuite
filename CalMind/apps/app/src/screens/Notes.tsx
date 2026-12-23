@@ -1159,7 +1159,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
             )}
           </View>
           {/* The format pills live under the name, as prod places them. */}
-          <View style={[s.toolRow, phone && s.toolRowPhone]}>
+          <View testID="note-tools" style={[s.toolRow, phone && s.toolRowPhone]}>
             <Dropdown key={typePickerSession} testID="note-type" deferSelection value={noteType(open.payload)}
               options={[{ id: 'note', label: 'Note' }, { id: 'recipe', label: 'Recipe' }, { id: 'daily-log', label: 'Daily log' }]}
               onPick={(type) => {
@@ -2101,7 +2101,8 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
   toolRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  toolRowPhone: { flexWrap: 'wrap' },
+  // Closer together, so all seven share a line from 390 wide; narrower than that they wrap.
+  toolRowPhone: { flexWrap: 'wrap', gap: 4 },
   // Where the title and the date no longer share a line, the date goes under it.
   titleRowPhone: { flexWrap: 'wrap' },
   titlePhone: { minWidth: 0, flexBasis: 180 },

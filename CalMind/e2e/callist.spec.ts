@@ -128,8 +128,8 @@ test('the view is remembered, like the fortnight always was', async ({ page }) =
 
 test('the headings are the widget\'s: TODAY, then weekdays, with the date', async ({ page }) => {
   // the owner, 2026-08-20: "needs headers showing dates, similar to the widget".
-  // The widget writes TODAY · AUG 21 and FRI · AUG 22 — uppercase, a middle
-  // dot, no comma. toLocaleDateString punctuates it "Fri, Aug 22", and a
+  // The widget writes TODAY · AUG 21 and FRI · AUG 22 — a middle dot, no comma;
+  // this phone-width list writes the same in words, "Today · Aug 21" (2026-12-23). toLocaleDateString punctuates it "Fri, Aug 22", and a
   // heading that is ALMOST the widget's is worse than one plainly different.
   test.setTimeout(120_000);
   await signup(page);
@@ -141,8 +141,8 @@ test('the headings are the widget\'s: TODAY, then weekdays, with the date', asyn
 
   const heads = await page.getByTestId('cal-list-head').allInnerTexts();
   expect(heads.length, 'today and tomorrow both have a heading').toBeGreaterThanOrEqual(2);
-  expect(heads[0], "today is named, not dated as a weekday").toMatch(/^TODAY · [A-Z]{3} \d{1,2}$/);
-  expect(heads[1], 'and the next day is its weekday').toMatch(/^[A-Z]{3} · [A-Z]{3} \d{1,2}$/);
+  expect(heads[0], "today is named, not dated as a weekday").toMatch(/^Today · [A-Z][a-z]{2} \d{1,2}$/);
+  expect(heads[1], 'and the next day is its weekday').toMatch(/^[A-Z][a-z]{2} · [A-Z][a-z]{2} \d{1,2}$/);
   for (const h of heads) expect(h, 'no commas anywhere').not.toContain(',');
 });
 
