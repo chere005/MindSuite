@@ -8,6 +8,7 @@
  * card-over-backdrop pattern ShareModal and the scan sheet use — and a desktop
  * pane mounts the component without it.
  */
+import { RING } from '../ring';
 import { type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { CheckMark } from './CheckMark';
@@ -67,6 +68,6 @@ export const s = themed(() => StyleSheet.create({
   boxRound: { borderRadius: 11 },
   boxOn: { backgroundColor: T.accent, borderColor: T.accent },
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 14 },
-  card: { width: '100%', maxWidth: 480, maxHeight: '92%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, overflow: 'hidden' },
+  card: { width: '100%', maxWidth: 480, maxHeight: '92%', backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16, overflow: 'hidden' },
   fullPage: { flex: 1, backgroundColor: T.bg },
 }));

@@ -23,6 +23,7 @@
  * and pretending otherwise would mean a row that silently snapped back with no
  * reason given.
  */
+import { RING, ringPad } from '../ring';
 import { memo, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
 import { Text } from '../Typography';
@@ -387,7 +388,7 @@ function FlagList({ kind }: { kind: Kind }) {
         The broom and the Show-completed switch went with the tick.
       */}
       <TopBar title={copy.title} />
-      <Scroll contentContainerStyle={s.scrollWrap} scrollEnabled={drag.dragIdx === null}>
+      <Scroll style={s.scroller} contentContainerStyle={s.scrollWrap} scrollEnabled={drag.dragIdx === null}>
         <EditExit
           active={pageEdit || swipe.swiped !== null}
           onExit={() => { if (swipe.swiped !== null) swipe.clear(); else endEdit(); }}
@@ -661,8 +662,11 @@ const ShopRow = memo(function ShopRow({ r, idx, prefix, kind, selectMode, pageEd
 
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
+  // The field at the top takes a focus ring 3px outside its edge. The scroller starts that much higher and pads it
+  // back, so the ring is drawn whole and nothing moves.
+  scroller: { marginTop: -4 },
   scrollWrap: { flexGrow: 1 },
-  scroll: { paddingHorizontal: 12, paddingBottom: 24, flexGrow: 1 },
+  scroll: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 24, flexGrow: 1 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   addField: { flex: 1 },
   empty: { color: T.muted, fontSize: 14, marginTop: 18, textAlign: 'center', lineHeight: 20 },
@@ -701,7 +705,7 @@ const s = themed(() => StyleSheet.create({
   editBackdropFill: { flexGrow: 1, minHeight: 160 },
   busy: { color: T.dim, fontSize: 14, marginBottom: 8 },
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 440, maxHeight: '85%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 16, gap: 8 },
+  card: { width: '100%', maxWidth: 440, maxHeight: '85%', backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16, padding: ringPad(16), gap: 8 },
   h2: { color: T.text, fontSize: 18, fontWeight: '500' },
   cardNote: { color: T.dim, fontSize: 13 },
   cardList: { flexGrow: 0 },

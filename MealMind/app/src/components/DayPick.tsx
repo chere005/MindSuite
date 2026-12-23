@@ -9,6 +9,7 @@
  * Out-of-month cells follow the calendar screen's rule: lightened, and
  * picking one selects it without paging the shown month first.
  */
+import { RING, ringPad } from '../ring';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -86,14 +87,14 @@ export function DayPick({ value, onPick, onClose, allowClear = true }: {
 
 const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { backgroundColor: T.surface, borderRadius: 12, borderWidth: 1, borderColor: T.line, padding: 12, width: 300, maxWidth: '100%' },
+  card: { backgroundColor: T.surface, borderRadius: 12, borderWidth: RING, borderColor: T.line, padding: ringPad(12), width: 300, maxWidth: '100%' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   ymLabel: { color: T.text, fontSize: 15, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   weekday: { width: `${100 / 7}%`, textAlign: 'center', color: T.muted, fontSize: 11, paddingVertical: 2 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 2 },
   cellInner: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  cellToday: { borderWidth: 1, borderColor: T.accent },
+  cellToday: { borderWidth: RING, borderColor: T.accent },
   cellPicked: { backgroundColor: T.accent },
   cellText: { color: T.text, fontSize: 13 },
   cellOutText: { color: T.dim },

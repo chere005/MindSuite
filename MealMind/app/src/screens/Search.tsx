@@ -6,6 +6,7 @@
  * sort (relevance · date · alphabetical) with a direction toggle. The
  * matching itself is core's searchRecords, where it is tested.
  */
+import { RING, ringPad } from '../ring';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -134,12 +135,12 @@ const s = themed(() => StyleSheet.create({
   field: { flex: 1 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, marginTop: 10 },
   kindsPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: T.line,
-    borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: T.surface, flexShrink: 1,
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: RING, borderColor: T.line,
+    borderRadius: 999, paddingHorizontal: ringPad(14), paddingVertical: ringPad(8), backgroundColor: T.surface, flexShrink: 1,
   },
   kindsText: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
   dirBtn: {
-    width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: T.line,
+    width: 36, height: 36, borderRadius: 18, borderWidth: RING, borderColor: T.line,
     backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center',
   },
   dirText: { color: T.text, fontSize: 16, fontWeight: '600' },
@@ -155,8 +156,8 @@ const s = themed(() => StyleSheet.create({
   rowDate: { color: T.dim, fontSize: 12 },
   backdrop: { flex: 1, backgroundColor: '#0007', alignItems: 'center', justifyContent: 'center' },
   menu: {
-    minWidth: 220, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line,
-    borderRadius: 12, paddingVertical: 6,
+    minWidth: 220, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line,
+    borderRadius: 12, paddingVertical: ringPad(6),
   },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   menuText: { color: T.text, fontSize: 15 },

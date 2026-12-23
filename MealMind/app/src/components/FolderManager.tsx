@@ -7,6 +7,7 @@
  * folders refuse through core, and the refusal shows). Below, "Default for new
  * items" as folder·section pills. All rules come from core/manage.
  */
+import { RING, ringPad } from '../ring';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -194,17 +195,17 @@ export function FolderManager({ app, onClose, under }: {
 
 const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 420, maxHeight: '88%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16 },
+  card: { width: '100%', maxWidth: 420, maxHeight: '88%', backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16 },
   scroll: { padding: 18, gap: 12 },
   h2: { color: T.text, fontSize: 18, fontWeight: '600' },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   addField: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.surface2, borderWidth: 1, borderColor: T.lineSoft, borderRadius: 12, paddingHorizontal: 12, height: 52, marginBottom: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.surface2, borderWidth: RING, borderColor: T.lineSoft, borderRadius: 12, paddingHorizontal: ringPad(12), height: 52, marginBottom: 8 },
   grip: { width: 22, alignItems: 'center', justifyContent: 'center' },
   gripText: { color: T.muted, fontSize: 15, userSelect: 'none' },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   rowText: { color: T.text, fontSize: 15, flex: 1 },
-  renameField: { flex: 1, paddingVertical: 6 },
+  renameField: { flex: 1, paddingVertical: ringPad(6) },
   sharedName: { color: T.dim, fontSize: 15, flex: 1 },
   label: { color: T.dim, fontSize: 13, marginTop: 6 },
   ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '600', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden', marginLeft: 'auto' },

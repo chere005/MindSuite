@@ -10,6 +10,7 @@
  * record only; the server re-checks the handshake from both stores on every
  * shared read and write.
  */
+import { RING, ringPad } from '../ring';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -185,7 +186,7 @@ export function ShareModal({ onClose }: { onClose: () => void }) {
 
 const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  card: { width: '100%', maxWidth: 420, maxHeight: '85%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 20 },
+  card: { width: '100%', maxWidth: 420, maxHeight: '85%', backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16, padding: ringPad(20) },
   h2: { color: T.text, fontSize: 20, fontWeight: '600', marginBottom: 10 },
   scroll: { flexGrow: 0 },
   empty: { color: T.dim, fontSize: 14, lineHeight: 21, marginBottom: 12 },

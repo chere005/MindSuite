@@ -18,6 +18,7 @@
  *
  * PANE-READY: renders inline, no Modal. `PhoneSheet full` wraps it on the phone.
  */
+import { RING, ringPad } from '../ring';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -379,11 +380,11 @@ const s = themed(() => StyleSheet.create({
   grow: { flex: 1 },
   tabsWrap: { flexGrow: 0, borderBottomWidth: 1, borderBottomColor: T.line },
   tabs: { paddingHorizontal: 12, gap: 6, paddingBottom: 8 },
-  tab: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, borderWidth: 1, borderColor: T.line, maxWidth: 260 },
+  tab: { flexDirection: 'row', alignItems: 'center', borderRadius: 999, borderWidth: RING, borderColor: T.line, maxWidth: 260 },
   tabHit: { paddingHorizontal: 14, paddingVertical: 8, flexShrink: 1 },
   tabX: { paddingRight: 12, paddingLeft: 2, paddingVertical: 8 },
   tabXText: { color: T.muted, fontSize: 13, fontWeight: '600' },
-  addTab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: T.accent },
+  addTab: { paddingHorizontal: ringPad(14), paddingVertical: ringPad(8), borderRadius: 999, borderWidth: RING, borderColor: T.accent },
   addTabText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   tabOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   tabText: { color: T.dim, fontSize: 14, fontWeight: '600' },
@@ -392,7 +393,7 @@ const s = themed(() => StyleSheet.create({
   bodyIn: { paddingHorizontal: 16, paddingBottom: 24 },
   title: { color: T.text, fontSize: 26, fontWeight: '500', marginTop: 14 },
   variants: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: T.line },
+  chip: { paddingHorizontal: ringPad(12), paddingVertical: ringPad(6), borderRadius: 999, borderWidth: RING, borderColor: T.line },
   chipOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   chipText: { color: T.dim, fontSize: 14 },
   chipTextOn: { color: T.accent, fontWeight: '600' },
@@ -404,7 +405,7 @@ const s = themed(() => StyleSheet.create({
   gText: { color: T.text, fontSize: 16, flex: 1 },
   gDone: { color: T.muted, textDecorationLine: 'line-through' },
   stepHeading: { color: T.dim, fontSize: 14, fontWeight: '500', marginTop: 10, marginBottom: 2 },
-  step: { flexDirection: 'row', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: 'transparent', marginTop: 4 },
+  step: { flexDirection: 'row', gap: 12, paddingVertical: ringPad(12), paddingHorizontal: ringPad(12), borderRadius: 14, borderWidth: RING, borderColor: 'transparent', marginTop: 4 },
   stepOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   stepN: { color: T.muted, fontSize: 22, fontWeight: '600', width: 28 },
   stepNOn: { color: T.accent },

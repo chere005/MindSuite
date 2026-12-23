@@ -39,11 +39,13 @@ CalMind's recipes + shopping list + pantry, on CalMind's server and accounts. It
 npm run test            # core (test:core, --run) then app (test:app)
 npm run typecheck       # tsc --noEmit over packages/core and app
 npm run test:deploy     # breaks copies of deploy.sh; no network/SSH/deploy.conf, needs npm install
+npm run test:round      # after export:web: every screen at every display scale, no pixelated rounded corner (-- --quick; needs Playwright, -- --playwright <dir>; AGENTSUITE_DIR; port 8800)
 npm -w @calmind/core run test -- --run test/shopping.test.ts
 npm -w @calmind/core run test -- --run -t 'pantry'
 ```
 
 - The core suite's `TZ=America/Chicago` is pinned in `packages/core/vitest.config.ts`, so npm and bare `vitest` both run pinned.
+- **Rounded outlines**: the border of anything with a radius is `RING` and its padding `ringPad(n)` (`app/src/ring.ts`), never `1` or a hairline; a new control or state gets a stop in `tools/round-check.mjs` in the same change.
 - No linter/formatter; typecheck + core suite are the whole static gate. npm workspaces: `packages/*`, `app`.
 - Local run: three-line recipe in `ARCHITECTURE.md` (export web build, patch head, serve with `e2e-router.php` on 8792).
 
@@ -64,7 +66,7 @@ npm -w @calmind/core run test -- --run -t 'pantry'
 - **dtp is fast, tdtp thorough**: tdtp adds typecheck, core and app suites and `test:deploy` before anything ships, and builds both phones by default.
 - **Refuses BEFORE shipping, nothing touched**: HEAD not on `main`; uncommitted tracked changes; tree dirty after the pull (`git pull --autostash` exits 0 on a conflicted pop, so re-check); version not `x.y.z`; tag already exists.
 - **A bumped-but-untagged version is SHIPPED AGAIN**, not skipped, so a failed lane re-run burns no number; verify every substitution after (a no-match substitution reports success).
-- **`./deploy.sh --yes-prod`** ships the web, the only deploy; a failed deploy stops everything, never tagged around.
+- **`./deploy.sh --yes-prod`** ships the web, the only deploy; a failed deploy stops everything, never tagged around. It measures rounded corners before anything is uploaded: all fourteen scales, or three with `--quick` (dtp); nothing skips it.
 - **Gate key**: under tdtp, `tools/gate-key.mjs` hashes everything tsc/vitest reads (minus version fields); deploy.sh skips its typecheck + core suite only if the tree still hashes to the key the full pass handed down (and says so), else runs them. `test:deploy` proves it.
 - **Tag `MealMind/x.y.0`, push main and the exact tag with `--atomic`**, then `../tools/mindsuite-release.mjs record`. `--follow-tags` is per-ref so a tag could land while `main` is rejected. A refused push removes the local tag.
 - **Device builds AFTER the push**, iOS then Android, one at a time never parallel; failure unpicks nothing: prints the `sh tools/build-platforms.sh --ios` to re-run, **ends the lane non-zero** (like the suite's `tools/suite/dtp.sh`).

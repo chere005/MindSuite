@@ -14,6 +14,7 @@
  * (CalMind's note-documents work is unmerged), so the import holds it only
  * while the review is open.
  */
+import { RING, ringPad } from '../ring';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -266,7 +267,7 @@ const s = themed(() => StyleSheet.create({
   hint: { color: T.muted, fontSize: 13, marginBottom: 4 },
   label: { color: T.muted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 14 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  input: { color: T.text, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 15, minHeight: 40 },
+  input: { color: T.text, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 8, paddingHorizontal: ringPad(10), paddingVertical: ringPad(8), fontSize: 15, minHeight: 40 },
   inputUnsure: { borderColor: T.overdue },
   big: { fontSize: 18, fontWeight: '600' },
   narrow: { width: 120 },

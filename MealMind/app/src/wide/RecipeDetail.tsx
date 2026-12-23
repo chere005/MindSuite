@@ -7,6 +7,7 @@
  * recipe is not common"), so Edit recipe and Duplicate sit behind the quiet
  * "⋯" in the pane's top line.
  */
+import { RING, ringPad } from '../ring';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -131,15 +132,15 @@ const s = themed(() => StyleSheet.create({
   more: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 2 },
   moreOn: { backgroundColor: T.surface2 },
   moreText: { color: T.dim, fontSize: 18, fontWeight: '600', lineHeight: 20 },
-  moreMenu: { position: 'absolute', top: 44, right: 44, minWidth: 170, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 12, paddingVertical: 4, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+  moreMenu: { position: 'absolute', top: 44, right: 44, minWidth: 170, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 12, paddingVertical: ringPad(4), shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   moreRow: { paddingHorizontal: 14, paddingVertical: 10 },
   moreRowText: { color: T.text, fontSize: 14, fontWeight: '600' },
   actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  variant: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: T.line, maxWidth: 180 },
+  variant: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: ringPad(12), paddingVertical: ringPad(8), borderRadius: 999, borderWidth: RING, borderColor: T.line, maxWidth: 180 },
   variantOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   variantText: { flexShrink: 1, color: T.dim, fontSize: 14, fontWeight: '600' },
   variantTextOn: { color: T.accent },
-  menu: { marginTop: 8, borderWidth: 1, borderColor: T.line, borderRadius: 12, overflow: 'hidden' },
+  menu: { marginTop: 8, borderWidth: RING, borderColor: T.line, borderRadius: 12, overflow: 'hidden' },
   menuRow: { paddingHorizontal: 12, paddingVertical: 10 },
   menuRowOn: { backgroundColor: T.accentSoft },
   menuText: { color: T.text, fontSize: 14 },

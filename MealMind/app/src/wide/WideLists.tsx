@@ -7,6 +7,7 @@
  * pane, and a receipt scan shows its proposal inline above the list, not in a
  * modal. Both read and write the same reminder records the phone lists do.
  */
+import { RING, ringPad } from '../ring';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, View, type ViewStyle } from 'react-native';
 import { Text } from '../Typography';
@@ -305,8 +306,10 @@ export function WidePantry({ openItemId, onOpenItem }: { openItemId: string | nu
 
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
-  scroll: { flex: 1 },
-  scrollIn: { paddingHorizontal: 24, paddingBottom: 32 },
+  // The field at the top takes a focus ring 3px outside its edge. The scroller starts that much higher and pads it
+  // back, so the ring is drawn whole and nothing moves.
+  scroll: { flex: 1, marginTop: -4 },
+  scrollIn: { paddingHorizontal: 24, paddingTop: 4, paddingBottom: 32 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6, maxWidth: 720 },
   addField: { flex: 1 },
   toolRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
@@ -325,7 +328,7 @@ const s = themed(() => StyleSheet.create({
   pgroup: { minWidth: 0 },
   prow: { flexDirection: 'row', alignItems: 'center', minHeight: 34, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16 },
   busy: { color: T.dim, fontSize: 14, marginBottom: 8 },
-  proposal: { ...centred(720), borderWidth: 1, borderColor: T.accent, backgroundColor: T.surface, borderRadius: 12, padding: 16, marginTop: 6, marginBottom: 12 },
+  proposal: { ...centred(720), borderWidth: RING, borderColor: T.accent, backgroundColor: T.surface, borderRadius: 12, padding: ringPad(16), marginTop: 6, marginBottom: 12 },
   propH: { color: T.text, fontSize: 16, fontWeight: '600' },
   propNote: { color: T.dim, fontSize: 13, marginTop: 2, marginBottom: 6 },
   propList: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },

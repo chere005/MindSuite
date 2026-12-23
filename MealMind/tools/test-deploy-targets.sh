@@ -47,7 +47,26 @@ case "$*" in
     printf '%s\n' "const space = 'chef';" > app/dist/_expo/static/js/web/index-fixture.js ;;
 esac
 STUB
-for cmd in npx node rsync sips sleep; do
+# The rounded-corner check answers for the scales it was asked for, unless CHEF_TARGET_ROUND says otherwise. Every other node call passes.
+cat > "$TMP/bin/node" <<'STUB'
+#!/bin/sh
+printf 'node %s\n' "$*" >> "$CHEF_TARGET_LOG"
+[ "${1:-}" = tools/round-check.mjs ] || exit 0
+case "${CHEF_TARGET_ROUND:-pass}" in
+  fail)    echo 'FAILED: 1 of 14 scales passed; 900 corners measured.'; exit 1 ;;
+  crash)   echo 'ok: 14 of 14 scales passed; 900 corners measured.'; echo 'ok: 3 of 3 scales passed; 900 corners measured.'; exit 1 ;;
+  nothing) exit 0 ;;
+  empty)   echo 'ok: 14 of 14 scales passed; 0 corners measured.'; echo 'ok: 3 of 3 scales passed; 0 corners measured.'; exit 0 ;;
+  short)   echo 'ok: 2 of 2 scales passed; 900 corners measured.'; exit 0 ;;
+  three)   echo 'ok: 3 of 3 scales passed; 900 corners measured.'; exit 0 ;;
+esac
+case " $* " in
+  *' --only '*)  echo 'ok: 1 of 1 scales passed; 900 corners measured.' ;;
+  *' --quick '*) echo 'ok: 3 of 3 scales passed; 900 corners measured.' ;;
+  *)             echo 'ok: 14 of 14 scales passed; 900 corners measured.' ;;
+esac
+STUB
+for cmd in npx rsync sips sleep; do
   cat > "$TMP/bin/$cmd" <<'STUB'
 #!/bin/sh
 printf '%s %s\n' "${0##*/}" "$*" >> "$CHEF_TARGET_LOG"
@@ -55,10 +74,10 @@ exit 0
 STUB
   chmod +x "$TMP/bin/$cmd"
 done
-chmod +x "$TMP/bin/curl" "$TMP/bin/npm" "$TMP/bin/ssh"
+chmod +x "$TMP/bin/curl" "$TMP/bin/npm" "$TMP/bin/ssh" "$TMP/bin/node"
 export CHEF_TARGET_FIXTURE="$FIXTURE" CHEF_TARGET_LOG="$TMP/calls"
 PATH="$TMP/bin:$PATH"; export PATH
-unset CHEF_GATES_PASSED EXPO_PUBLIC_API_URL CHEF_TARGET_WRONG_PAGE
+unset CHEF_GATES_PASSED EXPO_PUBLIC_API_URL CHEF_TARGET_WRONG_PAGE CHEF_TARGET_ROUND
 PASS=0; FAIL=0
 ok() { PASS=$((PASS+1)); printf '  ok   %s\n' "$1"; }
 bad() { FAIL=$((FAIL+1)); printf '  FAIL %s\n' "$1"; cat "$TMP/output"; }
@@ -97,6 +116,32 @@ printf '%s\n' 'SSH_DEST=fixture.invalid' > "$FIXTURE/deploy.conf"
 export CHEF_TARGET_WRONG_PAGE=1
 if run --yes-prod; then bad 'a wrong page at /MealMind/ stops the deploy'; else ok 'a wrong page at /MealMind/ stops the deploy'; fi
 unset CHEF_TARGET_WRONG_PAGE
+
+# ROUNDED CORNERS. The owner has reported pixelated corners again and again (2026-12-22), so nothing ships unmeasured.
+corners() { # <label> <stops|goes on> <what the check does> <how it must be asked> <mode...>
+  label=$1; want=$2; says=$3; asked=$4; shift 4
+  if ( CHEF_TARGET_ROUND=$says; export CHEF_TARGET_ROUND; run "$@" ); then rc=0; else rc=$?; fi
+  if [ "$(grep -c '^node tools/round-check.mjs' "$CHEF_TARGET_LOG")" != 1 ] || ! grep -qx "node tools/round-check.mjs$asked --jobs [0-9]*" "$CHEF_TARGET_LOG"; then bad "$label: the check was not asked for, once, as it should be"
+  elif ! awk '/^npm run export:web$/{e=NR} /^node tools\/round-check.mjs/{r=NR} /^(rsync|ssh|push) /&&!u{u=NR} END{exit !(e && e<r && (!u || r<u))}' "$CHEF_TARGET_LOG"; then bad "$label: the check does not run on the new export before the upload"
+  elif [ "$want" = 'goes on' ]; then if [ "$rc" = 0 ] && grep -q '^rsync ' "$CHEF_TARGET_LOG"; then ok "$label"; else bad "$label: it stopped"; fi
+  elif [ "$rc" = 0 ] || grep -Eq '^(rsync|ssh|push) ' "$CHEF_TARGET_LOG"; then bad "$label: it went on"
+  elif grep -q 'refusing: the rounded-corner check did not pass' "$TMP/output"; then ok "$label"; else bad "$label: it stopped, but not at the corner check"; fi
+}
+for mode in --yes-prod --test --dry-run '--test --dry-run'; do
+  corners "a pixelated corner stops $mode"         stops fail ''         $mode
+  corners "a pixelated corner stops $mode --quick" stops fail ' --quick' $mode --quick
+done
+corners 'a check that fails after printing a pass stops it'     stops crash   ''         --yes-prod
+corners 'a check that says nothing stops it'                    stops nothing ''         --yes-prod
+corners 'a check that says nothing stops --quick'               stops nothing ' --quick' --yes-prod --quick
+corners 'a check that measured no corner stops it'              stops empty   ''         --yes-prod
+corners 'two of the three quick scales are not enough'          stops short   ' --quick' --yes-prod --quick
+corners 'the three quick scales are not enough for a full run'  stops three   ''         --yes-prod
+corners 'smooth corners at every scale let it go on'            'goes on' pass ''         --yes-prod
+corners 'smooth corners at three scales let --quick go on'      'goes on' pass ' --quick' --yes-prod --quick
+# dtp hands over to the quick deploy and tdtp to the full one, and set -e keeps the tag behind a deploy that passed.
+if [ "$(grep -E '^ *\./deploy\.sh' tools/dtp.sh | sed 's/^ *//' | tr '\n' '|')" = './deploy.sh --yes-prod|./deploy.sh --yes-prod --quick|' ] &&
+   grep -q '^set -e$' tools/dtp.sh && grep -q 'dtp\.sh" --full' tools/tdtp.sh; then ok 'dtp and tdtp go through deploy.sh, tdtp through all of it'; else : > "$TMP/output"; bad 'dtp and tdtp go through deploy.sh, tdtp through all of it'; fi
 
 # The deploy lock's way: no deploy.conf, no ssh; the staged folder goes to the lock's push tool, both named by the machine env.
 rm "$FIXTURE/deploy.conf" "$TMP/bin/ssh"

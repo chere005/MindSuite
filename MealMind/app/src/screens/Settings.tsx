@@ -9,6 +9,7 @@
  * every account-only part is absent — password, passkeys, sharing, sign-out,
  * deletion — and one "Sign in to sync and share" opens the Login card.
  */
+import { RING, ringPad } from '../ring';
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -418,10 +419,10 @@ const s = themed(() => StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 16,
-    padding: 20,
+    padding: ringPad(20),
     gap: 10,
   },
   h2: { color: T.text, fontSize: 18, fontWeight: '600' },
@@ -434,7 +435,7 @@ const s = themed(() => StyleSheet.create({
   themeRow: { flexDirection: 'row', gap: 12, justifyContent: 'center', marginTop: 4 },
   clockRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
   clockLabel: { color: T.text, fontSize: 14 },
-  clockSeg: { flexDirection: 'row', borderWidth: 1, borderColor: T.line, borderRadius: 999, overflow: 'hidden' },
+  clockSeg: { flexDirection: 'row', borderWidth: RING, borderColor: T.line, borderRadius: 999, overflow: 'hidden' },
   // paddingVertical 9, not 6: at 6 both segments measured 28pt tall, under the
   // 30 the tap-target sweep calls awkward. Real padding rather than a
   // WebHitSlop, for two reasons that both matter here — clockSeg sets
@@ -456,10 +457,10 @@ const s = themed(() => StyleSheet.create({
   pkLabel: { color: T.text, fontSize: 14, flexShrink: 1 },
   pkX: { color: T.dim, fontSize: 20, lineHeight: 22 },
   pkNote: { color: T.muted, fontSize: 12 },
-  swatch: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 40, height: 40, borderRadius: 20, borderWidth: RING, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
   swatchOn: { borderWidth: 2, borderColor: T.accent },
   swatchDot: { width: 14, height: 14, borderRadius: 7 },
   ok: { color: T.accent, fontSize: 13 },
   footer: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 10 },
-  row: { flexDirection: 'row', justifyContent: 'center', marginTop: 8 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 },
 }));

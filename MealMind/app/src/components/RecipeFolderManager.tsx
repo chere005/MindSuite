@@ -3,6 +3,7 @@
  * delete, and drag to reorder or into another folder. The window and the folder
  * rows are the shared FolderManager; this fills the space under each row.
  */
+import { RING, ringPad } from '../ring';
 import { useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -177,7 +178,7 @@ function useFolderSections(): (folder: Rec<'folder'>) => ReactNode {
 const s = themed(() => StyleSheet.create({
   // In from the folder's row, whose right edge (and so its buttons) these keep.
   block: { marginLeft: 32, marginBottom: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: T.lineSoft, borderRadius: 10, paddingHorizontal: 12, height: 42, marginBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: RING, borderColor: T.lineSoft, borderRadius: 10, paddingHorizontal: ringPad(12), height: 42, marginBottom: 6 },
   grip: { width: 22, alignItems: 'center', justifyContent: 'center' },
   gripText: { color: T.muted, fontSize: 15, userSelect: 'none' },
   name: { color: T.gold, fontSize: 14, fontWeight: '600', flex: 1, minWidth: 0 },
@@ -189,7 +190,7 @@ const s = themed(() => StyleSheet.create({
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   err: { color: T.danger, fontSize: 13, paddingHorizontal: 12, paddingTop: 4 },
   askBackdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 20, gap: 14 },
+  askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16, padding: ringPad(20), gap: 14 },
   askText: { color: T.text, fontSize: 15, lineHeight: 22 },
   askRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 }));

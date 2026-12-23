@@ -19,6 +19,7 @@
  * the way back. What was made on the device comes along: signing in or up
  * folds it into the account (store.tsx, signIn).
  */
+import { RING, ringPad } from '../ring';
 import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -368,10 +369,10 @@ const s = themed(() => StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 16,
-    padding: 20,
+    padding: ringPad(20),
     gap: 10,
   },
   mark: { alignItems: 'center', marginBottom: 2 },

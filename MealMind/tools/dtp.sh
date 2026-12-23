@@ -18,7 +18,9 @@
 #   3. ./deploy.sh --yes-prod       (the gates live in there; a failed deploy
 #                                    stops everything — never tag around one;
 #                                    its typecheck and core suite stand down
-#                                    only for the very tree step 1 passed)
+#                                    only for the very tree step 1 passed;
+#                                    a dtp adds --quick: rounded corners at
+#                                    three display scales, not fourteen)
 #   4. tag MealMind/X.Y.0 (namespaced, no v) (annotated)
 #   5. git push --atomic of main and the tag
 #   6. tools/mindsuite-release.mjs record (MindSuite's minor)
@@ -196,7 +198,13 @@ if ! git diff --quiet -- package.json app/app.json package-lock.json; then
 fi
 
 # ------------------------------------------------------------------- the deploy
-./deploy.sh --yes-prod
+# dtp measures rounded corners at the three scales that catch a thin outline,
+# tdtp at all of them; the two deploys are otherwise the same.
+if [ "$FULL" = 1 ]; then
+  ./deploy.sh --yes-prod
+else
+  ./deploy.sh --yes-prod --quick
+fi
 
 # -------------------------------------------------------------- tag, push
 git tag -a "$TAG" -m "MealMind $NEW"

@@ -6,6 +6,9 @@
 #   ./deploy.sh --verify           check production
 #   ./deploy.sh --test             deploy TEST only
 #   ./deploy.sh --test --verify    check TEST
+#   --quick                        with any of the deploys: rounded corners at
+#                                  the three scales that catch a thin outline,
+#                                  not all fourteen. Every other gate is the same.
 #
 # THE SHAPE OF THIS SCRIPT is deploy-prod.sh's (CalMind's): MealMind writes
 # ONE directory, has no API of its own, and each destination is fixed —
@@ -25,13 +28,14 @@ SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 cd "$(dirname "$0")"
 . tools/python.sh
 
-DRY=""; GO=0; VERIFY_ONLY=0; TARGET=prod
+DRY=""; GO=0; VERIFY_ONLY=0; TARGET=prod; QUICK=0
 for a in "$@"; do
   case "$a" in
     --dry-run)  DRY="--dry-run" ;;
     --yes-prod) GO=1 ;;
     --verify)   VERIFY_ONLY=1 ;;
     --test)     TARGET=test ;;
+    --quick)    QUICK=1 ;;
     *) echo "unknown flag: $a" >&2; exit 1 ;;
   esac
 done
@@ -224,6 +228,26 @@ if ! grep -q "\"$SPACE\"\|'$SPACE'" "app/dist/_expo/static/js/web/$BUNDLE"; then
   exit 1
 fi
 echo "    the bundle carries space='$SPACE'"
+
+# ROUNDED CORNERS (tools/round-check.mjs). No release ships a corner that looks
+# pixelated at some display scale: the owner found them on Windows at 125%
+# after several UI passes had called the screens done (2026-12-22). It measures
+# the export just made, whatever the target, before anything can reach the
+# host: every scale and window size, or with --quick (dtp) the three that catch
+# a thin outline. The count is checked because a run that measured nothing must
+# not pass.
+if [ "$QUICK" = 1 ]; then ROUND_SET=--quick; ROUND_SCALES=3; else ROUND_SET=""; ROUND_SCALES=14; fi
+echo "==> rounded corners ($ROUND_SCALES display scales and window sizes)"
+ROUND_LOG=$(mktemp "${TMPDIR:-/tmp}/mealmind-round.XXXXXX")
+if ! node tools/round-check.mjs $ROUND_SET --jobs 3 >"$ROUND_LOG" 2>&1 \
+   || ! grep -qE "^ok: $ROUND_SCALES of $ROUND_SCALES scales passed; [1-9][0-9]* corners measured" "$ROUND_LOG"; then
+  echo "refusing: the rounded-corner check did not pass at all $ROUND_SCALES scales — not deploying" >&2
+  grep -v '^ok ' "$ROUND_LOG" | tail -40 >&2 || true
+  echo "  full output: $ROUND_LOG" >&2
+  exit 1
+fi
+sed -n 's/^ok: /    /p' "$ROUND_LOG"
+rm -f "$ROUND_LOG"
 
 # A machine with no login to the host deploys through its deploy lock, which scans what is sent. Used when the lock is on
 # and there is no deploy.conf: the same transfers fill a local folder ($STAGE), which is then handed over whole. Where the

@@ -10,6 +10,7 @@
  * plus a plain-text body autosaving on the store's debounce. Notes never
  * convert out and never repeat; a date in the title puts one on the calendar.
  */
+import { RING, ringPad } from '../ring';
 import React, { memo, useEffect, useMemo, useState, useRef } from 'react';
 import { Modal, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -2012,7 +2013,7 @@ const s = themed(() => StyleSheet.create({
   toBuy: { color: T.dim, fontSize: 13, marginTop: 1 },
   toBuyOk: { color: okColor(), fontWeight: '600' },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: T.line },
+  filterChip: { paddingHorizontal: ringPad(12), paddingVertical: ringPad(6), borderRadius: 999, borderWidth: RING, borderColor: T.line },
   filterChipOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   filterText: { color: T.dim, fontSize: 14, fontWeight: '600' },
   filterTextOn: { color: T.accent },
@@ -2101,7 +2102,7 @@ const s = themed(() => StyleSheet.create({
   // scale row, not an absolute overlay: inside a Scroll an absolutely
   // positioned menu is clipped by its own row on the web.
   variantMenu: {
-    marginTop: 6, borderWidth: 1, borderColor: T.line, borderRadius: 10,
+    marginTop: 6, borderWidth: RING, borderColor: T.line, borderRadius: 10,
     backgroundColor: T.surface, overflow: 'hidden',
   },
   variantOpt: { paddingHorizontal: 12, paddingVertical: 10 },
@@ -2111,7 +2112,7 @@ const s = themed(() => StyleSheet.create({
   variantEmpty: { color: T.muted, fontSize: 13, lineHeight: 19, padding: 12 },
   varCard: {
     width: '100%', maxWidth: 380, maxHeight: '80%', backgroundColor: T.surface,
-    borderRadius: 14, borderWidth: 1, borderColor: T.line, padding: 16, gap: 10,
+    borderRadius: 14, borderWidth: RING, borderColor: T.line, padding: ringPad(16), gap: 10,
   },
   varHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   varScroll: { paddingBottom: 4 },
@@ -2130,7 +2131,7 @@ const s = themed(() => StyleSheet.create({
   varSecText: { color: T.text, fontSize: 15, flex: 1 },
   dateChip: { color: T.gold, fontSize: 12, paddingHorizontal: 6 },
   dateBackdrop: { flex: 1, backgroundColor: '#0009', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  dateCard: { width: '100%', maxWidth: 340, backgroundColor: T.surface, borderRadius: 14, borderWidth: 1, borderColor: T.line, padding: 16, gap: 12 },
+  dateCard: { width: '100%', maxWidth: 340, backgroundColor: T.surface, borderRadius: 14, borderWidth: RING, borderColor: T.line, padding: ringPad(16), gap: 12 },
   dateTitle: { color: T.text, fontSize: 15, fontWeight: '500' },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 4 },
   rowGrip: { width: 16, alignItems: 'center', justifyContent: 'center' },
@@ -2138,7 +2139,7 @@ const s = themed(() => StyleSheet.create({
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   emptySlot: { height: 0, overflow: 'hidden' },
   askBackdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16, padding: 20, gap: 14 },
+  askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16, padding: ringPad(20), gap: 14 },
   askText: { color: T.text, fontSize: 15, lineHeight: 22 },
   askRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   rowTitle: { color: T.text, fontSize: 16, flex: 1 },
@@ -2155,10 +2156,10 @@ const s = themed(() => StyleSheet.create({
   // Copy and Delete are a PAIR at the foot of the note, so Copy wears the same
   // pill as Delete rather than the smaller one it had in the corner.
   footActs: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  copyBtnText: { color: T.dim, fontSize: 15, borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, overflow: 'hidden' },
+  copyBtnText: { color: T.dim, fontSize: 15, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(14), paddingVertical: ringPad(5), overflow: 'hidden' },
   // The top bar's own height, so it stands level with the round buttons beside it.
-  allPill: { height: TOPBAR_CTRL, justifyContent: 'center', borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 14, backgroundColor: T.surface },
-  ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: T.surface },
+  allPill: { height: TOPBAR_CTRL, justifyContent: 'center', borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(14), backgroundColor: T.surface },
+  ddPill: { minHeight: 44, justifyContent: 'center', borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), paddingVertical: ringPad(8), backgroundColor: T.surface },
   backText: { color: T.accent, fontSize: 15, fontWeight: '600' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   // Reading: the title as a heading, not a field.
@@ -2167,10 +2168,10 @@ const s = themed(() => StyleSheet.create({
   readDate: { color: T.dim, fontSize: 13 },
   // The ⋯ ends the header row (its paddingRight keeps it clear of the sync dot).
   moreWrap: { marginLeft: 'auto' },
-  moreMenu: { position: 'absolute', top: 58, right: 88, minWidth: 190, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 12, paddingVertical: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  moreMenu: { position: 'absolute', top: 58, right: 88, minWidth: 190, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 12, paddingVertical: ringPad(4), shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
   moreRow: { paddingHorizontal: 16, paddingVertical: 12 },
   moreRowText: { color: T.text, fontSize: 15, fontWeight: '600' },
-  addDate: { borderWidth: 1, borderColor: T.accent, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10 },
+  addDate: { borderWidth: RING, borderColor: T.accent, borderRadius: 999, paddingHorizontal: ringPad(16), paddingVertical: ringPad(10) },
   addDateText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   footRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
@@ -2183,11 +2184,11 @@ const s = themed(() => StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: ringPad(12),
+    paddingVertical: ringPad(10),
   },
   bodyPlaceholder: { color: T.muted, fontSize: 16, lineHeight: 24 },
   rtLine: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -2230,7 +2231,7 @@ const s = themed(() => StyleSheet.create({
   scaleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
   cookBtn: { marginLeft: 'auto' },
   variantPill: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  scalePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: T.line },
+  scalePill: { paddingHorizontal: ringPad(12), paddingVertical: ringPad(5), borderRadius: 999, borderWidth: RING, borderColor: T.line },
   scalePillOn: { borderColor: T.accent, backgroundColor: T.accent + '22' },
   scaleText: { color: T.dim, fontSize: 14 },
   scaleTextOn: { color: T.accent, fontWeight: '600' },
@@ -2246,9 +2247,9 @@ const s = themed(() => StyleSheet.create({
     minHeight: 280,
     textAlignVertical: 'top',
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 12,
-    padding: 12,
+    padding: ringPad(12),
   },
 }));

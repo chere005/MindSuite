@@ -33,6 +33,7 @@
  * rows FOR and this list has no use for. A change to the BEHAVIOUR here is
  * owed to that copy.
  */
+import { RING, ringPad } from '../ring';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Text } from '../Typography';
@@ -183,16 +184,16 @@ const s = themed(() => StyleSheet.create({
   // the web where hitSlop is a no-op and WebHitSlop is doing the work.
   pick: {
     flexShrink: 0,
-    borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6,
-    borderWidth: 1, borderColor: T.line,
+    borderRadius: 999, paddingHorizontal: ringPad(10), paddingVertical: ringPad(6),
+    borderWidth: RING, borderColor: T.line,
   },
   pickText: { color: T.dim, fontSize: 13, fontWeight: '600' },
   // Delete carries the marginLeft:auto, so it and the primary action sit
   // together at the right rather than one of them floating in the middle.
   del: {
     flexShrink: 0,
-    marginLeft: 'auto', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 9,
-    borderWidth: 1, borderColor: T.line,
+    marginLeft: 'auto', borderRadius: 999, paddingHorizontal: ringPad(12), paddingVertical: ringPad(9),
+    borderWidth: RING, borderColor: T.line,
   },
   delArmed: { backgroundColor: T.danger, borderColor: T.danger },
   delText: { color: T.muted, fontSize: 14, fontWeight: '600' },
@@ -202,7 +203,7 @@ const s = themed(() => StyleSheet.create({
   barSpan: { borderTopWidth: 1, borderTopColor: T.line, backgroundColor: T.surface },
   barCapped: { borderTopWidth: 0 },
   actionsRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
-  goQuiet: { flexShrink: 0, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, borderWidth: 1, borderColor: T.accent },
+  goQuiet: { flexShrink: 0, borderRadius: 999, paddingHorizontal: ringPad(14), paddingVertical: ringPad(9), borderWidth: RING, borderColor: T.accent },
   goQuietText: { color: T.accent, fontSize: 14, fontWeight: '600' },
   go: { flexShrink: 0, backgroundColor: T.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
   goText: { color: T.accentInk, fontSize: 14, fontWeight: '600' },

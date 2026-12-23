@@ -6,6 +6,7 @@
  * or time field wins the VALUE, but a parsed token always leaves the title —
  * it was an instruction, not part of the name.
  */
+import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -656,7 +657,7 @@ function Reveal({ inline, children }: { inline: boolean; children: React.ReactNo
 
 const s = themed(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#000a', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 440, maxHeight: '90%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16 },
+  card: { width: '100%', maxWidth: 440, maxHeight: '90%', backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16 },
   scroll: { padding: 18, gap: 12 },
   scrollInline: { padding: 16, gap: 12 },
   headRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
@@ -666,7 +667,7 @@ const s = themed(() => StyleSheet.create({
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   // Sized to a time ("12:30pm") and no wider, as the Add screen's is — one line
   // for Time, start, "to", end and the ×.
-  miniField: { flex: 0, flexGrow: 0, flexBasis: 'auto', width: 92, minWidth: 0, paddingVertical: 6, paddingHorizontal: 10 },
+  miniField: { flex: 0, flexGrow: 0, flexBasis: 'auto', width: 92, minWidth: 0, paddingVertical: ringPad(6), paddingHorizontal: ringPad(10) },
   repN: { color: T.text, fontSize: 14, minWidth: 20, textAlign: 'center' },
   err: { color: T.danger, fontSize: 13 },
   sharedNote: { color: T.accent, fontSize: 12, fontWeight: '600' },

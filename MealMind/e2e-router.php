@@ -50,6 +50,8 @@ if (str_starts_with($uri, '/MealMind')) {
         && ($file === $root || str_starts_with($file, $root . DIRECTORY_SEPARATOR))
         && is_file($file)) {
         $types = ['html' => 'text/html', 'js' => 'text/javascript', 'ico' => 'image/x-icon',
+                  // The typeface: a browser refuses a style sheet that is not text/css, and the app then falls back to Arial.
+                  'css' => 'text/css', 'woff2' => 'font/woff2',
                   'png' => 'image/png', 'json' => 'application/json', 'webmanifest' => 'application/manifest+json',
                   // The photo reader: onnxruntime-web's module glue must be a JS type
                   // or the browser refuses to import it; wasm streams only as wasm.

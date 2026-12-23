@@ -20,6 +20,7 @@
  * (traps focus, would blur the note editor mid-typing). This file owns
  * WHAT is said and for how long.
  */
+import { RING, ringPad } from '../ring';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -65,11 +66,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 const s = themed(() => StyleSheet.create({
   card: {
     backgroundColor: T.surface2,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingHorizontal: ringPad(18),
+    paddingVertical: ringPad(12),
     maxWidth: '80%',
   },
   text: { color: T.text, fontSize: 15, fontWeight: '600', textAlign: 'center' },

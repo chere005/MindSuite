@@ -6,6 +6,7 @@
  * (the ticks describe the All canvas). View + hidden live in the synced pref
  * record, so the choice follows the account across devices.
  */
+import { RING, ringPad } from '../ring';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -200,10 +201,10 @@ const s = themed(() => StyleSheet.create({
     maxWidth: 340,
     maxHeight: '70%',
     backgroundColor: T.surface,
-    borderWidth: 1,
+    borderWidth: RING,
     borderColor: T.line,
     borderRadius: 14,
-    paddingVertical: 6,
+    paddingVertical: ringPad(6),
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
