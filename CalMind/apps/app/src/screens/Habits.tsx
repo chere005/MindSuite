@@ -38,6 +38,7 @@ import { DropLine, flatKey, useRowDrag } from '../components/rowdrag';
 import { dropTarget, slotEntries } from '../components/rowslots';
 import { useSectionDrag } from '../components/sectiondrag';
 import { CircleBtn, ConfirmDelete, FoldCaret, Scroll, WebHitSlop } from '../ui';
+import { useListText } from '../listlayout';
 import { useToday } from '../today';
 import { useFolds } from '../folds';
 import { useWide } from '../components/WideFrame';
@@ -137,6 +138,7 @@ function DayPie({ shares, future, size = 30 }: { shares: { color: string; frac: 
 const tint = (hex: string, alpha: string) => hex + alpha;
 
 export function Habits() {
+  const list = useListText();
   const { recs, mutate } = useStore();
   const { visible: sections } = useHabitSections();
   const today = useToday();
@@ -536,9 +538,11 @@ export function Habits() {
                     testID={`hsec-name-${sec.payload.name}`}
                     onLongPress={() => setEdit(true)}
                     delayLongPress={350}
-                    style={wide ? s.secPillWide : [s.secPill, { backgroundColor: tint(sec.payload.color, '2e') }]}
+                    style={wide ? s.secPillWide : s.secPill}
                   >
-                    <Text style={s.secPillText}>{sec.payload.name}</Text>
+                    {/* A phone's tinted pill reaches back round the dot. It is only paint: the name takes the press, where it stands. */}
+                    {!wide && <View pointerEvents="none" style={[s.secPillWash, { backgroundColor: tint(sec.payload.color, '2e') }]} />}
+                    <Text step="keep" style={[s.secPillText, list.section]}>{sec.payload.name}</Text>
                   </Pressable>
                   <CircleBtn testID={`habit-add-${sec.payload.name}`} glyph="+" label="Add" color={sec.payload.color} size={26} onPress={() => setEditor({ sectionId: sec.id, habit: null })} />
                   <View style={s.secRule} />
@@ -622,7 +626,7 @@ export function Habits() {
                           onLongPress={() => setEdit(true)}
                           delayLongPress={350}
                         >
-                          <Text testID="habit-name" maxFontSizeMultiplier={1.2} step={tight ? 'small' : undefined} style={[s.habitName, phone && s.habitNamePhone]} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
+                          <Text testID="habit-name" maxFontSizeMultiplier={1.2} step="keep" style={[s.habitName, tight ? s.habitNameTight : list.habit]} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
                         </Pressable>
                         {edit && (
                           <View style={s.ctrlFloat}>
@@ -778,7 +782,7 @@ const s = themed(() => StyleSheet.create({
   nameColWide: { flexGrow: 0, flexShrink: 0, flexBasis: NAME_COL_WIDE, width: NAME_COL_WIDE },
   dayColWide: { width: DAY_COL_WIDE },
   habitRowWide: { paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
-  nameBoxWide: { flex: 1, minWidth: 0, paddingVertical: 8, paddingLeft: 28, paddingRight: 4, alignItems: 'flex-start' },
+  nameBoxWide: { flex: 1, minWidth: 0, paddingVertical: 8, paddingLeft: 42, paddingRight: 4, alignItems: 'flex-start' },
   secPillWide: { paddingHorizontal: 2, paddingVertical: 4 },
   headRow: { flexDirection: 'row', alignItems: 'flex-end' },
   nameCol: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
@@ -793,9 +797,11 @@ const s = themed(() => StyleSheet.create({
   // The header's grip hangs to the LEFT of the row rather than over it: there
   // is empty margin there, and nothing to cover.
   gripFloatSec: { left: -22, backgroundColor: 'transparent' },
-  secDot: { width: 11, height: 11, borderRadius: 6 },
-  secPill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5 },
-  secPillText: { color: T.text, fontSize: 16, fontWeight: '600' },
+  // Between the arrow and the name: its center 15 past the arrow's, the name's left edge 26 past it (the head's gap, less these).
+  secDot: { width: 11, height: 11, borderRadius: 6, marginLeft: -8.5, marginRight: -4.5, zIndex: 1 },
+  secPill: { paddingLeft: 2, paddingRight: 14, paddingVertical: 5 },
+  secPillWash: { position: 'absolute', left: -18, right: 0, top: 0, bottom: 0, borderRadius: 999 },
+  secPillText: { color: T.text, fontWeight: '600' },
   secRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   habitRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   /**
@@ -829,10 +835,10 @@ const s = themed(() => StyleSheet.create({
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   emptySlot: { height: 18 },
   // Plain text, as on the wide page: the left 28 is the edit grip's, so a name never moves or hides under it.
-  nameBox: { flex: 1, minWidth: 0, minHeight: 38, paddingLeft: 28, paddingRight: 4, justifyContent: 'center' },
-  habitName: { color: T.text, fontSize: 16, lineHeight: 19, fontWeight: '600' },
-  // Room for the letters' tops on iOS at a phone's size.
-  habitNamePhone: { fontSize: 16, lineHeight: 20 },
+  nameBox: { flex: 1, minWidth: 0, minHeight: 38, paddingLeft: 42, paddingRight: 4, justifyContent: 'center' },
+  habitName: { color: T.text },
+  // Under 360 wide there is not room for the list's size: the phone's small one, as before.
+  habitNameTight: { fontSize: 15, lineHeight: 19 },
   // An empty day is the suite's empty ring: 2px, and readable on every theme (the habit's own color at a quarter strength was 1.19:1 on cream).
   tickCell: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: T.muted },
   // Under 360 wide: narrower margins, columns and rings, so a name's words fit whole.

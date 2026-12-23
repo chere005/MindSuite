@@ -37,6 +37,7 @@ import { DropLine, flatKey, useRowDrag, type RowDrag } from '../components/rowdr
 import { dropTarget, slotEntries } from '../components/rowslots';
 import { useSwipeLeft } from '../components/swiperow';
 import { completedLabel, ReminderCheck } from '../components/ReminderCheck';
+import { ARROW, SECTION_IN, useListText } from '../listlayout';
 import { useSharedTick, useTickGrace } from '../components/tickgrace';
 import { Chevron } from '../components/Chevron';
 import { EditExit, stayInEdit } from '../components/EditExit';
@@ -58,6 +59,7 @@ const FOLD_KEY = 'calmind.folded.reminders';
 const NO_FOLDERS: FolderRec[] = [];
 
 export function Reminders() {
+  const list = useListText();
   const { recs, mutate, sharedRecs, sharedPartnerLabel } = useStore();
   const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = useFolderView('reminders');
   // Remembered, as the suite's remShowDone is. Same gap and same fix as the
@@ -613,7 +615,7 @@ export function Reminders() {
                 onPress={() => toggleFolderFold(f.id)}
                 onLongPress={() => foldAllFolders(!foldedFolders.has(f.id))}
               />
-              <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+              <Text step="keep" style={[s.folderName, list.folder, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
               <CircleBtn testID={`foldadd-${f.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAddingSection(f.id); setNewName(''); }} />
               <View style={s.folderRule} />
             </View>
@@ -643,10 +645,12 @@ export function Reminders() {
                     style={[s.secHead, secDrag.dragging === sec.id && { opacity: 0.55 }]}
                   >
                     <View testID={`sec-grip-${sec.payload.name}`} {...(pageEdit ? secDrag.gripFor(sec.id) : {})} style={[s.rowGrip, !pageEdit && s.gripHidden]} pointerEvents={pageEdit ? 'auto' : 'none'} hitSlop={6}>
-                    <WebHitSlop slop={6} />
+                      <WebHitSlop slop={6} />
                       <Text style={s.rowGripText}>≡</Text>
                     </View>
                     <FoldCaret
+                      style={s.secCaret}
+                      slop={SECTION_SLOP}
                       testID={`secfold-${sec.payload.name}`}
                       open={!isFolded}
                       onPress={() => toggleFold(sec.id)}
@@ -658,7 +662,8 @@ export function Reminders() {
                         value={renameSecText}
                         onChangeText={setRenameSecText}
                         autoFocus
-                        style={s.secRename}
+                        step="keep"
+                        style={[s.secRename, list.section]}
                         onBlur={() => {
                           setRenamingSec(null);
                           const res = renameSection(recs, sec.id, renameSecText);
@@ -685,7 +690,7 @@ export function Reminders() {
                         onLongPress={() => { setPageEdit(true); setRenamingSec(sec.id); setRenameSecText(sec.payload.name); }}
                         delayLongPress={350}
                       >
-                        <Text style={s.secName}>{sec.payload.name}</Text>
+                        <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
                       </Pressable>
                     )}
                     <CircleBtn testID={`secadd-${sec.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAdding(sec.id); setAddText(''); if (isFolded) toggleFold(sec.id); }} />
@@ -769,7 +774,7 @@ export function Reminders() {
                   hitSlop={8}
                 >
                   <View style={s.chevWrap}><WebHitSlop /><Chevron open={!foldedFolders.has(`sh:${f.id}`)} color={T.text} /></View>
-                  <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+                  <Text step="keep" style={[s.folderName, list.folder, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
                   {/* Beside the name, LEFT of the divider. It used to sit
                       between two rule segments, which read as a label on the
                       line rather than on the folder. */}
@@ -790,14 +795,14 @@ export function Reminders() {
                           their store, never synced. */}
                       <Pressable
                         testID={`shared-secfold-${sec.payload.name}`}
-                        style={[s.secHead, s.sharedSecHead]}
+                        style={s.secHead}
                         onPress={() => toggleFold(`sh:${sec.id}`)}
                         onLongPress={() => foldAllSections(!folded.has(`sh:${sec.id}`))}
                         delayLongPress={LONG_PRESS_MS}
                         hitSlop={8}
                       >
-                        <View style={s.chevWrap}><WebHitSlop /><Chevron open={!folded.has(`sh:${sec.id}`)} /></View>
-                        <Text style={s.secName}>{sec.payload.name}</Text>
+                        <View style={[s.chevWrap, s.secCaret]}><WebHitSlop /><Chevron open={!folded.has(`sh:${sec.id}`)} /></View>
+                        <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
                         {/* Adding INTO the partner's section, from where it is
                             on screen (the owner, 2026-09-15). The sheet opens filed
                             here and saves through sharedPut. */}
@@ -809,14 +814,16 @@ export function Reminders() {
                           .sort(byRecOrd)
                           .map((x) => ({ due: x.payload.due, indent: x.payload.indent, rec: x })),
                       ).map(({ rec: r }, ri, arr) => (
-                        <View key={r.id} style={[s.row, s.sharedRow, ri === arr.length - 1 && s.rowLast, r.payload.indent > 0 && s.rowIndented]}>
-                          <ReminderCheck testID="all-shared-tick" label={r.payload.text} checked={shTick.done(r)}
-                            onPress={() => shTick.tick(r)} />
+                        <View key={r.id} style={[s.row, ri === arr.length - 1 && s.rowLast, r.payload.indent > 0 && s.rowIndented]}>
+                          <View style={s.checkSlot}>
+                            <ReminderCheck testID="all-shared-tick" label={r.payload.text} checked={shTick.done(r)}
+                              onPress={() => shTick.tick(r)} />
+                          </View>
                           {/* A tap on the words opens the partner's row in
                               the item sheet, which saves back to THEIR store
                               (the owner, 2026-09-15: "modify… shared reminders"). */}
                           <Pressable testID="all-shared-row" style={s.sharedRowBody} onPress={() => setModalRec(r)}>
-                            <Text numberOfLines={1} style={s.rowText}>{r.payload.text}</Text>
+                            <Text step="keep" numberOfLines={1} style={[s.rowText, list.item]}>{r.payload.text}</Text>
                           </Pressable>
                           {dueChipStatic(r, today, clock24)}
                         </View>
@@ -907,6 +914,7 @@ type RemRowProps = {
 const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pageEdit, editingThis, editText, swipedThis, today, clock24, slot, api }: RemRowProps) {
   const { wide } = useWide();
   const phone = usePhoneText();
+  const list = useListText();
   // A larger text setting grows the edit field with its words.
   const larger = Math.max(1, useWindowDimensions().fontScale || 1);
   const chip = (() => {
@@ -937,22 +945,25 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
             <View
               testID="row-grip"
               {...(pageEdit ? api.current.handleFor(idx) : {})}
-              style={[s.rowGrip, !pageEdit && s.gripHidden]}
+              style={[s.rowGrip, r.payload.indent > 0 && s.gripIndented, !pageEdit && s.gripHidden]}
               pointerEvents={pageEdit ? 'auto' : 'none'}
               hitSlop={6}
             >
               <WebHitSlop slop={6} />
               <Text style={s.rowGripText}>≡</Text>
             </View>
-            <ReminderCheck testID="tick" label={r.payload.text} checked={r.payload.done}
-              onPress={() => api.current.tick(r)} />
+            <View style={s.checkSlot}>
+              <ReminderCheck testID="tick" label={r.payload.text} checked={r.payload.done}
+                onPress={() => api.current.tick(r)} />
+            </View>
             {editingThis ? (
               <Field
                 testID="rem-edit"
                 value={editText}
                 onChangeText={(t) => api.current.setEditText(t)}
                 autoFocus
-                style={[s.editField, phone && s.editFieldPhone, phone && larger > 1 && { height: 23 * larger }]}
+                step="keep"
+                style={[s.editField, { fontSize: list.item.fontSize }, phone && s.editFieldPhone, phone && larger > 1 && { height: 23 * larger }]}
                 onBlur={() => {
                   api.current.saveEdit(r);
                   // A pointer already down on a cluster button: keep the
@@ -999,7 +1010,7 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
                   stopped being a list of rows and the tick,
                   the chip and the cluster all floated in the
                   middle of a paragraph. */}
-              <Text numberOfLines={1} style={[s.rowText, r.payload.done && s.rowTextDone, r.payload.done && { color: completedLabel(color) }]}>{r.payload.text || '…'}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.rowText, list.item, r.payload.done && s.rowTextDone, r.payload.done && { color: completedLabel(color) }]}>{r.payload.text || '…'}</Text>
             </Pressable>
             )}
             {!editingThis && chip}
@@ -1093,6 +1104,7 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
  * still adds a row into their section, as the suite allows.
  */
 function SharedReminders({ viewKey, partner }: { viewKey: string; partner: string }) {
+  const list = useListText();
   const { sharedRecs, sharedPut, sharedPartnerLabel } = useStore();
   const shTick = useSharedTick();
   // MY clock setting, not the partner's — it is how I read a time, and their
@@ -1123,12 +1135,15 @@ function SharedReminders({ viewKey, partner }: { viewKey: string; partner: strin
       {editRec && <ItemSheet mode="edit" kind="reminder" rec={editRec} onClose={() => setEditRec(null)} />}
       <Scroll contentContainerStyle={s.scroll}>
         <View style={s.folderHead}>
-          <Text style={[s.folderName, { backgroundColor: (folder?.payload.color ?? '#888888') + '33' }]}>@{shown}: {folder?.payload.name ?? '…'}</Text>
+          {/* No arrow on this one folder, and its room is kept: the list is indented as on All. */}
+          <View style={s.chevWrap} />
+          <Text step="keep" style={[s.folderName, list.folder, { backgroundColor: (folder?.payload.color ?? '#888888') + '33' }]}>@{shown}: {folder?.payload.name ?? '…'}</Text>
         </View>
         {sections.map((sec) => (
           <View key={sec.id} style={s.section}>
             <View style={s.secHead}>
-              <Text style={s.secName}>{sec.payload.name}</Text>
+              <View style={[s.chevWrap, s.secCaret]} />
+              <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
               <CircleBtn glyph="+" label="Add" size={22} onPress={() => { setAdding(sec.id); setAddText(''); }} />
             </View>
             {adding === sec.id && (
@@ -1152,12 +1167,14 @@ function SharedReminders({ viewKey, partner }: { viewKey: string; partner: strin
             )}
             {rowsOf(sec.id).map((r) => (
               <View key={r.id} style={[s.row, r.payload.indent > 0 && s.rowIndented]}>
-                <ReminderCheck testID="shared-tick" label={r.payload.text} checked={shTick.done(r)}
-                  onPress={() => shTick.tick(r)} />
+                <View style={s.checkSlot}>
+                  <ReminderCheck testID="shared-tick" label={r.payload.text} checked={shTick.done(r)}
+                    onPress={() => shTick.tick(r)} />
+                </View>
                 {/* Tap the words to edit the row — in the sheet, saved to
                     their store (the owner, 2026-09-15). */}
                 <Pressable testID="shared-row" style={s.sharedRowBody} onPress={() => setEditRec(r)}>
-                  <Text numberOfLines={1} style={s.rowText}>{r.payload.text}</Text>
+                  <Text step="keep" numberOfLines={1} style={[s.rowText, list.item]}>{r.payload.text}</Text>
                 </Pressable>
                 {dueChipStatic(r, today, clock24)}
               </View>
@@ -1175,6 +1192,9 @@ function dueChipStatic(r: ReminderRec, today: string, clock24: boolean) {
   return <Text maxFontSizeMultiplier={1.35} style={[s.chip, overdue && s.chipOverdue]}>{r.payload.due}{r.payload.time ? ` ${timeLabel(r.payload.time, clock24)}` : ''}</Text>;
 }
 
+/** The section arrow's reach: 36 each way as it had, taken on the side away from its name. */
+const SECTION_SLOP = { top: 8, bottom: 8, left: 12, right: 4 };
+
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
   // flexGrow so the edit backdrop below the list can actually take the
@@ -1191,23 +1211,12 @@ const s = themed(() => StyleSheet.create({
   folderHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   folderName: {
     color: T.text,
-    fontSize: 17,
-    lineHeight: 22,
     fontWeight: '600',
     paddingHorizontal: 11,
     paddingVertical: 3,
     borderRadius: 999,
     overflow: 'hidden',
   },
-  // The width a section head is pushed in by the drag grip it carries
-  // (16) plus the head's own gap (8). A partner's sections have no grip
-  // to push them, so they get the same distance as padding instead.
-  sharedSecHead: { paddingLeft: 24 },
-  // …and the same for a partner's ROWS. Mine lead with a drag grip (16)
-  // plus the row's own gap (10); theirs have no grip, so they sat 26pt
-  // to the left of mine. Fixing the section heads alone left the rows
-  // under them still hanging out past their own header.
-  sharedRow: { paddingLeft: 26 },
   ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '600', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
   folderRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   section: { gap: 6 },
@@ -1222,11 +1231,15 @@ const s = themed(() => StyleSheet.create({
   // hitSlop does nothing, taking the chevron from 11 to 7 would have
   // taken the tap target with it. 20x20 regardless of what is drawn.
   chevWrap: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  // A section's arrow stands in from the folder's, and its name 12 past the arrow's center (the head's gap, less 6).
+  secCaret: { zIndex: 1, marginLeft: SECTION_IN, marginRight: -6 },
+  // An item's circle is centred under the section arrow, and its words start 6 past the section's name.
+  checkSlot: { width: ARROW, marginLeft: SECTION_IN, marginRight: -2, alignItems: 'center' },
   // ONE collapse-all across the app: Notes drew it at 24 and Reminders at
   // 26, and Habits drew a text '⌃' in a 30pt CircleBtn instead. Same
   // control, three sizes and two symbols. 26 is the largest of them, and
   // the circle IS the tap target here — the chevron inside is decoration.
-  secName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600' },
+  secName: { color: T.gold, fontWeight: '600' },
   secRename: { flex: 1, paddingVertical: ringPad(4) },
   // …and the same for a ROW, whose text swaps for an inline field two
   // points taller.
@@ -1247,7 +1260,10 @@ const s = themed(() => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingLeft: 10, backgroundColor: T.bg,
   },
-  rowGrip: { width: 16, alignItems: 'center', justifyContent: 'center' },
+  // The drag grip hangs in the page's margin and takes no room, so nothing moves when edit mode shows it. It stands over
+  // what a neighbor's tap reaches into the margin.
+  rowGrip: { position: 'absolute', left: -16, top: 0, bottom: 0, width: 20, zIndex: 2, alignItems: 'center', justifyContent: 'center' },
+  gripIndented: { left: 12 },
   rowGripText: { color: T.lineSoft, fontSize: 13, userSelect: 'none' },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   emptySlot: { height: 0, overflow: 'hidden' },
@@ -1263,10 +1279,11 @@ const s = themed(() => StyleSheet.create({
   // short list the blank area a person actually taps is all of it.
   editBackdropFill: { flexGrow: 1, minHeight: 160 },
   rowIndented: { paddingLeft: 28 },
-  rowBody: { flex: 1, alignSelf: 'stretch', paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  // alignContent too: beside a late chip that the largest text has wrapped over several lines, the words stay level with the circle.
+  rowBody: { flex: 1, alignSelf: 'stretch', paddingVertical: 8, flexDirection: 'row', alignItems: 'center', alignContent: 'center', gap: 8, flexWrap: 'wrap' },
   // The inline field wears the row's own height so swapping text for input
   // cannot change a single measurement — the row is minHeight 36 and stays 36.
-  editField: { flex: 1, height: 20, paddingVertical: 0, paddingHorizontal: ringPad(6), borderRadius: 6 },
+  editField: { flex: 1, height: 22, paddingVertical: 0, paddingHorizontal: ringPad(6), borderRadius: 6 },
   // As tall as a line of a phone's row text (18), so editing moves nothing.
   editFieldPhone: { height: 23 },
   // The parked swipe-delete floats over the row's right edge, OUT of the flex
@@ -1279,7 +1296,7 @@ const s = themed(() => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingLeft: 10, backgroundColor: T.bg,
   },
-  rowText: { color: T.text, fontSize: 16, flexShrink: 1 },
+  rowText: { color: T.text, flexShrink: 1 },
   // A partner's row's words, as a tap target: the room the text has, so
   // the whole line and not just the letters opens the sheet.
   sharedRowBody: { flex: 1, alignSelf: 'stretch', justifyContent: 'center' },

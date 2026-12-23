@@ -61,8 +61,9 @@ import { WideMonth, WEEKDAYS, type CellLine } from '../components/WideMonth';
 import { useSwipeLeft } from '../components/swiperow';
 import { wheelStepper } from '../components/wheelstep';
 import { BalancedRow } from '../components/BalancedRow';
-import { Chevron } from '../components/Chevron';
+import { CHEVRON, Chevron } from '../components/Chevron';
 import { completedLabel, ReminderCheck } from '../components/ReminderCheck';
+import { useListText } from '../listlayout';
 import { useSharedTick, useTickGrace } from '../components/tickgrace';
 import { dayRemindersHeld } from '../components/untickhold';
 import { EditExit } from '../components/EditExit';
@@ -106,6 +107,7 @@ export function calSelectedDay(): string {
 }
 
 export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => void }) {
+  const list = useListText();
   const { recs, mutate, sharedRecs, sharedPartner, sharedPartnerLabel, session, chefRecs } = useStore();
   const { visible: visibleCals, calendars, visibleShared, visibleSubs } = useCalendarView();
   const clock24 = useClock24();
@@ -828,16 +830,16 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('events')} />
-            <Text step="body" style={s.groupTitle}>Events</Text>
+            <Text step="keep" style={[s.groupTitle, list.dayHeading]}>Events</Text>
           </Pressable>
         )}
         {!folded.has('events') && items.events.map((e) => (
           <View key={e.id} {...swipe.handlersFor(e.id)} style={[s.row, s.rowNoSelect]}>
-            <View style={[s.dot, s.rowDot, { backgroundColor: calById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} />
+            <View style={s.dayMark}><View style={[s.dayDot, { backgroundColor: calById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} /></View>
             <Pressable testID="dp-ev-body" style={s.rowBodyFlex} onPress={() => (wide ? openEdit(day, 'event', e) : rowPress(e.id))} onLongPress={() => setPanelEdit(true)} delayLongPress={350}>
               {/* One line, elided — the last row kind still wrapping after
                   reminders (2026-08-20) and note titles took the same rule. */}
-              <Text numberOfLines={1} style={s.rowText}>{e.payload.text}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{e.payload.text}</Text>
             </Pressable>
             <Text style={s.chip}>{eventChip(e.payload, day, clock24)}</Text>
             {panelEdit ? (
@@ -869,17 +871,17 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('events:@')} />
-            <Text step="body" style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s events</Text>
+            <Text step="keep" style={[s.groupTitle, s.groupTitleShared, list.dayHeading]}>{sharedPartnerLabel}'s events</Text>
           </Pressable>
         )}
         {!folded.has('events:@') && sharedItems.events.map((e) => (
           <View key={`sh${e.id}`} style={s.row}>
-            <View style={[s.dot, s.rowDot, { backgroundColor: sharedCalById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} />
+            <View style={s.dayMark}><View style={[s.dayDot, { backgroundColor: sharedCalById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} /></View>
             {/* A partner's row opens in the item sheet on a tap, and the
                 sheet saves it back to THEIR store (the owner, 2026-09-15: "modify
                 … shared events"). Their reminders and notes below, the same. */}
             <Pressable testID="shared-event-row" style={s.rowBodyFlex} onPress={() => setModal({ mode: 'edit', kind: 'event', rec: e })}>
-              <Text numberOfLines={1} style={s.rowText}>{e.payload.text}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{e.payload.text}</Text>
             </Pressable>
             <Text style={s.chip}>{eventChip(e.payload, day, clock24)}</Text>
           </View>
@@ -893,20 +895,20 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('events:sub')} />
-            <Text step="body" style={s.groupTitle}>Subscribed</Text>
+            <Text step="keep" style={[s.groupTitle, list.dayHeading]}>Subscribed</Text>
           </Pressable>
         )}
         {!folded.has('events:sub') && subDay.map((o, i) => (
           <View key={`sub${o.subId}-${o.occ.uid}-${i}`} style={s.row} testID="dp-sub-row">
-            <View style={[s.dot, s.rowDot, { backgroundColor: o.color }]} />
+            <View style={s.dayMark}><View style={[s.dayDot, { backgroundColor: o.color }]} /></View>
             {/* No press, no edit cluster, no swipe: read-only is the DESIGN
                 (the owner: "i just want read only access"), not a gap. */}
             {wide ? (
               <Pressable testID="dp-sub-body" style={s.rowBodyFlex} onPress={() => openSub(day, o)}>
-                <Text numberOfLines={1} style={s.rowText}>{o.occ.title}</Text>
+                <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{o.occ.title}</Text>
               </Pressable>
             ) : (
-              <Text numberOfLines={1} style={s.rowText}>{o.occ.title}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{o.occ.title}</Text>
             )}
             {o.occ.time && <Text style={s.chip}>{timeRangeLabel(o.occ.time, o.occ.endTime, clock24)}</Text>}
           </View>
@@ -920,13 +922,13 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('reminders')} />
-            <Text step="body" style={s.groupTitle}>Reminders</Text>
+            <Text step="keep" style={[s.groupTitle, list.dayHeading]}>Reminders</Text>
           </Pressable>
         )}
         {!folded.has('reminders') && myReminders.map(({ rec: r, overdue, rider }) => (
           <View key={r.id} {...swipe.handlersFor(r.id)} style={[s.row, s.rowNoSelect, rolledId === r.id && s.rowRolled]}>
-            <ReminderCheck testID="day-tick" label={r.payload.text} checked={r.payload.done} compact overdue={overdue}
-              onPress={() => tick(r, day)} />
+            <View style={s.dayMark}><ReminderCheck testID="day-tick" label={r.payload.text} checked={r.payload.done} compact overdue={overdue}
+              onPress={() => tick(r, day)} /></View>
             {/* testID for the no-shift spec: this is the flex child the edit
                 cluster used to squeeze, so its width is the measurement that
                 tells the two arrangements apart. */}
@@ -935,7 +937,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
                   suite's grey, 2026-08-18. The strike still says finished.
                   One line, elided (2026-08-20) — same rule as the Reminders
                   list, and this is the narrower row of the two. */}
-              <Text numberOfLines={1} style={[s.rowText, r.payload.done && s.rowDone, r.payload.done && { color: completedLabel(folderColor.get(r.payload.folderId) ?? T.muted) }]}>{r.payload.text}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem, r.payload.done && s.rowDone, r.payload.done && { color: completedLabel(folderColor.get(r.payload.folderId) ?? T.muted) }]}>{r.payload.text}</Text>
             </Pressable>
             {overdue && <Text style={[s.chip, { color: T.overdue }]}>{dueLabel(r.payload.due!)}</Text>}
             {/* The ride-along folder's reminders sit under TODAY every day
@@ -967,15 +969,15 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('reminders:@')} />
-            <Text step="body" style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s reminders</Text>
+            <Text step="keep" style={[s.groupTitle, s.groupTitleShared, list.dayHeading]}>{sharedPartnerLabel}'s reminders</Text>
           </Pressable>
         )}
         {!folded.has('reminders:@') && theirReminders.map(({ rec: r, overdue }) => (
           <View key={`sh${r.id}`} style={s.row}>
-            <ReminderCheck testID="shared-day-tick" label={r.payload.text} checked={shTick.done(r)} compact overdue={overdue}
-              onPress={() => shTick.tick(r, day)} />
+            <View style={s.dayMark}><ReminderCheck testID="shared-day-tick" label={r.payload.text} checked={shTick.done(r)} compact overdue={overdue}
+              onPress={() => shTick.tick(r, day)} /></View>
             <Pressable testID="shared-reminder-row" style={s.rowBodyFlex} onPress={() => setModal({ mode: 'edit', kind: 'reminder', rec: r })}>
-              <Text numberOfLines={1} style={s.rowText}>{r.payload.text}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{r.payload.text}</Text>
             </Pressable>
             {overdue && <Text style={[s.chip, { color: T.overdue }]}>{dueLabel(r.payload.due!)}</Text>}
             {r.payload.time && <Text style={s.chip}>{timeLabel(r.payload.time, clock24)}</Text>}
@@ -990,12 +992,12 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('notes')} />
-            <Text step="body" style={s.groupTitle}>Notes</Text>
+            <Text step="keep" style={[s.groupTitle, list.dayHeading]}>Notes</Text>
           </Pressable>
         )}
         {!folded.has('notes') && items.notes.map((n) => (
           <View key={n.id} {...swipe.handlersFor(n.id)} style={[s.row, s.rowNoSelect]}>
-            <Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text>
+            <View style={s.dayMark}><Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text></View>
             {/* the owner: tapping a note here goes straight into EDITING it, not
                 to a read view and not to the notes list. A note on a day is
                 something you opened the calendar to work on. The double-tap
@@ -1011,7 +1013,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
                   elide". The Notes list has done this since it was written
                   (rowTitle carries numberOfLines there); the day panel drew
                   the same title in a narrower row and wrapped it. */}
-              <Text numberOfLines={1} style={s.rowText}>{n.payload.title}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{n.payload.title}</Text>
             </Pressable>
             {panelEdit && (
               <View style={[s.editCluster, cover]}>
@@ -1036,14 +1038,14 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('notes:@')} />
-            <Text step="body" style={[s.groupTitle, s.groupTitleShared]}>{sharedPartnerLabel}'s notes</Text>
+            <Text step="keep" style={[s.groupTitle, s.groupTitleShared, list.dayHeading]}>{sharedPartnerLabel}'s notes</Text>
           </Pressable>
         )}
         {!folded.has('notes:@') && sharedItems.notes.map((n) => (
           <View key={`sh${n.id}`} style={s.row}>
-            <Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text>
+            <View style={s.dayMark}><Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text></View>
             <Pressable testID="shared-note-row" style={s.rowBodyFlex} onPress={() => setModal({ mode: 'edit', kind: 'note', rec: n })}>
-              <Text numberOfLines={1} style={s.rowText}>{n.payload.title}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{n.payload.title}</Text>
             </Pressable>
           </View>
         ))}
@@ -1061,19 +1063,19 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             delayLongPress={LONG_PRESS_MS}
           >
             <Chevron open={!folded.has('recipes')} />
-            <Text step="body" style={s.groupTitle}>Recipes</Text>
+            <Text step="keep" style={[s.groupTitle, list.dayHeading]}>Recipes</Text>
             <ChefHatGlyph color={T.gold} size={13} />
           </Pressable>
         )}
         {!folded.has('recipes') && chefDay.map((n) => (
           <View key={`chef${n.id}`} style={s.row}>
-            <ChefHatGlyph color={T.accent} size={14} />
+            <View style={s.dayMark}><ChefHatGlyph color={T.accent} size={14} /></View>
             <Pressable
               testID="dp-chef-row"
               style={s.rowBodyFlex}
               onPress={() => (wide ? openRecipe(day, n) : onNoteCreated?.(n.id))}
             >
-              <Text numberOfLines={1} style={s.rowText}>{n.payload.title}</Text>
+              <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{n.payload.title}</Text>
             </Pressable>
           </View>
         ))}
@@ -1364,9 +1366,10 @@ const s = themed(() => StyleSheet.create({
   // A phone's larger names, and the iPhone's text size setting, grow the row instead of cutting it.
   legendItemPhone: { height: 'auto', minHeight: 22 },
   legendText: { color: T.text, fontSize: 13 },
-  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  // The day list: a heading's name stands 10 past its arrow's center, a row's mark under the arrow and its words 6 past the name.
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 6.5, marginTop: 2 },
   groupTitleShared: { color: T.muted },
-  groupTitle: { color: T.gold, fontSize: 13, fontWeight: '500' },
+  groupTitle: { color: T.gold, fontWeight: '600' },
   dot: { width: 6, height: 6, borderRadius: 3 },
   rowDot: { width: 10, height: 10, borderRadius: 5 },
   markGlyph: { fontSize: 10, color: T.dim },
@@ -1413,10 +1416,13 @@ const s = themed(() => StyleSheet.create({
    */
   panelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   panelTitle: { color: T.gold, fontSize: 15, fontWeight: '500' },
-  // paddingLeft 14: the rows sit slightly INSIDE their group heads ("things
-  // under sections in the calendar app should be slightly indented, not the
-  // same level" — the owner, 2026-08-20). The heads stay flush with the panel.
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4, paddingLeft: 14 },
+  // The rows sit INSIDE their group heads ("things under sections in the calendar app should be slightly indented, not the
+  // same level" — the owner, 2026-08-20): the words start past the heading's. The heads stay flush with the panel.
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  // As wide as the heading's arrow (Chevron's 7), with the mark centred in it however large it is.
+  dayMark: { width: CHEVRON, marginRight: 2.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  dayDot: { width: 8, height: 8, borderRadius: 4 },
+  dayText: { color: T.text, flex: 1 },
   rowNoSelect: { userSelect: 'none', /* a swipe row permits only VERTICAL panning, so a horizontal swipe never scrolls the list under it on web — the owner, 2026-09-06 */ touchAction: 'pan-y' } as import('react-native').ViewStyle,
   rowRolled: { backgroundColor: T.accentSoft, borderRadius: 8 },
   /**
