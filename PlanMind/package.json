@@ -14,6 +14,7 @@
     "test:deploy": "node --test tools/test-posix-gate.mjs && sh tools/test-deploy.sh",
     "test:deploy:mutations": "sh tools/test-deploy.sh --mutations",
     "test:e2e": "playwright test",
+    "test:phone": "playwright test -c playwright.phone.config.ts",
     "test:round": "playwright test -c playwright.round.config.ts",
     "test": "npm run typecheck && npm run check:limits && npm run test:core && npm run check:version && npm run test:server && npm run test:deploy",
     "check:core": "node tools/check-core.mjs",
