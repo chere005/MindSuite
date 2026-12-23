@@ -205,3 +205,32 @@ test('a CDN still serving the old feed counts as published when the release asse
   assert.equal(await readsBack(stale, 'feed', bytes.toString(), { wait, uploaded: () => assetMatches(gh([asset({ size: 3 })]), 'o/r', 'feed-tag', 'latest-mac.yml', bytes), warn: m => warned.push(m) }), false);
   assert.equal(warned.length, 1);
 });
+
+test('the Mac release measures the rounded corners before anything is staged or built, and nothing skips it', () => {
+  const { runRound, checkRound, CHECK } = require('../tools/round-gate.cjs');
+  const ok = 'ok: 0 rounded-corner defects; 8098 corners on 2332 boxes measured in 396 views. Not measured: 5 ::before/::after shapes (look at those by eye).\n';
+  assert.deepEqual(checkRound(0, ok), { corners: 8098, boxes: 2332, views: 396 });
+  assert.throws(() => checkRound(1, 'FAILED: 16 rounded-corner defects; 2868 corners on 836 boxes measured in 396 views'), /looks pixelated at some display scale, or the check could not run \(status 1\)/);
+  assert.throws(() => checkRound(1, ok), /status 1/, 'the status counts whatever was printed');
+  assert.throws(() => checkRound(null, ''), /status null/, 'a run that was killed');
+  for (const said of ['', 'ok', 'ok: 0 rounded-corner defects; 0 corners on 0 boxes measured in 396 views', 'not ok: 0 rounded-corner defects; 9 corners on 3 boxes measured in 2 views']) {
+    assert.throws(() => checkRound(0, said), /exited 0 without saying that it measured a corner/, said);
+  }
+  const calls = [];
+  assert.deepEqual(runRound({ exec: args => { calls.push(args); return { status: 0, output: ok }; } }), { corners: 8098, boxes: 2332, views: 396 });
+  assert.deepEqual(calls, [[CHECK]], 'the whole matrix: no --quick');
+  assert.equal(CHECK, join(__dirname, '..', 'tools', 'round-check.mjs'));
+  assert.throws(() => runRound({ exec: () => ({ status: 1, output: 'FAIL dialog' }) }), error => /status 1/.test(error.message) && error.output === 'FAIL dialog');
+  assert.throws(() => runRound({ exec: () => ({ status: 0, output: ok }), check: join(__dirname, 'absent.mjs') }), /is missing; the rounded-corner check could not run/);
+
+  const lane = read('tools/release-mac.cjs');
+  const line = lane.split('\n').find(l => l.includes('heavy_lock "MindSuite Desktop release build"'));
+  assert.match(line, /heavy_lock "MindSuite Desktop release build" && node tools\/round-gate\.cjs && \$\{stage\} && /, 'first under the lock, and the chain stops at it');
+  assert.doesNotMatch(line, /round-gate\.cjs (\|\||;)/, 'never optional');
+  assert.equal(lane.split('round-gate.cjs &&').length, 2, 'one call, the same for a release and for --scratch');
+  const gate = read('tools/round-gate.cjs'), runner = read('tools/round-check.mjs'), config = read('tools/round-check.config.mjs');
+  assert.doesNotMatch(gate, /process\.env|--quick|scratch \?/, 'no variable or flag skips it or makes it smaller');
+  assert.doesNotMatch(runner, /SKIP|process\.exit\(0\)/, 'and the runner has no way to pass without running');
+  assert.match(config, /^  ignore: \[\],$/m, 'nothing on the page is excused');
+  assert.equal(pkg.scripts['test:round'], 'node tools/round-check.mjs');
+});

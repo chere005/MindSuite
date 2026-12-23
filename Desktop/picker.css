@@ -1,5 +1,9 @@
+/* The width of every outline on a rounded shape, on each page this file is used in: never under two device pixels, or its
+   curves break up on a display below 200% scale. AgentSuite/rounded.md has the rule; Desktop/tools/round-check.mjs checks it. */
+:root { --ring: 1px; }
+@media (max-resolution: 1.99dppx) { :root { --ring: 2px; } }
 .ms-picker-options { width: min(390px, calc(100% - 24px)); max-height: min(650px, calc(100% - 24px));
-  box-sizing: border-box; padding: 18px; border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  box-sizing: border-box; padding: 18px; border: var(--ring) solid color-mix(in srgb, currentColor 20%, transparent);
   border-radius: 16px; color: var(--text, var(--fg)); background: var(--surface, var(--bar)); font: inherit; }
 .ms-picker-options::backdrop { background: #0008; }
 .ms-picker-options h2 { font-size: 18px; margin: 0 0 12px; }

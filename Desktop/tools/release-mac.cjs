@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Build the MindSuite Desktop Mac release locally: AcctMind staged -> CalMind's carry-over gate -> unsigned app -> Developer ID, hardened runtime,
+// Build the MindSuite Desktop Mac release locally: rounded corners measured -> AcctMind staged -> CalMind's carry-over gate -> unsigned app -> Developer ID, hardened runtime,
 // notarized and stapled app (tools/mac-sign-install.sh) -> zip + latest-mac.yml (the update feed document) -> dmg, notarized
 // and stapled -> SHA256SUMS and release.json. Nothing is uploaded or installed; tools/publish-desktop.cjs publishes.
 //
@@ -54,15 +54,17 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const unsigned = path.join(root, 'dist/mac-universal/MindSuite.app');
 
-// 1. stage AcctMind, run CalMind's carry-over gate (tools/calmind-carryover-gate.cjs: CalMind's
-// most critical feature; no flag skips it), then build the unsigned universal app, all holding the heavy-build lock. A red gate
-// stops here: nothing is built, signed, notarized or published. Both architectures use Electron's configured download cache.
-say(`staging, gating and building ${scratch ? 'a SCRATCH ' : ''}MindSuite ${version}`);
+// 1. measure the shell page's rounded corners at every display scale (tools/round-gate.cjs: no release ships an outline that
+// looks stair-stepped at some scale; no flag skips it), stage AcctMind, run CalMind's carry-over gate
+// (tools/calmind-carryover-gate.cjs: CalMind's most critical feature; no flag skips it), then build the unsigned universal app,
+// all holding the heavy-build lock. A red gate stops here: nothing is built, signed, notarized or published. Both
+// architectures use Electron's configured download cache.
+say(`measuring rounded corners, staging, gating and building ${scratch ? 'a SCRATCH ' : ''}MindSuite ${version}`);
 const stage = ['node', 'stage-local.cjs', ...(scratch ? [] : ['--release'])].join(' ');
 const gateFile = path.join(out, 'carryover-gate.json');
 fs.rmSync(path.join(root, 'dist/mac-universal'), { recursive: true, force: true });
 const cache = process.env.electron_config_cache;
-run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release build" && ${stage} && node tools/calmind-carryover-gate.cjs --out "$1" && node_modules/.bin/electron-builder --mac dir --universal --publish never \${2:+"$2"}`,
+run('sh', ['-c', `. tools/heavy-lock.sh && heavy_lock "MindSuite Desktop release build" && node tools/round-gate.cjs && ${stage} && node tools/calmind-carryover-gate.cjs --out "$1" && node_modules/.bin/electron-builder --mac dir --universal --publish never \${2:+"$2"}`,
   'sh', gateFile, ...(cache ? [`--config.electronDownload.cache=${cache}`] : [])]);
 const gates = JSON.parse(fs.readFileSync(gateFile, 'utf8'));
 fs.rmSync(gateFile);

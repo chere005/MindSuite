@@ -1,5 +1,6 @@
 :root { color-scheme: light dark; --bg: light-dark(#f5f5f1, #111112); --bar: light-dark(#ededeb, #19191b); --fg: light-dark(#222226, #f3f3ef); --line: color-mix(in srgb, var(--fg) 22%, var(--bar));
   --accent: light-dark(#96632f, #34d399); --accent-ink: light-dark(#fefae0, #06251b); }
+/* An outline on a rounded shape is var(--ring) wide, never 1px (picker.css defines it; tools/round-check.mjs checks it). */
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--fg); background: var(--bg); font: 14px/1.2 "Source Sans 3", sans-serif; }
 header { height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); }
