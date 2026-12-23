@@ -39,7 +39,10 @@ export function inspectText(page: Page): Promise<string[]> {
       const size = parseFloat(style.fontSize);
       const icon = own.length <= 2 && !/[\p{L}\p{N}]/u.test(own);
       if (size < 13 && !icon) found.push(`${label} is ${size}px`);
-      else if (!icon && size < 28 && ![13, 15, 18, 20].includes(size)) found.push(`${label} is ${size}px, not one of the phone sizes`);
+      // MealMind's cook view reads across a kitchen: its steps were already 22.
+      else if (!icon && size < 28 && ![13, 15, 18, 20].includes(size) && !(size === 22 && el.closest('[data-testid="cook"]'))) found.push(`${label} is ${size}px, not one of the phone sizes`);
+      // A heading or title is read whole; only list rows may end in an ellipsis.
+      if (!isField && size >= 20 && el.scrollWidth > el.clientWidth + 1 && style.textOverflow === 'ellipsis') found.push(`${label} is a title cut short`);
       if (!isField) {
         const elided = (n: HTMLElement) => { const s = getComputedStyle(n); return s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none'; };
         let ellipsis = false;

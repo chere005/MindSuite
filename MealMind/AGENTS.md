@@ -40,6 +40,7 @@ npm run test            # core (test:core, --run) then app (test:app)
 npm run typecheck       # tsc --noEmit over packages/core and app
 npm run test:deploy     # breaks copies of deploy.sh; no network/SSH/deploy.conf, needs npm install
 npm run test:round      # after export:web: every screen at every display scale, no pixelated rounded corner (-- --quick; needs Playwright, -- --playwright <dir>; AGENTSUITE_DIR; port 8800)
+npm run test:phone      # after export:web: every phone screen at 320/390/430 has no text under 13, cut or overlapping, and 1280 keeps its sizes (-- --shots <dir>; port 8800)
 npm -w @calmind/core run test -- --run test/shopping.test.ts
 npm -w @calmind/core run test -- --run -t 'pantry'
 ```

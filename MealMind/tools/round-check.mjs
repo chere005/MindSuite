@@ -35,7 +35,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = dirname(HERE);
 const args = process.argv.slice(2), arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const PORT = Number(process.env.MEALMIND_ROUND_PORT || 8800), BASE = `http://127.0.0.1:${PORT}`;
-const APP = `${BASE}/MealMind/`, API = `${BASE}/calmind/api/index.php`, DEV_API = 'http://127.0.0.1:8788/**';
+export const APP = `${BASE}/MealMind/`, API = `${BASE}/calmind/api/index.php`, DEV_API = 'http://127.0.0.1:8788/**';
 const CALMIND = process.env.CALMIND_REPO || resolve(ROOT, '../CalMind');
 const TOOL = join(process.env.AGENTSUITE_DIR || join(homedir(), 'GIT/AgentSuite'), 'tools/round-check/web.mjs');
 const OUT = arg('--out') || '', SHOTS = arg('--shots') || '';
@@ -55,7 +55,7 @@ const ALL = [
 const QUICK = [os(1.25, 1280, 820), os(1, 1000, 760), device(1.5, 420, 900)];
 
 /** A folder Playwright can be loaded from: the one named, else this app, the suite root or an app beside it that has it. */
-function loadPlaywright() {
+export function loadPlaywright() {
   const named = arg('--playwright') || process.env.ROUND_CHECK_PLAYWRIGHT;
   const tries = named ? [named] : [ROOT, dirname(ROOT), ...['CalMind', 'PlanMind', 'TaskMind', 'AcctMind'].map((d) => join(dirname(ROOT), d))];
   for (const dir of tries) for (const name of ['playwright', '@playwright/test', 'playwright-core']) {
@@ -82,7 +82,7 @@ function phpRooted(p) {
  * scratch site config on the `test` instance with the fixture switch on. The folder is a direct child of the real OS
  * temp dir, and only that exact folder is ever removed.
  */
-async function startServer() {
+export async function startServer() {
   if (!existsSync(join(ROOT, 'app/dist/index.html'))) throw new Error('There is no app/dist: run `npm run export:web` first.');
   const { siteLib } = createRequire(import.meta.url)(join(CALMIND, 'e2e/serve.cjs'));
   if (await fetch(`${BASE}/`).then(() => true, () => false)) throw new Error(`Port ${PORT} already answers (an earlier run?). Set MEALMIND_ROUND_PORT to a free one.`);
@@ -173,7 +173,7 @@ function fixture(snapshot) {
 }
 
 /** Answer the page's calls to the dev API's port from this server. */
-async function routeApi(context) {
+export async function routeApi(context) {
   await context.route(DEV_API, async (route) => {
     const headers = { ...route.request().headers() };
     delete headers['sec-fetch-site'];
@@ -182,10 +182,10 @@ async function routeApi(context) {
   });
 }
 
-const signedIn = (page) => page.getByTestId('tab-shopping').or(page.getByTestId('side-shopping')).first();
+export const signedIn = (page) => page.getByTestId('tab-shopping').or(page.getByTestId('side-shopping')).first();
 
 /** Plant an account, look at the sign-in card, sign in through it, and fill the account's lists through the API. */
-async function signup(page, check) {
+export async function signup(page, check) {
   const user = `rc${Date.now() % 1e9}${made++}`;
   const planted = await fetch(`${BASE}/__e2e/account`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password: PASSWORD }) });
   if (planted.status !== 200) throw new Error(`could not plant ${user}: ${planted.status} ${await planted.text()}`);
@@ -235,7 +235,7 @@ const scrollRows = (page) => page.evaluate(`(() => {
   return moved;
 })()`);
 
-async function useTheme(page, theme) {
+export async function useTheme(page, theme) {
   await page.goto(APP);
   await signedIn(page).waitFor({ timeout: 30_000 });
   await page.getByTestId('topbar-sync').click();
@@ -245,7 +245,7 @@ async function useTheme(page, theme) {
 }
 
 /** The wide layout: sidebar, tables, the detail pane beside them. */
-async function walkWide(page, stop) {
+export async function walkWide(page, stop) {
   const tid = (id) => page.getByTestId(id);
   const recipes = async () => { await tid('side-recipes').click(); await tid('recipe-row').first().waitFor(); };
   const open = async () => { await recipes(); await tid('recipe-row').filter({ hasText: 'Banana Bread' }).first().click(); await tid('recipe-detail').waitFor(); };
@@ -290,7 +290,7 @@ async function walkWide(page, stop) {
 }
 
 /** The phone layout: four tabs, sheets over them. */
-async function walkPhone(page, stop) {
+export async function walkPhone(page, stop) {
   const tid = (id) => page.getByTestId(id);
   const recipes = async () => { await tid('tab-notes').click(); await tid('note-row').first().waitFor(); };
   const open = async () => { await recipes(); await tid('note-row').filter({ hasText: 'Banana Bread' }).first().click(); await tid('note-title-read').waitFor(); };
