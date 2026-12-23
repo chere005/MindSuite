@@ -354,6 +354,9 @@ test('the box is small, centred under what was tapped, and never off-screen', as
   // "very small, like a little box directly underneath... close to centered
   // but obviously adjusting for the edges of the screen" — three claims about
   // geometry, so all three are measured.
+  // At a phone's width: the columns take all a line has (2026-12-23), so in a wider window the last one's middle is
+  // nowhere near the edge and there is nothing for the clamp to do.
+  await page.setViewportSize({ width: 390, height: 800 });
   const line = await seed(page);
   const view = page.viewportSize()!;
 

@@ -32,7 +32,7 @@
 import { RING, ringPad } from './ring';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
-import { PHONE_STEPS, Text, TextInput, usePhoneText } from './Typography';
+import { PHONE_STEPS, Text, TextInput, usePhoneText, type TextStep } from './Typography';
 import { BOLD, amountWidth, budgetColumns, type BudgetColumns } from './budgetColumns';
 import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -779,6 +779,10 @@ function AssignmentMenu({ name, at, onAssign, onClose }: {
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  // The finger that held a name is still down when this opens over it, and a browser can turn its release into a click
+  // on the backdrop. Only a press that began here closes the menu.
+  const pressed = useRef(Platform.OS !== 'web');
+  const down = { onPointerDown: () => { pressed.current = true; } } as object;
   const boxWidth = TAP * 3 + SPACE.xs * 2 + SPACE.md * 2;
   const boxHeight = TAP + 20 + SPACE.md * 2;
   const x = Number.isFinite(at.x) ? at.x : width / 2;
@@ -790,7 +794,9 @@ function AssignmentMenu({ name, at, onAssign, onClose }: {
   return (
     <Modal transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.assignmentOverlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} testID="assignment-backdrop" accessibilityElementsHidden />
+        <View style={StyleSheet.absoluteFill} {...down}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (pressed.current) onClose(); }} testID="assignment-backdrop" accessibilityElementsHidden />
+        </View>
         <View style={[styles.assignmentMenu, { left, top, width: boxWidth }]} testID="assignment-menu">
           <Text style={styles.assignmentTitle} numberOfLines={1} accessibilityRole="header">{name}</Text>
           <View style={styles.assignmentActions}>
@@ -1467,7 +1473,7 @@ function toneStyle(tone: LineTone): object {
  * has to be seen without reading, and it is the only place red is used here.
  */
 function Money({ cents, style, testID, tone = false, step }: {
-  cents: number; style: object; testID: string; tone?: boolean; step?: 'small' | 'min' | undefined;
+  cents: number; style: object; testID: string; tone?: boolean; step?: TextStep | undefined;
 }) {
   return (
     <Text
@@ -1506,7 +1512,7 @@ const styles = StyleSheet.create({
   // The thin line between the totals and what is overspent.
   coverageRow: {
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm, marginHorizontal: SPACE.lg,
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.cardEdge,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.cardEdge, paddingTop: SPACE.xs,
   },
   coverage: { color: T.dim, fontSize: 14 },
   textButton: { minHeight: TAP, justifyContent: 'center' },
@@ -1554,7 +1560,8 @@ const styles = StyleSheet.create({
   rowNums: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, justifyContent: 'flex-end', minHeight: 19 },
   nameFill: { flex: 1, minWidth: 0 },
   // 44 tall with the name at its foot: the blank above it parts one line from the next, and belongs to the target.
-  nameBox: { minHeight: TAP, justifyContent: 'flex-end', paddingBottom: 3 },
+  // Not selectable: a finger held on it asks for the menu, not for the word.
+  nameBox: { minHeight: TAP, justifyContent: 'flex-end', paddingBottom: 3, userSelect: 'none' },
   // A row riding the finger paints over its neighbours, so it has to be opaque.
   rowLifted: { backgroundColor: T.picked, borderRadius: 10, opacity: 0.96 },
   grip: { width: SPACE.xl, height: 29, alignItems: 'center', justifyContent: 'center', marginLeft: SPACE.sm },
@@ -1614,7 +1621,7 @@ const styles = StyleSheet.create({
   },
   // ACCENT: a selection is something you are doing right now.
   boxPicked: { backgroundColor: T.accent, borderColor: T.accent },
-  rowPicked: { position: 'absolute', top: 9, bottom: -9, left: -SPACE.sm, right: -SPACE.sm, borderRadius: 10, backgroundColor: T.picked },
+  rowPicked: { position: 'absolute', top: 10, bottom: -8, left: -SPACE.sm, right: -SPACE.sm, borderRadius: 10, backgroundColor: T.picked },
   assignmentOverlay: { flex: 1 },
   assignmentMenu: {
     position: 'absolute', backgroundColor: T.card, borderRadius: 12, padding: ringPad(SPACE.md),
