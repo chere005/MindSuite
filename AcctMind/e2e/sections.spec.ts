@@ -272,9 +272,12 @@ test('everything on an account heading is the SAME distance from its neighbour',
     between(cleared, clearedHammer),
   ];
 
-  // All five the same, and the same as the app's one step. Sub-pixel slack
-  // only: these are laid out in points and read back in CSS pixels.
-  for (const gap of gaps) expect(gap).toBeCloseTo(8, 1);
+  // Dot to name is the list's indent (the owner, 2026-12-23): the name 29 right of the arrow and the 11 dot 16 right
+  // of it. The rest are the app's one step. Sub-pixel slack only: these are laid out in points and read back in CSS
+  // pixels.
+  const [afterDot, ...rest] = gaps;
+  expect(afterDot).toBeCloseTo(7.5, 1);
+  for (const gap of rest) expect(gap).toBeCloseTo(8, 1);
 });
 
 test('a wide balance keeps ONE line, and the name is what gives', async ({ page }) => {

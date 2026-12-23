@@ -32,7 +32,7 @@
 import { RING, ringPad } from './ring';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
-import { PHONE_STEPS, Text, TextInput, usePhoneText, type TextStep } from './Typography';
+import { PHONE_STEPS, Text, TextInput, usePhoneText, useTextScale, type TextStep } from './Typography';
 import { AMOUNT_SIZES, BOLD, amountWidth, budgetColumns, type AmountSize, type BudgetColumns } from './budgetColumns';
 import { CheckMark } from './components/CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -692,7 +692,7 @@ export function BudgetScreen({
                   <View style={styles.chev}><Arrow to={collapsed.includes(NONE) ? 'right' : 'down'} /></View>
                   <Dot colors={[T.faint]} size={11} />
                 </View>
-                <Text step="body" style={[styles.headName, styles.headNameFill, styles.headNameNone]} numberOfLines={1}>No category</Text>
+                <Text step="keep" style={[styles.headName, styles.headNameFill, styles.headNameNone]} numberOfLines={1}>No category</Text>
                 <Money style={styles.headNum} step="small" cents={total(loose)} testID="category-none-total" tone />
               </Pressable>
             </View>
@@ -939,6 +939,7 @@ function CategorySection({
             <NameField
               value={category.name}
               style={[styles.headName, styles.headNameFill]}
+              step="keep"
               onDone={(next) => {
                 setNaming(null);
                 if (next !== category.name && next !== '') onRenameCategory(category, next);
@@ -955,7 +956,7 @@ function CategorySection({
               accessibilityLabel={`${edit ? 'Rename' : 'Budget actions for'} ${category.name || 'Untitled'}`}
               testID={`category-action-${category.id}`}
             >
-              <Text step="body" style={[styles.headName, larger ? styles.headNameWhole : styles.headNameFill]} numberOfLines={1}>{category.name || 'Untitled'}</Text>
+              <Text step="keep" style={[styles.headName, larger ? styles.headNameWhole : styles.headNameFill]} numberOfLines={1}>{category.name || 'Untitled'}</Text>
               <Money
                 style={[styles.headNum, larger && styles.headNumEnd]}
                 step="small"
@@ -1138,6 +1139,8 @@ function LineRow({
 }) {
   const locked = fixed || useIsReadOnly();
   const columns = useContext(Columns);
+  // The blank above the name shrinks as its line grows with the text setting; the selector stays on the middle of what is drawn.
+  const blank = Math.max(0, TAP - NAME_FOOT - NAME_LINE * useTextScale());
   // Only Available carries the line's tone; the other three are muted, and a snoozed line is gray throughout.
   const cell = (i: number) => [
     styles.rowNum,
@@ -1185,7 +1188,7 @@ function LineRow({
       {locked || onPick === undefined ? <View style={styles.pickCol} /> : (
         <Pressable
           onPress={onPick}
-          style={styles.pickCol}
+          style={[styles.pickCol, { paddingTop: blank }]}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: picked }}
           accessibilityLabel={picked ? `${line.name} selected` : `Select ${line.name}`}
@@ -1380,9 +1383,10 @@ function DoubleTap({ onConfirm, label, testID }: {
  * is one field, it is visible the moment it lands, and typing it back is how
  * it is undone. The same bargain the Transactions tab's inline editor makes.
  */
-function NameField({ value, style, onDone, testID }: {
+function NameField({ value, style, step = 'body', onDone, testID }: {
   value: string;
   style: object;
+  step?: TextStep;
   onDone: (next: string) => void;
   testID: string;
 }) {
@@ -1414,7 +1418,7 @@ function NameField({ value, style, onDone, testID }: {
         onDone(text.trim());
       }}
       onSubmitEditing={() => onDone(text.trim())}
-      step="body"
+      step={step}
       style={[style, styles.nameField]}
       autoFocus
       selectTextOnFocus
@@ -1518,6 +1522,11 @@ const COL = 72;
  * 2026-12-23; it also held the grip from 2026-09-21).
  */
 const LINE_INDENT = 28;
+/** A line's name sits this far in from the block's padding: a step in from its category's name (the owner, 2026-12-23). */
+const NAME_INDENT = 42;
+/** A line's name: its line (rowName's lineHeight) and the room under it. */
+const NAME_LINE = 23;
+const NAME_FOOT = 3;
 
 /** The amounts' sizes (budgetColumns.ts), registered so the page carries no inline size. */
 const amountSizes = StyleSheet.create(
@@ -1560,7 +1569,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center' },
   headMain: { flexDirection: 'row', alignItems: 'center', flex: 1, minHeight: TAP },
   // A 44pt target that reaches into the block's padding, so the name starts where the lines' amounts do.
-  headCaret: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, width: TAP, height: TAP, marginLeft: -SPACE.sm, paddingLeft: SPACE.sm },
+  headCaret: { flexDirection: 'row', alignItems: 'center', gap: 3.5, width: TAP, height: TAP, marginLeft: -SPACE.sm, paddingLeft: SPACE.sm },
   headAction: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: TAP },
   // Larger text on a phone: a name and amount that do not fit side by side take two lines, the name first.
   headWrap: { flexWrap: 'wrap', rowGap: 0 },
@@ -1568,7 +1577,7 @@ const styles = StyleSheet.create({
   headNumEnd: { marginLeft: 'auto' },
   chev: { width: 14, height: 20, alignItems: 'center', justifyContent: 'center' },
   // Gold, like every section name in the app — see theme.ts.
-  headName: { color: T.gold, fontSize: 18, lineHeight: 23, fontWeight: '600', minWidth: 0 },
+  headName: { color: T.gold, fontSize: 19, lineHeight: 24, fontWeight: '600', minWidth: 0 },
   headNameFill: { flex: 1 },
   headNameNone: { marginRight: SPACE.sm },
   headNum: {
@@ -1595,7 +1604,7 @@ const styles = StyleSheet.create({
   nameFill: { flex: 1, minWidth: 0 },
   // 44 tall with the name at its foot: the blank above it parts one line from the next, and belongs to the target.
   // Not selectable: a finger held on it asks for the menu, not for the word.
-  nameBox: { minHeight: TAP, justifyContent: 'flex-end', paddingBottom: 3, userSelect: 'none' },
+  nameBox: { minHeight: TAP, justifyContent: 'flex-end', paddingBottom: NAME_FOOT, paddingLeft: NAME_INDENT - LINE_INDENT, userSelect: 'none' },
   // A row riding the finger paints over its neighbours, so it has to be opaque.
   rowLifted: { backgroundColor: T.picked, borderRadius: 10, opacity: 0.96 },
   grip: { width: SPACE.xl, height: 29, alignItems: 'center', justifyContent: 'center', marginLeft: SPACE.sm },
@@ -1635,7 +1644,7 @@ const styles = StyleSheet.create({
     width: 'auto', paddingHorizontal: SPACE.sm,
   },
   delText: { color: '#ffffff', fontSize: 11, fontWeight: '600' },
-  dropLine: { height: 2, backgroundColor: T.accent, marginLeft: LINE_INDENT },
+  dropLine: { height: 2, backgroundColor: T.accent, marginLeft: NAME_INDENT },
   // The four states a line can be in — see core's `lineTone`. Gray reads as
   // "not asking", which is exactly what a snoozed line is, and it stays readable (3:1 on the block).
   toneSnoozed: { color: T.asleep },
@@ -1647,7 +1656,7 @@ const styles = StyleSheet.create({
   over: { color: T.danger },
   under: { color: T.positive },
   // The selector's column: the circle, beside both of the line's rows. Its target reaches the block's edge.
-  pickCol: { width: LINE_INDENT + SPACE.md, marginLeft: -SPACE.md, paddingLeft: SPACE.md, paddingTop: 18, alignItems: 'flex-start', justifyContent: 'center' },
+  pickCol: { width: LINE_INDENT + SPACE.md, marginLeft: -SPACE.md, paddingLeft: 10, alignItems: 'flex-start', justifyContent: 'center' },
   box: {
     width: 18, height: 18, borderRadius: 999,
     borderWidth: 2, borderColor: T.asleep,
@@ -1665,7 +1674,7 @@ const styles = StyleSheet.create({
   },
   assignmentTitle: { color: T.text, fontSize: 15, lineHeight: 20, fontWeight: '500' },
   assignmentActions: { flexDirection: 'row', justifyContent: 'space-between' },
-  sectionEmpty: { color: T.faint, fontSize: 14, paddingVertical: SPACE.sm, paddingLeft: LINE_INDENT },
+  sectionEmpty: { color: T.faint, fontSize: 14, paddingVertical: SPACE.sm, paddingLeft: NAME_INDENT },
   empty: {
     flexGrow: 1, alignItems: 'center', justifyContent: 'center',
     gap: SPACE.xs, padding: SPACE.xl,
