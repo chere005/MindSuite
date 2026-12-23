@@ -1094,7 +1094,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               key={open.id}
               ref={titleRef}
               testID="note-title"
-              style={[s.title, phone && s.titlePhone]}
+              style={[s.title, phone ? s.titlePhone : s.titleFill]}
               // A note is born titled "Aug 12, 2026 at 10:17am" so it is not
               // blank in the list, and tapping the title to type over it is
               // deliberate. That was done with select-all, and select-all is a
@@ -1992,7 +1992,7 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
           <TitleInput
             key={openShared.id}
             testID="shared-note-title"
-            style={[s.title, s.sharedTitleField]}
+            style={[s.title, s.titleFill, s.sharedTitleField]}
             stored={openShared.payload.title}
             placeholder="Title"
             placeholderTextColor={T.muted}
@@ -2107,7 +2107,7 @@ const s = themed(() => StyleSheet.create({
   toolRowPhone: { flexWrap: 'wrap', gap: 4 },
   // Where the title and the date no longer share a line, the date goes under it.
   titleRowPhone: { flexWrap: 'wrap' },
-  titlePhone: { minWidth: 0, flexBasis: 180 },
+  titlePhone: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 180 },
   // flexGrow so the edit backdrop below the list has leftover height to take.
   // 8pt below the divider on every tab. Measured before touching it: 6 on
   // Reminders, 9 on Habits, 11 on Calendar, 16 on Notes. The owner named Habits as
@@ -2264,8 +2264,8 @@ const s = themed(() => StyleSheet.create({
   saved: { color: T.muted, fontSize: 12 },
   // The word turns with the state; a grey 'Not saved' would read as furniture.
   savedBad: { color: T.danger, fontWeight: '600' },
+  titleFill: { flex: 1 },
   title: {
-    flex: 1,
     color: T.text,
     fontSize: 18,
     fontWeight: '600',

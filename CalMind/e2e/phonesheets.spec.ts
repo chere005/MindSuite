@@ -19,4 +19,11 @@ test('in a short window Settings stays on the screen, scrolls, and Done is reach
   expect(box.y + box.height).toBeLessThanOrEqual(500 - 24);
   await done.click();
   await expect(title).toBeHidden();
+  // A press inside the card keeps it; a press outside closes it.
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Settings', { exact: true }).click();
+  await title.click();
+  await expect(title).toBeVisible();
+  await page.mouse.click(5, 250);
+  await expect(title).toBeHidden();
 });

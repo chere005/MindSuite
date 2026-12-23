@@ -88,7 +88,7 @@ export function HabitEditor({
                   accessibilityState={{ checked: freq === f.value }}
                   aria-checked={freq === f.value}
                   onPress={() => setFreq(f.value)}
-                  style={[s.freq, larger && s.freqLarger, freq === f.value && s.freqOn]}
+                  style={[s.freq, larger ? s.freqLarger : s.freqEven, freq === f.value && s.freqOn]}
                 >
                   <Text style={[s.freqText, freq === f.value && s.freqTextOn]}>{f.label}</Text>
                 </Pressable>
@@ -132,8 +132,9 @@ const s = themed(() => StyleSheet.create({
   where: { color: T.muted, fontSize: 13, marginTop: 2, marginBottom: 12 },
   label: { color: T.dim, fontSize: 12, fontWeight: '600', marginTop: 14, marginBottom: 6, textTransform: 'uppercase' },
   freqRow: { flexDirection: 'row', gap: 8 },
+  // Equal thirds at the default size. `flex` is apart: iOS keeps its zero basis under any override.
+  freqEven: { flex: 1 },
   freq: {
-    flex: 1,
     minHeight: 38,
     borderRadius: 999,
     borderWidth: RING,
@@ -143,7 +144,7 @@ const s = themed(() => StyleSheet.create({
   },
   // A larger text setting: each button is as wide as its word, and the row wraps.
   freqWrap: { flexWrap: 'wrap' },
-  freqLarger: { flexBasis: 'auto', paddingHorizontal: ringPad(14) },
+  freqLarger: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', paddingHorizontal: ringPad(14) },
   freqOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   freqText: { color: T.dim, fontSize: 14 },
   freqTextOn: { color: T.accent, fontWeight: '600' },
