@@ -205,7 +205,7 @@ export function ListManager({ close }: { close: () => void }) {
   const addCount = count(m.add.name), editCount = count(m.editing?.name ?? '');
 
   const tray = (group: string, chosen: ColorKey, label: string, onPick: (c: ColorKey) => void, writes: boolean) => (
-    <Box className="tray" role="radiogroup" aria-label={label} style={[s.tray, phone && { gap: 0 }]}
+    <Box className="tray" role="radiogroup" aria-label={label} style={[s.tray, phone && s.trayPhone]}
       {...(isWeb ? { onKeyDown: (e: { nativeEvent: KeyboardEvent; preventDefault(): void }) => {
         const k = e.nativeEvent.key, step = k === 'ArrowRight' || k === 'ArrowDown' ? 1 : k === 'ArrowLeft' || k === 'ArrowUp' ? -1 : 0;
         if (!step) { return; }
@@ -338,6 +338,8 @@ const s = themed(() => StyleSheet.create({
   colorLinePhone: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   colorName: { flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 80 },
   tray: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  // Eight 44pt targets do not fit beside a row's indent: two rows of four at every phone width.
+  trayPhone: { gap: 0, width: 4 * 44 },
   traySwatch: { width: 34, height: 34, padding: 4 },
   traySwatchPhone: { width: 44, height: 44, padding: 9 },
   trayDot: { flex: 1, borderRadius: 999, borderWidth: 2, borderColor: 'transparent' },
