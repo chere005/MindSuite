@@ -539,7 +539,7 @@ const s = themed(() => StyleSheet.create({
   pillPhone: { height: 'auto', minHeight: 32, paddingVertical: ringPad(3) },
   pillCompactPhone: { height: 'auto', minHeight: 26, paddingVertical: ringPad(0) },
   pillPrimary: { backgroundColor: T.accent, borderColor: T.accent },
-  pillText: { color: T.text, fontSize: 14 },
+  pillText: { color: T.text, fontSize: 14, textAlign: 'center' },
   pillTextPrimary: { color: T.accentInk, fontWeight: '600' },
   circle: {
     borderWidth: RING,
