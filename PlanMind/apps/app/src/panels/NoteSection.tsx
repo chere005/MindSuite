@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 import { TextInput } from '../Typography';
@@ -251,16 +252,16 @@ const nb = themed(() => StyleSheet.create({
   strip: { flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   stripWeb: { overflowX: 'auto', overflowY: 'hidden', overscrollBehavior: 'contain', scrollbarWidth: 'thin', scrollSnapType: 'x proximity' } as unknown as ViewStyle,
   stripRow: { flexDirection: 'row', gap: 8, alignItems: 'stretch' },
-  lane: { minWidth: 0, flexDirection: 'column', borderRadius: 12, borderWidth: 1, paddingTop: 10, paddingHorizontal: 12, paddingBottom: 8 },
+  lane: { minWidth: 0, flexDirection: 'column', borderRadius: 12, borderWidth: RING, paddingTop: ringPad(10), paddingHorizontal: ringPad(12), paddingBottom: ringPad(8) },
   laneTall: { flexGrow: 1, flexShrink: 1, flexBasis: 180, minHeight: 0 },
   lanePhone: {},
   // A card never shrinks past its three rows (the box keeps its two lines): the long card gives up the room.
-  laneFit: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minHeight: 105, paddingTop: 5, paddingBottom: 5, paddingHorizontal: 10, gap: 3 },
-  laneCue: { flexGrow: 1, flexShrink: 0, flexBasis: 156, minWidth: 156, minHeight: 0, paddingTop: 4, paddingBottom: 4, paddingHorizontal: 8, gap: 3, ...(isWeb ? { scrollSnapAlign: 'start' } as object : {}) },
+  laneFit: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minHeight: 105, paddingTop: ringPad(5), paddingBottom: ringPad(5), paddingHorizontal: ringPad(10), gap: 3 },
+  laneCue: { flexGrow: 1, flexShrink: 0, flexBasis: 156, minWidth: 156, minHeight: 0, paddingTop: ringPad(4), paddingBottom: ringPad(4), paddingHorizontal: ringPad(8), gap: 3, ...(isWeb ? { scrollSnapAlign: 'start' } as object : {}) },
   head: { flexDirection: 'row', alignItems: 'center', gap: 7, minWidth: 0, marginBottom: 6 },
   headDesk: { marginBottom: 2 },
   headCompact: { marginBottom: 0, minHeight: 16 },
-  swatch: { width: 9, height: 9, borderRadius: 5, borderWidth: 1, flexShrink: 0 },
+  swatch: { width: 9, height: 9, borderRadius: 5, borderWidth: RING, flexShrink: 0 },
   name: { fontSize: 13, fontWeight: '600', flexShrink: 1, minWidth: 0 },
   nameDesk: { fontSize: 11, lineHeight: 16 },
   nameCue: { minWidth: 24 },

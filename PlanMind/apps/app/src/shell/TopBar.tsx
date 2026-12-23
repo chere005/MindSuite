@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import type React from 'react';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
@@ -136,13 +137,13 @@ const s = themed(() => StyleSheet.create({
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   pickerSlot: { flexDirection: 'row', alignItems: 'center' },
   target: { height: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  face: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: T.line, backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center' },
+  face: { width: 32, height: 32, borderRadius: 16, borderWidth: RING, borderColor: T.line, backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center' },
   icon44: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   // One pixel down: the bar above is opaque to its last pixel, which lies over this row (its marginBottom), and it hid the pill's top line.
   toolbar: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, minWidth: 0 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0, width: '100%' },
   // A 34 px face in a 44 px target, as the bar's round buttons are: its outline clears the bar's line above and the lane names below.
   pill: { minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
-  pillFace: { height: 34, borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingHorizontal: 16, justifyContent: 'center', minWidth: 0 },
+  pillFace: { height: 34, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), justifyContent: 'center', minWidth: 0 },
   pillText: { fontSize: 13, color: T.text },
 }));

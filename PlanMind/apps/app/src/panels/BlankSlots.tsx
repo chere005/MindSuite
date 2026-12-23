@@ -1,3 +1,4 @@
+import { RING } from '../ring';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { blankAim, blankThirds, newOwners, type BlankAim, type ColorKey } from '@planmind/core';
@@ -146,5 +147,5 @@ export function BothButton({ blanks, slot }: { blanks: Blanks; slot: number }) {
 
 const ls = themed(() => StyleSheet.create({
   line: { position: 'relative', ...Platform.select({ web: { cursor: 'text' } as object, default: {} }) },
-  ghost: { position: 'absolute', top: 2, bottom: 2, opacity: 0.55, borderWidth: 1, borderRadius: 6, pointerEvents: 'none' },
+  ghost: { position: 'absolute', top: 2, bottom: 2, opacity: 0.55, borderWidth: RING, borderRadius: 6, pointerEvents: 'none' },
 }));

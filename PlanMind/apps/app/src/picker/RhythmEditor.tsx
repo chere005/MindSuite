@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
@@ -12,7 +13,7 @@ import { Icon } from '../icons';
 import type { SendResult } from '../state';
 import { isPhone, useCtx } from '../store';
 import { T, themed } from '../theme';
-import { Box, Btn, Dom, FONT, Txt, isWeb } from '../ui';
+import { Box, Btn, Dom, FONT, RING_CSS, Txt, isWeb } from '../ui';
 import { told } from '../inplace/session';
 import { cls, heldKey } from '../web';
 
@@ -354,7 +355,7 @@ const s = themed(() => StyleSheet.create({
   dayLine: { flex: 1, borderTopWidth: 1, borderTopColor: T.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48 },
   ownerButton: { flexShrink: 0, width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  swatch: { width: 18, height: 18, borderRadius: 9, boxShadow: `0 0 0 1px ${T.line}` } as ViewStyle,
+  swatch: { width: 18, height: 18, borderRadius: 9, boxShadow: `0 0 0 ${RING_CSS} ${T.line}` } as ViewStyle,
   edit: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 48, paddingHorizontal: 4 },
   name: { flex: 1, minWidth: 0, fontSize: 14, color: T.text },
   text: { flexShrink: 0, fontSize: 12, color: T.dim },
@@ -369,7 +370,7 @@ const s = themed(() => StyleSheet.create({
   when: { flexDirection: 'column', gap: 6, marginBottom: 6, marginLeft: 46 },
   whenPhone: { marginLeft: 0 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  chip: { minWidth: 44, minHeight: 36, paddingHorizontal: 12, borderWidth: 1, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  chip: { minWidth: 44, minHeight: 36, paddingHorizontal: ringPad(12), borderWidth: RING, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   chipPhone: { minHeight: 44 },
   chipOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   chipText: { fontSize: 13, color: T.text },
@@ -377,7 +378,7 @@ const s = themed(() => StyleSheet.create({
   rowMessagePhone: { marginLeft: 0 },
   add: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, marginLeft: 46 },
   addPhone: { marginLeft: 0 },
-  addInput: { flex: 1, minWidth: 0, minHeight: 36, paddingHorizontal: 10, backgroundColor: T.bg, borderWidth: 1, borderColor: T.line, borderRadius: 8, fontSize: 14, color: T.text, fontFamily: FONT },
+  addInput: { flex: 1, minWidth: 0, minHeight: 36, paddingHorizontal: ringPad(10), backgroundColor: T.bg, borderWidth: RING, borderColor: T.line, borderRadius: 8, fontSize: 14, color: T.text, fontFamily: FONT },
   addInputPhone: { minHeight: 44, fontSize: 16 },
   addGo: { flexShrink: 0, minHeight: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 0, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center', color: T.accentInk, fontSize: 13, fontWeight: '600', fontFamily: FONT, cursor: 'pointer' } as ViewStyle,
   addGoPhone: { minHeight: 44 },

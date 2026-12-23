@@ -1,3 +1,4 @@
+import { RING } from '../ring';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useCtx } from '../store';
@@ -61,10 +62,10 @@ const s = themed(() => StyleSheet.create({
   strong: { fontWeight: '600', color: T.dim, fontSize: 13 },
   label: { fontSize: 13, color: T.dim, marginBottom: 8, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' },
-  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: RING, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
   msg: { minHeight: 20, marginTop: 12, fontSize: 12, lineHeight: 18, textAlign: 'center', color: T.gold },
   licenseLink: { minHeight: 44, justifyContent: 'center' },
   actions: { flexDirection: 'row', justifyContent: 'center', marginTop: 8 },
-  done: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
+  done: { width: 44, height: 44, borderRadius: 22, borderWidth: RING, borderColor: T.line, alignItems: 'center', justifyContent: 'center' },
 }));

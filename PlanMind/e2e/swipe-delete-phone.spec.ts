@@ -59,7 +59,8 @@ test.describe('deleting an entry with a finger', () => {
       await expect(page.locator('.day-ev.day-editing')).toHaveCount(0);
       const d = (await del(page).boundingBox())!;
       // The entry's text makes room for Delete (the phone layout's own padding must not win), and the entry cannot be pinch-zoomed.
-      expect(await block(page, DENTIST).evaluate(el => getComputedStyle(el).paddingRight)).toBe('58px');
+      // Its outline and padding are 59px together at every display scale: src/ring.ts takes from the one what it gives the other.
+      expect(await block(page, DENTIST).evaluate(el => { const s = getComputedStyle(el); return parseFloat(s.paddingRight) + parseFloat(s.borderRightWidth); })).toBe(59);
       expect(await block(page, DENTIST).evaluate(el => getComputedStyle(el).touchAction)).toBe('pan-y');
       expect(d.width).toBeGreaterThanOrEqual(44);
       expect(d.height).toBeGreaterThanOrEqual(44);

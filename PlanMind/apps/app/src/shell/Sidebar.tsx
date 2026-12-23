@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import { useEffect, useRef } from 'react';
 import { Animated, Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -154,13 +155,13 @@ const s = themed(() => StyleSheet.create({
   brand: { height: 64, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10 },
   logo: { width: 30, height: 30, borderRadius: 8 },
   brandText: { fontSize: 19, letterSpacing: -0.5, fontWeight: '600', color: T.text, fontFamily: FONT },
-  switch: { flexDirection: 'row', gap: 3, backgroundColor: T.bg, borderWidth: 1, borderColor: T.lineSoft, borderRadius: 999, padding: 3, marginHorizontal: 7, marginBottom: 14 },
+  switch: { flexDirection: 'row', gap: 3, backgroundColor: T.bg, borderWidth: RING, borderColor: T.lineSoft, borderRadius: 999, padding: ringPad(3), marginHorizontal: 7, marginBottom: 14 },
   switchBtn: { flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 999, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
   switchOn: { backgroundColor: T.surface2 },
   switchText: { fontSize: 12, color: T.dim },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4, paddingHorizontal: 9, paddingBottom: 8, gap: 8 },
   headingText: { fontSize: 13, fontWeight: '500', color: T.text },
-  quiet: { borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14, justifyContent: 'center' },
+  quiet: { borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingVertical: ringPad(7), paddingHorizontal: ringPad(14), justifyContent: 'center' },
   quietText: { fontSize: 12, color: T.text },
   weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 4 },
   datesHeading: { fontSize: 12, fontWeight: '500', color: T.dim },
@@ -174,7 +175,7 @@ const s = themed(() => StyleSheet.create({
   rowLabel: { flex: 1, minWidth: 0, fontSize: 13, color: T.text },
   tools: { flexDirection: 'column', gap: 6, paddingTop: 10, paddingBottom: 4, borderTopWidth: 1, borderTopColor: T.lineSoft },
   drawerSwitch: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginHorizontal: 7, paddingHorizontal: 10, borderRadius: 999 },
-  toggle: { width: 34, height: 20, borderRadius: 10, borderWidth: 1, borderColor: T.line, backgroundColor: T.bg, justifyContent: 'center', paddingHorizontal: 2 },
+  toggle: { width: 34, height: 20, borderRadius: 10, borderWidth: RING, borderColor: T.line, backgroundColor: T.bg, justifyContent: 'center', paddingHorizontal: ringPad(2) },
   toggleOn: { borderColor: T.accent, backgroundColor: T.accentSoft },
   knob: { width: 14, height: 14, borderRadius: 7, backgroundColor: T.muted },
   knobOn: { backgroundColor: T.accent, transform: [{ translateX: 14 }] },

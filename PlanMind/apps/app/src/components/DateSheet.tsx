@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { dayLabel, monthGrid, periodStart, shiftPeriod, type View as PlanView } from '@planmind/core';
@@ -189,7 +190,7 @@ export function DateSheet({ close }: { close: () => void }) {
 }
 
 const s = themed(() => StyleSheet.create({
-  sheet: { maxHeight: '88%', borderWidth: 0, borderTopWidth: 1, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 14, paddingHorizontal: 16, paddingBottom: 16, ...(isWeb ? { overflowY: 'auto' } as object : {}) },
+  sheet: { maxHeight: '88%', borderWidth: 0, borderTopWidth: RING, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: ringPad(14), paddingHorizontal: 16, paddingBottom: 16, ...(isWeb ? { overflowY: 'auto' } as object : {}) },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   title: { fontSize: 15, fontWeight: '500', color: T.text, fontFamily: FONT },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
@@ -199,12 +200,12 @@ const s = themed(() => StyleSheet.create({
   gridRow: { flexDirection: 'row' },
   dayRow: { flexDirection: 'row', justifyContent: 'space-around' },
   weekday: { flex: 1, textAlign: 'center', fontSize: 11, color: T.dim, paddingVertical: 4 },
-  day: { width: 40, height: 40, borderWidth: 1, borderColor: 'transparent', borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  day: { width: 40, height: 40, borderWidth: RING, borderColor: 'transparent', borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   weeks: { gap: 3 },
-  week: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: 16, borderWidth: 1, borderColor: 'transparent', borderRadius: 999 },
+  week: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, paddingHorizontal: ringPad(16), borderWidth: RING, borderColor: 'transparent', borderRadius: 999 },
   months: { gap: 6 },
   monthRow: { flexDirection: 'row', gap: 6 },
-  month: { flex: 1, minWidth: 0, height: 44, borderWidth: 1, borderColor: 'transparent', borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  month: { flex: 1, minWidth: 0, height: 44, borderWidth: RING, borderColor: 'transparent', borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   today: { borderColor: T.accent },
   current: { backgroundColor: T.accent, borderColor: T.accent },
   text: { fontSize: 14, color: T.text, fontFamily: FONT },
@@ -213,7 +214,7 @@ const s = themed(() => StyleSheet.create({
   currentText: { color: T.accentInk },
   actions: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
   grow: { flex: 1 },
-  quiet: { borderWidth: 1, borderColor: T.line, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
+  quiet: { borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingVertical: ringPad(7), paddingHorizontal: ringPad(16), minHeight: 44, justifyContent: 'center' },
   quietText: { fontSize: 12, color: T.text, fontFamily: FONT },
   textBtn: { minHeight: 44, paddingHorizontal: 5, justifyContent: 'center' },
   textBtnText: { fontSize: 12, color: T.dim, fontFamily: FONT },

@@ -317,13 +317,14 @@ test.describe('the Day\'s chores', () => {
       ['Dishes', null], ['Trash & recycling', null], ['Wipe the table', null], ['Cat bowls', 'Weekly'], ['Fresh litter + liner', 'Weekly'], ['Litter box deep clean', 'Monthly'],
       ['Laundry', 'Weekly'], ['Vacuum', 'Weekly'], ['Dust, then vacuum', 'Monthly'], ['Clutter reset', 'Weekly'], ['Mail & papers', 'Weekly'], ['Fridge clean-out', 'Weekly'], ['Bins to the curb', 'Weekly'], ['Kitchen wipe-down', 'Week A'],
     ]);
-    // The badge is not a control and wears no owner color (dim text like the labels, a thin border).
+    // The badge is not a control and wears no owner color (dim text like the labels, a thin border: the outline of src/ring.ts, two
+    // device pixels at this scale, since a curve one pixel wide breaks up).
     await expect(page.locator('.day-chores .ch-chip:text-is("A")')).toHaveCount(0);
     await expect(page.locator('.day-chores .ch-badge:is(button, [role=button], [data-act])')).toHaveCount(0);
     expect(await page.evaluate(() => {
       const badge = getComputedStyle(document.querySelector('.ch-badge')!), label = getComputedStyle(document.querySelector('.ch-label')!);
       return { dim: badge.color === label.color, border: badge.borderTopWidth };
-    })).toEqual({ dim: true, border: '1px' });
+    })).toEqual({ dim: true, border: '2px' });
     // At the row's right end on an open row (after the title); on a missed row before Fri and Let go.
     const box = async (locator: Locator) => (await locator.boundingBox())!;
     const cat = rowOf(page, 'Cat bowls');

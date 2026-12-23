@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../../ring';
 import React, { useRef, useState } from 'react';
 import { StyleSheet, type View } from 'react-native';
 import { useDomBits } from './scheduleDom';
@@ -5,7 +6,7 @@ import { itemColor, spanBox, timeLabel, type AllDayChip, type CalmindCell, type 
 import type { PanelContext } from '../../store';
 import { Box, Txt } from '../../ui';
 import { INSET, onGrid, type Win } from './scheduleGeom';
-import { calPaint, s } from './scheduleStyles';
+import { SHORT_UP, calPaint, s } from './scheduleStyles';
 
 /**
  * CalMind's events on the Day: faint, under the planner's own entries, and never a control (a tap or a hover goes through a card to the
@@ -34,12 +35,12 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
     <Box className="day-cal" role="listitem" data={{ c: color, span: cell.span, cal: event.color, clip: at.clip, n: at.n, y: at.y, h: at.h, x: cell.x, w: cell.w }}
       aria-label={`CalMind${cell.owners.length === 2 ? ', both of you' : ''}: ${event.text}, ${timeLabel(event.start)} to ${timeLabel(end)}`}
       style={[s.cal, onGrid(box, width, height), phone && { paddingHorizontal: 6 }]}>
-      <Box className="day-cal-in" style={[inline(s.calIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe, paddingTop: pad, paddingBottom: pad },
+      <Box className="day-cal-in" style={[inline(s.calIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe, paddingTop: ringPad(pad), paddingBottom: ringPad(pad) },
         clip.includes('top') && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, clip.includes('bottom') && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
         oneLine && !chip && { alignItems: 'center', paddingTop: 0, paddingBottom: 0 }, chip && { overflow: 'visible' }]}>
         <Txt className="day-cal-time" style={[s.calTime, { color: paint.ink }, hideTime && { display: 'none' }]}>{timeLabel(event.start)}</Txt>
         <Txt className="day-cal-text" style={[s.calText, { color: paint.ink, WebkitLineClamp: lines } as object, oneLine && s.calTextOne,
-          chip && { position: 'absolute', top: '50%', marginTop: -7.5, right: 3, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: 5, borderRadius: 3, backgroundColor: paint.bg, borderWidth: 1, borderColor: paint.border, lineHeight: 15 }]}>{event.text}</Txt>
+          chip && { position: 'absolute', top: '50%', marginTop: SHORT_UP, right: 3, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: ringPad(5), borderRadius: 3, backgroundColor: paint.bg, borderWidth: RING, borderColor: paint.border, lineHeight: 15 }]}>{event.text}</Txt>
       </Box>
     </Box>
   );

@@ -2,7 +2,7 @@ import { test, expect, type Route } from '@playwright/test';
 import { CAPS, COLOR_HUES, COLOR_KEYS, periodStart, tint } from '../packages/core/src/planner';
 import { monthShort, weekRange } from '../packages/core/src/dates';
 import { THEMES, type ThemeName } from '../apps/app/src/theme';
-import { API, accountSession, addTodo, apiLogin, outsiderName, plantAccount, browserStorage, farDate, isPhone, leaveField, login, removeTodos, showTodos, todo, today, unique, type Api } from './helpers';
+import { API, accountSession, addTodo, apiLogin, outsiderName, plantAccount, browserStorage, farDate, isPhone, leaveField, login, removeTodos, resetPrefs, showTodos, todo, today, unique, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 // API and shell. Both projects (desktop and phone) run this file against one disposable server, so every test
@@ -461,23 +461,25 @@ test.describe('shell', () => {
     await expect(page.getByRole('button', edit(mine.title))).toBeVisible();
     await expect(page.getByRole('button', edit(listed.title))).toHaveCount(0);
     // The saved preference changes on the server, then a newer snapshot arrives by poll: the view keeps its selection.
-    expect((await owner.post({ action: 'savePrefs', selection: { base: listId, overlays: [] } })).status()).toBe(200);
-    expect((await partner.post(other)).status()).toBe(200);
-    await page.clock.runFor(POLL);
-    await expect(page.getByRole('button', edit(other.title))).toBeVisible();
-    await expect(page.getByRole('button', edit(mine.title))).toBeVisible();
-    await expect(page.getByRole('button', edit(listed.title))).toHaveCount(0);
-    // A new load takes the saved selection: the custom list alone.
-    await page.reload();
-    await showTodos(page);
-    await expect(page.getByRole('button', edit(listed.title))).toBeVisible();
-    await expect(page.getByRole('button', edit(mine.title))).toHaveCount(0);
-    // The other person deletes the list; the next poll heals the selection to Both.
-    const list = (await partner.snapshot()).lists.find((l: { id: string }) => l.id === listId);
-    expect((await partner.post({ action: 'deleteList', id: listId, revision: list.revision, confirm: true })).status()).toBe(200);
-    await page.clock.runFor(POLL);
-    await expect(page.getByRole('button', edit(mine.title))).toBeVisible();
-    await expect(page.getByRole('button', edit(listed.title))).toHaveCount(0);
+    try {
+      expect((await owner.post({ action: 'savePrefs', selection: { base: listId, overlays: [] } })).status()).toBe(200);
+      expect((await partner.post(other)).status()).toBe(200);
+      await page.clock.runFor(POLL);
+      await expect(page.getByRole('button', edit(other.title))).toBeVisible();
+      await expect(page.getByRole('button', edit(mine.title))).toBeVisible();
+      await expect(page.getByRole('button', edit(listed.title))).toHaveCount(0);
+      // A new load takes the saved selection: the custom list alone.
+      await page.reload();
+      await showTodos(page);
+      await expect(page.getByRole('button', edit(listed.title))).toBeVisible();
+      await expect(page.getByRole('button', edit(mine.title))).toHaveCount(0);
+      // The other person deletes the list; the next poll heals the selection to Both.
+      const list = (await partner.snapshot()).lists.find((l: { id: string }) => l.id === listId);
+      expect((await partner.post({ action: 'deleteList', id: listId, revision: list.revision, confirm: true })).status()).toBe(200);
+      await page.clock.runFor(POLL);
+      await expect(page.getByRole('button', edit(mine.title))).toBeVisible();
+      await expect(page.getByRole('button', edit(listed.title))).toHaveCount(0);
+    } finally { await resetPrefs(baseURL!); } // the saved selection is the account's: left behind by a failure, it would fail the specs after this one
     await removeTodos(owner, [mine.id, other.id]);
     await owner.dispose(); await partner.dispose();
   });
@@ -515,6 +517,8 @@ test.describe('shell', () => {
       expect(seen.surface2, `${name} --surface-2`).toBe(THEMES[name].surface2);
       expect(seen.scheme).toBe(name === 'sage' ? 'light' : 'dark');
     }
+    // The last page may still be reading: a route.fetch cut off by the end of the test is not a failure of it.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test('no private data reaches localStorage, sessionStorage, IndexedDB or the cache', async ({ page }) => {

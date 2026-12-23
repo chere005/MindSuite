@@ -516,8 +516,8 @@ t_deploy_test() {
   cur=$(live)
   check 'default deploy succeeds' test "$RC" -eq 0
   check 'phases run in order: prepare, upload x2, lint, flip, verify (5 requests), prune, unlock' test "$(calls_seq < "$LOG/calls")" = 'ssh:prepare rsync rsync ssh:verify ssh:activate curl curl curl curl curl ssh:prune ssh:unlock'
-  check 'the four gates run before the first ssh' awk -F'\t' '$1=="npm"{n=NR} $1=="ssh"&&!s{s=NR} END{exit !(n && s && n<s)}' "$LOG/calls"
-  check 'gates are check:core, test, build, test:e2e' test "$(grep '^npm' "$LOG/calls" | cut -f3 | tr '\n' '|')" = 'run check:core|test|run build|run test:e2e|'
+  check 'the gates run before the first ssh' awk -F'\t' '$1=="npm"{n=NR} $1=="ssh"&&!s{s=NR} END{exit !(n && s && n<s)}' "$LOG/calls"
+  check 'gates are check:core, test, build, test:e2e, test:round' test "$(grep '^npm' "$LOG/calls" | cut -f3 | tr '\n' '|')" = 'run check:core|test|run build|run test:e2e|run test:round|'
   check 'the public link is a symlink with the RELATIVE target .planmind/<stamp>' test -L "$PL" -a "$(readlink "$PL")" = ".planmind/$cur"
   check 'the stamp has the <14 digits>-<pid> shape the entrypoints bind to' sh -c 'case "$1" in 2026010100[0-9][0-9][0-9][0-9]-[0-9]*) exit 0 ;; *) exit 1 ;; esac' _ "$cur"
   check 'the page entry point is served through the link from the public release' test -f "$PL/index.php" -a -f "$PR/$cur/index.php"
@@ -1410,6 +1410,14 @@ t_stale_dist_and_gates() {
   deploy
   check 'a failing npm test stops the deploy' test "$RC" -ne 0
   check 'a failing gate happens before any network tool' no_network_calls
+  new_case; SHIM_NPM_FAIL_ON='run test:round'; export SHIM_NPM_FAIL_ON
+  deploy
+  check 'a pixelated corner stops the deploy' test "$RC" -ne 0
+  check 'before any network tool' no_network_calls
+  new_case; SHIM_NPM_FAIL_ON='run test:round -- --project=os-1.25x-1280 --project=os-1x-1000 --project=device-1.5x-420'; export SHIM_NPM_FAIL_ON
+  deploy --quick
+  check 'and a --quick one' test "$RC" -ne 0
+  check 'before any network tool too' no_network_calls
   new_case; unset PLANMIND_POSIX_RUN; mkdir -p "$CASE/windows"
   printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$CASE/windows/uname"; chmod +x "$CASE/windows/uname"
   _path=$PATH; PATH="$CASE/windows:$PATH"; deploy; PATH=$_path
@@ -1507,8 +1515,8 @@ t_package() {
 t_quick_gates() {
   new_case; with_data; deploy --quick
   check 'a --quick deploy succeeds' test "$RC" -eq 0
-  check '--quick gates are check:core, test, build and the spot e2e' test "$(grep '^npm' "$LOG/calls" | cut -f3 | tr '\n' '~')" = "run check:core~test~run build~run test:e2e -- e2e/planner.spec.ts --grep private API|a poll brings in~"
-  check 'a --quick dry run names the spot e2e' sh -c 'cd "$1" && PATH="$2:$PATH" sh tools/deploy.sh --dry-run --quick | grep -q "build, spot e2e)"' _ "$REPO" "$SHIMS"
+  check '--quick gates are check:core, test, build, the spot e2e and three scales of rounded corners' test "$(grep '^npm' "$LOG/calls" | cut -f3 | tr '\n' '~')" = "run check:core~test~run build~run test:e2e -- e2e/planner.spec.ts --grep private API|a poll brings in~run test:round -- --project=os-1.25x-1280 --project=os-1x-1000 --project=device-1.5x-420~"
+  check 'a --quick dry run names the spot e2e' sh -c 'cd "$1" && PATH="$2:$PATH" sh tools/deploy.sh --dry-run --quick | grep -q "build, spot e2e, rounded corners at three scales)"' _ "$REPO" "$SHIMS"
 }
 
 dtp_case() {   # a bare origin, a clone with tools/dtp.sh, the version tool and its files, and a stub deploy.sh (it only records that it was called)
@@ -2209,6 +2217,9 @@ run_mutations() {
   mut required-store-version-dropped t_payload_refused 's# dist/protected/lib/store-version.txt; do#; do#'
   mut stale-dist-check-off t_stale_dist_and_gates 's#\[ "$(cat dist/public/PlanMind/build.txt)" = "$VERSION" \] ||#true ||#'
   mut gate-skipped t_stale_dist_and_gates 's#^npm test$#:#'
+  mut round-gate-skipped t_stale_dist_and_gates 's#^  npm run test:round$#  :#'
+  mut round-gate-not-fatal t_stale_dist_and_gates 's#^  npm run test:round$#  npm run test:round || :#'
+  mut quick-round-gate-not-fatal t_stale_dist_and_gates 's#^  npm run test:round -- .*#& || :#'
   mut windows-proof-optional t_stale_dist_and_gates 's#\[ -n "${PLANMIND_POSIX_RUN:-}" \] || die#true || die#'
   mut silent-request-not-asked-again t_slow_answers 's#^    echo "the $_what request got no answer in $_cost s; asking again.*#    return 1#'
   mut silent-request-cost-wrong t_slow_answers 's#^CURL_WAIT=20#CURL_WAIT=10#'

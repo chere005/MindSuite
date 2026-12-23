@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -93,7 +94,7 @@ export function Shell() {
             </Box>
           </Box>
           <Banner phone={phone} />
-          <Box id="period-panel" className={ctx.view === 'month' ? 'period-panel wide-month' : 'period-panel'} data={{ view: ctx.view }} style={s.panel}>
+          <Box id="period-panel" className={ctx.view === 'month' ? 'period-panel wide-month' : 'period-panel'} data={{ view: ctx.view }} style={[s.panel, !phone && s.panelDesk]}>
             {panel}
           </Box>
           <Txt id="live" className="sr-only" role="status" aria-live="polite" style={s.srOnly}>{live}</Txt>
@@ -207,11 +208,14 @@ const s = themed(() => StyleSheet.create({
   headBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   // The DOM app's shell.css: a window too short for the panel scrolls the panel host, never the page.
   panel: { position: 'relative', flex: 1, minHeight: 0, ...(isWeb ? { overflowY: 'auto', overflowX: 'hidden' } as object : {}) },
+  // The host clips what it scrolls, and the Schedule's pills stand at its very top: their focus ring (3px out) was cut off there. The host
+  // reaches 4px up into the header's 8px margin and pads the same back, so nothing in it moves and the ring has its room.
+  panelDesk: isWeb ? { paddingTop: 4, marginTop: -4 } : {},
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   bannerSlot: { position: 'relative', height: 0, zIndex: 5 },
-  banner: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 8, paddingHorizontal: 15, paddingVertical: 8, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 22, shadowOffset: { width: 0, height: 6 } },
-  bannerDesk: { top: -48, left: 0, right: 3 * 32 + 6 + 12, minHeight: 40, paddingVertical: 4, paddingHorizontal: 12 },
-  bannerPhone: { top: 6, left: 10, right: 10, minHeight: 44, borderRadius: 12, paddingLeft: 12, paddingRight: 4, paddingVertical: 3, gap: 6 },
+  banner: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 8, paddingHorizontal: ringPad(15), paddingVertical: ringPad(8), shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 22, shadowOffset: { width: 0, height: 6 } },
+  bannerDesk: { top: -48, left: 0, right: 3 * 32 + 6 + 12, minHeight: 40, paddingVertical: ringPad(4), paddingHorizontal: ringPad(12) },
+  bannerPhone: { top: 6, left: 10, right: 10, minHeight: 44, borderRadius: 12, paddingLeft: ringPad(12), paddingRight: ringPad(4), paddingVertical: ringPad(3), gap: 6 },
   bannerText: { flex: 1, color: '#f29090', fontSize: 13, lineHeight: 18 },
   refresh: { marginLeft: 'auto', minHeight: 32, paddingHorizontal: 5, justifyContent: 'center' },
   refreshText: { color: T.text, fontSize: 12 },

@@ -203,7 +203,7 @@ if [ "$DRY" = 1 ]; then
     printf 'action:       lock, re-point %s to the release named by %s/previous (only if it can read the data: its lib/store-version.txt\n' "$PUBLIC" "$PROTECTED"
     printf '              is not lower than %s/tasks.version), verify it by its own release stamp, unlock\n' "$DATA"
   else
-    printf 'action:       gates (check:core, tests, build, %s), payload audit, lock, upload to a new release, lint every PHP file there (one php process),\n' "$([ "$QUICK" = 1 ] && echo 'spot e2e' || echo e2e)"
+    printf 'action:       gates (check:core, tests, build, %s), payload audit, lock, upload to a new release, lint every PHP file there (one php process),\n' "$([ "$QUICK" = 1 ] && echo 'spot e2e, rounded corners at three scales' || echo 'e2e, rounded corners at every scale')"
     printf '              flip the public link, verify THIS release is served, roll back automatically if verification fails\n'
     printf '              (a failed first install is taken offline again), prune, unlock\n'
     printf 'new release:  %s/<UTC stamp>-<pid>/ (public) and %s/releases/<UTC stamp>-<pid>/lib/ (protected)\n' "$PUBREL" "$PROTECTED"
@@ -769,7 +769,7 @@ fi
 case "$(uname -s)" in
   MINGW*|MSYS*) [ -n "${PLANMIND_POSIX_RUN:-}" ] || die 'a Windows release needs PLANMIND_POSIX_RUN naming a passed hosted POSIX gate (README: Windows web releases); nothing was changed.' ;;
 esac
-step "Gates: check:core, tests, build$([ "$QUICK" = 1 ] && echo ', spot e2e' || echo ', e2e')"
+step "Gates: check:core, tests, build$([ "$QUICK" = 1 ] && echo ', spot e2e, rounded corners at three scales' || echo ', e2e, rounded corners at every scale')"
 npm run check:core
 npm test
 npm run build
@@ -783,10 +783,15 @@ case "$SITE_REV" in
   *'(main, clean)') ;;
   *) printf 'warning: the e2e runs against a site checkout that is not a clean main; the gate may pass against an unreleased site\n' >&2 ;;
 esac
+# ROUNDED CORNERS (playwright.round.config.ts): no release ships an outline that looks stair-stepped at some display scale. The owner
+# found them on Windows at 125% after several UI passes (2026-12-22). tdtp measures all fourteen scales and sizes; dtp the three that
+# catch a thin outline. After the e2e, not beside it: it starts a browser per scale.
 if [ "$QUICK" = 1 ]; then
   npm run test:e2e -- e2e/planner.spec.ts --grep 'private API|a poll brings in'
+  npm run test:round -- --project=os-1.25x-1280 --project=os-1x-1000 --project=device-1.5x-420
 else
   npm run test:e2e
+  npm run test:round
 fi
 step 'Auditing the payload'
 audit_payload || exit 1

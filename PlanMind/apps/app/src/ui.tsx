@@ -10,6 +10,8 @@ import { T, themed } from './theme';
  */
 export { FONT };
 export const isWeb = Platform.OS === 'web';
+/** The outline width of ring.ts as a CSS length, for an outline drawn as a box shadow or an SVG stroke: under two device pixels a curve looks broken. */
+export const RING_CSS = isWeb ? 'var(--ring, 1px)' : '1px';
 
 type Hooks = { className?: string | false | null; data?: Record<string, string | number | boolean | null | undefined>; id?: string };
 

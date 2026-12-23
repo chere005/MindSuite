@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -356,7 +357,7 @@ const s = themed(() => StyleSheet.create({
   rowTray: { marginLeft: 27, marginBottom: 4 },
   rowMessage: { marginLeft: 27, marginRight: 4, marginBottom: 8, fontSize: 12, lineHeight: 16, color: '#f29090' },
   nameLine: { position: 'relative', flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
-  addInput: { flex: 1, minHeight: 44, paddingVertical: 10, paddingLeft: 12, paddingRight: 64, fontSize: 16, color: T.text, backgroundColor: T.bg, borderWidth: 1, borderColor: T.line, borderRadius: 8, fontFamily: FONT },
+  addInput: { flex: 1, minHeight: 44, paddingVertical: ringPad(10), paddingLeft: ringPad(12), paddingRight: ringPad(64), fontSize: 16, color: T.text, backgroundColor: T.bg, borderWidth: RING, borderColor: T.line, borderRadius: 8, fontFamily: FONT },
   addCount: { position: 'absolute', right: 12 },
   primary: { alignSelf: 'flex-start', marginTop: 14, minHeight: 42, paddingVertical: 10, paddingHorizontal: 20, backgroundColor: T.accent, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: T.accentInk, fontWeight: '600', fontSize: 14, fontFamily: FONT },

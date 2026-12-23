@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../../ring';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View, type TextStyle, type ViewStyle } from 'react-native';
@@ -240,16 +241,16 @@ const s = themed(() => StyleSheet.create({
   nowrap: { whiteSpace: 'nowrap' } as unknown as TextStyle,
   // The month list's title wraps, a long word anywhere, rather than run under the date chip.
   wrapAnywhere: { maxWidth: '100%', overflowWrap: 'anywhere', wordBreak: 'break-word' } as unknown as TextStyle,
-  chip: { flexShrink: 0, fontSize: 11, lineHeight: 14, color: T.dim, paddingVertical: 1, paddingHorizontal: 6, borderWidth: 1, borderColor: T.line, borderRadius: 999, ...(isWeb ? { whiteSpace: 'nowrap' } as object : {}) },
+  chip: { flexShrink: 0, fontSize: 11, lineHeight: 14, color: T.dim, paddingVertical: ringPad(1), paddingHorizontal: ringPad(6), borderWidth: RING, borderColor: T.line, borderRadius: 999, ...(isWeb ? { whiteSpace: 'nowrap' } as object : {}) },
   chipCell: {},
-  chipBtn: { position: 'relative', flexShrink: 0, paddingVertical: 3, paddingHorizontal: 8, borderWidth: 1, borderColor: T.line, borderRadius: 999, backgroundColor: 'transparent' },
-  chipBtnCell: { paddingVertical: 0, paddingHorizontal: 6 },
+  chipBtn: { position: 'relative', flexShrink: 0, paddingVertical: ringPad(3), paddingHorizontal: ringPad(8), borderWidth: RING, borderColor: T.line, borderRadius: 999, backgroundColor: 'transparent' },
+  chipBtnCell: { paddingVertical: 0, paddingHorizontal: ringPad(6) },
   undoCell: { marginLeft: 'auto' },
   chipBtnText: { fontSize: 11, lineHeight: 14, color: T.text, ...(isWeb ? { whiteSpace: 'nowrap' } as object : {}) },
   chipBtnTextCell: { fontSize: 11, lineHeight: 14 },
   date: { marginLeft: 'auto', paddingVertical: 3, paddingHorizontal: 9 },
   dateText: { fontSize: 12 },
-  btn: { position: 'relative', flexShrink: 0, alignSelf: 'stretch', marginVertical: 3, paddingHorizontal: 8, minWidth: 36, borderWidth: 1, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  btn: { position: 'relative', flexShrink: 0, alignSelf: 'stretch', marginVertical: 3, paddingHorizontal: ringPad(8), minWidth: 36, borderWidth: RING, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   btnText: { fontSize: 12, color: T.text },
   labelBox: { margin: 0, paddingTop: 8, paddingBottom: 3 },
   labelDesk: { paddingTop: 10, paddingBottom: 2 },

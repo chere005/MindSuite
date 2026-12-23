@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import type React from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Modal, StyleSheet, View } from 'react-native';
@@ -7,7 +8,7 @@ import { tone } from '../colors';
 import { Icon } from '../icons';
 import { useCtx } from '../store';
 import { T, themed } from '../theme';
-import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
+import { Box, Btn, FONT, RING_CSS, Txt, focusSoon, isWeb } from '../ui';
 import { ListManager } from './ListManager';
 import { RhythmEditor } from './RhythmEditor';
 import { CheckMark } from '../components/CheckMark';
@@ -20,13 +21,15 @@ export function Pie({ colors, size = 16 }: { colors: ColorKey[]; size?: number }
   const n = colors.length;
   const point = (turn: number) => `${(12 + 10 * Math.sin(turn * 2 * Math.PI)).toFixed(2)} ${(12 - 10 * Math.cos(turn * 2 * Math.PI)).toFixed(2)}`;
   const hook = (c: ColorKey) => (isWeb ? { className: 'pie-slice', dataSet: { c } } : {}) as object;
+  // The ring is an outline on a curve: as wide as every other one (ring.ts), in the units of the 24 unit drawing.
+  const ring = isWeb ? `calc(${RING_CSS} * ${24 / size})` : 24 / size;
   return (
     <Box className="pie" aria-hidden style={{ width: size, height: size }}>
     <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden pointerEvents="none">
       {n === 1
         ? <Circle cx={12} cy={12} r={10} fill={tone(colors[0]).line} {...hook(colors[0]!)} />
         : colors.map((c, i) => <Path key={i} d={`M12 12 L${point(i / n)} A10 10 0 0 1 ${point((i + 1) / n)} Z`} fill={tone(c).line} {...hook(c)} />)}
-      <Circle cx={12} cy={12} r={10.5} fill="none" stroke={T.muted} strokeOpacity={0.45} strokeWidth={1} {...(isWeb ? { className: 'pie-ring' } as object : {})} />
+      <Circle cx={12} cy={12} r={10.5} fill="none" stroke={T.muted} strokeOpacity={0.45} strokeWidth={ring} {...(isWeb ? { className: 'pie-ring' } as object : {})} />
     </Svg>
     </Box>
   );
@@ -219,12 +222,12 @@ const s = themed(() => StyleSheet.create({
   picker: { position: 'relative', flexDirection: 'row', alignItems: 'center' },
   button: { width: 44, height: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   buttonLocked: isWeb ? { cursor: 'default' } as object : {},
-  face: { width: 32, height: 32, borderWidth: 1, borderColor: T.line, borderRadius: '50%' as unknown as number, backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center' },
+  face: { width: 32, height: 32, borderWidth: RING, borderColor: T.line, borderRadius: '50%' as unknown as number, backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center' },
   faceOn: { backgroundColor: T.surface2 },
   faceLocked: { borderColor: T.line, backgroundColor: T.surface2 },
   house: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  swatch: { borderWidth: 1, borderColor: T.line, flexShrink: 0 },
-  menu: { position: 'absolute', top: 52, right: 0, zIndex: 20, width: 300, maxWidth: isWeb ? 'calc(100vw - 24px)' as unknown as number : 360, padding: 6, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 16,
+  swatch: { borderWidth: RING, borderColor: T.line, flexShrink: 0 },
+  menu: { position: 'absolute', top: 52, right: 0, zIndex: 20, width: 300, maxWidth: isWeb ? 'calc(100vw - 24px)' as unknown as number : 360, padding: ringPad(6), backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16,
     shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   menuPhone: { position: (isWeb ? 'fixed' : 'absolute') as 'absolute', left: 12, right: 12, width: 'auto' as unknown as number, maxWidth: '100%' },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, position: 'relative', overflow: 'hidden' },

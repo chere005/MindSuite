@@ -1,3 +1,4 @@
+import { RING, useRingPx } from '../../ring';
 import React, { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { TextInput } from '../../Typography';
@@ -47,7 +48,7 @@ export function EntryBlock({ cell, at, who, f, lines, onLines, drag, onPress, sw
   return (
     <Btn ref={ref} className={`day-ev ${laneCls(cell.lane, cell.span)}`} label={spoken(text, cell.start, cell.end, who)} title={item.text}
       data={{ c: cell.color, id: item.id, key: `event:${item.id}`, who, q: at.q, n: at.n, clip: at.clip, swiped: swiped || null, moving: moving || null }}
-      style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: 1 }], one && s.evShort,
+      style={[s.ev, s.evStored, f.phone && s.evPhone, compact && s.evCompact, at.n === 1 && s.evN1, half && [s.evHalfCompact, { borderWidth: RING }], one && s.evShort,
         onGrid({ left: place.left, top: place.top - (clip.includes('top') ? INSET : 0), width: place.width, height: place.height + (clip.includes('top') ? INSET : 0) + (clip.includes('bottom') ? INSET : 0) }, f.width, f.height),
         { backgroundColor: t.bg, borderColor: t.line, ...webOnly({ color: t.fg } as object) },
         clip.includes('top') && s.clipTop, clip.includes('bottom') && s.clipBottom, swiped && s.evSwiped, moving && s.evMoving, webOnly({ cursor: 'grab' } as object)]}
@@ -149,8 +150,10 @@ function Handle({ edge, hidden, finger, shift, outset, active, k, drag }: { edge
   const ref = useRef<View>(null);
   const g = useDrag(drag);
   const h = finger ? 44 : 20;
+  // The handle is placed from the inside of the entry's outline, which is as wide as ring.ts makes it.
+  const out = useRingPx() - 1;
   useDomBits(ref, { '--shift': `${shift}px`, '--field-outset': `${outset}px` });
-  const place = edge === 'start' ? { top: -(h + 2) - outset + shift + 1, alignItems: 'flex-end' as const } : { bottom: -(h + 2) - outset + shift + 1, alignItems: 'flex-start' as const };
+  const place = edge === 'start' ? { top: -(h + 2) - outset + shift + 1 - out, alignItems: 'flex-end' as const } : { bottom: -(h + 2) - outset + shift + 1 - out, alignItems: 'flex-start' as const };
   const onPointerDown = (e: { preventDefault(): void; stopPropagation(): void }) => {
     // The handle is the drag: the entry under it does not also start to move, and the page does not select text or move the focus.
     e.preventDefault(); e.stopPropagation();

@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../../ring';
 import { randomUUID } from 'expo-crypto';
 import { useLayoutEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
@@ -389,7 +390,7 @@ const ts = themed(() => StyleSheet.create({
   editing: { flexWrap: 'wrap', rowGap: 0, columnGap: 8, zIndex: 2 },
   field: { flexGrow: 1, flexShrink: 1, flexBasis: 60, paddingVertical: 6, fontSize: 14, lineHeight: 19.6 },
   fieldPhone: { fontSize: 16 },
-  date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: 4, borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: 1, borderColor: T.line },
+  date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
   datePhone: { width: 112, height: 30 },
   errorPad: { paddingLeft: 36 },
 }));

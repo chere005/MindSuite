@@ -125,8 +125,10 @@ export const browserStorage = (page: Page) => page.evaluate(async () => ({
 }));
 
 /** On a phone the Day panel shows one tab at a time and opens on Schedule (it does so again after every load): this
- *  opens the To-do tab, where the add form and the rows are. A no-op where there is no tab bar. */
+ *  opens the To-do tab, where the add form and the rows are. A no-op where there is no tab bar, which can only be told once
+ *  the shell has drawn (right after a reload it has not). */
 export async function showTodos(page: Page) {
+  await expect(page.locator('#sidebar .date-row.selected')).toBeAttached();
   const tab = page.getByRole('tab', { name: 'To-do', exact: true });
   if (!(await tab.isVisible())) { return; }
   if ((await tab.getAttribute('aria-selected')) !== 'true') { await tab.click(); }
@@ -265,6 +267,8 @@ export const draftSpan = (page: Page) => page.locator('.day-ev.day-editing[data-
  */
 export async function showHalf(page: Page, half: 'am' | 'pm') {
   // A phone has the switch in the menu behind the hamburger (choosing closes it); a desktop has it on the Schedule heading.
+  // Which of the two it is can only be told once the shell has drawn (right after a reload it has not).
+  await expect(page.locator('#sidebar .date-row.selected')).toBeAttached();
   if (await page.locator('#menu').isVisible()) {
     const sched = page.locator('.day-sched');
     if ((await sched.getAttribute('data-half')) !== half) {

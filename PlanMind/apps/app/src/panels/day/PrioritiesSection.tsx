@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../../ring';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, type ViewStyle } from 'react-native';
@@ -10,7 +11,7 @@ import { InCount, InDelete, InError, InField, RESTORED, badColor, cancel, commit
 import type { Session } from '../../inplace/session';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
-import { Box, Btn, Txt, isWeb } from '../../ui';
+import { Box, Btn, RING_CSS, Txt, isWeb } from '../../ui';
 import { shellStyles } from '../../shell/Shell';
 import { stillSaving, useRowDrag, useRowDragItem, type RowDrag } from '../RowDrag';
 import { edits, NONE, type DayFields, type DayMeta } from './edits';
@@ -317,25 +318,25 @@ const ps = themed(() => StyleSheet.create({
   slot: { flexDirection: 'row' },
   wide: { position: 'absolute', top: 2, bottom: 2, left: 0, right: 0, zIndex: 2, flexDirection: 'row' },
   cell: {
-    flexGrow: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0, minHeight: 28, paddingVertical: 3, paddingHorizontal: 8, borderRadius: 6, borderWidth: 1,
+    flexGrow: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0, minHeight: 28, paddingVertical: ringPad(3), paddingHorizontal: ringPad(8), borderRadius: 6, borderWidth: RING,
     borderColor: 'transparent', ...Platform.select({ web: { textAlign: 'left' } as object, default: {} }),
   },
-  cellPhone: { minHeight: 0, paddingVertical: 0, paddingHorizontal: 6 },
+  cellPhone: { minHeight: 0, paddingVertical: 0, paddingHorizontal: ringPad(6) },
   blank: { backgroundColor: 'transparent', borderColor: 'transparent', ...Platform.select({ web: { cursor: 'cell' } as object, default: {} }) },
   cellText: { fontSize: 13, lineHeight: 17, minWidth: 0, flexShrink: 1, ...Platform.select({ web: { overflowWrap: 'anywhere' } as object, default: {} }) },
   cellTextPhone: { fontSize: 12, lineHeight: 15 },
   editing: {
-    position: 'relative', flexWrap: 'nowrap', borderColor: T.accent, gap: 6, ...Platform.select({ web: { boxShadow: `0 0 0 1px ${T.accent}`, cursor: 'text' } as object, default: {} }),
+    position: 'relative', flexWrap: 'nowrap', borderColor: T.accent, gap: 6, ...Platform.select({ web: { boxShadow: `0 0 0 calc(2px - ${RING_CSS}) ${T.accent}`, cursor: 'text' } as object, default: {} }),
   },
   input: { fontSize: 13, lineHeight: 17, paddingVertical: 1 },
   inputPhone: { fontSize: 16 },
   moves: { flexShrink: 0, flexDirection: 'row', gap: 2 },
-  move: { minWidth: 24, height: 24, paddingHorizontal: 4, borderWidth: 1, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  move: { minWidth: 24, height: 24, paddingHorizontal: ringPad(4), borderWidth: RING, borderColor: T.line, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   moveOff: { opacity: 0.35 },
   movesPhone: { gap: 4 },
   movePhone: { position: 'relative', minWidth: 32 },
   moveText: { fontSize: 13, lineHeight: 14 },
   // A message under a cell hangs below it instead of making the line taller.
-  error: { position: 'absolute', top: '100%', left: -1, right: -1, zIndex: 6, marginTop: 3, paddingVertical: 3, paddingHorizontal: 8, backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 6, fontSize: 11, lineHeight: 14 },
-  ghost: { position: 'absolute', opacity: 0.55, borderWidth: 1, borderRadius: 6, pointerEvents: 'none' },
+  error: { position: 'absolute', top: '100%', left: (isWeb ? 'calc(0px - var(--ring, 1px))' : -1) as number, right: (isWeb ? 'calc(0px - var(--ring, 1px))' : -1) as number, zIndex: 6, marginTop: 3, paddingVertical: ringPad(3), paddingHorizontal: ringPad(8), backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 6, fontSize: 11, lineHeight: 14 },
+  ghost: { position: 'absolute', opacity: 0.55, borderWidth: RING, borderRadius: 6, pointerEvents: 'none' },
 }));

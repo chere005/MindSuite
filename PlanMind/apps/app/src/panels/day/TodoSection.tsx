@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../../ring';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
@@ -473,7 +474,7 @@ function NewRow({ kit, s, line, nearEnd }: { kit: Kit; s: DaySession; line: numb
   );
 }
 
-const wideErr: ViewStyle = { position: 'absolute', top: '100%', left: 30, right: 0, zIndex: 6, marginTop: 2, paddingVertical: 3, paddingHorizontal: 8, borderWidth: 1, borderRadius: 6 };
+const wideErr: ViewStyle = { position: 'absolute', top: '100%', left: 30, right: 0, zIndex: 6, marginTop: 2, paddingVertical: ringPad(3), paddingHorizontal: ringPad(8), borderWidth: RING, borderRadius: 6 };
 const ts = themed(() => StyleSheet.create({
   secWide: { marginTop: 10, flexGrow: 3, flexShrink: 1, flexBasis: 'auto', flexDirection: 'column', minWidth: 0 },
   secPhone: { marginTop: 6, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minHeight: 0, flexDirection: 'column', minWidth: 0 },
@@ -510,7 +511,7 @@ const ts = themed(() => StyleSheet.create({
   editingError: { maxHeight: 'none' as never },
   fieldTitle: { paddingVertical: 3, fontSize: 14 },
   fieldPhone: { fontSize: 16 },
-  date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: 4, borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: 1, borderColor: T.line },
+  date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
   datePhone: { width: 112, height: 30 },
   errorWide: { ...wideErr, backgroundColor: T.surface, borderColor: T.line, fontSize: 11, lineHeight: 14 },
   errorAbove: { top: 'auto' as unknown as number, bottom: '100%', marginTop: 0, marginBottom: 2 },
@@ -520,7 +521,7 @@ const ts = themed(() => StyleSheet.create({
   noted: { flexBasis: 'auto', flexShrink: 0, maxHeight: 'none' as never, paddingBottom: 2 },
   moreRow: { flexDirection: 'row', gap: 8, marginTop: 6 },
   moreRowPhone: { flexShrink: 0, marginTop: 3 },
-  more: { minHeight: 28, paddingVertical: 2, paddingHorizontal: 10, borderWidth: 1, borderColor: T.line, borderRadius: 999, justifyContent: 'center' },
+  more: { minHeight: 28, paddingVertical: ringPad(2), paddingHorizontal: ringPad(10), borderWidth: RING, borderColor: T.line, borderRadius: 999, justifyContent: 'center' },
   morePhone: { minHeight: 26 },
   moreText: { fontSize: 12, color: T.dim },
 }));

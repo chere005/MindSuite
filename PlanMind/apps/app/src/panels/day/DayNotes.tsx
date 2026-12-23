@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../../ring';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { TextInput } from '../../Typography';
@@ -139,7 +140,7 @@ const ns = themed(() => StyleSheet.create({
   srOnly: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0, margin: 0 },
   lanes: { flexDirection: 'row', gap: 8 },
   lanesPhone: { flexGrow: 1, minHeight: 0 },
-  note: { flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: 'column', minWidth: 0, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1 },
+  note: { flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: 'column', minWidth: 0, paddingVertical: ringPad(6), paddingHorizontal: ringPad(8), borderRadius: 8, borderWidth: RING },
   notePhone: { flexGrow: 1, minHeight: 0 },
   name: { flexDirection: 'row', alignItems: 'center' },
   nameText: { fontSize: 11 },
@@ -159,6 +160,6 @@ const ns = themed(() => StyleSheet.create({
   off: { opacity: 0.5 },
   saveText: { color: T.accentInk, fontSize: 12, fontWeight: '600' },
   seg: { flexDirection: 'row', gap: 6, marginBottom: 8 },
-  segBtn: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 2, paddingHorizontal: 12, borderWidth: 1, borderColor: T.line, borderRadius: 999 },
+  segBtn: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: ringPad(2), paddingHorizontal: ringPad(12), borderWidth: RING, borderColor: T.line, borderRadius: 999 },
   segText: { fontSize: 12, color: T.text },
 }));

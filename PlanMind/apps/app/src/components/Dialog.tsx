@@ -1,3 +1,4 @@
+import { RING } from '../ring';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -49,6 +50,6 @@ const s = themed(() => StyleSheet.create({
   layer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   bottom: { justifyContent: 'flex-end' },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
-  box: { width: 340, maxWidth: '92%', backgroundColor: T.surface, borderWidth: 1, borderColor: T.line, borderRadius: 12 },
+  box: { width: 340, maxWidth: '92%', backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 12 },
   boxBottom: { width: '100%', maxWidth: '100%', borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
 }));
