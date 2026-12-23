@@ -17,6 +17,8 @@ if (typeof __DEV__ !== 'undefined' && __DEV__ && Platform.OS === 'web' && typeof
 // Keep the platform components, scaling, refs and nested rich-text inheritance.
 export const FONT = Platform.OS === 'web' ? '"Source Sans 3", sans-serif' : 'Source Sans 3';
 const family = { fontFamily: FONT };
+/** A phone's larger text widens a field's own minimum; it must still give way in a row, so what stands beside it stays whole. */
+const yields = { minWidth: 0 };
 
 /*
  * Text sizes on a phone layout (the owner, 2026-12-23): the sizes screens were written with are wide-layout sizes, and on a
@@ -78,5 +80,5 @@ export const Text = forwardRef<Text, TextProps>(function Text({ style, step, ...
 export const TextInput = forwardRef<TextInput, TextInputProps>(function TextInput({ style, step, ...props }, ref) {
   const phone = useContext(PhoneText);
   const sized = phone ? phoneTextStyle(StyleSheet.flatten(style), step, true) : null;
-  return <NativeInput {...props} ref={ref} style={sized ? [family, style, sized] : [family, style]} />;
+  return <NativeInput {...props} ref={ref} style={sized ? [family, yields, style, sized] : [family, style]} />;
 });
