@@ -49,7 +49,8 @@ export function DayCell({ c, phone, covered }: { c: MonthChoreCell; phone: boole
     <>
       <Btn className="wm-day-num" data={{ date: c.date }} label={label} aria={{ current: today ? 'date' : undefined }} onPress={open}
         style={hovered => [gs.num, phone && gs.numPhone, today ? gs.numToday : hovered ? gs.numHover : null, isWeb && ({ color: ink } as ViewStyle)]}>
-        <Txt style={[gs.numText, phone && gs.numTextPhone, !c.inMonth && gs.numOut, { color: ink }]}>{String(Number(c.date.slice(8)))}</Txt>
+        {/* The number's circle is a fixed shape: past 1.2 of the text setting its figures would be cut by it. */}
+        <Txt maxFontSizeMultiplier={phone ? 1.2 : undefined} style={[gs.numText, phone && gs.numTextPhone, !c.inMonth && gs.numOut, { color: ink }]}>{String(Number(c.date.slice(8)))}</Txt>
       </Btn>
       <Turns c={c} phone={phone} ctx={ctx} />
     </>
