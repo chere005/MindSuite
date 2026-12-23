@@ -260,3 +260,101 @@ test('checks start 20 s after launch and then every 12 hours, and stop on dispos
   controller.dispose();
   assert.equal(timers.every(timer => timer.cleared), true);
 });
+
+/** MindSuite with the other apps of the suite behind it (`before`, sister-updates.cjs's shape). */
+function withOthers({ next = '0.4.0', found, answers = [], fail = false, held = null }) {
+  const updater = new EventEmitter(), order = [], dialogs = [];
+  updater.checkForUpdates = async () => ({ isUpdateAvailable: next !== '0.3.0', updateInfo: { version: next } });
+  updater.downloadUpdate = async () => {
+    order.push('mindsuite');
+    if (fail) throw new Error('offline');
+    updater.emit('update-downloaded', { version: next });
+  };
+  const before = {
+    look: async ({ first }) => {
+      order.push(`look ${first}`);
+      return found && { text: found.text, ...(found.done && { run: async () => { order.push('sisters'); await held; return found.done; } }) };
+    },
+  };
+  const controller = createUpdater({
+    autoUpdater: updater, version: '0.3.0', getWindow: () => null, install: () => order.push('restart'), before,
+    dialog: { showMessageBox: async options => { dialogs.push(options); return { response: answers.shift() ?? 0 }; } },
+  });
+  return { controller, order, dialogs };
+}
+const behind = { text: 'These apps are updated first:\nCalMind 4.3.0 → 4.4.0', done: 'CalMind is now 4.4.0.' };
+
+test('the other apps are updated first and MindSuite last, after one question', async () => {
+  const { controller, order, dialogs } = withOthers({ found: behind });
+  await controller.check();
+  assert.deepEqual(order, ['look true', 'sisters', 'mindsuite', 'restart']);
+  assert.equal(dialogs.length, 2);
+  assert.equal(dialogs[0].detail, 'You have 0.3.0. These apps are updated first:\nCalMind 4.3.0 → 4.4.0\n\nUpdate now? They install right away. MindSuite installs when you restart, and your writing is saved first.');
+  assert.deepEqual(dialogs[0].buttons, ['Update', 'Later']);
+  assert.match(dialogs[1].detail, /^CalMind is now 4\.4\.0\.\n\nRestart to finish updating\./);
+});
+
+test('Later touches no app', async () => {
+  const { controller, order } = withOthers({ found: behind, answers: [1] });
+  await controller.check();
+  await controller.check();
+  assert.deepEqual(order, ['look true']);
+});
+
+test('with MindSuite current the background does not look at the other apps, and a press offers them', async () => {
+  const { controller, order, dialogs } = withOthers({ next: '0.3.0', found: { text: 'These apps have an update:\nCalMind 4.3.0 → 4.4.0', done: behind.done } });
+  await controller.check();
+  assert.deepEqual(order, []);
+  assert.equal(dialogs.length, 0);
+  await controller.check({ manual: true });
+  assert.deepEqual(order, ['look false', 'sisters']);
+  assert.equal(dialogs[0].detail, 'You have the latest version, 0.3.0. These apps have an update:\nCalMind 4.3.0 → 4.4.0');
+  assert.deepEqual(dialogs[0].buttons, ['Update', 'Later']);
+  assert.equal(dialogs[1].message, 'Your other apps');
+  assert.equal(dialogs[1].detail, behind.done);
+});
+
+test('a failed MindSuite download still says what happened to the other apps', async () => {
+  const { controller, dialogs } = withOthers({ found: behind, fail: true });
+  await controller.check();
+  assert.equal(dialogs.at(-1).detail, 'CalMind is now 4.4.0.\n\noffline');
+});
+
+test('with no other app behind, the question is the one it always was', async () => {
+  const { controller, dialogs } = withOthers({ found: null });
+  await controller.check();
+  assert.deepEqual(dialogs[0].buttons, ['Download', 'Later']);
+  assert.equal(dialogs[0].detail, 'You have 0.3.0. Download the update now? It installs when you restart, and your writing is saved first.');
+});
+
+test('a second press while the other apps update starts nothing beside them', async () => {
+  for (const next of ['0.4.0', '0.3.0']) {
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    const { controller, order, dialogs } = withOthers({ next, found: behind, held });
+    const first = controller.check({ manual: true });
+    await new Promise(resolve => setImmediate(resolve));
+    await controller.check({ manual: true });
+    assert.equal(dialogs.at(-1).message, 'Updating', next);
+    release();
+    await first;
+    assert.equal(order.filter(step => step.startsWith('look')).length, 1, next);
+    assert.equal(order.filter(step => step === 'sisters').length, 1, next);
+  }
+});
+
+test('Later on the other apps alone installs nothing', async () => {
+  const { controller, order, dialogs } = withOthers({ next: '0.3.0', found: behind, answers: [1] });
+  await controller.check({ manual: true });
+  assert.deepEqual(order, ['look false']);
+  assert.equal(dialogs.length, 1);
+});
+
+test('what happened to the other apps is said once, not at every later press', async () => {
+  const { controller, dialogs } = withOthers({ found: behind, answers: [0, 1, 1] });
+  await controller.check();
+  await controller.check({ manual: true });
+  assert.match(dialogs[1].detail, /^CalMind is now 4\.4\.0\./);
+  assert.match(dialogs[2].message, /is ready/);
+  assert.match(dialogs[2].detail, /^Restart to finish updating\./);
+});

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, session, shell, WebContentsView } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, powerSaveBlocker, session, shell, WebContentsView } = require('electron');
 const { appendFile } = require('node:fs/promises');
 const { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
@@ -20,6 +20,7 @@ const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./works
 const picker = require('./picker.js');
 const updater = require('./updater.cjs');
 const platform = require('./platform.cjs');
+const { createSisterUpdates, netFetch, programsFolder, system } = require('./sister-updates.cjs');
 
 function licenseItems() {
   const appDir = app.isPackaged ? process.resourcesPath : __dirname;
@@ -88,7 +89,7 @@ function start() {
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, queuedLayout, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSessions = new Map(), nativeSignins = new Map();
-  let suiteSignin = null, following = false;
+  let suiteSignin = null, following = false, updatingOthers = false;
   // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs), each in a
   // session of its own (NATIVE_APP_PARTITIONS). Their panes open the paths in NATIVE_PANE_PATHS.
   const NATIVE_APPS = { planmind: { app: 'planmind', name: 'PlanMind' }, taskmind: { app: 'taskmind', name: 'TaskMind' } };
@@ -284,7 +285,8 @@ function start() {
    * while nothing is typed in it; else at the next look.
    */
   async function followCalMind() {
-    if (closing || following || pending.has('calmind')) return;
+    // Not while the other apps are being updated: a copy of CalMind's archive then could be of a half-written one.
+    if (closing || following || updatingOthers || pending.has('calmind')) return;
     following = true;
     try {
       const view = views.get('calmind');
@@ -340,6 +342,21 @@ function start() {
     void appendFile(join(app.getPath('userData'), 'update.log'), `${new Date().toISOString()} ${level} ${text}\n`).catch(() => {});
   };
 
+  /** The other apps of the suite that are installed, updated before MindSuite itself (sister-updates.cjs). */
+  function sisterUpdates(team) {
+    const programs = programsFolder();
+    return programs && createSisterUpdates({
+      ...system, programs, team, fetch: netFetch(net), work: app.getPath('temp'), log: logUpdate,
+      // Under Rosetta this process is x64 on an Apple silicon Mac; the other apps are fetched for the computer.
+      arch: app.runningUnderARM64Translation ? 'arm64' : process.arch,
+      busy: on => {
+        updatingOthers = on;
+        if (window && !window.isDestroyed()) window.setProgressBar(on ? 2 : -1); // over 1: working, no amount to show
+        if (!on) void followCalMind();
+      },
+    });
+  }
+
   function startUpdates() {
     // Tests drive the real updater only against a loopback feed, and answer its prompts from MINDSUITE_UPDATE_ANSWERS
     // (comma separated button indexes). Without MINDSUITE_SMOKE_ROOT neither variable is read.
@@ -368,6 +385,7 @@ function start() {
       const answers = feed ? (process.env.MINDSUITE_UPDATE_ANSWERS || '').split(',').filter(Boolean).map(Number) : null;
       updates = updater.createUpdater({
         autoUpdater, version: app.getVersion(), log: logUpdate, firstCheckMs: feed ? 1000 : undefined,
+        before: testing ? null : sisterUpdates(signature?.team), // a test never looks for real apps
         dialog: answers ? { showMessageBox: async (...args) => {
           logUpdate('dialog', args.at(-1).message);
           return { response: answers.shift() ?? 0 };

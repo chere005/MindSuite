@@ -76,7 +76,7 @@ const resources = path.join(unsigned, 'Contents/Resources');
 const headerHash = plist('ElectronAsarIntegrity:Resources/app.asar:hash');
 checkMacArchive(resources, pkg, headerHash, [
   'shell.html', 'shell.js', 'shell-preload.cjs', 'apps.json', 'picker.js', 'calmind-host.cjs',
-  'appsignin.cjs', 'local-apps.cjs', 'mealmind-preload.cjs', 'acctmind-preload.cjs', 'updater.cjs', 'update-guard.cjs',
+  'appsignin.cjs', 'local-apps.cjs', 'mealmind-preload.cjs', 'acctmind-preload.cjs', 'updater.cjs', 'update-guard.cjs', 'sister-updates.cjs',
 ]);
 const runtime = path.join(resources, 'mindsuite-local');
 const readHosted = file => fs.readFileSync(path.join(runtime, file));
