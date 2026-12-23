@@ -27,13 +27,14 @@ export type BarTitle = { size: number; gap: number; nameWidth: number; /** The t
 /**
  * `titles` are the tabs' titles as drawn at TITLE_SIZE, in order; `name` the pill's name as drawn, or null. The largest size
  * that fits wins, closing the gaps before stepping down. When 20 does not fit either, the pill's name gives up the difference;
- * when that is not enough, every tab's title moves to a line of its own, at full size.
+ * when that is not enough, every tab's title moves to a line of its own, at full size. `handed` is the size a chosen one is written
+ * as: less than it where the text setting is large enough to take back part of a phone's larger size (Typography.tsx).
  */
-export function fitBarTitle(width: number, fit: BarFit, titles: number[], name: number | null, nameLimit: number, least = LEAST_NAME): BarTitle {
+export function fitBarTitle(width: number, fit: BarFit, titles: number[], name: number | null, nameLimit: number, least = LEAST_NAME, handed: (size: number) => number = (size) => size): BarTitle {
   const full = name === null ? null : Math.min(name, nameLimit);
   const pill = full === null ? TARGET : Math.max(TARGET, full + PILL_AROUND_NAME);
   const short = (size: number, gap: number) => Math.max(0, ...fit.tabs.map((tab, i) =>
-    Math.ceil(titles[i]! * size / TITLE_SIZE) + 1 - (width - SIDES - fit.left * (TARGET + gap) - gap - tab.controls * (TARGET + gap) - pill)));
+    Math.ceil(titles[i]! * handed(size) / TITLE_SIZE) + 1 - (width - SIDES - fit.left * (TARGET + gap) - gap - tab.controls * (TARGET + gap) - pill)));
   for (const size of SIZES) {
     for (const gap of GAPS) if (short(size, gap) === 0) return { size, gap, nameWidth: nameLimit, stacked: false };
   }

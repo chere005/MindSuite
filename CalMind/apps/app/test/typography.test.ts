@@ -8,7 +8,7 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios' }, Text: 'Text', TextInput: 'TextInput', StyleSheet: { flatten: (s: unknown) => s, create: (styles: unknown) => styles },
 }));
 
-const { PHONE_STEPS, phoneSize, phoneInputSize, phoneTextStyle } = await import('../src/Typography');
+const { PHONE_STEPS, phoneSize, phoneInputSize, phoneTextStyle, fittedSize } = await import('../src/Typography');
 
 test('every written size lands on its step', () => {
   const table: [number[], number][] = [
@@ -62,4 +62,27 @@ test('the same input gives the same registered style, never a fresh object', () 
   expect(phoneTextStyle(undefined, 'body')).toBe(phoneTextStyle({ fontSize: 14 }, 'body'));
   expect(phoneTextStyle({ fontSize: 11, textTransform: 'uppercase' })).toBe(phoneTextStyle({ fontSize: 11, textTransform: 'uppercase' }));
   expect(phoneTextStyle({ fontSize: 14 })).not.toBe(phoneTextStyle({ fontSize: 14, lineHeight: 21 }));
+});
+
+test('past 1.2 the text setting takes back the phone\'s larger size, and text is never smaller than the wide one', () => {
+  const scales = [1, 1.2, 1.235, 1.35, 1.8, 2.2];
+  for (const written of [9, 11, 12, 13, 14, 15, 16, 17, 18, 20, 24, 28]) {
+    const mapped = phoneSize(written);
+    let before = 0;
+    for (const scale of scales) {
+      const drawn = fittedSize(mapped, written, scale) * scale;
+      expect(drawn, `${written} at ${scale}`).toBeGreaterThanOrEqual(written * scale - 0.01);
+      expect(drawn).toBeLessThanOrEqual(Math.max(mapped * 1.2, written * scale) + 0.01);
+      expect(drawn).toBeGreaterThanOrEqual(before - 0.01);
+      if (scale <= 1.2) expect(fittedSize(mapped, written, scale)).toBe(mapped);
+      before = drawn;
+    }
+  }
+  // An element that stops following the setting stops here too.
+  expect(fittedSize(15, 13, 2.2, 1.2)).toBe(15);
+  expect(fittedSize(18, 14, 2, 1.35)).toBeCloseTo(Math.max(18 * 1.2, 14 * 1.35) / 1.35, 2);
+  // The line shrinks with the size and keeps room for the letters.
+  const style = phoneTextStyle({ fontSize: 14, lineHeight: 16 }, undefined, false, 2)!;
+  expect(style.lineHeight!).toBeGreaterThanOrEqual(style.fontSize! * 1.26);
+  expect(phoneTextStyle({ fontSize: 14, lineHeight: 21 }, undefined, false, 1)).toEqual({ fontSize: 15, lineHeight: 23 });
 });

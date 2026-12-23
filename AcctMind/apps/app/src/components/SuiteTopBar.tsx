@@ -2,7 +2,7 @@
 import { RING, useRingPx } from '../ring';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { FONT, Text, usePhoneText } from '../Typography';
+import { FONT, fittedSize, Text, usePhoneText } from '../Typography';
 import { fitBarTitle, PILL_NAME_SIZE, TITLE_SIZE, type BarFit } from './barfit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -44,10 +44,13 @@ export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, c
     ...titles.map((text) => ({ text, size: TITLE_SIZE, weight: '800' as const })),
     ...names.map((text) => ({ text, size: PILL_NAME_SIZE, weight: '600' as const, cap: NAME_SCALE })),
   ]);
+  // A large text setting takes back part of the phone's larger title, as it does of every text.
+  const handed = (size: number) => fittedSize(size, PAGE_TITLE, fontScale || 1);
   const fitted = phone && fit && widths
-    ? fitBarTitle(width, fit, widths.slice(0, titles.length), names.length ? widths[titles.length]! : null, nameLimit, larger ? nameLimit : undefined)
+    ? fitBarTitle(width, fit, widths.slice(0, titles.length), names.length ? widths[titles.length]! : null, nameLimit, larger ? nameLimit : undefined, handed)
     : null;
-  const sized = fitted ? titleSizes[fitted.size as keyof typeof titleSizes] : null;
+  const titleSize = fitted ? handed(fitted.size) : null;
+  const sized = !fitted ? null : titleSize === fitted.size ? titleSizes[fitted.size as keyof typeof titleSizes] : { fontSize: titleSize! };
   const step = fitted ? 'keep' as const : undefined;
   const close = fitted && !fitted.stacked ? { gap: fitted.gap } : null;
   const stacked = !!fitted?.stacked;
@@ -57,7 +60,7 @@ export function TopBarFrame({ title, titleTestID, titleAfter, titleNode, left, c
         {titleAfter}
       </View>
     : <Text step={step} testID={titleTestID} style={[s.title, { color: colors.text }, sized]} numberOfLines={1}>{title}</Text>;
-  return <BarNameWidth.Provider value={fitted?.nameWidth ?? null}><BarTitleSize.Provider value={fitted?.size ?? null}>
+  return <BarNameWidth.Provider value={fitted?.nameWidth ?? null}><BarTitleSize.Provider value={titleSize}>
     {measurers}
     {stacked && <View testID="suite-topbar-title" style={[s.stackedTitle, { backgroundColor: colors.background }]}>{heading}</View>}
     <View testID="suite-topbar" style={[s.bar, { backgroundColor: colors.background }, close]}>
@@ -264,6 +267,9 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
     </Modal>}
   </>;
 }
+
+/** The page title's size in a wide layout, which the phone's sizes stand in for. */
+const PAGE_TITLE = 24;
 
 /** How far the account button's name follows the text size setting. */
 const NAME_SCALE = 1.2;
