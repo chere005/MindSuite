@@ -329,14 +329,14 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 onPress={() => setClock24(false)}
                 style={[s.clockOpt, !clock24 && s.clockOptOn]}
               >
-                <Text style={[s.clockOptText, !clock24 && s.clockOptTextOn]}>12h</Text>
+                <Text maxFontSizeMultiplier={1.35} style={[s.clockOptText, !clock24 && s.clockOptTextOn]}>12h</Text>
               </Pressable>
               <Pressable
                 testID="clock-24"
                 onPress={() => setClock24(true)}
                 style={[s.clockOpt, clock24 && s.clockOptOn]}
               >
-                <Text style={[s.clockOptText, clock24 && s.clockOptTextOn]}>24h</Text>
+                <Text maxFontSizeMultiplier={1.35} style={[s.clockOptText, clock24 && s.clockOptTextOn]}>24h</Text>
               </Pressable>
             </View>
           </View>
@@ -434,7 +434,7 @@ const s = themed(() => StyleSheet.create({
   who: { color: T.dim, fontSize: 13 },
   themeRow: { flexDirection: 'row', gap: 12, justifyContent: 'center', marginTop: 4 },
   clockRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
-  clockLabel: { color: T.text, fontSize: 14 },
+  clockLabel: { color: T.text, fontSize: 14, flexShrink: 1 },
   clockSeg: { flexDirection: 'row', borderWidth: RING, borderColor: T.line, borderRadius: 999, overflow: 'hidden' },
   // paddingVertical 9, not 6: at 6 both segments measured 28pt tall, under the
   // 30 the tap-target sweep calls awkward. Real padding rather than a
