@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -230,11 +231,11 @@ const styles = StyleSheet.create({
   hint: { color: T.dim, fontSize: 13, lineHeight: 18 },
   input: {
     minHeight: TAP, color: T.text, fontSize: 14, backgroundColor: T.card,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint, borderRadius: 8, paddingHorizontal: SPACE.md,
+    borderWidth: RING, borderColor: T.faint, borderRadius: 8, paddingHorizontal: ringPad(SPACE.md),
   },
   locked: { color: T.dim },
   pickValue: { color: T.text, fontSize: 14 },
-  picker: { backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint, borderRadius: 8, overflow: 'hidden' },
+  picker: { backgroundColor: T.card, borderWidth: RING, borderColor: T.faint, borderRadius: 8, overflow: 'hidden' },
   filter: {
     minHeight: TAP, color: T.text, fontSize: 14, paddingHorizontal: SPACE.md,
     borderBottomColor: T.cardEdge, borderBottomWidth: StyleSheet.hairlineWidth,

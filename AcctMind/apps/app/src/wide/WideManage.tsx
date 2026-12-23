@@ -1,3 +1,4 @@
+import { RING, ringPad } from '../ring';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -152,14 +153,14 @@ const styles = StyleSheet.create({
   name: { flex: 1, minWidth: 0, color: T.text, fontSize: 15, fontWeight: '600' },
   dim: { color: T.dim, fontSize: 13, lineHeight: 19 },
   form: {
-    padding: SPACE.md, gap: SPACE.md, backgroundColor: T.bg, borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge, marginBottom: SPACE.sm,
+    padding: ringPad(SPACE.md), gap: SPACE.md, backgroundColor: T.bg, borderRadius: 10,
+    borderWidth: RING, borderColor: T.cardEdge, marginBottom: SPACE.sm,
   },
   field: { gap: SPACE.xs },
   label: { color: T.text, fontSize: 13, fontWeight: '600' },
   input: {
-    minHeight: TAP, paddingHorizontal: SPACE.md, backgroundColor: T.field, color: T.text,
-    fontSize: 15, borderRadius: 8, borderWidth: 1, borderColor: T.faint,
+    minHeight: TAP, paddingHorizontal: ringPad(SPACE.md), backgroundColor: T.field, color: T.text,
+    fontSize: 15, borderRadius: 8, borderWidth: RING, borderColor: T.faint,
   },
   palette: { flexDirection: 'row', flexWrap: 'wrap' },
   swatch: { height: TAP, width: TAP, alignItems: 'center', justifyContent: 'center' },

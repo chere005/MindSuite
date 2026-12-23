@@ -25,6 +25,7 @@
  * wants a phone file picker, the dependency goes in then and this screen
  * grows one branch.
  */
+import { RING, ringPad } from './ring';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -478,14 +479,14 @@ const styles = StyleSheet.create({
   },
   pick: { paddingVertical: SPACE.sm },
   paste: {
-    color: T.text, fontSize: 13, backgroundColor: T.card, borderRadius: 8, padding: SPACE.sm,
-    minHeight: 96, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    color: T.text, fontSize: 13, backgroundColor: T.card, borderRadius: 8, padding: ringPad(SPACE.sm),
+    minHeight: 96, borderWidth: RING, borderColor: T.cardEdge,
   },
   accounts: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs },
   acct: {
-    paddingHorizontal: SPACE.md, minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
+    paddingHorizontal: ringPad(SPACE.md), minHeight: TAP, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm,
     maxWidth: '100%', borderRadius: TAP / 2,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   acctOn: { backgroundColor: T.card, borderColor: T.accent },
   acctText: { color: T.text, fontSize: 14, flexShrink: 1 },
@@ -508,8 +509,8 @@ const styles = StyleSheet.create({
   },
   btn: {
     minHeight: TAP, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge, marginTop: SPACE.sm,
-    paddingHorizontal: SPACE.md,
+    borderWidth: RING, borderColor: T.cardEdge, marginTop: SPACE.sm,
+    paddingHorizontal: ringPad(SPACE.md),
   },
   btnText: { color: T.text, fontSize: 15, textAlign: 'center' },
   btnGo: { backgroundColor: T.accent, borderColor: T.accent },

@@ -3,6 +3,7 @@
  * fields. The state and every rule live in `useTxnForm` (TransactionForm.tsx),
  * which the wide layout's detail pane renders too.
  */
+import { RING, ringPad } from './ring';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -75,8 +76,8 @@ const styles = StyleSheet.create({
   },
   barBtn: { minHeight: TAP, minWidth: 72, justifyContent: 'center', paddingHorizontal: SPACE.sm },
   pill: {
-    height: 34, borderRadius: 999, paddingHorizontal: SPACE.md, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: T.card, borderWidth: 1, borderColor: T.cardEdge,
+    height: 34, borderRadius: 999, paddingHorizontal: ringPad(SPACE.md), alignItems: 'center', justifyContent: 'center',
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   pillSave: { backgroundColor: T.accent, borderColor: T.accent },
   barText: { color: T.text, fontSize: 15, fontWeight: '600' },

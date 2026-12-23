@@ -1,4 +1,5 @@
 /** Suite presentation only: apps supply their identity, colors and actions. */
+import { RING, useRingPx } from '../ring';
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../Typography';
@@ -155,8 +156,9 @@ export function AccountMenu({ colors, username, label, statusColor, statusLabel,
   const edgeRight = window.width - insets.right - 8;
   const width = Math.min(216, Math.max(0, edgeRight - edgeLeft));
   const usernameWidth = window.width <= 420 ? 64 : window.width <= 600 ? 96 : 160;
+  const ringPx = useRingPx();
   const maxHeight = Math.max(0, window.height - insets.top - insets.bottom - 16);
-  const contentHeight = Math.max(0, maxHeight - 2);
+  const contentHeight = Math.max(0, maxHeight - 2 * ringPx);
   const height = Math.min(menuHeight || items.length * 44 + 10, maxHeight);
   const left = Math.max(edgeLeft, Math.min((anchor ? anchor.x + anchor.w : edgeRight) - width, edgeRight - width));
   const top = Math.max(insets.top + 8, Math.min(anchor ? anchor.y + anchor.h + 6 : insets.top + 60, window.height - insets.bottom - 8 - height));
@@ -204,7 +206,7 @@ const s = StyleSheet.create({
   titleBox: { flex: 1, minWidth: 0, justifyContent: 'center' },
   controls: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
   target: { width: TOP_BAR_TARGET, height: TOP_BAR_TARGET, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  ring: { width: TOP_BAR_FACE, height: TOP_BAR_FACE, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  ring: { width: TOP_BAR_FACE, height: TOP_BAR_FACE, borderRadius: 16, borderWidth: RING, alignItems: 'center', justifyContent: 'center' },
   pickerRing: { position: 'absolute' },
   rule: { height: StyleSheet.hairlineWidth, marginBottom: 10 },
   accountTarget: { minWidth: 44, height: 44, justifyContent: 'center', alignItems: 'center', flexShrink: 0 },
@@ -212,7 +214,7 @@ const s = StyleSheet.create({
   username: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
   chevron: { width: 7, height: 7, borderBottomWidth: 1.5, borderRightWidth: 1.5, transform: [{ translateY: -2 }, { rotate: '45deg' }] },
   backdrop: { flex: 1 },
-  menu: { position: 'absolute', borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
+  menu: { position: 'absolute', borderWidth: RING, borderRadius: 12, overflow: 'hidden' },
   menuContent: { padding: 4 },
   menuRow: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   menuText: { fontSize: 14, fontWeight: '600', flex: 1 },

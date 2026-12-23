@@ -4,6 +4,7 @@
  * with the shown rows' count and totals, and — when the ledger is editable —
  * the quick-entry row on top. Every rule is core's (`ledgerTable`, `quickDraft`).
  */
+import { RING, ringPad } from '../ring';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -374,10 +375,10 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10, flexWrap: 'wrap' },
   h1: { color: T.text, fontSize: 15, fontWeight: '500', flexShrink: 1 },
   search: {
-    width: 180, minHeight: 32, borderRadius: 16, paddingHorizontal: 12, color: T.text, fontSize: 14,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint,
+    width: 180, minHeight: 32, borderRadius: 16, paddingHorizontal: ringPad(12), color: T.text, fontSize: 14,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.faint,
   },
-  toggle: { minHeight: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
+  toggle: { minHeight: 32, paddingHorizontal: ringPad(14), borderRadius: 16, justifyContent: 'center', borderWidth: RING, borderColor: T.faint },
   toggleOn: { backgroundColor: 'rgba(10,132,255,0.28)', borderColor: T.accent },
   toggleText: { color: T.text, fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: ROW_PADDING, gap: COLUMN_GAP },
@@ -405,8 +406,8 @@ const styles = StyleSheet.create({
   quickWrap: { backgroundColor: 'rgba(10,132,255,0.08)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.accent },
   quick: { minHeight: 44 },
   cell: {
-    minHeight: 30, borderRadius: 6, paddingHorizontal: 8, color: T.text, fontSize: 14,
-    backgroundColor: T.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint,
+    minHeight: 30, borderRadius: 6, paddingHorizontal: ringPad(8), color: T.text, fontSize: 14,
+    backgroundColor: T.bg, borderWidth: RING, borderColor: T.faint,
   },
   acctCell: { justifyContent: 'center' },
   hint: { color: T.dim, fontSize: 12 },

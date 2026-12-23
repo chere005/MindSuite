@@ -40,7 +40,7 @@ The owner's ledger, CalMind's architecture (`~/GIT/CalMind`). See README.md, ARC
 - **`npm run dtp` / `npm run tdtp`** (`tools/dtp.sh`, `tools/tdtp.sh`), in order:
   0. **dtp is fast, tdtp thorough**: none named = web only for dtp, iOS + Android for tdtp (`--ios`/`--android` pick, `--web` = none).
   1. **Test** (tdtp only): `npm test`, all of it, first.
-  2. **Deploy**: `./deploy.sh --quick` (dtp) or `./deploy.sh` (tdtp); both write sandbox then production, with gates (quick = seconds-cost gates plus spot test). tdtp skips the repeat gesture suite when the export keys (`tools/dist-key.mjs`) match what `npm test` ran.
+  2. **Deploy**: `./deploy.sh --quick` (dtp) or `./deploy.sh` (tdtp); both write sandbox then production, with gates (quick = seconds-cost gates plus spot test), and both measure rounded corners before anything is uploaded (quick three scales, full all fourteen; no way to skip it). tdtp skips the repeat gesture suite when the export keys (`tools/dist-key.mjs`) match what `npm test` ran.
   3. **Tag**: annotated, at the new version, bare.
   4. **Push**: `git push --atomic origin main refs/tags/AcctMind/<version>` (on rejection the local tag comes off), then `../tools/mindsuite-release.mjs record AcctMind <tag>`.
   5. **Devices**: iOS to phone, Android to emulator, AFTER the push, reported not fatal.
@@ -69,6 +69,7 @@ npx playwright test --ui                             # watchable
 - Run the narrowest test that can still fail; `npm test` takes minutes.
 - e2e refuses a stale export (`e2e/freshness.ts` vs `dist/build.json`): after any source edit run `npm run export:web` first, or `npm run test:e2e`; `test:e2e:fast` skips the export.
 - No linter or formatter. `npm run typecheck` = three projects (core, core tests, app).
+- **Rounded outlines**: the border of anything with a radius is `RING` and its padding `ringPad(n)` (`apps/app/src/ring.ts`), never `1` or a hairline; selected changes the colour, not the width. `npm run test:round` (`playwright.round.config.ts`, `e2e/roundcorners.round.ts`, port 8799) walks every screen at every display scale and measures each corner with AgentSuite's round-check (`AGENTSUITE_DIR`; `ACCTMIND_ROUND=quick` for three scales, `ACCTMIND_ROUND_OUT` for crops of what failed). A new control or state gets a stop in that walk in the same change.
 
 ## Traps
 

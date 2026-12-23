@@ -1,3 +1,4 @@
+import { RING, ringPad } from './ring';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
@@ -81,8 +82,8 @@ const styles = StyleSheet.create({
   // reads at; the height is still TAP, which is the target.
   assign: {
     flexDirection: 'row', alignItems: 'center', gap: 2,
-    borderRadius: 999, paddingHorizontal: 5, paddingVertical: 6,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderRadius: 999, paddingHorizontal: ringPad(5), paddingVertical: ringPad(6),
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   // Dimmed AND disabled with nothing picked — Delete's rule, for Delete's
   // reason: a live control that does nothing is the one that gets pressed

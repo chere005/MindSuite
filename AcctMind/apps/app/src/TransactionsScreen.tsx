@@ -2,6 +2,7 @@
  * The one screen: a header that says Transactions, the running total, the
  * list, and the + that opens the form.
  */
+import { RING, ringPad } from './ring';
 import {
   createContext, memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
@@ -1946,8 +1947,8 @@ const styles = StyleSheet.create({
    */
   inlineAmountRow: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
-    paddingLeft: 3, paddingRight: SPACE.xs, borderRadius: 8,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    paddingLeft: ringPad(3), paddingRight: ringPad(SPACE.xs), borderRadius: 8,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   /*
    * LEFT-aligned, and a fixed width rather than a minimum.
@@ -1970,7 +1971,7 @@ const styles = StyleSheet.create({
   inlineSign: {
     width: 22, height: 22, borderRadius: 11,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: T.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.bg, borderWidth: RING, borderColor: T.cardEdge,
   },
   inlineSignOn: { backgroundColor: T.accent, borderColor: T.accent },
   inlineSignText: { color: T.dim, fontSize: 13, fontWeight: '600' },
@@ -1980,7 +1981,7 @@ const styles = StyleSheet.create({
   action: {
     width: 30, height: 30, borderRadius: 15,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   actionDanger: { backgroundColor: T.danger, borderColor: T.danger },
   /*

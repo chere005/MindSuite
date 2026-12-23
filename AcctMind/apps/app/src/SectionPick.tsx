@@ -6,6 +6,7 @@
  * Budget — because they are the same gesture on the same shape of record,
  * and two copies would drift the moment one of them got a feature.
  */
+import { RING } from './ring';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
 import { CheckMark } from './components/CheckMark';
@@ -142,13 +143,13 @@ const styles = StyleSheet.create({
   hit: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
   ring: {
     width: 32, height: 32, borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderWidth: RING, borderColor: T.cardEdge,
     backgroundColor: T.card, alignItems: 'center', justifyContent: 'center',
   },
   backdrop: { flex: 1, backgroundColor: '#00000088' },
   menu: {
     marginHorizontal: SPACE.lg, maxHeight: 420, borderRadius: 14,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
     overflow: 'hidden',
   },
   row: {

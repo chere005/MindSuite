@@ -10,6 +10,7 @@
  * a tick and the word "Synced" would be lying about it — so this one says
  * when it last had a peer and what it is waiting for.
  */
+import { RING, ringPad } from './ring';
 import { useCallback, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -225,8 +226,8 @@ const styles = StyleSheet.create({
   label: { color: T.dim, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.5 },
   hint: { color: T.dim, fontSize: 14, lineHeight: 20 },
   codeBox: {
-    backgroundColor: T.card, borderRadius: 12, padding: SPACE.lg, gap: SPACE.sm,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderRadius: 12, padding: ringPad(SPACE.lg), gap: SPACE.sm,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   code: {
     color: T.text, fontSize: 20, fontWeight: '600', letterSpacing: 1,
@@ -236,14 +237,14 @@ const styles = StyleSheet.create({
   copyBtn: {
     minHeight: TAP, justifyContent: 'center', alignItems: 'center',
     borderRadius: 10, backgroundColor: T.field,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   copyText: { color: T.accent, fontSize: 16, fontWeight: '600' },
   joinBox: { gap: SPACE.sm },
   input: {
     minHeight: TAP, backgroundColor: T.field, borderRadius: 10, color: T.text,
-    paddingHorizontal: SPACE.md, fontSize: 17,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    paddingHorizontal: ringPad(SPACE.md), fontSize: 17,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   button: {
     minHeight: TAP, justifyContent: 'center', alignItems: 'center',

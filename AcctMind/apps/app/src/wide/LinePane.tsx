@@ -6,6 +6,7 @@
  * No snooze control: the Budget table's Snooze box is the one place it is
  * set (it writes at once), and Save passes the line's current state through.
  */
+import { RING, ringPad } from '../ring';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
@@ -136,12 +137,12 @@ const styles = StyleSheet.create({
   dim: { color: T.dim, fontSize: 13 },
   err: { color: T.danger, fontSize: 12 },
   input: {
-    backgroundColor: T.bg, color: T.text, fontSize: 14, minHeight: 36, borderRadius: 8, paddingHorizontal: 12,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint,
+    backgroundColor: T.bg, color: T.text, fontSize: 14, minHeight: 36, borderRadius: 8, paddingHorizontal: ringPad(12),
+    borderWidth: RING, borderColor: T.faint,
   },
   right: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 12, minHeight: 30, justifyContent: 'center', borderRadius: 15, borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
+  chip: { paddingHorizontal: ringPad(12), minHeight: 30, justifyContent: 'center', borderRadius: 15, borderWidth: RING, borderColor: T.faint },
   chipOn: { backgroundColor: 'rgba(10,132,255,0.28)', borderColor: T.accent },
   chipText: { color: T.text, fontSize: 13 },
   spend: { gap: 2 },

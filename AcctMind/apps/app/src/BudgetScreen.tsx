@@ -25,6 +25,7 @@
  * gesture the Transactions tab already uses, so the two tabs stop disagreeing
  * about what a pencil means.
  */
+import { RING, ringPad } from './ring';
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -1616,7 +1617,7 @@ const styles = StyleSheet.create({
    */
   del: {
     width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderWidth: RING, borderColor: T.cardEdge,
     marginLeft: SPACE.sm,
   },
   /*
@@ -1670,8 +1671,8 @@ const styles = StyleSheet.create({
   rowPicked: { backgroundColor: T.card },
   assignmentOverlay: { flex: 1 },
   assignmentMenu: {
-    position: 'absolute', backgroundColor: T.card, borderRadius: 12, padding: SPACE.md,
-    borderColor: T.cardEdge, borderWidth: StyleSheet.hairlineWidth,
+    position: 'absolute', backgroundColor: T.card, borderRadius: 12, padding: ringPad(SPACE.md),
+    borderColor: T.cardEdge, borderWidth: RING,
     shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 14, shadowOffset: { width: 0, height: 5 },
     elevation: 8,
   },

@@ -114,6 +114,73 @@ else
   ok "no broken copy reached ssh, rsync or scp"
 fi
 
+# --- rounded corners -------------------------------------------------------
+#
+# The owner has reported pixelated corners again and again (2026-12-22), so no
+# lane may ship without measuring them. Here the REAL script runs, unbroken,
+# in a scratch folder, and it is the check that varies: this npx answers as
+# Playwright does for the scales it was asked for (GUARD_ROUND overrides it),
+# and passes every other browser run.
+cat > "$TMP/bin/npx" <<'EOF'
+#!/bin/sh
+echo "npx $*" >> "$GUARD_LOG"
+case "$*" in *playwright.round.config.ts*) ;; *) exit 0 ;; esac
+[ -n "${CI:-}" ] || echo "ROUND reuses a server" >> "$GUARD_LOG"
+echo "ROUND ${ACCTMIND_ROUND:-unset}" >> "$GUARD_LOG"
+case "${GUARD_ROUND:-pass}" in
+  fail)    echo "  1 failed"; exit 1 ;;
+  crash)   echo "  14 passed (9s)"; echo "  3 passed (9s)"; exit 1 ;;
+  nothing) exit 0 ;;
+  short)   echo "  2 passed (9s)"; exit 0 ;;
+  three)   echo "  3 passed (9s)"; exit 0 ;;
+esac
+case "$*" in *--project*|*--grep*|*--shard*|*--list*) echo "  1 passed (9s)"; exit 0 ;; esac
+if [ "${ACCTMIND_ROUND:-}" = quick ]; then echo "  3 passed (9s)"; else echo "  14 passed (9s)"; fi
+EOF
+cp "$ROOT/deploy.sh" "$TMP/deploy-real.sh"
+printf '%s\n' 'SSH_DEST="nobody@example.invalid"' 'SITE_URL="https://example.invalid"' > "$TMP/deploy.conf"
+GUARD_LOG="$TMP/round.log"; export GUARD_LOG
+# corners <label> <stops|goes on> <what the check does> <scales it must ask for> <args...>
+corners() {
+  label=$1; want=$2; says=$3; scales=$4; shift 4
+  : > "$GUARD_LOG"; : > "$TMP/called.log"
+  if (cd "$TMP" && GUARD_ROUND="$says" sh "$TMP/deploy-real.sh" "$@" > "$TMP/out.txt" 2>&1); then :; fi
+  # "exporting for" is the first line past the gates; the export then stops the run, since the stubbed build has no base path.
+  if ! grep -qx "ROUND $scales" "$GUARD_LOG" || [ "$(grep -c '^ROUND' "$GUARD_LOG")" != 1 ]; then
+    bad "$label" "the check was not asked for once, at its own port, with scales '$scales': $(grep '^ROUND' "$GUARD_LOG" | tr '\n' ' ')"
+  elif [ "$want" = "goes on" ]; then
+    if grep -q 'exporting for' "$TMP/out.txt"; then ok "$label"; else bad "$label" "it stopped: $(tail -2 "$TMP/out.txt" | tr '\n' ' ')"; fi
+  elif grep -q 'exporting for' "$TMP/out.txt" || grep -qE '^(ssh|rsync|scp|curl) ' "$TMP/called.log"; then
+    bad "$label" "it went on past the check"
+  elif grep -q 'guard: the rounded-corner check did not pass' "$TMP/out.txt"; then
+    ok "$label"
+  else
+    bad "$label" "it stopped, but not at the rounded-corner check: $(tail -2 "$TMP/out.txt" | tr '\n' ' ')"
+  fi
+}
+for target in "" --test-only --prod-only --dry-run; do
+  corners "a pixelated corner stops deploy.sh $target"         stops fail all   $target
+  corners "a pixelated corner stops deploy.sh --quick $target" stops fail quick --quick $target
+done
+corners "a check that fails after printing a pass stops it"    stops crash   all
+corners "a check that measured nothing stops it"               stops nothing all
+corners "a check that measured nothing stops --quick"          stops nothing quick --quick
+corners "two of the three quick scales are not enough"         stops short   quick --quick
+corners "the three quick scales are not enough for a full run" stops three   all
+corners "smooth corners at every scale let it go on"           "goes on" pass all
+corners "smooth corners at the three quick scales let --quick go on" "goes on" pass quick --quick
+ACCTMIND_ROUND=quick; export ACCTMIND_ROUND
+corners "an inherited ACCTMIND_ROUND=quick does not narrow a full run" "goes on" pass all
+unset ACCTMIND_ROUND
+
+# The lanes hand over to deploy.sh: dtp to the quick one, tdtp to the full one, and tagging only follows a deploy that passed.
+if [ "$(grep -E '^ *\./deploy\.sh' "$ROOT/tools/dtp.sh" | sed 's/^ *//' | tr '\n' '|')" = './deploy.sh|./deploy.sh --quick|' ] &&
+   grep -q '^set -e$' "$ROOT/tools/dtp.sh" && grep -q 'dtp\.sh" --full' "$ROOT/tools/tdtp.sh"; then
+  ok "dtp and tdtp go through deploy.sh, tdtp through all of it"
+else
+  bad "dtp and tdtp go through deploy.sh, tdtp through all of it"
+fi
+
 # --- the rules that are text, not control flow -----------------------------
 #
 # These read the REAL script. A guard expressed as an rsync flag is still a

@@ -12,6 +12,7 @@
  * differently in one row is a thing a person notices without being able to
  * say why.
  */
+import { RING } from './ring';
 import { Modal, Pressable, StyleSheet } from 'react-native';
 import { Text } from './Typography';
 import { CheckMark } from './components/CheckMark';
@@ -91,7 +92,7 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#00000088' },
   menu: {
     marginHorizontal: SPACE.lg, borderRadius: 14,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
     overflow: 'hidden',
   },
   row: {

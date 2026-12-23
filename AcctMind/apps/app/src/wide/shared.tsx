@@ -1,4 +1,5 @@
 /** Small pieces the wide screens share. Presentation only. */
+import { RING, ringPad } from '../ring';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -62,8 +63,8 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
 
 export const s = StyleSheet.create({
   btn: {
-    minHeight: 32, paddingHorizontal: 14, borderRadius: 999, justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint, backgroundColor: T.bg,
+    minHeight: 32, paddingHorizontal: ringPad(14), borderRadius: 999, justifyContent: 'center',
+    borderWidth: RING, borderColor: T.faint, backgroundColor: T.bg,
   },
   btnPrimary: { backgroundColor: T.accent, borderColor: T.accent },
   btnDanger: { borderColor: T.danger },

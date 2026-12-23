@@ -34,6 +34,7 @@
  * count rather than in a bar of its own. It is a string because the bar does
  * no arithmetic: `selectedTotal` is core's and the screen has already asked.
  */
+import { RING, ringPad } from './ring';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
@@ -190,13 +191,13 @@ const styles = StyleSheet.create({
   // SELECTION; Delete acts on the things selected, and the size says which
   // is which before the words are read.
   pick: {
-    borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderRadius: 999, paddingHorizontal: ringPad(10), paddingVertical: ringPad(6),
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   pickText: { color: T.dim, fontSize: 13, fontWeight: '600' },
   del: {
-    borderRadius: 999, paddingHorizontal: 12, paddingVertical: 9,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderRadius: 999, paddingHorizontal: ringPad(12), paddingVertical: ringPad(9),
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   delArmed: { backgroundColor: T.danger, borderColor: T.danger },
   // Nothing picked, nothing to delete. Dimmed AND disabled: a live control

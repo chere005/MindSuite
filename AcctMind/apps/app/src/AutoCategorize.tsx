@@ -1,3 +1,4 @@
+import { RING, ringPad } from './ring';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -112,8 +113,8 @@ const styles = StyleSheet.create({
   field: { flex: 1, minWidth: 0 },
   label: { color: T.dim, fontSize: 13, marginBottom: SPACE.xs },
   input: {
-    minHeight: TAP, backgroundColor: T.card, borderRadius: 10, paddingHorizontal: SPACE.sm,
-    color: T.text, fontSize: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    minHeight: TAP, backgroundColor: T.card, borderRadius: 10, paddingHorizontal: ringPad(SPACE.sm),
+    color: T.text, fontSize: 16, borderWidth: RING, borderColor: T.cardEdge,
   },
   button: { minHeight: TAP, paddingHorizontal: SPACE.sm, justifyContent: 'center' },
   save: { alignSelf: 'flex-end' },

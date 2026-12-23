@@ -7,6 +7,7 @@
  * instead". So there is no Status column: the tone is the Remaining amount's
  * text colour, and snoozing is a box per line for the month on screen.
  */
+import { RING } from '../ring';
 import { memo, useCallback, useContext, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 0, paddingBottom: 10, flexWrap: 'wrap' },
   month: { color: T.text, fontSize: 15, fontWeight: '500', minWidth: 120, textAlign: 'center' },
-  step: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: T.faint },
+  step: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: RING, borderColor: T.faint },
   totals: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 2, paddingHorizontal: 16, paddingBottom: 10 },
   total: { fontSize: 14, color: T.text, fontVariant: ['tabular-nums'] },
   b: { fontWeight: '600', color: T.text },

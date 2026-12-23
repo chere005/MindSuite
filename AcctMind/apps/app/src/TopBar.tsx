@@ -1,3 +1,4 @@
+import { RING } from './ring';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
   hit: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
   ring: {
     width: TOPBAR_CTRL, height: TOPBAR_CTRL, borderRadius: TOPBAR_CTRL / 2,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderWidth: RING, borderColor: T.cardEdge,
     backgroundColor: T.card, alignItems: 'center', justifyContent: 'center',
   },
   ringOff: { opacity: 0.4 },

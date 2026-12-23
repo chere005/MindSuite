@@ -14,6 +14,7 @@
  * case-insensitive and on a SUBSTRING, not a prefix, because people remember
  * "groceries" out of "Food & groceries".
  */
+import { RING, ringPad } from './ring';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -141,14 +142,14 @@ export function CategoryMenu({ categories, lines, onPick, onClose, onPickAny, on
                 <Text style={[styles.rowText, styles.none]}>{NO_CATEGORY}</Text>
               </Pressable>
             )}
-            {shown.map((choice) => {
+            {shown.map((choice, i) => {
               const income = choice.id === INCOME;
               const group = categories.find((c) => c.id === choice.category);
               return (
                 <Pressable
                   key={choice.id}
                   onPress={() => pick(choice.id)}
-                  style={styles.row}
+                  style={[styles.row, i === shown.length - 1 && styles.last]}
                   accessibilityRole={wide ? 'button' : undefined}
                   testID={income ? 'category-income' : `category-opt-${choice.id}`}
                 >
@@ -178,8 +179,8 @@ const styles = StyleSheet.create({
     // all four boxes at once, Category was visibly a different control from
     // Name, Description and Amount.
     minHeight: TAP, backgroundColor: T.card, borderRadius: 10,
-    paddingHorizontal: SPACE.md,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    paddingHorizontal: ringPad(SPACE.md),
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   value: { color: T.text, fontSize: 17, flex: 1 },
   fieldCompact: { minHeight: 36, borderRadius: 8 },
@@ -191,7 +192,7 @@ const styles = StyleSheet.create({
   wideBackdrop: { justifyContent: 'center', alignItems: 'center' },
   menu: {
     marginHorizontal: SPACE.lg, maxHeight: 380, borderRadius: 14,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
     overflow: 'hidden',
   },
   wideMenu: { width: 460, maxHeight: 520, flexShrink: 1 },
@@ -205,6 +206,9 @@ const styles = StyleSheet.create({
     minHeight: TAP, paddingHorizontal: SPACE.lg,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.cardEdge,
   },
+  // The last row's divider would lie on the menu's own edge and make that edge
+  // a line thicker than its corners.
+  last: { borderBottomWidth: 0 },
   rowText: { color: T.text, fontSize: 16, flex: 1 },
   wideGroup: { maxWidth: '42%' },
   nothing: { color: T.dim, fontSize: 15, padding: SPACE.lg },

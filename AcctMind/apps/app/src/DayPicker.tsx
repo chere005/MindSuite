@@ -8,6 +8,7 @@
  * every date rule it uses — the grid, the clamping, the labels — comes from
  * core and is already covered by `spec/day.json`.
  */
+import { RING, ringPad } from './ring';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%', maxWidth: 360, backgroundColor: T.card, borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge, padding: SPACE.md,
+    borderWidth: RING, borderColor: T.cardEdge, padding: ringPad(SPACE.md),
   },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   // TAP square: hitSlop is a no-op under react-native-web, so a control is

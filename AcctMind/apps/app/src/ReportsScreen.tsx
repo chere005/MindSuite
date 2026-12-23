@@ -13,6 +13,7 @@
  * `ReportsBody` is shared by the phone screen below and the wide pane
  * (`wide/WideReports.tsx`); `wide` lets the report grow with the desktop pane.
  */
+import { RING, ringPad } from './ring';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
@@ -421,8 +422,8 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 6 },
   scrollRow: { flexDirection: 'row', gap: 6, paddingRight: SPACE.lg },
   segments: {
-    flexDirection: 'row', backgroundColor: T.card, borderRadius: 999, padding: 3, marginBottom: SPACE.xs,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge, maxWidth: 520,
+    flexDirection: 'row', backgroundColor: T.card, borderRadius: 999, padding: ringPad(3), marginBottom: SPACE.xs,
+    borderWidth: RING, borderColor: T.cardEdge, maxWidth: 520,
   },
   segmentHit: { flex: 1, minHeight: TAP - 6, justifyContent: 'center' },
   segmentWide: { flex: 1.5 },
@@ -432,8 +433,8 @@ const styles = StyleSheet.create({
   segmentTextOn: { color: T.accentInk, fontWeight: '600' },
   chipHit: { minHeight: TAP, justifyContent: 'center' },
   chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: ringPad(12), borderRadius: 16,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   chipOn: { backgroundColor: 'rgba(10,132,255,0.22)', borderColor: T.accent },
   chipText: { color: T.dim, fontSize: 13 },
@@ -443,7 +444,7 @@ const styles = StyleSheet.create({
   },
   pickText: { color: T.text, fontSize: 14, flexShrink: 1 },
   pickList: {
-    backgroundColor: T.card, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderRadius: 10, borderWidth: RING, borderColor: T.cardEdge,
     maxWidth: 420, marginBottom: SPACE.sm, overflow: 'hidden',
   },
   pickRow: {

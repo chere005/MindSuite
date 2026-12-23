@@ -9,6 +9,7 @@
  * react-native-web, so a control is precisely as big as it is drawn in a
  * browser and bigger on native. The web is the size that has to be right.
  */
+import { RING } from './ring';
 import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { Text } from './Typography';
 import { T, TAP } from './theme';
@@ -40,7 +41,7 @@ const styles = StyleSheet.create({
   toggle: {
     width: TAP, height: TAP, borderRadius: TAP / 2,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   toggleOn: { backgroundColor: T.accent, borderColor: T.accent },
   text: { color: T.dim, fontSize: 15, fontWeight: '600' },

@@ -6,6 +6,7 @@
  * Scattering "new account" across the screens that use accounts is how two
  * of them end up disagreeing about what a new one starts as.
  */
+import { RING, ringPad } from './ring';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -153,8 +154,8 @@ const styles = StyleSheet.create({
   barText: { color: T.accent, fontSize: 17 },
   body: { padding: SPACE.lg, gap: SPACE.md },
   item: {
-    backgroundColor: T.card, borderRadius: 12, padding: SPACE.md, gap: SPACE.sm,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderRadius: 12, padding: ringPad(SPACE.md), gap: SPACE.sm,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   itemTop: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   swatchBtn: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
@@ -167,7 +168,7 @@ const styles = StyleSheet.create({
   add: {
     minHeight: TAP, alignItems: 'center', justifyContent: 'center',
     borderRadius: 12, backgroundColor: T.card,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   addText: { color: T.accent, fontSize: 16, fontWeight: '600' },
   note: { color: T.dim, fontSize: 13, lineHeight: 19 },

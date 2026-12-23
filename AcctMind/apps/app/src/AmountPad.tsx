@@ -18,6 +18,7 @@
  * opposite and had a test pinning it. There is no cancel: the value is live,
  * the row behind shows it land, and `−` puts back whatever `+` just added.
  */
+import { RING, ringPad } from './ring';
 import { Dimensions, Modal, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OpAmount } from './OpAmount';
@@ -96,9 +97,9 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1 },
   box: {
     position: 'absolute',
-    borderRadius: 10, padding: SPACE.xs + 2, gap: SPACE.xs,
+    borderRadius: 10, padding: ringPad(SPACE.xs + 2), gap: SPACE.xs,
     backgroundColor: T.bg,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderWidth: RING, borderColor: T.cardEdge,
     // It floats over the list rather than replacing it, so it needs to read
     // as in front — there is no wash behind it doing that any more.
     shadowColor: '#000000', shadowOpacity: 0.55,

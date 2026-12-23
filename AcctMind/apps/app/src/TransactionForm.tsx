@@ -6,6 +6,7 @@
  * decides that itself. `useTxnForm` owns the state and `submit`; the two
  * callers only choose where the fields and the buttons sit.
  */
+import { RING, ringPad } from './ring';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -664,7 +665,6 @@ function AccountSelect({ accounts, value, onPick }: {
 function CalendarIcon({ day }: { day: string }) {
   return (
     <View style={styles.cal}>
-      <View style={styles.calTop} />
       <Text style={styles.calDay}>{Number(day.slice(8, 10))}</Text>
     </View>
   );
@@ -687,8 +687,8 @@ function Field({ label, error, children }: {
 export const styles = StyleSheet.create({
   catRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   splitBtn: {
-    minHeight: TAP, paddingHorizontal: SPACE.lg, borderRadius: 999, justifyContent: 'center',
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    minHeight: TAP, paddingHorizontal: ringPad(SPACE.lg), borderRadius: 999, justifyContent: 'center',
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   splitBtnWide: { minHeight: 36 },
   splitText: { color: T.accent, fontSize: 16 },
@@ -711,19 +711,19 @@ export const styles = StyleSheet.create({
   toggleWide: { width: 36, height: 36, borderRadius: 18 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   pill: {
-    minHeight: 32, paddingHorizontal: SPACE.md, borderRadius: 16, justifyContent: 'center',
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    minHeight: 32, paddingHorizontal: ringPad(SPACE.md), borderRadius: 16, justifyContent: 'center',
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   pillText: { color: T.text, fontSize: 14 },
   grow: { flex: 1 },
   select: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: 36, borderRadius: 8,
-    paddingHorizontal: SPACE.md, backgroundColor: T.card,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    paddingHorizontal: ringPad(SPACE.md), backgroundColor: T.card,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   options: {
     marginTop: 4, borderRadius: 8, overflow: 'hidden', backgroundColor: T.card,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   option: { minHeight: 34, justifyContent: 'center', paddingHorizontal: SPACE.md },
   clearedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
@@ -747,15 +747,15 @@ export const styles = StyleSheet.create({
   nameField: { flex: 1 },
   calBtn: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
-    minHeight: TAP, paddingHorizontal: SPACE.md, borderRadius: 999,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    minHeight: TAP, paddingHorizontal: ringPad(SPACE.md), borderRadius: 999,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   calDate: { color: T.text, fontSize: 14, fontWeight: '600' },
   cal: {
     width: 26, height: 26, borderRadius: 5, overflow: 'hidden',
-    borderWidth: 2, borderColor: T.dim, alignItems: 'center', justifyContent: 'flex-end',
+    // The page's binding is the border's own top side: a bar laid against the border's curve leaves a seam.
+    borderWidth: 2, borderTopWidth: 8, borderColor: T.dim, alignItems: 'center', justifyContent: 'flex-end',
   },
-  calTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 6, backgroundColor: T.dim },
   calDay: { color: T.text, fontSize: 13, fontWeight: '600', lineHeight: 17 },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   amountField: { flex: 1 },
@@ -765,8 +765,8 @@ export const styles = StyleSheet.create({
   label: { color: T.dim, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.6 },
   input: {
     backgroundColor: T.card, color: T.text, fontSize: 17, borderRadius: 10,
-    paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, minHeight: TAP,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    paddingHorizontal: ringPad(SPACE.md), paddingVertical: ringPad(SPACE.md), minHeight: TAP,
+    borderWidth: RING, borderColor: T.cardEdge,
   },
   multiline: { minHeight: TAP * 2, textAlignVertical: 'top' },
   dateBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

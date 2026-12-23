@@ -16,6 +16,7 @@
  * One component, used by the pad on the Budget page and by the line editor,
  * because two copies of a rule about money is two chances for them to drift.
  */
+import { RING, ringPad } from './ring';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
@@ -214,8 +215,8 @@ const styles = StyleSheet.create({
     // the same mistake the add form's Category box had, made again here and
     // caught on a simulator rather than by anything in the suite.
     backgroundColor: T.card, color: T.text, fontSize: 20, borderRadius: 10,
-    paddingHorizontal: SPACE.md, minHeight: TAP,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    paddingHorizontal: ringPad(SPACE.md), minHeight: TAP,
+    borderWidth: RING, borderColor: T.cardEdge,
     fontVariant: ['tabular-nums'],
   },
   ops: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
@@ -238,7 +239,7 @@ const styles = StyleSheet.create({
   op: {
     width: TAP, height: TAP, borderRadius: TAP / 2,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   opOn: { backgroundColor: T.accent, borderColor: T.accent },
   opText: { color: T.text, fontSize: 18, fontWeight: '600' },

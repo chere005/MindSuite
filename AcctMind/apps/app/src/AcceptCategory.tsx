@@ -1,3 +1,4 @@
+import { RING } from './ring';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { CheckMark } from './components/CheckMark';
 import { T, TAP } from './theme';
@@ -25,7 +26,7 @@ export function AcceptCategory({ name, category, onPress }: {
 const styles = StyleSheet.create({
   target: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
   icon: {
-    width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: T.accent,
+    width: 22, height: 22, borderRadius: 11, borderWidth: RING, borderColor: T.accent,
     alignItems: 'center', justifyContent: 'center',
   },
 });

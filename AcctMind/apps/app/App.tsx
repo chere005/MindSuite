@@ -54,6 +54,7 @@ import { TransactionsScreen, type RowAction } from './src/TransactionsScreen';
 import { clearCopyCache, load, loadCopyCache, save, saveCopyCache } from './src/persist';
 import { DEFAULTS, loadPrefs, savePrefs, type Prefs } from './src/prefs';
 import { SPACE, T, TAP } from './src/theme';
+import './src/focusring';
 import { useWide } from './src/components/WideFrame';
 import { WideApp } from './src/wide/WideApp';
 import { SnoozeLineContext } from './src/wide/snooze';

@@ -8,8 +8,9 @@
 #
 # Usage: ./deploy.sh [--quick] [--test-only] [--prod-only] [--dry-run] [--verify]
 #   --quick      the fast lane for a small fix: every gate that costs seconds
-#                (typechecks, core, server) plus a spot test, instead of the
-#                full gesture run. A failure here still fails the deploy.
+#                (typechecks, core, server) plus a spot test and the rounded
+#                corners at three display scales, instead of the full gesture
+#                run and every scale. A failure here still fails the deploy.
 #   --test-only  the sandbox alone
 #   --prod-only  production alone
 #   --dry-run    preview every transfer, touch nothing
@@ -226,6 +227,29 @@ else
     npx playwright test
   fi
 fi
+
+# ROUNDED CORNERS (playwright.round.config.ts). No release ships a corner that
+# looks pixelated at some display scale: the owner found them on Windows at
+# 125% after several UI passes had called the screens done (2026-12-22). A full
+# deploy measures every scale and window size, --quick the three that catch a
+# thin outline. It always runs, whatever the target, on the export just made
+# and before anything can reach the host. The settings are pinned here so an
+# inherited one cannot narrow it, CI=1 keeps it from measuring a server some
+# other run left on its port, and the count is checked because a run that
+# measured nothing must not pass.
+if [ "$QUICK" = "1" ]; then ROUND_SET=quick; ROUND_SCALES=3; else ROUND_SET=all; ROUND_SCALES=14; fi
+echo "==> rounded corners ($ROUND_SCALES display scales and window sizes)"
+ROUND_LOG=$(mktemp "${TMPDIR:-/tmp}/acctmind-round.XXXXXX")
+if ! CI=1 ACCTMIND_ROUND="$ROUND_SET" ACCTMIND_BASE_URL=/AcctMind \
+     npx playwright test -c playwright.round.config.ts --workers=3 > "$ROUND_LOG" 2>&1 \
+   || ! grep -qE "^ +$ROUND_SCALES passed" "$ROUND_LOG"; then
+  echo "guard: the rounded-corner check did not pass at all $ROUND_SCALES scales — not deploying" >&2
+  grep -aE '✘|device px\]|^ +(top|bottom) (left|right): |^ +see |Error:|Timeout|[0-9]+ (passed|failed)|already used|Cannot find' "$ROUND_LOG" | tail -40 >&2 || true
+  echo "       full output: $ROUND_LOG" >&2
+  exit 1
+fi
+rm -f "$ROUND_LOG"
+echo "    smooth at all $ROUND_SCALES"
 
 # ------------------------------------------------------- one SSH connection
 # Each instance is four rsyncs and two ssh calls, and each of those used to

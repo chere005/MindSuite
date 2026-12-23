@@ -22,6 +22,7 @@
  * does — which is also what keeps the last column's bubble on the screen,
  * since it can only ever grow leftwards.
  */
+import { RING, ringPad } from './ring';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from './Typography';
@@ -135,8 +136,8 @@ export function Tip({ text, label, above = false, style, testID, onPress, childr
 const styles = StyleSheet.create({
   bubble: {
     position: 'absolute', right: 0,
-    paddingHorizontal: SPACE.xs, paddingVertical: 3, borderRadius: 6,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    paddingHorizontal: ringPad(SPACE.xs), paddingVertical: ringPad(3), borderRadius: 6,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
     // Above what comes after it in the tree, which is the whole list.
     zIndex: 30, elevation: 30,
   },

@@ -1,3 +1,4 @@
+import { RING } from '../ring';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
@@ -45,7 +46,7 @@ const styles = StyleSheet.create({
   },
   dialog: {
     width: '100%', maxHeight: '100%', overflow: 'hidden',
-    backgroundColor: T.card, borderWidth: 1, borderColor: T.faint, borderRadius: 16,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.faint, borderRadius: 16,
   },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.md,

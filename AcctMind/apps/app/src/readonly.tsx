@@ -4,6 +4,7 @@
  * ONE flag (core's `ledgerAccess`, read through `useLedgerAccess`) reaches the
  * screens by context. The badge is rendered beside the app name in each layout.
  */
+import { RING, ringPad } from './ring';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Typography';
@@ -85,8 +86,8 @@ const styles = StyleSheet.create({
   badgeError: { color: '#ffb4ae', backgroundColor: 'rgba(255,69,58,0.16)' },
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0008' },
   panel: {
-    width: '100%', maxWidth: 380, gap: SPACE.md, padding: SPACE.lg, borderRadius: 12,
-    backgroundColor: T.card, borderWidth: StyleSheet.hairlineWidth, borderColor: T.cardEdge,
+    width: '100%', maxWidth: 380, gap: SPACE.md, padding: ringPad(SPACE.lg), borderRadius: 12,
+    backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   heading: { color: T.text, fontSize: 18, fontWeight: '500' },
   text: { color: T.text, fontSize: 14, lineHeight: 20 },
