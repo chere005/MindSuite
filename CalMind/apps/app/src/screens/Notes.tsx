@@ -2173,7 +2173,7 @@ const s = themed(() => StyleSheet.create({
   // `gap: 18` between itself and the first folder. That is the 28px the owner saw
   // as "the notes gap is huge" — the divider spacing was 8 here, the smallest
   // of the five screens, and this row was hiding above everything.
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   // The parked swipe-delete floats over the row's right edge, out of the
   // flex flow — as a flex child it squeezed the title and chevron sideways
   // the moment the × parked ("things shift with slide to delete" — the owner,

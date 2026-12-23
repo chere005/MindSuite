@@ -472,10 +472,10 @@ export function Habits() {
               {days.map((d) => (
                 <View key={d} testID="habit-daycol" style={[s.dayCol, wide && s.dayColWide, tight && s.dayColTight]}>
                   <View testID="habit-dayhead" style={[s.dayHead, tight && s.dayHeadTight, d === today && s.dayHeadToday]}>
-                    <Text step="min" style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
+                    <Text step="min" maxFontSizeMultiplier={1.35} style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
                       {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(`${d}T12:00:00`).getDay()]}
                     </Text>
-                    <Text style={[s.dayHeadNum, d === today && s.dayHeadTextToday]}>{Number(d.slice(8))}</Text>
+                    <Text maxFontSizeMultiplier={1.35} style={[s.dayHeadNum, d === today && s.dayHeadTextToday]}>{Number(d.slice(8))}</Text>
                   </View>
                 </View>
               ))}
@@ -622,7 +622,7 @@ export function Habits() {
                           onLongPress={() => setEdit(true)}
                           delayLongPress={350}
                         >
-                          <Text testID="habit-name" step={tight ? 'small' : undefined} style={s.habitName} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
+                          <Text testID="habit-name" maxFontSizeMultiplier={1.2} step={tight ? 'small' : undefined} style={s.habitName} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
                         </Pressable>
                         {edit && (
                           <View style={s.ctrlFloat}>

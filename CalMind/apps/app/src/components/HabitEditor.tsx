@@ -133,7 +133,7 @@ const s = themed(() => StyleSheet.create({
   freqRow: { flexDirection: 'row', gap: 8 },
   freq: {
     flex: 1,
-    height: 38,
+    minHeight: 38,
     borderRadius: 999,
     borderWidth: RING,
     borderColor: T.line,
