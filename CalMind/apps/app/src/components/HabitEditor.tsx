@@ -12,7 +12,7 @@
  */
 import { RING, ringPad } from '../ring';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../Typography';
 import { FREQUENCIES, frequencyOf, type Frequency, type Rec } from '@calmind/core';
 import { themed, T } from '../theme';
@@ -30,6 +30,7 @@ export function HabitEditor({
   onSave: (name: string, frequency: Frequency) => void;
   onClose: () => void;
 }) {
+  const larger = useWindowDimensions().fontScale > 1;
   const [name, setName] = useState(habit?.payload.name ?? '');
   // A brand-new habit is an every-day habit until said otherwise, which is
   // what every habit was before Frequency existed.
@@ -67,7 +68,7 @@ export function HabitEditor({
             {/* A row of choices rather than a native picker: three options
                 fit, and this reads the same on every platform — the suite has
                 no native select either. The chosen one is the accent pill. */}
-            <View style={s.freqRow}>
+            <View style={[s.freqRow, larger && s.freqWrap]}>
               {FREQUENCIES.map((f) => (
                 <Pressable
                   key={f.value}
@@ -87,7 +88,7 @@ export function HabitEditor({
                   accessibilityState={{ checked: freq === f.value }}
                   aria-checked={freq === f.value}
                   onPress={() => setFreq(f.value)}
-                  style={[s.freq, freq === f.value && s.freqOn]}
+                  style={[s.freq, larger && s.freqLarger, freq === f.value && s.freqOn]}
                 >
                   <Text style={[s.freqText, freq === f.value && s.freqTextOn]}>{f.label}</Text>
                 </Pressable>
@@ -140,6 +141,9 @@ const s = themed(() => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // A larger text setting: each button is as wide as its word, and the row wraps.
+  freqWrap: { flexWrap: 'wrap' },
+  freqLarger: { flexBasis: 'auto', paddingHorizontal: ringPad(14) },
   freqOn: { backgroundColor: T.accentSoft, borderColor: T.accent },
   freqText: { color: T.dim, fontSize: 14 },
   freqTextOn: { color: T.accent, fontWeight: '600' },
