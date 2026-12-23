@@ -1300,7 +1300,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
 /** Under a larger text setting a long key scrolls in this much height; otherwise it is as tall as its names, as before. */
 function LegendBox({ height, children }: { height: number | null; children: React.ReactNode }) {
   if (height === null) return <>{children}</>;
-  return <Scroll style={{ flexGrow: 0, flexShrink: 1, maxHeight: height }}>{children}</Scroll>;
+    // Room for a focus outline, taken back outside: a scroll view cuts at its edges.
+  return <Scroll style={{ flexGrow: 0, flexShrink: 1, maxHeight: height, marginHorizontal: -4 }} contentContainerStyle={{ paddingHorizontal: 4 }}>{children}</Scroll>;
 }
 
 const s = themed(() => StyleSheet.create({

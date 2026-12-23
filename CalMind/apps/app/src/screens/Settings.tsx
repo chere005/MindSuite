@@ -190,7 +190,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} aria-hidden tabIndex={-1} />
         <View style={s.card}>
           {/* Longer than the screen at a large text setting or in a short window: it scrolls, and Done stays reachable. */}
-          <Scroll style={[s.cardScroll, { maxHeight: windowHeight - 2 * edge - CARD_FRAME }]} contentContainerStyle={s.cardInner} keyboardShouldPersistTaps="handled">
+          <Scroll style={[s.cardScroll, { maxHeight: windowHeight - 2 * edge - CARD_FRAME + 8 }]} contentContainerStyle={s.cardInner} keyboardShouldPersistTaps="handled">
           <Text style={s.h2}>Settings</Text>
           {/* Colour AND words from the one rule now. This screen used to
               carry its own copy of the sentence beside a dot that read the
@@ -439,8 +439,10 @@ const s = themed(() => StyleSheet.create({
     borderRadius: 16,
     padding: ringPad(20),
   },
-  cardScroll: { flexGrow: 0, flexShrink: 1 },
-  cardInner: { gap: 10 },
+  // A scroll view cuts at its edges: it reaches into the card's padding, and pads its content back to where it was, so
+  // that a focused field's outline is whole.
+  cardScroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -6, marginVertical: -4 },
+  cardInner: { gap: 10, paddingHorizontal: 6, paddingVertical: 4 },
   h2: { color: T.text, fontSize: 18, fontWeight: '600' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },
   statusDot: { width: 9, height: 9, borderRadius: 5 },

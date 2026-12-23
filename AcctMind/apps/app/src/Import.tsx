@@ -157,7 +157,7 @@ export function Import({ visible, store, accounts, onOpen, onClose, onImport }: 
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={close}>
       <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.bar}>
-          <Text style={styles.title} testID="import-title">Import CSV</Text>
+          <Text style={styles.title} testID="import-title" numberOfLines={1}>Import CSV</Text>
           <Pressable onPress={close} accessibilityRole="button" style={styles.barBtn} testID="import-close">
             <Text style={styles.barBtnText}>Done</Text>
           </Pressable>

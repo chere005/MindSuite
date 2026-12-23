@@ -98,3 +98,15 @@ export function onGrid<B extends { left?: number; top?: number; width?: number; 
   }
   return out as B;
 }
+
+/**
+ * A phone app's half-hour card holds one line beside its borders, which a low screen makes shorter than the letters' line.
+ * `cap` is how far its words may follow the text setting, and `lift` moves that line (from the card's inner top) so that it
+ * ends inside the card, a point above the middle where there is room: the letters' tails stay clear of the border, and
+ * what does not fit goes out of the top, where a line has space to spare. `line` is the height of one line at 1.
+ */
+export function halfLine(inner: number, line: number, fontScale: number, most: number): { cap: number; lift: number } {
+  const cap = Math.min(most, Math.max(1, (inner + 2) / line));
+  const free = inner - line * Math.min(fontScale, cap);
+  return { cap, lift: Math.min(Math.floor(free / 2) - 1, free) };
+}

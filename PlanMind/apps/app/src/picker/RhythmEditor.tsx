@@ -343,7 +343,7 @@ const s = themed(() => StyleSheet.create({
   pad: { paddingTop: 22, paddingHorizontal: 22, paddingBottom: 20 },
   padPhone: { paddingTop: 18, paddingHorizontal: 16, paddingBottom: 16 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  h2: { fontSize: 20, fontWeight: '500', margin: 0, color: T.text },
+  h2: { flexShrink: 1, minWidth: 0, fontSize: 20, fontWeight: '500', margin: 0, color: T.text },
   close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   message: { marginTop: 6, color: '#f29090', fontSize: 13 },
   hidden: { display: 'none' },

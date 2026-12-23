@@ -1,6 +1,7 @@
+import { ringPad } from './ring';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text } from './Typography';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Text, usePhoneText } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   EMPTY_TXN_FILTER, formatDay, today, validTxnDateRange,
@@ -21,6 +22,8 @@ export function TransactionFilters({ value, categories, choices, onApply, onClos
   onApply: (filter: TxnFilter) => void;
   onClose: () => void;
 }) {
+  const phone = usePhoneText();
+  const larger = useWindowDimensions().fontScale > 1 && phone;
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(value);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -38,7 +41,7 @@ export function TransactionFilters({ value, categories, choices, onApply, onClos
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityElementsHidden />
         <View style={styles.card}>
           <View style={styles.header}>
-            <Text style={styles.title} accessibilityRole="header" testID="txn-filters-title">Filters</Text>
+            <Text style={styles.title} accessibilityRole="header" testID="txn-filters-title" numberOfLines={1}>Filters</Text>
             <Pressable onPress={onClose} style={styles.button} accessibilityRole="button" testID="txn-filters-cancel">
               <Text style={styles.secondary}>Cancel</Text>
             </Pressable>
@@ -86,17 +89,17 @@ export function TransactionFilters({ value, categories, choices, onApply, onClos
             </View>
             {!valid && <Text style={styles.error} accessibilityRole="alert">Choose an end date on or after the start date.</Text>}
             <Text style={styles.label}>Cleared status</Text>
-            <View style={styles.columns}>
+            <View style={[styles.columns, larger && styles.statusesWrap]}>
               {STATUSES.map(([status, label]) => (
                 <Pressable
                   key={status}
                   onPress={() => setDraft((current) => ({ ...current, status }))}
-                  style={[styles.status, draft.status === status && styles.selected]}
+                  style={[styles.status, larger ? styles.statusWhole : styles.statusEven, draft.status === status && styles.selected]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: draft.status === status }}
                   testID={`txn-filter-status-${status}`}
                 >
-                  <Text style={[styles.statusText, draft.status === status && styles.statusOn]}>{label}</Text>
+                  <Text maxFontSizeMultiplier={1.35} style={[styles.statusText, draft.status === status && styles.statusOn]}>{label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -150,7 +153,7 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#00000088', paddingHorizontal: SPACE.md },
   card: { width: '100%', maxWidth: 420, maxHeight: '100%', borderRadius: 16, overflow: 'hidden', backgroundColor: T.card },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.md },
-  title: { color: T.text, fontSize: 20, fontWeight: '500' },
+  title: { flexShrink: 1, minWidth: 0, color: T.text, fontSize: 20, fontWeight: '500' },
   button: { minHeight: TAP, justifyContent: 'center', paddingHorizontal: SPACE.sm },
   primary: { color: T.accent, fontWeight: '600', fontSize: 16 },
   secondary: { color: T.dim, fontSize: 15 },
@@ -169,7 +172,11 @@ const styles = StyleSheet.create({
   date: { flex: 1, minHeight: TAP, justifyContent: 'center', paddingLeft: SPACE.sm },
   clearDate: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
   error: { color: T.danger, fontSize: 13 },
-  status: { flex: 1, minHeight: TAP, borderRadius: 999, backgroundColor: T.bg, justifyContent: 'center', alignItems: 'center' },
+  // At larger text a phone's status pills are as wide as their words, and the row wraps.
+  statusesWrap: { flexWrap: 'wrap' },
+  statusEven: { flex: 1 },
+  statusWhole: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', paddingHorizontal: ringPad(14) },
+  status: { minHeight: TAP, borderRadius: 999, backgroundColor: T.bg, justifyContent: 'center', alignItems: 'center' },
   selected: { backgroundColor: T.accent },
   statusText: { color: T.text, fontSize: 14 },
   statusOn: { color: T.accentInk, fontWeight: '600' },

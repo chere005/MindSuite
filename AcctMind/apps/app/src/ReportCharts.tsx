@@ -23,7 +23,7 @@ export type Column = {
   /** A dot at this value (net), or nothing. */
   marker?: number | undefined;
 };
-import { usePhoneText, useTextSize } from './Typography';
+import { phoneSize, usePhoneText } from './Typography';
 
 const FONT = 'Source Sans 3';
 const PAD_TOP = 8;
@@ -35,7 +35,8 @@ export function ColumnChart({ width, height = 200, columns, markerColor = T.gold
   // Phone text is larger, so the axis and the two lines under it take more room.
   const AXIS_W = phone ? 52 : 46;
   const LABEL_H = phone ? 38 : 30;
-  const text = useTextSize();
+  // Drawn text does not follow the text setting, so it takes the phone's size whole.
+  const text = (size: number) => (phone ? phoneSize(size) : size);
   if (width <= AXIS_W + 20 || columns.length === 0) return <View style={{ height }} testID={testID} />;
   // The axis holds every stack's top and bottom and every marker.
   let lo = 0;

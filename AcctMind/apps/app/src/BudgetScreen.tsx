@@ -692,7 +692,7 @@ export function BudgetScreen({
                   <View style={styles.chev}><Arrow to={collapsed.includes(NONE) ? 'right' : 'down'} /></View>
                   <Dot colors={[T.faint]} size={11} />
                 </View>
-                <Text step="body" style={[styles.headName, styles.headNameNone]} numberOfLines={1}>No category</Text>
+                <Text step="body" style={[styles.headName, styles.headNameFill, styles.headNameNone]} numberOfLines={1}>No category</Text>
                 <Money style={styles.headNum} step="small" cents={total(loose)} testID="category-none-total" tone />
               </Pressable>
             </View>
@@ -938,7 +938,7 @@ function CategorySection({
           {edit && naming === category.id ? (
             <NameField
               value={category.name}
-              style={styles.headName}
+              style={[styles.headName, styles.headNameFill]}
               onDone={(next) => {
                 setNaming(null);
                 if (next !== category.name && next !== '') onRenameCategory(category, next);
@@ -955,7 +955,7 @@ function CategorySection({
               accessibilityLabel={`${edit ? 'Rename' : 'Budget actions for'} ${category.name || 'Untitled'}`}
               testID={`category-action-${category.id}`}
             >
-              <Text step="body" style={[styles.headName, larger && styles.headNameWhole]} numberOfLines={1}>{category.name || 'Untitled'}</Text>
+              <Text step="body" style={[styles.headName, larger ? styles.headNameWhole : styles.headNameFill]} numberOfLines={1}>{category.name || 'Untitled'}</Text>
               <Money
                 style={[styles.headNum, larger && styles.headNumEnd]}
                 step="small"
@@ -1564,11 +1564,12 @@ const styles = StyleSheet.create({
   headAction: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: TAP },
   // Larger text on a phone: a name and amount that do not fit side by side take two lines, the name first.
   headWrap: { flexWrap: 'wrap', rowGap: 0 },
-  headNameWhole: { flexBasis: 'auto', maxWidth: '100%' },
+  headNameWhole: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', maxWidth: '100%' },
   headNumEnd: { marginLeft: 'auto' },
   chev: { width: 14, height: 20, alignItems: 'center', justifyContent: 'center' },
   // Gold, like every section name in the app — see theme.ts.
-  headName: { color: T.gold, fontSize: 18, lineHeight: 23, fontWeight: '600', flex: 1, minWidth: 0 },
+  headName: { color: T.gold, fontSize: 18, lineHeight: 23, fontWeight: '600', minWidth: 0 },
+  headNameFill: { flex: 1 },
   headNameNone: { marginRight: SPACE.sm },
   headNum: {
     color: T.dim, fontSize: 15, lineHeight: 20, fontWeight: '600', flexShrink: 0,

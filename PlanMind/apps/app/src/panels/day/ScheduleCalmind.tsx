@@ -5,7 +5,7 @@ import { useDomBits } from './scheduleDom';
 import { itemColor, spanBox, timeLabel, type AllDayChip, type CalmindCell, type DayView } from '@planmind/core';
 import type { PanelContext } from '../../store';
 import { Box, Txt, isWeb } from '../../ui';
-import { INSET, onGrid, type Win } from './scheduleGeom';
+import { INSET, halfLine, onGrid, type Win } from './scheduleGeom';
 import { SHORT_UP, calPaint, s, GRID_SCALE } from './scheduleStyles';
 
 /**
@@ -38,16 +38,20 @@ export function CalCard({ cell, color, win, width, height, phone }: { cell: Calm
   // A phone's lines are 18px: no more of them than the card holds.
   const lines = phone ? Math.max(1, Math.min(steps, Math.floor((h - 2 - 2 * pad) / (18 * larger)))) : steps;
   const hideTime = phone || box.width < 96 || chip;
+  // A phone app's one-line card: the line ends inside its two 1pt borders, as the planner's half-hour cards do. A browser cuts
+  // no letters in a shorter line, so it keeps that one.
+  const tight = !isWeb && phone && oneLine && !chip ? halfLine(h - 2, 18, larger, GRID_SCALE) : null;
+  const lifted = tight ? { transform: [{ translateY: tight.lift }] } : null;
   return (
     <Box className="day-cal" role="listitem" data={{ c: color, span: cell.span, cal: event.color, clip: at.clip, n: at.n, y: at.y, h: at.h, x: cell.x, w: cell.w }}
       aria-label={`CalMind${cell.owners.length === 2 ? ', both of you' : ''}: ${event.text}, ${timeLabel(event.start)} to ${timeLabel(end)}`}
       style={[s.cal, onGrid(box, width, height), phone && { paddingHorizontal: 6 }]}>
       <Box className="day-cal-in" style={[inline(s.calIn), { backgroundColor: paint.bg, borderColor: paint.border, borderLeftColor: paint.stripe, paddingTop: ringPad(pad), paddingBottom: ringPad(pad) },
         clip.includes('top') && { borderTopLeftRadius: 0, borderTopRightRadius: 0 }, clip.includes('bottom') && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-        oneLine && !chip && { alignItems: 'center', paddingTop: 0, paddingBottom: 0 }, chip && { overflow: 'visible' }]}>
-        <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-cal-time" style={[s.calTime, { color: paint.ink }, hideTime && { display: 'none' }]}>{timeLabel(event.start)}</Txt>
-        <Txt maxFontSizeMultiplier={GRID_SCALE} className="day-cal-text" style={[s.calText, { color: paint.ink, WebkitLineClamp: lines } as object, oneLine && s.calTextOne, oneLine && phone && s.calTextOnePhone,
-          chip && { position: 'absolute', top: '50%', marginTop: SHORT_UP, right: 3, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: ringPad(5), borderRadius: 3, backgroundColor: paint.bg, borderWidth: RING, borderColor: paint.border, lineHeight: phone ? 16 : 15 }]}
+        oneLine && !chip && { alignItems: 'center', paddingTop: 0, paddingBottom: 0 }, tight && s.evHalfNative, chip && { overflow: 'visible' }]}>
+        <Txt maxFontSizeMultiplier={tight?.cap ?? GRID_SCALE} className="day-cal-time" style={[s.calTime, { color: paint.ink }, hideTime && { display: 'none' }]}>{timeLabel(event.start)}</Txt>
+        <Txt maxFontSizeMultiplier={tight?.cap ?? GRID_SCALE} className="day-cal-text" style={[s.calText, { color: paint.ink, WebkitLineClamp: lines } as object, lifted, oneLine && s.calTextOne, oneLine && phone && !isWeb && s.calTextOnePhone,
+          chip && { position: 'absolute', top: '50%', marginTop: SHORT_UP, right: 3, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: ringPad(5), borderRadius: 3, backgroundColor: paint.bg, borderWidth: RING, borderColor: paint.border, lineHeight: phone && !isWeb ? 16 : 15 }]}
           numberOfLines={isWeb ? undefined : oneLine || chip ? 1 : lines}>{event.text}</Txt>
       </Box>
     </Box>
