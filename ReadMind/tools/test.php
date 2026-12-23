@@ -97,6 +97,35 @@ t('every PHP file parses', function () use ($ROOT) {
     }
 });
 
+// ------------------------------------------------------------ phone text
+// The sizes as drawn are measured in a browser (node tools/phone-text.mjs); this holds the stylesheet to the same floor.
+t('phone text is never under 13px: every smaller size has a phone one, and no phone size is smaller', function () use ($ROOT) {
+    $css = (string) file_get_contents("$ROOT/public/index.php") . (string) file_get_contents("$ROOT/lib/app.php") . (string) file_get_contents("$ROOT/lib/richtext.php");
+    $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
+    $block = '#@media \(max-width: (?:559|359)px\) \{(?:[^{}]*\{[^{}]*\})*\s*\}#';
+    ok(preg_match_all($block, $css, $m) >= 2, 'the phone blocks are there');
+    $rules = function (string $text): array {
+        preg_match_all('/([^{}<>;]+)\{([^{}]*)\}/', $text, $found, PREG_SET_ORDER);
+        $out = [];
+        foreach ($found as [, $selectors, $body]) {
+            if (!preg_match('/(?<![-\w])font(?:-size)?:\s*([\d.]+)(px|rem)/', $body, $size)) { continue; }
+            foreach (explode(',', $selectors) as $selector) { $out[] = [trim($selector), (float) $size[1] * ($size[2] === 'rem' ? 16 : 1)]; }
+        }
+        return $out;
+    };
+    $phone = $rules(implode("\n", array_map(fn($b) => substr($b, strpos($b, '{') + 1, -1), $m[0])));
+    ok(count($phone) > 40, 'the phone sizes are read (got ' . count($phone) . ')');
+    foreach ($phone as [$selector, $px]) { ok($px >= 13, "$selector is {$px}px on a phone"); }
+    $resized = array_column($phone, 0);
+    $small = 0;
+    foreach ($rules((string) preg_replace($block, '', $css)) as [$selector, $px]) {
+        if ($px >= 13) { continue; }
+        $small++;
+        ok((bool) array_filter($resized, fn($p) => $p === $selector || str_ends_with($p, " $selector")), "$selector is {$px}px and has no phone size");
+    }
+    ok($small > 10, "the small sizes of the wide layout are read (got $small)");
+});
+
 // ------------------------------------------------- the deploy lane's gates
 // deploy.sh itself, in a scratch tree with stand-ins for node, rsync and ssh: what it runs, in which order, and what stops it.
 t('no deploy sends anything before the rounded corners are measured, and a failed or empty check sends nothing', function () use ($ROOT) {

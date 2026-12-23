@@ -27,7 +27,7 @@ const PORT = Number(process.env.READMIND_ROUND_PORT || 8801), BASE = `http://127
 const TOOL = path.join(process.env.AGENTSUITE_DIR || path.join(homedir(), 'GIT/AgentSuite'), 'tools/round-check/web.mjs');
 
 /** A folder Playwright can be loaded from: the one named, else this app, the suite root or an app beside it that has it. */
-function playwrightDir() {
+export function playwrightDir() {
   const named = arg('--playwright') || process.env.ROUND_CHECK_PLAYWRIGHT;
   const tries = named ? [named] : [ROOT, path.dirname(ROOT), ...['CalMind', 'PlanMind', 'TaskMind', 'AcctMind', 'MealMind/app'].map((d) => path.join(path.dirname(ROOT), d))];
   for (const dir of tries) for (const name of ['playwright', '@playwright/test', 'playwright-core']) {
@@ -49,8 +49,8 @@ function coverPng(w = 180, h = 270) {
 }
 
 /** One reader's shelf: loose books and books in folders, rated and not, with and without a cover, and notes on the first. */
-function shelf(theme) {
-  const now = Math.floor(Date.now() / 1000), day = 86400, cover = `${BASE}/fixture/cover.png`;
+function shelf(theme, base = BASE) {
+  const now = Math.floor(Date.now() / 1000), day = 86400, cover = `${base}/fixture/cover.png`;
   const book = (id, title, author, more = {}) => ({ id, title, author, rating: 0, created: now - 40 * day, updated: now - day, ...more });
   const books = [
     book('b1', 'The Left Hand of Darkness', 'Ursula K. Le Guin', { rating: 5, read_at: now - 60, cover_url: cover, want: true }),
@@ -104,36 +104,43 @@ readfile($file);
 return true;
 `;
 
-const listening = () => new Promise((yes) => { const s = connect(PORT, '127.0.0.1'); s.once('connect', () => { s.destroy(); yes(true); }); s.once('error', () => yes(false)); });
-
-async function main() {
-  if (!existsSync(TOOL)) throw new Error(`AgentSuite's round-check is not at ${TOOL}. Set AGENTSUITE_DIR to the AgentSuite checkout.`);
-  if (await listening()) throw new Error(`Port ${PORT} is in use (an earlier run?). Set READMIND_ROUND_PORT to a free one.`);
-  const playwright = playwrightDir();
+/** The fixture reader's app on this machine: the real page of `root` (a ReadMind folder) on `port`, until stop(). */
+export async function serveFixture(root, port) {
+  const listening = () => new Promise((yes) => { const s = connect(port, '127.0.0.1'); s.once('connect', () => { s.destroy(); yes(true); }); s.once('error', () => yes(false)); });
+  if (await listening()) throw new Error(`Port ${port} is in use (an earlier run?). Set READMIND_ROUND_PORT to a free one.`);
   const scratch = mkdtempSync(path.join(tmpdir(), 'readmind-round-'));
-  let server = null, status = 1;
+  let server = null;
   // The server and the scratch folder go when this ends, however it ends.
   const stop = () => { if (server) server.kill(); server = null; rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
   process.once('exit', stop);
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => process.exit(130));
+  for (const d of ['lib', 'data']) mkdirSync(path.join(scratch, d));
+  writeFileSync(path.join(scratch, 'lib/mindsuite-site-auth.php'), DOOR);
+  writeFileSync(path.join(scratch, 'lib/config.php'), '<?php return [];\n');
+  writeFileSync(path.join(scratch, 'router.php'), ROUTER);
+  writeFileSync(path.join(scratch, 'cover.png'), coverPng());
+  const base = `http://127.0.0.1:${port}`;
+  for (const theme of THEMES) for (const [name, data] of Object.entries(shelf(theme, base))) writeFileSync(path.join(scratch, 'data', `${name}-reader-${theme}.json`), JSON.stringify(data));
+  server = spawn('php', ['-d', 'display_errors=1', '-d', `error_log=${path.join(scratch, 'php.log')}`, '-d', 'log_errors=1', '-S', `127.0.0.1:${port}`, path.join(scratch, 'router.php')], {
+    stdio: 'ignore', env: { ...process.env, PHP_CLI_SERVER_WORKERS: '', READMIND_ROUND_PUBLIC: path.join(root, 'public'), READMIND_SITE_LIB: path.join(scratch, 'lib'), READMIND_TEST_DATA: path.join(scratch, 'data'), READMIND_CONFIG: path.join(scratch, 'none.php') },
+  });
+  for (let i = 0; i < 200 && !(await listening()); i++) await new Promise((r) => setTimeout(r, 25));
+  if (!(await listening())) { stop(); throw new Error('The fixture server did not come up (is php installed?).'); }
+  return { base, stop };
+}
+
+async function main() {
+  if (!existsSync(TOOL)) throw new Error(`AgentSuite's round-check is not at ${TOOL}. Set AGENTSUITE_DIR to the AgentSuite checkout.`);
+  const playwright = playwrightDir();
+  const fixture = await serveFixture(ROOT, PORT);
+  let status = 1;
   try {
-    for (const d of ['lib', 'data']) mkdirSync(path.join(scratch, d));
-    writeFileSync(path.join(scratch, 'lib/mindsuite-site-auth.php'), DOOR);
-    writeFileSync(path.join(scratch, 'lib/config.php'), '<?php return [];\n');
-    writeFileSync(path.join(scratch, 'router.php'), ROUTER);
-    writeFileSync(path.join(scratch, 'cover.png'), coverPng());
-    for (const theme of THEMES) for (const [base, data] of Object.entries(shelf(theme))) writeFileSync(path.join(scratch, 'data', `${base}-reader-${theme}.json`), JSON.stringify(data));
-    server = spawn('php', ['-d', 'display_errors=1', '-d', `error_log=${path.join(scratch, 'php.log')}`, '-d', 'log_errors=1', '-S', `127.0.0.1:${PORT}`, path.join(scratch, 'router.php')], {
-      stdio: 'ignore', env: { ...process.env, PHP_CLI_SERVER_WORKERS: '', READMIND_ROUND_PUBLIC: path.join(ROOT, 'public'), READMIND_SITE_LIB: path.join(scratch, 'lib'), READMIND_TEST_DATA: path.join(scratch, 'data'), READMIND_CONFIG: path.join(scratch, 'none.php') },
-    });
-    for (let i = 0; i < 200 && !(await listening()); i++) await new Promise((r) => setTimeout(r, 25));
-    if (!(await listening())) throw new Error('The fixture server did not come up (is php installed?).');
     const out = arg('--out');
     const check = spawn(process.execPath, [TOOL, '--config', path.join(HERE, 'round-check.config.mjs'), '--playwright', playwright, ...(out ? ['--out', out] : []), ...(args.includes('--quick') ? ['--quick'] : [])],
       { stdio: 'inherit', env: { ...process.env, READMIND_ROUND_URL: BASE } });
     status = await new Promise((done) => { check.once('exit', (code) => done(code ?? 1)); check.once('error', () => done(1)); });
   } finally {
-    stop();
+    fixture.stop();
   }
   process.exit(status);
 }
