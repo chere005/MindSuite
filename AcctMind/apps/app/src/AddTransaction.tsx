@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
   },
   barBtn: { minHeight: TAP, minWidth: 72, justifyContent: 'center', paddingHorizontal: SPACE.sm },
   pill: {
-    height: 34, borderRadius: 999, paddingHorizontal: ringPad(SPACE.md), alignItems: 'center', justifyContent: 'center',
+    minHeight: 34, borderRadius: 999, paddingHorizontal: ringPad(SPACE.md), alignItems: 'center', justifyContent: 'center',
     backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   pillSave: { backgroundColor: T.accent, borderColor: T.accent },

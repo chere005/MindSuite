@@ -99,6 +99,29 @@ for (const width of [320, 390, 430]) {
   });
 }
 
+// Both were seen on an iPhone (2026-12-23): the + of a long account's heading on a line of its own, and a budgeted amount cut beside = + −.
+for (const width of [320, 390]) {
+  test(`at ${width} wide a long account keeps its + at the right of its name, and the amount pad shows $123,456.78 whole`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await withStore(page, bigLedger());
+    await page.getByTestId('tab-transactions').click();
+    const head = (await page.getByTestId('account-head-a-sav').boundingBox())!;
+    const add = (await page.getByTestId('account-add-a-sav').boundingBox())!;
+    expect(Math.abs((add.y + add.height / 2) - (head.y + head.height / 2)), 'the + is on the name\'s line').toBeLessThan(2);
+    expect(add.x, 'right of the name').toBeGreaterThanOrEqual(head.x + head.width - 1);
+    expect(add.x + add.width, 'at the right end').toBeGreaterThan(width - 30);
+    expect(add.width).toBeGreaterThanOrEqual(44);
+    await page.getByTestId('tab-budget').click();
+    await page.getByTestId('line-budgeted-tap-l-rent').click();
+    await page.getByTestId('pad-amount-op-set').click();
+    const whole = (id: string) => page.getByTestId(id).evaluate((el) => ({ text: (el as HTMLInputElement).value ?? el.textContent, over: el.scrollWidth - el.clientWidth }));
+    await page.getByTestId('pad-amount').fill('123456.78');
+    for (const id of ['pad-amount', 'pad-amount-result']) expect((await whole(id)).over, `${id} is whole`).toBeLessThanOrEqual(1);
+    expect((await whole('pad-amount-result')).text).toBe('$123,456.78');
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${width}-pad.png`) });
+  });
+}
+
 /** The size of the first visible text of a test id, in the wide layout. */
 const sizeOf = (page: Page, id: string) => page.getByTestId(id).first().evaluate((el) => {
   const text = el.matches('input') ? el : [el, ...el.querySelectorAll('*')].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))!;

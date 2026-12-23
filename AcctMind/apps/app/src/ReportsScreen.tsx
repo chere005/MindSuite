@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
   segmentTextOn: { color: T.accentInk, fontWeight: '600' },
   chipHit: { minHeight: TAP, justifyContent: 'center' },
   chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: ringPad(12), borderRadius: 16,
+    flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: ringPad(12), borderRadius: 16,
     backgroundColor: T.card, borderWidth: RING, borderColor: T.cardEdge,
   },
   chipOn: { backgroundColor: 'rgba(10,132,255,0.22)', borderColor: T.accent },
