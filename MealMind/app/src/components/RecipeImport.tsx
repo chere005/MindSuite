@@ -198,7 +198,7 @@ export function RecipeImport({ onClose, onSave, initial }: {
       <View style={[s.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]} testID="recipe-import-sheet">
         <View style={s.head}>
           <Pill testID="import-cancel" label="Cancel" onPress={() => { stopped.current = true; onClose(); }} />
-          <Text style={s.title} numberOfLines={1}>Import from photo</Text>
+          <Text step="heading" style={s.title} numberOfLines={1}>Import from photo</Text>
           {stage.kind === 'review' && draft ? (
             <Pill testID="import-save" primary label="Save recipe" disabled={!draftHasText(draft)} onPress={save} />
           ) : <View style={s.headSpacer} />}
@@ -236,7 +236,7 @@ function Unsure({ words }: { words: string[] }) {
 function Remove({ onPress, label }: { onPress: () => void; label: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8} style={s.remove}>
-      <Text style={s.removeText}>×</Text>
+      <Text step="keep" style={s.removeText}>×</Text>
     </Pressable>
   );
 }

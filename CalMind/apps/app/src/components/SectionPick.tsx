@@ -120,7 +120,7 @@ export function SectionPick() {
                   );
                 })}
                 <Pressable style={[s.row, s.manageRow]} onPress={() => { setOpen(false); setManage(true); }}>
-                  <Text style={s.manageText}>Manage sections…</Text>
+                  <Text step="body" style={s.manageText}>Manage sections…</Text>
                 </Pressable>
               </Scroll>
             </Pressable>

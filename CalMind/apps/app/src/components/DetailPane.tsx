@@ -158,7 +158,7 @@ export function DetailBody({ item, onContent }: {
       {view.rows.map((r) => (
         <View key={r.label} style={s.row}>
           <Text style={s.label}>{r.label}</Text>
-          <Text style={s.value}>{r.value}</Text>
+          <Text step="body" style={s.value}>{r.value}</Text>
         </View>
       ))}
       <View testID="detail-banner" style={s.banner}>

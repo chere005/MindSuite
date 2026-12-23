@@ -7,7 +7,7 @@
 import { RING, ringPad } from '../ring';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '../Typography';
+import { Text, usePhoneText } from '../Typography';
 import {
   byRecOrd,
   calendarNameTaken,
@@ -144,7 +144,7 @@ export function CalendarPick({ renderImport, subscriptionLabel }: CalendarPickPr
                     </View>
                   );
                 })}
-                {sharedCals.length > 0 && <Text style={s.groupHead}>Shared with me</Text>}
+                {sharedCals.length > 0 && <Text step="small" style={s.groupHead}>Shared with me</Text>}
                 {sharedCals.map((c) => {
                   const off = hiddenShared.includes(c.id);
                   return (
@@ -181,7 +181,7 @@ export function CalendarPick({ renderImport, subscriptionLabel }: CalendarPickPr
                     </View>
                   );
                 })}
-                {subs.length > 0 && <Text style={s.groupHead}>Subscribed</Text>}
+                {subs.length > 0 && <Text step="small" style={s.groupHead}>Subscribed</Text>}
                 {subs.map((c) => {
                   const off = hiddenSubs.includes(c.id);
                   return (
@@ -221,10 +221,10 @@ export function CalendarPick({ renderImport, subscriptionLabel }: CalendarPickPr
                     for it by its exact words stopped finding it. What a row
                     is called is wording; what it IS should not be. */}
                 <Pressable testID="manage-calendars-row" style={[s.row, s.manageRow]} onPress={() => { setOpen(false); setManage(true); }}>
-                  <Text style={s.manageText}>Manage calendars…</Text>
+                  <Text step="body" style={s.manageText}>Manage calendars…</Text>
                 </Pressable>
                 <Pressable testID="manage-reminders-row" style={[s.row, s.manageRow2]} onPress={() => { setOpen(false); setManageRem(true); }}>
-                  <Text style={s.manageText}>Manage reminders…</Text>
+                  <Text step="body" style={s.manageText}>Manage reminders…</Text>
                 </Pressable>
               </Scroll>
             </Pressable>
@@ -246,6 +246,7 @@ export function CalendarPick({ renderImport, subscriptionLabel }: CalendarPickPr
  * calendar prefs' folderModes, so a partner's folders gate the same way.
  */
 function ReminderFoldersManager({ onClose }: { onClose: () => void }) {
+  const phone = usePhoneText();
   const { recs, mutate, sharedRecs, sharedPartner, sharedPartnerLabel } = useStore();
   const modes = prefsOf(recs, 'calendar').folderModes ?? {};
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -290,10 +291,10 @@ function ReminderFoldersManager({ onClose }: { onClose: () => void }) {
       <Pressable style={s.backdrop2} onPress={onClose}>
         <Pressable style={[s.card, { padding: 16 }]} onPress={() => setOpenFor(null)}>
           <Text style={s.h2}>Reminder folders</Text>
-          <Text style={s.subhead}>Which folders' reminders show up on the calendar.</Text>
+          <Text style={[s.subhead, phone && s.subheadPhone]}>Which folders' reminders show up on the calendar.</Text>
           <Scroll style={{ maxHeight: 420 }}>
             {own.map(row)}
-            {shared.length > 0 && <Text style={s.groupHead}>{sharedPartnerLabel}'s folders</Text>}
+            {shared.length > 0 && <Text step="small" style={s.groupHead}>{sharedPartnerLabel}'s folders</Text>}
             {shared.map(row)}
           </Scroll>
           <View style={s.doneRow}>
@@ -431,7 +432,7 @@ function CalendarManager({ onClose, renderImport, subscriptionLabel }: CalendarP
             ))}
             {drag.slot === calendars.length && <View style={s.dropLine} />}
             {renderImport ? renderImport({ subs, colorOffset: calendars.length + subs.length }) : <>
-              <Text style={s.mlabel}>Subscribed by link</Text>
+              <Text step="small" style={s.mlabel}>Subscribed by link</Text>
               <Text style={s.subhead}>Read-only: another calendar's events, drawn here, never edited here.</Text>
               <View style={s.addRow}>
                 <Field testID="calsub-url" value={subUrl} onChangeText={setSubUrl} placeholder="https://… or webcal://… (.ics link)" style={s.addField} autoCapitalize="none" onSubmitEditing={subscribe} />
@@ -466,7 +467,7 @@ function CalendarManager({ onClose, renderImport, subscriptionLabel }: CalendarP
             />
             {sharedCalRows.length > 0 && (
               <>
-                <Text style={s.mlabel}>Shared with me</Text>
+                <Text step="small" style={s.mlabel}>Shared with me</Text>
                 {sharedCalRows.map((c) => (
                   <View key={c.id} style={s.mrow}>
                     <SwatchTray palette={APP_PALETTES_SHARED.calendar} color={c.payload.color} onPick={(hex) => {
@@ -525,6 +526,7 @@ const s = themed(() => StyleSheet.create({
   err: { color: T.danger, fontSize: 13 },
   doneRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 },
   subhead: { color: T.muted, fontSize: 13, marginTop: -6, marginBottom: 8 },
+  subheadPhone: { marginTop: 2 },
   mname: { color: T.text, fontSize: 15, flex: 1 },
   triBtn: { width: 34, height: 34, borderRadius: 17, borderWidth: RING, borderColor: T.line, backgroundColor: T.surface2, alignItems: 'center', justifyContent: 'center' },
   triAll: { width: 13, height: 13, borderRadius: 7, backgroundColor: T.accent },

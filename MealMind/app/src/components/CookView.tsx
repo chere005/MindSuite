@@ -183,7 +183,7 @@ export function CookView({ notes, initialId, initialVariantId = null, onClose, w
         {notes.map((n, i) => (
           <View key={n.id} style={[s.tab, i === active && s.tabOn]}>
             <Pressable testID={`cook-tab-${i}`} accessibilityRole="tab" accessibilityState={{ selected: i === active }} onPress={() => setActive(i)} style={s.tabHit}>
-              <Text style={[s.tabText, i === active && s.tabTextOn]} numberOfLines={1}>{n.payload.title}</Text>
+              <Text step="small" style={[s.tabText, i === active && s.tabTextOn]} numberOfLines={1}>{n.payload.title}</Text>
             </Pressable>
             {/* Off the stove: only once there is another to cook, so Cook
                 never empties itself from a tab (the back link leaves). */}
@@ -238,8 +238,8 @@ export function CookView({ notes, initialId, initialVariantId = null, onClose, w
           <View key={i} onLayout={(e) => { ys.current[i] = e.nativeEvent.layout.y; }}>
             {st.heading && <Text style={s.stepHeading}>{st.heading}</Text>}
             <Pressable testID={`cook-step-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === step }} onPress={() => setTab(note.id, (x) => ({ ...x, step: i }))} style={[s.step, i === step && s.stepOn]}>
-              <Text style={[s.stepN, wide && s.stepNWide, i === step && s.stepNOn]}>{st.n}</Text>
-              <Text style={[s.stepText, wide && s.stepTextWide, i !== step && s.stepDim]}>{st.text}</Text>
+              <Text step="keep" style={[s.stepN, wide && s.stepNWide, i === step && s.stepNOn]}>{st.n}</Text>
+              <Text step="keep" style={[s.stepText, wide && s.stepTextWide, i !== step && s.stepDim]}>{st.text}</Text>
             </Pressable>
           </View>
         ))}
@@ -279,8 +279,8 @@ export function CookView({ notes, initialId, initialVariantId = null, onClose, w
           <View key={i} onLayout={(e) => { ys.current[i] = e.nativeEvent.layout.y; }}>
             {st.heading && <Text style={s.stepHeading}>{st.heading}</Text>}
             <Pressable testID={`cook-step-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === step }} onPress={() => setTab(note.id, (x) => ({ ...x, step: i }))} style={[s.step, i === step && s.stepOn]}>
-              <Text style={[s.stepN, wide && s.stepNWide, i === step && s.stepNOn]}>{st.n}</Text>
-              <Text style={[s.stepText, wide && s.stepTextWide, i !== step && s.stepDim]}>{st.text}</Text>
+              <Text step="keep" style={[s.stepN, wide && s.stepNWide, i === step && s.stepNOn]}>{st.n}</Text>
+              <Text step="keep" style={[s.stepText, wide && s.stepTextWide, i !== step && s.stepDim]}>{st.text}</Text>
             </Pressable>
           </View>
         ))}

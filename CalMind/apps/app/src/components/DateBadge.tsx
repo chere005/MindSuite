@@ -35,7 +35,7 @@ function MarkedDate({ day, today, selected }: {
   return (
     <View testID={today ? "cal-today" : "cal-picked-date"} pointerEvents="box-none" style={styles.badge}>
       {/* Retain the date as text for screen readers and text lookup. */}
-      <Text style={styles.label}>{day}</Text>
+      <Text step="min" style={styles.label}>{day}</Text>
       <Svg accessible={false} aria-hidden pointerEvents="none" style={styles.mark} width={diameter} height={diameter}
         viewBox={`${-radius} ${-radius} ${diameter} ${diameter}`}>
         <Circle cx={0} cy={0} r={radius - RING_WIDTH / 2} fill={today ? T.accentSoft : 'none'}

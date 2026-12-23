@@ -22,7 +22,7 @@ export function CalendarPager({ ym, wide, view, onView, onPage, onToday }: {
       <View style={[s.dates, wide && s.wideDates]}>
         <CircleBtn testID="cal-prev" glyph="‹" label="Previous" size={32} onPress={() => onPage(-1)} />
         <Pressable accessibilityRole="button" accessibilityLabel={`${month}, go to today`} onPress={onToday} hitSlop={6} style={s.monthButton}>
-          <Text testID="cal-ym" style={[s.month, wide && s.wideMonth]}>{month}</Text>
+          <Text step="heading" testID="cal-ym" style={[s.month, wide && s.wideMonth]}>{month}</Text>
         </Pressable>
         <CircleBtn testID="cal-next" glyph="›" label="Next" size={32} onPress={() => onPage(1)} />
         {wide && <Pill testID="cal-today" label="Today" onPress={onToday} />}
@@ -37,7 +37,7 @@ export function CalendarPager({ ym, wide, view, onView, onPage, onToday }: {
               <Pressable key={v} testID={`cal-view-${v}`} accessibilityRole="button"
                 {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : { 'aria-selected': selected })}
                 onPress={() => onView(v)} style={({ pressed }) => [s.tab, pressed && s.pressed]}>
-                <Text style={[s.label, selected && s.active]}>{labels[v]}</Text>
+                <Text step="small" style={[s.label, selected && s.active]}>{labels[v]}</Text>
                 <View style={[s.indicator, selected && s.underline]} />
               </Pressable>
             );

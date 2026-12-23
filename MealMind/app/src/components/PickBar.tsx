@@ -147,7 +147,7 @@ export function PickBar({
       </Pressable>
       {action && (
         <Pressable testID={action.testID} onPress={action.onPress} style={s.go}>
-          <Text style={s.goText} numberOfLines={1}>{action.label}</Text>
+          <Text step="body" style={s.goText} numberOfLines={1}>{action.label}</Text>
         </Pressable>
       )}
     </View>
@@ -155,7 +155,7 @@ export function PickBar({
       <View style={[s.actionsRow, cap]}>
         {actions.slice().reverse().map((a, i, all) => (
           <Pressable key={a.testID} testID={a.testID} accessibilityRole="button" onPress={a.onPress} style={i === all.length - 1 ? s.go : s.goQuiet}>
-            <Text style={i === all.length - 1 ? s.goText : s.goQuietText} numberOfLines={1}>{a.label}</Text>
+            <Text step="body" style={i === all.length - 1 ? s.goText : s.goQuietText} numberOfLines={1}>{a.label}</Text>
           </Pressable>
         ))}
       </View>

@@ -108,7 +108,7 @@ export function Request() {
 
       <View style={s.gridHead}>
         <CircleBtn testID="req-prev" glyph="‹" size={30} label="Previous month" onPress={() => page(-1)} />
-        <Text testID="req-ym" style={s.ymLabel}>{ymLabel}</Text>
+        <Text step="heading" testID="req-ym" style={s.ymLabel}>{ymLabel}</Text>
         <CircleBtn testID="req-next" glyph="›" size={30} label="Next month" onPress={() => page(1)} />
       </View>
       <View style={s.weekRow}>
@@ -149,7 +149,7 @@ export function Request() {
 
       {picked && (
         <>
-          <Text style={s.dayHead}>{dayLabel(picked.date)}</Text>
+          <Text step="heading" style={s.dayHead}>{dayLabel(picked.date)}</Text>
           <View style={s.slotWrap}>
             {(days[picked.date] ?? []).map((t) => (
               <Pressable
@@ -159,7 +159,7 @@ export function Request() {
                 onPress={() => setPicked({ date: picked.date, time: t })}
                 style={[s.slot, picked.time === t && s.slotOn]}
               >
-                <Text style={[s.slotText, picked.time === t && s.slotTextOn]}>{timeLabel(t, false)}</Text>
+                <Text step="body" style={[s.slotText, picked.time === t && s.slotTextOn]}>{timeLabel(t, false)}</Text>
               </Pressable>
             ))}
           </View>
@@ -168,7 +168,7 @@ export function Request() {
 
       {picked && picked.time !== '' && (
         <View style={s.form}>
-          <Text style={s.formHead}>
+          <Text step="heading" style={s.formHead}>
             {dayLabel(picked.date)} · {timeLabel(picked.time, false)} — about an hour
           </Text>
           <Field testID="req-name" value={name} onChangeText={setName} placeholder="Your name" />

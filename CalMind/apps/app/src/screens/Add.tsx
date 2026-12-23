@@ -117,7 +117,7 @@ export function Add({
     <View style={s.page}>
       <TopBar title="Add" />
       <Scroll contentContainerStyle={s.scroll}>
-        <Text testID="add-date-line" style={s.dateLine}>{todayLabel}</Text>
+        <Text step="small" testID="add-date-line" style={s.dateLine}>{todayLabel}</Text>
         <Field testID="add-text" value={text} onChangeText={(t) => { setText(t); setErr(''); }} placeholder="e.g. Dentist 8/3 2pm…" autoFocus onSubmitEditing={() => add() && done()} />
 
         <View style={s.cards}>
@@ -159,7 +159,7 @@ export function Add({
             empty. */}
         {!showDate ? (
           <Pressable testID="add-show-date" style={s.revealBtn} onPress={() => setShowDate(true)}>
-            <Text style={s.revealBtnText}>+ Date</Text>
+            <Text step="small" style={s.revealBtnText}>+ Date</Text>
           </Pressable>
         ) : (
           // Label, selectors and × on ONE line (the owner, 2026-09-15). A circle
@@ -183,7 +183,7 @@ export function Add({
 
         {!showTime ? (
           <Pressable testID="add-show-time" style={s.revealBtn} onPress={() => setShowTime(true)}>
-            <Text style={s.revealBtnText}>+ Time</Text>
+            <Text step="small" style={s.revealBtnText}>+ Time</Text>
           </Pressable>
         ) : (
           <View style={s.panelInline}>
@@ -212,7 +212,7 @@ export function Add({
               setShowRepeat(true);
             }}
           >
-            <Text style={s.revealBtnText}>+ Repeat</Text>
+            <Text step="small" style={s.revealBtnText}>+ Repeat</Text>
           </Pressable>
         ) : (
           <View style={s.panelCol}>

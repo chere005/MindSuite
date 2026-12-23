@@ -84,7 +84,7 @@ export function SearchBody({ query, onOpen }: { query: string; onOpen: (hit: Sea
     <View style={s.bodyWrap}>
       <View style={s.controls}>
         <Pressable testID="search-kinds" style={s.kindsPill} onPress={() => setKindsOpen(true)}>
-          <Text style={s.kindsText} numberOfLines={1}>{filterLabel}</Text>
+          <Text step="small" style={s.kindsText} numberOfLines={1}>{filterLabel}</Text>
           <Chevron open />
         </Pressable>
         <Dropdown
@@ -100,7 +100,7 @@ export function SearchBody({ query, onOpen }: { query: string; onOpen: (hit: Sea
           accessibilityRole="button"
           accessibilityLabel={desc ? 'Largest first — tap for smallest first' : 'Smallest first — tap for largest first'}
         >
-          <Text style={s.dirText}>{desc ? '↓' : '↑'}</Text>
+          <Text step="small" style={s.dirText}>{desc ? '↓' : '↑'}</Text>
         </Pressable>
       </View>
       <Scroll style={s.results} keyboardShouldPersistTaps="handled">
@@ -120,7 +120,7 @@ export function SearchBody({ query, onOpen }: { query: string; onOpen: (hit: Sea
         ))}
         {allFor !== query && hits.length > SHOWN_HITS && (
           <Pressable testID="search-more" style={s.more} onPress={() => setAllFor(query)}>
-            <Text style={s.moreText}>Show all {hits.length} results</Text>
+            <Text step="small" style={s.moreText}>Show all {hits.length} results</Text>
           </Pressable>
         )}
       </Scroll>

@@ -10,7 +10,7 @@
 import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Text } from '../Typography';
+import { Text, usePhoneText } from '../Typography';
 import Svg, { Circle, Path } from 'react-native-svg';
 import {
   byRecOrd,
@@ -156,8 +156,10 @@ export function Habits() {
   const view = prefsOf(recs, 'habits').view ?? 'week';
   const setView = (v: 'week' | 'month') => mutate((e) => e.put(prefsPut(recs, 'habits', { view: v })));
 
-  // The owner's rule: five day columns on a phone, seven where there's room.
-  const cols = winWidth >= WIDE_AT ? 7 : 5;
+  // The owner's rule: five day columns on a phone, seven where there's room. Under 360 a phone's larger names need
+  // the fifth column's width, so it shows four.
+  const phone = usePhoneText();
+  const cols = winWidth >= WIDE_AT ? 7 : phone && winWidth < 360 ? 4 : 5;
   const days = useMemo(() => weekDates(w, cols), [w, cols]);
   const [year, month] = ym.split('-').map(Number) as [number, number];
   const cells = useMemo(() => monthGrid(year, month), [year, month]);
@@ -425,18 +427,18 @@ export function Habits() {
       {/* Week|Month segmented at the left; the labelled pager at the right.
           Wide: this bar and the grid below are capped, and both centre in the
           pane so they stay one block with no dead strip on the right. */}
-      <View testID="habits-controls" style={[s.controlRow, wide && s.controlRowWide, wide && view === 'month' && s.controlRowWideMonth]}>
+      <View testID="habits-controls" style={[s.controlRow, phone && s.controlRowPhone, wide && s.controlRowWide, wide && view === 'month' && s.controlRowWideMonth]}>
         <View style={s.segmented}>
-          <Pressable style={[s.segBtn, view === 'week' && s.segOn]} onPress={() => setView('week')}>
-            <Text style={[s.segText, view === 'week' && s.segTextOn]}>Week</Text>
+          <Pressable style={[s.segBtn, phone && s.segBtnPhone, view === 'week' && s.segOn]} onPress={() => setView('week')}>
+            <Text step="small" style={[s.segText, view === 'week' && s.segTextOn]}>Week</Text>
           </Pressable>
-          <Pressable style={[s.segBtn, view === 'month' && s.segOn]} onPress={() => setView('month')}>
-            <Text style={[s.segText, view === 'month' && s.segTextOn]}>Month</Text>
+          <Pressable style={[s.segBtn, phone && s.segBtnPhone, view === 'month' && s.segOn]} onPress={() => setView('month')}>
+            <Text step="small" style={[s.segText, view === 'month' && s.segTextOn]}>Month</Text>
           </Pressable>
         </View>
-        <View style={s.pager}>
+        <View style={[s.pager, phone && s.pagerPhone]}>
           <CircleBtn testID="habits-prev" glyph="‹" label="Previous" size={30} onPress={() => page(-1)} />
-          <Text testID="habits-pager-label" style={s.pagerLabel}>{pagerLabel}</Text>
+          <Text testID="habits-pager-label" style={[s.pagerLabel, phone && s.pagerLabelPhone]}>{pagerLabel}</Text>
           <CircleBtn glyph="›" label="Next" size={30} onPress={() => page(1)} />
         </View>
       </View>
@@ -469,7 +471,7 @@ export function Habits() {
               {days.map((d) => (
                 <View key={d} testID="habit-daycol" style={[s.dayCol, wide && s.dayColWide]}>
                   <View testID="habit-dayhead" style={[s.dayHead, d === today && s.dayHeadToday]}>
-                    <Text style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
+                    <Text step="min" style={[s.dayHeadText, d === today && s.dayHeadTextToday]}>
                       {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][new Date(`${d}T12:00:00`).getDay()]}
                     </Text>
                     <Text style={[s.dayHeadNum, d === today && s.dayHeadTextToday]}>{Number(d.slice(8))}</Text>
@@ -499,7 +501,7 @@ export function Habits() {
                       hitSlop={6}
                     >
                       <WebHitSlop slop={6} />
-                      <Text style={s.rowGripText}>≡</Text>
+                      <Text step="keep" style={s.rowGripText}>≡</Text>
                     </View>
                   )}
                   <FoldCaret
@@ -583,7 +585,7 @@ export function Habits() {
                             hitSlop={6}
                           >
                             <WebHitSlop slop={6} />
-                            <Text style={s.rowGripText}>≡</Text>
+                            <Text step="keep" style={s.rowGripText}>≡</Text>
                           </View>
                         )}
                         {/* Holding a habit no longer starts typing over its
@@ -737,10 +739,15 @@ const s = themed(() => StyleSheet.create({
   segmented: { flexDirection: 'row', backgroundColor: T.surface, borderRadius: 999, padding: ringPad(3), borderWidth: RING, borderColor: T.lineSoft },
   segBtn: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 999 },
   segOn: { backgroundColor: T.accentSoft },
+  // A phone's larger words: the bar and the pager close up, and the pager takes a line of its own where they no longer share one.
+  controlRowPhone: { flexWrap: 'wrap', rowGap: 8, columnGap: 8 },
+  segBtnPhone: { paddingHorizontal: 12 },
   segText: { color: T.dim, fontSize: 15, fontWeight: '600' },
   segTextOn: { color: T.accent },
   pager: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   pagerLabel: { color: T.text, fontSize: 16, fontWeight: '600', minWidth: 96, textAlign: 'center' },
+  pagerPhone: { gap: 6, marginLeft: 'auto' },
+  pagerLabelPhone: { minWidth: 0 },
   // 8pt below the divider on every tab. Measured before touching it: 6 on
   // Reminders, 9 on Habits, 11 on Calendar, 16 on Notes. The owner named Habits as
   // closest and a hair tall, so 8 is the target and every screen is tuned to

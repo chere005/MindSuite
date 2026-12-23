@@ -159,7 +159,7 @@ export function FolderPick({ app, open: openProp, onClose, button = true }: {
                     </View>
                   );
                 })}
-                {sharedFolders.length > 0 && <Text style={s.groupHead}>Shared with me</Text>}
+                {sharedFolders.length > 0 && <Text step="small" style={s.groupHead}>Shared with me</Text>}
                 {sharedFolders.map((f) => {
                   const key = `@${sharedPartner}:${f.id}`;
                   const off = hiddenShared.includes(f.id);
@@ -181,7 +181,7 @@ export function FolderPick({ app, open: openProp, onClose, button = true }: {
                   );
                 })}
                 <Pressable style={[s.row, s.manageRow]} onPress={() => { setOpen(false); setManage(true); }}>
-                  <Text style={s.manageText}>Manage folders…</Text>
+                  <Text step="body" style={s.manageText}>Manage folders…</Text>
                 </Pressable>
               </Scroll>
             </Pressable>

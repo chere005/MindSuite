@@ -82,7 +82,7 @@ export function ShoppingReview({ review, onChange, onCancel, onAdded, fill = fal
         )}
         {groups.map((g) => (
           <View key={g.aisle}>
-            <Text style={s.aisle}>{g.aisle}</Text>
+            <Text step="small" style={s.aisle}>{g.aisle}</Text>
             {g.rows.map(({ row, index }) => {
               const target = merges.get(row.text);
               const into = target !== undefined && open.has(target) ? target : undefined;

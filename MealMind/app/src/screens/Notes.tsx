@@ -164,7 +164,7 @@ function NoteBody({ body, recipe, onLine }: { body: string; recipe: boolean; onL
     <>
       {split.before !== '' && <RichBody body={split.before} />}
       <View testID="recipe-card" style={s.recipeCard}>
-        <Text style={s.recipeTag}>Recipe</Text>
+        <Text step="min" style={s.recipeTag}>Recipe</Text>
         <RichBody body={split.recipe} onLine={onLine} badges />
       </View>
       {split.after !== '' && <RichBody body={split.after} />}
@@ -881,7 +881,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
             onPress={() => { cameFromTab.current = false; setOpenId(null); }}
           >
             <WebHitSlop slop={6} />
-            <Text style={s.backText}>All recipes</Text>
+            <Text step="small" style={s.backText}>All recipes</Text>
           </Pressable>
           {reading ? (
             <View style={s.moreWrap}>
@@ -920,7 +920,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
               style={s.ddPill}
               onPress={leaveEditing}
             >
-              <Text style={s.backText}>Done</Text>
+              <Text step="small" style={s.backText}>Done</Text>
             </Pressable>
           )}
           </>)}
@@ -1115,7 +1115,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                 style={[s.variantOpt, variantId === null && s.variantOptOn]}
                 onPress={() => { setVariantId(null); setVariantMenu(false); }}
               >
-                <Text style={[s.variantOptText, variantId === null && s.variantOptTextOn]}>Whole recipe</Text>
+                <Text step="body" style={[s.variantOptText, variantId === null && s.variantOptTextOn]}>Whole recipe</Text>
               </Pressable>
               {variants.map((v) => (
                 <Pressable
@@ -1124,7 +1124,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                   style={[s.variantOpt, variantId === v.id && s.variantOptOn]}
                   onPress={() => { setVariantId(v.id); setVariantMenu(false); }}
                 >
-                  <Text style={[s.variantOptText, variantId === v.id && s.variantOptTextOn]}>{v.name}</Text>
+                  <Text step="body" style={[s.variantOptText, variantId === v.id && s.variantOptTextOn]}>{v.name}</Text>
                 </Pressable>
               ))}
               {variants.length === 0 && (
@@ -1158,7 +1158,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                       and not deletable from here: its content is the Recipe
                       page's business, which tapping it opens. */}
                   <Pressable testID="recipe-blob" style={s.recipeBlob} onPress={() => setRecipeOpen(true)}>
-                    <Text style={s.recipeTag}>Recipe</Text>
+                    <Text step="min" style={s.recipeTag}>Recipe</Text>
                     <Text style={s.recipeBlobHint} numberOfLines={2}>
                       {es.recipe.split('\n').filter((l) => l.startsWith('- ')).slice(0, 3).map((l) => l.slice(2)).join(' · ') || 'Open the recipe'}
                     </Text>
@@ -1277,7 +1277,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                     .catch(() => toast('Could not copy'));
                 }}
               >
-                <Text style={s.copyBtnText}>Copy</Text>
+                <Text step="small" style={s.copyBtnText}>Copy</Text>
               </Pressable>
               {/* ui's DeletePill — the same control the item sheet wears now
                   (the owner, 2026-08-20). Keyed by note so arming one can never
@@ -1326,7 +1326,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
           <Pressable style={s.dateBackdrop} onPress={() => setVariantsOpen(false)}>
             <Pressable style={s.varCard} onPress={(e) => e.stopPropagation()}>
               <View style={s.varHead}>
-                <Text style={s.dateTitle}>Variants</Text>
+                <Text step="heading" style={s.dateTitle}>Variants</Text>
                 <CircleBtn
                   testID="variant-add"
                   glyph="+"
@@ -1423,7 +1423,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                 })}
               </Scroll>
               <Pressable testID="variant-done" style={s.pickGo} onPress={() => setVariantsOpen(false)}>
-                <Text style={s.pickGoText}>Done</Text>
+                <Text step="body" style={s.pickGoText}>Done</Text>
               </Pressable>
             </Pressable>
           </Pressable>
@@ -1448,13 +1448,13 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
               onPress={() => setCanMake((v) => !v)}
               style={[s.filterChip, canMake && s.filterChipOn]}
             >
-              <Text style={[s.filterText, canMake && s.filterTextOn]}>Can make now</Text>
+              <Text step="small" style={[s.filterText, canMake && s.filterTextOn]}>Can make now</Text>
             </Pressable>
             {canMake && folders.length > 0 && <Text style={s.filterNote}>Recipes with nothing left to buy</Text>}
           </>
         ) : (
           <Pressable testID="recipes-import-photo" accessibilityRole="button" onPress={() => setImportOpen(true)} style={s.filterChip}>
-            <Text style={s.filterText}>From photo</Text>
+            <Text step="small" style={s.filterText}>From photo</Text>
           </Pressable>
         )}
       </View>
@@ -1716,7 +1716,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
           <Modal transparent animationType="fade" onRequestClose={() => setDateFor(null)}>
             <Pressable style={s.dateBackdrop} onPress={() => setDateFor(null)}>
               <Pressable style={s.dateCard} onPress={() => {}}>
-                <Text style={s.dateTitle} numberOfLines={1}>{note.payload.title}</Text>
+                <Text step="heading" style={s.dateTitle} numberOfLines={1}>{note.payload.title}</Text>
                 {/* The circle-with-a-calendar, replacing the typed m/d box
                     everywhere (the owner, 2026-08-20). Picking through the grid
                     stores YYYY-MM-DD by construction — the class of bug the
@@ -1823,7 +1823,7 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
       <View style={s.page}>
         <View style={s.edHead}>
           <Pressable style={s.ddPill} onPress={() => setOpenShared(null)}>
-            <Text style={s.backText}>← @{shown}: {folder?.payload.name ?? ''}</Text>
+            <Text step="small" style={s.backText}>← @{shown}: {folder?.payload.name ?? ''}</Text>
           </Pressable>
         </View>
         <Scroll contentContainerStyle={s.editor}>

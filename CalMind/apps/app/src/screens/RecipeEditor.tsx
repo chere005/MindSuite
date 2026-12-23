@@ -315,7 +315,7 @@ export function RecipeEditor({ note, onClose, put }: {
           <CircleBtn testID="recipe-link" glyph="🔗" label="Import from a link" size={32} onPress={() => setUrlOpen((v) => !v)} />
           <CircleBtn testID="recipe-photos" glyph="📷" label="Read a photo" size={32} onPress={() => void importPhotos()} />
         </View>
-        <Text style={s.h1}>Recipe</Text>
+        <Text step="title" style={s.h1}>Recipe</Text>
         {urlOpen && (
           <View style={s.urlRow}>
             <Field
@@ -465,7 +465,7 @@ export function RecipeEditor({ note, onClose, put }: {
               </Text>
             )}
             {extra.map((x, i) => (
-              <Text key={i} style={[s.extraLine, !includeNotes && s.extraDropped]}>{x}</Text>
+              <Text step="body" key={i} style={[s.extraLine, !includeNotes && s.extraDropped]}>{x}</Text>
             ))}
           </>
         )}

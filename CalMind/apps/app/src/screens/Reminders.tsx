@@ -23,7 +23,7 @@
 import { RING, ringPad } from '../ring';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '../Typography';
+import { Text, usePhoneText } from '../Typography';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import { LONG_PRESS_MS, byRecOrd, ordGap, deleteSection, duplicateItem, editReminderLine, moveReminderBlock, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, reminderLine, reminderToggle, remindersMarkdown, renameSection, repeatLabel, sectionNameTaken, sortByDate, timeLabel, todayStr, type Rec } from '@calmind/core';
@@ -906,6 +906,7 @@ type RemRowProps = {
  */
 const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pageEdit, editingThis, editText, swipedThis, today, clock24, slot, api }: RemRowProps) {
   const { wide } = useWide();
+  const phone = usePhoneText();
   const chip = (() => {
     const { due, time, repeat, done } = r.payload;
     if (!due && !time && !repeat) return null;
@@ -949,7 +950,7 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
                 value={editText}
                 onChangeText={(t) => api.current.setEditText(t)}
                 autoFocus
-                style={s.editField}
+                style={[s.editField, phone && s.editFieldPhone]}
                 onBlur={() => {
                   api.current.saveEdit(r);
                   // A pointer already down on a cluster button: keep the
@@ -1264,6 +1265,8 @@ const s = themed(() => StyleSheet.create({
   // The inline field wears the row's own height so swapping text for input
   // cannot change a single measurement — the row is minHeight 36 and stays 36.
   editField: { flex: 1, height: 20, paddingVertical: 0, paddingHorizontal: ringPad(6), borderRadius: 6 },
+  // As tall as a line of a phone's row text (18), so editing moves nothing.
+  editFieldPhone: { height: 23 },
   // The parked swipe-delete floats over the row's right edge, OUT of the flex
   // flow, exactly as the edit cluster does and for the same reason: as a flex
   // child it squeezed the body and every chip slid left the moment the ×

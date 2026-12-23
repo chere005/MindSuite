@@ -151,7 +151,7 @@ export function CalendarImport({ subs, colorOffset }: { subs: Rec<'calsub'>[]; c
           const imported = duplicate({ ...calendar, source: 'caldav', username: username.trim() });
           const checked = selected.includes(calendar.url);
           return <Pressable key={calendar.url} testID={`calsub-discovered-${index}`} accessibilityRole="checkbox" accessibilityState={{ checked: imported || checked, disabled: !!busy || imported }} disabled={!!busy || imported} style={s.calendar} onPress={() => setSelected(checked ? selected.filter((item) => item !== calendar.url) : [...selected, calendar.url])}>
-            <Text style={s.check}>{imported || checked ? '☑' : '☐'}</Text>
+            <Text step="keep" style={s.check}>{imported || checked ? '☑' : '☐'}</Text>
             <Text style={s.name}>{calendar.name}</Text>
             {imported && <Text style={s.help}>Imported</Text>}
           </Pressable>;

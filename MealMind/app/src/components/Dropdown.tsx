@@ -48,7 +48,7 @@ export function Dropdown({
         onPress={() => setOpen(true)}
       >
         {curColor ? <View style={[s.dot, { backgroundColor: curColor }]} /> : null}
-        <Text style={[s.text, gold && s.textGold]} numberOfLines={1}>
+        <Text step="small" style={[s.text, gold && s.textGold]} numberOfLines={1}>
           {current}
         </Text>
         <Chevron open color={gold ? T.gold : undefined} />
