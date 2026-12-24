@@ -27,16 +27,20 @@ const DROP = { phone: 0.047, computer: 0.029 };
 /** The drop stops growing with large text: the font's own rounding takes the rest. */
 const MOST_DROP = 1.25;
 
+/** An iPhone lays the words higher in their line, and more so as they grow: measured there (at large and accessibility sizes), with no stop. */
+const IOS_DROP = 0.08;
+
 /** `phone` picks the sizes (12 beside 16px words, 11 beside 15px on a computer); `tall` is the height that takes a tap on a phone's own screen. */
 export function useTodoMark(phone: boolean, tall: number, most = Infinity): TodoMark {
   const scale = useTextScale();
   const size = Math.min((phone ? 12 : 11) * scale, most);
+  const drop = Platform.OS === 'ios' ? IOS_DROP * 16 * scale : Math.min(DROP.phone * 16 * scale, MOST_DROP);
   const left = Math.max(0, MIDDLE - size / 2);
   const around = Math.max(0, (tall - size) / 2);
   return {
     size,
     circle: {
-      width: size, height: size, borderRadius: size / 2, position: 'relative', top: phone ? -Math.min(DROP.phone * 16 * scale, MOST_DROP) : -DROP.computer * 15,
+      width: size, height: size, borderRadius: size / 2, position: 'relative', top: phone ? -drop : -DROP.computer * 15,
       marginLeft: left, marginRight: Math.max(0, MIDDLE + WORDS - GAP - left - size),
     },
     web: Platform.OS === 'web' ? { '--d': `${size}px`, '--tick': `${Math.round(size * 0.67)}px` } : {},

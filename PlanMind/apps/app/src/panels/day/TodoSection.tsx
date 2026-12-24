@@ -1,8 +1,8 @@
 import { RING, ringPad } from '../../ring';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
-import { Text, TextInput } from '../../Typography';
+import { Platform, Pressable, ScrollView, StyleSheet, type ViewStyle } from 'react-native';
+import { Text, TextInput, useTextScale } from '../../Typography';
 import {
   CAPS, calmindTodos, counter, dayLabel, fullOwnerOnEdit, newOwners, rowDone, textLimit, timeLabel, todoBefore, todoBucket, todoCounter, todoSlots, todoStep,
   type BlankAim, type CalmindReminder, type ColorKey, type Task, type TodoRow,
@@ -90,6 +90,7 @@ const movable = (row: TodoRow) => !rowDone(row) && !row.carried && !row.wentTo;
 export const keys = (view: Kit['view']) => [...view.todosOpen, ...view.todosDone].map(r => keyOf(r.item.id));
 
 export function TodoSection({ kit }: { kit: Kit }) {
+  const rowSize = useRowSize();
   const ctx = useCtx();
   const { view, phone } = kit;
   const { mode, rows, done, calRows, calDone, free, more } = listing(view, ctx);
@@ -166,7 +167,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
   // The people carried end when the person stops writing: Escape, or the focus leaving the line. A press on Add is not leaving.
   const pressing = useRef(false);
   const addLine = (line: number) => (
-    <BlankLine key="add" blanks={blanks} slot={line} add className="day-free day-free-add" data={{ row: 'add', c: add.carried ? ownerColor(ctx, add.owners) : null }} style={[ts.line, phone ? ts.linePhone : ts.lineWide]}>
+    <BlankLine key="add" blanks={blanks} slot={line} add className="day-free day-free-add" data={{ row: 'add', c: add.carried ? ownerColor(ctx, add.owners) : null }} style={[ts.line, phone ? [ts.linePhone, rowSize] : ts.lineWide]}>
       <Ghost color={add.carried ? ownerColor(ctx, add.owners) : null} />
       <Box className="day-add" style={ts.add} {...(isWeb ? { onPointerDown: () => { pressing.current = true; }, onPointerUp: () => { setTimeout(() => { pressing.current = false; }, 0); }, onPointerCancel: () => { pressing.current = false; } } as object : {})}>
         <TextInput ref={title} value={todoAdd.title} aria-label={add.carried ? newName(ctx, add.owners) : 'New task'}
@@ -199,13 +200,20 @@ export function TodoSection({ kit }: { kit: Kit }) {
     const line = taken + 1 + i;
     if (i === at) { return <NewRow key={`new:${creating!.key}`} kit={kit} s={creating!} line={line} nearEnd={taken + i >= taken + count + calDone.length + done.length - 2} />; }
     if (canAdd && i === 0) { return addLine(line); }
-    return <BlankLine key={`free:${line}`} blanks={blanks} slot={line} add={false} hidden className="day-free" data={{ row: 'free' }} style={[ts.line, phone ? ts.linePhone : ts.lineWide]}><Ghost color={null} /></BlankLine>;
+    return <BlankLine key={`free:${line}`} blanks={blanks} slot={line} add={false} hidden className="day-free" data={{ row: 'free' }} style={[ts.line, phone ? [ts.linePhone, rowSize] : ts.lineWide]}><Ghost color={null} /></BlankLine>;
   });
   const total = taken + count + calDone.length + done.length;
   const calEl = (r: CalmindReminder, index: number) => <CalRow key={`cal:${r.id}`} kit={kit} row={r} nearEnd={index >= total - 2} />;
   const rowEl = (r: TodoRow, index: number) => (open?.key === keyOf(r.item.id)
     ? <EditRow key={r.item.id} kit={kit} row={r} s={open} drag={drag} places={movers} nearEnd={index >= total - 2} />
     : <PlainRow key={r.item.id} kit={kit} row={r} drag={drag} places={movers} onOpen={openRow} />);
+  const scrolls = !isWeb && rowSize !== null;
+  const list = (
+    <Box role="list" aria-label={LIST_NAME[mode]} className="day-tasks" ref={drag.frame} style={[ts.tasks, phone ? ts.tasksPhone : ts.tasksWide, scrolls && ts.tasksScrolled]}>
+      {rows.map((r, i) => rowEl(r, i))}{calRows.map((r, i) => calEl(r, rows.length + i))}{slots}
+      {calDone.map((r, i) => calEl(r, taken + count + i))}{done.map((r, i) => rowEl(r, taken + count + calDone.length + i))}{drag.line}
+    </Box>
+  );
   return (
     <Box role="region" aria-label="To-do" className="day-sec day-todo" style={phone ? ts.secPhone : ts.secWide}>
       <Box className="day-todohead" style={ts.head}>
@@ -213,10 +221,8 @@ export function TodoSection({ kit }: { kit: Kit }) {
         <Count kind="todos" text={`${add.used} of ${CAPS.dayTodosPerList}`} over={!!add.full} />
       </Box>
       <Txt className="day-msg" aria-live="polite" style={[ts.msg, { color: badColor() }, phone && ts.msgPhone, !message && ks.gone]}>{message}</Txt>
-      <Box role="list" aria-label={LIST_NAME[mode]} className="day-tasks" ref={drag.frame} style={[ts.tasks, phone ? ts.tasksPhone : ts.tasksWide]}>
-        {rows.map((r, i) => rowEl(r, i))}{calRows.map((r, i) => calEl(r, rows.length + i))}{slots}
-        {calDone.map((r, i) => calEl(r, taken + count + i))}{done.map((r, i) => rowEl(r, taken + count + calDone.length + i))}{drag.line}
-      </Box>
+      {/* Taller rows do not all fit a phone's screen: there the list scrolls, as a browser's does at any size. */}
+      {scrolls ? <ScrollView style={ts.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>{list}</ScrollView> : list}
       {mode !== 'open' || more > 0 ? (
         <Box className="day-more-row" style={[ts.moreRow, phone && ts.moreRowPhone]}>
           <Btn className="day-more" data={{ list: mode !== 'open' ? 'open' : 'more' }} style={[ts.more, phone && ts.morePhone]}
@@ -229,16 +235,25 @@ export function TodoSection({ kit }: { kit: Kit }) {
   );
 }
 
+/**
+ * A phone's ruled line at a large text setting: as tall as a to-do's words (21 a line, 3 above and below, and the rule), so none are cut. At the usual
+ * setting it is under the line's own 30 and nothing changes. A browser's text scale is always 1.
+ */
+function useRowSize(): ViewStyle | null {
+  const phone = useCtx().phone, scale = useTextScale();
+  const height = Math.ceil(todoWords(true).lineHeight! * scale) + 7;
+  return phone && height > 30 ? { minHeight: height, maxHeight: Math.max(40, height), flexBasis: Math.max(34, height) } : null;
+}
+
 /** The faint circle of a ruled line, like the paper planner's (in the carried owners' color on the add line). */
 function Ghost({ color }: { color: ColorKey | null }) {
   const mark = useDayMark();
   return <Box className="day-ghost" aria-hidden style={[ts.ghost, mark.circle, color ? { borderColor: tone(color).line, opacity: 1 } : null]} />;
 }
 
-/** The Day's circle. Its rows do not grow with the text, so at the largest settings it stops where two would touch. */
-const MOST_DAY = 28;
+/** The Day's circle. */
 function useDayMark() {
-  return useTodoMark(useCtx().phone, 28, MOST_DAY);
+  return useTodoMark(useCtx().phone, 28);
 }
 
 /**
@@ -284,6 +299,7 @@ function Check({ color, checked, label, inert, onToggle }: { color: ColorKey; ch
 function rowCls(row: TodoRow, editing: boolean) { return `day-task${rowDone(row) ? ' day-done' : ''}${editing ? ' day-editing' : ''}`; }
 
 function PlainRow({ kit, row, drag, places, onOpen }: { kit: Kit; row: TodoRow; drag: RowDrag; places: string[]; onOpen(task: Task): void }) {
+  const rowSize = useRowSize();
   const ctx = useCtx();
   const { item, color, linked, wentTo } = row, done = rowDone(row);
   const canMove = movable(row);
@@ -299,7 +315,7 @@ function PlainRow({ kit, row, drag, places, onOpen }: { kit: Kit; row: TodoRow; 
   return (
     <Box role="listitem" ref={(el: any) => { di.ref.current = el; place.ref(el); }} onLayout={place.onLayout} className={rowCls(row, false)}
       data={{ id: item.id, row: 'todo', went: wentTo ? true : null, drag: canMove || null, lifting: di.lifting || null }}
-      style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, di.style]} {...di.props as object}>
+      style={[ts.line, kit.phone ? [ts.linePhone, rowSize] : ts.lineWide, ts.task, di.style]} {...di.props as object}>
       <Circle row={row} />
       <Btn className="day-task-title" data={{ key: keyOf(item.id) }} label={`Edit ${item.title}`} onPress={openIt} style={[ts.titleBtn, noSelect, done && ts.titleDone]}>
         <Txt numberOfLines={1} step={kit.phone ? 'keep' : undefined} style={[ts.title, todoWords(kit.phone), done && ts.titleDone]}>{item.title}</Txt>
@@ -317,6 +333,7 @@ let picked: { id: string; date: string; confirm: boolean } | null = null;
 
 /** A reminder of CalMind's calendar: its circle ticks it and a press on its words offers Delete, both in the planner only. */
 function CalRow({ kit, row, nearEnd }: { kit: Kit; row: CalmindReminder; nearEnd: boolean }) {
+  const rowSize = useRowSize();
   const ctx = useCtx();
   const color = ownerColor(ctx, [row.owner]);
   const armed = picked?.id === row.id && picked.date === ctx.date ? picked : null;
@@ -331,7 +348,7 @@ function CalRow({ kit, row, nearEnd }: { kit: Kit; row: CalmindReminder; nearEnd
   };
   return (
     <Box role="listitem" className={`day-task day-calrem${row.done ? ' day-done' : ''}`} data={{ id: row.id, row: 'calmind' }}
-      style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, armed && ts.editing, armed?.confirm && kit.phone && ts.noted]} {...web as object}>
+      style={[ts.line, kit.phone ? [ts.linePhone, rowSize] : ts.lineWide, ts.task, armed && ts.editing, armed?.confirm && kit.phone && ts.noted]} {...web as object}>
       <Check color={color} checked={row.done} label={`${row.done ? 'Reopen' : 'Complete'} ${row.text}`} inert={false}
         onToggle={() => void ctx.state.markCalmind(row.id, row.done ? 'open' : 'done', ctx.date)} />
       <Btn className="day-task-title" label={`${row.text}, from CalMind`} onPress={() => pick(armed ? null : { id: row.id, date: ctx.date, confirm: false })} style={[ts.titleBtn, noSelect]}>
@@ -352,6 +369,7 @@ const ownOpen = (kit: Kit) => kit.view.todosOpen.filter(movable).map(r => r.item
 
 /** The row being edited: the title becomes a field of the same size, and the counter, the day and Delete join it. */
 function EditRow({ kit, row, s, drag, nearEnd }: { kit: Kit; row: TodoRow; s: DaySession; drag: RowDrag; places: string[]; nearEnd: boolean }) {
+  const rowSize = useRowSize();
   const ctx = useCtx();
   const paint = usePaint();
   const root = useRef<any>(null);
@@ -408,7 +426,7 @@ function EditRow({ kit, row, s, drag, nearEnd }: { kit: Kit; row: TodoRow; s: Da
   return (
     <Box role="listitem" ref={(el: any) => { root.current = el; place.ref(el); }} onLayout={place.onLayout} className={rowCls(row, true)}
       data={{ id: row.item.id, row: 'todo', went: row.wentTo ? true : null, drop: canMove || null, editing: true, key: keyOf(row.item.id), error: message !== '' || null, saving: s.saving || null, confirm: s.confirm || null }}
-      style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, ts.editing, kit.phone && ts.editingPhone, message !== '' && ts.editingError]} {...r.props as object}>
+      style={[ts.line, kit.phone ? [ts.linePhone, rowSize] : ts.lineWide, ts.task, ts.editing, kit.phone && ts.editingPhone, message !== '' && ts.editingError]} {...r.props as object}>
       <Circle row={row} />
       <InField name={fieldName('Edit task', row.item.title)} value={s.draft.text} className="day-task-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
         keyShortcuts={canMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} step={kit.phone ? 'keep' : undefined} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
@@ -435,6 +453,7 @@ function useShowMessage(root: React.RefObject<any>, message: string) {
 
 /** A new to-do being written over a blank slot: Enter or the focus leaving adds it, Escape gives the blank back. */
 function NewRow({ kit, s, line, nearEnd }: { kit: Kit; s: DaySession; line: number; nearEnd: boolean }) {
+  const rowSize = useRowSize();
   const ctx = useCtx();
   const paint = usePaint();
   const root = useRef<any>(null);
@@ -474,7 +493,7 @@ function NewRow({ kit, s, line, nearEnd }: { kit: Kit; s: DaySession; line: numb
   const mark = useDayMark();
   return (
     <Box role="listitem" ref={root} className="day-task day-editing day-new" data={{ editing: true, row: 'new', key: s.key, slot: line, c: color, error: message !== '' || null, saving: s.saving || null }}
-      style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, ts.editing, kit.phone && ts.editingPhone, message !== '' && ts.editingError]} {...r.props as object}>
+      style={[ts.line, kit.phone ? [ts.linePhone, rowSize] : ts.lineWide, ts.task, ts.editing, kit.phone && ts.editingPhone, message !== '' && ts.editingError]} {...r.props as object}>
       <Box className="day-circle" aria-hidden style={[ts.circle, mark.circle, { borderColor: tone(color).line }]} />
       <InField name={newName(ctx, owners)} value={s.draft.text} className="day-task-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
         onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} step={kit.phone ? 'keep' : undefined} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
@@ -494,6 +513,8 @@ const ts = themed(() => StyleSheet.create({
   tasks: { position: 'relative', margin: 0, paddingHorizontal: 3, marginHorizontal: -3, flexDirection: 'column', ...Platform.select({ web: { overflowX: 'hidden', overflowY: 'auto', overscrollBehavior: 'contain', scrollPaddingBlock: 3, overflowAnchor: 'none' } as object, default: {} }) },
   tasksWide: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 13 * 28 },
   tasksPhone: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', minHeight: 0, marginTop: 2 },
+  scroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  tasksScrolled: { flexShrink: 0 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 28, borderBottomWidth: 1, borderBottomColor: T.line },
   lineWide: { flexGrow: 1, flexShrink: 1, flexBasis: 28, maxHeight: 44 },
   linePhone: { flexGrow: 1, flexShrink: 1, flexBasis: 34, minHeight: 30, maxHeight: 40 },
@@ -504,7 +525,8 @@ const ts = themed(() => StyleSheet.create({
     flexGrow: 1, flexShrink: 1, minWidth: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 15,
     ...Platform.select({ web: { outlineStyle: 'none' } as object, default: {} }),
   },
-  addTitlePhone: { fontSize: 16 },
+  // As the Week's: a line height named, or iOS may set these words by the last field it put away.
+  addTitlePhone: { fontSize: 16, ...Platform.select({ ios: { fontSize: 16, lineHeight: 20, paddingTop: 1.5 }, default: {} }) },
   go: { flexShrink: 0, height: 22, paddingHorizontal: 10, borderRadius: 999, backgroundColor: T.accent, alignItems: 'center', justifyContent: 'center' },
   goPhone: { height: 'auto', minHeight: 26 },
   goOff: { opacity: 0.5 },
@@ -517,10 +539,12 @@ const ts = themed(() => StyleSheet.create({
   from: { flexShrink: 0, maxWidth: '45%', fontSize: 11, color: T.dim, ...ellipsis, ...Platform.select({ web: { cursor: 'pointer' } as object, default: {} }) },
   // Above its neighbours (react-native-web gives every row a stacking context of its own), so a message hanging over the next line is read whole.
   editing: { flexWrap: 'wrap', rowGap: 0, zIndex: 2 },
-  editingPhone: { columnGap: 6 },
+  // On iOS the row's own gap, so the words do not move as editing starts.
+  editingPhone: { columnGap: Platform.OS === 'ios' ? 10 : 6 },
   editingError: { maxHeight: 'none' as never },
   fieldTitle: { paddingVertical: 3, fontSize: 15 },
-  fieldPhone: { fontSize: 16, paddingVertical: 2 },
+  // iOS sets these words a touch low of where the row's are at a larger text size (measured).
+  fieldPhone: { fontSize: 16, paddingVertical: 2, ...Platform.select({ ios: { paddingTop: 1.5, paddingBottom: 2.5 }, default: {} }) },
   date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
   datePhone: { width: 118, height: 'auto', minHeight: 30, fontSize: 12, lineHeight: 16 },
   errorWide: { ...wideErr, backgroundColor: T.surface, borderColor: T.line, fontSize: 11, lineHeight: 14 },
