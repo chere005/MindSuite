@@ -50,6 +50,7 @@ async function fill(page: Page, user: string) {
   const week = section(home, 'Every week without fail, including the holidays and the long weekends', 'a0');
   const rem = (text: string, i: number, more: Record<string, unknown> = {}) => add('reminder', {
     text, due: null, time: null, done: false, repeat: null, folderId: home, sectionId: week, indent: 0, ord: `a${i}`, ...more });
+  section(home, 'Now and then', 'a1');
   rem('Water plants', 1);
   rem('Call the contractor about the kitchen permit and the revised quote for the porch', 2, { due: day(0), time: '15:00' });
   rem('Buy potting soil', 3, { indent: 1 });
@@ -64,6 +65,8 @@ async function fill(page: Page, user: string) {
   for (const [i, title] of ['Paint colors', 'Sourdough starter and the weekend baking schedule for guests', 'Garage'].entries()) {
     add('note', { title, body: 'words', date: null, folderId: notes, sectionId: ideas, ord: `a${i}` });
   }
+
+  section(notes, 'Finished', 'a1');
 
   const habits = have.find((r) => r.type === 'habitsection')!;
   for (const [i, name] of ['Stretch', 'Read twenty pages before bed'].entries()) add('habit', { name, sectionId: habits.id, ord: `a${i}` });
@@ -93,9 +96,19 @@ async function partnerOf(browser: Browser, page: Page, user: string) {
     else await expect(p.getByText('sharing', { exact: true })).toBeVisible({ timeout: 15_000 });
     await p.getByText('Done', { exact: true }).click();
   };
+  const long = { id: rid('ps'), type: 'section', updated: Date.now(), payload: { name: 'Everything the two of us still have to sort out before the holidays', folderId: mine.id, ord: 'a5' } };
+  await sync(other, token, [long]);
   await other.reload();
   await share(other, user, true);
   await share(page, otherUser, false);
+  // Their notes folder too, ticked on the share record the app just wrote.
+  const all = await sync(other, token, []);
+  const theirs = all.find((r) => r.type === 'folder' && r.payload.app === 'notes')!;
+  const record = all.find((r) => r.type === 'share')!;
+  const sel = (record.payload.sel ?? {}) as Record<string, Record<string, string[]>>;
+  const noted = { id: rid('pn'), type: 'section', updated: Date.now(), payload: { name: 'Letters and lists we keep meaning to finish writing together', folderId: theirs.id, ord: 'a5' } };
+  await sync(other, token, [noted, { ...record, updated: Date.now(), payload: { ...record.payload, notefolders: [theirs.id],
+    sel: Object.fromEntries(Object.entries(sel).map(([who, one]) => [who, { ...one, notefolders: [theirs.id] }])) } }]);
   await context.close();
 }
 
@@ -172,6 +185,83 @@ const drawn = (wide: number, onPhone: number, phone: boolean, scale: number) => 
 /** A circle: as tall as the capitals beside it, never so wide that it reaches the words. */
 const across = (base: number, text: number, baseText: number, room: number) => Math.min(Math.round(base * text / baseText), 2 * room);
 
+/** Section heads: the name keeps to two lines and to the left of the + and ×, which stay on the screen. */
+const heads = (page: Page, selector: string) => page.evaluate((sel) => {
+  const found: any[] = [];
+  for (const head of document.querySelectorAll<HTMLElement>(sel)) {
+    if (!head.getClientRects().length) continue;
+    const name = [...head.querySelectorAll<HTMLElement>('div[dir]')].find((el) => el.getBoundingClientRect().width > 0 && !el.closest('[data-testid*="grip"], [data-testid*="add-"], [data-testid*="del-"]'))!;
+    const box = name.getBoundingClientRect();
+    const buttons = [...head.querySelectorAll<HTMLElement>('[data-testid*="add-"], [data-testid*="del-"]')].map((b) => b.getBoundingClientRect());
+    found.push({
+      name: (name.textContent ?? '').slice(0, 20), lines: box.height / parseFloat(getComputedStyle(name).lineHeight), right: box.right, edge: head.getBoundingClientRect().right,
+      first: buttons.length ? Math.min(...buttons.map((b) => b.left)) : null, last: buttons.length ? Math.max(...buttons.map((b) => b.right)) : null, buttons: buttons.length,
+    });
+  }
+  return found;
+}, selector);
+
+/** Folder pills: a pill of one line is fully round, and no line of a taller one has its letters cut by a corner. */
+const pills = (page: Page, selector: string) => page.evaluate((sel) => {
+  const found: any[] = [];
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    if (!el.getClientRects().length) continue;
+    const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+    const size = parseFloat(style.fontSize), line = parseFloat(style.lineHeight);
+    const one = line + 2 * parseFloat(style.paddingTop);
+    const radius = Math.min(parseFloat(style.borderTopLeftRadius), box.height / 2, box.width / 2);
+    // The ink of the first and last letter on each drawn line (those are the ones by a corner), as the font measures it.
+    const pen = document.createElement('canvas').getContext('2d')!;
+    pen.font = `${style.fontWeight} ${size}px "Source Sans 3"`;
+    const lines = new Map<number, { ch: string; r: DOMRect }[]>();
+    const node = el.firstChild!, text = node.textContent ?? '';
+    const range = document.createRange();
+    for (let i = 0; i < text.length; i++) {
+      if (/\s/.test(text[i]!)) continue;
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const r = range.getBoundingClientRect();
+      if (r.width < 1 || r.bottom > box.bottom + 1) continue;
+      const key = Math.round(r.top);
+      lines.set(key, [...(lines.get(key) ?? []), { ch: text[i]!, r }]);
+    }
+    const inks = [...lines.values()].flatMap((l) => [l[0]!, l[l.length - 1]!]).flatMap(({ ch, r }) => {
+      const m = pen.measureText(ch), base = r.top + (r.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
+      const left = r.left - m.actualBoundingBoxLeft, right = r.left + m.actualBoundingBoxRight;
+      return [[left, base - m.actualBoundingBoxAscent], [right, base - m.actualBoundingBoxAscent], [left, base + m.actualBoundingBoxDescent], [right, base + m.actualBoundingBoxDescent]];
+    });
+    const cut = inks.filter(([x, y]) => {
+      const dx = Math.max(box.left + radius - x!, x! - (box.right - radius), 0), dy = Math.max(box.top + radius - y!, y! - (box.bottom - radius), 0);
+      return Math.hypot(dx, dy) > radius + 0.5;
+    }).length;
+    found.push({ name: (el.textContent ?? '').slice(0, 20), cut, radius, one, height: box.height, right: box.right });
+  }
+  return found;
+}, selector);
+
+const FOLDERS = '[data-testid^="head-fold-"] > div[dir], [data-testid^="foldfold-"] + div[dir]';
+
+async function namesAndPills(page: Page, head: string, what: string, wantButtons: number) {
+  const rows = await heads(page, head);
+  expect(rows.length, head).toBeGreaterThan(0);
+  expect.soft(Math.max(...rows.map((r) => r.buttons)), `${what}: + and × in a head`).toBeGreaterThanOrEqual(wantButtons);
+  for (const r of rows) {
+    expect.soft(r.lines, `${what}: "${r.name}" lines`).toBeLessThanOrEqual(2.1);
+    expect.soft(r.right, `${what}: "${r.name}" inside the row`).toBeLessThanOrEqual(r.edge + 0.5);
+    if (r.first !== null) {
+      expect.soft(r.right, `${what}: "${r.name}" stops before its +`).toBeLessThanOrEqual(r.first + 0.5);
+      expect.soft(r.last, `${what}: "${r.name}" + and × on the screen`).toBeLessThanOrEqual(r.edge + 0.5);
+    }
+  }
+  const folders = await pills(page, FOLDERS);
+  expect(folders.length, `${what}: folder pills`).toBeGreaterThan(0);
+  for (const f of folders) {
+    expect.soft(f.cut, `${what}: "${f.name}" letters cut by the pill's corners`).toBe(0);
+    if (f.height <= f.one + 1) expect.soft(f.radius, `${what}: "${f.name}" is fully round`).toBeGreaterThanOrEqual(f.height / 2 - 0.5);
+    else expect.soft(f.radius, `${what}: "${f.name}" corners of one line's pill`).toBeLessThanOrEqual(f.one / 2 + 2);
+  }
+}
+
 async function pages(page: Page, phone: boolean, scale: number, stop: (name: string) => Promise<void>) {
   const folderSize = drawn(19, 20, phone, scale), sectionSize = drawn(18, 19, phone, scale), itemSize = drawn(17, 18, phone, scale);
   const listCircle = across(phone ? 13 : 12, itemSize, phone ? 18 : 17, 14);
@@ -186,19 +276,20 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
     });
     return { folder: folder.center, arrow: arrows[0]!.center, name: names[0]!.text };
   };
-  const open = async (tab: string, wait: string) => {
+  const open = async (tab: string, wait: string, larger = true) => {
     await page.goto(BASE);
     await page.getByTestId(`tab-${tab}`).click({ timeout: 20_000 });
     await expect(page.getByTestId(wait).first()).toBeVisible({ timeout: 20_000 });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(400);
-    await enlarge(page, scale);
+    if (larger) await enlarge(page, scale);
   };
 
   // Reminders.
   await open('reminders', 'all-shared-tick');
   await stop('reminders');
   if (!LOOK) {
+    await namesAndPills(page, '[data-testid^="head-sec-"], [data-testid^="shared-secfold-"]', 'reminders', 1);
     const at = await headings('foldfold-', '[data-testid^="secfold-"] svg', '[data-testid^="sec-name-"] div[dir]');
     near((await one(page, '[data-testid^="foldfold-"] + div[dir]')).size, folderSize, "folder name's size", 0.05);
     await circles(page, '[data-testid="tick"]', '[data-testid="rem-body"] div[dir]', at.arrow, at.name, listCircle, itemSize, 28);
@@ -210,6 +301,20 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
     const hits = await page.evaluate(({ x, y }) => [[-17, 0], [14, 0], [0, -17], [0, 17], [21, 0]].map(([dx, dy]) =>
       document.elementFromPoint(x + dx!, y + dy!)?.closest('[data-testid]')?.getAttribute('data-testid') ?? ''), { x: tick.center, y: tick.middle });
     if (scale === 1) expect.soft(hits).toEqual(['tick', 'tick', 'tick', 'tick', 'rem-body']);
+  }
+
+  // At a larger text, edit mode's + and × beside the long names (entered before the text is enlarged).
+  if (scale !== 1) {
+    await open('reminders', 'all-shared-tick', false);
+    const row = (await page.getByTestId('rem-body').first().boundingBox())!;
+    await page.mouse.move(row.x + 10, row.y + row.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await expect(page.getByTestId('rem-pencil').first()).toBeVisible();
+    await enlarge(page, scale);
+    await stop('reminders-edit');
+    if (!LOOK) await namesAndPills(page, '[data-testid^="head-sec-"]', 'reminders, edit mode', 2);
   }
 
   // Edit mode: the grips show and take no room, clear of arrows, circles and words.
@@ -230,6 +335,7 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
     }
     await stop('reminders-edit');
     if (!LOOK) {
+      await namesAndPills(page, '[data-testid^="head-sec-"]', 'reminders, edit mode', 2);
       const after = await measure(page, '[data-testid="tick"], [data-testid="rem-body"] div[dir], [data-testid^="secfold-"] svg');
       expect.soft(after.map((b) => [b.left, b.top]), 'edit mode moves nothing').toEqual(before.map((b) => [b.left, b.top]));
       const grips = await measure(page, '[data-testid="row-grip"] div[dir], [data-testid^="sec-grip-"] div[dir]');
@@ -262,6 +368,7 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
   await open('notes', 'note-row');
   await stop('notes');
   if (!LOOK) {
+    await namesAndPills(page, '[data-testid^="head-sec-"], [data-testid^="shared-secfold-"]', 'notes', 1);
     const at = await headings('foldfold-', '[data-testid^="secfold-"] svg', '[data-testid^="nsec-name-"] div[dir]');
     const titles = await measure(page, '[data-testid="note-row"] > div[dir]:first-of-type');
     expect(titles.length).toBeGreaterThan(0);

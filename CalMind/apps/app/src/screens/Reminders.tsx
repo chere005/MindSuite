@@ -615,7 +615,7 @@ export function Reminders() {
                 onPress={() => toggleFolderFold(f.id)}
                 onLongPress={() => foldAllFolders(!foldedFolders.has(f.id))}
               />
-              <Text step="keep" style={[s.folderName, list.folder, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+              <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
               <CircleBtn testID={`foldadd-${f.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAddingSection(f.id); setNewName(''); }} />
               <View style={s.folderRule} />
             </View>
@@ -678,6 +678,7 @@ export function Reminders() {
                     ) : (
                       <Pressable
                         testID={`sec-name-${sec.payload.name}`}
+                        style={s.secTap}
                         onPress={() => {
                           const now = Date.now();
                           if (lastSecTap.current.id === sec.id && now - lastSecTap.current.at < 300) {
@@ -690,7 +691,7 @@ export function Reminders() {
                         onLongPress={() => { setPageEdit(true); setRenamingSec(sec.id); setRenameSecText(sec.payload.name); }}
                         delayLongPress={350}
                       >
-                        <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
+                        <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
                       </Pressable>
                     )}
                     <CircleBtn testID={`secadd-${sec.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAdding(sec.id); setAddText(''); if (isFolded) toggleFold(sec.id); }} />
@@ -774,7 +775,7 @@ export function Reminders() {
                   hitSlop={8}
                 >
                   <View style={s.chevWrap}><WebHitSlop /><Chevron open={!foldedFolders.has(`sh:${f.id}`)} color={T.text} /></View>
-                  <Text step="keep" style={[s.folderName, list.folder, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+                  <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
                   {/* Beside the name, LEFT of the divider. It used to sit
                       between two rule segments, which read as a label on the
                       line rather than on the folder. */}
@@ -802,7 +803,7 @@ export function Reminders() {
                         hitSlop={8}
                       >
                         <View style={[s.chevWrap, s.secCaret]}><WebHitSlop /><Chevron open={!folded.has(`sh:${sec.id}`)} /></View>
-                        <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
+                        <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
                         {/* Adding INTO the partner's section, from where it is
                             on screen (the owner, 2026-09-15). The sheet opens filed
                             here and saves through sharedPut. */}
@@ -1137,13 +1138,13 @@ function SharedReminders({ viewKey, partner }: { viewKey: string; partner: strin
         <View style={s.folderHead}>
           {/* No arrow on this one folder, and its room is kept: the list is indented as on All. */}
           <View style={s.chevWrap} />
-          <Text step="keep" style={[s.folderName, list.folder, { backgroundColor: (folder?.payload.color ?? '#888888') + '33' }]}>@{shown}: {folder?.payload.name ?? '…'}</Text>
+          <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: (folder?.payload.color ?? '#888888') + '33' }]}>@{shown}: {folder?.payload.name ?? '…'}</Text>
         </View>
         {sections.map((sec) => (
           <View key={sec.id} style={s.section}>
             <View style={s.secHead}>
               <View style={[s.chevWrap, s.secCaret]} />
-              <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
+              <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
               <CircleBtn glyph="+" label="Add" size={22} onPress={() => { setAdding(sec.id); setAddText(''); }} />
             </View>
             {adding === sec.id && (
@@ -1210,6 +1211,7 @@ const s = themed(() => StyleSheet.create({
   folderBlock: { gap: 8 },
   folderHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   folderName: {
+    flexShrink: 1, minWidth: 0,
     color: T.text,
     fontWeight: '600',
     paddingHorizontal: 11,
@@ -1239,8 +1241,10 @@ const s = themed(() => StyleSheet.create({
   // 26, and Habits drew a text '⌃' in a 30pt CircleBtn instead. Same
   // control, three sizes and two symbols. 26 is the largest of them, and
   // the circle IS the tap target here — the chevron inside is decoration.
-  secName: { color: T.gold, fontWeight: '600' },
-  secRename: { flex: 1, paddingVertical: ringPad(4) },
+  // A long name takes two lines and then ends in an ellipsis; the + and × after it stay on the screen.
+  secTap: { flexShrink: 1, minWidth: 0 },
+  secName: { color: T.gold, fontWeight: '600', flexShrink: 1, minWidth: 0 },
+  secRename: { flex: 1, minWidth: 0, paddingVertical: ringPad(4) },
   // …and the same for a ROW, whose text swaps for an inline field two
   // points taller.
   // The vertical padding lives on rowBody, not here. On the row it was space
