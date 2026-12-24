@@ -5,7 +5,7 @@
  *
  * Positions are in CSS px at the usual text setting and do not move with it; text, circles and boxes do.
  */
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { fittedSize, usePhoneText } from './Typography';
 
 /** The drawn box of a collapse arrow, and the place a recipe's circle is centred in. */
@@ -59,5 +59,8 @@ export function useMark(kind: 'circle' | 'box'): Mark {
   const text = kind === 'box' ? line : item;
   const base = kind === 'box' ? { mark: 15, text: phone ? 18 : 16 } : { mark: phone ? 13 : 12, text: phone ? 18 : 17 };
   const size = Math.min(Math.round(base.mark * (text.fontSize * scale) / base.text), kind === 'box' ? 34 : 28);
-  return { size, raise: -(0.4 + 0.018 * text.fontSize * scale) };
+  // The capitals' middle above the line's: a browser's measure, and on iOS 0.08 of the size the text is drawn at
+  // (simulator screenshots, 2026-12-23), since iOS sets the capitals higher in the line.
+  const raise = Platform.OS === 'ios' ? -0.08 * text.fontSize * scale : -(0.4 + 0.018 * text.fontSize * scale);
+  return { size, raise };
 }

@@ -148,7 +148,8 @@ export function PeriodTodos({ scope, open, done, rerender, style }: { scope: Tod
   const formKids = (
     <>
       <TextInput ref={title} value={add.title} aria-label={carried ? newName(ctx, addOwners) : 'New to-do'}
-        placeholder={`Add something for this ${scope}…`} placeholderTextColor={T.dim} enterKeyHint="done" blurOnSubmit={false} autoComplete="off"
+        // An iPhone shrinks a placeholder too long for its line and sets it low: a phone there has the Day's short one.
+        placeholder={phone && Platform.OS === 'ios' ? 'Add…' : `Add something for this ${scope}…`} placeholderTextColor={T.dim} enterKeyHint="done" blurOnSubmit={false} autoComplete="off"
         onChangeText={text => { add.title = text; paint(); }}
         onKeyPress={(e: any) => {
           const key = e.key ?? e.nativeEvent?.key;
@@ -386,7 +387,8 @@ const ts = themed(() => StyleSheet.create({
     flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 15,
     ...Platform.select({ web: { outlineStyle: 'none' } as object, default: {} }),
   },
-  addTitlePhone: { fontSize: 16 },
+  // iOS hands a new field the line height of the last one it put away (the Priorities' words), which set these words low: name ours.
+  addTitlePhone: { fontSize: 16, ...Platform.select({ ios: { fontSize: 16, lineHeight: 20, paddingTop: 0.67 }, default: {} }) },
   addCount: { flexShrink: 0, fontSize: 11, color: T.dim },
   go: { display: 'flex', flexShrink: 0, height: 24, paddingHorizontal: 10, borderRadius: 999, borderWidth: 0, backgroundColor: T.accent, color: T.accentInk, fontFamily: FONT, fontSize: 12, fontWeight: '600', alignItems: 'center', justifyContent: 'center', ...Platform.select({ web: { cursor: 'pointer' } as object, default: {} }) } as ViewStyle,
   goPhone: { height: 'auto', minHeight: 28 },
@@ -396,9 +398,11 @@ const ts = themed(() => StyleSheet.create({
   titleBtn: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingVertical: 6, alignItems: 'flex-start', justifyContent: 'center' },
   title: { fontSize: 14, lineHeight: 19.6, color: T.text, textAlign: 'left', ...Platform.select({ web: { overflowWrap: 'anywhere' } as object, default: {} }) },
   titleDone: { color: T.dim, textDecorationLine: 'line-through' },
-  editing: { flexWrap: 'wrap', rowGap: 0, columnGap: 8, zIndex: 2 },
+  // On iOS the row's own gap, and the wrapped line in the row's middle (a browser stretches it), so the words do not move as editing starts.
+  editing: { flexWrap: 'wrap', rowGap: 0, zIndex: 2, ...Platform.select({ ios: { columnGap: 10, alignContent: 'center' as const }, default: { columnGap: 8 } }) },
   field: { flexGrow: 1, flexShrink: 1, flexBasis: 60, paddingVertical: 6, fontSize: 15, lineHeight: 19.6 },
-  fieldPhone: { fontSize: 16 },
+  // iOS sets a one-line field's words high of where its row's are (measured), and takes the last field's line height unless one is named.
+  fieldPhone: { fontSize: 16, ...Platform.select({ ios: { fontSize: 16, lineHeight: 20, paddingTop: 8.5, paddingBottom: 3.5 }, default: {} }) },
   date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
   datePhone: { width: 118, height: 'auto', minHeight: 30, fontSize: 12, lineHeight: 16 },
   errorPad: { paddingLeft: 32 },

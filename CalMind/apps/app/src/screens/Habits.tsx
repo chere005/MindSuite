@@ -163,6 +163,8 @@ export function Habits() {
   const cols = winWidth >= WIDE_AT ? 7 : 5;
   // Under 360 the name gets its room from the margins and the columns: they close up, and the name takes the small step.
   const tight = phone && winWidth < 360;
+  // A 375-wide phone: the name's column is too narrow for "Journaling" at the list's size.
+  const narrow = phone && !tight && winWidth < 390;
   const days = useMemo(() => weekDates(w, cols), [w, cols]);
   const [year, month] = ym.split('-').map(Number) as [number, number];
   const cells = useMemo(() => monthGrid(year, month), [year, month]);
@@ -541,8 +543,12 @@ export function Habits() {
                     style={wide ? s.secPillWide : s.secPill}
                   >
                     {/* A phone's tinted pill reaches back round the dot. It is only paint: the name takes the press, where it stands. */}
-                    {!wide && <View pointerEvents="none" style={[s.secPillWash, { backgroundColor: tint(sec.payload.color, '2e') }]} />}
-                    <Text step="keep" style={[s.secPillText, list.section]}>{sec.payload.name}</Text>
+                    {!wide && (
+                      /* The corners of ONE line's pill (its line at this text setting, and 5 above and below), as a folder
+                         pill's are: a name on two lines keeps its letters inside them. */
+                      <View testID={`hsec-wash-${sec.payload.name}`} pointerEvents="none" style={[s.secPillWash, { backgroundColor: tint(sec.payload.color, '2e'), borderRadius: Math.ceil((list.section.lineHeight * list.scale) / 2) + 5 }]} />
+                    )}
+                    <Text step="keep" style={[s.secPillText, list.section]} numberOfLines={wide ? undefined : 2}>{sec.payload.name}</Text>
                   </Pressable>
                   <CircleBtn testID={`habit-add-${sec.payload.name}`} glyph="+" label="Add" color={sec.payload.color} size={26} onPress={() => setEditor({ sectionId: sec.id, habit: null })} />
                   <View style={s.secRule} />
@@ -565,7 +571,7 @@ export function Habits() {
                           drag.dragIdx !== null && flatIdxOf(h.id) === drag.dragIdx && { opacity: 0.55 },
                         ]}
                       >
-                      <View style={[s.nameCol, wide && s.nameColWide, tight && s.nameColTight]}>
+                      <View style={[s.nameCol, wide && s.nameColWide, tight && s.nameColTight, narrow && s.nameColNarrow]}>
                         {/* The edit controls FLOAT over the habit rather than
                             taking space in its row — the owner, 2026-08-12: "the
                             icons should appear on top of the habit, the sizes
@@ -602,7 +608,7 @@ export function Habits() {
                             same screen, so the edit pencil and the row agree. */}
                         <Pressable
                           testID="habit-namebox"
-                          style={wide ? s.nameBoxWide : [s.nameBox, tight && s.nameBoxTight]}
+                          style={wide ? s.nameBoxWide : [s.nameBox, tight && s.nameBoxTight, narrow && s.nameBoxNarrow]}
                           onPress={() => {
                             if (edit) { setEditor({ sectionId: sec.id, habit: h }); return; }
                             // DOUBLE-CLICK IS THE WAY IN WITH A MOUSE, and I
@@ -626,7 +632,7 @@ export function Habits() {
                           onLongPress={() => setEdit(true)}
                           delayLongPress={350}
                         >
-                          <Text testID="habit-name" maxFontSizeMultiplier={1.2} step="keep" style={[s.habitName, tight ? s.habitNameTight : list.habit]} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
+                          <Text testID="habit-name" maxFontSizeMultiplier={1.2} step="keep" style={[s.habitName, tight ? s.habitNameTight : narrow ? s.habitNameNarrow : list.habit]} numberOfLines={wide ? 1 : 2}>{h.payload.name}</Text>
                         </Pressable>
                         {edit && (
                           <View style={s.ctrlFloat}>
@@ -799,8 +805,9 @@ const s = themed(() => StyleSheet.create({
   gripFloatSec: { left: -22, backgroundColor: 'transparent' },
   // Between the arrow and the name: its center 15 past the arrow's, the name's left edge 26 past it (the head's gap, less these).
   secDot: { width: 11, height: 11, borderRadius: 6, marginLeft: -8.5, marginRight: -4.5, zIndex: 1 },
-  secPill: { paddingLeft: 2, paddingRight: 14, paddingVertical: 5 },
-  secPillWash: { position: 'absolute', left: -18, right: 0, top: 0, bottom: 0, borderRadius: 999 },
+  // Gives way to the + beside it: a long name wraps to two lines, then ends in an ellipsis.
+  secPill: { flexShrink: 1, minWidth: 0, paddingLeft: 2, paddingRight: 14, paddingVertical: 5 },
+  secPillWash: { position: 'absolute', left: -18, right: 0, top: 0, bottom: 0 },
   secPillText: { color: T.text, fontWeight: '600' },
   secRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   habitRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
@@ -839,6 +846,10 @@ const s = themed(() => StyleSheet.create({
   habitName: { color: T.text },
   // Under 360 wide there is not room for the list's size: the phone's small one, as before.
   habitNameTight: { fontSize: 15, lineHeight: 19 },
+  // 375 wide: one size down and the room right of the name given to it, so "Journaling" and "Meditation" stay whole.
+  nameColNarrow: { paddingRight: 2 },
+  nameBoxNarrow: { paddingRight: 0 },
+  habitNameNarrow: { fontSize: 17, lineHeight: 22 },
   // An empty day is the suite's empty ring: 2px, and readable on every theme (the habit's own color at a quarter strength was 1.19:1 on cream).
   tickCell: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: T.muted },
   // Under 360 wide: narrower margins, columns and rings, so a name's words fit whole.
