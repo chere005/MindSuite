@@ -162,7 +162,7 @@ export function PeriodTodos({ scope, open, done, rerender, style }: { scope: Tod
           carry.drop(); paint();
         }}
         {...(isWeb ? { dataSet: data({ key: ADD_KEY }) } as object : {})}
-        style={[cls('wm-add-title'), ts.addTitle, phone && ts.addTitlePhone] as any} />
+        step={phone ? 'keep' : undefined} style={[cls('wm-add-title'), ts.addTitle, phone && ts.addTitlePhone] as any} />
       <Txt className="wm-add-count" style={[ts.addCount, !nearLimit(length.used, length.max) && ts.gone]}>{`${length.used} / ${length.max}`}</Txt>
       {isWeb
         ? <Dom tag="button" type="submit" className="primary wm-add-go" data-writes="" style={[cls('primary', 'wm-add-go'), ts.go, phone && ts.goPhone, add.title.trim() === '' && ts.gone]}>Add</Dom>

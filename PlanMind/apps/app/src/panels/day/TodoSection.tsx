@@ -185,7 +185,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
             carry.drop(); paint();
           }}
           {...(isWeb ? { dataSet: data({ key: 'todo:add' }) } as object : {})}
-          style={[cls('day-add-title'), ts.addTitle, phone && ts.addTitlePhone] as any} />
+          step={phone ? 'keep' : undefined} style={[cls('day-add-title'), ts.addTitle, phone && ts.addTitlePhone] as any} />
         <Count kind="chars" text={todoAdd.title.trim() ? `${size.used} / ${size.max}` : ''} over={size.over} />
         <Btn className="primary day-add-go" label="Add" disabled={!addOk || ctx.busy} onPress={() => void submit()}
           style={[ts.go, phone && ts.goPhone, !addOk && ctx.busy && null, todoAdd.title.trim() === '' && ts.gone, (!addOk || ctx.busy) && ts.goOff]}>

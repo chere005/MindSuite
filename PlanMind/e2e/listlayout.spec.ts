@@ -50,5 +50,7 @@ test('a to-do circle is centred on its capitals in Day, Week and Month', async (
     expect(got.font, view).toBe(phone ? '16px' : '15px');
     expect(Math.abs(got.off), `${view}: circle middle against capitals middle`).toBeLessThanOrEqual(0.5);
     expect(got.gap, view).toBeCloseTo(17, 0);
+    // The add line reads like the to-dos on a phone, and never under 16, where iOS would zoom the page.
+    await expect(page.locator(view === 'Day' ? '.day-add-title' : '.wm-add-title').filter({ visible: true }).first(), view).toHaveCSS('font-size', phone ? '16px' : '15px');
   }
 });

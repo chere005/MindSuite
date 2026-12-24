@@ -1224,7 +1224,7 @@ test.describe('phone', () => {
       await expect(page.getByText('Nothing here yet')).toHaveCount(0);
       // A finger needs 40px a line, and a field under 16px makes the phone zoom in when it is tapped.
       await expect(input).toBeVisible();
-      await expect(input).toHaveCSS('font-size', '18px');
+      await expect(input).toHaveCSS('font-size', '16px');
       await expectRuled(lines);
       expect(Math.min(...(await lines.evaluateAll(els => els.map(el => el.getBoundingClientRect().height))))).toBeGreaterThanOrEqual(39.5);
       await expect(add).toBeHidden();
