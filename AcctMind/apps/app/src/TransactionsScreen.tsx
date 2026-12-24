@@ -1366,7 +1366,8 @@ function Row({
 
         A CIRCLE, where the cleared box on the far right is a SQUARE. Two
         checkable things on one row that looked alike would be two things to
-        read, and the shape is what says which is which.
+        read; they are the same size and the same 15 points, and the shape is
+        what says which is which.
 
         `pickTap` and not `rowTap`: the dot has no edit-mode case, because
         picking is what it is for. The one case they share is a parked
@@ -1383,7 +1384,7 @@ function Row({
         testID={`txn-pick-${txn.id}`}
       >
         <View style={[styles.box, styles.boxRound, picked && styles.boxPicked]}>
-          {picked && <CheckMark size={11} color={T.bg} />}
+          {picked && <CheckMark size={10} color={T.bg} />}
         </View>
       </Pressable>}
       {narrow ? (
@@ -1961,7 +1962,7 @@ const styles = StyleSheet.create({
   rowPicked: { backgroundColor: T.card },
   // The selector column: its circle's middle under the account's arrow, and its width (with the row's gap) puts every
   // name 6 in from the account's name.
-  pickCol: { width: 35, paddingLeft: 1, alignItems: 'flex-start', justifyContent: 'center' },
+  pickCol: { width: 35, paddingLeft: 2, alignItems: 'flex-start', justifyContent: 'center' },
   // The dragged row dims and rides the finger. It does not grow, tilt or cast
   // a shadow: the list is holding still around it, and the only question the
   // feedback has to answer is "which row am I holding".
@@ -2090,7 +2091,7 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: T.dim, borderColor: T.dim },
   // Round for the selector, square for cleared — see the dot's own note.
-  boxRound: { width: 18, height: 18, borderRadius: 999 },
+  boxRound: { borderRadius: 999 },
   // ACCENT, where cleared is grey. Cleared is a fact about the row that the
   // bank decided; a selection is something you are doing right now, and the
   // one colour the app uses for "you did this" is the accent.

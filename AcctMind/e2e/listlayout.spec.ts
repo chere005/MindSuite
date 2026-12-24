@@ -1,6 +1,6 @@
 /**
  * The phone lists' steps (the owner, 2026-12-23): a heading's dot 16 and its name 29 right of its arrow, an item's name 6
- * in from that, and the 18 selector under the arrow on the middle of its whole row. Measured on the drawn page.
+ * in from that, and the selector (18 in Budget, 16 in Transactions) under the arrow on the middle of its whole row. Measured on the drawn page.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { monthBudget, pickSort, withStore } from './helpers';
@@ -69,8 +69,8 @@ test('a transaction steps in from its account, and a shown grip covers nothing',
   const pick = page.getByTestId('txn-pick-t2');
   const place = async () => {
     const circle = await box(pick.locator(':scope > div'));
-    near(circle.width, 18, 'the selector');
-    near(circle.height, 18, 'the selector');
+    near(circle.width, 16, 'the selector');
+    near(circle.height, 16, 'the selector');
     near(centre(circle).x, head.arrow, 'under the arrow');
     near(centre(circle).y, centre(await box(row)).y, 'the middle of the row');
     near((await box(text(row, 'Coffee'))).x - head.left, 6, 'the name');
