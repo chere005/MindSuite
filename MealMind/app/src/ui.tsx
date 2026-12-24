@@ -5,8 +5,8 @@
  */
 import { RING, ringPad } from './ring';
 import { type ReactNode, type Ref, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, type ScrollViewProps, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
-import { Text, TextInput, type TextInputProps as StepInputProps, usePhoneText } from './Typography';
+import { Platform, Pressable, ScrollView, type ScrollViewProps, StyleSheet, type StyleProp, View, type ViewStyle } from 'react-native';
+import { Text, TextInput, usePhoneText, type TextInputProps as StepInputProps } from './Typography';
 import Svg, { Polyline } from 'react-native-svg';
 import { LONG_PRESS_MS } from '@calmind/core';
 import { themed, T } from './theme';
@@ -347,16 +347,16 @@ export function FoldCaret({
   style,
   slop,
 }: {
+  /** Where it stands, on a list that indents it (listlayout.ts). */
+  style?: StyleProp<ViewStyle>;
+  /** Its reach past the box when its neighbors are nearer on one side than the other; 8 all round otherwise. */
+  slop?: { top: number; bottom: number; left: number; right: number };
   open: boolean;
   onPress: () => void;
   /** Fold or unfold every caret at this level; `open` says which way. */
   onLongPress?: (() => void) | undefined;
   color?: string | undefined;
   testID?: string | undefined;
-  /** Where the box stands in its row. */
-  style?: StyleProp<ViewStyle>;
-  /** The target around the box, where the usual 8 on every side would reach a neighbor. */
-  slop?: { top: number; bottom: number; left: number; right: number } | undefined;
 }) {
   return (
     <Pressable
@@ -371,7 +371,9 @@ export function FoldCaret({
       accessibilityHint={onLongPress ? 'Hold to fold or unfold every one at this level' : undefined}
       style={[s.chevWrap, style]}
     >
-      {!slop ? <WebHitSlop /> : Platform.OS === 'web' && <View style={{ position: 'absolute', top: -slop.top, bottom: -slop.bottom, left: -slop.left, right: -slop.right }} />}
+      {slop && Platform.OS === 'web'
+        ? <View style={{ position: 'absolute', top: -slop.top, bottom: -slop.bottom, left: -slop.left, right: -slop.right }} />
+        : <WebHitSlop />}
       <Chevron open={open} color={color} />
     </Pressable>
   );
