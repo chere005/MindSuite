@@ -18,7 +18,8 @@
     "tdtp": "sh tools/tdtp.sh",
     "test:deploy": "sh tools/check-deploy-guards.sh",
     "test:round": "node tools/round-check.mjs",
-    "test:phone": "node tools/phone-text.mjs"
+    "test:phone": "node tools/phone-text.mjs",
+    "test:layout": "node tools/list-layout.mjs"
   },
   "devDependencies": {
     "typescript": "~6.0.3"

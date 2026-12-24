@@ -39,8 +39,11 @@ export function inspectText(page: Page): Promise<string[]> {
       const size = parseFloat(style.fontSize);
       const icon = own.length <= 2 && !/[\p{L}\p{N}]/u.test(own);
       if (size < 13 && !icon) found.push(`${label} is ${size}px`);
+      // 19 is a list page's section name (listlayout.ts, the owner 2026-12-23): between the folder's 20 and the items' 18.
       // MealMind's cook view reads across a kitchen: its steps were already 22.
-      else if (!icon && size < 28 && ![13, 15, 18, 20].includes(size) && !(size === 22 && el.closest('[data-testid="cook"]'))) found.push(`${label} is ${size}px, not one of the phone sizes`);
+      else if (!icon && size < 28 && ![13, 15, 18, 19, 20].includes(size) && !(size === 22 && el.closest('[data-testid="cook"]'))
+        // MealMind's shopping aisle headings went 15 to 16 with the list pages' indents.
+        && !(size === 16 && el.closest('[data-testid^="shopping-aisle-"]'))) found.push(`${label} is ${size}px, not one of the phone sizes`);
       // A heading or title is read whole; only list rows may end in an ellipsis.
       if (!isField && size >= 20 && el.scrollWidth > el.clientWidth + 1 && style.textOverflow === 'ellipsis') found.push(`${label} is a title cut short`);
       if (!isField) {
@@ -89,7 +92,8 @@ export function inspectSizes(page: Page): Promise<string[]> {
         : el.querySelector<HTMLElement>('[dir="auto"], input, textarea');
       return text ? parseFloat(getComputedStyle(text).fontSize) : null;
     };
-    const was: Record<string, number> = { 'quick-add': 14, 'cal-day-title': 15, 'habit-name': 16, 'dp-ev-body': 15 };
+    // A habit's name and a day-list line are a size up since the list pages' indents (the owner, 2026-12-23).
+    const was: Record<string, number> = { 'quick-add': 14, 'cal-day-title': 15, 'habit-name': 17, 'dp-ev-body': 16 };
     return Object.entries(was).flatMap(([id, px]) => { const now = size(id); return now === null || now === px ? [] : [`${id} is ${now}px, was ${px}`]; });
   });
 }

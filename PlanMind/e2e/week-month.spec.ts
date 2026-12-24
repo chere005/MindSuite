@@ -392,8 +392,8 @@ test.describe('Week', () => {
     await expect(ownerMark).toHaveClass(/\bsr-only\b/);
     expect((await right(ownerMark)).width).toBeLessThanOrEqual(1);
     await expect(circle).toBeVisible();
-    await expect(circle).toHaveCSS('width', '18px');
-    await expect(circle).toHaveCSS('height', '18px');
+    await expect(circle).toHaveCSS('width', '11px');
+    await expect(circle).toHaveCSS('height', '11px');
     expect(await page.evaluate(([row, ghost]) => getComputedStyle(document.querySelector(row)!).borderTopColor !== getComputedStyle(document.querySelector(ghost)!).borderTopColor, ['.wm-todo input.wm-check', '.wm-free .wm-ghost'])).toBe(true);
     expect(await browserStorage(page)).toEqual({ local: 0, session: 0, indexedDB: 0, caches: 0 });
   });
@@ -1224,7 +1224,7 @@ test.describe('phone', () => {
       await expect(page.getByText('Nothing here yet')).toHaveCount(0);
       // A finger needs 40px a line, and a field under 16px makes the phone zoom in when it is tapped.
       await expect(input).toBeVisible();
-      await expect(input).toHaveCSS('font-size', '18px');
+      await expect(input).toHaveCSS('font-size', '16px');
       await expectRuled(lines);
       expect(Math.min(...(await lines.evaluateAll(els => els.map(el => el.getBoundingClientRect().height))))).toBeGreaterThanOrEqual(39.5);
       await expect(add).toBeHidden();

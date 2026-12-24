@@ -8,6 +8,7 @@ import { Chevron } from '../components/Chevron';
 import { themed, T } from '../theme';
 import { Pill, Scroll } from '../ui';
 import { TickBox, okColor } from '../components/chefui';
+import { useListText, useMark } from '../listlayout';
 import { toBuyLabel } from '../chefflows';
 import {
   RECIPE_TABLE, canMakeGroups, groupedNotes, pickedNames, readRecipeColumnWidths, recipeBarActions, recipeColumnLayout, selectedLabel, tableRows,
@@ -49,6 +50,15 @@ function loadColumnWidths(): RecipeColumnWidths {
 }
 
 export function WideRecipes(p: WideRecipesProps) {
+  const list = useListText();
+  const circle = useMark('circle');
+  // The circle's centre is 19 into its column, under the section's arrow; its target reaches 50 by 38, as the large box's
+  // did, and not into the name.
+  const markLeft = 19 - circle.size / 2;
+  const mark = {
+    size: circle.size, raise: circle.raise, left: markLeft, right: RECIPE_TABLE.pickWidth - markLeft - circle.size,
+    slop: { top: (38 - circle.size) / 2, bottom: (38 - circle.size) / 2, left: 50 - RECIPE_TABLE.pickWidth, right: 0 },
+  };
   const [canMake, setCanMake] = useState(false);
   const [paneWidth, setPaneWidth] = useState(0);
   const [preferred, setPreferred] = useState(loadColumnWidths);
@@ -115,7 +125,7 @@ export function WideRecipes(p: WideRecipesProps) {
         <View style={s.thead} onLayout={(event) => setPaneWidth(event.nativeEvent.layout.width)}>
           {p.planning && <View style={s.cPick} />}
           <View style={[size.recipe, s.cName]} testID="recipe-col-name">
-            <Text style={s.th}>Recipe</Text>
+            <Text step="keep" style={[s.th, !p.planning && s.thName]}>Recipe</Text>
           </View>
           {p.planning && (
             <>
@@ -141,7 +151,7 @@ export function WideRecipes(p: WideRecipesProps) {
                 <>
                   <View style={s.chev}>{!p.pinned && <Chevron open={row.open} color={T.text} />}</View>
                   <View style={[s.dot, { backgroundColor: color }]} />
-                  <Text style={s.headName} numberOfLines={1}>{name}</Text>
+                  <Text step="keep" style={[s.headName, list.folder]} numberOfLines={1}>{name}</Text>
                   <Text style={s.headCount}>{row.count}</Text>
                 </>
               ));
@@ -151,7 +161,7 @@ export function WideRecipes(p: WideRecipesProps) {
               return head(sectionFolds, sectionIds, id, name, row.open, `wide-secfold-${name}`, s.subHead, (
                 <>
                   <View style={s.chev}>{!p.pinned && <Chevron open={row.open} />}</View>
-                  <Text style={s.subName} numberOfLines={1}>{name}</Text>
+                  <Text step="keep" style={[s.subName, list.section]} numberOfLines={1}>{name}</Text>
                   <Text style={s.headCount}>{row.count}</Text>
                 </>
               ));
@@ -170,10 +180,10 @@ export function WideRecipes(p: WideRecipesProps) {
               >
                 {p.planning && (
                   <View style={s.cPick}>
-                    <TickBox round testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
+                    <TickBox round list={mark} testID={`wide-pick-${n.payload.title}`} on={on} label={`Pick ${n.payload.title}`} onPress={() => p.onTick(n.id)} />
                   </View>
                 )}
-                <Text testID="recipe-cell-name" style={[s.td, size.recipe, s.cName, s.name, row.inSection && s.nameInSection]} numberOfLines={1}>{n.payload.title}</Text>
+                <Text testID="recipe-cell-name" step="keep" style={[s.td, size.recipe, s.cName, list.item, row.inSection && (p.planning ? s.nameInSection : s.nameUnder)]} numberOfLines={1}>{n.payload.title}</Text>
                 {p.planning && (
                   <>
                     <Text testID="recipe-cell-ingredients" style={[s.td, size.ingredients, s.countCell, s.alignNum, s.num]}>{f && f.buy !== null ? f.ingredients : '–'}</Text>
@@ -214,6 +224,7 @@ const s = themed(() => StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   thead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: T.line },
   th: { color: T.muted, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
+  thName: { fontSize: 13, marginLeft: 4 },
   list: { flex: 1 },
   listIn: { paddingBottom: 16 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, minHeight: 46, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
@@ -221,15 +232,18 @@ const s = themed(() => StyleSheet.create({
   // The one the detail pane shows: the suite's selected row, so it is findable among several ticked. Its margin comes out of its padding, so no column moves.
   rowShown: { backgroundColor: T.accentSoft, borderRadius: 16, borderBottomColor: 'transparent', marginHorizontal: 8, paddingHorizontal: RECIPE_TABLE.padding - 8 },
   rowHover: { backgroundColor: T.surface },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: RECIPE_TABLE.padding, minHeight: 40, backgroundColor: T.surface, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, minHeight: 40, backgroundColor: T.surface, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   chev: { width: 20, alignItems: 'center' },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  headName: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  headCount: { color: T.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
-  // A section under its folder: in from the folder's chevron, its recipes' names in line with its own.
-  subHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: RECIPE_TABLE.padding + 16, paddingRight: RECIPE_TABLE.padding, minHeight: 34, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
-  subName: { color: T.gold, fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  nameInSection: { paddingLeft: 8 },
+  // 15 right of the arrow's centre, and the name 30, on Recipes and the planner alike.
+  dot: { width: 9, height: 9, borderRadius: 4.5, marginLeft: 0.5 },
+  headName: { color: T.text, fontWeight: '600', flexShrink: 1, marginLeft: 10.5 },
+  headCount: { color: T.muted, fontSize: 14, marginLeft: 8, fontVariant: ['tabular-nums'] },
+  // A section under its folder: its arrow 9 right of the folder's, its recipes' names 6 past its own (listlayout.ts).
+  subHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: RECIPE_TABLE.padding + 9, paddingRight: RECIPE_TABLE.padding, minHeight: 34, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
+  subName: { color: T.gold, fontWeight: '600', flexShrink: 1, marginLeft: 2 },
+  // Under the planner's column of circles the names start 1 in; with no circles, 37.
+  nameInSection: { paddingLeft: 1 },
+  nameUnder: { paddingLeft: 37 },
   cPick: { width: RECIPE_TABLE.pickWidth },
   fillName: { flex: 1, minWidth: 0 },
   cName: { paddingRight: 12, flexShrink: 1 },
@@ -237,7 +251,6 @@ const s = themed(() => StyleSheet.create({
   countHeader: { zIndex: 1 },
   alignNum: { textAlign: 'right' },
   td: { color: T.text, fontSize: 15 },
-  name: { fontWeight: '600' },
   dim: { color: T.dim, fontSize: 14 },
   num: { color: T.dim, fontVariant: ['tabular-nums'] },
   have: { color: okColor(), fontSize: 14, fontWeight: '600' },

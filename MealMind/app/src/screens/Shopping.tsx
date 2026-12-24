@@ -25,7 +25,7 @@
  */
 import { RING, ringPad } from '../ring';
 import { memo, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
 import { Text } from '../Typography';
 import { CheckMark } from '../components/CheckMark';
 import { AISLES, byRecOrd, duplicateItem, ingredientAisle, ingredientParts, newId, ordBetween, pantryHas, pantryItemsFromPages, type Aisle, type Rec } from '@calmind/core';
@@ -41,6 +41,7 @@ import { OCR_UNSUPPORTED, ocrImages, ocrSupported, pickPhotoUris } from '../comp
 import { CircleBtn, ConfirmDelete, Field, Pill, Scroll, WebHitSlop } from '../ui';
 import { useNav } from '../nav';
 import { PhoneSheet, TickBox } from '../components/chefui';
+import { useListText, useMark } from '../listlayout';
 import { DoneShopping } from '../components/DoneShopping';
 import { PantryItem } from '../components/PantryItem';
 import { EMPTY_SHOPPING, toggleCartOp, applyOps } from '../chefflows';
@@ -90,6 +91,7 @@ export function Pantry() { return <FlagList kind="pantry" />; }
 
 function FlagList({ kind }: { kind: Kind }) {
   const { recs, mutate } = useStore();
+  const list = useListText();
   const toast = useToast();
   const copy = COPY[kind];
   const [field, setField] = useState('');
@@ -417,7 +419,7 @@ function FlagList({ kind }: { kind: Kind }) {
               {/* One heading per run. Drawn even when a single row is under
                   it: a list where some rows wear an aisle and others do not
                   reads as a bug rather than as a tidy shortcut. */}
-              <Text step="small" testID={`${copy.prefix}-aisle-${g.aisle}`} style={s.aisle}>{g.aisle}</Text>
+              <Text step={kind === 'shopping' ? 'keep' : 'small'} testID={`${copy.prefix}-aisle-${g.aisle}`} style={[s.aisle, kind === 'shopping' && list.aisle, kind === 'shopping' && list.phone && s.aislePlain]}>{g.aisle}</Text>
               {g.rows.map((r) => {
                 const i = idxById.get(r.id) ?? -1;
                 // A SELECTOR DOT, ALWAYS, on both lists (the owner, 2026-09-16:
@@ -581,6 +583,13 @@ type ShopRowProps = {
 
 /** One list row. Memoised: a pointermove or a tick re-renders only the rows whose props moved. */
 const ShopRow = memo(function ShopRow({ r, idx, prefix, kind, selectMode, pageEdit, picked, slotHere, dragDy, editing, editText, swiped, h }: ShopRowProps) {
+  const list = useListText();
+  const box = useMark('box');
+  // Shopping's mark is the 15px box; the pantry, not a checklist, keeps its own.
+  const shop = kind === 'shopping';
+  // The words are 11 past the box: its target reaches that way no further than the 2 of the row's gap, and to the other
+  // side and above and below as far as it takes to keep the 50 by 38 it had.
+  const slop = { top: (38 - box.size) / 2, bottom: (38 - box.size) / 2, left: 50 - 2 - box.size - 9, right: 0 };
   return (
     <View>
       {slotHere && <View style={s.dropLine} />}
@@ -608,18 +617,22 @@ const ShopRow = memo(function ShopRow({ r, idx, prefix, kind, selectMode, pageEd
             onPress={() => h.onPick(r.id)}
             onLongPress={h.onHold}
             delayLongPress={350}
-            hitSlop={8}
-            style={s.boxWrap}
+            hitSlop={shop ? slop : 8}
+            style={[s.boxWrap, shop && s.shopWrap]}
           >
-            <WebHitSlop slop={8} />
-            <View style={[s.box, s.boxCircle, picked && s.boxOn]}>
-              {picked && <CheckMark size={12} color={T.accentInk} />}
+            {!shop ? <WebHitSlop slop={8} /> : Platform.OS === 'web' && (
+              <View style={{ position: 'absolute', top: -slop.top, bottom: -slop.bottom, left: -slop.left, right: -slop.right }} />
+            )}
+            <View style={[s.box, s.boxCircle, picked && s.boxOn,
+              shop && { width: box.size, height: box.size, borderRadius: box.size / 2, transform: [{ translateY: box.raise }] }]}>
+              {picked && <CheckMark size={shop ? box.size - 3 : 12} color={T.accentInk} />}
             </View>
           </Pressable>
         ) : kind === 'shopping' ? (
           // A tick here means "in my cart" (sets `done`). The pantry has none:
           // a pantry row is something you HAVE, not something to tick.
-          <TickBox testID="shopping-cart" on={r.payload.done} label={`${r.payload.text} in my cart`} onPress={() => h.cart(r)} />
+          <TickBox testID="shopping-cart" on={r.payload.done} label={`${r.payload.text} in my cart`} onPress={() => h.cart(r)}
+            list={{ size: box.size, raise: box.raise, left: 2, right: 9, slop }} />
         ) : (
           <View style={s.noTick} />
         )}
@@ -631,7 +644,8 @@ const ShopRow = memo(function ShopRow({ r, idx, prefix, kind, selectMode, pageEd
             autoFocus
             onBlur={() => h.commitEdit(r)}
             onSubmitEditing={() => h.commitEdit(r)}
-            style={s.editField}
+            step={shop ? 'keep' : undefined}
+            style={[s.editField, shop && list.line]}
           />
         ) : (
           <Pressable
@@ -642,7 +656,7 @@ const ShopRow = memo(function ShopRow({ r, idx, prefix, kind, selectMode, pageEd
             onLongPress={h.onHold}
             delayLongPress={350}
           >
-            <Text style={[s.rowText, kind === 'shopping' && r.payload.done && s.rowDone]}>{r.payload.text}</Text>
+            <Text step={shop ? 'keep' : undefined} style={[s.rowText, shop && list.line, shop && r.payload.done && s.rowDone]}>{r.payload.text}</Text>
           </Pressable>
         )}
         {/* Duplicate and delete, the pair Recipes puts in edit mode beside its grip. */}
@@ -683,6 +697,9 @@ const s = themed(() => StyleSheet.create({
   gripHidden: { opacity: 0, width: 0 },
   gripText: { color: T.muted, fontSize: 16 },
   boxWrap: { paddingRight: 10, paddingLeft: 2 },
+  shopWrap: { paddingRight: 9 },
+  // As Typography does for a phone: at its sizes a heading is read, not shouted.
+  aislePlain: { textTransform: 'none', letterSpacing: 0 },
   box: {
     width: 20, height: 20, borderRadius: 6,
     borderWidth: 2, borderColor: T.muted,

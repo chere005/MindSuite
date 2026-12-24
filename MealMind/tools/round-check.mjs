@@ -203,6 +203,7 @@ export async function signup(page, check) {
   for (let i = 0; i < 30 && !['pantry', 'shopping'].every((k) => snap.some((r) => r.type === 'folder' && r.payload[k])); i++) { await page.waitForTimeout(1000); snap = (await post([])).changes ?? []; }
   const seeded = await post(fixture(snap));
   if (!seeded.ok) throw new Error(`seeding failed: ${JSON.stringify(seeded).slice(0, 200)}`);
+  return { user, post };
 }
 
 /* ---------- the walk ---------- */

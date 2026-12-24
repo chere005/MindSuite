@@ -5,8 +5,8 @@
  */
 import { RING, ringPad } from './ring';
 import { type ReactNode, type Ref, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, type ScrollViewProps, StyleSheet, type TextInputProps, View } from 'react-native';
-import { Text, TextInput, usePhoneText } from './Typography';
+import { Platform, Pressable, ScrollView, type ScrollViewProps, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import { Text, TextInput, type TextInputProps as StepInputProps, usePhoneText } from './Typography';
 import Svg, { Polyline } from 'react-native-svg';
 import { LONG_PRESS_MS } from '@calmind/core';
 import { themed, T } from './theme';
@@ -344,6 +344,8 @@ export function FoldCaret({
   onLongPress,
   color,
   testID,
+  style,
+  slop,
 }: {
   open: boolean;
   onPress: () => void;
@@ -351,6 +353,10 @@ export function FoldCaret({
   onLongPress?: (() => void) | undefined;
   color?: string | undefined;
   testID?: string | undefined;
+  /** Where the box stands in its row. */
+  style?: StyleProp<ViewStyle>;
+  /** The target around the box, where the usual 8 on every side would reach a neighbor. */
+  slop?: { top: number; bottom: number; left: number; right: number } | undefined;
 }) {
   return (
     <Pressable
@@ -359,13 +365,13 @@ export function FoldCaret({
       onLongPress={onLongPress}
       // One threshold for every hold in the suite, from core.
       delayLongPress={LONG_PRESS_MS}
-      hitSlop={8}
+      hitSlop={slop ?? 8}
       accessibilityRole="button"
       accessibilityLabel={open ? 'Collapse' : 'Expand'}
       accessibilityHint={onLongPress ? 'Hold to fold or unfold every one at this level' : undefined}
-      style={s.chevWrap}
+      style={[s.chevWrap, style]}
     >
-      <WebHitSlop />
+      {!slop ? <WebHitSlop /> : Platform.OS === 'web' && <View style={{ position: 'absolute', top: -slop.top, bottom: -slop.bottom, left: -slop.left, right: -slop.right }} />}
       <Chevron open={open} color={color} />
     </Pressable>
   );
@@ -421,7 +427,7 @@ export function ConfirmDelete({ onDelete, onPressIn, size = 26, testID, forceArm
  */
 export const pickHit = { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' } as const;
 
-export function Field(props: TextInputProps) {
+export function Field(props: StepInputProps) {
   return <TextInput placeholderTextColor={T.muted} {...props} style={[s.field, props.style]} />;
 }
 

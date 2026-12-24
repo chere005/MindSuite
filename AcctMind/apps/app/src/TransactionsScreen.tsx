@@ -773,7 +773,7 @@ function Section({
   // The head stays one line while the name and both figures fit beside the hammers and the +.
   const narrowPhone = useNarrowPhone();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const needed = HEAD_FIXED + fontScale * (account.name.length * 0.52 * 18 + amountWidth(formatAmount(balance), 18)
+  const needed = HEAD_FIXED + fontScale * (account.name.length * 0.52 * 19 + amountWidth(formatAmount(balance), 18)
     + Math.max(46, amountWidth(formatAmount(clearedBalance), 15)));
   const narrow = narrowPhone && needed > windowWidth - 2 * SPACE.lg;
 
@@ -792,8 +792,8 @@ function Section({
           testID={`account-head-${account.id}`}
         >
           <View style={styles.chev}><Arrow to={shut ? 'right' : 'down'} /></View>
-          <Dot colors={[account.color]} size={11} />
-          <Text style={styles.headName} numberOfLines={1}>{account.name}</Text>
+          <View style={styles.headDot}><Dot colors={[account.color]} size={11} /></View>
+          <Text step="keep" style={styles.headName} numberOfLines={1}>{account.name}</Text>
         </Pressable>
 
     </>
@@ -1034,7 +1034,7 @@ const RowCell = memo(function RowCell(p: {
 }) {
   const { t, h } = p;
   return (
-    <View ref={p.reg} collapsable={false} style={!p.edit && !t.categoryNeedsReview && OFFSCREEN_ROW}>
+    <View ref={p.reg} collapsable={false} style={[styles.gutter, !p.edit && !t.categoryNeedsReview && OFFSCREEN_ROW]}>
       {/* One line, at the boundary the row would land on. Nothing else
           moves while a drag is live — a list that rearranges under a
           moving finger is a list you cannot aim at. */}
@@ -1333,17 +1333,20 @@ function Row({
         accessibilityState={{ selected: picked }}
         testID="txn-row-body"
       >
+      {(picked || lifted) && <View style={styles.tint} pointerEvents="none" />}
       {/*
         The grip, to the left of everything — the owner's ask, and CalMind's shape.
-        Drawn faint and always occupying its 16 points: hidden by OPACITY, not
-        by being absent, so turning custom order on does not slide every name
-        in the ledger sideways.
+        Drawn faint in the margin beside the row, so turning custom order on
+        slides no name in the ledger sideways.
       */}
       <View
         style={[styles.grip, grip === undefined && styles.gripOff]}
         pointerEvents={grip === undefined ? 'none' : 'auto'}
         accessibilityLabel="Drag to reorder"
         testID="row-grip"
+        // Focusable, so a browser counts it as something to touch: without that a finger on it is handed to the
+        // selector beside it.
+        {...({ tabIndex: -1 } as object)}
         {...(grip ?? {})}
       >
         <Text style={styles.gripText}>≡</Text>
@@ -1795,7 +1798,7 @@ const HAMMER_PAD = 6;
 /** What a neighbour of a hammer adds, so the two together come to HEAD_GAP. */
 const BESIDE_HAMMER = HEAD_GAP - HAMMER_PAD;
 /** What an account head holds beside its three texts: chevron, dot, two hammers, the + and the gaps. */
-const HEAD_FIXED = 157;
+const HEAD_FIXED = 149;
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: T.bg },
@@ -1844,15 +1847,18 @@ const styles = StyleSheet.create({
   // No `flex: 1` any more: the name is followed by the total and the hammer,
   // and a heading that grabbed the whole row pushed both to the far edge. It
   // shrinks (the name truncates) rather than grows; headSpacer takes the rest.
-  headMain: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1, minWidth: 0, minHeight: TAP },
+  headMain: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0, minHeight: TAP },
   // A 20x20 box, not the glyph's own. Written with a width and no height the
   // box IS the chevron — 7pt tall against the 20 everything else gets — and
   // on the web, where hitSlop does nothing, that is the whole target.
-  chev: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  // The dot's middle 16 right of the arrow's and the name 29 right of it, the budget's steps (the owner, 2026-12-23).
+  chev: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center', marginRight: 0.5 },
   // GOLD, and the only gold on the screen. CalMind's `secName` exactly: a
   // section is not a row, and a grey heading over grey rows is a list with no
   // shape to it — which is what "looks terrible" was looking at.
-  headName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600', flexShrink: 1 },
+  headName: { color: T.gold, fontSize: 19, lineHeight: 24, fontWeight: '600', flexShrink: 1 },
+  // Never shrinks: a long name would squeeze it.
+  headDot: { flexShrink: 0, marginRight: 7.5 },
   // 15, the bar total's size — this IS that number, moved. Dim until the
   // account is in credit, when `totalUp` turns it green.
   //
@@ -1902,8 +1908,8 @@ const styles = StyleSheet.create({
   headSpacer: { flex: 1 },
   headWrap: { flexWrap: 'wrap' },
   headTop: { width: '100%', flexDirection: 'row', alignItems: 'center' },
-  // The second line of a narrow phone's head, under the name (the chevron and dot with their gaps).
-  headFigures: { width: '100%', flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', paddingLeft: 20 + SPACE.sm },
+  // The second line of a narrow phone's head, under the name (it starts where the dot does).
+  headFigures: { width: '100%', flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', paddingLeft: 20.5 },
   headAdd: {
     width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center',
   },
@@ -1911,9 +1917,13 @@ const styles = StyleSheet.create({
   // 2pt of accent at the boundary the row would land on, and nothing else
   // moves — the whole of the drag's feedback.
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
-  // 16 wide, always. Hidden by opacity rather than by being absent, so
-  // switching sort order cannot slide every name in the ledger sideways.
-  grip: { width: 16, alignItems: 'center', justifyContent: 'center' },
+  // 16 wide, in the list's own margin: it takes no room in the row, so hidden it pushes nothing in and shown it covers
+  // nothing.
+  grip: { position: 'absolute', left: -SPACE.lg, top: 0, bottom: 0, width: SPACE.lg, alignItems: 'center', justifyContent: 'center' },
+  // A row's own box reaches the margin the grip stands in: the web clips what leaves a skipped row's box.
+  gutter: { marginLeft: -SPACE.lg, paddingLeft: SPACE.lg, marginRight: -SPACE.sm, paddingRight: SPACE.sm },
+  // A picked or lifted row's tint reaches past the row, so the selector does not sit on its edge.
+  tint: { position: 'absolute', left: -SPACE.sm, right: -SPACE.sm, top: 0, bottom: 0, borderRadius: 10, backgroundColor: T.card },
   gripOff: { opacity: 0 },
   gripText: { color: T.faint, fontSize: 15 },
   row: {
@@ -1950,11 +1960,9 @@ const styles = StyleSheet.create({
   // edit mode everything is dimmed, so being NOT dimmed is what reads as
   // chosen without adding another colour to the row.
   rowPicked: { backgroundColor: T.card },
-  // The selector column, mirroring `clearedCol` at the other end of the row:
-  // the same 15pt box in a column of its own, with the row's full height as
-  // the target. 18 rather than 22 because the grip is already 16 to its left
-  // and the two together are the indent every name in the ledger sits behind.
-  pickCol: { width: 18, alignItems: 'center', justifyContent: 'center' },
+  // The selector column: its circle's middle under the account's arrow, and its width (with the row's gap) puts every
+  // name 6 in from the account's name.
+  pickCol: { width: 35, paddingLeft: 2, alignItems: 'flex-start', justifyContent: 'center' },
   // The dragged row dims and rides the finger. It does not grow, tilt or cast
   // a shadow: the list is holding still around it, and the only question the
   // feedback has to answer is "which row am I holding".

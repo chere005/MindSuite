@@ -6,8 +6,10 @@
  * from 22 to 18 — "is now huge". The suite draws the day panel's check at
  * 17px OUTER (.dp-check, calendar/index.php — a native checkbox whose glyph
  * sits inside that box) against the main list's 18: the panel is the SMALL
- * scale. 16 drawn now, the suite's visual weight, and pinned, because a
- * size that drifts once drifts again.
+ * scale. Since 2026-12-23 each circle is as tall as the capitals beside it:
+ * on a phone layout (this viewport) 13 beside 18px words, in the day list and
+ * in Reminders alike; still pinned, because a size that drifts once drifts
+ * again (listlayout.spec.ts measures the computer's 11 and 12).
  *
  * "Off" is the other half: the circle must sit centred on its row's text,
  * measured as two independent boxes — an offset from the circle's own edge
@@ -71,8 +73,8 @@ test('the day-panel tick is the small scale, and level with its words', async ({
   const tick = page.getByTestId('day-tick').first();
   await expect(tick).toBeVisible({ timeout: 10_000 });
   const t = (await tick.boundingBox())!;
-  expect(Math.round(t.width), 'the suite’s day-panel scale, not the list’s 18').toBe(16);
-  expect(Math.round(t.height)).toBe(16);
+  expect(Math.round(t.width), 'as tall as the capitals beside it').toBe(13);
+  expect(Math.round(t.height)).toBe(13);
 
   // Level: the circle's centre and the row text's centre agree within a
   // pixel of rounding — two boxes, compared to each other.
@@ -84,11 +86,9 @@ test('the day-panel tick is the small scale, and level with its words', async ({
 
   await checkStroke(tick);
 
-  // The main reminders list keeps its OWN scale — 18, down from the suite's 24, which
-  // looked too large beside its words (the owner, 2026-12-22) —
-  // so the two circles stay two deliberate sizes, not one drifting value.
+  // The main reminders list, beside words of the same phone size.
   await page.getByTestId('tab-reminders').click();
   const listTick = page.getByTestId('tick').first();
-  expect(Math.round((await listTick.boundingBox())!.width)).toBe(18);
+  expect(Math.round((await listTick.boundingBox())!.width)).toBe(13);
   await checkStroke(listTick);
 });

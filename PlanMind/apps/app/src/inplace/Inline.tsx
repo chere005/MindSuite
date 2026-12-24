@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { Platform, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { TextInput } from '../Typography';
+import { TextInput, type TextStep } from '../Typography';
 import type { Mutation } from '@planmind/core';
 import type { SendResult } from '../state';
 import type { PanelContext } from '../store';
@@ -281,9 +281,9 @@ export function useRow(hooks: RowHooks, root: React.RefObject<unknown>): Row {
  * The text field of a row being edited. `className` is the host's (day-task-title, day-cell-input): its style sizes the field like the
  * text it replaces. `focus` puts the caret at the end of the field once, as the row is drawn.
  */
-export function InField({ name, value, className, style, onInput, row, saving, focus, onFocused, keyShortcuts, inputRef }: {
+export function InField({ name, value, className, style, onInput, row, saving, focus, onFocused, keyShortcuts, inputRef, step }: {
   name: string; value: string; className?: string; style?: StyleProp<TextStyle>; onInput(text: string): void; row: Row; saving: boolean;
-  focus?: boolean; onFocused?(): void; keyShortcuts?: string; inputRef?: React.RefObject<TextInput | null>;
+  focus?: boolean; onFocused?(): void; keyShortcuts?: string; inputRef?: React.RefObject<TextInput | null>; step?: TextStep;
 }) {
   const own = useRef<TextInput | null>(null);
   const ref = inputRef ?? own;
@@ -297,6 +297,7 @@ export function InField({ name, value, className, style, onInput, row, saving, f
   return (
     <TextInput
       ref={ref}
+      step={step}
       value={value}
       onChangeText={onInput}
       aria-label={name}

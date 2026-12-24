@@ -22,6 +22,7 @@ import { moveTask, placeSaid, stillSaving, titleOf, useRowDrag, useRowDragItem, 
 import { edits, NONE, type DayFields, type DayMeta } from './edits';
 import { Count, ellipsis, ks, type Kit } from './kit';
 import { todoAway, type TodoAway } from './todoDrop';
+import { todoHeading, todoWords, useTodoMark } from '../todoMark';
 import { CheckMark } from '../../components/CheckMark';
 
 /**
@@ -184,7 +185,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
             carry.drop(); paint();
           }}
           {...(isWeb ? { dataSet: data({ key: 'todo:add' }) } as object : {})}
-          style={[cls('day-add-title'), ts.addTitle, phone && ts.addTitlePhone] as any} />
+          step={phone ? 'keep' : undefined} style={[cls('day-add-title'), ts.addTitle, phone && ts.addTitlePhone] as any} />
         <Count kind="chars" text={todoAdd.title.trim() ? `${size.used} / ${size.max}` : ''} over={size.over} />
         <Btn className="primary day-add-go" label="Add" disabled={!addOk || ctx.busy} onPress={() => void submit()}
           style={[ts.go, phone && ts.goPhone, !addOk && ctx.busy && null, todoAdd.title.trim() === '' && ts.gone, (!addOk || ctx.busy) && ts.goOff]}>
@@ -208,7 +209,7 @@ export function TodoSection({ kit }: { kit: Kit }) {
   return (
     <Box role="region" aria-label="To-do" className="day-sec day-todo" style={phone ? ts.secPhone : ts.secWide}>
       <Box className="day-todohead" style={ts.head}>
-        <Txt heading={2} className="day-label" style={[ks.label, phone && ks.labelPhone]}>To-do</Txt>
+        <Txt heading={2} className="day-label" step={phone ? 'keep' : undefined} style={[ks.label, phone && ks.labelPhone, todoHeading(phone)]}>To-do</Txt>
         <Count kind="todos" text={`${add.used} of ${CAPS.dayTodosPerList}`} over={!!add.full} />
       </Box>
       <Txt className="day-msg" aria-live="polite" style={[ts.msg, { color: badColor() }, phone && ts.msgPhone, !message && ks.gone]}>{message}</Txt>
@@ -230,7 +231,14 @@ export function TodoSection({ kit }: { kit: Kit }) {
 
 /** The faint circle of a ruled line, like the paper planner's (in the carried owners' color on the add line). */
 function Ghost({ color }: { color: ColorKey | null }) {
-  return <Box className="day-ghost" aria-hidden style={[ts.ghost, color ? { borderColor: tone(color).line, opacity: 1 } : null]} />;
+  const mark = useDayMark();
+  return <Box className="day-ghost" aria-hidden style={[ts.ghost, mark.circle, color ? { borderColor: tone(color).line, opacity: 1 } : null]} />;
+}
+
+/** The Day's circle. Its rows do not grow with the text, so at the largest settings it stops where two would touch. */
+const MOST_DAY = 28;
+function useDayMark() {
+  return useTodoMark(useCtx().phone, 28, MOST_DAY);
 }
 
 /**
@@ -255,20 +263,21 @@ function Circle({ row }: { row: TodoRow }) {
 
 function Check({ color, checked, label, inert, onToggle }: { color: ColorKey; checked: boolean; label: string; inert: boolean; onToggle(): void }) {
   const t = tone(color);
+  const shape = useDayMark();
   // Every draw puts the box back to what the record says (a box ticked that the data does not agree with is untouched by React's own diff).
   const box = useRef<HTMLInputElement | null>(null);
   useLayoutEffect(() => { if (box.current && box.current.checked !== checked) { box.current.checked = checked; } });
   if (!isWeb) {
     return <Pressable role="checkbox" aria-checked={checked} aria-label={label} aria-disabled={inert} onPress={onToggle}
-      style={[ts.circle, { borderColor: t.line }, checked && { backgroundColor: t.line }]} hitSlop={{ top: 5, bottom: 5, left: 13, right: 13 }}>
-      {checked ? <CheckMark size={11} color={onLine()} /> : null}
+      style={[ts.circle, shape.circle, { borderColor: t.line }, checked && { backgroundColor: t.line }]} hitSlop={shape.hitSlop}>
+      {checked ? <CheckMark size={shape.tick} color={onLine()} /> : null}
     </Pressable>;
   }
   // aria-disabled is set by hand: react-native-web would turn it into a disabled input, which takes no click and leaves the reading order.
   const mark = (el: HTMLInputElement | null) => { if (el) { if (inert) { el.setAttribute('aria-disabled', 'true'); } else { el.removeAttribute('aria-disabled'); } } box.current = el; };
   return <Dom tag="input" type="checkbox" ref={mark} data-c={color} aria-label={label} checked={checked}
     onChange={onToggle} onClick={(e: { preventDefault(): void }) => { if (inert) { e.preventDefault(); } }}
-    style={[cls('day-circle'), { borderColor: t.line, backgroundColor: checked ? t.line : 'transparent', '--circle-fg': onLine(), cursor: inert ? 'default' : 'pointer' }]} />;
+    style={[cls('day-circle'), shape.circle, shape.web, { borderColor: t.line, backgroundColor: checked ? t.line : 'transparent', '--circle-fg': onLine(), cursor: inert ? 'default' : 'pointer' }]} />;
 }
 
 /** The li of a to-do (plain or being edited). */
@@ -293,7 +302,7 @@ function PlainRow({ kit, row, drag, places, onOpen }: { kit: Kit; row: TodoRow; 
       style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, di.style]} {...di.props as object}>
       <Circle row={row} />
       <Btn className="day-task-title" data={{ key: keyOf(item.id) }} label={`Edit ${item.title}`} onPress={openIt} style={[ts.titleBtn, noSelect, done && ts.titleDone]}>
-        <Txt numberOfLines={1} style={[ts.title, done && ts.titleDone]}>{item.title}</Txt>
+        <Txt numberOfLines={1} step={kit.phone ? 'keep' : undefined} style={[ts.title, todoWords(kit.phone), done && ts.titleDone]}>{item.title}</Txt>
       </Btn>
       {row.carried ? <Text onPress={openIt} numberOfLines={1} style={[cls('day-from'), ts.from, noSelect] as any}>{fromChip(item)}</Text>
         : wentTo ? <Text onPress={openIt} numberOfLines={1} style={[cls('day-from', 'day-went'), ts.from, noSelect] as any}>{wentChip(wentTo)}</Text> : null}
@@ -326,7 +335,7 @@ function CalRow({ kit, row, nearEnd }: { kit: Kit; row: CalmindReminder; nearEnd
       <Check color={color} checked={row.done} label={`${row.done ? 'Reopen' : 'Complete'} ${row.text}`} inert={false}
         onToggle={() => void ctx.state.markCalmind(row.id, row.done ? 'open' : 'done', ctx.date)} />
       <Btn className="day-task-title" label={`${row.text}, from CalMind`} onPress={() => pick(armed ? null : { id: row.id, date: ctx.date, confirm: false })} style={[ts.titleBtn, noSelect]}>
-        <Txt numberOfLines={1} style={[ts.title, row.done && ts.titleDone]}>{row.text}</Txt>
+        <Txt numberOfLines={1} step={kit.phone ? 'keep' : undefined} style={[ts.title, todoWords(kit.phone), row.done && ts.titleDone]}>{row.text}</Txt>
       </Btn>
       {chip ? <Txt numberOfLines={1} className="day-from" style={[ts.from, noSelect]}>{chip}</Txt> : null}
       <Box aria-hidden style={ts.source}><Icon name="calmind" color={T.dim} /></Box>
@@ -402,7 +411,7 @@ function EditRow({ kit, row, s, drag, nearEnd }: { kit: Kit; row: TodoRow; s: Da
       style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, ts.editing, kit.phone && ts.editingPhone, message !== '' && ts.editingError]} {...r.props as object}>
       <Circle row={row} />
       <InField name={fieldName('Edit task', row.item.title)} value={s.draft.text} className="day-task-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
-        keyShortcuts={canMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
+        keyShortcuts={canMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} step={kit.phone ? 'keep' : undefined} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} />
       <Dom tag="input" type="date" className="ip-date" data-ip="date" aria-label="Day" min="2000-01-01" max="2099-12-31" value={s.draft.date} required
         onChange={(e: { target: HTMLInputElement }) => { s.draft.date = e.target.value; s.error = ''; s.restored = false; paint(); }}
@@ -462,12 +471,13 @@ function NewRow({ kit, s, line, nearEnd }: { kit: Kit; s: DaySession; line: numb
   const message = s.error || v.message || (s.restored ? RESTORED : '');
   useShowMessage(root, message);
   const color = ownerColor(ctx, owners);
+  const mark = useDayMark();
   return (
     <Box role="listitem" ref={root} className="day-task day-editing day-new" data={{ editing: true, row: 'new', key: s.key, slot: line, c: color, error: message !== '' || null, saving: s.saving || null }}
       style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, ts.editing, kit.phone && ts.editingPhone, message !== '' && ts.editingError]} {...r.props as object}>
-      <Box className="day-circle" aria-hidden style={[ts.circle, { borderColor: tone(color).line }]} />
+      <Box className="day-circle" aria-hidden style={[ts.circle, mark.circle, { borderColor: tone(color).line }]} />
       <InField name={newName(ctx, owners)} value={s.draft.text} className="day-task-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
-        onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
+        onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} step={kit.phone ? 'keep' : undefined} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} />
       <InError message={message} style={kit.phone ? ts.errorPad : [ts.errorWide, nearEnd && ts.errorAbove]} />
     </Box>
@@ -491,7 +501,7 @@ const ts = themed(() => StyleSheet.create({
   ghost: { flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderColor: T.line, borderRadius: 9, opacity: 0.8 },
   add: { flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 0 },
   addTitle: {
-    flexGrow: 1, flexShrink: 1, minWidth: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 14,
+    flexGrow: 1, flexShrink: 1, minWidth: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 15,
     ...Platform.select({ web: { outlineStyle: 'none' } as object, default: {} }),
   },
   addTitlePhone: { fontSize: 16 },
@@ -509,13 +519,13 @@ const ts = themed(() => StyleSheet.create({
   editing: { flexWrap: 'wrap', rowGap: 0, zIndex: 2 },
   editingPhone: { columnGap: 6 },
   editingError: { maxHeight: 'none' as never },
-  fieldTitle: { paddingVertical: 3, fontSize: 14 },
+  fieldTitle: { paddingVertical: 3, fontSize: 15 },
   fieldPhone: { fontSize: 16, paddingVertical: 2 },
   date: { boxSizing: 'border-box' as never, flexShrink: 0, width: 122, height: 24, paddingHorizontal: ringPad(4), borderRadius: 6, fontSize: 12, lineHeight: 12, backgroundColor: T.bg, color: T.text, borderWidth: RING, borderColor: T.line },
   datePhone: { width: 118, height: 'auto', minHeight: 30, fontSize: 12, lineHeight: 16 },
   errorWide: { ...wideErr, backgroundColor: T.surface, borderColor: T.line, fontSize: 11, lineHeight: 14 },
   errorAbove: { top: 'auto' as unknown as number, bottom: '100%', marginTop: 0, marginBottom: 2 },
-  errorPad: { paddingLeft: 30 },
+  errorPad: { paddingLeft: 26 },
   source: { flexShrink: 0, opacity: 0.8 },
   // On a phone the note under an armed Delete takes a line of its own, so the row grows for it.
   noted: { flexBasis: 'auto', flexShrink: 0, maxHeight: 'none' as never, paddingBottom: 2 },

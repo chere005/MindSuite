@@ -19,6 +19,7 @@ import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { FolderPick, useFolderView } from '../components/FolderPick';
 import { CircleBtn, ConfirmDelete, DayPickBtn, DeletePill, Field, FoldCaret, Pill, Scroll, TOPBAR_CTRL, TOPBAR_DOT_TOP, WebHitSlop } from '../ui';
+import { SECTION_IN, useListText } from '../listlayout';
 import { useToday } from '../today';
 import { useFolds } from '../folds';
 import { useClock24 } from '../useClock24';
@@ -299,6 +300,7 @@ function NoteBody({ body, recipe, onLine }: { body: string; recipe: boolean; onL
 }
 
 export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | null; onOpenConsumed?: () => void }) {
+  const list = useListText();
   const today = useToday();
   const store = useStore();
   const phone = usePhoneText();
@@ -1486,7 +1488,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                 onPress={() => toggleFolderFold(f.id)}
                 onLongPress={() => foldAllFolders(!foldedFolders.has(f.id))}
               />
-              <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+              <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
               <CircleBtn testID={`foldadd-${f.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAddingSection(f.id); setNewSecName(''); }} />
               <View style={s.folderRule} />
             </View>
@@ -1517,6 +1519,8 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                     <Text style={s.rowGripText}>≡</Text>
                   </View>
                   <FoldCaret
+                    style={s.secCaret}
+                    slop={SECTION_SLOP}
                     testID={`secfold-${sec.payload.name}`}
                     open={!nfolded.has(sec.id)}
                     onPress={() => toggleNFold(sec.id)}
@@ -1528,7 +1532,8 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                       value={renameSecText}
                       onChangeText={setRenameSecText}
                       autoFocus
-                      style={s.secRename}
+                      step="keep"
+                      style={[s.secRename, list.section]}
                       onBlur={() => {
                         setRenamingSec(null);
                         const res = renameSection(recs, sec.id, renameSecText);
@@ -1543,6 +1548,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                   ) : (
                     <Pressable
                       testID={`nsec-name-${sec.payload.name}`}
+                      style={s.secTap}
                       onPress={() => {
                         const now = Date.now();
                         if (lastSecTap.current.id === sec.id && now - lastSecTap.current.at < 300) {
@@ -1555,7 +1561,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                       onLongPress={() => { setPageEdit(true); setRenamingSec(sec.id); setRenameSecText(sec.payload.name); }}
                       delayLongPress={350}
                     >
-                      <Text style={s.secName}>{sec.payload.name}</Text>
+                      <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
                     </Pressable>
                   )}
                   <CircleBtn testID={`secadd-${sec.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => addNote(sec)} />
@@ -1596,7 +1602,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                         delayLongPress={350}
                         style={s.rowBody}
                       >
-                        <Text style={s.rowTitle} numberOfLines={1}>{n.payload.title}</Text>
+                        <Text step="keep" style={[s.rowTitle, list.item]} numberOfLines={1}>{n.payload.title}</Text>
                         {/* The chevron means "tap to open". While a delete is
                             armed — swiped, or the whole page in edit mode —
                             that is not what a tap does, so it goes away
@@ -1655,7 +1661,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               <FoldCaret testID="chef-group-fold" open={!foldedFolders.has('chef:root')} color={T.text}
                 onPress={() => toggleFolderFold('chef:root')}
                 onLongPress={() => foldAllFolders(!foldedFolders.has('chef:root'))} />
-              <Text style={s.folderName}>MealMind</Text>
+              <Text step="keep" style={[s.folderName, list.folder]}>MealMind</Text>
               <View testID="chef-folder-badge" style={s.chefBadge}><ChefHatGlyph color={T.accent} size={13} /></View>
               <View style={s.folderRule} />
             </View>
@@ -1669,19 +1675,21 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                 onPress={() => toggleFolderFold(`chef:${f.id}`)}
                 onLongPress={() => foldAllFolders(!foldedFolders.has(`chef:${f.id}`))}
               />
-              <Text style={[s.folderName, s.chefSubgroupName, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+              <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
               <View style={s.folderRule} />
             </View>
             {!foldedFolders.has(`chef:${f.id}`) && chef.sectionsOf(f.id).map((sec) => (
               <View key={sec.id} style={s.section}>
-                <View testID={`head-sec-chef-${sec.payload.name}`} style={[s.secHead, s.sharedSecHead]}>
+                <View testID={`head-sec-chef-${sec.payload.name}`} style={s.secHead}>
                   <FoldCaret
+                    style={s.secCaret}
+                    slop={SECTION_SLOP}
                     testID={`chef-secfold-${sec.payload.name}`}
                     open={!nfolded.has(`chef:${sec.id}`)}
                     onPress={() => toggleNFold(`chef:${sec.id}`)}
                     onLongPress={() => foldAllSections(!nfolded.has(`chef:${sec.id}`))}
                   />
-                  <Text style={s.secName}>{sec.payload.name}</Text>
+                  <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
                   {/* THE HAT, right of the name: this section's recipes are
                       MealMind's (the owner, 2026-09-15). */}
                   <View testID={`chef-hat-${sec.payload.name}`} style={s.chefHat} accessibilityLabel="From MealMind">
@@ -1698,7 +1706,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                      change. */
                   const planned = chefDateOf(recs, n.id);
                   return (
-                  <View key={n.id} style={[s.row, s.sharedRow]}>
+                  <View key={n.id} style={s.row}>
                     <Pressable
                       testID="chef-note-row"
                       onPress={() => setOpenId(n.id)}
@@ -1711,7 +1719,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                       delayLongPress={LONG_PRESS_MS}
                       style={s.rowBody}
                     >
-                      <Text style={s.rowTitle} numberOfLines={1}>{n.payload.title}</Text>
+                      <Text step="keep" style={[s.rowTitle, list.item]} numberOfLines={1}>{n.payload.title}</Text>
                       {!pageEdit && <Text style={s.chev}>›</Text>}
                     </Pressable>
                     {/* ALWAYS, not only in edit mode: a recipe planned for
@@ -1759,7 +1767,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                   hitSlop={8}
                 >
                   <View style={s.chevWrap}><WebHitSlop /><Chevron open={!foldedFolders.has(`sh:${f.id}`)} color={T.text} /></View>
-                  <Text style={[s.folderName, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
+                  <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: f.payload.color + '33' }]}>{f.payload.name}</Text>
                   {/* Beside the name, LEFT of the divider. It used to sit
                       between two rule segments, which read as a label on the
                       line rather than on the folder. */}
@@ -1780,26 +1788,26 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                           their store, never synced. */}
                       <Pressable
                         testID={`shared-secfold-${sec.payload.name}`}
-                        style={[s.secHead, s.sharedSecHead]}
+                        style={s.secHead}
                         onPress={() => toggleNFold(`sh:${sec.id}`)}
                         onLongPress={() => foldAllSections(!nfolded.has(`sh:${sec.id}`))}
                         delayLongPress={LONG_PRESS_MS}
                         hitSlop={8}
                       >
-                        <View style={s.chevWrap}><WebHitSlop /><Chevron open={!nfolded.has(`sh:${sec.id}`)} /></View>
-                        <Text style={s.secName}>{sec.payload.name}</Text>
+                        <View style={[s.chevWrap, s.secCaret]}><WebHitSlop /><Chevron open={!nfolded.has(`sh:${sec.id}`)} /></View>
+                        <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
                       </Pressable>
                       {!nfolded.has(`sh:${sec.id}`) && sharedRecs
                         .filter((r): r is Rec<'note'> => r.type === 'note' && r.payload.sectionId === sec.id)
                         .sort(byRecOrd)
                         .map((n) => (
-                          <View key={n.id} style={[s.row, s.sharedRow]}>
+                          <View key={n.id} style={s.row}>
                             <Pressable
                               testID="all-shared-note"
                               onPress={() => setNotePrefs(`@${sharedPartner}:${f.id}`)}
                               style={s.rowBody}
                             >
-                              <Text style={s.rowTitle} numberOfLines={1}>{n.payload.title}</Text>
+                              <Text step="keep" style={[s.rowTitle, list.item]} numberOfLines={1}>{n.payload.title}</Text>
                               <Text style={s.chev}>›</Text>
                             </Pressable>
                           </View>
@@ -1926,6 +1934,7 @@ function ChefRecipeView({ note, planned, onPlan, onBack }: {
  * both stay theirs; live shared note editing is a later milestone.
  */
 function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string }) {
+  const list = useListText();
   const { sharedRecs, sharedPut, sharedPartnerLabel } = useStore();
   const shown = sharedPartnerLabel ?? partner;
   const folderId = viewKey.slice(viewKey.indexOf(':') + 1);
@@ -2077,18 +2086,21 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
       <TopBar title="Notes" picker={<FolderPick app="notes" />} />
       <Scroll contentContainerStyle={s.scroll}>
         <View style={s.folderHead}>
-          <Text style={s.sharedFolderChip}>@{shown}: {folder?.payload.name ?? '…'}</Text>
+          {/* No arrow on this one folder, and its room is kept: the list is indented as on All. */}
+          <View style={s.chevWrap} />
+          <Text step="keep" style={[s.sharedFolderChip, list.folder, list.folderPill]}>@{shown}: {folder?.payload.name ?? '…'}</Text>
         </View>
         {sections.map((sec) => (
           <View key={sec.id} style={s.section}>
             <View style={s.secHead}>
-              <Text style={s.secName}>{sec.payload.name}</Text>
+              <View style={[s.chevWrap, s.secCaret]} />
+              <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
               <CircleBtn testID={`shared-secadd-${sec.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => addSharedNote(sec)} />
             </View>
             {notesOf(sec.id).map((n) => (
               <View key={n.id} style={s.row}>
                 <Pressable testID="shared-note-row" onPress={() => setOpenShared(n)} style={s.rowBody}>
-                  <Text style={s.rowTitle} numberOfLines={1}>{n.payload.title}</Text>
+                  <Text step="keep" style={[s.rowTitle, list.item]} numberOfLines={1}>{n.payload.title}</Text>
                   <Text style={s.chev}>›</Text>
                 </Pressable>
               </View>
@@ -2099,6 +2111,9 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
     </View>
   );
 }
+
+/** The section arrow's reach: 36 each way as it had, taken on the side away from its name. */
+const SECTION_SLOP = { top: 8, bottom: 8, left: 12, right: 4 };
 
 const s = themed(() => StyleSheet.create({
   page: { flex: 1, backgroundColor: T.bg },
@@ -2124,28 +2139,17 @@ const s = themed(() => StyleSheet.create({
   folderBlock: { gap: 8 },
   folderHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   folderName: {
+    flexShrink: 1, minWidth: 0,
     color: T.text,
-    fontSize: 17,
-    lineHeight: 22,
     fontWeight: '600',
     paddingHorizontal: 11,
     paddingVertical: 3,
     borderRadius: 999,
     overflow: 'hidden',
   },
-  // The width a section head is pushed in by the drag grip it carries
-  // (16) plus the head's own gap (8). A partner's sections have no grip
-  // to push them, so they get the same distance as padding instead.
-  sharedSecHead: { paddingLeft: 24 },
-  // …and the same for a partner's ROWS, which lack the drag grip mine
-  // carry (16) plus the row's gap — 8 here, not the 10 Reminders uses, so
-  // this is 24 and not 26. Copying the number across would have been off by
-  // two in the one place the whole change is about.
-  sharedRow: { paddingLeft: 24 },
   ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '600', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
   // The MealMind folder badge: the owner badge's pill with the hat inside it.
   chefSubgroup: { marginLeft: 14 },
-  chefSubgroupName: { fontSize: 17 },
   chefBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
   chefBadgeText: { color: T.accent, fontSize: 12, fontWeight: '600' },
   // The hat right of a MealMind section's name — the same 20x20 box the
@@ -2156,13 +2160,17 @@ const s = themed(() => StyleSheet.create({
   folderRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   section: { gap: 6 },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  secRename: { flex: 1, paddingVertical: ringPad(4) },
-  secName: { color: T.gold, fontSize: 16, lineHeight: 20, fontWeight: '600' },
+  secRename: { flex: 1, minWidth: 0, paddingVertical: ringPad(4) },
+  // A long name takes two lines and then ends in an ellipsis; the + and × after it stay on the screen.
+  secTap: { flexShrink: 1, minWidth: 0 },
+  secName: { color: T.gold, fontWeight: '600', flexShrink: 1, minWidth: 0 },
   // An explicit HEIGHT, not the glyph's. This box had width 20 and no
   // height, so its height WAS the chevron — and on the web, where
   // hitSlop does nothing, taking the chevron from 11 to 7 would have
   // taken the tap target with it. 20x20 regardless of what is drawn.
   chevWrap: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  // A section's arrow stands in from the folder's, and its name 12 past the arrow's center (the head's gap, less 6).
+  secCaret: { zIndex: 1, marginLeft: SECTION_IN, marginRight: -6 },
   // ONE collapse-all across the app: Notes drew it at 24 and Reminders at
   // 26, and Habits drew a text '⌃' in a 30pt CircleBtn instead. Same
   // control, three sizes and two symbols. 26 is the largest of them, and
@@ -2173,7 +2181,8 @@ const s = themed(() => StyleSheet.create({
   // `gap: 18` between itself and the first folder. That is the 28px the owner saw
   // as "the notes gap is huge" — the divider spacing was 8 here, the smallest
   // of the five screens, and this row was hiding above everything.
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  // 37: a note's title starts 6 past its section's name.
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingLeft: 37 },
   // The parked swipe-delete floats over the row's right edge, out of the
   // flex flow — as a flex child it squeezed the title and chevron sideways
   // the moment the × parked ("things shift with slide to delete" — the owner,
@@ -2195,7 +2204,7 @@ const s = themed(() => StyleSheet.create({
   // it stands alone on its line rather than beside a date button.
   sharedTitleField: { flex: 0 },
   sharedDate: { color: T.dim, fontSize: 13, marginTop: 2 },
-  sharedFolderChip: { color: T.text, fontSize: 15, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
+  sharedFolderChip: { flexShrink: 1, minWidth: 0, color: T.text, fontSize: 15, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   gripHidden: { opacity: 0 },
   editBackdropFill: { flexGrow: 1, minHeight: 160 },
   dateChip: { color: T.gold, fontSize: 12, paddingHorizontal: 6 },
@@ -2214,7 +2223,9 @@ const s = themed(() => StyleSheet.create({
   dateCard: { width: '100%', maxWidth: 340, backgroundColor: T.surface, borderRadius: 14, borderWidth: RING, borderColor: T.line, padding: ringPad(16), gap: 12 },
   dateTitle: { color: T.text, fontSize: 15, fontWeight: '500' },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 4 },
-  rowGrip: { width: 16, alignItems: 'center', justifyContent: 'center' },
+  // The drag grip hangs in the page's margin and takes no room, so nothing moves when edit mode shows it. It stands over
+  // what a neighbor's tap reaches into the margin.
+  rowGrip: { position: 'absolute', left: -16, top: 0, bottom: 0, width: 20, zIndex: 2, alignItems: 'center', justifyContent: 'center' },
   rowGripText: { color: T.lineSoft, fontSize: 13, userSelect: 'none' },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   emptySlot: { height: 0, overflow: 'hidden' },
@@ -2222,7 +2233,7 @@ const s = themed(() => StyleSheet.create({
   askCard: { width: '100%', maxWidth: 360, backgroundColor: T.surface, borderWidth: RING, borderColor: T.line, borderRadius: 16, padding: ringPad(20), gap: 14 },
   askText: { color: T.text, fontSize: 15, lineHeight: 22 },
   askRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-  rowTitle: { color: T.text, fontSize: 16, flex: 1 },
+  rowTitle: { color: T.text, flex: 1 },
   chev: { color: T.muted, fontSize: 16, marginLeft: 'auto' },
   logStack: { gap: 14 },
   logHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },

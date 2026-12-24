@@ -1,0 +1,63 @@
+/** The to-do lists' layout (2026-12-23): the circle's middle is the capitals' middle, it is as small as they are, and the words sit 17 past it. */
+import { expect, test, type Page } from '@playwright/test';
+import { periodStart } from '../packages/core/src/planner';
+import { apiLogin, isPhone, login, todo, today } from './helpers';
+import { OWNER } from './people';
+
+const TITLE = 'Layout check HIKE';
+
+/** Measured on the drawn page: the capitals stand on the baseline, half a capital's height above it. */
+const measure = (page: Page, row: string, mark: string, label: string) => page.locator(row, { has: page.getByRole('checkbox', { name: `Complete ${TITLE}`, exact: true }) }).filter({ visible: true }).first()
+  .evaluate((el, [mark, label]) => {
+    const c = el.querySelector(mark!)!.getBoundingClientRect();
+    const host = el.querySelector(label!)!;
+    const words = (host.querySelector('[dir]') ?? host) as HTMLElement;
+    const probe = document.createElement('span');
+    probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+    words.prepend(probe);
+    const base = probe.getBoundingClientRect().bottom;
+    probe.remove();
+    const style = getComputedStyle(words), ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.font = `${style.fontWeight} 1000px ${style.fontFamily}`;
+    const cap = ctx.measureText('H').actualBoundingBoxAscent / 1000 * parseFloat(style.fontSize);
+    return { size: c.width, off: c.top + c.height / 2 - (base - cap / 2), gap: words.getBoundingClientRect().left - (c.left + c.width / 2), font: style.fontSize };
+  }, [mark, label]);
+
+test('a to-do circle is centred on its capitals in Day, Week and Month', async ({ page, baseURL }, info) => {
+  const phone = isPhone(info.project.name);
+  const api = await apiLogin(baseURL!, OWNER);
+  const snap = await api.snapshot();
+  for (const scope of ['day', 'week', 'month']) {
+    const date = scope === 'day' ? today() : periodStart(today(), scope as 'week' | 'month');
+    if (!snap.tasks.some((t: { title: string; scope: string }) => t.title === TITLE && t.scope === scope)) {
+      const made = await api.post(todo({ scope, date, title: TITLE, owners: [OWNER] }));
+      expect(made.status()).toBe(200);
+    }
+  }
+  await api.dispose();
+  await login(page);
+  for (const view of ['Day', 'Week', 'Month']) {
+    if (phone) {
+      await page.locator('#menu').click();
+      await page.getByRole('button', { name: view, exact: true }).click();
+      await page.keyboard.press('Escape');
+      await page.getByRole('tab', { name: 'To-do', exact: true }).click();
+    } else await page.getByRole('button', { name: view, exact: true }).click();
+    await page.getByRole('checkbox', { name: `Complete ${TITLE}`, exact: true }).filter({ visible: true }).first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const got = view === 'Day' ? await measure(page, '.day-task', '.day-circle', '.day-task-title') : await measure(page, '.wm-todo', '.wm-check', '.wm-todo-title');
+    expect(got.size, view).toBe(phone ? 12 : 11);
+    expect(got.font, view).toBe(phone ? '16px' : '15px');
+    expect(Math.abs(got.off), `${view}: circle middle against capitals middle`).toBeLessThanOrEqual(0.5);
+    expect(got.gap, view).toBeCloseTo(17, 0);
+    // The add line reads like the to-dos on a phone, and never under 16, where iOS would zoom the page.
+    await expect(page.locator(view === 'Day' ? '.day-add-title' : '.wm-add-title').filter({ visible: true }).first(), view).toHaveCSS('font-size', phone ? '16px' : '15px');
+    // Editing a to-do does not change the size of its words.
+    await page.getByRole('button', { name: `Edit ${TITLE}`, exact: true }).filter({ visible: true }).first().click();
+    const field = page.locator('.ip-input').filter({ visible: true }).first();
+    await expect(field, view).toHaveValue(TITLE);
+    await expect(field, view).toHaveCSS('font-size', phone ? '16px' : '15px');
+    await field.press('Escape');
+    await expect(field).toHaveCount(0);
+  }
+});

@@ -10,7 +10,7 @@
  */
 import { RING } from '../ring';
 import { type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { CheckMark } from './CheckMark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { themed, T, THEMES_LIGHT, currentTheme } from '../theme';
@@ -20,8 +20,13 @@ import { WebHitSlop } from '../ui';
  *  the theme accent: on Sage & Cream that is brown, which says "warning". */
 export const okColor = (): string => (THEMES_LIGHT.includes(currentTheme()) ? '#2f7d4f' : '#5fcf9c');
 
-export function TickBox({ on, onPress, label, testID, round = false }: {
+export function TickBox({ on, onPress, label, testID, round = false, list }: {
   on: boolean; onPress: () => void; label: string; testID?: string; round?: boolean;
+  /**
+   * On a list page (listlayout.ts): a smaller drawing, lifted to the middle of the capitals beside it, its sides what
+   * the page needs, and a target of its own that reaches as far as the large box's did.
+   */
+  list?: { size: number; raise: number; left: number; right: number; slop: { top: number; bottom: number; left: number; right: number } };
 }) {
   return (
     <Pressable
@@ -30,12 +35,15 @@ export function TickBox({ on, onPress, label, testID, round = false }: {
       aria-checked={on}
       accessibilityLabel={label}
       onPress={onPress}
-      hitSlop={8}
-      style={s.boxWrap}
+      hitSlop={list?.slop ?? 8}
+      style={list ? { paddingLeft: list.left, paddingRight: list.right } : s.boxWrap}
     >
-      <WebHitSlop slop={8} />
-      <View style={[s.box, round && s.boxRound, on && s.boxOn]}>
-        {on && <CheckMark size={13} color={T.accentInk} />}
+      {!list ? <WebHitSlop slop={8} /> : Platform.OS === 'web' && (
+        <View style={{ position: 'absolute', top: -list.slop.top, bottom: -list.slop.bottom, left: -list.slop.left, right: -list.slop.right }} />
+      )}
+      <View style={[s.box, round && s.boxRound, on && s.boxOn,
+        list && { width: list.size, height: list.size, borderRadius: round ? list.size / 2 : list.size * 0.28, transform: [{ translateY: list.raise }] }]}>
+        {on && <CheckMark size={list ? list.size - 3 : 13} color={T.accentInk} />}
       </View>
     </Pressable>
   );
