@@ -87,6 +87,80 @@ async function marks(page, markSel, wordSel, at, diameter, what, edge = 16) {
 
 const across = (base, text, baseText, most) => Math.min(Math.round(base * text / baseText), most);
 
+/** Section heads: the name keeps to two lines and to the left of the + and ×, which stay on the screen. */
+const heads = (page, selector) => page.evaluate((sel) => {
+  const found = [];
+  for (const head of document.querySelectorAll(sel)) {
+    if (!head.getClientRects().length) continue;
+    const name = [...head.querySelectorAll('div[dir]')].find((el) => el.getBoundingClientRect().width > 0 && !el.closest('[data-testid*="grip"], [data-testid*="add-"], [data-testid*="del-"]'));
+    const box = name.getBoundingClientRect();
+    const buttons = [...head.querySelectorAll('[data-testid*="add-"], [data-testid*="del-"]')].map((b) => b.getBoundingClientRect());
+    found.push({
+      name: (name.textContent ?? '').slice(0, 20), lines: box.height / parseFloat(getComputedStyle(name).lineHeight), right: box.right, edge: head.getBoundingClientRect().right,
+      first: buttons.length ? Math.min(...buttons.map((b) => b.left)) : null, last: buttons.length ? Math.max(...buttons.map((b) => b.right)) : null, buttons: buttons.length,
+    });
+  }
+  return found;
+}, selector);
+
+/** Folder pills: a pill of one line is fully round, and no line of a taller one has its letters cut by a corner. */
+const pills = (page, selector) => page.evaluate((sel) => {
+  const found = [];
+  for (const el of document.querySelectorAll(sel)) {
+    if (!el.getClientRects().length) continue;
+    const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+    const size = parseFloat(style.fontSize), line = parseFloat(style.lineHeight);
+    const one = line + 2 * parseFloat(style.paddingTop);
+    const radius = Math.min(parseFloat(style.borderTopLeftRadius), box.height / 2, box.width / 2);
+    // The ink of the first and last letter on each drawn line (those are the ones by a corner), as the font measures it.
+    const pen = document.createElement('canvas').getContext('2d');
+    pen.font = `${style.fontWeight} ${size}px "Source Sans 3"`;
+    const lines = new Map();
+    const node = el.firstChild, text = node.textContent ?? '';
+    const range = document.createRange();
+    for (let i = 0; i < text.length; i++) {
+      if (/\s/.test(text[i])) continue;
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const r = range.getBoundingClientRect();
+      if (r.width < 1 || r.bottom > box.bottom + 1) continue;
+      const key = Math.round(r.top);
+      lines.set(key, [...(lines.get(key) ?? []), { ch: text[i], r }]);
+    }
+    const inks = [...lines.values()].flatMap((l) => [l[0], l[l.length - 1]]).flatMap(({ ch, r }) => {
+      const m = pen.measureText(ch), base = r.top + (r.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
+      const left = r.left - m.actualBoundingBoxLeft, right = r.left + m.actualBoundingBoxRight;
+      return [[left, base - m.actualBoundingBoxAscent], [right, base - m.actualBoundingBoxAscent], [left, base + m.actualBoundingBoxDescent], [right, base + m.actualBoundingBoxDescent]];
+    });
+    const cut = inks.filter(([x, y]) => {
+      const dx = Math.max(box.left + radius - x, x - (box.right - radius), 0), dy = Math.max(box.top + radius - y, y - (box.bottom - radius), 0);
+      return Math.hypot(dx, dy) > radius + 0.5;
+    }).length;
+    found.push({ name: (el.textContent ?? '').slice(0, 20), cut, radius, one, height: box.height, right: box.right });
+  }
+  return found;
+}, selector);
+
+const FOLDERS = '[data-testid^="head-fold-"] > div[dir], [data-testid^="foldfold-"] + div[dir]';
+
+async function namesAndPills(page, head, what, wantButtons) {
+  const ok = (good, message) => { checked++; if (!good) failures.push(`${where} ${what}: ${message}`); };
+  const rows = await heads(page, head);
+  ok(rows.length > 0, `no heads match ${head}`);
+  ok(Math.max(0, ...rows.map((r) => r.buttons)) >= wantButtons, '+ and × missing from the heads');
+  for (const r of rows) {
+    ok(r.lines <= 2.1, `"${r.name}" takes ${r.lines} lines`);
+    ok(r.right <= r.edge + 0.5, `"${r.name}" runs out of its row`);
+    if (r.first !== null) ok(r.right <= r.first + 0.5 && r.last <= r.edge + 0.5, `"${r.name}" pushes its + or ×`);
+  }
+  const folders = await pills(page, FOLDERS);
+  ok(folders.length > 0, 'no folder pills');
+  for (const f of folders) {
+    ok(f.cut === 0, `"${f.name}" has letters cut by the pill's corners`);
+    ok(f.height <= f.one + 1 ? f.radius >= f.height / 2 - 0.5 : f.radius <= f.one / 2 + 2, `"${f.name}" corners are ${f.radius} on a pill ${f.height} high`);
+  }
+}
+
 async function phonePages(page, scale, stop) {
   const folder = drawn(19, 20, true, scale), section = drawn(18, 19, true, scale), item = drawn(17, 18, true, scale);
   const headings = async (nameSel) => {
@@ -98,6 +172,7 @@ async function phonePages(page, scale, stop) {
   await open(page, 'tab-notes', 'note-row', scale);
   await stop('recipes');
   if (!LOOK) {
+    await namesAndPills(page, '[data-testid^="head-sec-"], [data-testid^="shared-secfold-"]', 'recipes', 0);
     const F = await headings('[data-testid^="nsec-name-"] div[dir]');
     near(F, 26, "the folder arrow's place");
     for (const f of await all(page, '[data-testid^="head-fold-"] > div[dir]')) near(f.size, folder, "folder name's size", 0.05);
@@ -118,6 +193,7 @@ async function phonePages(page, scale, stop) {
     await page.getByTestId('note-dup').first().waitFor();
     await stop('recipes-edit');
     if (!LOOK) {
+      await namesAndPills(page, '[data-testid^="head-sec-"]', 'recipes, edit mode', 2);
       const after = await measure(page, sel);
       checked++;
       if (JSON.stringify(after.map((b) => b.left)) !== JSON.stringify(before.map((b) => b.left))) failures.push(`${where} edit mode moves the rows sideways`);
@@ -129,9 +205,24 @@ async function phonePages(page, scale, stop) {
     }
   }
 
+  // At a larger text, edit mode's + and × beside the long names (entered before the text is enlarged).
+  if (scale !== 1) {
+    await open(page, 'tab-notes', 'note-row', 1);
+    const row = await page.getByTestId('note-row').first().boundingBox();
+    await page.mouse.move(row.x + 20, row.y + row.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await page.getByTestId('note-dup').first().waitFor();
+    await enlarge(page, scale);
+    await stop('recipes-edit');
+    if (!LOOK) await namesAndPills(page, '[data-testid^="head-sec-"]', 'recipes, edit mode', 2);
+  }
+
   await open(page, 'tab-planning', 'note-row', scale);
   await stop('planning');
   if (!LOOK) {
+    await namesAndPills(page, '[data-testid^="head-sec-"]', 'planning', 0);
     const F = await headings('[data-testid^="head-sec-"] > div[dir]');
     const picks = '[data-testid^="recipe-pick-"] > div:last-child';
     await marks(page, picks, '[data-testid="note-row"] > div > div[dir]:first-child', F + 9, across(13, item, 18, 28), 'circle');
@@ -158,7 +249,7 @@ async function widePages(page, scale, stop) {
   const folder = 19 * scale, section = 18 * scale, item = 17 * scale;
   const table = async (planning) => {
     const F = (await all(page, '[data-testid^="wide-fold-"] svg'))[0]?.center ?? NaN;
-    for (const d of await all(page, '[data-testid^="wide-fold-"] > div:nth-child(2)')) { near(d.center, F + (planning ? 15 : 19), "folder's dot"); near(d.width, 9, "dot's size", 0.1); }
+    for (const d of await all(page, '[data-testid^="wide-fold-"] > div:nth-child(2)')) { near(d.center, F + 15, "folder's dot"); near(d.width, 9, "dot's size", 0.1); }
     await words(page, '[data-testid^="wide-fold-"] > div[dir]:nth-child(3)', F + 30, folder, 'folder name', 0.5);
     for (const a of await all(page, '[data-testid^="wide-secfold-"] svg')) near(a.center, F + 9, 'section arrow');
     await words(page, '[data-testid^="wide-secfold-"] > div[dir]:nth-child(2)', F + 21, section, 'section name', 0.5);
@@ -199,14 +290,18 @@ async function open(page, tab, row, scale) {
   await page.getByTestId(row).first().waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
-  if (scale !== 1) {
-    await page.evaluate((scale) => {
-      const own = [...document.querySelectorAll('div[dir], span, input')].filter((el) => el.tagName === 'INPUT' || [...el.childNodes].some((n) => n.nodeType === 3));
-      const sizes = own.map((el) => { const s = getComputedStyle(el); return [parseFloat(s.fontSize), parseFloat(s.lineHeight)]; });
-      own.forEach((el, i) => { el.style.fontSize = `${sizes[i][0] * scale}px`; if (sizes[i][1]) el.style.lineHeight = `${sizes[i][1] * scale}px`; });
-    }, scale);
-    await page.waitForTimeout(200);
-  }
+  await enlarge(page, scale);
+}
+
+/** Draw the text as a phone's setting would: each element that holds words of its own. */
+async function enlarge(page, scale) {
+  if (scale === 1) return;
+  await page.evaluate((scale) => {
+    const own = [...document.querySelectorAll('div[dir], span, input')].filter((el) => el.tagName === 'INPUT' || [...el.childNodes].some((n) => n.nodeType === 3));
+    const sizes = own.map((el) => { const s = getComputedStyle(el); return [parseFloat(s.fontSize), parseFloat(s.lineHeight)]; });
+    own.forEach((el, i) => { el.style.fontSize = `${sizes[i][0] * scale}px`; if (sizes[i][1]) el.style.lineHeight = `${sizes[i][1] * scale}px`; });
+  }, scale);
+  await page.waitForTimeout(200);
 }
 
 /** A long section of my own, and a partner whose recipes are shared with me (the two share records name each other). */

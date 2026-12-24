@@ -150,8 +150,8 @@ export function WideRecipes(p: WideRecipesProps) {
               return head(folderFolds, folderIds, id, name, row.open, `wide-fold-${name}`, s.head, (
                 <>
                   <View style={s.chev}>{!p.pinned && <Chevron open={row.open} color={T.text} />}</View>
-                  <View style={[s.dot, !p.planning && s.dotAlone, { backgroundColor: color }]} />
-                  <Text step="keep" style={[s.headName, !p.planning && s.headNameAlone, list.folder]} numberOfLines={1}>{name}</Text>
+                  <View style={[s.dot, { backgroundColor: color }]} />
+                  <Text step="keep" style={[s.headName, list.folder]} numberOfLines={1}>{name}</Text>
                   <Text style={s.headCount}>{row.count}</Text>
                 </>
               ));
@@ -234,11 +234,9 @@ const s = themed(() => StyleSheet.create({
   rowHover: { backgroundColor: T.surface },
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: RECIPE_TABLE.padding, minHeight: 40, backgroundColor: T.surface, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
   chev: { width: 20, alignItems: 'center' },
-  // 15 right of the arrow's centre on the planner, 19 on Recipes; the name 30 on both.
+  // 15 right of the arrow's centre, and the name 30, on Recipes and the planner alike.
   dot: { width: 9, height: 9, borderRadius: 4.5, marginLeft: 0.5 },
-  dotAlone: { marginLeft: 4.5 },
   headName: { color: T.text, fontWeight: '600', flexShrink: 1, marginLeft: 10.5 },
-  headNameAlone: { marginLeft: 6.5 },
   headCount: { color: T.muted, fontSize: 14, marginLeft: 8, fontVariant: ['tabular-nums'] },
   // A section under its folder: its arrow 9 right of the folder's, its recipes' names 6 past its own (listlayout.ts).
   subHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: RECIPE_TABLE.padding + 9, paddingRight: RECIPE_TABLE.padding, minHeight: 34, borderBottomWidth: 1, borderBottomColor: T.lineSoft },

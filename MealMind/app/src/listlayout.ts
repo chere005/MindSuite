@@ -26,10 +26,16 @@ export function useListText() {
     const fontSize = phone ? fittedSize(onPhone, wide, scale) : wide;
     return { fontSize, lineHeight: Math.ceil(fontSize * 1.26) };
   };
+  const folder = size(19, 20);
   return {
     phone,
     scale,
-    folder: size(19, 20),
+    folder,
+    /**
+     * A folder pill's corners: half of ONE line's pill (its line at this text setting, and 3 above and below), so a
+     * pill of one line is fully round and a taller one keeps its letters whole.
+     */
+    folderPill: { borderRadius: Math.ceil((folder.lineHeight * scale) / 2) + 3 },
     section: size(18, 19),
     item: size(17, 18),
     /** Shopping's aisle heading and its lines. */

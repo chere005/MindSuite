@@ -1507,7 +1507,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                 onPress={() => toggleFolderFold(f.id)}
                 onLongPress={() => foldAllFolders(!foldedFolders.has(f.id))}
               />
-              <Text step="keep" style={[s.folderName, list.folder, { backgroundColor: f.payload.color + '33' }]} numberOfLines={2}>{f.payload.name}</Text>
+              <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: f.payload.color + '33' }]} numberOfLines={2}>{f.payload.name}</Text>
               {!planning && <CircleBtn testID={`foldadd-${f.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => { setAddingSection(f.id); setNewSecName(''); }} />}
               <View style={s.folderRule} />
             </View>
@@ -1546,7 +1546,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                     onLongPress={() => foldAllSections(!nfolded.has(sec.id))}
                   />
                   {planning ? (
-                    <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
+                    <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
                   ) : renamingSec === sec.id ? (
                     <Field
                       testID="nsec-rename"
@@ -1569,6 +1569,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                   ) : (
                     <Pressable
                       testID={`nsec-name-${sec.payload.name}`}
+                      style={s.secTap}
                       onPress={() => {
                         const now = Date.now();
                         if (lastSecTap.current.id === sec.id && now - lastSecTap.current.at < 300) {
@@ -1581,7 +1582,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                       onLongPress={() => { setPageEdit(true); setRenamingSec(sec.id); setRenameSecText(sec.payload.name); }}
                       delayLongPress={350}
                     >
-                      <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
+                      <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
                     </Pressable>
                   )}
                   {!planning && <CircleBtn testID={`secadd-${sec.payload.name}`} glyph="+" label="Add" color={T.accent} size={22} onPress={() => addNote(sec)} />}
@@ -1646,7 +1647,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                   hitSlop={8}
                 >
                   <View style={s.chevWrap}><WebHitSlop /><Chevron open={!foldedFolders.has(`sh:${f.id}`)} color={T.text} /></View>
-                  <Text step="keep" style={[s.folderName, list.folder, { backgroundColor: f.payload.color + '33' }]} numberOfLines={2}>{f.payload.name}</Text>
+                  <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: f.payload.color + '33' }]} numberOfLines={2}>{f.payload.name}</Text>
                   {/* Beside the name, LEFT of the divider. It used to sit
                       between two rule segments, which read as a label on the
                       line rather than on the folder. */}
@@ -1674,7 +1675,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                         hitSlop={8}
                       >
                         <View style={[s.chevWrap, s.secCaret]}><WebHitSlop /><Chevron open={!nfolded.has(`sh:${sec.id}`)} /></View>
-                        <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
+                        <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
                       </Pressable>
                       {!nfolded.has(`sh:${sec.id}`) && sharedRecs
                         .filter((r): r is Rec<'note'> => r.type === 'note' && r.payload.sectionId === sec.id)
@@ -1897,7 +1898,7 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
           <View key={sec.id} style={s.section}>
             <View style={s.secHead}>
               <View style={[s.chevWrap, s.secCaret]} />
-              <Text step="keep" style={[s.secName, list.section]}>{sec.payload.name}</Text>
+              <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>
             </View>
             {notesOf(sec.id).map((n) => (
               <View key={n.id} style={[s.row, s.rowIn]}>
@@ -2080,8 +2081,10 @@ const s = themed(() => StyleSheet.create({
   folderRule: { flex: 1, height: 1, backgroundColor: T.lineSoft },
   section: { gap: 6 },
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
-  secRename: { flex: 1, paddingVertical: 4 },
-  secName: { color: T.gold, fontWeight: '600' },
+  secRename: { flex: 1, minWidth: 0, paddingVertical: 4 },
+  // A long name takes two lines and then ends in an ellipsis; the + and × after it stay on the screen.
+  secTap: { flexShrink: 1, minWidth: 0 },
+  secName: { color: T.gold, fontWeight: '600', flexShrink: 1, minWidth: 0 },
   // An explicit HEIGHT, not the glyph's. This box had width 20 and no
   // height, so its height WAS the chevron — and on the web, where
   // hitSlop does nothing, taking the chevron from 11 to 7 would have
