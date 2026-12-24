@@ -6,7 +6,7 @@
  * Positions are in CSS px at the usual text setting and do not move with it; text and circles do. The day list on the
  * calendar is denser and has one level, so it has its own two sizes.
  */
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { fittedSize, usePhoneText } from './Typography';
 
 /** The drawn box of a collapse arrow, and the place every item's circle is centred in. */
@@ -50,7 +50,8 @@ export type CircleKind = 'list' | 'day';
 
 /**
  * A done circle: as tall as the capitals beside it (12 by 17px text, 13 by 18, 11 by 16), growing with the text. `raise`
- * lifts it from the middle of the line box to the middle of the capitals.
+ * lifts it from the middle of the line box to the middle of the capitals: measured on each platform's own drawing, since
+ * iOS sets the capitals higher in the line than a browser does.
  */
 export function useCircle(kind: CircleKind) {
   const { phone, scale, item, dayItem } = useListText();
@@ -64,8 +65,8 @@ export function useCircle(kind: CircleKind) {
   // outline, so 2 past them here is level with them there); then the other side makes up the whole target.
   const rest = Math.max(0, (target - size) / 2);
   const right = Math.max(0, Math.min(rest, room + 2 - size / 2));
-  // The capitals' middle is a shade above the line's: by the font's own measure, and up to a pixel more as a baseline
-  // lands on whole pixels.
-  const raise = -(0.4 + 0.018 * text.fontSize * scale);
+  // The capitals' middle is a shade above the line's. In a browser: by the font's own measure, and up to a pixel more as
+  // a baseline lands on whole pixels. On iOS: 0.08 of the size the text is drawn at (simulator screenshots, 2026-12-23).
+  const raise = Platform.OS === 'ios' ? -0.08 * text.fontSize * scale : -(0.4 + 0.018 * text.fontSize * scale);
   return { size, raise, slop: { top: rest, bottom: rest, left: Math.max(0, target - size - right), right } };
 }

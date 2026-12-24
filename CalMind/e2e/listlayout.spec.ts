@@ -466,3 +466,54 @@ for (const width of [390, 1280]) {
     await context.close();
   });
 }
+
+test('habits on a 375 phone: a long section name takes two lines beside its +, and habit names stay whole', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 420, height: 900 }, baseURL: BASE });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  const user = uniqueUser('llh');
+  await enroll(page, user);
+  const token = await bearer(page.request, user);
+  let have: Rec[] = [];
+  await expect.poll(async () => { have = await sync(page, token, []); return have.some((r) => r.type === 'habitsection'); }, { timeout: 20_000 }).toBe(true);
+  const short = have.find((r) => r.type === 'habitsection')!;
+  const long = 'Mind, body and everything in between, every single day';
+  const rec = (type: string, payload: Record<string, unknown>) => ({ id: rid(type.slice(0, 2)), type, updated: Date.now(), payload });
+  const section = rec('habitsection', { ...short.payload, name: long, ord: 'z1' });
+  await sync(page, token, [section,
+    rec('habit', { name: 'Stretching', sectionId: short.id, ord: 'a0' }),
+    rec('habit', { name: 'Journaling', sectionId: section.id, ord: 'a0' })]);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE);
+  await page.getByTestId('tab-habits').click({ timeout: 20_000 });
+  await expect(page.getByTestId(`hsec-name-${long}`)).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(400);
+
+  const name = page.getByTestId(`hsec-name-${long}`).locator('div[dir]');
+  const line = await name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+  expect((await name.boundingBox())!.height / line, 'lines of the long name').toBeCloseTo(2, 0);
+  const add = (await page.getByTestId(`habit-add-${long}`).boundingBox())!;
+  expect(add.x + add.width, 'the + on the screen').toBeLessThanOrEqual(375);
+  expect((await name.boundingBox())!.x + (await name.boundingBox())!.width, 'the name stops before its +').toBeLessThanOrEqual(add.x);
+  // The taller pill keeps the corner radius of the one-line pill beside it.
+  const radius = (n: string) => page.getByTestId(`hsec-wash-${n}`).evaluate((el) => ({
+    radius: parseFloat(getComputedStyle(el).borderTopLeftRadius), height: el.getBoundingClientRect().height }));
+  const two = await radius(long), one = await radius(String(short.payload.name));
+  expect(two.radius).toBe(one.radius);
+  expect(one.radius, 'one line is fully round').toBeGreaterThanOrEqual(one.height / 2 - 0.5);
+
+  // No habit word is broken between two lines.
+  const broken = await page.getByTestId('habit-name').evaluateAll((els) => els.flatMap((el) => {
+    const node = el.firstChild!, range = document.createRange(), found: string[] = [];
+    for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+      range.setStart(node, word.index!);
+      range.setEnd(node, word.index! + word[0].length);
+      if (range.getClientRects().length > 1) found.push(word[0]);
+    }
+    return found;
+  }));
+  expect(broken).toEqual([]);
+  await context.close();
+});
