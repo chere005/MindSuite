@@ -320,7 +320,7 @@ function EditRow({ scope, row, s, drag, rerender }: { scope: TodoScope; row: Tod
       style={[ts.line, ctx.phone && ts.linePhone, ts.editing]} {...r.props as object}>
       <Check row={row} />
       <InField name={fieldName('Edit to-do', row.item.title)} value={s.draft.text} className="wm-todo-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
-        keyShortcuts={row.item.done ? undefined : 'Alt+ArrowUp Alt+ArrowDown'} onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ts.field, ctx.phone && ts.fieldPhone]} />
+        keyShortcuts={row.item.done ? undefined : 'Alt+ArrowUp Alt+ArrowDown'} onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} step={ctx.phone ? 'keep' : undefined} style={[ts.field, ctx.phone && ts.fieldPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} />
       <Dom tag="input" type="date" className="ip-date" data-ip="date" aria-label={scope === 'week' ? 'Week of' : 'Month of'} min="2000-01-01" max="2099-12-31" value={s.draft.date} required
         onChange={(e: { target: HTMLInputElement }) => { s.draft.date = e.target.value; s.error = ''; s.restored = false; paint(); }}
@@ -369,7 +369,7 @@ function NewRow({ scope, s, line, rerender }: { scope: TodoScope; s: EditSession
       style={[ts.line, ctx.phone && ts.linePhone, ts.editing]} {...r.props as object}>
       <Box className="wm-check" aria-hidden style={[ts.check, mark.circle, { borderColor: tone(color).line }]} />
       <InField name={newName(ctx, owners)} value={s.draft.text} className="wm-todo-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
-        onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ts.field, ctx.phone && ts.fieldPhone]} />
+        onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} step={ctx.phone ? 'keep' : undefined} style={[ts.field, ctx.phone && ts.fieldPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} />
       <InError message={message} style={ts.errorPad} />
     </Box>

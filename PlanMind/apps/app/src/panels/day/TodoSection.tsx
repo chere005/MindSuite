@@ -411,7 +411,7 @@ function EditRow({ kit, row, s, drag, nearEnd }: { kit: Kit; row: TodoRow; s: Da
       style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, ts.editing, kit.phone && ts.editingPhone, message !== '' && ts.editingError]} {...r.props as object}>
       <Circle row={row} />
       <InField name={fieldName('Edit task', row.item.title)} value={s.draft.text} className="day-task-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
-        keyShortcuts={canMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
+        keyShortcuts={canMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} step={kit.phone ? 'keep' : undefined} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} />
       <Dom tag="input" type="date" className="ip-date" data-ip="date" aria-label="Day" min="2000-01-01" max="2099-12-31" value={s.draft.date} required
         onChange={(e: { target: HTMLInputElement }) => { s.draft.date = e.target.value; s.error = ''; s.restored = false; paint(); }}
@@ -477,7 +477,7 @@ function NewRow({ kit, s, line, nearEnd }: { kit: Kit; s: DaySession; line: numb
       style={[ts.line, kit.phone ? ts.linePhone : ts.lineWide, ts.task, ts.editing, kit.phone && ts.editingPhone, message !== '' && ts.editingError]} {...r.props as object}>
       <Box className="day-circle" aria-hidden style={[ts.circle, mark.circle, { borderColor: tone(color).line }]} />
       <InField name={newName(ctx, owners)} value={s.draft.text} className="day-task-title" row={r} saving={s.saving} focus={s.focus} onFocused={() => { s.focus = false; }}
-        onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
+        onInput={text => { s.draft.text = text; s.error = ''; s.restored = false; paint(); }} step={kit.phone ? 'keep' : undefined} style={[ts.fieldTitle, kit.phone && ts.fieldPhone]} />
       <InCount text={`${v.size.used} / ${v.size.max}`} over={v.size.over} />
       <InError message={message} style={kit.phone ? ts.errorPad : [ts.errorWide, nearEnd && ts.errorAbove]} />
     </Box>

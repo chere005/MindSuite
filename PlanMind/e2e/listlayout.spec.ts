@@ -52,5 +52,12 @@ test('a to-do circle is centred on its capitals in Day, Week and Month', async (
     expect(got.gap, view).toBeCloseTo(17, 0);
     // The add line reads like the to-dos on a phone, and never under 16, where iOS would zoom the page.
     await expect(page.locator(view === 'Day' ? '.day-add-title' : '.wm-add-title').filter({ visible: true }).first(), view).toHaveCSS('font-size', phone ? '16px' : '15px');
+    // Editing a to-do does not change the size of its words.
+    await page.getByRole('button', { name: `Edit ${TITLE}`, exact: true }).filter({ visible: true }).first().click();
+    const field = page.locator('.ip-input').filter({ visible: true }).first();
+    await expect(field, view).toHaveValue(TITLE);
+    await expect(field, view).toHaveCSS('font-size', phone ? '16px' : '15px');
+    await field.press('Escape');
+    await expect(field).toHaveCount(0);
   }
 });
