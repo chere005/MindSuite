@@ -8,7 +8,7 @@ The shared `dtp` and `tdtp` definitions, authorization, and installed result app
 # Working in PlanMind
 
 
-Private daily planner: shared by the owner and the partner, solo for every other signed-in account. Read `README.md` for architecture and commands.
+Private daily planner: shared by the owner and the partner, solo for every other signed-in account. Read `README.md` and `docs/GUIDE.md` for architecture and commands.
 
 - Behavior lives in `packages/core` and `server/lib`, with disposable regression fixtures. Views contain plumbing.
 - **CalMind consumer only:** PlanMind reads CalMind's store read-only (`server/lib/planner_calmind.php`). Never write, move, re-encrypt or reshape CalMind data, config or code paths; unticks and deletes of CalMind reminders stay in PlanMind's own marks file; CalMind never depends on PlanMind. The one exception (the owner, 2026-12-18): a tick of the person's own reminder is also made in CalMind by `server/lib/planner_calmind_tick.php` (a client-style commit under CalMind's lock; repeats roll like core `reminderToggle`), pinned by `server/tools/cases/calmind-tick.php`; nothing else writes there.

@@ -1,40 +1,44 @@
 # MindSuite Desktop
 
-One app for macOS (Apple silicon and Intel), Windows (x64) and Linux (x64).
+One app that opens every MindSuite app in one window: CalMind, MealMind, PlanMind, TaskMind and AcctMind.
 
-MindSuite opens every app of the suite inside one workspace window: CalMind, MealMind, PlanMind, TaskMind and AcctMind. It replaces the standalone desktop apps of MealMind, AcctMind, PlanMind and TaskMind, whose last releases point here. CalMind keeps its own desktop app (`CalMind/apps/desktop`, the canonical one); MindSuite's CalMind tab is that installed app (`calmind-host.cjs`), and MindSuite adds only the pane and its session. In split view, the labelled tabs select the left pane and the top-bar icons select the right. App picker options let you choose apps, add spacers, and reorder both pickers. Drag the divider to resize the panes and move the right app picker with it. Double-click the divider to return to an even split. Arrow keys resize the focused divider and Enter resets it. On narrower windows the panes stack. Option+1 through Option+5 (Alt on Windows and Linux) select the app tabs. View › Split View is Option+Command+S on the Mac and `Ctrl+\` on Windows and Linux, where Ctrl+Alt is AltGr and types a letter.
+## Quick start / Install
 
-**No app has a second version inside MindSuite.** The CalMind tab is the installed CalMind app itself: its page, policy, preload and sign-in commands are read from the app where its own installer puts it (`/Applications/CalMind.app`; `%LOCALAPPDATA%\Programs\calmind-desktop`; `/opt/CalMind`, from the .deb). On the Mac it must be intact and signed as CalMind by MindSuite's own Developer ID team. There is no built-in CalMind and no fallback: without CalMind, or with one older than 4.0.0, the tab offers to get or open it. An update to CalMind shows in the tab when MindSuite's window next gets the focus, without a restart, and never while something is typed. MealMind, PlanMind and TaskMind are the live site, so they are always the released ones. MealMind keeps the session it always had (`persist:mealmind-local`) and opens without a network through its own service worker.
+Download it from the [MindSuite releases](https://github.com/chere005/MindSuite/releases) page, under `MindSuiteDesktop/<version>`. It updates itself.
 
-**A MindSuite update updates the suite's own installed apps first** (`sister-updates.cjs`), today CalMind, the one with an app of its own that is installed separately: from its released feed, where its own installer puts it (on Linux, the .deb only). MindSuite names it in its own question, installs it on Update, and only then downloads its own update; Later touches nothing. When only CalMind is behind, the background stays quiet (CalMind offers its own update) and Check for Updates… offers it. An open app is never closed or asked to quit: it is skipped and named, and so is one whose feed cannot be read. AppImages and copies installed elsewhere are left to update themselves.
+## Platforms
 
-AcctMind is the one app MindSuite carries, because it works with no network at all (`local-apps.cjs`, under the Content-Security-Policy its standalone shell enforced). `../tools/check-hosted.mjs` keeps it the released one: a MindSuite release refuses any other AcctMind, and AcctMind's release lane refuses to move on until MindSuite carries the last one. `tools/check-no-copies.cjs` refuses a build that holds any other app's files. Neither has a switch.
+- macOS (Apple silicon and Intel)
+- Windows (x64)
+- Linux (x64)
 
-MealMind syncs through the site's CalMind backend, as on the web, and signs in through the system browser (where password managers and passkeys work), with the suite's `/account/app/` PKCE sign-in and a one-shot loopback return on 127.0.0.1. The installed CalMind's sign-in commands answer both tabs; without CalMind, MindSuite's own copy of that file (`appsignin.cjs`, held byte for byte to CalMind's by `tools/shared-files.json`) answers MealMind's. Both keep a scoped bearer session; the full-account cookie an older MindSuite let their panes hold is removed, so they ask for one sign-in. MealMind's recipe import gets one native capability, the in-app browser reader its standalone shell had (`pagereader.cjs`, through `mealmind-preload.cjs`): a link no plain fetch can read opens in a hidden window of its own, in an in-memory session cleared before and after, sandboxed with no preload or Node, http(s) to public hosts only, no popups, downloads or permissions, muted and time-bounded; only the page's markup comes back. AcctMind reaches no network: its ledger stays on the computer and, on macOS, is shared with the phone through the same iCloud Drive file the standalone app used (`acctmind.cjs`, the four commands of its old Tauri shell); the first time it opens it takes over the ledger the standalone app's last release left in `handoff/acctmind.json` in MindSuite's settings folder. PlanMind and TaskMind load the suite's live web apps, as their standalone shells did: their pages are served with the server release they belong to. Each runs in a session of its own (`persist:planmind`, `persist:taskmind`, `NATIVE_APP_PARTITIONS`); MindSuite 0.13 and older kept them in the default session. Newer versions move each pane's credential into its own session once (`moveNativeCredential`). The panes open `/PlanMind/` and `/taskmind/` (`NATIVE_PANE_PATHS`). TaskMind uses the existing workspace until the Expo app has its task views and data. The site issues TaskMind credentials for `/TaskMind/` and also accepts them on `/taskmind/`. Desktop validates the issued credential before storing it at `/taskmind/` and moves an existing `/TaskMind/` cookie within TaskMind's own session. Their panes never render an account page either (`native-signin.cjs`, the retired shells' navigation table): the web gate shows the neutral `/account/app/native.php` status page, its "Sign in with MindSuite" runs the same system-browser sign-in, and the code is redeemed at `/account/app/session.php` for an app-only cookie in the pane's store. No pane renders `/account/` (other account pages open in the system browser), and no window renders Apple ID's sign-in pages (`web-contents.cjs`).
+## Key features
 
-One sign-in covers every account app (`suite-signin.cjs`): the first CalMind, MealMind, PlanMind or TaskMind Sign in, or MindSuite > Sign In to MindSuite… (File on Windows and Linux), is one trip to the browser and one Continue for every one of the four that is signed out (an app already signed in is left out, so its credential is never replaced; the app that asked is always in); the site hands back one code per app, each redeemed as that app's own sign-in redeems it (a page that pressed Sign in gets its own code back; MindSuite redeems the others and a CalMind or MealMind card takes its session with `signin_suite_take`). Each app still signs out on its own; Sign Out of MindSuite signs every app out (`signin_signout_wait` for CalMind and MealMind, `session.php` sign-out for PlanMind and TaskMind).
+- Tabs and split view (`Ctrl+\` on Windows and Linux).
+- One sign-in covers every app.
+- The CalMind tab is the installed CalMind app itself, never a second copy.
+- AcctMind is built in and works with no network.
+- An update brings CalMind up to date first.
 
-## Build on Apple Silicon
+## Tech stack
 
-Use Node 22.12 or newer and a fresh AcctMind web export.
+- Electron, packaged with electron-builder and updated with electron-updater.
+- A plain HTML, CSS and JavaScript shell; no framework.
+- Tests on Node's built-in test runner.
+
+## Building
+
+Needs Node 22.12 or newer. From the suite root:
 
 ```sh
 npm --prefix AcctMind run export:web
 npm --prefix Desktop ci
 npm --prefix Desktop run check
-npm --prefix Desktop run build:mac
+npm --prefix Desktop run build:mac   # or build:windows, build:linux
 ```
 
-`build:mac` makes the ad hoc-signed universal app at `Desktop/dist/mac-universal/MindSuite.app` for development. The staging script takes AcctMind's web export from `AcctMind/apps/app/dist` (or `MINDSUITE_ACCTMIND_DIST`, never in a release). A copy without the Developer ID opens no installed CalMind, because it cannot check the signature against its own; the tests name one with `MINDSUITE_SMOKE_CALMIND`. The app icon is generated from the site's `mindsuite_logo_svg()`.
+`build:mac` makes an ad hoc-signed universal app in `Desktop/dist/mac-universal/`. Signed releases are in the [guide](docs/GUIDE.md#signed-release-local-only).
 
-`npm run check` exercises the layout state, local asset routing, the platform choices (menus, updater per platform), staging, the check for copies, the updater and its guard, the feeds and both publishers. The hidden integration smoke uses disposable app data on any platform, and opens the local apps (AcctMind's bridge and handoff included). Run `npm run test:smoke` after staging AcctMind and CalMind's desktop app (`npm run stage` there) (or `node test/smoke.cjs <packaged MindSuite executable>` against a built app). `npm run test:layout` needs no staged runtime: it runs the workspace window hidden with stub apps and checks that the panes fill the window as the menu bar comes and goes (full screen on Windows and Linux), that the keyboard never stays in a hidden pane, the narrow tab strip, the spacers and the menus. `npm run test:round` opens the window's own page (`shell.html`) in headless Chromium at every display scale and fails on a pixelated rounded corner (AgentSuite's round-check; scenes in `tools/round-check.config.mjs`); an outline on a rounded shape is `var(--ring)` wide, never `1px`. It needs Playwright (`--playwright <dir>`) and no Electron. The Mac release runs it first (`tools/round-gate.cjs`): a failed or empty run builds nothing.
+## Documentation
 
-## Windows and Linux
-
-They are built by `.github/workflows/desktop-release.yml` on GitHub runners for a pushed `MindSuiteDesktop/<x.y.z>` tag. The workflow installs the released CalMind with CalMind's own installer and runs the packaged MindSuite against it.
-
-`npm run build:windows` makes `dist/MindSuite-<v>-x64-setup.exe` (NSIS, per user, not Authenticode signed by decision); `npm run build:linux` makes `dist/MindSuite-<v>-x86_64.AppImage` and `dist/MindSuite-<v>-amd64.deb`. `node tools/release-ci.cjs assemble|publish` writes and publishes their feed documents (`latest.yml`, `latest-linux.yml`).
-
-## Signed release (local only)
-
-`npm run release:mac` signs with the Developer ID, the hardened runtime and `entitlements.mac.plist`, notarizes and staples the app, then builds the zip, `latest-mac.yml`, the notarized dmg, `SHA256SUMS` and `release.json` in `dist/release`. Use `--scratch` for an unpublished build in `dist/scratch`. `npm run publish:mac` publishes a release build. The app updates itself on every platform from one fixed feed release (one feed document per platform). The Mac installer and update ZIP each include both architectures. Build on an Apple silicon Mac. Release CalMind and AcctMind first. [MindSuite Desktop publishing](../docs/PUBLISH.md#mindsuite-desktop-the-electron-shell) covers the feeds and Windows and Linux releases.
+- [docs/GUIDE.md](docs/GUIDE.md): how the apps are hosted, sign-in, updates, builds and releases.

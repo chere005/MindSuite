@@ -1,82 +1,45 @@
 # TaskMind
 
-Private team task app, part of MindSuite. Intended URL: `https://seancheren.com/TaskMind/`. It is the graduation of the interim page at `seancheren.com/taskmind/` (seancheren-site), which keeps running until this app replaces it; [docs/GRADUATION.md](docs/GRADUATION.md) says what is ported and what is next.
+A private team task app, part of [MindSuite](../README.md).
 
-One Expo / React Native app (`apps/app`, CalMind's architecture) is the web interface and the iOS and Android apps; MindSuite Desktop hosts it on the desktop. Only members of the workspace's team can open its API: people who have a seancheren.com account **and** a row in the team, each with a role. No registration or public sharing is added. The contract is the typed `packages/core/src/model.ts`.
+## Platforms
 
-The app has a workspace API for projects, tasks, subtasks, assignees, comments, activity, events and team management. The session shell runs on the web and native clients. The workspace views and GitHub sync are tracked in `docs/GRADUATION.md`.
+- Web, iOS and Android
+- macOS, Windows and Linux through [MindSuite Desktop](../Desktop/README.md)
 
-- **Team and roles**: `owner`, `admin`, `member`, `viewer`. The matrix (`MATRIX` in `model.ts`) is the one table the page and the server both answer: viewers open, read and comment; members work on tasks and create projects; owners and admins manage members and rules; only an owner deletes a project, moves ownership or touches an owner. A fresh workspace is the owner as owner and the partner as admin (`taskmind_owners` in the site's server configuration names other seed owners).
-- **Private projects** (`visibility: private`): seen by owners, admins, the project's owner and its members, and nobody else. What a viewer may not see is absent, and an id they cannot see is answered like one that does not exist.
-- **What runs today**: sign-in through the site's accounts, the team gate on every request, a session reply `{ok, me, role, name, csrf, theme}`, the workspace API, and a shell that shows who is signed in with their role in the viewer's theme (the suite's four: midnight, sage, forest, olive), signs out, and closes at once when the session or the membership ends.
+## Key features
 
-## Development
+- Projects, tasks, subtasks, assignees, comments and activity.
+- Four roles: owner, admin, member and viewer.
+- Private projects that only their members can see.
+- Only people on the team get in; there is no public sign-up or sharing.
 
-Requires Node 24+, PHP 8.2+ with OpenSSL and mbstring (and `php-cgi` next to it, for the gate and entrypoint tests), and a sibling `seancheren-site` checkout (in a worktree, point at it with `TASKMIND_TEST_SITE_LIB=<seancheren-site>/lib`). `check:core` compares the shared files that `tools/shared-files.json` lists for TaskMind.
+## Tech stack
+
+- TypeScript with Expo / React Native (`apps/app`); the typed contract is `packages/core/src/model.ts`.
+- A PHP API behind the MindSuite sign-in.
+- Vitest, Playwright and PHP tests.
+
+## Building
+
+Needs Node 24+, PHP 8.2+ with OpenSSL and mbstring (and `php-cgi`), and a sibling `seancheren-site` checkout.
 
 ```sh
 npm ci
-npm test              # typecheck, limits drift, vitest, PHP cases, atomic, staging, deploy harness
-npm run build
-npx playwright install chromium
-npm run test:e2e      # TASKMIND_E2E_PORT=8872 to run beside another checkout
-npm run check:core
-npm run dev           # TASKMIND_PORT=8872 for another port; default 8870
+npm run dev     # local preview on :8870 with disposable accounts
+npm test
+npm run build   # the web export
 ```
 
-The preview (and the e2e server) run on the suite's shared sign-in with disposable accounts and data, never the real site's configuration, store or data: `php -S` serves `dist/public` with `e2e/router.php`, which also serves the site checkout's real `/account/` pages; the site's fixture switch (`SUITE_DATA_DIR` + `SUITE_MINDSUITE_AUTH_TEST=1`, a scratch config on instance `test`) puts the shared store in a temporary directory, and `e2e/seed.php` plants the accounts and TaskMind's team there before the server starts. It prints its localhost address and fixture credentials: `alex` (owner), `sam` (admin) and `outsider` (an account that is not on the team); sign in on the account page it sends you to. The production build contains only public assets/PHP entrypoints and protected application libraries.
+Native and deployment, releases and the backup copy are in the [guide](docs/GUIDE.md#native-and-deployment).
 
-## Architecture
+## Documentation
 
-`packages/core` holds the typed contract, the access rules, the session screen selection and the in-memory delta merge. It has no DOM, clock or storage. `apps/app` renders the shell (`App.tsx`, `src/shell/`: the suite's canon top bar `src/components/SuiteTopBar.tsx`, the account menu, Settings, the screens that stand instead of the app) and sends all requests through `src/api.ts`. `src/release.ts` and `src/watch.ts` handle session loss and release changes. `src/colors.ts` and the shared copy of `src/theme.ts` provide the theme. The web build is `npm run export:web` (Expo, base /TaskMind); `tools/package.mjs` ships its bundle as `assets/app.js` (and its lazy chunks under `_expo/`) behind `index.php`, which stays the page.
+- [docs/GUIDE.md](docs/GUIDE.md): roles, architecture, privacy and deployment.
+- [docs/GRADUATION.md](docs/GRADUATION.md): what is ported and what is next.
+- [TESTING.md](TESTING.md): what the tests cover.
+- [AGENTS.md](AGENTS.md): rules for anyone, human or agent, changing the code.
 
-`server/public/TaskMind/api.php` and `index.php` are thin entrypoints over `server/lib`: `taskmind.php` (the team, the gate, the session reply, the release stamp), `store.php` (the encrypted store), `workspace.php` (access, state and deltas), `operations.php` (workspace edits), `error.php` (`RequestError`), `login_limit.php`, `staging.php`, `bootstrap.php`, `atomic.php` (a shared copy, listed in `tools/shared-files.json`) and the generated `limits.php` (`node tools/gen-limits.mjs`; never hand-edit). All of it stays flat in `server/lib` so the deploy audit passes unchanged.
+## Contributing
 
-**The gate.** `index.php` and `api.php` call `tm_member()` on every request, before dispatching the request. A signed-out request gets 401, and a site account off the team gets 403. The default GET returns `{ok, me, role, name, csrf, theme}`. The team is read from the encrypted workspace file each time, so removing someone or changing a role takes effect on their next request; nothing is remembered in the session. It fails closed: a workspace that cannot be read admits no one, except that the seed owners get a 503 that says why. Only a fresh install (no `workspace.enc`, and no `workspace.version` or `workspace.v*.enc.bak` saying there ever was one) is seeded: the first request writes the seed team once, under the store's lock, and logs `TaskMind workspace created on first use with the seed team`. An empty, damaged or undecryptable file, one with no `members` list, or a file missing where the marker or a backup remains is never read as "no team yet" (a first write that stopped between the marker and the file needs `workspace.version` removed by hand). Signed in but not on the team shows the reason and a Sign out (to the account page), and no app. The workspace API serves filtered GET snapshots and deltas and accepts CSRF-checked JSON POST operations. [Graduation](docs/GRADUATION.md) describes its request and revision contract.
-
-An open page notices a new release: `api.php` names the release that answered in `X-TaskMind-Release`, `release.ts` compares the stamps, and the session watch (one GET a minute while the tab is visible) reloads the page when the stamp changed. Requests wait 45 s (`REQUEST_TIMEOUT_MS`: a deploy slows the host).
-
-Storage is one AES-256-GCM file outside the web root, `workspace.enc` (plaintext `v: 1`), with its key beside it. Writes serialize through the suite's checked lock/atomic-file helpers (`packages/mind-server/lib/atomic.php`, copied here). After each write `workspace.version` (the number and a newline, readable by group `web`) names the version the file holds, so `deploy.sh` can refuse to point the site at a release that cannot read it; the first write that stores a newer version keeps the old file's exact bytes once as `workspace.v<old>.enc.bak` and refuses to write when a different backup is already there. The encrypted login-attempt ledger (`attempts.enc`) lives beside it.
-
-The shared code is not a runtime dependency. Exact copies are listed in the suite's `tools/shared-files.json`: themes (`apps/app/src/theme.ts`), the suite top bar (`apps/app/src/components/SuiteTopBar.tsx`), atomic storage and its checks (`server/lib/atomic.php`, `server/tools/atomic-test.php`), the heavy-build lock, the machine-env loader and its sample, the owed-install retrier and the tdtp wrapper. AgentSuite is installed through its normal managed installer.
-
-## Privacy
-
-Every API request checks authentication, the site account and the team. Sign-in is the suite's shared sign-in only (the site's `/account/`, whose account lock and limits apply); TaskMind has no form, session or limiter of its own, and answers 503 when the shared sign-in is unavailable. Responses are non-cacheable, content is rendered as text, and nothing private is written to localStorage, sessionStorage, IndexedDB, the Cache API or a service worker (an e2e test asserts all four are empty).
-
-Encryption is at rest, not end-to-end: the trusted server holds the key. Backups must preserve the protected data directory **and its `.key`**. Missing keys or corrupt ciphertext fail closed rather than becoming an empty team.
-
-A daily backup of the data directory (key included) and of the interim board's encrypted files is kept 30 days outside the web root, and the PC pulls it through a read-only, token-only door, `/TaskMind/backup.php`: [docs/BACKUP.md](docs/BACKUP.md).
-
-## Backup copy on the Windows PC
-
-`tools/pc-backup-pull/` pulls the server's daily backups (`taskmind-backup-YYYY-MM-DD.zip`: the data dir with its `.key`, the interim board's encrypted `interim/taskmind*.json` and a `MANIFEST.json`) from `/TaskMind/backup.php` into `%USERPROFILE%\Documents\TaskMind Backups\`. It verifies each backup by sha256 and its manifest, keeps the newest 60, and runs from a per-user scheduled task: daily, at logon and on wake. The token is stored per Windows user with DPAPI. One-time setup, tests and restore steps: [tools/pc-backup-pull/README.md](tools/pc-backup-pull/README.md) and [RESTORE.md](tools/pc-backup-pull/RESTORE.md).
-
-## Native and deployment
-
-The iOS and Android apps sign in through the shared `/account/app/` system-browser flow, then open the team's existing `/taskmind/` board in an isolated native view. The view uses a Secure, HttpOnly cookie scoped to the board's origin and path. The app credential is saved in the phone's secure storage. The Expo native projects (`apps/app/ios` and `apps/app/android`) are generated by `expo prebuild` and ignored.
-
-The Expo workspace's native API sign-in uses `/account/app/` with PKCE S256 and the app's return address `com.seancheren.taskmind:/signin`. The one-use code is redeemed at `/account/app/session.php` for the `native_taskmind` credential (path `/TaskMind/`), kept in the platform's secure store and sent as its cookie (`apps/app/src/session.ts`). Sign out revokes that app session only.
-
-The Tauri v2 shells (`native/`: macOS, Windows, iOS, Android) were retired after their farewell release, TaskMind 1.3.0 (on its GitHub release page and the `TaskMind-updates` feed, pointing users to MindSuite Desktop); git history keeps them, their release workflow and update tooling. The icons in `apps/app/assets`, `assets/` and `apps/app/src/shell/Mark.tsx` were last drawn from `assets/logo.svg` by the retired `tools/make-icons.mjs` (git history); the suite's `tools/check-icons.mjs` holds the marks, the iOS icon and the Android foreground to their rules.
-
-`tools/build-platforms.sh` (Apple Silicon Mac only, under the heavy-build lock; `--ios`, `--android`, `--dry-run`; none named builds both; `--mac`/`--windows` are refused, the desktop being MindSuite Desktop's):
-
-- **iOS**: `expo prebuild` when the generated project is missing or builds another bundle id, app.json's version and build number synced into it and read back, one Release `xcodebuild` for any iOS device, the built bundle's version and id checked, then `devicectl` onto the explicit UDIDs of the phones listed in `.local/machine.env` (`IOS_PHONES` replaces the list for one run); a phone that is offline or locked is skipped with a warning and owed. SPACE must be mounted (`iOS DeviceSupport`).
-- **Android**: `expo prebuild --clean`, `assembleRelease` for the ABI of the attached device or running emulator (an AVD is booted when none is running), zipaligned, signed with the local release key and verified (`CN=TaskMind, O=seancheren.com`), package, version and code read off the APK, then `adb install -r` (an update of the installed shell: same package, same key) and launched.
-  - **The release key** is `~/.config/taskmind/android-release.keystore` (PKCS12, alias `taskmind`) with its password in `android-release.keystore.password` beside it, both 0600 in a 0700 directory, never in the repo; one without the other stops the run (a new key cannot update the installed app). Back both files up.
-
-### Releases
-
-`tools/dtp.sh` (`npm run dtp`; `tdtp` runs every e2e spec) checks the version, deploys the web, tags `TaskMind/<x.y.z>` and pushes, then builds and installs the iOS and Android apps (`--web` skips them) and records the tag in MindSuite. A tag starts no workflow; MindSuite Desktop hosts TaskMind on the desktop and is released by its own lane.
-
-`tools/deploy.sh` (test by default; `--prod --yes-prod`; `--dry-run`; `--rollback`) audits `dist/` for account/data/config files, uploads a new release beside the live paths, lints every PHP file on the host, then flips one link:
-
-- Deploy touches only three places (`$PUBLIC_BASE` is `/home/public`, or `/home/public/test` on the test instance): `$PUBLIC_BASE/TaskMind` (the serving symlink), `$PUBLIC_BASE/.taskmind/` (public release directories `<stamp>/`, plus a stable `.htaccess` of exactly `Require all denied`, so direct URLs are refused) and `/home/protected/taskmind[-test]/` (`releases/<stamp>/lib/`, the `previous` stamp file, the lock). Why: Apache answers 403 (`AH00037`) for any symlink whose target is under `/home/protected`, but serves a symlink that stays inside the docroot; so the public code lives under the docroot and only the lib stays protected. There is no `current` pointer.
-- `$PUBLIC_BASE/TaskMind` is a symlink with the relative target `.taskmind/<stamp>` (created last on a first install; a real directory or a foreign symlink there aborts, "move it aside"). The flip is one `ln -sfh` + `mv -fh`. `index.php`/`api.php` bind to their own lib by the name of the directory they run from (`basename(__DIR__)` must match `^\d{14}-\d+$`, lib = `/home/protected/taskmind[-test]/releases/<stamp>/lib/bootstrap.php`), so a flip can never pair a new page with an old lib even while PHP still runs a cached old entrypoint. `TASKMIND_LIB_DIR` (local preview, e2e) wins; with neither resolving they answer 503 without naming a path. `api.php` sends `X-TaskMind-Release: <stamp>` on every response (not with `TASKMIND_LIB_DIR`).
-- The host stamps each release with its own name (`release.txt`, written during the lint step, never part of the audited payload). Verification: page 200; unauthenticated `api.php` 401 whose `X-TaskMind-Release` equals this release's stamp (any other status is final); `release.txt` = stamp; `build.txt` = version; the direct `/.taskmind/<stamp>/index.php` URL answers 403 or 404. One 150 s window (`VERIFY_WINDOW`) is shared by all these requests: a request with no answer waited 20 s (`CURL_WAIT`) and is asked again, and a value that is still the old release's is asked again once a second, every wait counted against the window. A failed verification rolls back automatically, but only while this run's release is still the one the link names; `previous` is restored to what it was before the failed deploy. A failed **first** install is taken offline again. `--rollback` re-points the link at `previous` and verifies it by its own stamp the same way; it can never remove the only release, and it refuses a release whose `lib/store-version.txt` is missing or lower than the data's `workspace.version` (the build ships `store-version.txt`; it must equal the version `limits.php` reads and writes).
-- `/home/protected/taskmind[-test]/previous` is a plain file holding the previous stamp. The newest 5 releases are kept, counted over both trees; the live and previous releases are never pruned.
-- One deploy at a time: prepare takes `/home/protected/taskmind[-test]/.deploy.lock` (also taken by `--rollback`) and every way out sends an unlock. A lock older than 30 minutes is reported as stale, with the exact `ssh ... rm -rf` command to clear it; it is never broken automatically.
-- Never touched: `/home/protected/taskmind-data[-test]` (web-owned, provisioned separately), the site's `lib[-test]/`.
-- Needs beforehand: the site's `lib[-test]/auth.php`, `config.php` and files `auth.php` requires; `/home/protected/taskmind-data[-test]` owned by the SSH user and group `web`, mode 2770 (`mkdir -p DIR && chgrp web DIR && chmod 2770 DIR`). The prepare phase **fails** on both lanes when it is missing or not group-writable, printing those commands. On the test instance, whose sandbox config has no team accounts, `staging-users.json` in the data directory may hold test-only bcrypt hashes for member ids (`staging.php`; production and dev never read it).
-- **Lanes**: `dtp` is the fast lane: `tools/deploy.sh --quick` runs `check:core`, `npm test`, the build and the spot e2e (`session.spec.ts`'s private API and member-opens tests, both projects); `tdtp` is `dtp.sh --full`, the same with the whole browser suite. Both fetch `origin/main` first and refuse (before anything is deployed) when origin is ahead or already has the version's tag. Before that they check that every version file agrees (`tools/version.mjs check`) and bump a version that is already tagged to the next minor (committed). Right after the verified deploy they tag and push, then run `tools/build-platforms.sh` (`--web` skips it; `--ios --android` name builds; `--platforms` is both), then record the tag in MindSuite, and report what is still owed or failed.
+BSD 3-Clause, see [LICENSE](LICENSE).
