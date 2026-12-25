@@ -80,7 +80,8 @@ function start() {
     ...(calmindFixture !== undefined && { minimum: '0.0.0' }),
   });
   let useCalMind = () => {};
-  const icon = join(__dirname, 'assets/icon.png');
+  // Windows takes the picture of the size it needs from the .ico; from the .png it shrinks 1024 px and blurs the letters.
+  const icon = join(__dirname, process.platform === 'win32' ? 'assets/icon.ico' : 'assets/icon.png');
   const stateFile = join(app.getPath('userData'), 'workspace.json');
   let initial;
   try { initial = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* a new workspace */ }

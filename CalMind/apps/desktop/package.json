@@ -40,6 +40,7 @@
       "shell/fonts/*.woff2",
       "web/**",
       "assets/icon.png",
+      "assets/icon.ico",
       "package.json"
     ],
     "electronFuses": {
@@ -60,6 +61,7 @@
       "notarize": false
     },
     "win": {
+      "icon": "assets/icon.ico",
       "extraFiles": [
         {
           "from": "licenses/windows-installer",

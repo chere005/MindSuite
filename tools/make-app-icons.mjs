@@ -9,6 +9,8 @@
 //                                                    --svg assets/logo.svg --out assets/icons in its own repo)
 //   node tools/make-app-icons.mjs --svg <logo.svg> --desktop <out.png> [--size 1024]
 //                                                    one rounded desktop cut
+//   node tools/make-app-icons.mjs --svg <logo.svg> --ico <out.ico>
+//                                                    the Windows icon (ICO_SIZES), rounded
 //
 // THE SET (SCENARIOS), one file per scenario, in one of two layouts:
 //   plain  every non-Expo app (ReadMind, MindSuite Desktop's suite logo, DisplayMind):
@@ -32,6 +34,10 @@
 //              rect's centre, so the widest mark (T and S corners, 45 units out) ends inside Android's 66/108 safe circle
 //   monochrome the foreground in white (Android 13 themed icons)
 //   background the colour of the last <rect> (the tile under the strokes), opaque
+//
+// The Windows icon (.ico) holds every size Windows asks for at 100 to 250 % display scale. A size it lacks is shrunk from
+// the next larger one, which blurs the letters: the notification area and title bars want 20 px at 125 % and 24 px at 150 %.
+// Its frames under 48 px are drawn with `crisp`: strokes a whole number of pixels wide, their edges on pixel edges.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +47,11 @@ export const SUITE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const TILE = '#111111';
 /** How many 96-box units span an Android foreground: 96/150 of the image, the same for every app. */
 export const FOREGROUND_UNITS = 150;
+
+/** The frames of a Windows icon: small icons at 100, 125, 150, 200 and 250 %, large ones at 100 to 200 %, and Explorer's big views. */
+export const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+/** Frames under this many pixels are drawn on the pixel grid. */
+export const CRISP_BELOW = 48;
 
 /** Each scenario of the full set: [scenario, plain path, expo path, cut, size]. */
 export const SCENARIOS = [
@@ -90,6 +101,12 @@ const EXTRA_TARGETS = [
   ['ReadMind', 'ReadMind/public/icon-192.png', 'rounded', 192],
   ['ReadMind', 'ReadMind/public/icon-512.png', 'rounded', 512],
   ['TaskMind', 'TaskMind/apps/app/assets/favicon.png', 'rounded', 64],
+];
+
+/** The Windows icons made here: [app, file]. electron-builder takes them as they are; from a PNG it would leave out 20 and 40 px. */
+export const ICO_TARGETS = [
+  ['CalMind', 'CalMind/apps/desktop/assets/icon.ico'],
+  ['Desktop', 'Desktop/assets/icon.ico'],
 ];
 
 /** Every raster made from an app's mark: [app, file, cut, size], each app's full set first. */
@@ -189,6 +206,42 @@ export function flatten(d) {
   return lines;
 }
 
+/**
+ * Polylines moved onto the pixel grid of an image `px` pixels per unit: { lines, width }. The stroke becomes a whole number
+ * of pixels wide, and the centre of every upright or level stem and of every outermost point of a curve moves (by half a
+ * pixel at most) so the stroke's edges fall on pixel edges; the points between follow in proportion.
+ */
+export function fitToPixels(lines, width, px) {
+  const pixels = Math.max(1, Math.round(width * px)), half = (pixels % 2) / 2;
+  const snap = (v) => (Math.round(v * px - half) + half) / px;
+  const along = (axis) => {
+    const anchors = new Set(), other = 1 - axis;
+    for (const line of lines) {
+      for (let k = 0; k < line.length; k++) {
+        const at = line[k][axis], before = line[k - 1]?.[axis], after = line[k + 1]?.[axis];
+        if (before === undefined || after === undefined || (at - before) * (after - at) <= 0) anchors.add(at); // an end or a turn
+        if (before !== undefined && Math.abs(at - before) < 1e-6 && Math.abs(line[k][other] - line[k - 1][other]) > width) anchors.add(at); // a stem
+      }
+    }
+    // Anchors closer than a pixel share the first one's shift, so no stroke is pulled two ways.
+    const stops = [];
+    for (const at of [...anchors].sort((a, b) => a - b)) {
+      const last = stops.at(-1);
+      stops.push(last && (at - last[0]) * px < 1 ? [at, last[1] + at - last[0]] : [at, snap(at)]);
+    }
+    return (v) => {
+      if (v <= stops[0][0]) return v + stops[0][1] - stops[0][0];
+      for (let k = 1; k < stops.length; k++) {
+        const [a, to] = stops[k - 1], [b, next] = stops[k];
+        if (v <= b) return to + ((v - a) / (b - a || 1)) * (next - to);
+      }
+      return v + stops.at(-1)[1] - stops.at(-1)[0];
+    };
+  };
+  const mapX = along(0), mapY = along(1);
+  return { lines: lines.map((line) => line.map(([x, y]) => [mapX(x), mapY(y)])), width: pixels / px };
+}
+
 /** A paint's colour at (u, v) in the 96 box; gradients interpolate their stops in sRGB, padded at the ends. */
 function colourAt(paint, u, v) {
   if (paint.colour) return paint.colour;
@@ -208,9 +261,9 @@ function colourAt(paint, u, v) {
 /**
  * Draw a mark (parseMark's result) at `size` px as premultiplied RGBA floats. `cut` is one of rounded, square,
  * foreground, monochrome, background. Edges get analytic antialiasing from their distance; small sizes are drawn
- * larger and averaged down. Each layer is composited over the ones before it.
+ * larger and averaged down. Each layer is composited over the ones before it. `crisp` puts the strokes on the pixel grid.
  */
-export function drawMark(mark, cut, size) {
+export function drawMark(mark, cut, size, crisp = false) {
   const factor = size >= 256 ? 1 : Math.ceil(256 / size), big = size * factor;
   const { tile } = mark;
   // The viewport in 96-box units: [left, top, width].
@@ -245,9 +298,10 @@ export function drawMark(mark, cut, size) {
       }
       continue;
     }
-    const r = layer.width / 2, ink = new Float32Array(big * big);
+    const fitted = crisp ? fitToPixels(flatten(layer.d), layer.width, size / view[2]) : { lines: flatten(layer.d), width: layer.width };
+    const r = fitted.width / 2, ink = new Float32Array(big * big);
     let i0 = big, i1 = -1, j0 = big, j1 = -1;
-    for (const line of flatten(layer.d)) {
+    for (const line of fitted.lines) {
       const segments = line.length === 1 ? [[line[0], line[0]]] : line.slice(1).map((p, k) => [line[k], p]);
       for (const [[ax, ay], [bx, by]] of segments) {
         const pad = r + 1 / px;
@@ -308,6 +362,23 @@ export function renderIcon(svg, cut, size) {
   return encodePng(drawMark(parseMark(svg), cut, size), size, cut === 'square' || cut === 'background');
 }
 
+/** A mark SVG's text as a Windows icon: every size of ICO_SIZES, rounded, as PNG frames. */
+export function renderIco(svg, sizes = ICO_SIZES) {
+  const mark = parseMark(svg);
+  const frames = sizes.map((size) => encodePng(drawMark(mark, 'rounded', size, size < CRISP_BELOW), size, false));
+  const head = Buffer.alloc(6 + 16 * frames.length);
+  head.writeUInt16LE(1, 2); head.writeUInt16LE(frames.length, 4);
+  let offset = head.length;
+  frames.forEach((frame, k) => {
+    const at = 6 + 16 * k;
+    head[at] = head[at + 1] = sizes[k] % 256; // 0 means 256
+    head.writeUInt16LE(1, at + 4); head.writeUInt16LE(32, at + 6);
+    head.writeUInt32LE(frame.length, at + 8); head.writeUInt32LE(offset, at + 12);
+    offset += frame.length;
+  });
+  return Buffer.concat([head, ...frames]);
+}
+
 function write(file, bytes) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, bytes);
@@ -327,6 +398,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const option = (name) => args[args.indexOf(name) + 1];
   if (args[0] === '--svg' && args.includes('--out')) {
     for (const file of writeSet(readFileSync(resolve(option('--svg')), 'utf8'), resolve(option('--out')))) console.log(`  ${file}`);
+  } else if (args[0] === '--svg' && args.includes('--ico')) {
+    const out = resolve(option('--ico'));
+    write(out, renderIco(readFileSync(resolve(option('--svg')), 'utf8')));
+    console.log(`  ${out}  ${ICO_SIZES.join(', ')} px`);
   } else if (args[0] === '--svg') {
     const out = resolve(option('--desktop')), size = Number(args.includes('--size') ? option('--size') : 1024);
     write(out, renderIcon(readFileSync(resolve(option('--svg')), 'utf8'), 'rounded', size));
@@ -338,6 +413,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       marks[app] ??= parseMark(readFileSync(join(SUITE_ROOT, app, 'assets/logo.svg'), 'utf8'));
       write(join(SUITE_ROOT, file), encodePng(drawMark(marks[app], cut, size), size, cut === 'square' || cut === 'background'));
       console.log(`  ${file.padEnd(92)} ${cut} ${size}px`);
+    }
+    for (const [app, file] of ICO_TARGETS) {
+      if (apps.size && !apps.has(app)) continue;
+      write(join(SUITE_ROOT, file), renderIco(readFileSync(join(SUITE_ROOT, app, 'assets/logo.svg'), 'utf8')));
+      console.log(`  ${file.padEnd(92)} ico ${ICO_SIZES.join(', ')} px`);
     }
   }
 }

@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { APPS, ICON_TARGETS, SCENARIOS, iconSet, parseMark, drawMark, renderIcon } from './make-app-icons.mjs';
+import { APPS, ICO_SIZES, ICO_TARGETS, ICON_TARGETS, SCENARIOS, fitToPixels, flatten, iconSet, parseMark, drawMark, renderIco, renderIcon } from './make-app-icons.mjs';
 import { spawnSync } from 'node:child_process';
-import { SUITE_ROOT, expoConfigProblems, repoProblems, MONOGRAMS, MARKS, STANDARD_M, DESKTOP_ICONS, IOS_ICONS, ADAPTIVE_FOREGROUNDS, staleRasters, scenarioProblems, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
+import { SUITE_ROOT, expoConfigProblems, icoProblems, repoProblems, MONOGRAMS, MARKS, STANDARD_M, DESKTOP_ICONS, IOS_ICONS, ADAPTIVE_FOREGROUNDS, staleRasters, scenarioProblems, decodeIco, decodePng, desktopIcons, iconProblems, monogramProblems, mobileProblems, iosIcons, adaptiveForegrounds, opaqueRgbPng } from './check-icons.mjs';
 
 function scratch(t) {
   const root = mkdtempSync(join(tmpdir(), 'check-icons-'));
@@ -67,6 +67,7 @@ test('the shipped desktop icons and monograms pass', () => {
   assert.deepEqual(staleRasters(), []);
   assert.deepEqual(scenarioProblems(), []);
   assert.deepEqual(expoConfigProblems(), []);
+  assert.deepEqual(icoProblems(), []);
 });
 
 test('every app carries every scenario, shipped or not, and every app has its marks checked', () => {
@@ -251,6 +252,31 @@ test('every Expo config points icon, adaptive layers and favicon at the generato
   assert.match(expoConfigProblems(root).join('\n'), /expected one backgroundImage, found 0/);
 });
 
+test('a Windows icon has every size, on the pixel grid, and a missing or old picture fails', (t) => {
+  const root = scratch(t), svg = readFileSync(join(SUITE_ROOT, 'ReadMind/assets/logo.svg'), 'utf8');
+  assert.deepEqual(ICO_SIZES, [16, 20, 24, 32, 40, 48, 64, 128, 256]);
+  assert.deepEqual(ICO_TARGETS.map(([app]) => app).sort(), ['CalMind', 'Desktop']);
+  mkdirSync(join(root, 'App/assets'), { recursive: true });
+  writeFileSync(join(root, 'App/assets/logo.svg'), svg);
+  const targets = [['App', 'App/icon.ico']], save = (bytes) => writeFileSync(join(root, 'App/icon.ico'), bytes);
+  save(renderIco(svg));
+  assert.deepEqual(decodeIco(renderIco(svg)).map((f) => f.width), ICO_SIZES);
+  assert.deepEqual(icoProblems(root, targets), []);
+  save(renderIco(svg, ICO_SIZES.filter((size) => size !== 20)));
+  assert.match(icoProblems(root, targets).join('\n'), /icon\.ico: no 20 px picture/);
+  save(renderIco(svg.replace(/stroke-width="9"/, 'stroke-width="14"')));
+  assert.match(icoProblems(root, targets).join('\n'), /the 20px picture is not what make-app-icons\.mjs draws/);
+  // An upright stem at 20 px: full columns of ink with clean columns beside them, where the plain drawing smears it over three.
+  const stem = parseMark('<svg viewBox="0 0 96 96"><rect width="96" height="96" rx="20" fill="#000000"/><path d="M 40 20 L 40 76" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+  const ink = (crisp) => { const p = drawMark(stem, 'rounded', 20, crisp); return Array.from({ length: 20 }, (_, x) => p[(10 * 20 + x) * 4]).filter((v) => v > 0.02); };
+  assert.deepEqual(ink(true).map((v) => Math.round(v * 100) / 100), [1, 1]);
+  assert.ok(ink(false).some((v) => v < 0.9));
+  // Nothing moves by more than about half a pixel.
+  const lines = flatten('M 14 26 L 14 70 M 58 70 L 58 40 L 68 54 L 78 40 L 78 70');
+  const moved = fitToPixels(lines, 9, 20 / 96).lines;
+  lines.forEach((line, i) => line.forEach((point, k) => point.forEach((v, axis) => assert.ok(Math.abs(moved[i][k][axis] - v) * (20 / 96) <= 0.76))));
+});
+
 test('--root checks a plain-layout repo with all four checks', (t) => {
   const repo = join(scratch(t), 'Sibling');
   mkdirSync(join(repo, 'assets'), { recursive: true });
@@ -260,6 +286,15 @@ test('--root checks a plain-layout repo with all four checks', (t) => {
   assert.deepEqual(repoProblems(repo), []);
   const run = () => spawnSync('node', [join(SUITE_ROOT, 'tools/check-icons.mjs'), '--root', repo], { encoding: 'utf8' });
   assert.equal(run().status, 0);
+  // A sibling's Windows icon is checked where there is one.
+  mkdirSync(join(repo, 'assets/icons/windows'), { recursive: true });
+  const icon = join(repo, 'assets/icons/windows/icon.ico');
+  const drawn = spawnSync('node', [join(SUITE_ROOT, 'tools/make-app-icons.mjs'), '--svg', join(repo, 'assets/logo.svg'), '--ico', icon], { encoding: 'utf8' });
+  assert.equal(drawn.status, 0, drawn.stderr);
+  assert.deepEqual(repoProblems(repo), []);
+  writeFileSync(icon, ico([[16, png(16, true)], [32, png(32, true)]]));
+  assert.match(repoProblems(repo).join('\n'), /windows\/icon\.ico: no 20, 24, 40, 48, 64, 128, 256 px picture/);
+  rmSync(icon);
   // stale: the mark changes after the set was drawn
   const logo = join(repo, 'assets/logo.svg');
   writeFileSync(logo, readFileSync(logo, 'utf8').replace('#f0b429', '#f0b42a').replace('M 30 54 L 44 70', 'M 30 54 L 46 70'));

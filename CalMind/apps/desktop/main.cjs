@@ -64,7 +64,8 @@ function start() {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
   const web = join(__dirname, 'web');
-  const icon = join(__dirname, 'assets/icon.png');
+  // Windows takes the picture of the size it needs from the .ico; from the .png it shrinks 1024 px and blurs the letters.
+  const icon = join(__dirname, process.platform === 'win32' ? 'assets/icon.ico' : 'assets/icon.png');
   const api = testing ? loopbackApi(process.env.CALMIND_SMOKE_API) : null;
   let window = null, own = null, updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   const opened = [];

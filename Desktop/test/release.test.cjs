@@ -139,6 +139,9 @@ test('Windows and Linux are x64 installers named as the release tools expect, un
   assert.match(read('licenses/windows-installer/README.txt'), /NSIS 3\.0\.4\.1/);
   assert.deepEqual(pkg.build.linux.target, [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }]);
   assert.deepEqual([name(pkg.build.win.artifactName)], lib.ciPlatform('win32').files(v));
+  // Windows: the .ico with every size Windows asks for, in the exe and packed for the window.
+  assert.equal(pkg.build.win.icon, 'assets/icon.ico');
+  assert.ok(pkg.build.files.includes('assets/icon.ico'));
   assert.deepEqual([name(pkg.build.appImage.artifactName, 'AppImage'), name(pkg.build.deb.artifactName, 'deb')], lib.ciPlatform('linux').files(v));
   assert.equal(pkg.build.nsis.oneClick, true);
   assert.equal(pkg.build.nsis.perMachine, false, 'a per-user install updates without elevation');

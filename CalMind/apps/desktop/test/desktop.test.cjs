@@ -29,6 +29,10 @@ test('the app is CalMind: the old desktop id (an install replaces a retired Taur
   assert.deepEqual(pkg.build.files.filter(f => /web|shell/.test(f)), ['shell/*.cjs', 'shell/fonts/*.woff2', 'web/**']);
   assert.equal(pkg.build.icon, 'assets/icon.png');
   assert.ok(fs.statSync(path.join(root, 'assets/icon.png')).size > 10_000, 'the icon from tools/make-app-icons.mjs');
+  // Windows: the .ico with every size Windows asks for, in the exe and packed for the window.
+  assert.equal(pkg.build.win.icon, 'assets/icon.ico');
+  assert.ok(pkg.build.files.includes('assets/icon.ico') && fs.existsSync(path.join(root, 'assets/icon.ico')));
+  assert.match(read('main.cjs'), /process\.platform === 'win32' \? 'assets\/icon\.ico'/);
   // Electron is pinned exactly (no range) on major 44 and the lock installs that pin; patch bumps need no test edit.
   assert.match(pkg.devDependencies.electron, /^44\.\d+\.\d+$/, 'an exact Electron 44 pin');
   assert.equal(lock.packages['node_modules/electron'].version, pkg.devDependencies.electron, 'the lock installs the pinned Electron');

@@ -17,6 +17,8 @@
 // 5. Every raster of make-app-icons.mjs is what it draws from the app's assets/logo.svg today (no stale icon).
 // 7. Every Expo app's config (app.json / app.config.js) names the generator's files for icon, android.adaptiveIcon.
 //    {foreground,background,monochrome}Image and web.favicon.
+// 8. Every Windows .ico (ICO_TARGETS; in a sibling repo PLAIN_ICOS, where present) has every size of ICO_SIZES, drawn from
+//    the mark: Windows shrinks a larger picture, blurred, for a size that is missing (20 px in the notification area at 125 %).
 // 6. Every app with an assets/logo.svg is in make-app-icons.mjs APPS and has every scenario of the full set (iOS,
 //    Android foreground/background/monochrome, desktop, favicons 16/32, Apple touch, web 192/512), shipped or not.
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
@@ -24,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
-import { APPS, ICON_TARGETS, drawMark, iconSet, parseMark } from './make-app-icons.mjs';
+import { APPS, CRISP_BELOW, ICO_SIZES, ICO_TARGETS, ICON_TARGETS, drawMark, iconSet, parseMark } from './make-app-icons.mjs';
 
 export const SUITE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const STANDARD_M = 'M 58 70 L 58 40 L 68 54 L 78 40 L 78 70';
@@ -38,6 +40,9 @@ export const ADAPTIVE_FOREGROUNDS = ICON_TARGETS.filter(([, , cut]) => cut === '
 export const IOS_ICONS = ICON_TARGETS.filter(([, , cut]) => cut === 'square').map(([, file]) => file);
 /** The rounded rasters: MindSuite Desktop's icon (every app's desktop app since the Tauri shells were retired), the favicons and web pictures. */
 export const DESKTOP_ICONS = ['Desktop/assets/icon.png', ...ICON_TARGETS.filter(([, , cut]) => cut === 'rounded').map(([, file]) => file)];
+
+/** Where a sibling repo keeps its Windows icon, drawn with make-app-icons.mjs --ico. */
+export const PLAIN_ICOS = ['assets/icons/windows/icon.ico', 'Windows/Resources/App.ico'];
 
 /** Every copy of each app's mark, its own assets/logo.svg first: the square cut, the web copy, Desktop's picker copy, in-app copies. */
 export const MARKS = {
@@ -239,6 +244,40 @@ export function monogramProblems(root = SUITE_ROOT, marks = MARKS) {
   return problems;
 }
 
+/** The largest difference in any channel between a decoded image and drawMark's pixels (colour weighted by alpha); stops past `slack`. */
+function difference(image, want, size, slack) {
+  let worst = 0;
+  for (let y = 0; y < size && worst <= slack; y++) {
+    for (let x = 0; x < size; x++) {
+      const p = (y * size + x) * 4, a = want[p + 3], got = image.rgba(x, y);
+      const expect = [0, 1, 2].map((c) => Math.round(Math.min(1, a ? want[p + c] / a : 0) * 255));
+      const alpha = Math.round(Math.min(1, a) * 255);
+      worst = Math.max(worst, Math.abs(got[3] - alpha), ...(alpha ? expect.map((v, c) => Math.abs(v - got[c]) * (alpha / 255)) : []));
+      if (worst > slack) break;
+    }
+  }
+  return worst;
+}
+
+/** Windows icons that miss a size of ICO_SIZES, or hold a picture make-app-icons.mjs does not draw from the app's mark today. */
+export function icoProblems(root = SUITE_ROOT, targets = ICO_TARGETS, slack = 2) {
+  const problems = [];
+  for (const [app, file] of targets) {
+    let frames;
+    try { frames = decodeIco(readFileSync(join(root, file))); } catch (error) { problems.push(`${file}: ${error.message}`); continue; }
+    const sizes = frames.map((f) => f.width), missing = ICO_SIZES.filter((size) => !sizes.includes(size));
+    if (missing.length) { problems.push(`${file}: no ${missing.join(', ')} px picture; run node tools/make-app-icons.mjs`); continue; }
+    const mark = parseMark(readFileSync(join(root, app, 'assets/logo.svg'), 'utf8'));
+    for (const frame of frames) {
+      const size = frame.width;
+      if (!frame.rgba || difference(frame, drawMark(mark, 'rounded', size, size < CRISP_BELOW), size, slack) > slack) {
+        problems.push(`${file}: the ${size}px picture is not what make-app-icons.mjs draws from ${app ? `${app}/` : ''}assets/logo.svg`);
+      }
+    }
+  }
+  return problems;
+}
+
 /** Rasters that are not what tools/make-app-icons.mjs draws from their app's assets/logo.svg today (each channel within `slack`). */
 export function staleRasters(root = SUITE_ROOT, targets = ICON_TARGETS, slack = 2) {
   const problems = [];
@@ -247,17 +286,7 @@ export function staleRasters(root = SUITE_ROOT, targets = ICON_TARGETS, slack = 
     try { image = decodePng(readFileSync(join(root, file))); } catch (error) { problems.push(`${file}: ${error.message}`); continue; }
     if (image.width !== size || image.height !== size) { problems.push(`${file}: ${image.width}x${image.height}, not ${size}px; run node tools/make-app-icons.mjs`); continue; }
     const want = drawMark(parseMark(readFileSync(join(root, app, 'assets/logo.svg'), 'utf8')), cut, size);
-    let worst = 0;
-    for (let y = 0; y < size && worst <= slack; y++) {
-      for (let x = 0; x < size; x++) {
-        const p = (y * size + x) * 4, a = want[p + 3], got = image.rgba(x, y);
-        const expect = [0, 1, 2].map((c) => Math.round(Math.min(1, a ? want[p + c] / a : 0) * 255));
-        const alpha = Math.round(Math.min(1, a) * 255);
-        worst = Math.max(worst, Math.abs(got[3] - alpha), ...(alpha ? expect.map((v, c) => Math.abs(v - got[c]) * (alpha / 255)) : []));
-        if (worst > slack) break;
-      }
-    }
-    if (worst > slack) problems.push(`${file}: not what make-app-icons.mjs draws from ${app}/assets/logo.svg; run node tools/make-app-icons.mjs ${app}`);
+    if (difference(image, want, size, slack) > slack) problems.push(`${file}: not what make-app-icons.mjs draws from ${app}/assets/logo.svg; run node tools/make-app-icons.mjs ${app}`);
   }
   return problems;
 }
@@ -312,7 +341,8 @@ export function repoProblems(repo) {
   const present = (cuts) => targets.filter(([, f, cut]) => cuts.includes(cut) && existsSync(join(root, f))).map(([, f]) => f);
   const scenarios = scenarioProblems(root, apps, false);
   const problems = [...scenarios, ...iconProblems(root, present(['rounded'])), ...mobileProblems(root, present(['square']), present(['foreground', 'monochrome'])),
-    ...(scenarios.length ? [] : staleRasters(root, targets))];
+    ...(scenarios.length ? [] : staleRasters(root, targets)),
+    ...icoProblems(root, PLAIN_ICOS.filter((f) => existsSync(join(root, f))).map((f) => [name, f]))];
   return problems.map((p) => `${root}: ${p}`);
 }
 
@@ -325,7 +355,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   console.log(`check-icons: ${resolve(repo)}: all ${iconSet().length} scenarios present and correct`);
 } else if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const scenarios = scenarioProblems();
-  const problems = [...scenarios, ...iconProblems(), ...monogramProblems(), ...expoConfigProblems(), ...mobileProblems(), ...(scenarios.length ? [] : staleRasters())];
+  const problems = [...scenarios, ...iconProblems(), ...monogramProblems(), ...expoConfigProblems(), ...mobileProblems(), ...(scenarios.length ? [] : staleRasters()), ...icoProblems()];
   for (const problem of problems) console.error(`check-icons: ${problem}`);
   if (problems.length) process.exit(1);
   console.log(`check-icons: ${desktopIcons().length} rounded icons have transparent corners; ${MONOGRAMS.length} monograms draw the short M; `
