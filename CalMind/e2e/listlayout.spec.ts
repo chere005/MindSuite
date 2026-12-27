@@ -263,8 +263,8 @@ async function namesAndPills(page: Page, head: string, what: string, wantButtons
 }
 
 async function pages(page: Page, phone: boolean, scale: number, stop: (name: string) => Promise<void>) {
-  const folderSize = drawn(19, 20, phone, scale), sectionSize = drawn(18, 19, phone, scale), itemSize = drawn(17, 18, phone, scale);
-  const listCircle = across(phone ? 13 : 12, itemSize, phone ? 18 : 17, 14);
+  const folderSize = drawn(19, 20, phone, scale), sectionSize = drawn(18, 19, phone, scale), itemSize = drawn(phone ? 17 : 16, 18, phone, scale);
+  const listCircle = across(phone ? 13 : 11, itemSize, phone ? 18 : 16, 14);
   const headings = async (fold: string, sec: string, secName: string) => {
     const folder = await one(page, `[data-testid^="${fold}"] svg`);
     const arrows = await measure(page, sec), names = await measure(page, secName);

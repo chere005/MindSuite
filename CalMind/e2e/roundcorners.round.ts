@@ -88,6 +88,11 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
   await check('notes');
   await page.getByTestId('tab-habits').click();
   await check('habits');
+  if (wide) {
+    await page.keyboard.press('Shift+Tab'); // the ring round a sidebar button that is not the open section
+    await expect(page.getByTestId('tab-notes')).toBeFocused();
+    await check('habits, a sidebar button focused');
+  }
   if (!wide) {
     await page.getByTestId('tab-add').click();
     await check('add');

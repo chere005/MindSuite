@@ -320,6 +320,63 @@ test('at 420 wide the phone column and the tab bar are still there', async ({ pa
   await expect(page.getByTestId('tab-add')).toBeVisible();
 });
 
+test('the sidebar: section buttons at 17 with counts at 14, and a place under them that scrolls by itself', async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await signup(page);
+  const sidebar = page.getByTestId('wide-sidebar');
+  const navigator = page.getByTestId('wide-navigator');
+  for (const theme of ['midnight', 'sage']) {
+    await page.getByTestId('topbar-sync').click();
+    await page.getByText('Settings', { exact: true }).click();
+    await page.getByTestId(`theme-${theme}`).click();
+    await page.reload();
+    await expect(page.getByTestId('tab-notes')).toBeVisible({ timeout: 20_000 });
+    for (const key of ['reminders', 'calendar', 'notes', 'habits']) {
+      await page.getByTestId(`tab-${key}`).click();
+      const row = await page.getByTestId(`tab-${key}`).evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return {
+          height: box.height, radius: parseFloat(getComputedStyle(el).borderTopLeftRadius), middle: box.top + box.height / 2,
+          texts: [...el.children].map((c) => { const r = c.getBoundingClientRect(); return { size: getComputedStyle(c).fontSize, middle: r.top + r.height / 2, cut: c.scrollWidth > c.clientWidth }; }),
+        };
+      });
+      expect(row.height, `${key}'s height`).toBe(34);
+      expect(row.radius, `${key} is a capsule`).toBeGreaterThanOrEqual(17);
+      expect(row.texts.map((x) => x.size), `${key}'s name, then its count`).toEqual(['reminders', 'notes'].includes(key) ? ['17px', '14px'] : ['17px']);
+      for (const x of row.texts) {
+        expect(Math.abs(x.middle - row.middle), `${key}'s text is centred`).toBeLessThanOrEqual(0.5);
+        expect(x.cut, `${key}'s text is whole`).toBe(false);
+      }
+    }
+  }
+  // What to show is chosen in the rainbow menus now; the sidebar lists neither calendars nor folders.
+  for (const words of ['Calendars', 'Reminder lists', 'All lists', 'Personal']) await expect(sidebar.getByText(words, { exact: true })).toHaveCount(0);
+
+  // The rule runs edge to edge under the last button, and the place below it takes the rest of the height.
+  const side = (await sidebar.boundingBox())!;
+  const nav = (await navigator.boundingBox())!;
+  const last = (await page.getByTestId('tab-habits').boundingBox())!;
+  expect(nav.x).toBe(side.x);
+  expect(side.width - nav.width, "only the sidebar's own edge line beside it").toBeLessThanOrEqual(1);
+  expect(nav.y - (last.y + last.height), 'the gap above the rule').toBeCloseTo(10, 0);
+  expect(nav.y + nav.height).toBeCloseTo(side.y + side.height, 0);
+  await expect(navigator).toHaveCSS('border-top-width', '1px');
+
+  // Changing section keeps the focus on the button that was pressed.
+  await page.getByTestId('tab-notes').press('Enter');
+  await expect(page.getByTestId('tab-notes')).toBeFocused();
+  await expect(page.getByTestId('tab-notes'), 'its ring is inside, clear of the next row').toHaveCSS('outline-offset', '-2px');
+
+  // A window too short for both: the last button is still reached, above the navigator.
+  await page.setViewportSize({ width: 1280, height: 260 });
+  await page.getByTestId('tab-habits').scrollIntoViewIfNeeded();
+  const low = (await page.getByTestId('tab-habits').boundingBox())!;
+  const shortNav = (await navigator.boundingBox())!;
+  expect(low.y + low.height, 'the last button is above the rule').toBeLessThanOrEqual(shortNav.y);
+  await page.getByTestId('tab-habits').click();
+  await expect(page.getByTestId('habits-scroll')).toBeVisible();
+});
+
 test('the wide sidebar is dragged wider, kept across a reload, and reset by a double-click', async ({ page }) => {
   await page.setViewportSize(WIDE);
   await signup(page);
@@ -375,6 +432,7 @@ test('the wide quick-add card picks where an item is filed: a reminder lands in 
   await dest.click();
   const options = page.getByRole('button', { name: / · / });
   expect(await options.count(), 'a fresh account has more than one list to choose from').toBeGreaterThan(1);
+  const labels = await options.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''));
   const last = options.last();
   const label = (await last.getAttribute('aria-label'))!;
   await last.click();
@@ -390,13 +448,18 @@ test('the wide quick-add card picks where an item is filed: a reminder lands in 
 
   // Only that list holds it.
   const listName = label.split(' · ')[0]!;
-  await page.getByTestId(`side-list-${listName}`).click();
+  const showOnly = async (name: string) => {
+    await page.getByTestId('pick-reminders').click();
+    await page.locator('[aria-modal="true"]').getByText(name, { exact: true }).click();
+    await expect(page.locator('[aria-modal="true"]')).toHaveCount(0);
+  };
+  await showOnly(listName);
   await expect(page.getByTestId('rem-row').filter({ hasText: 'Filed by choice' })).toHaveCount(1);
-  const first = (await page.getByTestId('side-list-all').locator('xpath=following-sibling::*[1]').getAttribute('data-testid'))!;
-  if (first !== `side-list-${listName}`) {
-    await page.getByTestId(first).click();
-    await expect(page.getByTestId('rem-row').filter({ hasText: 'Filed by choice' })).toHaveCount(0);
-  }
+  const other = labels.filter(Boolean).map((l) => l.split(' · ')[0]!).find((name) => name !== listName);
+  expect(other, 'a second folder to look in').toBeTruthy();
+  await showOnly(other!);
+  await expect(page.getByTestId(`head-fold-${other}`)).toBeVisible();
+  await expect(page.getByTestId('rem-row').filter({ hasText: 'Filed by choice' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

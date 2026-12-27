@@ -7,9 +7,11 @@
  * above the app only switches apps (the owner, 2026-11-21).
  *
  * Layout and wiring only. The sections are the phone's own screens at full
- * width; visibility and list choice write the same synced prefs the calendar
- * picker and folder picker write; quick-add files through addline.ts, the
- * function the Add tab uses.
+ * width; what is shown is chosen in each section's rainbow menu, as on the
+ * phone; quick-add files through addline.ts, the function the Add tab uses.
+ *
+ * The sidebar is the app's name, search and the four sections, which stay put,
+ * and under a thin rule the open section's navigator, which scrolls by itself.
  *
  * The Calendar's pane beside the grid is a column of cards on a recessed well
  * (PaneCard, panecards.ts): quick add, the open item's editor, the selected
@@ -23,7 +25,7 @@ import { RING, ringPad } from '../ring';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
-import { prefsPut, type Rec, type SearchHit } from '@calmind/core';
+import { type SearchHit } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { useAddLine, type AddKind } from '../addline';
@@ -33,8 +35,6 @@ import { Field, Pill } from '../ui';
 import { Dropdown } from './Dropdown';
 import { CalendarIcon, PageIcon, TickCircleIcon } from './KindIcons';
 import type { Tab } from '../nav';
-import { useCalendarView } from './CalendarPick';
-import { useFolderView } from './FolderPick';
 import { DetailBody, useDetail } from './DetailPane';
 import { useToast } from './Toast';
 import { BelowTopBar } from '../chrome';
@@ -42,7 +42,7 @@ import { CARD_SECTIONS, useRestingPane, type CardSection } from './restpane';
 import { PaneCard, PaneCardsProvider, PaneWell } from './PaneCard';
 import { paneColors } from './panecolors';
 import { ADD_ESTIMATE, DAY_MIN, EDITOR_MIN, PANE_GAP, PANE_PAD, UPCOMING_MIN, planPane, upcomingMin } from './panecards';
-import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame, useWide, type WideColors } from './WideFrame';
+import { SidebarItem, SidebarTitle, WideFrame, useWide, type WideColors } from './WideFrame';
 
 /** The sidebar's search field, so the account menu's Search can focus it. */
 const searchField: { current: TextInput | null } = { current: null };
@@ -180,6 +180,8 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
       // The card column is a recessed well; every other pane keeps the surface.
       colors={cardsPane ? { ...colors, surface: paneColors().pane } : colors}
       sidebar={<Sidebar tab={section} onTab={(t) => { setQuery(''); onTab(t); }} query={query} setQuery={setQuery} colors={colors} />}
+      // Nothing to list yet. Habits never has anything: its body stays null.
+      navigator={{ key: section, body: null }}
       main={
         <View style={s.main}>
           {searching && (
@@ -226,25 +228,13 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   );
 }
 
-function Swatch({ color, on }: { color: string; on: boolean }) {
-  return <View style={[s.swatch, { borderColor: color }, on && { backgroundColor: color }]} />;
-}
-
 function Sidebar({ tab, onTab, query, setQuery, colors }: {
   tab: Section; onTab: (t: Tab) => void; query: string; setQuery: (q: string) => void; colors: WideColors;
 }) {
-  const { recs, mutate, sharedPartnerLabel } = useStore();
-  const cal = useCalendarView();
-  const rem = useFolderView('reminders');
-  const openReminders = recs.filter((r): r is Rec<'reminder'> => r.type === 'reminder' && !r.payload.done);
+  const { recs } = useStore();
+  const openReminders = recs.filter((r) => r.type === 'reminder' && !r.payload.done).length;
   const notes = recs.filter((r) => r.type === 'note').length;
-  const count = (k: Section) => (k === 'reminders' ? openReminders.length : k === 'notes' ? notes : null);
-  const setCal = (next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, 'calendar', next)));
-  const setRem = (next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, 'reminders', next)));
-  const shown = new Set(cal.visible.map((c) => c.id));
-  const shownShared = new Set(cal.visibleShared.map((c) => c.id));
-  const shownSubs = new Set(cal.visibleSubs.map((c) => c.id));
-  const ro = <View style={[s.tag, { borderColor: T.gold }]}><Text style={s.tagText}>Read-only</Text></View>;
+  const count = (k: Section) => (k === 'reminders' ? openReminders : k === 'notes' ? notes : null);
   return (
     <>
       <SidebarTitle title="CalMind" colors={colors} />
@@ -259,49 +249,8 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
         style={s.search}
       />
       {SECTIONS.map(({ key, label }) => (
-        <SidebarItem key={key} testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
+        <SidebarItem key={key} large testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
           onPress={() => onTab(key)} colors={colors} />
-      ))}
-
-      <SidebarLabel label="Calendars" colors={colors} />
-      {cal.calendars.map((c) => {
-        const on = shown.has(c.id);
-        return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors}
-            leading={<Swatch color={c.payload.color} on={on} />}
-            onPress={() => setCal({ hidden: on ? [...cal.hidden, c.id] : cal.hidden.filter((id) => id !== c.id), lastView: 'all' })} />
-        );
-      })}
-      {cal.sharedCals.map((c) => {
-        const on = shownShared.has(c.id);
-        return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={`${sharedPartnerLabel ?? ''} · ${c.payload.name}`} colors={colors}
-            leading={<Swatch color={c.payload.color} on={on} />}
-            onPress={() => setCal({ hiddenShared: on ? [...cal.hiddenShared, c.id] : cal.hiddenShared.filter((id) => id !== c.id) })} />
-        );
-      })}
-      {cal.subs.map((c) => {
-        const on = shownSubs.has(c.id);
-        return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors} trailing={ro}
-            leading={<Swatch color={c.payload.color} on={on} />}
-            onPress={() => setCal({ hiddenSubs: on ? [...cal.hiddenSubs, c.id] : cal.hiddenSubs.filter((id) => id !== c.id) })} />
-        );
-      })}
-
-      <SidebarLabel label="Reminder lists" colors={colors} />
-      <SidebarItem testID="side-list-all" label="All lists" colors={colors} active={tab === 'reminders' && rem.view === 'all' && query.trim() === ''}
-        onPress={() => { setRem({ lastView: 'all', hidden: [], hiddenShared: [] }); onTab('reminders'); }} />
-      {rem.folders.map((f) => (
-        <SidebarItem key={f.id} testID={`side-list-${f.payload.name}`} label={f.payload.name} colors={colors}
-          count={openReminders.filter((r) => r.payload.folderId === f.id).length}
-          active={tab === 'reminders' && rem.view === f.id && query.trim() === ''}
-          leading={<Swatch color={f.payload.color} on />}
-          onPress={() => {
-            // The folder picker's own write: this folder alone, on Reminders.
-            setRem({ lastView: f.id, hidden: rem.folders.filter((x) => x.id !== f.id).map((x) => x.id), hiddenShared: rem.sharedFolders.map((x) => x.id) });
-            onTab('reminders');
-          }} />
       ))}
     </>
   );
@@ -437,7 +386,4 @@ const s = themed(() => StyleSheet.create({
   destWrap: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 80, maxWidth: 220 },
   err: { color: T.danger, fontSize: 12 },
   search: { fontSize: 14, paddingVertical: ringPad(7), marginBottom: 8, backgroundColor: T.bg },
-  swatch: { width: 12, height: 12, borderRadius: 3, borderWidth: 2 },
-  tag: { borderWidth: RING, borderRadius: 999, paddingHorizontal: ringPad(6), paddingVertical: ringPad(1) },
-  tagText: { color: T.dim, fontSize: 11 },
 }));
