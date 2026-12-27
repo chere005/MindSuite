@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { LONG_REMINDERS, REM_CARD_IDS, cardBoxes, paneOf, seedReminders, settle, signup } from './panehelpers';
+import { LONG_REMINDERS, REM_CARD_IDS, cardBoxes, comingUp, paneOf, seedReminders, settle, signup } from './panehelpers';
 
 /**
  * The Reminders tab at desktop width gets the Calendar's right pane (the owner,
  * 2026-11-28: "add the sidebar from calendar to reminders"): a column of cards
  * on the recessed well beside the list. Quick add moves out of the main column
- * into the Add card (a reminder by default), an open reminder is the editor
- * card, and at rest Today (late, then due today) and Coming up (the next dated
- * reminders) stand under them; a row in either opens that reminder.
+ * into the Add card (a reminder by default), Today (late, then due today)
+ * stands under it, and an open reminder is the editor card under Today (the
+ * owner, 2026-12-27, who also dropped Coming up).
  * Below 1180 px nothing changes: quick add under the top bar, and an open
  * reminder over the list. The budget itself is panecards.ts, pinned by
  * apps/app/test/panecards.test.ts and, on the Calendar, e2e/panecards.spec.ts.
@@ -21,7 +21,7 @@ async function toReminders(page: Page) {
   await expect(page.getByTestId('rem-pane-cards')).toBeVisible();
 }
 
-test('at 1280×820 Reminders has the card column: Add, Today, Coming up, and the open reminder', async ({ page }) => {
+test('at 1280×820 Reminders has the card column: Add, Today, and the open reminder under them', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.setViewportSize(WIDE);
@@ -34,9 +34,8 @@ test('at 1280×820 Reminders has the card column: Add, Today, Coming up, and the
   await expect(page.getByTestId('wide-main').getByTestId('quick-add')).toHaveCount(0);
   await expect(page.getByTestId('quick-kind-reminder')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('rem-pane-add-head')).toHaveText('Add reminder');
-  // Nothing dated yet: no resting cards to show.
+  // Nothing dated yet: no resting card to show.
   await expect(page.getByTestId('rem-pane-today')).toHaveCount(0);
-  await expect(page.getByTestId('rem-pane-upcoming')).toHaveCount(0);
 
   await seedReminders(page);
   await settle(page, REM_CARD_IDS);
@@ -56,38 +55,35 @@ test('at 1280×820 Reminders has the card column: Add, Today, Coming up, and the
   expect(await lateChip.textContent()).toBe(await listChip.textContent());
   // Under DUE TODAY the day is the heading's, so a row carries its time alone.
   await expect(todayCard.getByTestId('rem-today-row').filter({ hasText: 'Water the plants' }).getByTestId('rem-pane-due')).toHaveCount(0);
-  // Coming up: two dates, three rows; untimed first within a day.
-  const up = page.getByTestId('rem-pane-upcoming');
-  await expect(up.getByTestId('rem-up-day')).toHaveCount(2);
-  await expect(up.getByTestId('rem-up-row')).toHaveCount(3);
-  await expect(up.getByTestId('rem-up-day').first().getByTestId('rem-up-row').first()).toContainText(LONG_REMINDERS[2]!);
+  // What is due later is the list's business.
+  await expect(todayCard.getByText('Dentist follow-up')).toHaveCount(0);
+  await expect(comingUp(page)).toHaveCount(0);
 
   // The cards stack in order, a gap apart, inside the well.
   const b = await cardBoxes(page, REM_CARD_IDS);
   const well = (await page.getByTestId('rem-pane-cards').boundingBox())!;
   expect(Math.round(b['rem-pane-today']!.y - (b['rem-pane-add']!.y + b['rem-pane-add']!.height))).toBe(PANE_GAP);
-  expect(Math.round(b['rem-pane-upcoming']!.y - (b['rem-pane-today']!.y + b['rem-pane-today']!.height))).toBe(PANE_GAP);
-  expect(b['rem-pane-upcoming']!.y + b['rem-pane-upcoming']!.height).toBeLessThanOrEqual(well.y + well.height);
+  expect(b['rem-pane-today']!.y + b['rem-pane-today']!.height).toBeLessThanOrEqual(well.y + well.height);
 
-  // A Coming up row opens its reminder in the editor card, under Add; Today stays beside it.
-  await up.getByTestId('rem-up-row').filter({ hasText: 'Dentist follow-up' }).click();
+  // A row of the list opens its reminder in the editor card, under Today, which has not moved.
+  await page.getByTestId('rem-body').filter({ hasText: 'Dentist follow-up' }).click();
   const detail = page.getByTestId('wide-detail');
   await expect(detail.getByTestId('rem-pane-editor')).toBeVisible();
   await expect(page.getByTestId('rem-pane-editor-head')).toHaveText('Editing');
   await expect(detail.getByPlaceholder(/What\?/)).toHaveValue('Dentist follow-up');
   await expect(detail.getByTestId('rem-pane-add')).toBeVisible();
   await settle(page, REM_CARD_IDS);
-  await expect(page.getByTestId('rem-pane-today'), 'a reminder form leaves room for Today').toBeVisible();
+  await expect(page.getByTestId('rem-pane-today'), 'Today stays beside the form').toBeVisible();
   const e = await cardBoxes(page, REM_CARD_IDS);
-  expect(e['rem-pane-editor']!.y).toBeGreaterThan(e['rem-pane-add']!.y + e['rem-pane-add']!.height);
-  expect(e['rem-pane-today']!.y).toBeGreaterThan(e['rem-pane-editor']!.y + e['rem-pane-editor']!.height);
+  expect(e['rem-pane-today']!.y).toBe(b['rem-pane-today']!.y);
+  expect(Math.round(e['rem-pane-editor']!.y - (e['rem-pane-today']!.y + e['rem-pane-today']!.height))).toBe(PANE_GAP);
   await expect(detail.getByText('Save', { exact: true })).toBeVisible();
 
-  // Save lands the edit, closes the card, and Coming up follows.
+  // Save lands the edit, closes the card, and the list follows.
   await detail.getByPlaceholder(/What\?/).fill('Dentist follow-up and cleaning');
   await detail.getByText('Save', { exact: true }).click();
   await expect(page.getByTestId('rem-pane-editor')).toHaveCount(0);
-  await expect(up.getByTestId('rem-up-row').filter({ hasText: 'Dentist follow-up and cleaning' })).toBeVisible();
+  await expect(page.getByTestId('rem-body').filter({ hasText: 'Dentist follow-up and cleaning' })).toBeVisible();
 
   // A Today row opens too, and Esc closes it.
   await todayCard.getByTestId('rem-today-row').filter({ hasText: 'Water the plants' }).click();
@@ -105,10 +101,14 @@ test('at 1280×820 Reminders has the card column: Add, Today, Coming up, and the
   await page.getByTestId('rem-row').filter({ hasText: 'Pay the water bill' }).getByTestId('tick').click();
   await expect(todayCard.getByTestId('rem-today-row')).toHaveCount(3, { timeout: 8_000 });
 
-  // A new dated reminder from the Add card lands in Coming up.
+  // A reminder for today from the Add card lands in Today; a later one only in the list.
   await page.getByTestId('quick-add').fill('Collect the parcel tomorrow');
   await page.getByTestId('quick-add').press('Enter');
-  await expect(up.getByTestId('rem-up-row').filter({ hasText: 'Collect the parcel' })).toBeVisible();
+  await expect(page.getByTestId('rem-body').filter({ hasText: 'Collect the parcel' })).toBeVisible();
+  await expect(todayCard.getByTestId('rem-today-row')).toHaveCount(3);
+  await page.getByTestId('quick-add').fill('Post the letters today');
+  await page.getByTestId('quick-add').press('Enter');
+  await expect(todayCard.getByTestId('rem-today-row').filter({ hasText: 'Post the letters' })).toBeVisible();
 
   // Calendar keeps its own cards; back on Reminders, its own again.
   await page.getByTestId('tab-calendar').click();
@@ -137,7 +137,7 @@ test('an open reminder keeps what was typed across 1180 px, and below it opens o
   await signup(page);
   await toReminders(page);
   await seedReminders(page);
-  await page.getByTestId('rem-pane-upcoming').getByTestId('rem-up-row').filter({ hasText: 'Book the flights' }).click();
+  await page.getByTestId('rem-body').filter({ hasText: 'Book the flights' }).click();
   const field = page.getByTestId('wide-detail').getByPlaceholder(/What\?/);
   await field.fill('Book the flights, aisle seats');
 
@@ -163,21 +163,27 @@ test('an open reminder keeps what was typed across 1180 px, and below it opens o
   await expect(page.getByTestId('wide-main').getByTestId('quick-add')).toHaveCount(0);
 });
 
-test('a short window keeps the editor and drops Coming up, then Today', async ({ page }) => {
+test('a short window keeps Today in place, and the open reminder scrolls inside its card', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   await signup(page);
   await toReminders(page);
   await seedReminders(page);
-  await page.getByTestId('rem-pane-today').getByTestId('rem-today-row').first().click();
-  await settle(page, REM_CARD_IDS);
-  await expect(page.getByTestId('rem-pane-upcoming')).toBeVisible();
-  await page.setViewportSize({ width: 1280, height: 700 });
-  await settle(page, REM_CARD_IDS);
-  await expect(page.getByTestId('rem-pane-editor')).toBeVisible();
-  await expect(page.getByTestId('rem-pane-upcoming')).toHaveCount(0);
-  await page.setViewportSize({ width: 1280, height: 560 });
-  await settle(page, REM_CARD_IDS);
-  await expect(page.getByTestId('rem-pane-editor')).toBeVisible();
-  await expect(page.getByTestId('rem-pane-today')).toHaveCount(0);
-  await expect(page.getByTestId('wide-detail').getByText('Save', { exact: true })).toBeVisible();
+  const row = page.getByTestId('rem-pane-today').getByTestId('rem-today-row').first();
+  for (const height of [1000, 700, 560]) {
+    await page.setViewportSize({ width: 1280, height });
+    await settle(page, REM_CARD_IDS);
+    const before = await cardBoxes(page, REM_CARD_IDS);
+    await row.click();
+    await expect(page.getByTestId('rem-pane-editor')).toBeVisible();
+    await settle(page, REM_CARD_IDS);
+    const open = await cardBoxes(page, REM_CARD_IDS);
+    expect(open['rem-pane-today']!.y, `h${height}`).toBe(before['rem-pane-today']!.y);
+    expect(open['rem-pane-today']!.height, `h${height}: Today's minimum`).toBeGreaterThanOrEqual(Math.min(149, before['rem-pane-today']!.height));
+    await expect(row, `h${height}: the row clicked is still there`).toBeInViewport({ ratio: 1 });
+    const save = page.getByTestId('wide-detail').getByText('Save', { exact: true });
+    await save.scrollIntoViewIfNeeded();
+    await expect(save, `h${height}: Save is reached`).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('rem-pane-editor')).toHaveCount(0);
+  }
 });

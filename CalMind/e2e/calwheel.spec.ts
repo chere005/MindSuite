@@ -116,13 +116,13 @@ for (const look of ['dark', 'light'] as const) {
 }
 
 test('the list view and the day pane keep their own scrolling', async ({ page }) => {
-  // The same steps as desktop.spec.ts's pinned quick add: fill the pane's
-  // Coming up list at full height, then shorten the window so it scrolls.
+  // The same steps as desktop.spec.ts's pinned quick add: a busy day in a
+  // window short enough for its card to scroll.
   await page.setViewportSize(SIZES[0]!);
   await signup(page);
   const add = page.getByTestId('wide-rest').getByTestId('cal-pane-add').getByTestId('quick-add');
   for (let i = 1; i <= 12; i++) {
-    await add.fill(`Appointment ${i} tomorrow at 2pm`);
+    await add.fill(`Appointment ${i} at 2pm`);
     // Until the first sync has answered, the field says so and keeps the line (quickaddload.spec.ts): press again.
     await expect(async () => {
       await add.press('Enter');
@@ -131,7 +131,7 @@ test('the list view and the day pane keep their own scrolling', async ({ page })
   }
   await page.setViewportSize({ width: 1280, height: 480 });
   const start = await heading(page);
-  const agenda = page.getByTestId('cal-up-scroll');
+  const agenda = page.getByTestId('cal-day-scroll');
   await agenda.hover();
   await page.mouse.wheel(0, 250);
   await expect.poll(() => agenda.evaluate((n) => n.scrollTop)).toBeGreaterThan(0);

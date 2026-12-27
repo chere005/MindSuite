@@ -30,7 +30,7 @@ file, and run this as part of ANY future compression.
 
 ## Suite counts, as of this commit
 
-core **2216** · app **361** · gesture **423** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **88** ·
+core **2223** · app **359** · gesture **426** (+5 skipped: two live specs, the opt-in benchmark and the two opt-in pane screenshot specs) · WebKit **26** · server **88** ·
 live **19** with the API · deploy guards **28** · plus the four
 native seam checkers no browser can reach: `npm run test:watch`,
 `npm run test:widget`, `npm run test:deploy`.
@@ -143,13 +143,14 @@ read the note-focus flake's twelve-occurrence history first
   wanted; a **habits widget/complication** — "the widget and complication
   are already sufficient". Recorded because all three read as obvious gaps
   from the code and are not.
-- **The wide Reminders pane leaves a partner's shared lists out** (2026-11-29).
-  Today and Coming up read only the user's own records, so in All a
-  partner's dated reminders are in the list but not the cards, and a
-  partner's own list view has the Add card alone. Opening a partner's row
-  would need the shared-write path (`sharedPut`) in the editor card; built
-  only if the owner asks. Pinned by the empty-`folders` vector in
-  `spec/remindersahead.json`.
+- **The wide pane's cards leave a partner's shared lists out** (2026-11-29).
+  Reminders' Today and Notes' Recently edited read only the user's own
+  records, so in All a partner's rows are in the list but not the card, and a
+  partner's own list view has the Add card alone (MealMind's recipes stay out
+  of Recently edited too). Opening a partner's reminder would need the
+  shared-write path (`sharedPut`) in the editor card; built only if the owner
+  asks. Pinned by the empty-`folders` vector in `spec/remindersahead.json`
+  and `packages/core/test/recentnotes.test.ts`.
 - **The native toast eats one tap at worst** while showing (its window
   dismisses on first touch). The cost of "always on top" on a surface where
   nothing else draws over a Modal; the web keeps full click-through.

@@ -1,14 +1,13 @@
 /**
- * One card of the wide Calendar's and Reminders' right pane (see panecards.ts
- * for the budget).
+ * One card of the wide layout's right pane (see panecards.ts for the budget).
  *
  * The pane is a column of these on a recessed well: a card is a distinct
  * surface with a clear border, an optional header row with its own rule under
  * it, and a body. The wide shell draws the Add and editor cards itself; the
- * section's screen hands over its two resting cards (restpane.ts), and they learn their
- * room from the context the shell wraps them in — the shell cannot reach into
- * a screen's scroll view to measure it, so each card reports its own natural
- * height (header + content) up through the same context.
+ * section's screen hands over its resting card (restpane.ts), and that learns
+ * its room from the context the shell wraps it in — the shell cannot reach
+ * into a screen's scroll view to measure it, so the card reports its own
+ * natural height (header + content) up through the same context.
  *
  * `variant="bare"` is the pane's other life: below 1180 px, or in another
  * section, the open item fills the whole pane with no card around it. The tree
@@ -18,56 +17,26 @@
  */
 import { RING, ringPad, useRingPx } from '../ring';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { Platform, StyleSheet, View, type LayoutChangeEvent, type ViewProps } from 'react-native';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { themed, T } from '../theme';
 import { paneColors } from './panecolors';
 import { PANE_GAP, PANE_PAD } from './panecards';
 
-export type PaneCardId = 'day' | 'upcoming';
-
 type Ctx = {
-  /** `maxHeight` for each card the Calendar screen supplies. */
-  max: Record<PaneCardId, number | undefined>;
-  /** A card's natural height: its header, its content and its border. */
-  report: (id: PaneCardId, natural: number) => void;
-  /** The height that shows a card's header and its PaneMinMark whole (border included). Kept by the shell when the card goes. */
-  reportMin?: (id: PaneCardId, min: number) => void;
+  /** `maxHeight` for the resting card the section's screen supplies. */
+  max: number | undefined;
+  /** That card's natural height: its header, its content and its border. */
+  report: (natural: number) => void;
 };
-const PaneCardsCtx = createContext<Ctx>({ max: { day: undefined, upcoming: undefined }, report: () => {} });
+const PaneCardsCtx = createContext<Ctx>({ max: undefined, report: () => {} });
 
-export function PaneCardsProvider({ max, report, reportMin, children }: { max: Ctx['max']; report: Ctx['report']; reportMin?: Ctx['reportMin']; children: React.ReactNode }) {
-  const value = useMemo(() => ({ max, report, reportMin }), [max.day, max.upcoming, report, reportMin]);
+export function PaneCardsProvider({ max, report, children }: Ctx & { children: React.ReactNode }) {
+  const value = useMemo(() => ({ max, report }), [max, report]);
   return <PaneCardsCtx.Provider value={value}>{children}</PaneCardsCtx.Provider>;
 }
 
-/** Hands the bottom of the marked part, in the body's content, to the card around it. */
-const MinMarkCtx = createContext<((bottom: number) => void) | null>(null);
-const MinPartCtx = createContext<((bottom: number) => void) | null>(null);
-
-/**
- * What a card must show whole at its minimum (Coming up: its first day's heading and two rows), measured in the fonts
- * the platform really draws rather than trusted from a number measured on one machine. PaneMinMark is a View that is a
- * direct child of the body's scroll content (its layout y is its offset there); the PaneMinPart inside it is what must
- * fit. Outside a card both are plain Views.
- */
-export function PaneMinMark({ children, ...view }: ViewProps) {
-  const set = useContext(MinMarkCtx);
-  const [y, setY] = useState<number | null>(null);
-  const [part, setPart] = useState<number | null>(null);
-  useEffect(() => { if (set && y !== null && part !== null) set(y + part); }, [set, y, part]);
-  return (
-    <MinPartCtx.Provider value={set ? setPart : null}>
-      <View {...view} onLayout={set ? (e: LayoutChangeEvent) => setY(e.nativeEvent.layout.y) : undefined}>{children}</View>
-    </MinPartCtx.Provider>
-  );
-}
-export function PaneMinPart({ children, style }: { children: React.ReactNode; style?: ViewProps['style'] }) {
-  const set = useContext(MinPartCtx);
-  return <View style={style} onLayout={set ? (e: LayoutChangeEvent) => set(e.nativeEvent.layout.y + e.nativeEvent.layout.height) : undefined}>{children}</View>;
-}
-
 export function PaneCard({
-  id,
+  resting = false,
   testID,
   variant = 'card',
   tone = 'plain',
@@ -78,8 +47,8 @@ export function PaneCard({
   onNatural,
   children,
 }: {
-  /** The two cards the Calendar screen supplies: their room comes from the shell. */
-  id?: PaneCardId;
+  /** The card a section's screen supplies: its room comes from the shell. */
+  resting?: boolean;
   testID?: string;
   variant?: 'card' | 'bare';
   /** `edit` is the open item: an accent border and edge, and an accent-tinted header. */
@@ -101,25 +70,18 @@ export function PaneCard({
 }) {
   const ctx = useContext(PaneCardsCtx);
   const bare = variant === 'bare';
-  const cap = maxHeight ?? (id ? ctx.max[id] : undefined);
+  const cap = maxHeight ?? (resting ? ctx.max : undefined);
   const [headH, setHeadH] = useState(0);
   const [bodyH, setBodyH] = useState<number | null>(null);
-  const [markBottom, setMarkBottom] = useState<number | null>(null);
   const edges = 2 * useRingPx(); // the border above and below
   // Reported once header and body have both been measured, never from half of it.
   const natural = bodyH === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + bodyH) + edges;
-  const { report, reportMin } = ctx;
+  const { report } = ctx;
   useEffect(() => {
     if (natural === null) return;
-    if (id) report(id, natural);
+    if (resting) report(natural);
     onNatural?.(natural);
-  }, [id, natural, report, onNatural]);
-  // Header, the marked block and the two border lines; nothing until both are measured.
-  const min = markBottom === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + markBottom) + edges;
-  useEffect(() => {
-    if (!id || !reportMin || min === null) return;
-    reportMin(id, min);
-  }, [id, min, reportMin]);
+  }, [resting, natural, report, onNatural]);
   const edit = tone === 'edit' && !bare;
   const pc = paneColors();
   return (
@@ -137,9 +99,7 @@ export function PaneCard({
           {header}
         </View>
       ) : false}
-      <MinMarkCtx.Provider value={setMarkBottom}>
-        <PaneBody bare={bare} edit={edit} onContent={setBodyH}>{children}</PaneBody>
-      </MinMarkCtx.Provider>
+      <PaneBody bare={bare} edit={edit} onContent={setBodyH}>{children}</PaneBody>
     </View>
   );
 }
@@ -168,11 +128,12 @@ const PaneBody = React.memo(function PaneBody({ bare, edit, onContent, children 
  * The column the cards stand in: the well. Measured, because the budget is a
  * function of its height. `cards` false is the bare pane (the item alone).
  */
-export function PaneWell({ cards, testID, onHeight, ready, children }: {
-  cards: boolean; testID?: string; onHeight: (h: number) => void; ready: boolean; children: React.ReactNode;
+export function PaneWell({ cards, testID, onHeight, ready, wellRef, children }: {
+  wellRef?: React.Ref<View>; cards: boolean; testID?: string; onHeight: (h: number) => void; ready: boolean; children: React.ReactNode;
 }) {
   return (
     <View
+      ref={wellRef}
       testID={cards ? testID : undefined}
       onLayout={(e: LayoutChangeEvent) => onHeight(e.nativeEvent.layout.height)}
       // Until the column has been measured the cards have no caps: keep the

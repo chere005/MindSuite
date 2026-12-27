@@ -1,7 +1,7 @@
 /**
  * The wide Reminders pane's rows (components/reminderrows.ts): a late row's
- * chip is the list's own words, and the pane's cards rebuild only when what
- * they show changes, not on every store write.
+ * chip is the list's own words, and the pane's Today card rebuilds only when
+ * what it shows changes, not on every store write.
  */
 import { describe, expect, test } from 'vitest';
 import { remindersAhead, type AnyRec } from '@calmind/core';
@@ -21,14 +21,14 @@ describe('dueChip: the list and the pane say a date the same way', () => {
     expect(list).toMatch(/^\S+, .+ · 9am$/);
     expect(dueChip(late as never, false)).toBe(`${list} · ${dueChip({ due: null, time: null, repeat: late.repeat } as never, false)}`);
   });
-  test('under a day heading the chip is the time alone', () => {
+  test('under DUE TODAY the chip is the time alone', () => {
     expect(dueChip(late as never, false, { date: false, repeat: false })).toBe('9am');
     expect(dueChip(late as never, true, { date: false, repeat: false })).toBe('09:00');
     expect(dueChip({ due: '2026-11-28', time: null, repeat: null }, false, { date: false, repeat: false })).toBe('');
   });
 });
 
-describe('shownKey: what the cards draw', () => {
+describe('shownKey: what the Today card draws', () => {
   const today = '2026-11-28';
   const base = [rem('late', '2026-11-20'), rem('now', today, { time: '10:00' }), rem('soon', '2026-12-02'), rem('undated', null)];
   const key = (recs: AnyRec[]) => shownKey(remindersAhead(recs, today));
@@ -36,9 +36,10 @@ describe('shownKey: what the cards draw', () => {
   test('the same rows in new objects give the same key', () => {
     expect(key(base.map((r) => ({ ...r, payload: { ...r.payload } }) as AnyRec))).toBe(key(base));
   });
-  test('ticking an undated reminder or a note leaves it alone', () => {
+  test('ticking an undated reminder, a note, or one due later leaves it alone', () => {
     const ticked = base.map((r) => (r.id === 'undated' ? { ...r, payload: { ...r.payload, done: true } } : r)) as AnyRec[];
     expect(key(ticked)).toBe(key(base));
+    expect(key(base.map((r) => (r.id === 'soon' ? { ...r, payload: { ...r.payload, due: '2026-12-03' } } : r)) as AnyRec[])).toBe(key(base));
     expect(key([...base, { id: 'n', type: 'note', updated: 1, payload: { title: 'x' } } as unknown as AnyRec])).toBe(key(base));
   });
   test('a shown row renamed, retimed, moved or ticked changes it', () => {
@@ -47,7 +48,7 @@ describe('shownKey: what the cards draw', () => {
     for (const [id, change] of [
       ['now', { text: 'Renamed' }],
       ['now', { time: '11:00' }],
-      ['soon', { due: '2026-12-03' }],
+      ['soon', { due: today }],
       ['late', { done: true }],
     ] as const) expect(edit(id, change), `${id} ${JSON.stringify(change)}`).not.toBe(key(base));
   });

@@ -38,6 +38,8 @@ import { RecipeEditor } from './RecipeEditor';
 import { ItemModal } from '../components/ItemModal';
 import { NoteBodyInput, type NoteInputReveal } from '../components/NoteBodyInput';
 import { NoteAttachments } from '../components/NoteAttachments';
+import { useNotesPane } from '../components/NotesPane';
+import { useWide } from '../components/WideFrame';
 
 // Half, as written, and double — the three a cook actually asks for.
 // The id stays ASCII: it reaches native as an accessibility identifier, and
@@ -587,14 +589,39 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
     return cancelBodyFocus;
   }, [openId, setBodyEditing]);
   // Another screen (the Add tab) created a note — land in its editor, as prod does.
+  // One asked for while this screen was already up (the wide pane's Add card, a
+  // search from here) came from no other tab: its Back is the list.
+  const wasUp = React.useRef(false);
   React.useEffect(() => {
     if (openNoteId) {
       freshEdit.current = openNoteId;
-      cameFromTab.current = true;
+      cameFromTab.current = !wasUp.current;
       setOpenId(openNoteId);
       onOpenConsumed?.();
     }
+    wasUp.current = true;
   }, [openNoteId, onOpenConsumed]);
+
+  // The pane beside this screen on a wide window: the notes written last, there
+  // whichever of the views below is drawn. A row opens as a row of the list
+  // does, from the list or straight from another open note.
+  const { wide, detailBeside } = useWide();
+  useNotesPane({
+    on: wide && detailBeside,
+    recs,
+    folders: visibleFolders,
+    today,
+    openId,
+    onOpen: (id) => {
+      if (id === openId) return;
+      leaveEditorAfterKeyboard(() => {
+        cameFromTab.current = false;
+        setPageEdit(false);
+        setEdPickOpen(false);
+        setOpenId(id);
+      });
+    },
+  });
   const [addingSection, setAddingSection] = useState<string | null>(null); // folderId
   const [newSecName, setNewSecName] = useState('');
 

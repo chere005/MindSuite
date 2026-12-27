@@ -542,9 +542,9 @@ export function Reminders() {
   };
   const today = useToday();
 
-  // Wide, with the pane beside the list (>= 1180 px): Today and Coming up rest
-  // there under quick add, and a row opens its reminder in the editor card. A
-  // partner's list keeps the column but has no cards of its own.
+  // Wide, with the pane beside the list (>= 1180 px): Today rests there
+  // under quick add, and a row opens its reminder in the editor card. A
+  // partner's list keeps the column but has no card of its own.
   const { wide: isWide, detailBeside } = useWide();
   useReminderPane({
     on: isWide && detailBeside,

@@ -8,7 +8,7 @@
 import { CalendarPager, VIEWS, type CalView } from '../components/CalendarPager';
 import { CalendarMark } from '../components/CalendarMark';
 import { DateBadge, useDateSlot } from '../components/DateBadge';
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import { PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -54,8 +54,8 @@ import { CalGlyph, ChefHatGlyph, PageGlyph, TickBoxGlyph } from '../components/K
 import { type ItemKind } from '../components/ItemModal';
 import { ItemSheet, ReadOnlySheet, type ReadOnlyView } from '../components/DetailPane';
 import { useWide } from '../components/WideFrame';
-import { setRestingPane, type PaneCards } from '../components/restpane';
-import { PaneCard, PaneMinMark, PaneMinPart } from '../components/PaneCard';
+import { setRestingPane, type RestingPane } from '../components/restpane';
+import { PaneCard } from '../components/PaneCard';
 import { paneColors } from '../components/panecolors';
 import { WideMonth, WEEKDAYS, type CellLine } from '../components/WideMonth';
 import { useSwipeLeft } from '../components/swiperow';
@@ -92,16 +92,11 @@ function readCalDay(): string | null {
   return calDay;
 }
 
+const dueLabels = new Map<string, string>();
+
 /** The day the calendar is showing right now — what the Add tab defaults to
  *  when it is opened FROM this screen (the owner, 2026-08-20: "the add app when
  *  launched from a particular day should default from that day"). */
-type AgendaIds = Record<'day' | 'head' | 'chef', { testID: string }>;
-const LIST_IDS: AgendaIds = { day: { testID: 'cal-list-day' }, head: { testID: 'cal-list-head' }, chef: { testID: 'cal-list-chef' } };
-/** The resting pane's upcoming days: own ids, so the list view's never double up. */
-const UP_IDS: AgendaIds = { day: { testID: 'cal-up-day' }, head: { testID: 'cal-up-head' }, chef: { testID: 'cal-up-chef' } };
-
-const dueLabels = new Map<string, string>();
-
 export function calSelectedDay(): string {
   return readCalDay() ?? todayStr();
 }
@@ -725,16 +720,12 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
    */
   const dayLabel = new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
 
-  /**
-   * `open` makes event and reminder rows tappable (the Coming up card, which
-   * sits beside the editor and opens items into it); without it the rows are
-   * the list view's plain text.
-   */
-  const renderAgendaDay = (d: string, it: ReturnType<typeof dayItems>, chef: Rec<'note'>[], tid: AgendaIds, onHead: () => void, open?: { event: (e: Rec<'event'>) => void; reminder: (r: Rec<'reminder'>) => void }, markMin = false) => {
+  /** One day of the list view: its heading and its rows, plain text. */
+  const renderAgendaDay = (d: string, it: ReturnType<typeof dayItems>, chef: Rec<'note'>[], onHead: () => void) => {
     // The heading selects that day and folds back to the month, so the list is a way IN rather than a dead end.
     const head = (
       <Pressable
-        testID={tid.head.testID}
+        testID="cal-list-head"
         onPress={onHead}
         style={s.listHead}
       >
@@ -744,26 +735,20 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       </Pressable>
     );
     const rows = [
-      ...it.events.map((e) => {
-        const Row: ComponentType<any> = open ? Pressable : View;
-        return (
-          <Row key={e.id} {...(open ? { testID: 'cal-up-event', onPress: () => open.event(e) } : {})} style={s.listRow}>
-            <View style={[s.dot, s.rowDot, { backgroundColor: calById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} />
-            <Text numberOfLines={1} style={s.rowText}>{e.payload.text}</Text>
-            <Text style={s.chip}>{eventChip(e.payload, d, clock24)}</Text>
-          </Row>
-        );
-      }),
-      ...it.reminders.map(({ rec: r, overdue }) => {
-        const Row: ComponentType<any> = open ? Pressable : View;
-        return (
-          <Row key={r.id} {...(open ? { testID: 'cal-up-reminder', onPress: () => open.reminder(r) } : {})} style={s.listRow}>
-            <TickBoxGlyph size={14} color={overdue ? T.overdue : T.dim} />
-            <Text numberOfLines={1} style={[s.rowText, r.payload.done && s.rowDone]}>{r.payload.text}</Text>
-            {r.payload.time && <Text style={s.chip}>{timeLabel(r.payload.time, clock24)}</Text>}
-          </Row>
-        );
-      }),
+      ...it.events.map((e) => (
+        <View key={e.id} style={s.listRow}>
+          <View style={[s.dot, s.rowDot, { backgroundColor: calById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} />
+          <Text numberOfLines={1} style={s.rowText}>{e.payload.text}</Text>
+          <Text style={s.chip}>{eventChip(e.payload, d, clock24)}</Text>
+        </View>
+      )),
+      ...it.reminders.map(({ rec: r, overdue }) => (
+        <View key={r.id} style={s.listRow}>
+          <TickBoxGlyph size={14} color={overdue ? T.overdue : T.dim} />
+          <Text numberOfLines={1} style={[s.rowText, r.payload.done && s.rowDone]}>{r.payload.text}</Text>
+          {r.payload.time && <Text style={s.chip}>{timeLabel(r.payload.time, clock24)}</Text>}
+        </View>
+      )),
       ...it.notes.map((n) => (
         <View key={n.id} style={s.listRow}>
           <Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text>
@@ -771,24 +756,14 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         </View>
       )),
       ...chef.map((n) => (
-        <Pressable key={`chef${n.id}`} testID={tid.chef.testID} style={s.listRow} onPress={() => onNoteCreated?.(n.id)}>
+        <Pressable key={`chef${n.id}`} testID="cal-list-chef" style={s.listRow} onPress={() => onNoteCreated?.(n.id)}>
           <ChefHatGlyph color={T.accent} size={14} />
           <Text numberOfLines={1} style={s.rowText}>{n.payload.title}</Text>
         </Pressable>
       )),
     ];
-    // `markMin` (Coming up's first day): the heading and the first two rows are what the card's minimum keeps whole,
-    // measured as drawn (PaneMinMark; panecards.ts upcomingMin). The part has the day's own gap, so nothing moves.
-    if (markMin) {
-      return (
-        <PaneMinMark key={d} testID={tid.day.testID} style={s.listDay}>
-          <PaneMinPart style={s.listDay}>{head}{rows.slice(0, 2)}</PaneMinPart>
-          {rows.slice(2)}
-        </PaneMinMark>
-      );
-    }
     return (
-      <View key={d} testID={tid.day.testID} style={s.listDay}>
+      <View key={d} testID="cal-list-day" style={s.listDay}>
         {head}
         {rows}
       </View>
@@ -800,6 +775,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     const cover = inPane ? { backgroundColor: paneColors().card } : null;
     return (
       <Scroll
+        testID={inPane ? 'cal-day-scroll' : undefined}
         style={inPane ? s.panelInPane : [s.panel, wide && s.panelWide]}
         contentContainerStyle={s.panelWrap}
         // The pane card budgets its room from the content's own height.
@@ -1090,31 +1066,16 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       </Scroll>
     );
   };
-  /** The next few days with something on them, after the selected one — the resting pane's second half. */
-  const upcoming = useMemo(() => {
-    if (!beside) return [];
-    const out: { date: string; items: ReturnType<typeof dayItems>; chef: Rec<'note'>[] }[] = [];
-    const days = Array.from({ length: 30 }, (_, i) => addDays(day, i + 1));
-    const win = dayItemsRange(drawn, days, today, folderModes);
-    for (const d of days) {
-      if (out.length >= 5) break;
-      const it = win.get(d)!;
-      const shown = it.reminders.filter((row) => dayReminderVisible(row, { showDone, held: false }));
-      const chef = chefDatesOn(recs, chefRecs, d);
-      if (it.events.length + shown.length + it.notes.length + chef.length > 0) out.push({ date: d, items: { ...it, reminders: shown }, chef });
-    }
-    return out;
-  }, [beside, day, drawn, today, folderModes, showDone, recs, chefRecs]);
   /**
-   * The pane's two cards for the day and what is coming. WideShell stacks them
-   * under quick add and the open item's editor and gives each its room
-   * (panecards.ts); each reports its natural height back through PaneCard.
+   * The pane's card for the selected day. WideShell stacks it under quick add
+   * and over the open item's editor and gives it its room (panecards.ts); it
+   * reports its natural height back through PaneCard.
    */
-  const paneCards: PaneCards | null = beside ? {
+  const resting: RestingPane | null = beside ? {
     section: 'calendar',
-    day: (
+    card: (
       <PaneCard
-        id="day"
+        resting
         testID="cal-pane-day"
         headProps={{ testID: 'cal-pane-day-head' }}
         header={<Text step="heading" testID="cal-day-title" accessibilityRole="header" style={s.panelTitle}>{dayLabel}</Text>}
@@ -1122,33 +1083,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         {(onContent) => dayPanel(true, onContent)}
       </PaneCard>
     ),
-    upcoming: upcoming.length > 0 ? (
-      <PaneCard
-        id="upcoming"
-        testID="cal-pane-upcoming"
-        headProps={{ testID: 'cal-pane-upcoming-head' }}
-        header={<>
-          <CalGlyph color={T.accent} size={16} />
-          <Text accessibilityRole="header" style={s.restUpLabel}>Coming up</Text>
-        </>}
-      >
-        {(onContent) => (
-          <Scroll
-            testID="cal-up-scroll"
-            style={s.panelInPane}
-            contentContainerStyle={s.restUpcomingInner}
-            onContentSizeChange={(_w: number, h: number) => onContent(h)}
-          >
-            {upcoming.map(({ date: d, items: it, chef }, i) => renderAgendaDay(d, it, chef, UP_IDS, () => setDay(d), {
-              event: (e) => openEdit(d, 'event', e),
-              reminder: (r) => openEdit(d, 'reminder', r),
-            }, i === 0))}
-          </Scroll>
-        )}
-      </PaneCard>
-    ) : null,
   } : null;
-  useEffect(() => { setRestingPane(paneCards); });
+  useEffect(() => { setRestingPane(resting); });
   useEffect(() => () => setRestingPane(null), []);
 
   return (
@@ -1188,7 +1124,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
             {agenda.length === 0 && (
               <Text step="small" testID="cal-list-empty" style={s.listEmpty}>Nothing in the next three months</Text>
             )}
-            {agenda.map(({ date: d, items: it, chef }) => renderAgendaDay(d, it, chef, LIST_IDS, () => { setDay(d); setCalView('month'); }))}
+            {agenda.map(({ date: d, items: it, chef }) => renderAgendaDay(d, it, chef, () => { setDay(d); setCalView('month'); }))}
           </Scroll>
         </View>
       ) : (
@@ -1325,9 +1261,6 @@ const s = themed(() => StyleSheet.create({
   // a width cap only left a dead gap beside the pane.
   wideGridCap: { flex: 1, minHeight: 0, width: '100%' },
   panelInPane: { flexGrow: 0, flexShrink: 1 },
-  // Coming up's header and rows; the card chrome is PaneCard's.
-  restUpcomingInner: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 8 },
-  restUpLabel: { color: T.text, fontSize: 15, fontWeight: '600' },
   panelWide: { flexGrow: 0, flexShrink: 0, flexBasis: 150, height: 150 },
   // userSelect none: a swipe across the cell numbers must never start a
   // text selection — on web a selection TERMINATES the pan mid-gesture.

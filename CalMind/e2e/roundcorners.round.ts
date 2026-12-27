@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { seedDays, signup } from './panehelpers';
+import { enterQuick, seedDays, signup } from './panehelpers';
 
 /**
  * No rounded corner may look pixelated, at any display scale or window size.
@@ -42,7 +42,22 @@ test('every rounded corner is smooth at this scale', async ({ page }, info) => {
 
   await signup(page);
   await page.getByTestId('tab-calendar').click();
-  if (wide) await seedDays(page);
+  if (wide) {
+    await seedDays(page);
+    await page.getByTestId('tab-reminders').click();
+    await page.getByTestId('quick-add').fill('Water the plants today');
+    await enterQuick(page.getByTestId('quick-add'));
+    await page.getByTestId('tab-notes').click();
+    for (const title of ['Packing list', 'Gift ideas']) {
+      // Under the top bar (1000) the line goes with the list as the note opens, so wait for the note.
+      await page.getByTestId('quick-add').fill(title);
+      await page.getByTestId('quick-add').press('Enter');
+      await expect(page.getByTestId('note-title')).toHaveValue(title);
+      await page.getByTestId('note-back').click();
+      await expect(page.getByTestId('note-row').filter({ hasText: title })).toBeVisible();
+    }
+    await page.getByTestId('tab-calendar').click();
+  }
 
   // What was found is reported even when the walk itself breaks.
   let broke: unknown = null;
@@ -84,8 +99,29 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
   // Reminders and notes: the same line, a coloured destination pill, rows and their ticks.
   await page.getByTestId('tab-reminders').click();
   await check('reminders');
+  if (wide) {
+    await page.getByTestId('rem-body').first().click();
+    await check('reminders, a reminder open');
+    await page.keyboard.press('Escape');
+  }
   await page.getByTestId('tab-notes').click();
   await check('notes');
+  if (wide) {
+    // Beside the list (1280) through Recently edited; under it (1000) the list is the only way in.
+    const recent = page.getByTestId('notes-pane-row');
+    const beside = (await recent.count()) > 0;
+    await (beside ? recent : page.getByTestId('note-row')).first().click();
+    await check('notes, a note open');
+    if (beside) {
+      await page.keyboard.press('Tab'); // the ring round a row of the card, beside the card's own corner
+      await expect(recent.nth(1)).toBeFocused();
+      await check('notes, a recent row focused');
+    }
+    await page.getByTestId('note-back').click();
+    await page.getByTestId('quick-dest').click();
+    await check('notes, the destination menu');
+    await page.keyboard.press('Escape');
+  }
   await page.getByTestId('tab-habits').click();
   await check('habits');
   if (wide) {

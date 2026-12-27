@@ -3,10 +3,10 @@
  * 2026-11-28: "add the sidebar from calendar to reminders"): the open reminders
  * that are late, the ones due today, and the next few days that have one due.
  *
- * The Calendar's pane has the selected day and Coming up; Reminders has no
- * selected day, so its first card is Today (late ones first, then today's)
- * and its second is Coming up, the next `days` dates after today with an open
- * reminder due on them.
+ * The Calendar's pane has the selected day; Reminders has no selected day, so
+ * its card is Today (late ones first, then today's). `later`, the next `days`
+ * dates after today with an open reminder due, was a second card, Coming up;
+ * the owner dropped that card (2026-12-27) and no screen draws it now.
  *
  * CARRY-OVER: `overdue` here is the calendar's carried rows of today (mind-core
  * day.ts) for the folders given; CalMind's carry-over gate
@@ -23,7 +23,7 @@
  *   - Within a day: untimed first, then by time, then the list's own order
  *     (the calendar's day rule, so the two panes agree). Late ones sort by
  *     due date first, oldest at the top.
- *   - Coming up has no horizon: a reminder two months out is still the next
+ *   - `later` has no horizon: a reminder two months out is still the next
  *     thing coming when nothing nearer is.
  */
 import type { AnyRec, Rec } from './types';
@@ -42,7 +42,7 @@ export type RemindersAhead = {
 export type RemindersAheadOpts = {
   /** Keep only reminders in these folders; absent keeps every folder. */
   folders?: ReadonlySet<string> | readonly string[] | null;
-  /** How many dates Coming up holds (5, as the Calendar's does). */
+  /** How many dates `later` holds (5). */
   days?: number;
 };
 
