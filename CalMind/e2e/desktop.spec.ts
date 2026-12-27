@@ -61,7 +61,9 @@ test('at 1280×820 the sidebar and a detail pane with the edit form', async ({ p
   await expect(page.getByTestId('wide-rest').getByTestId('quick-add')).toBeVisible();
   await expect(page.getByTestId('wide-main').getByTestId('quick-add')).toHaveCount(0);
   await page.setViewportSize(NARROW_WIDE);
-  await expect(page.getByTestId('quick-add')).toHaveCount(1);
+  // There is one quick add before and after: wait for it to have moved.
+  await expect(page.getByTestId('wide-rest')).toHaveCount(0);
+  await expect(page.getByTestId('wide-main').getByTestId('quick-add')).toBeVisible();
   const bar = (await page.getByTestId('wide-main').getByTestId('suite-topbar').first().boundingBox())!;
   const add = (await page.getByTestId('quick-add').boundingBox())!;
   const addBar = (await page.getByTestId('quick-add-bar').boundingBox())!;

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bearer, enroll, uniqueUser } from './account';
-import { cardBoxes, comingUp, enterQuick, settle } from './panehelpers';
+import { cardBoxes, comingUp, enterQuick, settle, signup } from './panehelpers';
 import { API } from './port';
 
 /**
@@ -184,6 +184,28 @@ test('leaving edit mode, narrow windows and an account with no notes', async ({ 
   await enroll(other, uniqueUser('ne'));
   await other.getByTestId('tab-notes').click();
   await expect(other.getByTestId('notes-pane-add')).toBeVisible();
-  if (await other.getByTestId('note-row').count() === 0) await expect(other.getByTestId('notes-pane-recent')).toHaveCount(0);
+  await expect(other.getByTestId('head-fold-General')).toBeVisible();
+  await expect(other.getByTestId('note-row')).toHaveCount(0);
+  await expect(other.getByTestId('notes-pane-recent')).toHaveCount(0);
   await empty.close();
+});
+
+test('on a phone, Back from a note searched for on Notes still goes to the tab before Notes', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 900 });
+  await signup(page);
+  await page.getByTestId('tab-notes').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('note-title').fill('Garden plan');
+  await page.getByTestId('note-all').click();
+  await page.getByTestId('tab-reminders').click();
+  await page.getByTestId('tab-notes').click();
+  await expect(page.getByTestId('note-row')).toHaveCount(1);
+  await page.getByTestId('topbar-sync').click();
+  await page.getByTestId('menu-search').click();
+  await page.getByTestId('search-field').fill('garden');
+  await page.getByTestId('search-row').click();
+  await expect(page.getByTestId('note-title')).toHaveValue('Garden plan');
+  await page.getByTestId('note-back').click();
+  await expect(page.getByTestId('note-title')).toHaveCount(0);
+  await expect(page.getByTestId('pick-reminders'), 'back on Reminders').toBeVisible();
 });

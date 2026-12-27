@@ -14,9 +14,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import { recentNotes, writtenLabel, type AnyRec, type Rec } from '@calmind/core';
 import { themed, T } from '../theme';
-import { Scroll } from '../ui';
 import { PageGlyph } from './KindIcons';
 import { PaneCard } from './PaneCard';
+import { RestingScroll } from './RestingScroll';
 import { openNote, publishOpenNote, useOpenNoteId } from './opennote';
 import { setRestingPane, type RestingPane } from './restpane';
 
@@ -70,9 +70,9 @@ export function useNotesPane({ on, recs, folders, today, openId, onOpen }: {
           </>}
         >
           {(onContent) => (
-            <Scroll style={s.scroll} contentContainerStyle={s.inner} onContentSizeChange={(_w: number, h: number) => onContent(h)}>
+            <RestingScroll contentContainerStyle={s.inner} onContentSizeChange={(_w: number, h: number) => onContent(h)}>
               {rows.map((r) => <RecentRow key={r.id} {...r} />)}
-            </Scroll>
+            </RestingScroll>
           )}
         </PaneCard>
       ) : null,
@@ -101,7 +101,6 @@ function RecentRow({ id, title, color, when }: Row) {
 
 const s = themed(() => StyleSheet.create({
   title: { color: T.text, fontSize: 15, fontWeight: '500' },
-  scroll: { flexGrow: 0, flexShrink: 1 },
   // The rows' words start on the header icon's line; the open row's fill reaches 8 past them.
   inner: { padding: 6 },
   // The focus ring goes inside: the rows touch.

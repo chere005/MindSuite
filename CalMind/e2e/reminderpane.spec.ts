@@ -169,6 +169,13 @@ test('a short window keeps Today in place, and the open reminder scrolls inside 
   await toReminders(page);
   await seedReminders(page);
   const row = page.getByTestId('rem-pane-today').getByTestId('rem-today-row').first();
+  const last = page.getByTestId('rem-pane-today').getByTestId('rem-today-row').last();
+  // A row opens on a double-click as on one click, and no word of it is selected.
+  const first = (await row.boundingBox())!;
+  await page.mouse.dblclick(first.x + 60, first.y + first.height / 2);
+  await expect(page.getByTestId('rem-pane-editor')).toBeVisible();
+  expect(await page.evaluate(() => String(getSelection()))).toBe('');
+  await page.keyboard.press('Escape');
   for (const height of [1000, 700, 560]) {
     await page.setViewportSize({ width: 1280, height });
     await settle(page, REM_CARD_IDS);
@@ -180,6 +187,16 @@ test('a short window keeps Today in place, and the open reminder scrolls inside 
     expect(open['rem-pane-today']!.y, `h${height}`).toBe(before['rem-pane-today']!.y);
     expect(open['rem-pane-today']!.height, `h${height}: Today's minimum`).toBeGreaterThanOrEqual(Math.min(149, before['rem-pane-today']!.height));
     await expect(row, `h${height}: the row clicked is still there`).toBeInViewport({ ratio: 1 });
+    // The last row, which a short card cuts away, is scrolled into view when it is the one opened.
+    const top = open['rem-pane-editor']!.y;
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('rem-pane-editor')).toHaveCount(0);
+    await settle(page, REM_CARD_IDS);
+    await last.click();
+    await expect(page.getByTestId('rem-pane-editor')).toBeVisible();
+    await expect(last, `h${height}: so is the last one`).toBeInViewport({ ratio: 0.95 });
+    await settle(page, REM_CARD_IDS);
+    expect((await cardBoxes(page, REM_CARD_IDS))['rem-pane-editor']!.y).toBe(top);
     const save = page.getByTestId('wide-detail').getByText('Save', { exact: true });
     await save.scrollIntoViewIfNeeded();
     await expect(save, `h${height}: Save is reached`).toBeInViewport({ ratio: 1 });

@@ -56,6 +56,7 @@ import { ItemSheet, ReadOnlySheet, type ReadOnlyView } from '../components/Detai
 import { useWide } from '../components/WideFrame';
 import { setRestingPane, type RestingPane } from '../components/restpane';
 import { PaneCard } from '../components/PaneCard';
+import { RestingScroll, paneRow } from '../components/RestingScroll';
 import { paneColors } from '../components/panecolors';
 import { WideMonth, WEEKDAYS, type CellLine } from '../components/WideMonth';
 import { useSwipeLeft } from '../components/swiperow';
@@ -616,12 +617,15 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     setModal({ mode: 'edit', kind, rec });
   };
   const dateWord = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  /** An imported event has no record; this names its row in the day card. */
+  const subRow = (o: (typeof subOccs)[number]) => `sub:${o.subId}:${o.occ.uid}:${o.occ.time ?? ''}`;
   const openSub = (d: string, o: (typeof subOccs)[number]) => {
     const sub = visibleSubs.find((x) => x.id === o.subId);
     const where = !sub ? 'where it comes from' : subSourceLabel(sub.payload) === 'Google' ? 'Google Calendar' : subSourceLabel(sub.payload) === 'CalDAV' ? 'the CalDAV calendar it comes from' : 'the calendar it is linked from';
     setModal(null);
     setDay(d);
     setRo({
+      row: subRow(o),
       heading: 'Imported event',
       title: o.occ.title,
       swatch: o.color,
@@ -638,6 +642,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     setModal(null);
     setDay(d);
     setRo({
+      row: n.id,
       heading: 'Recipe',
       title: n.payload.title,
       rows: [{ label: 'Planned', value: dateWord(d) }],
@@ -773,10 +778,13 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     // The edit cluster and the parked delete cover the row's text with the
     // surface the panel sits on: the page's on the phone, the pane card's in the pane.
     const cover = inPane ? { backgroundColor: paneColors().card } : null;
+    // In the pane, a row an item opens from says so: the card scrolls to it.
+    const Body = inPane ? RestingScroll : Scroll;
+    const rowRef = (id: string) => (inPane ? paneRow(id) : undefined);
     return (
-      <Scroll
+      <Body
         testID={inPane ? 'cal-day-scroll' : undefined}
-        style={inPane ? s.panelInPane : [s.panel, wide && s.panelWide]}
+        style={inPane ? undefined : [s.panel, wide && s.panelWide]}
         contentContainerStyle={s.panelWrap}
         // The pane card budgets its room from the content's own height.
         onContentSizeChange={onContent ? (_w: number, h: number) => onContent(h) : undefined}
@@ -810,7 +818,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           </Pressable>
         )}
         {!folded.has('events') && items.events.map((e) => (
-          <View key={e.id} {...swipe.handlersFor(e.id)} style={[s.row, s.rowNoSelect]}>
+          <View key={e.id} ref={rowRef(e.id)} {...swipe.handlersFor(e.id)} style={[s.row, s.rowNoSelect]}>
             <View style={s.dayMark}><View style={[s.dayDot, { backgroundColor: calById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} /></View>
             <Pressable testID="dp-ev-body" style={s.rowBodyFlex} onPress={() => (wide ? openEdit(day, 'event', e) : rowPress(e.id))} onLongPress={() => setPanelEdit(true)} delayLongPress={350}>
               {/* One line, elided — the last row kind still wrapping after
@@ -851,7 +859,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           </Pressable>
         )}
         {!folded.has('events:@') && sharedItems.events.map((e) => (
-          <View key={`sh${e.id}`} style={s.row}>
+          <View key={`sh${e.id}`} ref={rowRef(e.id)} style={s.row}>
             <View style={s.dayMark}><View style={[s.dayDot, { backgroundColor: sharedCalById.get(e.payload.calendarId)?.color ?? T.folderBlue }]} /></View>
             {/* A partner's row opens in the item sheet on a tap, and the
                 sheet saves it back to THEIR store (the owner, 2026-09-15: "modify
@@ -875,7 +883,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           </Pressable>
         )}
         {!folded.has('events:sub') && subDay.map((o, i) => (
-          <View key={`sub${o.subId}-${o.occ.uid}-${i}`} style={s.row} testID="dp-sub-row">
+          <View key={`sub${o.subId}-${o.occ.uid}-${i}`} ref={rowRef(subRow(o))} style={s.row} testID="dp-sub-row">
             <View style={s.dayMark}><View style={[s.dayDot, { backgroundColor: o.color }]} /></View>
             {/* No press, no edit cluster, no swipe: read-only is the DESIGN
                 (the owner: "i just want read only access"), not a gap. */}
@@ -902,7 +910,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           </Pressable>
         )}
         {!folded.has('reminders') && myReminders.map(({ rec: r, overdue, rider }) => (
-          <View key={r.id} {...swipe.handlersFor(r.id)} style={[s.row, s.rowNoSelect, rolledId === r.id && s.rowRolled]}>
+          <View key={r.id} ref={rowRef(r.id)} {...swipe.handlersFor(r.id)} style={[s.row, s.rowNoSelect, rolledId === r.id && s.rowRolled]}>
             <View style={s.dayMark}><ReminderCheck testID="day-tick" label={r.payload.text} checked={r.payload.done} compact overdue={overdue}
               onPress={() => tick(r, day)} /></View>
             {/* testID for the no-shift spec: this is the flex child the edit
@@ -949,7 +957,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           </Pressable>
         )}
         {!folded.has('reminders:@') && theirReminders.map(({ rec: r, overdue }) => (
-          <View key={`sh${r.id}`} style={s.row}>
+          <View key={`sh${r.id}`} ref={rowRef(r.id)} style={s.row}>
             <View style={s.dayMark}><ReminderCheck testID="shared-day-tick" label={r.payload.text} checked={shTick.done(r)} compact overdue={overdue}
               onPress={() => shTick.tick(r, day)} /></View>
             <Pressable testID="shared-reminder-row" style={s.rowBodyFlex} onPress={() => setModal({ mode: 'edit', kind: 'reminder', rec: r })}>
@@ -972,7 +980,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           </Pressable>
         )}
         {!folded.has('notes') && items.notes.map((n) => (
-          <View key={n.id} {...swipe.handlersFor(n.id)} style={[s.row, s.rowNoSelect]}>
+          <View key={n.id} ref={rowRef(n.id)} {...swipe.handlersFor(n.id)} style={[s.row, s.rowNoSelect]}>
             <View style={s.dayMark}><Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text></View>
             {/* the owner: tapping a note here goes straight into EDITING it, not
                 to a read view and not to the notes list. A note on a day is
@@ -1018,7 +1026,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           </Pressable>
         )}
         {!folded.has('notes:@') && sharedItems.notes.map((n) => (
-          <View key={`sh${n.id}`} style={s.row}>
+          <View key={`sh${n.id}`} ref={rowRef(n.id)} style={s.row}>
             <View style={s.dayMark}><Text step="keep" style={[s.markGlyph, { color: T.dim }]}>▤</Text></View>
             <Pressable testID="shared-note-row" style={s.rowBodyFlex} onPress={() => setModal({ mode: 'edit', kind: 'note', rec: n })}>
               <Text step="keep" numberOfLines={1} style={[s.dayText, list.dayItem]}>{n.payload.title}</Text>
@@ -1044,7 +1052,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           </Pressable>
         )}
         {!folded.has('recipes') && chefDay.map((n) => (
-          <View key={`chef${n.id}`} style={s.row}>
+          <View key={`chef${n.id}`} ref={rowRef(n.id)} style={s.row}>
             <View style={s.dayMark}><ChefHatGlyph color={T.accent} size={14} /></View>
             <Pressable
               testID="dp-chef-row"
@@ -1063,7 +1071,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
           <Text style={s.empty}>Nothing on this day</Text>
         )}
         </EditExit>
-      </Scroll>
+      </Body>
     );
   };
   /**
@@ -1260,7 +1268,6 @@ const s = themed(() => StyleSheet.create({
   // The grid fills the space between the sidebar and the resting day pane;
   // a width cap only left a dead gap beside the pane.
   wideGridCap: { flex: 1, minHeight: 0, width: '100%' },
-  panelInPane: { flexGrow: 0, flexShrink: 1 },
   panelWide: { flexGrow: 0, flexShrink: 0, flexBasis: 150, height: 150 },
   // userSelect none: a swipe across the cell numbers must never start a
   // text selection — on web a selection TERMINATES the pan mid-gesture.

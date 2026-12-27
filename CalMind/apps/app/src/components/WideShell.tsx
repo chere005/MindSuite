@@ -16,8 +16,8 @@
  * (PaneCard, panecards.ts): quick add, the section's resting card (Calendar:
  * the selected day; Reminders: Today; Notes: Recently edited), and under it
  * the open item's editor (the owner, 2026-12-27). The resting card stays where
- * it is when an item opens; in a short window the editor scrolls inside its
- * card. Each section hands over its own resting card through restpane.ts.
+ * it is when an item opens, and the editor's top does not depend on its form;
+ * in a short window the editor scrolls inside its card. Each section hands over its own resting card through restpane.ts.
  */
 import { RING, ringPad } from '../ring';
 import React, { useEffect, useRef, useState } from 'react';
@@ -124,21 +124,19 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   const add = useQuickAddState();
 
   // The pane's height budget: the well's height, the Add card's, and the
-  // natural height of the resting card and the open item, each reported by its
-  // card from its content (not its drawn box), so it is the same however short
-  // the card is cut and the plan never chases its own output.
+  // natural height of the resting card, reported from its content (not its
+  // drawn box), so it is the same however short the card is cut and the plan
+  // never chases its own output. The open item's form is not measured: nothing
+  // may move because of its height.
   const [wellH, setWellH] = useState(0);
   const [addH, setAddH] = useState(ADD_ESTIMATE);
-  // The last item's, until the one just opened has been measured: a good
-  // guess, corrected a frame later.
-  const [editorNatural, setEditorNatural] = useState<number | null>(null);
   const [dayNatural, setDayNatural] = useState(DAY_MIN);
   const plan = wellH > 0
     ? planPane({
       avail: wellH - 2 * PANE_PAD,
       gap: PANE_GAP,
       add: addH,
-      editor: detail.item ? { natural: editorNatural } : null,
+      editor: !!detail.item,
       // Reminders and Notes may have no card, so only the Calendar reserves
       // its day before its screen has handed one over (a reserved card that
       // never draws would squeeze an open editor for a frame).
@@ -148,7 +146,7 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
 
   const quickAdd = <QuickAdd tab={section} onNoteCreated={(id) => { setQuery(''); onNoteCreated(id); }} state={add} paneIds={ids} onHeight={setAddH} />;
   const item = detail.item;
-  const editor = item && ((onContent: (h: number) => void) => <DetailBody item={item} onContent={onContent} />);
+  const editor = item && <DetailBody item={item} />;
 
   // Esc closes the pane (web), unless a picker or menu window is open over it.
   // One listener for the screen's life, reading the CURRENT close through a
@@ -167,7 +165,7 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  // A double-click that began in one card, or on the list, never acts in another card (doublepress.ts).
+  // A double-click that began in one card, or on the list, never acts on the rest of the pane (doublepress.ts).
   // For the shell's life: a pane that opens under the first click is there for the second.
   const well = useRef<View | null>(null);
   useEffect(() => (Platform.OS === 'web' ? guardCards(() => well.current as unknown as HTMLElement | null) : undefined), []);
@@ -211,7 +209,6 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
                 headProps={ids?.editorHead}
                 header={<Text accessibilityRole="header" style={s.paneEditTitle}>{detail.item?.type === 'edit' ? 'Editing' : 'Read-only'}</Text>}
                 maxHeight={cardsPane ? plan?.editorMax : undefined}
-                onNatural={cardsPane ? setEditorNatural : undefined}
               >
                 {editor}
               </PaneCard>

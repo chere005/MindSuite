@@ -19,9 +19,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import { remindersAhead, type Rec, type RemindersAhead } from '@calmind/core';
 import { themed, T } from '../theme';
-import { Scroll } from '../ui';
 import { TickBoxGlyph } from './KindIcons';
 import { PaneCard } from './PaneCard';
+import { RestingScroll, paneRow } from './RestingScroll';
 import { setRestingPane, type RestingPane } from './restpane';
 import { dueChip, shownKey } from './reminderrows';
 
@@ -61,7 +61,7 @@ export function useReminderPane({ on, recs, folders, today, clock24, onOpen }: {
       if (r) open.current(r as ReminderRec);
     };
     const row = (r: ReminderRec, chip: string, late = false) => (
-      <Pressable key={r.id} testID="rem-today-row" onPress={() => openId(r.id)} style={s.row}>
+      <Pressable key={r.id} ref={paneRow(r.id)} testID="rem-today-row" onPress={() => openId(r.id)} style={s.row}>
         <TickBoxGlyph size={14} color={late ? T.overdue : T.dim} />
         <Text numberOfLines={1} style={s.rowText}>{r.payload.text}</Text>
         {chip !== '' && <Text testID="rem-pane-due" style={[s.chip, late && s.chipLate]}>{chip}</Text>}
@@ -89,9 +89,8 @@ export function useReminderPane({ on, recs, folders, today, clock24, onOpen }: {
           </>}
         >
           {(onContent) => (
-            <Scroll
+            <RestingScroll
               testID="rem-today-scroll"
-              style={s.scroll}
               contentContainerStyle={s.inner}
               onContentSizeChange={(_w: number, h: number) => onContent(h)}
             >
@@ -107,14 +106,14 @@ export function useReminderPane({ on, recs, folders, today, clock24, onOpen }: {
                   {ahead.today.map((r) => row(r, when(r, false)))}
                 </View>
               )}
-            </Scroll>
+            </RestingScroll>
           )}
         </PaneCard>
       ) : null,
     };
     // `shown` stands for `ahead`'s content; `ahead` itself is a new object on every store write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, today, clock24]);
+  }, [shown, clock24]);
   useEffect(() => { setRestingPane(pane); }, [pane]);
   useEffect(() => () => setRestingPane(null), []);
 }
@@ -122,7 +121,6 @@ export function useReminderPane({ on, recs, folders, today, clock24, onOpen }: {
 const s = themed(() => StyleSheet.create({
   title: { color: T.text, fontSize: 15, fontWeight: '500' },
   count: { color: T.dim, fontSize: 13, fontVariant: ['tabular-nums'], marginLeft: 'auto' },
-  scroll: { flexGrow: 0, flexShrink: 1 },
   inner: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 8 },
   group: { gap: 2 },
   head: { paddingTop: 10, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: T.lineSoft },

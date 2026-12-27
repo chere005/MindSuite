@@ -589,23 +589,24 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
     return cancelBodyFocus;
   }, [openId, setBodyEditing]);
   // Another screen (the Add tab) created a note — land in its editor, as prod does.
-  // One asked for while this screen was already up (the wide pane's Add card, a
-  // search from here) came from no other tab: its Back is the list.
+  // On a wide window, one asked for while this screen was already up (the pane's
+  // Add card, a search from here) came from no other tab: its Back is the list.
+  // A phone's Back goes to the tab before Notes, as it always has.
+  const { wide, detailBeside } = useWide();
   const wasUp = React.useRef(false);
   React.useEffect(() => {
     if (openNoteId) {
       freshEdit.current = openNoteId;
-      cameFromTab.current = !wasUp.current;
+      cameFromTab.current = !(wide && wasUp.current);
       setOpenId(openNoteId);
       onOpenConsumed?.();
     }
     wasUp.current = true;
-  }, [openNoteId, onOpenConsumed]);
+  }, [openNoteId, onOpenConsumed, wide]);
 
   // The pane beside this screen on a wide window: the notes written last, there
   // whichever of the views below is drawn. A row opens as a row of the list
   // does, from the list or straight from another open note.
-  const { wide, detailBeside } = useWide();
   useNotesPane({
     on: wide && detailBeside,
     recs,

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { DAY_MIN } from '../apps/app/src/components/panecards';
+import { DAY_MIN, EDITOR_ROOM } from '../apps/app/src/components/panecards';
 import { LONG_TITLES, RING, cardBoxes, comingUp, enterQuick, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, subscribeTeamSync, useTheme, type Box } from './panehelpers';
 
 /**
@@ -12,14 +12,16 @@ import { LONG_TITLES, RING, cardBoxes, comingUp, enterQuick, mdIn, openFirstEven
  * pane with real gestures at several window heights and holds: every card is a
  * bordered surface set apart from its neighbours by a gap and, inside, a rule
  * under its header, in a dark and a light theme; opening an item leaves the
- * day card where it was, at its minimum height or more; and in a short window
- * the editor scrolls inside its own card. Last, Notes' column of the same kind.
+ * day card where it was, at its minimum height or more; the editor's card
+ * starts at one place whatever form is in it, and stays there as the form
+ * grows; and in a short window the editor scrolls inside its own card. Last, Notes' column of the same kind.
  */
 /**
  * What the owner sees: cards 12px apart and 12px in from the well's edge. Spelled
  * out here rather than read from the app, so changing the app's numbers cannot
- * quietly change the check with them. The height rule's own parameter (the
- * day's minimum) is the app's: the rule is what is under test there.
+ * quietly change the check with them. The height rule's own parameters (the
+ * day's minimum, the room it leaves the editor) are the app's: the rule is what
+ * is under test there.
  */
 const PANE_GAP = 12;
 const PANE_PAD = 12;
@@ -204,6 +206,7 @@ test('at any window height an open event leaves the day card where it was, and w
     ['reminder', page.getByTestId('dp-rem-body').filter({ hasText: 'Renew the parking permit' })],
     ['read-only event', page.getByTestId('dp-sub-body').filter({ hasText: 'Team sync' })],
   ];
+  const editorTop: Record<number, number> = {};
   for (const [name, row] of items) {
     for (const height of [520, 640, 720, 820, 900, 1200, 1400]) {
       const at = `${name} h${height}`;
@@ -220,12 +223,17 @@ test('at any window height an open event leaves the day card where it was, and w
       expect(boxes['cal-pane-add'], `${at}: Add has not moved`).toEqual(before['cal-pane-add']);
       expect(day.y, `${at}: the day has not moved`).toBe(before['cal-pane-day']!.y);
       expect(day.height, `${at}: the day keeps its minimum`).toBeGreaterThanOrEqual(DAY_MIN - 1);
-      // The editor is cut only by the day's minimum, and the day only by the editor's whole form.
+      // One place for every form, tall or short.
+      editorTop[height] ??= boxes['cal-pane-editor']!.y;
+      expect(boxes['cal-pane-editor']!.y, `${at}: the editor starts where it does for the others`).toBe(editorTop[height]);
+      await expect(row, `${at}: the row it was opened from shows`).toBeInViewport({ ratio: 0.95 });
+      // The editor is cut only by the day's minimum, and the day only by the room it leaves for a form.
       const cutBy = await clippedBy(page, 'cal-pane-editor');
       if (cutBy > 1) expect(day.height, `${at}: a form that scrolls has all the day can give`).toBeLessThanOrEqual(DAY_MIN + 1);
-      if (day.height < dayWhole - 1) {
-        const left = well.y + well.height - PANE_PAD - (boxes['cal-pane-editor']!.y + boxes['cal-pane-editor']!.height);
-        expect(left, `${at}: no room wasted while the day is cut`).toBeLessThanOrEqual(2);
+      if (day.height < dayWhole - 1 && day.height > DAY_MIN + 1) {
+        const room = well.y + well.height - PANE_PAD - boxes['cal-pane-editor']!.y;
+        expect(room, `${at}: the day is cut to leave the fixed room, no more`).toBeLessThanOrEqual(EDITOR_ROOM + 1);
+        expect(room).toBeGreaterThanOrEqual(EDITOR_ROOM - 1);
       }
       if (height >= 1200) expect(cutBy, `${at}: the form is whole`).toBeLessThanOrEqual(1);
       await page.keyboard.press('Escape');
@@ -233,6 +241,51 @@ test('at any window height an open event leaves the day card where it was, and w
       await settle(page);
       expect(await cardBoxes(page), `${at}: closing puts the day back`).toEqual(before);
     }
+  }
+});
+
+test('a form that grows or shrinks under the pointer moves nothing: + Time, + End, + Repeat, and back', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signup(page);
+  await seedDays(page);
+  await page.getByTestId('quick-kind-event').click();
+  await page.getByTestId('quick-add').fill('Block party');
+  await enterQuick(page.getByTestId('quick-add'));
+  const editor = page.getByTestId('cal-pane-editor');
+  const row = page.getByTestId('dp-ev-body').filter({ hasText: 'Block party' });
+  const y = async (l: Locator) => (await l.boundingBox())!.y;
+  for (const height of [820, 900, 1200]) {
+    await resize(page, { width: 1440, height });
+    await row.click();
+    await expect(editor).toBeVisible();
+    await settle(page);
+    const was = await cardBoxes(page);
+    const date = await y(editor.getByTestId('item-date'));
+    // The pointer goes to the button once and stays; what takes the button's place is the row it opened.
+    const press = async (button: Locator, became: Locator) => {
+      const b = (await button.boundingBox())!;
+      const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+      await page.mouse.click(at.x, at.y);
+      await expect(became).toBeVisible();
+      await settle(page);
+      const now = await cardBoxes(page);
+      expect(now['cal-pane-editor']!.y, `h${height}: the Editing card's top`).toBe(was['cal-pane-editor']!.y);
+      expect(now['cal-pane-day'], `h${height}: the day card`).toEqual(was['cal-pane-day']);
+      expect(await y(editor.getByTestId('item-date')), `h${height}: the rows over the button`).toBe(date);
+      const c = (await became.boundingBox())!;
+      expect(Math.abs(c.y + c.height / 2 - at.y), `h${height}: its row is where the button was`).toBeLessThanOrEqual(4);
+    };
+    const label = (t: string) => editor.getByText(t, { exact: true });
+    await press(label('+ Time'), label('Time'));
+    await press(label('+ End'), label('End'));
+    await press(label('+ Repeat'), label('every'));
+    if (height === 1200) expect((await cardBoxes(page))['cal-pane-editor']!.height, 'the form did grow').toBeGreaterThan(was['cal-pane-editor']!.height + 40);
+    await press(editor.getByLabel('Remove repeat'), label('+ Repeat'));
+    await press(editor.getByLabel('Remove end'), label('+ End'));
+    await press(editor.getByLabel('Remove', { exact: true }), label('+ Time'));
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
   }
 });
 
@@ -287,6 +340,39 @@ test('a double-click on the day card never acts on the form that opened under it
   });
   await page.waitForTimeout(300);
   await expect(editor, 'the second press opened nothing').toHaveCount(0);
+
+  // Closing where the bare well is left: the second press selects none of the nearest card's words.
+  const selected = () => page.evaluate(() => String(getSelection()));
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await settle(page);
+  for (const [open, label] of [['dp-ev-body', 'Cancel'], ['dp-ev-body', 'Save'], ['dp-sub-body', 'Close']] as const) {
+    await page.getByTestId(open).first().click();
+    await expect(editor).toBeVisible();
+    await settle(page);
+    const b = (await editor.getByText(label, { exact: true }).boundingBox())!;
+    const p = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    await twice(p.x, p.y, async () => {
+      await expect(editor).toHaveCount(0);
+      expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.getAttribute('data-testid'), [p.x, p.y]), `${label}: the well is under it`).toBe('cal-pane-cards');
+    });
+    expect(await selected(), `${label}: no words selected`).toBe('');
+  }
+  // Nor does a double-click on the well itself, or on a row, its own or an imported one.
+  const pane = (await page.getByTestId('cal-pane-cards').boundingBox())!;
+  await page.mouse.dblclick(pane.x + pane.width / 2, pane.y + pane.height - 40);
+  expect(await selected()).toBe('');
+  for (const id of ['dp-ev-body', 'dp-sub-body']) {
+    const r = (await page.getByTestId(id).first().boundingBox())!;
+    await page.mouse.dblclick(r.x + 20, r.y + r.height / 2);
+    expect(await selected(), `${id}: no words selected`).toBe('');
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+  // Words in the pane can still be selected on purpose: the read-only event's.
+  await page.getByTestId('dp-sub-body').first().click();
+  await settle(page);
+  await page.getByTestId('detail-title').dblclick({ position: { x: 10, y: 8 } });
+  expect((await selected()).trim()).toBe('Team');
 });
 
 test('a window too short for the form: the editor card scrolls inside, and Save is still reachable', async ({ page }) => {
@@ -348,6 +434,31 @@ test('a busy day: the day card gives up height and scrolls inside while the edit
   await expect(last).toBeInViewport({ ratio: 1 });
   // And the card it scrolled in is still where it was, and inside the well.
   expect(await cardBoxes(page)).toEqual(boxes);
+
+  // A shorter window: a row the opened card would cut away is scrolled into view inside it.
+  await page.keyboard.press('Escape');
+  await resize(page, { width: 1440, height: 820 });
+  const top = page.getByTestId('dp-ev-body').first();
+  const low = page.getByTestId('dp-ev-body').nth(9);
+  await page.getByTestId('cal-day-scroll').evaluate((el) => { el.scrollTop = 0; });
+  await expect(low).toBeInViewport({ ratio: 1 });
+  await low.click();
+  await expect(page.getByTestId('cal-pane-editor')).toBeVisible();
+  await expect(low, 'the opened row shows').toBeInViewport({ ratio: 0.95 });
+  await expect(top, 'the card was cut and scrolled').not.toBeInViewport();
+  // The scroll is the reader's again: the form growing does not take it back.
+  const day = await scrollerCentre(page, 'cal-pane-day');
+  await page.mouse.move(day.x, day.y);
+  await page.mouse.wheel(0, -2000);
+  await expect(top).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('cal-pane-editor').getByText('+ Repeat', { exact: true }).click();
+  await settle(page);
+  await expect(top).toBeInViewport({ ratio: 1 });
+  // Opened from the grid while another is open: its row comes into view too.
+  await page.getByTestId('cal-day-scroll').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(top).not.toBeInViewport();
+  await page.getByTestId('cell-line').filter({ hasText: (await top.innerText()).trim() }).first().click();
+  await expect(top).toBeInViewport({ ratio: 0.95 });
 });
 
 test('Esc and the editor\'s own buttons close its card and leave the others where they are', async ({ page }) => {

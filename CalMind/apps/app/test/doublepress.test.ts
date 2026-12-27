@@ -1,6 +1,6 @@
-/** A double-click acts only in the card it began in (components/doublepress.ts). */
+/** A double-click acts, in the pane, only in the card it began in (components/doublepress.ts). */
 import { describe, expect, test } from 'vitest';
-import { DOUBLE_MS, DOUBLE_PX, strayPress, type Press } from '../src/components/doublepress';
+import { DOUBLE_MS, DOUBLE_PX, WELL, strayPress, type Press } from '../src/components/doublepress';
 
 const day = {};
 const editor = {};
@@ -12,6 +12,13 @@ describe('strayPress', () => {
     expect(strayPress(first, then({}))).toBe(true);
     // Begun outside the pane: on the list a card slid over.
     expect(strayPress({ ...first, where: null }, then({}))).toBe(true);
+  });
+  test('so is one landing on the bare well, wherever it began', () => {
+    for (const where of [day, WELL, null]) expect(strayPress({ ...first, where }, then({ where: WELL }))).toBe(true);
+    expect(strayPress({ ...first, where: WELL }, then({ where: day }))).toBe(true);
+  });
+  test('outside the pane is not the guard\'s business', () => {
+    expect(strayPress(first, then({ where: null }))).toBe(false);
   });
   test('a double-click inside one card is its own business', () => {
     expect(strayPress(first, then({ where: day }))).toBe(false);

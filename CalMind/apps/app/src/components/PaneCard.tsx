@@ -44,7 +44,6 @@ export function PaneCard({
   headProps,
   maxHeight,
   onHeight,
-  onNatural,
   children,
 }: {
   /** The card a section's screen supplies: its room comes from the shell. */
@@ -59,13 +58,7 @@ export function PaneCard({
   maxHeight?: number;
   /** The card's drawn height, as laid out (the Add card's: it is never cut). */
   onHeight?: (h: number) => void;
-  /**
-   * The card's natural height (header, content, border), for a card whose
-   * room the shell decides itself: the editor's. Its content, not its drawn
-   * box, so it is the same however short the card is cut.
-   */
-  onNatural?: (h: number) => void;
-  /** A function gets `onContent`, to hand to the body scroll's onContentSizeChange. */
+  /** The resting card's is a function: it gets `onContent`, to hand to its scroll's onContentSizeChange. */
   children: React.ReactNode | ((onContent: (h: number) => void) => React.ReactNode);
 }) {
   const ctx = useContext(PaneCardsCtx);
@@ -78,10 +71,8 @@ export function PaneCard({
   const natural = bodyH === null || (header !== undefined && headH === 0) ? null : Math.ceil(headH + bodyH) + edges;
   const { report } = ctx;
   useEffect(() => {
-    if (natural === null) return;
-    if (resting) report(natural);
-    onNatural?.(natural);
-  }, [resting, natural, report, onNatural]);
+    if (resting && natural !== null) report(natural);
+  }, [resting, natural, report]);
   const edit = tone === 'edit' && !bare;
   const pc = paneColors();
   return (
