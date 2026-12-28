@@ -53,3 +53,13 @@ export const navRow = (page: Page, id: 'nav-folder' | 'nav-section' | 'nav-note'
   page.getByTestId('wide-navigator').getByTestId(id).filter({ has: page.getByText(name, { exact: true }) });
 /** The highlighted row. */
 export const navCurrent = (page: Page) => page.getByTestId('wide-navigator').locator('[aria-current="true"]');
+
+/** Draw the text as a phone's setting would: each element that holds words of its own. */
+export const enlarge = (page: Page, scale: number) => scale === 1 ? Promise.resolve() : page.evaluate((scale) => {
+  const own = [...document.querySelectorAll<HTMLElement>('div[dir], span, input')].filter((el) => el.tagName === 'INPUT' || [...el.childNodes].some((n) => n.nodeType === 3));
+  const sizes = own.map((el) => { const s = getComputedStyle(el); return [parseFloat(s.fontSize), parseFloat(s.lineHeight)] as const; });
+  own.forEach((el, i) => {
+    el.style.fontSize = `${sizes[i]![0] * scale}px`;
+    if (sizes[i]![1]) el.style.lineHeight = `${sizes[i]![1] * scale}px`;
+  });
+}, scale);

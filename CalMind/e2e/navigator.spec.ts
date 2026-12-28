@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { sessionBearer } from './account';
-import { LONG_FOLDER, LONG_NOTE, LONG_SECTION, navCurrent, navRow, seedNavigator } from './navhelpers';
-import { partnerOf } from './partner';
+import { bearer, sessionBearer } from './account';
+import { LONG_FOLDER, LONG_NOTE, LONG_SECTION, enlarge, navCurrent, navRow, seedNavigator } from './navhelpers';
+import { partnerOf, sync } from './partner';
 import { API } from './port';
 
 /**
@@ -224,6 +224,67 @@ test('Reminders: by keyboard, from a search, and in a sidebar too short for it',
   const nav = (await page.getByTestId('wide-navigator').boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual(nav.y);
   await expect(page.getByTestId('tab-habits')).toBeInViewport({ ratio: 1 });
+});
+
+test('Reminders: a folded folder is marked for its section, and the focus outlives the row it is on', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize(WIDE);
+  const user = await seedNavigator(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+  // Folded, the folder stands for the section in view; unfolded, the section has the mark back.
+  await navRow(page, 'nav-section', 'Waiting on others').click();
+  await landed(page, 'head-sec-Waiting on others', 16);
+  const fill = await navCurrent(page).evaluate((el) => getComputedStyle(el).backgroundColor);
+  await button('Fold Work').click();
+  await expect(navCurrent(page)).toHaveCount(1);
+  await expect(navCurrent(page)).toHaveText('Work23');
+  await expect(navCurrent(page)).toHaveCSS('background-color', fill);
+  await wheelList(page, -20_000);
+  await expect(navCurrent(page), 'and gives it up as the list scrolls on').toHaveAttribute('data-testid', 'nav-section');
+  await navRow(page, 'nav-folder', 'Work').click();
+  await expect(navCurrent(page)).toHaveText('Work23');
+  await button('Unfold Work').click();
+  await expect(navCurrent(page)).toHaveText('This sprint12');
+
+  // Another device deletes the focused section: the next row takes the focus. Then its folder: a row that is left.
+  const token = await bearer(page.request, user);
+  const have = await sync(page, token, []);
+  const gone = async (id: string) => { const r = have.find((x) => x.id === id)!; await sync(page, token, [{ ...r, updated: Date.now(), deleted: true }]); };
+  await navRow(page, 'nav-section', 'Waiting on others').focus();
+  await gone('navrsec11');
+  await expect(navRow(page, 'nav-section', 'Waiting on others')).toHaveCount(0, { timeout: 40_000 });
+  await expect(navRow(page, 'nav-section', 'Later')).toBeFocused();
+  // One that goes while the focus is elsewhere takes nothing with it.
+  await page.getByTestId('wide-search').focus();
+  await gone('navrsec02');
+  await expect(navRow(page, 'nav-section', 'Someday')).toHaveCount(0, { timeout: 40_000 });
+  await expect(page.getByTestId('wide-search')).toBeFocused();
+  // Nothing left to list: the section's own button.
+  await navRow(page, 'nav-section', 'Later').focus();
+  const prefs = (await sync(page, token, [])).find((r) => r.id === 'prefs_reminders')!;
+  await sync(page, token, [{ ...prefs, updated: Date.now(), payload: { ...prefs.payload, lastView: 'all', hidden: have.filter((r) => r.type === 'folder').map((r) => r.id) } }]);
+  await expect(page.getByTestId('nav-folder')).toHaveCount(0, { timeout: 40_000 });
+  await expect(page.getByTestId('tab-reminders')).toBeFocused();
+});
+
+test('the navigator\'s arrows stand beside their names at a larger text', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize(WIDE);
+  await seedNavigator(page);
+  await page.getByTestId('tab-notes').click();
+  await expect(page.getByTestId('nav-section-fold').first()).toBeVisible();
+  for (const scale of [1, 2]) {
+    await enlarge(page, scale);
+    const rows = await page.getByTestId('wide-navigator').evaluate((el) => [...el.querySelectorAll('[data-testid$="-fold"]')].map((arrow) => {
+      const mid = (x: Element) => { const r = x.getBoundingClientRect(); return r.y + r.height / 2; };
+      const name = arrow.nextElementSibling!.querySelector('div[dir]')!;
+      return { tall: arrow.parentElement!.getBoundingClientRect().height, off: Math.abs(mid(arrow.querySelector('svg')!) - mid(name)) };
+    }));
+    expect(rows.length).toBeGreaterThan(6);
+    expect(Math.max(...rows.map((r) => r.off)), `arrow and name at ${scale}x`).toBeLessThanOrEqual(0.5);
+    expect(rows[0]!.tall).toBe(scale === 1 ? 34 : 48);
+  }
 });
 
 test('Notes: a section opens to its notes, a note opens from there and is marked, and a section goes back to the list', async ({ page }) => {

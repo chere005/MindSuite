@@ -9,9 +9,9 @@ import { StyleSheet, View } from 'react-native';
 import type { NavFolder, NavNote, NavSection } from '@calmind/core';
 import { T } from '../theme';
 import { ChefHatGlyph } from './KindIcons';
-import { jumpTo, useIsCurrentSection, useKeptIds } from './navpane';
+import { jumpTo, useHoldsCurrent, useIsCurrentSection, useKeptIds } from './navpane';
 import { openNote, useOpenNoteId } from './opennote';
-import { NavHeading, NavRow } from './WideNavRows';
+import { NavHeading, NavList, NavRow } from './WideNavRows';
 
 /** `from` of the recipes MealMind keeps, marked with its hat as in the list. */
 export const FROM_CHEF = 'MealMind';
@@ -30,15 +30,11 @@ export function WideListNav({ section, folders }: { section: 'reminders' | 'note
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note, folder?.key, home?.key]);
   return (
-    <View style={s.list}>
+    <NavList section={section} style={s.list}>
       {folders.map((f) => (
         <View key={f.key} style={s.folder}>
-          <NavHeading
-            name={f.name} color={f.color} edge={f.count} from={f.from}
-            mark={f.from === FROM_CHEF ? <View accessibilityLabel="From MealMind"><ChefHatGlyph color={T.gold} size={14} /></View> : undefined}
-            fold={{ open: !shut.has(f.key), onPress: () => setShut(f.key, !shut.has(f.key)) }}
-            onPress={() => jumpTo({ key: f.key, folder: f.key })}
-          />
+          <FolderHeading folder={f} reading={note !== null}
+            fold={{ open: !shut.has(f.key), onPress: () => setShut(f.key, !shut.has(f.key)) }} />
           {!shut.has(f.key) && f.sections.map((x) => (
             <React.Fragment key={x.key}>
               <SectionRow section={x} folder={f.key} reading={note !== null}
@@ -48,7 +44,20 @@ export function WideListNav({ section, folders }: { section: 'reminders' | 'note
           ))}
         </View>
       ))}
-    </View>
+    </NavList>
+  );
+}
+
+/** Folded, it stands for its sections: highlighted while one of them is in view. */
+function FolderHeading({ folder: f, reading, fold }: { folder: NavFolder; reading: boolean; fold: { open: boolean; onPress: () => void } }) {
+  const holds = useHoldsCurrent(f.sections);
+  return (
+    <NavHeading
+      name={f.name} color={f.color} edge={f.count} from={f.from} on={holds && !fold.open && !reading}
+      mark={f.from === FROM_CHEF ? <View accessibilityLabel="From MealMind"><ChefHatGlyph color={T.gold} size={14} /></View> : undefined}
+      fold={fold}
+      onPress={() => jumpTo({ key: f.key, folder: f.key })}
+    />
   );
 }
 

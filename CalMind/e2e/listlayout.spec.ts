@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { bearer, enroll, uniqueUser } from './account';
+import { enlarge } from './navhelpers';
 import { day, partnerOf, rid, sync, type Rec } from './partner';
 import { BASE } from './port';
 
@@ -58,16 +59,6 @@ async function fill(page: Page, user: string) {
   for (const [i, name] of ['Stretch', 'Read twenty pages before bed'].entries()) add('habit', { name, sectionId: habits.id, ord: `a${i}` });
   await sync(page, token, recs);
 }
-
-/** Draw the text as a phone's setting would: each element that holds words of its own. */
-const enlarge = (page: Page, scale: number) => scale === 1 ? Promise.resolve() : page.evaluate((scale) => {
-  const own = [...document.querySelectorAll<HTMLElement>('div[dir], span, input')].filter((el) => el.tagName === 'INPUT' || [...el.childNodes].some((n) => n.nodeType === 3));
-  const sizes = own.map((el) => { const s = getComputedStyle(el); return [parseFloat(s.fontSize), parseFloat(s.lineHeight)] as const; });
-  own.forEach((el, i) => {
-    el.style.fontSize = `${sizes[i]![0] * scale}px`;
-    if (sizes[i]![1]) el.style.lineHeight = `${sizes[i]![1] * scale}px`;
-  });
-}, scale);
 
 type Drawn = {
   left: number; center: number; top: number; right: number; bottom: number; middle: number;

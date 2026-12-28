@@ -52,6 +52,10 @@ export function setCurrentSection(key: string | null) {
 /** Only the row it stops or starts being true for redraws. */
 export const useIsCurrentSection = (key: string): boolean => useSyncExternalStore(subscribe, () => current === key);
 
+/** Whether it is one of these. */
+export const useHoldsCurrent = (rows: readonly { key: string }[]): boolean =>
+  useSyncExternalStore(subscribe, () => current !== null && rows.some((x) => x.key === current));
+
 export function jumpTo(to: Jump) {
   if (!jumper) return;
   asked++;
@@ -92,8 +96,16 @@ function load(key: string) {
   AsyncStorage.getItem(key).then(done, () => done(null));
 }
 
+/** One per key for the app's life: React subscribes again whenever it is handed another function. */
+const keptSubscribe = new Map<string, typeof subscribe>();
+function subscribeKept(key: string) {
+  let to = keptSubscribe.get(key);
+  if (!to) keptSubscribe.set(key, to = (f) => { load(key); return subscribe(f); });
+  return to;
+}
+
 export function useKeptIds(key: string): [ReadonlySet<string>, (id: string, on: boolean) => void] {
-  const ids = useSyncExternalStore((f) => { load(key); return subscribe(f); }, () => kept.get(key)?.ids ?? NONE);
+  const ids = useSyncExternalStore(subscribeKept(key), () => kept.get(key)?.ids ?? NONE);
   return [ids, (id, on) => {
     load(key);
     const mine = kept.get(key)!;

@@ -9,7 +9,7 @@ export const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() 
 let made = 0;
 export const rid = (p: string) => `${p}ll${String(++made).padStart(8, '0')}`;
 
-export type Rec = { id: string; type: string; updated: number; payload: Record<string, unknown> };
+export type Rec = { id: string; type: string; updated: number; deleted?: boolean; payload: Record<string, unknown> };
 
 export async function sync(page: Page, token: string, changes: Rec[]) {
   const res = await page.request.post(API, { headers: { Authorization: `Bearer ${token}` }, data: { action: 'sync', cursor: 0, changes } });

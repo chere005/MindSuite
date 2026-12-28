@@ -9,11 +9,11 @@
  * level down. Focus rings go inside: rows stand 2 apart.
  */
 import React, { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from '../Typography';
 import { themed, T } from '../theme';
 import { Chevron } from './Chevron';
-import { navScroll } from './navpane';
+import { navScroll, type Navigator } from './navpane';
 import { rowOffset } from './panecards';
 import { placeIn } from './scrollplace';
 
@@ -33,6 +33,45 @@ function useReveal(on: boolean) {
   return row;
 }
 
+/** What Tab stops at and a click acts on, the arrows aside. */
+const ROWS = '[role="button"]:not([aria-expanded])';
+
+/**
+ * Holds a navigator's rows, and the keyboard's place among them. A row can go
+ * away under the focus (its section deleted on another device), which leaves
+ * the focus on the page: then the nearest row that is left takes it, or with
+ * none left the open section's button. Web only. A class, because only
+ * getSnapshotBeforeUpdate sees the rows while the old ones still stand.
+ */
+export class NavList extends React.Component<{ section: Navigator['section']; style: StyleProp<ViewStyle>; children: React.ReactNode }> {
+  private host = React.createRef<View>();
+
+  override getSnapshotBeforeUpdate(): { rows: HTMLElement[]; at: number } | null {
+    const host = this.host.current as unknown as HTMLElement | null;
+    if (Platform.OS !== 'web' || !host) return null;
+    const held = document.activeElement;
+    if (!held || held === host || !host.contains(held)) return null;
+    // An arrow that is focused counts here, for where it stands.
+    const rows = [...host.querySelectorAll<HTMLElement>('[role="button"]')].filter((el) => el === held || el.matches(ROWS));
+    return { rows, at: rows.indexOf(held as HTMLElement) };
+  }
+
+  override componentDidUpdate(_p: unknown, _s: unknown, was: ReturnType<NavList['getSnapshotBeforeUpdate']>) {
+    if (!was || was.rows[was.at]?.isConnected !== false) return;
+    for (let far = 1; far < was.rows.length; far++) {
+      const next = [was.rows[was.at + far], was.rows[was.at - far]].find((el) => el?.isConnected);
+      if (next) { next.focus(); return; }
+    }
+    // The rows that stood there are all gone; others may have come.
+    const other = (this.host.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>(ROWS);
+    (other ?? document.querySelector<HTMLElement>(`[data-testid="tab-${this.props.section}"]`))?.focus();
+  }
+
+  override render() {
+    return <View ref={this.host} style={this.props.style}>{this.props.children}</View>;
+  }
+}
+
 const Edge = ({ text, on = false }: { text?: string | number | null | undefined; on?: boolean }) =>
   (text ? <Text style={[s.edge, on && s.textOn]}>{text}</Text> : null);
 
@@ -44,7 +83,8 @@ function Arrow({ fold, label, style, testID }: { fold: Fold; label: string; styl
   );
 }
 
-export function NavHeading({ name, color, edge, from, mark, fold, onPress }: {
+/** `on` is for a folded one that hides the highlighted row: it wears the mark meanwhile. */
+export function NavHeading({ name, color, edge, from, mark, on = false, fold, onPress }: {
   name: string;
   /** The square before the name. */
   color?: string;
@@ -52,17 +92,20 @@ export function NavHeading({ name, color, edge, from, mark, fold, onPress }: {
   edge?: string | number | null;
   /** Whose it is, in words or as a mark. */
   from?: string | undefined; mark?: React.ReactNode;
+  on?: boolean;
   fold: Fold; onPress: () => void;
 }) {
+  const row = useReveal(on);
   return (
-    <View style={s.heading}>
+    <View ref={row} collapsable={false} style={s.heading}>
       <Arrow testID="nav-folder-fold" fold={fold} label={`${fold.open ? 'Fold' : 'Unfold'} ${name}`} style={s.headingArrow} />
-      <Pressable testID="nav-folder" accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.headingMain, pressed && s.pressed]}>
+      <Pressable testID="nav-folder" accessibilityRole="button" aria-current={on ? 'true' : undefined} onPress={onPress}
+        style={({ pressed }) => [s.headingMain, on && s.rowOn, pressed && !on && s.pressed]}>
         {color !== undefined && <View style={[s.square, { backgroundColor: color }]} />}
         <Text numberOfLines={1} style={s.headingText}>{name}</Text>
-        {mark ?? (from !== undefined && <Text numberOfLines={1} style={s.from}>{from}</Text>)}
+        {mark ?? (from !== undefined && <Text numberOfLines={1} style={[s.from, on && s.textOn]}>{from}</Text>)}
         <View style={s.space} />
-        <Edge text={edge} />
+        <Edge text={edge} on={on} />
       </Pressable>
     </View>
   );
@@ -105,7 +148,8 @@ const s = themed(() => StyleSheet.create({
   square: { width: 12, height: 12, borderRadius: 3 },
   // The drawn arrow is centred in the last 20 of its box; the rest is reach into the margin.
   // It lies over the row's own button, which runs the whole width: a focus ring starting at the words would cut them.
-  arrow: { position: 'absolute', top: 0, zIndex: 1, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 10, outlineOffset: -2 },
+  // As tall as the row, which grows with a larger text.
+  arrow: { position: 'absolute', top: 0, bottom: 0, zIndex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 10, outlineOffset: -2 },
   headingArrow: { left: -6, width: 26, paddingLeft: 6 },
   rowArrow: { left: 12, width: 32, paddingLeft: 12 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 34 },
