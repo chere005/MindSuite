@@ -21,10 +21,15 @@ export async function pushed(page: Page): Promise<void> {
 /** Stop the app's clock, so a window of its time (the 2 s grace after a tick) stays open until `page.clock.runFor`. `page.clock.install()` comes before the page loads. */
 export const freeze = (page: Page): Promise<void> => page.clock.pauseAt(new Date(Date.now() + 10_000));
 
-/** Two real clicks that the app dates at the same instant: its double tap is two within 300 ms of `Date.now`. */
+/**
+ * Two real clicks that the app dates at the same instant: its double tap is two within 300 ms of `Date.now`. Not `dblclick()`:
+ * that selects the word under it on the second press, and react-native-web drops a press whose selection is announced before
+ * the release, as it is on a busy machine.
+ */
 export async function doubleTap(at: Locator): Promise<void> {
   const page = at.page();
   await at.evaluate(() => { const now = Date.now(); Object.assign(window, { realNow: Date.now }); Date.now = () => now; });
-  await at.dblclick();
+  await at.click();
+  await at.click();
   await page.evaluate(() => { Date.now = (window as unknown as { realNow: () => number }).realNow; });
 }
