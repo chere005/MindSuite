@@ -317,6 +317,7 @@ test('Notes: a section opens to its notes, a note opens from there and is marked
   await expect(page.getByTestId('note-body-edit')).toHaveCount(0);
   await expect(navCurrent(page)).toHaveCount(1);
   await expect(navCurrent(page)).toHaveText('Waiting item 3');
+  const fill = await navCurrent(page).evaluate((el) => getComputedStyle(el).backgroundColor);
   await expect(navRow(page, 'nav-note', 'Waiting item 3')).toBeFocused();
   // On to the next by keyboard.
   await page.keyboard.press('Tab');
@@ -325,6 +326,15 @@ test('Notes: a section opens to its notes, a note opens from there and is marked
   await expect(navRow(page, 'nav-note', 'Waiting item 4')).toBeFocused();
   // A new title is the row's.
   await page.getByTestId('note-title').fill('Waiting for the plumber');
+  await expect(navCurrent(page)).toHaveText('Waiting for the plumber');
+  // Its folder folded, the heading wears the mark, and gives it back.
+  await page.getByRole('button', { name: 'Fold Work', exact: true }).click();
+  await expect(navCurrent(page)).toHaveCount(1);
+  await expect(navCurrent(page)).toHaveText('Work23');
+  await expect(navCurrent(page)).toHaveAttribute('data-testid', 'nav-folder');
+  expect(await navCurrent(page).evaluate((el) => getComputedStyle(el).backgroundColor), 'the fill of a marked row').toBe(fill);
+  await page.getByRole('button', { name: 'Unfold Work', exact: true }).click();
+  await expect(navCurrent(page)).toHaveCount(1);
   await expect(navCurrent(page)).toHaveText('Waiting for the plumber');
   // Folded away by hand, it stays away while the note is open.
   await hide('Waiting on others').click();

@@ -9,7 +9,7 @@
  */
 import { RING, ringPad } from '../ring';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import {
   byRecOrd,
@@ -25,7 +25,7 @@ import {
 import { useStore } from '../store';
 import { themed, APP_PALETTES, APP_PALETTES_SHARED, T } from '../theme';
 import { SwatchTray } from './SwatchTray';
-import { CircleBtn, ConfirmDelete, Field, Pill, Scroll, WebHitSlop } from '../ui';
+import { CircleBtn, ConfirmDelete, Field, noSteal, Pill, Scroll, WebHitSlop } from '../ui';
 import { Dropdown } from './Dropdown';
 import { ordForMove, useRowDrag } from './rowdrag';
 
@@ -92,14 +92,25 @@ export function FolderManager({ app, onClose, under }: {
 
   const pal = APP_PALETTES[app];
 
-  const commitRename = (f: Rec<'folder'>) => {
+  /** Keeps the name being typed; every way out of its field but Escape comes here. False when it was refused. */
+  const keepName = (): boolean => {
     setRenaming(null);
+    const f = folders.find((x) => x.id === renaming);
+    if (!f || renameText.trim() === '') return true;
     const res = renameFolder(recs, f.id, renameText);
     if ('error' in res) {
-      if (renameText.trim() !== '' && renameText.trim() !== f.payload.name) flash(res.error);
-      return;
+      flash(res.error);
+      return false;
     }
     mutate((e) => res.put.forEach((r) => e.put(r)));
+    return true;
+  };
+  /** A refused name keeps the window open, which says why. */
+  const leave = () => {
+    if (!keepName()) return;
+    // A name typed in what `under` draws is kept when its field loses the focus.
+    if (renaming === null) Keyboard.dismiss();
+    onClose();
   };
 
   const remove = (f: Rec<'folder'>) => {
@@ -114,7 +125,7 @@ export function FolderManager({ app, onClose, under }: {
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <View style={s.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close folders" />
+        <Pressable {...noSteal} style={StyleSheet.absoluteFill} onPress={leave} accessibilityLabel="Close folders" />
         <View style={s.card}>
           <Scroll contentContainerStyle={s.scroll}>
             <Text style={s.h2}>Folders</Text>
@@ -135,8 +146,8 @@ export function FolderManager({ app, onClose, under }: {
                     onChangeText={setRenameText}
                     autoFocus
                     style={s.renameField}
-                    onBlur={() => commitRename(f)}
-                    onSubmitEditing={() => commitRename(f)}
+                    onBlur={keepName}
+                    onSubmitEditing={keepName}
                   />
                 ) : (
                   <Text style={s.rowText}>
@@ -146,7 +157,11 @@ export function FolderManager({ app, onClose, under }: {
                 )}
                 {!f.payload.rideAlong && (
                   <>
-                    <CircleBtn glyph="✎" label="Edit" size={26} onPress={() => { setRenaming(f.id); setRenameText(f.payload.name); }} />
+                    <CircleBtn glyph="✎" label="Edit" size={26} onPress={() => {
+                      keepName();
+                      // A row's own pencil ends its typing, as Enter does.
+                      if (renaming !== f.id) { setRenaming(f.id); setRenameText(f.payload.name); }
+                    }} />
                     <ConfirmDelete testID="mgr-del" onDelete={() => remove(f)} />
                   </>
                 )}
@@ -184,7 +199,7 @@ export function FolderManager({ app, onClose, under }: {
             <Text style={s.hint}>Deleting a folder keeps its items — they move to the default for new items.</Text>
             {err !== '' && <Text style={s.err}>{err}</Text>}
             <View style={s.doneRow}>
-              <Pill label="Done" primary onPress={onClose} />
+              <Pill label="Done" primary onPress={leave} />
             </View>
           </Scroll>
         </View>

@@ -132,7 +132,7 @@ export function DrawnGlyph({ glyph, size, color }: { glyph: string; size: number
  * no such default to prevent, so callers arm onPressIn instead (wired to
  * touchstart below, which fires before any blur).
  */
-const noSteal =
+export const noSteal =
   Platform.OS === 'web' ? ({ onMouseDown: (e: { preventDefault(): void }) => e.preventDefault() } as object) : null;
 
 /**

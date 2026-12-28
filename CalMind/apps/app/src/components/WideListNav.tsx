@@ -33,7 +33,7 @@ export function WideListNav({ section, folders }: { section: 'reminders' | 'note
     <NavList section={section} style={s.list}>
       {folders.map((f) => (
         <View key={f.key} style={s.folder}>
-          <FolderHeading folder={f} reading={note !== null}
+          <FolderHeading folder={f} note={note}
             fold={{ open: !shut.has(f.key), onPress: () => setShut(f.key, !shut.has(f.key)) }} />
           {!shut.has(f.key) && f.sections.map((x) => (
             <React.Fragment key={x.key}>
@@ -48,12 +48,13 @@ export function WideListNav({ section, folders }: { section: 'reminders' | 'note
   );
 }
 
-/** Folded, it stands for its sections: highlighted while one of them is in view. */
-function FolderHeading({ folder: f, reading, fold }: { folder: NavFolder; reading: boolean; fold: { open: boolean; onPress: () => void } }) {
-  const holds = useHoldsCurrent(f.sections);
+/** Folded, it stands for what is in it: highlighted while the open note, or with none open the section in view, is one of its own. */
+function FolderHeading({ folder: f, note, fold }: { folder: NavFolder; note: string | null; fold: { open: boolean; onPress: () => void } }) {
+  const inView = useHoldsCurrent(f.sections);
+  const holds = note === null ? inView : f.sections.some((x) => x.notes.some((n) => n.key === note));
   return (
     <NavHeading
-      name={f.name} color={f.color} edge={f.count} from={f.from} on={holds && !fold.open && !reading}
+      name={f.name} color={f.color} edge={f.count} from={f.from} on={holds && !fold.open}
       mark={f.from === FROM_CHEF ? <View accessibilityLabel="From MealMind"><ChefHatGlyph color={T.gold} size={14} /></View> : undefined}
       fold={fold}
       onPress={() => jumpTo({ key: f.key, folder: f.key })}

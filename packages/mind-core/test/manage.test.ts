@@ -179,6 +179,20 @@ describe('habit sections — delete keeps the habits', () => {
     if ('error' in res) throw new Error(res.error);
     expect((res.put.find((r) => r.id === 'h1') as Rec<'habit'>).payload.sectionId).toBe('s1');
   });
+
+  it('deleting the only one shown shows them all again, and no other delete touches what is hidden', () => {
+    const three = [hs('s1', 'A'), hs('s2', 'B'), hs('s3', 'C')];
+    const prefsAfter = (hidden: string[], gone: string) => {
+      const res = deleteHabitSection([...three, prefsPut([], 'habits', { hidden })], gone);
+      if ('error' in res) throw new Error(res.error);
+      return res.put.filter((r) => r.type === 'pref').map((r) => (r as Rec<'pref'>).payload.hidden);
+    };
+    expect(prefsAfter(['s1', 's3'], 's2')).toEqual([[]]);
+    expect(prefsAfter(['s1', 's3'], 's1')).toEqual([]);
+    expect(prefsAfter(['s1'], 's2')).toEqual([]);
+    // Every box unticked by hand stays so.
+    expect(prefsAfter(['s1', 's2', 's3'], 's2')).toEqual([]);
+  });
 });
 
 describe('the habits drag — rows between sections, sections among themselves', () => {

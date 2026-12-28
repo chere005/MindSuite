@@ -230,6 +230,111 @@ for (const [size, viewport] of SIZES) {
       await expect(page.getByLabel('Rename FOLDER 02')).toBeVisible();
     });
 
+    test('the keys and the wheel leave the page behind the window alone', async ({ page }) => {
+      await seedManage(page, 14);
+      await page.getByTestId('tab-calendar').click();
+      const days = () => page.getByTestId('cal-cell').evaluateAll((all) => all.map((c) => c.textContent!.match(/^\d+/)?.[0]).join(' '));
+      const was = await days();
+      await page.getByTestId('pick-calendar').click();
+      await page.getByTestId('manage-calendars-row').click();
+      await expect(win(page)).toBeVisible();
+      for (const at of [page.getByTestId('mgr-default-calendars'), page.getByTestId('mgr-close')]) {
+        await at.focus();
+        for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'PageUp']) await page.keyboard.press(key);
+      }
+      for (const [x, y] of [[4, viewport.height / 2], [viewport.width / 2, viewport.height / 2]] as const) {
+        await page.mouse.move(x, y);
+        for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 2_000);
+      }
+      await page.waitForTimeout(500);
+      expect(await days()).toBe(was);
+      // The same key does move it once the window has gone.
+      await page.keyboard.press('Escape');
+      await expect(win(page)).toHaveCount(0);
+      await page.keyboard.press('ArrowLeft');
+      await expect.poll(days).not.toBe(was);
+    });
+
+    test('so it is in the windows for Notes\' folders and for Habits\' sections', async ({ page }) => {
+      test.setTimeout(120_000);
+      const { have, write } = await account(page);
+      const section = (id: string, name: string) => ({ id, type: 'habitsection', payload: { name, color: '#7dc2ed', ord: `z${id}` } });
+      await write([...['Ant', 'Bee', 'Cat'].flatMap((n) => folder(`me${n}`, n, 'notes')), ...['Ant', 'Bee', 'Cat'].map((n) => section(`mehs${n}`, n))]);
+      await reload(page);
+      for (const [app, row, type] of [['notes', 'Manage folders…', 'folder'], ['habits', 'Manage sections…', 'habitsection']] as const) {
+        const open = async () => {
+          await page.getByTestId(`tab-${app}`).click();
+          await page.getByTestId(`pick-${app}`).click();
+          await modal(page).getByText(row, { exact: true }).click();
+          await expect(modal(page).getByText('Cat', { exact: true })).toBeVisible();
+        };
+        // The seeded ones are the last three.
+        const pencil = async (i: number) => modal(page).getByLabel('Edit', { exact: true }).nth(await modal(page).getByLabel('Edit', { exact: true }).count() - 3 + i);
+        const field = modal(page).locator('input:focus');
+        const done = () => modal(page).getByText('Done', { exact: true }).click();
+        const backdrop = () => page.mouse.click(4, viewport.height / 2);
+        const gone = () => expect(page.locator('[aria-modal="true"]')).toHaveCount(0);
+        const stored = (name: string, how: string) => expect.poll(async () => (await have()).some((r) => r.type === type && r.payload.name === name), { message: `${type}, ${how}` }).toBe(true);
+        let was = 'Ant';
+        for (const [how, leave] of [
+          ['another pencil', async () => (await pencil(1)).click()],
+          ['its own pencil', async () => (await pencil(0)).click()],
+          ['Done', done],
+          ['the backdrop', backdrop],
+        ] as const) {
+          if (await page.locator('[aria-modal="true"]').count() === 0) await open();
+          await (await pencil(0)).click();
+          await expect(field, how).toHaveValue(was);
+          was = `${app} by ${how}`;
+          await field.fill(was);
+          await leave();
+          if (how === 'another pencil') await expect(field, 'which now types there').toHaveValue('Bee');
+          else if (how === 'its own pencil') await expect(modal(page).getByText(was, { exact: true })).toBeVisible();
+          else await gone();
+          await stored(was, how);
+        }
+        // One that cannot be kept says so, whichever way it is left.
+        await open();
+        for (const leave of [done, backdrop]) {
+          await (await pencil(1)).click();
+          await field.fill('cat');
+          await leave();
+          await expect(modal(page).getByText('that name is taken')).toBeVisible();
+          await expect(modal(page).getByText('Bee', { exact: true })).toBeVisible();
+        }
+        // Another row's cross leaves it alone.
+        await (await pencil(1)).click();
+        await field.fill('Bumblebee');
+        const cross = modal(page).getByLabel(/^(Delete|Confirm delete)$/).last();
+        await cross.click();
+        await cross.click();
+        await expect(modal(page).getByText('Cat', { exact: true })).toHaveCount(0);
+        await expect(field).toHaveValue('Bumblebee');
+        await page.keyboard.press('Enter');
+        await stored('Bumblebee', 'after a cross');
+        await done();
+        await gone();
+      }
+    });
+
+    test('deleting the one Habits section that shows brings the others back', async ({ page }) => {
+      const { have, write } = await account(page);
+      await write(['Ant', 'Bee'].map((n) => ({ id: `mehs${n}`, type: 'habitsection', payload: { name: n, color: '#7dc2ed', ord: `z${n}` } })));
+      await reload(page);
+      await page.getByTestId('tab-habits').click();
+      await page.getByTestId('pick-habits').click();
+      await page.getByTestId('msec-only-Bee').click();
+      const heads = page.getByTestId(/^hsec-name-/);
+      await expect(heads).toHaveText(['Bee']);
+      await page.getByTestId('pick-habits').click();
+      await modal(page).getByText('Manage sections…', { exact: true }).click();
+      await modal(page).getByLabel('Delete', { exact: true }).last().click();
+      await modal(page).getByLabel('Confirm delete', { exact: true }).click();
+      await modal(page).getByText('Done', { exact: true }).click();
+      await expect(heads.filter({ hasText: 'Ant' })).toBeVisible();
+      await expect.poll(async () => (await prefs(have, 'habits')).hidden).toEqual([]);
+    });
+
     test('a cross deletes at its second press, soon after the first, and at no other', async ({ page }) => {
       await signup(page);
       await openWindow(page, 'calendars');
@@ -331,6 +436,55 @@ for (const [size, viewport] of SIZES) {
         await expect(heading, lastView).toBeVisible({ timeout: 10_000 });
       }
     });
+  });
+}
+
+/** What a click on the middle of each of these would miss: off the screen, or under something else. */
+const missed = (all: Locator) => all.evaluateAll((els) => els.map((el) => {
+  const b = el.getBoundingClientRect();
+  const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+  const name = (el as HTMLElement).dataset.testid ?? el.getAttribute('aria-label') ?? el.textContent!;
+  return b.top < 0 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth ? `${name} is off the screen` : top && el.contains(top) ? '' : `${name} is covered by "${top?.textContent?.slice(0, 30)}"`;
+}).filter(Boolean));
+
+for (const width of [1440, 390]) {
+  test(`in a window 320 tall and ${width} wide everything in it can be reached`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: 844 });
+    await seedManage(page, 6);
+    await page.setViewportSize({ width, height: 320 });
+    for (const column of ['reminders', 'calendars'] as const) {
+      await openWindow(page, column);
+      const opener = page.getByTestId(`mgr-default-${column}`);
+      await expect(opener).toBeFocused();
+      for (const id of ['mgr-close', 'remfolders-done']) expect(await missed(page.getByTestId(id)), column).toEqual([]);
+      await expect(opener).toBeInViewport({ ratio: 1 });
+      await opener.click();
+      await expect(modal(page).locator('[aria-current="true"]')).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+      // By keyboard each control comes into view.
+      const stops = await win(page).locator('button, input, [tabindex="0"]').count();
+      for (let i = 0; i < stops; i++) {
+        await page.keyboard.press('Tab');
+        expect(await missed(page.locator(':focus')), `${column}, Tab ${i + 1}`).toEqual([]);
+      }
+      // The last row's colours, and on a folder its menu.
+      const col = page.getByTestId(`manage-${column}`);
+      const swatch = col.getByLabel(/^Color of/).last();
+      await swatch.scrollIntoViewIfNeeded();
+      await swatch.click();
+      expect(await missed(page.getByLabel(/^Color \d+$/)), column).toEqual([]);
+      await page.keyboard.press('Escape');
+      if (column === 'reminders') {
+        const button = col.getByTestId(/^remmode-/).last();
+        await button.scrollIntoViewIfNeeded();
+        await button.click();
+        expect(await missed(page.getByTestId(/^trimode-/))).toEqual([]);
+        await page.keyboard.press('Escape');
+      }
+      await page.keyboard.press('Escape');
+      await expect(win(page)).toHaveCount(0);
+    }
   });
 }
 

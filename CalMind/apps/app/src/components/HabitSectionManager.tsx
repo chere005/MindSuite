@@ -11,7 +11,7 @@ import { Text } from '../Typography';
 import { byRecOrd, deleteHabitSection, newId, ordBetween, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, APP_PALETTES, T } from '../theme';
-import { CircleBtn, ConfirmDelete, Field, Pill, Scroll, WebHitSlop } from '../ui';
+import { CircleBtn, ConfirmDelete, Field, noSteal, Pill, PopupCard, Scroll, WebHitSlop } from '../ui';
 import { SwatchTray } from './SwatchTray';
 import { ordForMove, useRowDrag } from './rowdrag';
 
@@ -57,21 +57,27 @@ export function HabitSectionManager({ onClose }: { onClose: () => void }) {
     });
   };
 
-  const commitRename = (sec: Rec<'habitsection'>) => {
+  /** Keeps the name being typed; every way out of its field but Escape comes here. False when it was refused. */
+  const keepName = (): boolean => {
     setRenaming(null);
+    const sec = sections.find((s) => s.id === renaming);
     const name = renameText.trim();
-    if (name === '' || name === sec.payload.name) return;
+    if (!sec || name === '' || name === sec.payload.name) return true;
     if (sections.some((s) => s.id !== sec.id && s.payload.name.trim().toLowerCase() === name.toLowerCase())) {
       flash('that name is taken');
-      return;
+      return false;
     }
     mutate((e) => e.put({ ...sec, payload: { ...sec.payload, name } }));
+    return true;
   };
+  /** A refused name keeps the window open, which says why. */
+  const leave = () => { if (keepName()) onClose(); };
 
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose}>
-        <Pressable style={s.card} onPress={() => {}}>
+      <View style={s.backdrop}>
+        <Pressable {...noSteal} style={StyleSheet.absoluteFill} onPress={leave} accessibilityLabel="Close sections" />
+        <PopupCard style={s.card}>
           <Scroll contentContainerStyle={s.scroll}>
             <Text style={s.h2}>Sections</Text>
             <View style={s.addRow}>
@@ -100,13 +106,17 @@ export function HabitSectionManager({ onClose }: { onClose: () => void }) {
                     onChangeText={setRenameText}
                     autoFocus
                     style={s.renameField}
-                    onBlur={() => commitRename(sec)}
-                    onSubmitEditing={() => commitRename(sec)}
+                    onBlur={keepName}
+                    onSubmitEditing={keepName}
                   />
                 ) : (
                   <Text style={s.rowText}>{sec.payload.name}</Text>
                 )}
-                <CircleBtn glyph="✎" label="Edit" size={26} onPress={() => { setRenaming(sec.id); setRenameText(sec.payload.name); }} />
+                <CircleBtn glyph="✎" label="Edit" size={26} onPress={() => {
+                  keepName();
+                  // A row's own pencil ends its typing, as Enter does.
+                  if (renaming !== sec.id) { setRenaming(sec.id); setRenameText(sec.payload.name); }
+                }} />
                 <ConfirmDelete
                   onDelete={() => {
                     const res = deleteHabitSection(recs, sec.id);
@@ -123,11 +133,11 @@ export function HabitSectionManager({ onClose }: { onClose: () => void }) {
             {drag.slot === sections.length && <View style={s.dropLine} />}
             {err !== '' && <Text style={s.err}>{err}</Text>}
             <View style={s.doneRow}>
-              <Pill label="Done" primary onPress={onClose} />
+              <Pill label="Done" primary onPress={leave} />
             </View>
           </Scroll>
-        </Pressable>
-      </Pressable>
+        </PopupCard>
+      </View>
     </Modal>
   );
 }

@@ -159,7 +159,8 @@ export function deleteCalendar(recs: AnyRec[], calendarId: string): ManageResult
 // ---------------------------------------------------------------- habit sections
 
 /** Deleting a habit section keeps its habits — they move to the first
- *  remaining section. The last section stays, as everywhere else. */
+ *  remaining section. The last section stays, as everywhere else. Deleting the
+ *  only one shown brings the page back to All, not to a blank one. */
 export function deleteHabitSection(recs: AnyRec[], sectionId: string): ManageResult {
   const sections = of(recs, 'habitsection').sort(byRecOrd);
   const target = sections.find((s) => s.id === sectionId);
@@ -172,6 +173,9 @@ export function deleteHabitSection(recs: AnyRec[], sectionId: string): ManageRes
       put.push({ ...h, payload: { ...h.payload, sectionId: dest.id } });
     }
   }
+  const hidden = prefsOf(recs, 'habits').hidden ?? [];
+  const shown = sections.filter((s) => !hidden.includes(s.id));
+  if (shown.length === 1 && shown[0] === target) put.push(prefsPut(recs, 'habits', { hidden: [] }));
   return { put };
 }
 
