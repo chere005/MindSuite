@@ -18,4 +18,6 @@ process.env.TZ = 'America/Chicago';
 // Worker threads, not forked processes: process start-up dominated the run. They
 // share this process, so the TZ pin above holds; a test that changes process-wide
 // state (env, TZ, cwd) would leak to other files here, and none does.
-export default { test: { pool: 'threads' } };
+// testTimeout only catches a hang. The fuzzed suites take a second or two alone and passed vitest's 5 s on a busy build
+// machine, which stopped a release (2026-12-28). No test here judges speed by it.
+export default { test: { pool: 'threads', testTimeout: 30_000 } };

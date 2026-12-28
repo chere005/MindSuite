@@ -20,6 +20,8 @@ import { defineConfig } from 'vitest/config';
 // suite (the app-owned tests only).
 export default defineConfig({
   test: {
+    // For a hang, not for speed: see packages/mind-core/vitest.config.ts.
+    testTimeout: 30_000,
     projects: [
       { extends: true, test: { name: 'calmind-core', include: ['test/**/*.test.ts'] } },
       '../../../packages/mind-core',
