@@ -788,7 +788,9 @@ const s = themed(() => StyleSheet.create({
   nameColWide: { flexGrow: 0, flexShrink: 0, flexBasis: NAME_COL_WIDE, width: NAME_COL_WIDE },
   dayColWide: { width: DAY_COL_WIDE },
   habitRowWide: { paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: T.lineSoft },
-  nameBoxWide: { flex: 1, minWidth: 0, paddingVertical: 8, paddingLeft: 42, paddingRight: 4, alignItems: 'flex-start' },
+  // Not selectable: on the web a double click selects the word under it, and react-native-web cancels a press whose text gets
+  // selected before the button is let go, so the second press never counted. The same on every name that is double-clicked.
+  nameBoxWide: { flex: 1, minWidth: 0, userSelect: 'none', paddingVertical: 8, paddingLeft: 42, paddingRight: 4, alignItems: 'flex-start' },
   secPillWide: { paddingHorizontal: 2, paddingVertical: 4 },
   headRow: { flexDirection: 'row', alignItems: 'flex-end' },
   nameCol: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
@@ -842,7 +844,7 @@ const s = themed(() => StyleSheet.create({
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
   emptySlot: { height: 18 },
   // Plain text, as on the wide page: the left 28 is the edit grip's, so a name never moves or hides under it.
-  nameBox: { flex: 1, minWidth: 0, minHeight: 38, paddingLeft: 42, paddingRight: 4, justifyContent: 'center' },
+  nameBox: { flex: 1, minWidth: 0, userSelect: 'none', minHeight: 38, paddingLeft: 42, paddingRight: 4, justifyContent: 'center' },
   habitName: { color: T.text },
   // Under 360 wide there is not room for the list's size: the phone's small one, as before.
   habitNameTight: { fontSize: 15, lineHeight: 19 },

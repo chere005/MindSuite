@@ -1259,7 +1259,8 @@ const s = themed(() => StyleSheet.create({
   // control, three sizes and two symbols. 26 is the largest of them, and
   // the circle IS the tap target here — the chevron inside is decoration.
   // A long name takes two lines and then ends in an ellipsis; the + and × after it stay on the screen.
-  secTap: { flexShrink: 1, minWidth: 0 },
+  // Not selectable, or a double click's second press is cancelled by the word it selects (see Habits' nameBoxWide).
+  secTap: { flexShrink: 1, minWidth: 0, userSelect: 'none' },
   secName: { color: T.gold, fontWeight: '600', flexShrink: 1, minWidth: 0 },
   secRename: { flex: 1, minWidth: 0, paddingVertical: ringPad(4) },
   // …and the same for a ROW, whose text swaps for an inline field two
