@@ -12,7 +12,7 @@
   "scripts": {
     "stage": "node tools/stage-web.cjs",
     "start": "npm run stage && electron .",
-    "check": "node --test test/*.test.cjs",
+    "check": "node --test --test-concurrency=1 test/*.test.cjs",
     "build:mac": "npm run stage && electron-builder --mac dir --universal --publish never",
     "build:windows": "npm run stage && electron-builder --win nsis --x64 --publish never",
     "build:linux": "npm run stage && electron-builder --linux AppImage deb --x64 --publish never",
