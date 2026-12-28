@@ -281,6 +281,9 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
   const owner = <Text style={s.ownerBadge} numberOfLines={1}>{sharedPartnerLabel}</Text>;
 
   const scrollBox = [s.scroller, stacked && s.scrollerFlat];
+  // The keyboard covers the lower half of a phone: the one that scrolls keeps the field above it, and a press on a control works
+  // at once. A browser does both itself.
+  const aboveKeyboard = (scrolls: boolean) => (Platform.OS === 'web' ? null : { automaticallyAdjustKeyboardInsets: scrolls, keyboardShouldPersistTaps: 'handled' as const });
   return (
     <Modal transparent animationType={MODAL_FADE} onRequestClose={escape}>
       <View style={[s.backdrop, fadeIn]}>
@@ -291,8 +294,8 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
             <Text accessibilityRole="header" style={s.h2}>Reminders and calendars</Text>
             <CircleBtn testID="mgr-close" glyph="×" label="Close" size={30} onPress={leave} />
           </View>
-          <Scroll ref={page} style={s.pageScroll} contentContainerStyle={stacked ? s.stack : s.columns}>
-            <Scroll ref={left} testID="manage-reminders" style={scrollBox} contentContainerStyle={s.column} nestedScrollEnabled>
+          <Scroll ref={page} style={s.pageScroll} contentContainerStyle={stacked ? s.stack : s.columns} {...aboveKeyboard(stacked)}>
+            <Scroll ref={left} testID="manage-reminders" style={scrollBox} contentContainerStyle={s.column} nestedScrollEnabled {...aboveKeyboard(!stacked)}>
               <Text accessibilityRole="header" style={s.h3}>Reminders</Text>
               <Default column="reminders" label="Default list for new reminders" value={defaultList} options={lists}
                 onPick={(id) => { setPrefs('reminders', { defaultSectionId: id }); defaultPicked('reminder'); }} />
@@ -330,7 +333,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
               <Text style={s.hint}>All, Dated or None: which of a folder’s reminders show on the calendar.</Text>
               <Text style={s.hint}>Deleting a folder keeps its reminders: they move to the default list.</Text>
             </Scroll>
-            <Scroll ref={right} testID="manage-calendars" style={scrollBox} contentContainerStyle={s.column} nestedScrollEnabled>
+            <Scroll ref={right} testID="manage-calendars" style={scrollBox} contentContainerStyle={s.column} nestedScrollEnabled {...aboveKeyboard(!stacked)}>
               <View ref={rightTop} collapsable={false} style={stacked && s.second}
                 onLayout={() => { if (nativeStart.current) { nativeStart.current = false; toCalendars(); } }}>
                 <Text accessibilityRole="header" style={s.h3}>Calendars</Text>
