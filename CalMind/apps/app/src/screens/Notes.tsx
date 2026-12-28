@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { Dimensions, Keyboard, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput, usePhoneText } from '../Typography';
 import { dayLabelFor } from '../daylabel';
-import { noteType, setNoteType, addDailyLogCard, updateDailyLogCard, removeDailyLogCard, noteBodyText, noteBulletDots, type Note, type NoteType, chefDateOf, setChefDate, dayHeading, LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, sectionNameTaken, byRecOrd, ingredientParts, isRecipeNote, joinRecipeBody, richLines, scaleRecipeBody, splitRecipeBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, insertTimestamp, nowStr, ordBetween, parseWhenFromText, stampParts, todayStr, type Rec, splitNote, noteTooLong, phpJsonBytes, MAX_PAYLOAD_BYTES } from '@calmind/core';
+import { listedFolders, navFolders, noteType, setNoteType, addDailyLogCard, updateDailyLogCard, removeDailyLogCard, noteBodyText, noteBulletDots, type Note, type NoteType, chefDateOf, setChefDate, dayHeading, LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, sectionNameTaken, byRecOrd, ingredientParts, isRecipeNote, joinRecipeBody, richLines, scaleRecipeBody, splitRecipeBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, insertTimestamp, nowStr, ordBetween, parseWhenFromText, stampParts, todayStr, type Rec, splitNote, noteTooLong, phpJsonBytes, MAX_PAYLOAD_BYTES } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
 import { UnitBadge } from '../components/IngredientBadge';
@@ -39,6 +39,8 @@ import { ItemModal } from '../components/ItemModal';
 import { NoteBodyInput, type NoteInputReveal } from '../components/NoteBodyInput';
 import { NoteAttachments } from '../components/NoteAttachments';
 import { useNotesPane } from '../components/NotesPane';
+import { useListNav, type ListNav } from '../components/listnav';
+import { FROM_CHEF } from '../components/WideListNav';
 import { useWide } from '../components/WideFrame';
 
 // Half, as written, and double — the three a cook actually asks for.
@@ -316,9 +318,13 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   const storageFullIds = new Set((store as typeof store & { storageFullIds?: string[] }).storageFullIds ?? []);
   const nav = useNav();
   const clock24 = useClock24();
-  const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = useFolderView('notes');
+  const folderView = useFolderView('notes');
+  const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = folderView;
   const setNotePrefs = (lastView: string) => mutate((e) => e.put(prefsPut(recs, 'notes', { lastView })));
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The note open in a partner's folder (SharedNotes), which goes with that page. */
+  const [openShared, setOpenShared] = useState<Rec<'note'> | null>(null);
+  useEffect(() => { if (!sharedView) setOpenShared(null); }, [sharedView]);
   const [sel, setSel] = useNoteScoped(openId, { start: 0, end: 0 });
   const [dateOpen, setDateOpen] = useNoteScoped(openId, false);
   const [bodyEditing, setBodyEditing] = useNoteScoped(openId, false);
@@ -604,25 +610,6 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
     wasUp.current = true;
   }, [openNoteId, onOpenConsumed, wide]);
 
-  // The pane beside this screen on a wide window: the notes written last, there
-  // whichever of the views below is drawn. A row opens as a row of the list
-  // does, from the list or straight from another open note.
-  useNotesPane({
-    on: wide && detailBeside,
-    recs,
-    folders: visibleFolders,
-    today,
-    openId,
-    onOpen: (id) => {
-      if (id === openId) return;
-      leaveEditorAfterKeyboard(() => {
-        cameFromTab.current = false;
-        setPageEdit(false);
-        setEdPickOpen(false);
-        setOpenId(id);
-      });
-    },
-  });
   const [addingSection, setAddingSection] = useState<string | null>(null); // folderId
   const [newSecName, setNewSecName] = useState('');
 
@@ -815,6 +802,55 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   // A MealMind recipe opened from under the hat is READ in ChefRecipeView,
   // never edited here — see `chef`.
   const chefOpen = openId && !open ? (chefRecs.find((r) => r.id === openId && r.type === 'note') as Rec<'note'> | undefined) : undefined;
+  // What the rest of the wide layout calls the note on screen, in the order of the views below. A recipe and a partner's
+  // note are not in my store, and their keys say so, as their folds' do.
+  const openKey = chefOpen ? `chef:${chefOpen.id}` : sharedView && sharedPartner ? (openShared ? `sh:${openShared.id}` : null) : open?.id ?? null;
+  /** Out of whatever is open and onto the list, or onto another note: from beside this screen. */
+  const leaveFor = (next: () => void) => leaveEditorAfterKeyboard(() => {
+    cameFromTab.current = false;
+    setPageEdit(false);
+    setEdPickOpen(false);
+    setOpenShared(null);
+    next();
+  });
+  // The pane beside this screen on a wide window: the notes written last, there
+  // whichever of the views below is drawn. A row opens as a row of the list
+  // does, from the list or straight from another open note.
+  useNotesPane({
+    on: wide && detailBeside,
+    recs,
+    folders: visibleFolders,
+    today,
+    openId: openKey,
+    onOpen: (key) => {
+      if (key === openKey) return;
+      if (!key.startsWith('sh:')) { leaveFor(() => setOpenId(key.replace(/^chef:/, ''))); return; }
+      const rec = sharedRecs.find((r): r is Rec<'note'> => r.type === 'note' && r.id === key.slice(3));
+      const home = rec && sharedRecs.find((r): r is Rec<'section'> => r.type === 'section' && r.id === rec.payload.sectionId);
+      if (!rec || !home) return;
+      // A partner's note is read in its folder's own page, as from the list.
+      const page = `@${sharedPartner}:${home.payload.folderId}`;
+      leaveFor(() => { setOpenId(null); if (sharedView !== page) setNotePrefs(page); setOpenShared(rec); });
+    },
+  });
+  // The sidebar's navigator: the folders, sections and notes of the list, by the keys their folds have.
+  const navigated = useMemo(() => {
+    if (!wide) return [];
+    const { mine, partner } = listedFolders(folderView);
+    return navFolders('note', [
+      { recs, folders: mine },
+      { recs: chefRecs, folders: view === 'all' ? chef.folders : [], prefix: 'chef:', from: FROM_CHEF },
+      { recs: sharedRecs, folders: partner, prefix: 'sh:', from: sharedPartnerLabel ?? sharedPartner ?? undefined },
+    ]);
+  }, [wide, folderView, view, recs, chefRecs, chef, sharedRecs, sharedPartnerLabel, sharedPartner]);
+  const listNav = useListNav({
+    section: 'notes', on: wide, folders: navigated,
+    unfold: (id) => {
+      const shut = id.startsWith('chef:') && foldedFolders.has('chef:root') ? 'chef:root' : id;
+      if (foldedFolders.has(shut)) toggleFolderFold(shut);
+    },
+    leave: () => { if (openKey !== null) leaveFor(() => setOpenId(null)); },
+  });
   /** Nobody has named this note yet — it still wears the date it was born with. */
   const generatedTitle = !!open && looksLikeDefaultNoteTitle(open.payload.title);
   // Only OUR bodies scale — the markers are what say the ingredients have
@@ -1028,7 +1064,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   }
 
   if (sharedView && sharedPartner) {
-    return <SharedNotes viewKey={sharedView} partner={sharedPartner} />;
+    return <SharedNotes viewKey={sharedView} partner={sharedPartner} openShared={openShared} setOpenShared={setOpenShared} nav={listNav} />;
   }
 
   if (open) {
@@ -1480,7 +1516,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
         picker={<FolderPick app="notes" />}
       />
       {/* A live drag holds the scroll still — see Habits for the why. */}
-      <Scroll contentContainerStyle={s.scrollWrap} scrollEnabled={drag.dragIdx === null && secDrag.dragging === null}>
+      <Scroll {...listNav.scroll} contentContainerStyle={s.scrollWrap} scrollEnabled={drag.dragIdx === null && secDrag.dragging === null}>
         {/* The phone's tap-to-exit; the web keeps its document listener.
             EditExit carries the content layout (s.scroll) so arming edit
             mode cannot move anything — see EditExit for the story. */}
@@ -1492,7 +1528,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
           style={s.scroll}
         >
         {folders.map((f) => (
-          <View key={f.id} style={s.folderBlock}>
+          <View key={f.id} ref={listNav.at(f.id)} style={s.folderBlock}>
             {/* The header ROW is the reliable way out: always on screen, full
                 width, and taller than the 1pt rule. With Done gone, tapping
                 out is the ONLY exit, so it must not depend on blank space
@@ -1531,7 +1567,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               />
             )}
             {!foldedFolders.has(f.id) && sectionsOf(f.id).map((sec) => (
-              <View key={sec.id} style={s.section}>
+              <View key={sec.id} ref={listNav.at(sec.id)} style={s.section}>
                 {secDrag.lineKey === `before:${sec.id}` && <View style={s.dropLine} />}
                 {/* The ROW drag's own line, above the header: this boundary is
                     the END of the section before it, which is the drop the
@@ -1694,7 +1730,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               <View style={s.folderRule} />
             </View>
         {!foldedFolders.has('chef:root') && chef.folders.map((f) => (
-          <View key={`chef${f.id}`} style={[s.folderBlock, s.chefSubgroup]} testID={`chef-folder-${f.payload.name}`}>
+          <View key={`chef${f.id}`} ref={listNav.at(`chef:${f.id}`)} style={[s.folderBlock, s.chefSubgroup]} testID={`chef-folder-${f.payload.name}`}>
             <View testID={`head-fold-chef-${f.payload.name}`} style={s.folderHead}>
               <FoldCaret
                 testID={`foldfold-chef-${f.payload.name}`}
@@ -1707,7 +1743,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               <View style={s.folderRule} />
             </View>
             {!foldedFolders.has(`chef:${f.id}`) && chef.sectionsOf(f.id).map((sec) => (
-              <View key={sec.id} style={s.section}>
+              <View key={sec.id} ref={listNav.at(`chef:${sec.id}`)} style={s.section}>
                 <View testID={`head-sec-chef-${sec.payload.name}`} style={s.secHead}>
                   <FoldCaret
                     style={s.secCaret}
@@ -1783,7 +1819,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
             .slice()
             .sort(byRecOrd)
             .map((f) => (
-              <View key={`sh${f.id}`} style={s.folderBlock}>
+              <View key={`sh${f.id}`} ref={listNav.at(`sh:${f.id}`)} style={s.folderBlock}>
                 {/* Collapsible like my own, and the fold is MINE — device-local
                     AsyncStorage, never written to their store, never synced.
                     Folding their list away changes nothing on their screen. */}
@@ -1806,7 +1842,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                   .filter((r): r is Rec<'section'> => r.type === 'section' && r.payload.folderId === f.id)
                   .sort(byRecOrd)
                   .map((sec) => (
-                    <View key={sec.id} style={s.section}>
+                    <View key={sec.id} ref={listNav.at(`sh:${sec.id}`)} style={s.section}>
                       {/* A partner's section collapses like my own. The
                           folder above it already did; the sections inside it
                           did not, so the only way to put one away was to put
@@ -1961,7 +1997,10 @@ function ChefRecipeView({ note, planned, onPlan, onBack }: {
  * opens the note RENDERED (richLines), never the editor. Structure and body
  * both stay theirs; live shared note editing is a later milestone.
  */
-function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string }) {
+function SharedNotes({ viewKey, partner, openShared, setOpenShared, nav }: {
+  viewKey: string; partner: string; nav: ListNav;
+  openShared: Rec<'note'> | null; setOpenShared: (note: Rec<'note'> | null) => void;
+}) {
   const list = useListText();
   const { sharedRecs, sharedPut, sharedPartnerLabel } = useStore();
   const shown = sharedPartnerLabel ?? partner;
@@ -1974,7 +2013,6 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
     sharedRecs
       .filter((r): r is Rec<'note'> => r.type === 'note' && r.payload.sectionId === sid)
       .sort(byRecOrd);
-  const [openShared, setOpenShared] = useState<Rec<'note'> | null>(null);
   const [sharedBodyEdit, setSharedBodyEdit] = useNoteScoped(openShared?.id ?? null, false);
   const [draft, setDraft] = useNoteScoped(openShared?.id ?? null, '');
   // The title is a live field like my own notes' (the owner, 2026-09-15: "modify…
@@ -2112,14 +2150,14 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
   return (
     <View style={s.page}>
       <TopBar title="Notes" picker={<FolderPick app="notes" />} />
-      <Scroll contentContainerStyle={s.scroll}>
-        <View style={s.folderHead}>
+      <Scroll {...nav.scroll} contentContainerStyle={s.scroll}>
+        <View ref={nav.at(`sh:${folderId}`)} style={s.folderHead}>
           {/* No arrow on this one folder, and its room is kept: the list is indented as on All. */}
           <View style={s.chevWrap} />
           <Text step="keep" style={[s.sharedFolderChip, list.folder, list.folderPill]}>@{shown}: {folder?.payload.name ?? '…'}</Text>
         </View>
         {sections.map((sec) => (
-          <View key={sec.id} style={s.section}>
+          <View key={sec.id} ref={nav.at(`sh:${sec.id}`)} style={s.section}>
             <View style={s.secHead}>
               <View style={[s.chevWrap, s.secCaret]} />
               <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>

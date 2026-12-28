@@ -98,8 +98,14 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
   }
   // Reminders and notes: the same line, a coloured destination pill, rows and their ticks.
   await page.getByTestId('tab-reminders').click();
-  await check('reminders');
+  await check('reminders'); // with the section in view marked in the sidebar's navigator
   if (wide) {
+    await page.getByTestId('tab-habits').focus();
+    for (const [id, what] of [['nav-folder-fold', "a navigator heading's arrow"], ['nav-folder', 'a navigator heading'], ['nav-section', 'the marked navigator row']] as const) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByTestId(id).first()).toBeFocused();
+      await check(`reminders, ${what} focused`);
+    }
     await page.getByTestId('rem-body').first().click();
     await check('reminders, a reminder open');
     await page.keyboard.press('Escape');
@@ -116,6 +122,13 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
       await page.keyboard.press('Tab'); // the ring round a row of the card, beside the card's own corner
       await expect(recent.nth(1)).toBeFocused();
       await check('notes, a recent row focused');
+    }
+    // In the navigator the open note is marked under its opened section.
+    await page.getByTestId('tab-habits').focus();
+    await page.keyboard.press('Tab');
+    for (const [id, what] of [['nav-section-fold', "a section's arrow"], ['nav-section', 'a section'], ['nav-note', 'a note']] as const) {
+      await page.getByTestId(id).first().focus();
+      await check(`notes, ${what} of the navigator focused`);
     }
     await page.getByTestId('note-back').click();
     await page.getByTestId('quick-dest').click();

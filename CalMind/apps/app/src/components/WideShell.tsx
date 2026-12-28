@@ -37,6 +37,7 @@ import { DetailBody, useDetail } from './DetailPane';
 import { useToast } from './Toast';
 import { BelowTopBar } from '../chrome';
 import { guardCards } from './doublepress';
+import { navScroll, useNavAsks, useNavigator } from './navpane';
 import { useNoteAsks } from './opennote';
 import { CARD_SECTIONS, useRestingPane, type CardSection } from './restpane';
 import { PaneCard, PaneCardsProvider, PaneWell } from './PaneCard';
@@ -107,9 +108,13 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   const [query, setQuery] = useState('');
   const searching = query.trim() !== '';
   const section: Section = tab === 'add' ? 'calendar' : tab;
-  // A note opened from beside the screen shows at once: not under the results of a search.
+  // A note opened, or a section jumped to, from beside the screen shows at once: not under the results of a search.
   const noteAsks = useNoteAsks();
-  useEffect(() => { if (noteAsks > 0) setQuery(''); }, [noteAsks]);
+  const navAsks = useNavAsks();
+  useEffect(() => { if (noteAsks + navAsks > 0) setQuery(''); }, [noteAsks, navAsks]);
+  // Only this section's own, for the frame a tab switch takes. Habits has none.
+  const published = useNavigator();
+  const nav = published?.section === section ? published : null;
   const { detailBeside } = useWide();
   // A section whose pane beside the main one is a column of cards.
   const cardSection = detailBeside && CARD_SECTIONS.includes(section) ? section as CardSection : null;
@@ -175,8 +180,8 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
       // The card column is a recessed well; every other pane keeps the surface.
       colors={cardsPane ? { ...colors, surface: paneColors().pane } : colors}
       sidebar={<Sidebar tab={section} onTab={(t) => { setQuery(''); onTab(t); }} query={query} setQuery={setQuery} colors={colors} />}
-      // Nothing to list yet. Habits never has anything: its body stays null.
-      navigator={{ key: section, body: null }}
+      // What it lists is the section's own business (navpane.ts).
+      navigator={{ key: section, body: nav?.body ?? null, head: nav?.head, scrollRef: navScroll }}
       main={
         <View style={s.main}>
           {searching && (
