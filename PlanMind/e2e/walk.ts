@@ -234,6 +234,10 @@ export async function walkPhone(page: Page, at: Check) {
   await tab('Schedule');
   await expect(button(page, `Dentist, 9a to 10a, ${OWNER_NAME}`)).toBeVisible();
   await at('day');
+  await page.locator('.day-half [data-half=pm]').click();
+  await expect(page.locator('.day-sched')).toHaveAttribute('data-half', 'pm');
+  await at('day, PM');
+  await page.locator('.day-half [data-half=am]').click();
   await openItems(page, at, 'day');
   await tab('To-do');
   await at('day, to-do');

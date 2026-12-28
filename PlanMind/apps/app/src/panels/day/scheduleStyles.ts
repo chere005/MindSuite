@@ -75,7 +75,6 @@ export const s = themed(() => StyleSheet.create({
 
   lanehead: { position: 'relative', flexDirection: 'row', gap: 4, paddingLeft: GUT, marginBottom: 4 },
   laneheadPhone: { marginBottom: 2 },
-  corner: { position: 'absolute', left: 0, top: 0, width: GUT, fontSize: 11, fontWeight: '600', letterSpacing: 0.44, color: T.dim, fontFamily: FONT, lineHeight: 16 },
   lane: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   sw: { width: 8, height: 8, borderRadius: 4, marginRight: 5, flexShrink: 0 },
   // The desktop's line is the font's own (the DOM app's line-height normal: 14.5px of Inter at 12px), the phone's 16px.

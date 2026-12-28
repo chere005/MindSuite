@@ -31,10 +31,10 @@ const stored = async (api: Api, date: string) => (await api.snapshot()).events.f
 /** Today is `date` at `time` in Chicago (the account's timezone), for a page that has not opened yet. The clock goes on running from there. */
 const pin = (page: Page, date: string, time: string) => page.clock.install({ time: new Date(`${date}T${time}:00-06:00`) });
 const AM_HOURS = ['7a', '8a', '9a', '10a', '11a', '12p', '1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p'], PM_HOURS = ['9p', '10p', '11p', '12a', '1a', '2a', '3a', '4a', '5a', '6a'];
-/** The schedule section says which half it draws (data-half); the AM/PM switch is in the menu behind the hamburger on a phone, so it is not on the page to read. */
+/** The schedule section says which half it draws (data-half). */
 const pressed = (page: Page) => page.locator('.day-sched');
-/** The phone's way to the other half: the hamburger, then the AM or PM item (choosing closes the menu). */
-const tapHalf = async (page: Page, half: 'am' | 'pm') => { await page.locator('#menu').tap(); await page.locator(`#sidebar [data-half=${half}]`).tap(); };
+/** The phone's way to the other half: the switch at the right end of the date row. */
+const tapHalf = (page: Page, half: 'am' | 'pm') => page.locator(`.phone-toolbar .day-half [data-half=${half}]`).tap();
 const lanes = async (page: Page) => (await page.locator('.day-lanes').boundingBox())!;
 const rowHeights = (page: Page) => page.locator('.day-hours span').evaluateAll(spans => spans.map(s => s.getBoundingClientRect().height));
 const centre = async (locator: ReturnType<Page['locator']>) => { const box = (await locator.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2, box }; };
@@ -160,16 +160,13 @@ test.describe('Day schedule, phone: the AM and PM switch', () => {
     await add(owner, event(date, { text: 'Owl', start: 1500 }));
     try {
       await login(page); await openDay(page, date);
-      // The page opens on AM. The switch is a two-option item in the menu behind the hamburger (day-menu-phone.spec.ts), finger-sized; the Day has no row for it.
+      // The page opens on AM. The switch is on the date row (day-menu-phone.spec.ts), finger-sized; the Day has no row for it.
       await expect(pressed(page)).toHaveCount(1);
       await expect(pressed(page)).toHaveAttribute('data-half', 'am');
-      await expect(page.locator('.day-half')).toHaveCount(0);
-      await page.locator('#menu').tap();
-      const group = page.locator('#day-tools').getByRole('group', { name: 'Part of the day', exact: true });
+      await expect(page.locator('.day-half')).toHaveCount(1);
+      const group = page.locator('.phone-toolbar').getByRole('group', { name: 'Part of the day', exact: true });
       await expect(group.getByRole('button')).toHaveText(['AM', 'PM']);
       for (const button of await group.getByRole('button').all()) { expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44); }
-      await page.keyboard.press('Escape');
-      await expect(page.locator('#sidebar')).toBeHidden();
 
       const seen: Record<string, { heights: number[]; grid: { x: number; y: number; width: number; height: number } }> = {};
       for (const [half, hours, other, from, to] of [['am', AM_HOURS, '9p', 420, 1260], ['pm', PM_HOURS, '8p', 1260, 1860]] as const) {
@@ -295,10 +292,11 @@ test.describe('Day schedule, phone: the AM and PM switch', () => {
     await expect(page.locator('.day-hours span')).toHaveText(AM_HOURS);
   });
 
-  test('crossing the phone breakpoint: the switch is on the Schedule heading\'s line on a desktop and in the menu behind the hamburger on a phone, and the page chosen is kept both ways', async ({ page }) => {
+  test('crossing the phone breakpoint: the switch is on the Schedule heading\'s line on a desktop and on the date row on a phone, and the page chosen is kept both ways', async ({ page }) => {
     await login(page);
     await showHalf(page, 'pm');
-    await expect(page.locator('.day-half')).toHaveCount(0);
+    await expect(page.locator('.phone-toolbar .day-half')).toHaveCount(1);
+    await expect(page.locator('.day-half')).toHaveCount(1);
     await page.setViewportSize({ width: 1360, height: 900 });
     const wide = page.locator('.day-sechead .day-half');
     await expect(wide).toHaveCount(1);
@@ -316,9 +314,10 @@ test.describe('Day schedule, phone: the AM and PM switch', () => {
     await showHalf(page, 'am');
     await expect(page.locator('.day-hours span')).toHaveText(AM_HOURS);
     await page.setViewportSize({ width: 375, height: 812 });
-    await expect(page.locator('.day-half')).toHaveCount(0);
+    await expect(page.locator('.phone-toolbar .day-half')).toHaveCount(1);
+    await expect(page.locator('.day-half')).toHaveCount(1);
     await expect(pressed(page)).toHaveAttribute('data-half', 'am');
-    await expect(page.locator('.day-corner')).toHaveText('AM');
+    await expect(page.locator('.day-half [data-half=am]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.day-hours span')).toHaveText(AM_HOURS);
     await showHalf(page, 'pm');
     await page.setViewportSize({ width: 1360, height: 900 });
@@ -1423,22 +1422,22 @@ test.describe('Day schedule, phone: switching page while an entry is being edite
       await expect(page.locator('#error-message')).toHaveText('Keep it to 500 characters.');
       await expect(page.getByRole('alert')).toContainText('Keep it to 500 characters.');
       await expect(editing.locator('.ip-error')).toHaveCount(0);
-      // #146: the banner lies over the date and its arrows, clear of the menu and the picker; the switch row, the lane names and the
+      // #146: the banner lies over the date and its arrows, clear of the menu and the picker; the AM/PM switch, the lane names and the
       // panel are not covered, and nothing moved.
       await settled(page);
-      const [alert, nav, menu, picker, tools, names] = await page.evaluate(() =>
-        ['#error', '.phone-nav', '#menu', '#picker-slot', '.day-lanehead', '.day-lanehead'].map(selector => document.querySelector(selector)!.getBoundingClientRect().toJSON() as DOMRect));
+      const [alert, nav, menu, picker, tools, half] = await page.evaluate(() =>
+        ['#error', '.phone-nav', '#menu', '#picker-slot', '.day-lanehead', '.day-half'].map(selector => document.querySelector(selector)!.getBoundingClientRect().toJSON() as DOMRect));
       expect(alert.top).toBeGreaterThanOrEqual(nav.top - 1);
       expect(alert.bottom).toBeLessThanOrEqual(tools.top + 0.5);
       // Since the suite's top bar (2026-11-15) the date and arrows are a toolbar under the bar: the banner stays inside it, under the menu and the picker.
       expect(alert.left).toBeGreaterThanOrEqual(nav.left - 0.5);
-      expect(alert.right).toBeLessThanOrEqual(nav.right + 0.5);
+      expect(alert.right).toBeLessThanOrEqual(half.left - 2);
       expect(alert.top).toBeGreaterThanOrEqual(Math.max(menu.bottom, picker.bottom) - 0.5);
-      expect(names.top).toBeGreaterThan(alert.bottom);
-      // The menu button is not covered: it is what a press there reaches (the drawer that held the choice is still sliding away for a moment, so poll).
+      expect(tools.top).toBeGreaterThan(alert.bottom);
+      // The menu button is not covered: it is what a press there reaches.
       await expect.poll(() => page.evaluate(() => { const b = document.querySelector('#menu')!.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('#menu') !== null; })).toBe(true);
       await expect(pressed(page)).toHaveAttribute('data-half', 'am');
-      await expect(page.locator('.day-corner')).toHaveText('AM');
+      await expect(page.locator('.day-half [data-half=am]')).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('.day-hours span')).toHaveText(AM_HOURS);
       await expect(editing).toHaveCount(1);
       await expect(edit).toHaveValue('D'.repeat(501));

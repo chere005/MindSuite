@@ -337,11 +337,12 @@ test('phone: the controls used every day are 44px targets', async ({ page, baseU
   };
   await reach('top bar', '#menu, #pill-prev, #pill-next, .picker-button');
   await reach('top bar', '#date-pill', true);
-  // The AM and PM switch and the CalMind switch are in the menu behind the hamburger on the Schedule tab, which a phone opens on.
+  // The AM and PM switch is on the date row on the Schedule tab, which a phone opens on; the CalMind switch is in the menu behind the hamburger.
   await showHalf(page, 'am');
+  await reach('date row', '.phone-toolbar .day-half button');
   await page.getByRole('button', { name: 'Open menu', exact: true }).tap();
   await page.waitForFunction(() => document.getElementById('sidebar')!.getBoundingClientRect().left >= 0);
-  await reach('menu schedule choices', '#day-tools button');
+  await reach('menu schedule choice', '#day-tools [role=switch]');
   await page.keyboard.press('Escape');
   // A schedule entry is deleted by a swipe to the left and a tap on the Delete it shows at the right end of its block (nothing hangs over the
   // schedule while it is edited): that Delete is finger-sized. The entry is made through the API so nothing is left behind.
