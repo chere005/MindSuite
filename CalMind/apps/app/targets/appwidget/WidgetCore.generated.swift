@@ -3,7 +3,7 @@
 // tools/check-widget-core.sh fails while this differs from a fresh build of current core.
 import Foundation
 
-let WIDGET_CORE_DIGEST = "c24098e42ad9a5e1c14f5fc8a6a75515b0ab02a66165fbbf10fdd9de21d6acb0"
+let WIDGET_CORE_DIGEST = "d9af7c0d94fe076152a543958fbd08fbb66ec24410c63a42663685498ffefda4"
 
 let WIDGET_CORE_JS = #"""
 var CalMindCore = (function(exports) {
@@ -139,7 +139,55 @@ var CalMindCore = (function(exports) {
 		return Math.max(0, rep.n) * per;
 	}
 	// packages/mind-core/src/parse.ts
+	/**
+	* The clock times that have names, in any case: "noon" and "midday" are 12pm,
+	* "midnight" is 12am, each with or without a 12 before it (the owner,
+	* 2026-12-27: "calmind should recognize noon or Noon are 12pm", "case
+	* shouldn't matter", "obviously midnight and similar"). Words, so a time
+	* written in figures on the same line outranks them: "High Noon 8pm" is at
+	* eight and keeps its name. The backslash keeps one a word anywhere
+	* ("\noon"). "morning", "tonight" and the like name no hour and stay text.
+	*/
+	const CLOCK_WORD = String.raw`(?:12\s*)?(?:noon|mid-?day|midnight)`;
+	new RegExp(String.raw`\b${CLOCK_WORD}\b`, "i");
 	const pad = (n, w = 2) => String(n).padStart(w, "0");
+	/**
+	* A time RANGE — "9am-10am", "9–10am", "lunch 12-1pm", "3pm to 4:30pm", "noon-1", "8pm-midnight".
+	*
+	* The owner, 2026-08-20, after the event Copy shipped a line the parser could not
+	* read back: "add range parsing to time specifications everywhere". It goes
+	* here because here is everywhere — parseWhenFromText is the one door the add
+	* line, the section add row, the item sheet, the inline row edit and the
+	* shared add all go through.
+	*
+	* ONE side must say am/pm; the other may lean on it, because that is how
+	* people write these. Which side leans is decided by the clock rather than by
+	* a rule about word order:
+	*
+	*   · "12-1pm"  → the start borrows 'pm'. 12pm then 1pm reads forward, so it
+	*                 stands.
+	*   · "11-1pm"  → borrowing 'pm' would put the start at 23:00 and the end at
+	*                 13:00, which runs backwards. The start flips to 11am.
+	*   · "11am-1"  → the end borrows 'am' and lands at 01:00, before its own
+	*                 start; it flips to 1pm.
+	*
+	* An end EQUAL to its start gets the same treatment ("12-12pm" is midday to
+	* midnight, not a zero-length event) — the flip triggers on `<=`, not `<`.
+	*
+	* Since 2026-09-03 a range where NEITHER side says am/pm is read too — but
+	* only when both sides are written as clock times, minutes and all
+	* ("12:30-2:00", "9:00-11:00"). Each hour picks its half of the day through
+	* assumeMeridiem(), and the same backwards-flip below still applies.
+	*
+	* Deliberately still NOT matched: a bare number pair ("9-10", "6-8"). That is
+	* a score, a page range, a quantity — and this parser has never read a bare
+	* 24-hour time either ("2/3 cup" reads as Feb 3 is the same family of
+	* documented limit). The owner, 2026-09-03, choosing between the two: the lone
+	* number is a time in the Time and End FIELDS, where it cannot mean anything
+	* else, and stays text in a line of prose. parseClockField() is that door.
+	*/
+	const RANGE_SIDE = String.raw`(?:(${CLOCK_WORD})|(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?m?\.?)`;
+	new RegExp(String.raw`\b${RANGE_SIDE}\s*(?:-|–|—|to|until|till)\s*${RANGE_SIDE}\b`, "i");
 	const WEEKDAY_ALT = "sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday|s)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?";
 	new RegExp(`\\b(${WEEKDAY_ALT})\\b`, "i");
 	new RegExp(`\\b(?:from\\s+)?(${WEEKDAY_ALT})\\s*(?:-|–|—|to|through|thru|till|until)\\s*(${WEEKDAY_ALT})\\b`, "i");
