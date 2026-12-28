@@ -1,8 +1,10 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { bearer, enroll, uniqueUser } from './account';
-import { API, BASE } from './port';
+import { enlarge } from './navhelpers';
+import { day, partnerOf, rid, sync, type Rec } from './partner';
+import { BASE } from './port';
 
 /**
  * The list pages' indents, measured as drawn (the owner, 2026-12-23): from the folder arrow's center, the section arrow 9
@@ -16,21 +18,6 @@ import { API, BASE } from './port';
 const SHOTS = process.env.LISTLAYOUT_SHOTS || '';
 const LOOK = !!process.env.LISTLAYOUT_LOOK;
 const SCALES = [1, 1.2, 3.1];
-
-const pad = (n: number) => String(n).padStart(2, '0');
-const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-
-let made = 0;
-const rid = (p: string) => `${p}ll${String(++made).padStart(8, '0')}`;
-
-type Rec = { id: string; type: string; updated: number; payload: Record<string, unknown> };
-
-async function sync(page: Page, token: string, changes: Rec[]) {
-  const res = await page.request.post(API, { headers: { Authorization: `Bearer ${token}` }, data: { action: 'sync', cursor: 0, changes } });
-  const body = await res.json() as { ok?: boolean; changes?: Rec[] };
-  expect(body.ok, JSON.stringify(body).slice(0, 200)).toBeTruthy();
-  return body.changes ?? [];
-}
 
 /** Long names, a second folder, a nested reminder, an event, notes and habits, on top of what the app seeds. */
 async function fill(page: Page, user: string) {
@@ -72,55 +59,6 @@ async function fill(page: Page, user: string) {
   for (const [i, name] of ['Stretch', 'Read twenty pages before bed'].entries()) add('habit', { name, sectionId: habits.id, ord: `a${i}` });
   await sync(page, token, recs);
 }
-
-/** A partner whose reminders folder is shared with `page`'s account: the handshake the app makes. */
-async function partnerOf(browser: Browser, page: Page, user: string) {
-  const context = await browser.newContext();
-  const other = await context.newPage();
-  const otherUser = uniqueUser('llb');
-  await enroll(other, otherUser);
-  const token = await bearer(other.request, otherUser);
-  let have: Rec[] = [];
-  await expect.poll(async () => { have = await sync(other, token, []); return have.some((r) => r.type === 'section') && have.some((r) => r.type === 'folder' && r.payload.name === 'Reminders'); }, { timeout: 20_000 }).toBe(true);
-  const mine = have.find((r) => r.type === 'folder' && r.payload.name === 'Reminders')!;
-  const general = have.find((r) => r.type === 'section' && r.payload.folderId === mine.id)!;
-  await sync(other, token, [{ id: rid('pr'), type: 'reminder', updated: Date.now(), payload: {
-    text: 'Peel the garlic', due: day(0), time: null, done: false, repeat: null, folderId: mine.id, sectionId: general.id, indent: 0, ord: 'a0' } }]);
-  const share = async (p: Page, partner: string, folders: boolean) => {
-    await p.getByTestId('topbar-sync').click();
-    await p.getByText('Settings', { exact: true }).click();
-    await p.getByTestId('open-share').click();
-    await p.getByTestId('share-add-partner').fill(partner);
-    await p.getByTestId('share-add-partner').press('Enter');
-    if (folders) await p.getByTestId('share-folders-Reminders').click();
-    else await expect(p.getByText('sharing', { exact: true })).toBeVisible({ timeout: 15_000 });
-    await p.getByText('Done', { exact: true }).click();
-  };
-  const long = { id: rid('ps'), type: 'section', updated: Date.now(), payload: { name: 'Everything the two of us still have to sort out before the holidays', folderId: mine.id, ord: 'a5' } };
-  await sync(other, token, [long]);
-  await other.reload();
-  await share(other, user, true);
-  await share(page, otherUser, false);
-  // Their notes folder too, ticked on the share record the app just wrote.
-  const all = await sync(other, token, []);
-  const theirs = all.find((r) => r.type === 'folder' && r.payload.app === 'notes')!;
-  const record = all.find((r) => r.type === 'share')!;
-  const sel = (record.payload.sel ?? {}) as Record<string, Record<string, string[]>>;
-  const noted = { id: rid('pn'), type: 'section', updated: Date.now(), payload: { name: 'Letters and lists we keep meaning to finish writing together', folderId: theirs.id, ord: 'a5' } };
-  await sync(other, token, [noted, { ...record, updated: Date.now(), payload: { ...record.payload, notefolders: [theirs.id],
-    sel: Object.fromEntries(Object.entries(sel).map(([who, one]) => [who, { ...one, notefolders: [theirs.id] }])) } }]);
-  await context.close();
-}
-
-/** Draw the text as a phone's setting would: each element that holds words of its own. */
-const enlarge = (page: Page, scale: number) => scale === 1 ? Promise.resolve() : page.evaluate((scale) => {
-  const own = [...document.querySelectorAll<HTMLElement>('div[dir], span, input')].filter((el) => el.tagName === 'INPUT' || [...el.childNodes].some((n) => n.nodeType === 3));
-  const sizes = own.map((el) => { const s = getComputedStyle(el); return [parseFloat(s.fontSize), parseFloat(s.lineHeight)] as const; });
-  own.forEach((el, i) => {
-    el.style.fontSize = `${sizes[i]![0] * scale}px`;
-    if (sizes[i]![1]) el.style.lineHeight = `${sizes[i]![1] * scale}px`;
-  });
-}, scale);
 
 type Drawn = {
   left: number; center: number; top: number; right: number; bottom: number; middle: number;
@@ -263,8 +201,8 @@ async function namesAndPills(page: Page, head: string, what: string, wantButtons
 }
 
 async function pages(page: Page, phone: boolean, scale: number, stop: (name: string) => Promise<void>) {
-  const folderSize = drawn(19, 20, phone, scale), sectionSize = drawn(18, 19, phone, scale), itemSize = drawn(17, 18, phone, scale);
-  const listCircle = across(phone ? 13 : 12, itemSize, phone ? 18 : 17, 14);
+  const folderSize = drawn(19, 20, phone, scale), sectionSize = drawn(18, 19, phone, scale), itemSize = drawn(phone ? 17 : 16, 18, phone, scale);
+  const listCircle = across(phone ? 13 : 11, itemSize, phone ? 18 : 16, 14);
   const headings = async (fold: string, sec: string, secName: string) => {
     const folder = await one(page, `[data-testid^="${fold}"] svg`);
     const arrows = await measure(page, sec), names = await measure(page, secName);

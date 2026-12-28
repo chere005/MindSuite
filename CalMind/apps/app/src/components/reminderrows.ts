@@ -1,8 +1,8 @@
 /**
- * The words on a reminder row and what the wide Reminders pane's cards show,
+ * The words on a reminder row and what the wide Reminders pane's Today card shows,
  * kept out of the components so a test can hold them (test/reminderrows.test.ts):
- * the list and the pane draw the same due chip, and the pane's cards rebuild
- * only when what they show changes.
+ * the list and the pane draw the same due chip, and the card rebuilds
+ * only when what it shows changes.
  */
 import { repeatLabel, timeLabel, type Rec, type RemindersAhead } from '@calmind/core';
 
@@ -10,7 +10,7 @@ type ReminderRec = Rec<'reminder'>;
 
 /**
  * A reminder's due chip, as the list draws it: the date, the time and the
- * repeat, joined by " · ". The pane leaves out the date under a day heading
+ * repeat, joined by " · ". The pane leaves out the date under DUE TODAY
  * and the repeat everywhere (its rows are one line).
  */
 export function dueChip(
@@ -25,8 +25,8 @@ export function dueChip(
   ].filter(Boolean).join(' · ');
 }
 
-/** What the cards draw, as a string: they rebuild only when it changes. */
-export function shownKey(a: RemindersAhead): string {
+/** What the Today card draws, as a string: it rebuilds only when this changes. */
+export function shownKey(a: Pick<RemindersAhead, 'overdue' | 'today'>): string {
   const rows = (rs: readonly ReminderRec[]) => rs.map((r) => [r.id, r.payload.text, r.payload.due, r.payload.time]);
-  return JSON.stringify([rows(a.overdue), rows(a.today), a.later.map((d) => [d.date, rows(d.reminders)])]);
+  return JSON.stringify([rows(a.overdue), rows(a.today)]);
 }

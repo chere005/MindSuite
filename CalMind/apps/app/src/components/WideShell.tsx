@@ -1,29 +1,29 @@
 /**
  * CalMind's wide (desktop-size) layout: WideFrame filled with this app's own
- * sidebar, the section's existing screen, and a detail pane. Quick add sits
- * above the Calendar's and Reminders' resting cards when the pane fits beside
- * the main one (>= 1180 px); otherwise, and always on Notes, it sits under the
- * section's top bar. The MindSuite bar
- * above the app only switches apps (the owner, 2026-11-21).
+ * sidebar, the section's existing screen, and a detail pane. Quick add sits at
+ * the top of the pane when it fits beside the main one (>= 1180 px); otherwise
+ * it sits under the section's top bar. The MindSuite bar above the app only
+ * switches apps (the owner, 2026-11-21).
  *
  * Layout and wiring only. The sections are the phone's own screens at full
- * width; visibility and list choice write the same synced prefs the calendar
- * picker and folder picker write; quick-add files through addline.ts, the
- * function the Add tab uses.
+ * width; what is shown is chosen in each section's rainbow menu, as on the
+ * phone; quick-add files through addline.ts, the function the Add tab uses.
  *
- * The Calendar's pane beside the grid is a column of cards on a recessed well
- * (PaneCard, panecards.ts): quick add, the open item's editor, the selected
- * day and Coming up. The editor is one more card, not a replacement for the
- * others; only a pane too short for their minimums drops Coming up, then the
- * day, never while there is room. Reminders has the same column (the owner,
- * 2026-11-28): quick add, the open reminder, Today and Coming up. Each section
- * hands its own two resting cards through restpane.ts; the planner is one.
+ * The sidebar is the app's name, search and the four sections, which stay put,
+ * and under a thin rule the open section's navigator, which scrolls by itself.
+ *
+ * The pane beside the main one is a column of cards on a recessed well
+ * (PaneCard, panecards.ts): quick add, the section's resting card (Calendar:
+ * the selected day; Reminders: Today; Notes: Recently edited), and under it
+ * the open item's editor (the owner, 2026-12-27). The resting card stays where
+ * it is when an item opens, and the editor's top does not depend on its form;
+ * in a short window the editor scrolls inside its card. Each section hands over its own resting card through restpane.ts.
  */
 import { RING, ringPad } from '../ring';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../Typography';
-import { prefsPut, type Rec, type SearchHit } from '@calmind/core';
+import { type SearchHit } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { useAddLine, type AddKind } from '../addline';
@@ -33,16 +33,17 @@ import { Field, Pill } from '../ui';
 import { Dropdown } from './Dropdown';
 import { CalendarIcon, PageIcon, TickCircleIcon } from './KindIcons';
 import type { Tab } from '../nav';
-import { useCalendarView } from './CalendarPick';
-import { useFolderView } from './FolderPick';
 import { DetailBody, useDetail } from './DetailPane';
 import { useToast } from './Toast';
 import { BelowTopBar } from '../chrome';
+import { guardCards } from './doublepress';
+import { navScroll, useNavAsks, useNavigator } from './navpane';
+import { useNoteAsks } from './opennote';
 import { CARD_SECTIONS, useRestingPane, type CardSection } from './restpane';
 import { PaneCard, PaneCardsProvider, PaneWell } from './PaneCard';
 import { paneColors } from './panecolors';
-import { ADD_ESTIMATE, DAY_MIN, EDITOR_MIN, PANE_GAP, PANE_PAD, UPCOMING_MIN, planPane, upcomingMin } from './panecards';
-import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame, useWide, type WideColors } from './WideFrame';
+import { ADD_ESTIMATE, DAY_MIN, PANE_GAP, PANE_PAD, planPane } from './panecards';
+import { SidebarItem, SidebarTitle, WideFrame, useWide, type WideColors } from './WideFrame';
 
 /** The sidebar's search field, so the account menu's Search can focus it. */
 const searchField: { current: TextInput | null } = { current: null };
@@ -60,11 +61,11 @@ const SECTIONS: { key: Section; label: string }[] = [
 ];
 
 /**
- * The card column's own test ids, per section: the Calendar's predate the
- * Reminders' and its specs hold them. Spelled `{ testID: '…' }` so the testID
+ * The card column's own test ids, per section. Spelled `{ testID: '…' }` so the testID
  * sweep (e2e/testids.spec.ts) reads each name.
  */
-const PANE_IDS: Record<CardSection, Record<'well' | 'add' | 'addHead' | 'editor' | 'editorHead', { testID: string }>> = {
+type PaneId = { testID: string };
+const PANE_IDS: Record<CardSection, Record<'well' | 'add' | 'addHead', PaneId> & { editor?: PaneId; editorHead?: PaneId }> = {
   calendar: {
     well: { testID: 'cal-pane-cards' },
     add: { testID: 'cal-pane-add' },
@@ -78,6 +79,12 @@ const PANE_IDS: Record<CardSection, Record<'well' | 'add' | 'addHead' | 'editor'
     addHead: { testID: 'rem-pane-add-head' },
     editor: { testID: 'rem-pane-editor' },
     editorHead: { testID: 'rem-pane-editor-head' },
+  },
+  // Not `note-…`: Notes' edit mode stays on for a click on an id that starts so. Notes opens no item in the pane.
+  notes: {
+    well: { testID: 'notes-pane-cards' },
+    add: { testID: 'notes-pane-add' },
+    addHead: { testID: 'notes-pane-add-head' },
   },
 };
 
@@ -101,12 +108,19 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   const [query, setQuery] = useState('');
   const searching = query.trim() !== '';
   const section: Section = tab === 'add' ? 'calendar' : tab;
+  // A note opened, or a section jumped to, from beside the screen shows at once: not under the results of a search.
+  const noteAsks = useNoteAsks();
+  const navAsks = useNavAsks();
+  useEffect(() => { if (noteAsks + navAsks > 0) setQuery(''); }, [noteAsks, navAsks]);
+  // Only this section's own, for the frame a tab switch takes. Habits has none.
+  const published = useNavigator();
+  const nav = published?.section === section ? published : null;
   const { detailBeside } = useWide();
   // A section whose pane beside the main one is a column of cards.
   const cardSection = detailBeside && CARD_SECTIONS.includes(section) ? section as CardSection : null;
   const cardsPane = cardSection !== null;
   const ids = cardSection ? PANE_IDS[cardSection] : null;
-  // Only the cards this section made: a tab switch must not borrow the last one's.
+  // Only the card this section made: a tab switch must not borrow the last one's.
   const stored = useRestingPane();
   const resting = stored && stored.section === cardSection ? stored : null;
   // Keep the draft as quick add moves between panes and tabs, and the picked
@@ -115,48 +129,29 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   const add = useQuickAddState();
 
   // The pane's height budget: the well's height, the Add card's, and the
-  // natural height of the open item, the day and Coming up, each reported by
-  // its card from its content (not its drawn box), so it is the same however
-  // short the card is cut and the plan never chases its own output. A short
-  // item (a reminder, a read-only event) then reserves only what it needs,
-  // and the day and Coming up stay beside it while they fit.
+  // natural height of the resting card, reported from its content (not its
+  // drawn box), so it is the same however short the card is cut and the plan
+  // never chases its own output. The open item's form is not measured: nothing
+  // may move because of its height.
   const [wellH, setWellH] = useState(0);
   const [addH, setAddH] = useState(ADD_ESTIMATE);
-  // The last item's, until the one just opened has been measured: a better
-  // guess than the event form's full minimum, and corrected a frame later.
-  const [editorNatural, setEditorNatural] = useState<number | null>(null);
-  const [nat, setNat] = useState<{ day?: number; upcoming?: number }>({});
-  const report = useCallback((id: 'day' | 'upcoming', n: number) => {
-    setNat((p) => (p[id] === n ? p : { ...p, [id]: n }));
-  }, []);
-  // Coming up's measured minimum (PaneMinMark), and the section whose card measured it. It outlives the card: a card
-  // hidden because its measured minimum does not fit must not come back on the unmeasured 132 (which cuts its second
-  // row with Windows fonts), be measured, hide again, and so on as the window changes.
-  const [upMeasured, setUpMeasured] = useState<{ section: CardSection; h: number } | null>(null);
-  const sectionRef = useRef(cardSection);
-  sectionRef.current = cardSection;
-  const reportMin = useCallback((id: 'day' | 'upcoming', n: number) => {
-    const at = sectionRef.current;
-    if (id !== 'upcoming' || !at) return;
-    setUpMeasured((p) => (p && p.section === at && p.h === n ? p : { section: at, h: n }));
-  }, []);
+  const [dayNatural, setDayNatural] = useState(DAY_MIN);
   const plan = wellH > 0
     ? planPane({
       avail: wellH - 2 * PANE_PAD,
       gap: PANE_GAP,
       add: addH,
-      editor: detail.item ? { min: EDITOR_MIN, natural: editorNatural } : null,
-      // Reminders may have no Today card, so only the Calendar reserves its day
-      // card before its screen has handed one over (a reserved card that never
-      // draws would squeeze an open editor for a frame).
-      day: (resting ? resting.day === null : cardSection !== 'calendar') ? null : { min: DAY_MIN, natural: nat.day ?? DAY_MIN },
-      upcoming: resting?.upcoming ? { min: upcomingMin(upMeasured && upMeasured.section === cardSection ? upMeasured.h : null), natural: nat.upcoming ?? UPCOMING_MIN } : null,
+      editor: !!detail.item,
+      // Reminders and Notes may have no card, so only the Calendar reserves
+      // its day before its screen has handed one over (a reserved card that
+      // never draws would squeeze an open editor for a frame).
+      day: (resting ? resting.card === null : cardSection !== 'calendar') ? null : { natural: dayNatural },
     })
     : null;
 
-  const quickAdd = <QuickAdd tab={section} onNoteCreated={onNoteCreated} state={add} paneIds={ids} onHeight={setAddH} />;
+  const quickAdd = <QuickAdd tab={section} onNoteCreated={(id) => { setQuery(''); onNoteCreated(id); }} state={add} paneIds={ids} onHeight={setAddH} />;
   const item = detail.item;
-  const editor = item && ((onContent: (h: number) => void) => <DetailBody item={item} onContent={onContent} />);
+  const editor = item && <DetailBody item={item} />;
 
   // Esc closes the pane (web), unless a picker or menu window is open over it.
   // One listener for the screen's life, reading the CURRENT close through a
@@ -175,11 +170,18 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  // A double-click that began in one card, or on the list, never acts on the rest of the pane (doublepress.ts).
+  // For the shell's life: a pane that opens under the first click is there for the second.
+  const well = useRef<View | null>(null);
+  useEffect(() => (Platform.OS === 'web' ? guardCards(() => well.current as unknown as HTMLElement | null) : undefined), []);
+
   return (
     <WideFrame
       // The card column is a recessed well; every other pane keeps the surface.
       colors={cardsPane ? { ...colors, surface: paneColors().pane } : colors}
       sidebar={<Sidebar tab={section} onTab={(t) => { setQuery(''); onTab(t); }} query={query} setQuery={setQuery} colors={colors} />}
+      // What it lists is the section's own business (navpane.ts).
+      navigator={{ key: section, body: nav?.body ?? null, head: nav?.head, scrollRef: navScroll }}
       main={
         <View style={s.main}>
           {searching && (
@@ -199,24 +201,23 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
         // One tree for the pane whether it is a column of cards or just the
         // open item: the item keeps its place when the window crosses
         // 1180 px, and the form inside it is not remounted.
-        <PaneCardsProvider max={{ day: plan?.dayMax, upcoming: plan?.upcomingMax }} report={report} reportMin={reportMin}>
-          <PaneWell cards={cardsPane} testID={ids?.well.testID} onHeight={setWellH} ready={!cardsPane || wellH > 0}>
+        // Three fixed places, empty ones false: that is what keeps it.
+        <PaneCardsProvider max={plan?.dayMax} report={setDayNatural}>
+          <PaneWell wellRef={well} cards={cardsPane} testID={ids?.well.testID} onHeight={setWellH} ready={!cardsPane || wellH > 0}>
             {cardsPane && quickAdd}
+            {resting?.card ?? false}
             {editor ? (
               <PaneCard
-                testID={ids ? ids.editor.testID : 'wide-item'}
+                testID={ids?.editor?.testID ?? 'wide-item'}
                 variant={cardsPane ? 'card' : 'bare'}
                 tone="edit"
-                headProps={ids?.editorHead ?? PANE_IDS.calendar.editorHead}
+                headProps={ids?.editorHead}
                 header={<Text accessibilityRole="header" style={s.paneEditTitle}>{detail.item?.type === 'edit' ? 'Editing' : 'Read-only'}</Text>}
                 maxHeight={cardsPane ? plan?.editorMax : undefined}
-                onNatural={cardsPane ? setEditorNatural : undefined}
               >
                 {editor}
               </PaneCard>
             ) : false}
-            {cardsPane && plan?.showDay ? resting?.day : false}
-            {cardsPane && plan?.showUpcoming ? resting?.upcoming : false}
           </PaneWell>
         </PaneCardsProvider>
       )}
@@ -226,25 +227,13 @@ export function WideShell({ tab, onTab, main, onNoteCreated, onOpenHit }: {
   );
 }
 
-function Swatch({ color, on }: { color: string; on: boolean }) {
-  return <View style={[s.swatch, { borderColor: color }, on && { backgroundColor: color }]} />;
-}
-
 function Sidebar({ tab, onTab, query, setQuery, colors }: {
   tab: Section; onTab: (t: Tab) => void; query: string; setQuery: (q: string) => void; colors: WideColors;
 }) {
-  const { recs, mutate, sharedPartnerLabel } = useStore();
-  const cal = useCalendarView();
-  const rem = useFolderView('reminders');
-  const openReminders = recs.filter((r): r is Rec<'reminder'> => r.type === 'reminder' && !r.payload.done);
+  const { recs } = useStore();
+  const openReminders = recs.filter((r) => r.type === 'reminder' && !r.payload.done).length;
   const notes = recs.filter((r) => r.type === 'note').length;
-  const count = (k: Section) => (k === 'reminders' ? openReminders.length : k === 'notes' ? notes : null);
-  const setCal = (next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, 'calendar', next)));
-  const setRem = (next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, 'reminders', next)));
-  const shown = new Set(cal.visible.map((c) => c.id));
-  const shownShared = new Set(cal.visibleShared.map((c) => c.id));
-  const shownSubs = new Set(cal.visibleSubs.map((c) => c.id));
-  const ro = <View style={[s.tag, { borderColor: T.gold }]}><Text style={s.tagText}>Read-only</Text></View>;
+  const count = (k: Section) => (k === 'reminders' ? openReminders : k === 'notes' ? notes : null);
   return (
     <>
       <SidebarTitle title="CalMind" colors={colors} />
@@ -259,49 +248,8 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
         style={s.search}
       />
       {SECTIONS.map(({ key, label }) => (
-        <SidebarItem key={key} testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
+        <SidebarItem key={key} large testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
           onPress={() => onTab(key)} colors={colors} />
-      ))}
-
-      <SidebarLabel label="Calendars" colors={colors} />
-      {cal.calendars.map((c) => {
-        const on = shown.has(c.id);
-        return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors}
-            leading={<Swatch color={c.payload.color} on={on} />}
-            onPress={() => setCal({ hidden: on ? [...cal.hidden, c.id] : cal.hidden.filter((id) => id !== c.id), lastView: 'all' })} />
-        );
-      })}
-      {cal.sharedCals.map((c) => {
-        const on = shownShared.has(c.id);
-        return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={`${sharedPartnerLabel ?? ''} · ${c.payload.name}`} colors={colors}
-            leading={<Swatch color={c.payload.color} on={on} />}
-            onPress={() => setCal({ hiddenShared: on ? [...cal.hiddenShared, c.id] : cal.hiddenShared.filter((id) => id !== c.id) })} />
-        );
-      })}
-      {cal.subs.map((c) => {
-        const on = shownSubs.has(c.id);
-        return (
-          <SidebarItem key={c.id} testID={`side-cal-${c.payload.name}`} label={c.payload.name} colors={colors} trailing={ro}
-            leading={<Swatch color={c.payload.color} on={on} />}
-            onPress={() => setCal({ hiddenSubs: on ? [...cal.hiddenSubs, c.id] : cal.hiddenSubs.filter((id) => id !== c.id) })} />
-        );
-      })}
-
-      <SidebarLabel label="Reminder lists" colors={colors} />
-      <SidebarItem testID="side-list-all" label="All lists" colors={colors} active={tab === 'reminders' && rem.view === 'all' && query.trim() === ''}
-        onPress={() => { setRem({ lastView: 'all', hidden: [], hiddenShared: [] }); onTab('reminders'); }} />
-      {rem.folders.map((f) => (
-        <SidebarItem key={f.id} testID={`side-list-${f.payload.name}`} label={f.payload.name} colors={colors}
-          count={openReminders.filter((r) => r.payload.folderId === f.id).length}
-          active={tab === 'reminders' && rem.view === f.id && query.trim() === ''}
-          leading={<Swatch color={f.payload.color} on />}
-          onPress={() => {
-            // The folder picker's own write: this folder alone, on Reminders.
-            setRem({ lastView: f.id, hidden: rem.folders.filter((x) => x.id !== f.id).map((x) => x.id), hiddenShared: rem.sharedFolders.map((x) => x.id) });
-            onTab('reminders');
-          }} />
       ))}
     </>
   );
@@ -362,7 +310,7 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
           value={text}
           onChangeText={(v) => { setText(v); setErr(''); }}
           onSubmitEditing={submit}
-          placeholder={inPane ? 'e.g. “dentist Thu 2pm”' : 'Add a reminder or event, like “dentist thu 2pm”'}
+          placeholder={inPane ? (kind === 'note' ? 'Title' : 'e.g. “dentist Thu 2pm”') : 'Add a reminder or event, like “dentist thu 2pm”'}
           style={[s.addField, inPane && s.paneAddField]}
         />
         <View testID="quick-kind" accessibilityRole="radiogroup" style={s.kindBar}>
@@ -437,7 +385,4 @@ const s = themed(() => StyleSheet.create({
   destWrap: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 80, maxWidth: 220 },
   err: { color: T.danger, fontSize: 12 },
   search: { fontSize: 14, paddingVertical: ringPad(7), marginBottom: 8, backgroundColor: T.bg },
-  swatch: { width: 12, height: 12, borderRadius: 3, borderWidth: 2 },
-  tag: { borderWidth: RING, borderRadius: 999, paddingHorizontal: ringPad(6), paddingVertical: ringPad(1) },
-  tagText: { color: T.dim, fontSize: 11 },
 }));

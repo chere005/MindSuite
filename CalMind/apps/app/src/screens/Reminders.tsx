@@ -26,7 +26,7 @@ import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-n
 import { Text, usePhoneText } from '../Typography';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import { LONG_PRESS_MS, byRecOrd, ordGap, deleteSection, duplicateItem, editReminderLine, moveReminderBlock, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, reminderLine, reminderToggle, remindersMarkdown, renameSection, repeatLabel, sectionNameTaken, sortByDate, timeLabel, todayStr, type Rec } from '@calmind/core';
+import { LONG_PRESS_MS, byRecOrd, listedFolders, navFolders, ordGap, deleteSection, duplicateItem, editReminderLine, moveReminderBlock, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, reminderLine, reminderToggle, remindersMarkdown, renameSection, repeatLabel, sectionNameTaken, sortByDate, timeLabel, todayStr, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { inlineCarry } from '../carry';
 import { useClock24 } from '../useClock24';
@@ -45,6 +45,7 @@ import { useSectionDrag, type SectionSlot } from '../components/sectiondrag';
 import { ItemSheet } from '../components/DetailPane';
 import { useWide } from '../components/WideFrame';
 import { useReminderPane } from '../components/ReminderPane';
+import { useListNav, type ListNav } from '../components/listnav';
 import { dueChip } from '../components/reminderrows';
 import { useToast } from '../components/Toast';
 import { CircleBtn, ConfirmDelete, Field, FoldCaret, Pill, Scroll, WebHitSlop } from '../ui';
@@ -61,7 +62,8 @@ const NO_FOLDERS: FolderRec[] = [];
 export function Reminders() {
   const list = useListText();
   const { recs, mutate, sharedRecs, sharedPartnerLabel } = useStore();
-  const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = useFolderView('reminders');
+  const folderView = useFolderView('reminders');
+  const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = folderView;
   // Remembered, as the suite's remShowDone is. Same gap and same fix as the
   // calendar's: it was plain state, so leaving the tab turned Completed off.
   // The suite's edit-mode transience is not replicated here either — see the
@@ -542,9 +544,9 @@ export function Reminders() {
   };
   const today = useToday();
 
-  // Wide, with the pane beside the list (>= 1180 px): Today and Coming up rest
-  // there under quick add, and a row opens its reminder in the editor card. A
-  // partner's list keeps the column but has no cards of its own.
+  // Wide, with the pane beside the list (>= 1180 px): Today rests there
+  // under quick add, and a row opens its reminder in the editor card. A
+  // partner's list keeps the column but has no card of its own.
   const { wide: isWide, detailBeside } = useWide();
   useReminderPane({
     on: isWide && detailBeside,
@@ -555,8 +557,22 @@ export function Reminders() {
     onOpen: (r) => { setEditing(null); setModalRec(r); },
   });
 
+  // The sidebar's navigator: the folders and sections of this page, by the keys their folds have.
+  const navigated = useMemo(() => {
+    if (!isWide) return [];
+    const { mine, partner } = listedFolders(folderView);
+    return navFolders('reminder', [
+      { recs, folders: mine },
+      { recs: sharedRecs, folders: partner, prefix: 'sh:', from: sharedPartnerLabel ?? sharedPartner ?? undefined },
+    ]);
+  }, [isWide, folderView, recs, sharedRecs, sharedPartnerLabel, sharedPartner]);
+  const nav = useListNav({
+    section: 'reminders', on: isWide, folders: navigated,
+    unfold: (id) => { if (foldedFolders.has(id)) toggleFolderFold(id); },
+  });
+
   if (sharedView && sharedPartner) {
-    return <SharedReminders viewKey={sharedView} partner={sharedPartner} />;
+    return <SharedReminders viewKey={sharedView} partner={sharedPartner} nav={nav} />;
   }
 
   return (
@@ -573,7 +589,7 @@ export function Reminders() {
       />
 
       {/* A live drag holds the scroll still — see Habits for the why. */}
-      <Scroll contentContainerStyle={s.scrollWrap} scrollEnabled={drag.dragIdx === null && secDrag.dragging === null}>
+      <Scroll {...nav.scroll} contentContainerStyle={s.scrollWrap} scrollEnabled={drag.dragIdx === null && secDrag.dragging === null}>
         {/* On a PHONE this wrapper is what makes a tap outside leave edit
             mode: the web's document listener needs a document, so until now
             the only way out on iOS was the Done button. It CARRIES the
@@ -590,7 +606,7 @@ export function Reminders() {
           style={s.scroll}
         >
         {folders.map((f) => (
-          <View key={f.id} style={s.folderBlock}>
+          <View key={f.id} ref={nav.at(f.id)} style={s.folderBlock}>
             {/* The header ROW is the reliable way out: always on screen, full
                 width, and taller than the 1pt rule. With Done gone, tapping
                 out is the ONLY exit, so it must not depend on blank space
@@ -634,7 +650,7 @@ export function Reminders() {
               const rows = remindersOf(sec.id).filter((r) => showDone || !r.payload.done || grace.held(r.id));
               const isFolded = folded.has(sec.id);
               return (
-                <View key={sec.id} style={s.section}>
+                <View key={sec.id} ref={nav.at(sec.id)} style={s.section}>
                   {secDrag.lineKey === `before:${sec.id}` && <View style={s.dropLine} />}
                   {/* The ROW drag's own line, above the header: this boundary
                       is the END of the section before it. */}
@@ -760,7 +776,7 @@ export function Reminders() {
             .slice()
             .sort(byRecOrd)
             .map((f) => (
-              <View key={`sh${f.id}`} style={s.folderBlock}>
+              <View key={`sh${f.id}`} ref={nav.at(`sh:${f.id}`)} style={s.folderBlock}>
                 {/* A partner's folder collapses like my own. It had no control
                     at all, so the one list I cannot reorder was also the one I
                     could not put away. The state is MINE: it lives in this
@@ -786,7 +802,7 @@ export function Reminders() {
                   .filter((r): r is Rec<'section'> => r.type === 'section' && r.payload.folderId === f.id)
                   .sort(byRecOrd)
                   .map((sec) => (
-                    <View key={sec.id} style={s.section}>
+                    <View key={sec.id} ref={nav.at(`sh:${sec.id}`)} style={s.section}>
                       {/* A partner's section collapses like my own. The
                           folder above it already did; the sections inside it
                           did not, so the only way to put one away was to put
@@ -1104,7 +1120,7 @@ const RemRow = React.memo(function RemRow({ r, idx, color, last, rolled, dim, pa
  * read-only: no edit mode, no grips, no cluster, no swipe. The section +
  * still adds a row into their section, as the suite allows.
  */
-function SharedReminders({ viewKey, partner }: { viewKey: string; partner: string }) {
+function SharedReminders({ viewKey, partner, nav }: { viewKey: string; partner: string; nav: ListNav }) {
   const list = useListText();
   const { sharedRecs, sharedPut, sharedPartnerLabel } = useStore();
   const shTick = useSharedTick();
@@ -1134,14 +1150,14 @@ function SharedReminders({ viewKey, partner }: { viewKey: string; partner: strin
     <View style={s.page}>
       <TopBar title="Reminders" picker={<FolderPick app="reminders" />} />
       {editRec && <ItemSheet mode="edit" kind="reminder" rec={editRec} onClose={() => setEditRec(null)} />}
-      <Scroll contentContainerStyle={s.scroll}>
-        <View style={s.folderHead}>
+      <Scroll {...nav.scroll} contentContainerStyle={s.scroll}>
+        <View ref={nav.at(`sh:${folderId}`)} style={s.folderHead}>
           {/* No arrow on this one folder, and its room is kept: the list is indented as on All. */}
           <View style={s.chevWrap} />
           <Text step="keep" style={[s.folderName, list.folder, list.folderPill, { backgroundColor: (folder?.payload.color ?? '#888888') + '33' }]}>@{shown}: {folder?.payload.name ?? '…'}</Text>
         </View>
         {sections.map((sec) => (
-          <View key={sec.id} style={s.section}>
+          <View key={sec.id} ref={nav.at(`sh:${sec.id}`)} style={s.section}>
             <View style={s.secHead}>
               <View style={[s.chevWrap, s.secCaret]} />
               <Text step="keep" style={[s.secName, list.section]} numberOfLines={2}>{sec.payload.name}</Text>

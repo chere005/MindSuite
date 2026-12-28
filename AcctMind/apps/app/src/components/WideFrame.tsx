@@ -38,13 +38,31 @@ const SIDEBAR = { key: SIDEBAR_KEY, initial: SIDEBAR_WIDTH, min: SIDEBAR_MIN_WID
 const DETAIL = { key: 'mindsuite.wideDetailWidth', initial: DETAIL_WIDTH, min: 340, max: 720 };
 type Pane = typeof SIDEBAR;
 
+/** The region under the sidebar's own content: it scrolls by itself while everything above it stays put. */
+export type WideNavigator = {
+  /** What it lists; null leaves the space empty. */
+  body: React.ReactNode;
+  /** Stays put above the list, under the rule (a switch for how the list is grouped). */
+  head?: React.ReactNode;
+  /** A new key starts the list at its top (the section it belongs to). */
+  key?: string;
+  /** The scroller, for bringing a row into view. */
+  scrollRef?: React.Ref<ScrollView>;
+};
+
 export function useWide(): { wide: boolean; detailBeside: boolean; width: number } {
   const { width } = useWindowDimensions();
   return { wide: width >= WIDE_MIN_WIDTH, detailBeside: width >= DETAIL_BESIDE_MIN_WIDTH, width };
 }
 
-export function WideFrame({ sidebar, main, detail, detailResting = false, onCloseDetail, colors, testID = 'wide-frame' }: {
+export function WideFrame({ sidebar, navigator, main, detail, detailResting = false, onCloseDetail, colors, testID = 'wide-frame' }: {
   sidebar: React.ReactNode; main: React.ReactNode; detail?: React.ReactNode | null;
+  /**
+   * Splits the sidebar: `sidebar` stays put and this scrolls under it, below a thin rule. Without it the whole sidebar is
+   * one scroller. Pass it for as long as the frame is up (an empty body, not undefined), so the rule and the space under it
+   * stay; what is above keeps its place in the tree, and its focus, either way.
+   */
+  navigator?: WideNavigator;
   /** Called by the backdrop when the detail pane is open OVER the main pane. */
   onCloseDetail?: () => void; colors: WideColors; testID?: string;
   /** The pane is the screen's resting content (no item open): it is not "the detail" a spec or test looks for. */
@@ -59,8 +77,17 @@ export function WideFrame({ sidebar, main, detail, detailResting = false, onClos
   return (
     <View testID={testID} style={[s.row, { backgroundColor: colors.background }]}>
       <View testID="wide-sidebar" style={[s.sidebar, { width: sidebarSize.width, backgroundColor: colors.sidebar, borderRightColor: colors.line }]}>
-        <ScrollView contentContainerStyle={s.sidebarInner}
+        <ScrollView style={navigator && s.fixed} contentContainerStyle={[s.sidebarInner, navigator && s.fixedInner]}
+          {...(navigator && { alwaysBounceVertical: false })}
           showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{sidebar}</ScrollView>
+        {navigator && (
+          <View testID="wide-navigator" style={[s.navigator, navigator.body != null && s.navigatorFilled, { borderTopColor: colors.line }]}>
+            {navigator.head != null && <View style={s.navigatorHead}>{navigator.head}</View>}
+            <ScrollView key={navigator.key} ref={navigator.scrollRef} style={s.navigatorList} contentContainerStyle={s.navigatorInner}
+              alwaysBounceVertical={false}
+              showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{navigator.body}</ScrollView>
+          </View>
+        )}
         {Platform.OS === 'web' && (
           <PaneGrip {...sidebarSize} colors={colors} />
         )}
@@ -187,17 +214,17 @@ export function SidebarLabel({ label, colors }: { label: string; colors: WideCol
   return <Text style={[s.label, { color: colors.dim }]}>{label}</Text>;
 }
 
-/** One sidebar row: a section, a folder, an account. */
-export function SidebarItem({ label, count, active = false, onPress, colors, testID, leading, trailing }: {
-  label: string; count?: string | number | null; active?: boolean; onPress?: () => void; colors: WideColors;
+/** One sidebar row: a section, a folder, an account. `large` draws the name at 17 and the count at 14. */
+export function SidebarItem({ label, count, large = false, active = false, onPress, colors, testID, leading, trailing }: {
+  label: string; count?: string | number | null; large?: boolean; active?: boolean; onPress?: () => void; colors: WideColors;
   testID?: string; leading?: React.ReactNode; trailing?: React.ReactNode;
 }) {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}
-      style={({ pressed }) => [s.item, active && { backgroundColor: colors.selected }, pressed && !active && { opacity: 0.7 }]}>
+      style={({ pressed }) => [s.item, large && s.itemLarge, active && { backgroundColor: colors.selected }, pressed && !active && { opacity: 0.7 }]}>
       {leading}
-      <Text style={[s.itemText, { color: active ? colors.selectedText : colors.text }, active && s.itemActive]} numberOfLines={1}>{label}</Text>
-      {count != null && count !== '' && <Text style={[s.count, { color: active ? colors.selectedText : colors.dim }]}>{count}</Text>}
+      <Text style={[s.itemText, large && s.itemTextLarge, { color: active ? colors.selectedText : colors.text }, active && s.itemActive]} numberOfLines={1}>{label}</Text>
+      {count != null && count !== '' && <Text style={[s.count, large && s.countLarge, { color: active ? colors.selectedText : colors.dim }]}>{count}</Text>}
       {trailing}
     </Pressable>
   );
@@ -207,6 +234,15 @@ const s = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', minHeight: 0 },
   sidebar: { width: SIDEBAR_WIDTH, borderRightWidth: StyleSheet.hairlineWidth },
   sidebarInner: { paddingHorizontal: 10, paddingVertical: 12, gap: 2 },
+  // As tall as what it holds. Only a window too short for it and the navigator's least height makes it scroll.
+  fixed: { flexGrow: 0, flexShrink: 1 },
+  fixedInner: { paddingBottom: 10 },
+  navigator: { flexGrow: 1, flexShrink: 0, flexBasis: 0, borderTopWidth: StyleSheet.hairlineWidth },
+  // Empty, it gives way to what is above it.
+  navigatorFilled: { minHeight: 96 },
+  navigatorHead: { alignItems: 'center', paddingHorizontal: 10, paddingTop: 10 },
+  navigatorList: { flex: 1, minHeight: 0 },
+  navigatorInner: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 16, gap: 2 },
   main: { flex: 1, minWidth: 0 },
   detail: { borderLeftWidth: StyleSheet.hairlineWidth },
   detailOver: { position: 'absolute', top: 0, right: 0, bottom: 0 },
@@ -215,7 +251,11 @@ const s = StyleSheet.create({
   title: { flex: 1, fontSize: 18, fontWeight: '600' },
   label: { fontSize: 12, fontWeight: '500', paddingHorizontal: 8, paddingTop: 14, paddingBottom: 4 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16 },
+  // The focus ring goes inside: rows stand 2 apart, so outside it the row below would cover part of it.
+  itemLarge: { minHeight: 34, paddingVertical: 5, borderRadius: 999, outlineOffset: -2 },
   itemText: { flex: 1, fontSize: 14 },
+  itemTextLarge: { fontSize: 17, lineHeight: 24 },
   itemActive: { fontWeight: '600' },
   count: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  countLarge: { fontSize: 14, lineHeight: 24 },
 });

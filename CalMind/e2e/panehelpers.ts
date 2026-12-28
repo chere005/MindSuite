@@ -4,7 +4,7 @@ import { enroll } from './account';
 /**
  * What the Calendar right-pane specs share (panecards.spec.ts for the
  * behaviour, panecards-shots.spec.ts for the screenshots): a signed-up user, a
- * day with several long-titled events and days coming after it, and a way to
+ * day with several long-titled events and more on the days after it, and a way to
  * wait until the pane's height budget has stopped moving.
  */
 let seq = 0;
@@ -53,7 +53,7 @@ async function quick(page: Page, kind: 'event' | 'reminder', line: string) {
 
 /**
  * Today holds four events with long titles and a reminder; the three days after
- * it hold one or two items each, so Coming up has three days to show.
+ * it hold one or two items each, which the pane must not show.
  */
 export async function seedDays(page: Page) {
   const times = ['9am', '11am', '1pm', '3:30pm'];
@@ -69,10 +69,13 @@ export async function seedDays(page: Page) {
   await expect(page.getByTestId('dp-ev-body')).toHaveCount(LONG_TITLES.length);
 }
 
+/** The card the owner dropped (2026-12-27), by its heading. */
+export const comingUp = (page: Page) => page.getByText('Coming up', { exact: true });
+
 export type Box = { x: number; y: number; width: number; height: number };
 
 /** The Calendar pane's cards; the Reminders spec passes its own. */
-export const CAL_CARD_IDS = ['cal-pane-add', 'cal-pane-editor', 'cal-pane-day', 'cal-pane-upcoming'];
+export const CAL_CARD_IDS = ['cal-pane-add', 'cal-pane-day', 'cal-pane-editor'];
 
 /** The boxes of the pane's cards, top to bottom, by test id. Absent cards are left out. */
 export async function cardBoxes(page: Page, ids: readonly string[] = CAL_CARD_IDS): Promise<Record<string, Box>> {
@@ -150,7 +153,7 @@ export async function useTheme(page: Page, theme: 'midnight' | 'sage') {
 }
 
 /** The Reminders pane's cards (e2e/reminderpane.spec.ts). */
-export const REM_CARD_IDS = ['rem-pane-add', 'rem-pane-editor', 'rem-pane-today', 'rem-pane-upcoming'];
+export const REM_CARD_IDS = ['rem-pane-add', 'rem-pane-today', 'rem-pane-editor'];
 
 /** "m/d/yyyy" of the day `n` days from today: a past one stays past (bare m/d would roll to next year). */
 export function mdyIn(n: number): string {

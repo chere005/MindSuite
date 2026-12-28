@@ -9,7 +9,7 @@
  * scale. Since 2026-12-23 each circle is as tall as the capitals beside it:
  * on a phone layout (this viewport) 13 beside 18px words, in the day list and
  * in Reminders alike; still pinned, because a size that drifts once drifts
- * again (listlayout.spec.ts measures the computer's 11 and 12).
+ * again (listlayout.spec.ts measures the computer's 11).
  *
  * "Off" is the other half: the circle must sit centred on its row's text,
  * measured as two independent boxes — an offset from the circle's own edge

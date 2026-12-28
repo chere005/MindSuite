@@ -5,7 +5,7 @@ import { enroll } from './account';
 /**
  * The wide layout's review fixes: what saving the pane writes, what survives
  * a resize across 900 px, which sheet may reopen, ticking in the month grid,
- * the account menu's Search, and the sidebar's writes.
+ * the account menu's Search, and the rainbow menus' writes.
  */
 const WIDE = { width: 1280, height: 820 };
 const PHONE = { width: 420, height: 900 };
@@ -196,27 +196,34 @@ test('7. the account menu Search focuses the sidebar field on wide and never pop
   await expect(page.getByTestId('search-field'), 'no phone Search left pending').toHaveCount(0);
 });
 
-test('8a. the sidebar writes the same prefs as the pickers', async ({ page }) => {
+test('8a. the rainbow menus choose what shows on wide', async ({ page }) => {
   await page.setViewportSize(WIDE);
   const user = await signup(page);
   // The first load seeds Personal asynchronously: wait for it to reach the
   // store rather than reading the records the instant sign-up returns.
   await expect.poll(async () => (await recs(page, user)).some((r) => r.type === 'calendar' && r.payload.name === 'Personal')).toBe(true);
   const personal = (await recs(page, user)).find((r) => r.type === 'calendar' && r.payload.name === 'Personal')!;
-  await page.getByTestId('side-cal-Personal').click();
-  await expect.poll(async () => (await recs(page, user)).find((r) => r.type === 'pref' && r.payload.hidden)?.payload.hidden).toEqual([personal.id]);
-  // The calendar picker agrees: its box for Personal is unticked.
+  const menu = page.locator('[aria-modal="true"]');
   await page.getByTestId('pick-calendar').click();
+  await expect(page.getByTestId('calbox-Personal')).toHaveText('☑');
+  await page.getByTestId('calbox-Personal').click();
+  await expect.poll(async () => (await recs(page, user)).find((r) => r.type === 'pref' && r.payload.hidden)?.payload.hidden).toEqual([personal.id]);
   await expect(page.getByTestId('calbox-Personal')).toHaveText('☐');
-  await page.mouse.click(8, 800);
-  await page.getByTestId('side-cal-Personal').click();
+  await page.getByTestId('calbox-Personal').click();
   await expect.poll(async () => (await recs(page, user)).find((r) => r.type === 'pref' && r.payload.hidden !== undefined && r.payload.lastView === 'all')?.payload.hidden).toEqual([]);
 
+  await page.mouse.click(8, 800);
+  await expect(menu).toHaveCount(0);
+
   const folder = (await recs(page, user)).find((r) => r.type === 'folder' && r.payload.name === 'Reminders')!;
-  await page.getByTestId('side-list-Reminders').click();
+  await page.getByTestId('tab-reminders').click();
+  await page.getByTestId('pick-reminders').click();
+  await menu.getByText('Reminders', { exact: true }).click();
+  await expect(menu).toHaveCount(0);
   await expect(page.getByTestId('rem-row').first().or(page.getByTestId('secadd-General').first())).toBeVisible();
   await expect.poll(async () => (await recs(page, user)).find((r) => r.type === 'pref' && r.payload.lastView === folder.id)?.payload.hidden?.length).toBeGreaterThan(0);
-  await page.getByTestId('side-list-all').click();
+  await page.getByTestId('pick-reminders').click();
+  await page.getByTestId('pick-all').click();
   await expect.poll(async () => (await recs(page, user)).filter((r) => r.type === 'pref' && r.payload.lastView === folder.id).length).toBe(0);
 });
 

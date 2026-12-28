@@ -28,19 +28,23 @@ export type CellLine = {
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const LINE_H = 18;
-const HEAD_H = 28;
+/** The weekday names' row, above the weeks. */
+export const DOW_H = 28;
 const CELL_INSET = 6;
 
-export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHandlers }: {
+export function WideMonth({ cells, ym, day, today, weekMode, lines, picked, onDay, panHandlers }: {
   cells: string[]; ym: string; day: string; today: string; weekMode: boolean;
-  lines: Map<string, CellLine[]>; onDay: (d: string) => void; panHandlers?: GestureResponderHandlers;
+  lines: Map<string, CellLine[]>;
+  /** The open event's line: tinted on every day it is on, and never left under "+n more". */
+  picked: string | null;
+  onDay: (d: string) => void; panHandlers?: GestureResponderHandlers;
 }) {
   const [h, setH] = useState(0);
   const [showTimes, setShowTimes] = useState(true);
   const rows: string[][] = [];
   for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
   const dateSlot = useDateSlot();
-  const rowH = h > 0 ? (h - HEAD_H) / rows.length : 90;
+  const rowH = h > 0 ? (h - DOW_H) / rows.length : 90;
   // As many lines as the cell is tall enough for, the last one giving way to
   // "+n more" when the day holds more.
   const cap = Math.max(1, Math.floor((rowH - dateSlot - 8) / LINE_H));
@@ -56,12 +60,15 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
           <View key={w} style={s.column}><Text style={[s.dow, { width: dateSlot + 2 * CELL_INSET }]}>{w}</Text></View>
         ))}
       </View>
-      {rows.map((row, ri) => (
-        <View key={ri} style={s.row}>
+      {rows.map((row) => (
+        <View key={row[0]} style={s.row}>
           {row.map((d) => {
             const all = lines.get(d) ?? [];
             const over = all.length > cap;
             const shown = over ? all.slice(0, Math.max(0, cap - 1)) : all;
+            const hidden = over && picked !== null ? all.slice(shown.length).find((l) => l.key === picked) : undefined;
+            // In the last line's place: the others stay where they are.
+            if (hidden) shown.splice(-1, 1, hidden);
             const other = !weekMode && !d.startsWith(ym);
             return (
               <Pressable key={d} testID="cal-cell" onPress={() => onDay(d)} aria-selected={d === day} style={s.cell}>
@@ -69,7 +76,7 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
                   <DateBadge date={d} today={d === today} selected={d === day} outside={other} wide />
                 </View>
                 {shown.map((l) => (
-                  <View key={l.key} style={s.line}>
+                  <View key={l.key} style={[s.line, l.key === picked && s.picked, l.key === picked && { backgroundColor: `${l.color}52` }]}>
                     {l.kind === 'reminder' ? (
                       <Pressable testID="cell-tick" accessibilityRole="button" accessibilityLabel="Tick" onPress={l.onTick} style={s.tickHit}>
                         <TickBoxGlyph size={12} color={l.overdue ? T.overdue : l.color} done={l.done} />
@@ -81,15 +88,15 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
                     ) : (
                       <PageGlyph size={12} color={l.color} />
                     )}
-                    <Pressable testID="cell-line" style={s.lineBody} onPress={l.onPress}
+                    <Pressable testID="cell-line" aria-current={l.key === picked ? 'true' : undefined} style={s.lineBody} onPress={l.onPress}
                       accessibilityLabel={l.time ? `${l.time} ${l.text}` : l.text}>
-                      <Text numberOfLines={1} style={[s.lineText, other && s.outsideLine, l.done && s.lineDone]}>
+                      <Text numberOfLines={1} style={[s.lineText, other && s.outsideLine, l.done && s.lineDone, l.key === picked && s.pickedText]}>
                         {showTimes && l.time ? <Text style={s.lineTime}>{l.time} </Text> : null}{l.text}
                       </Text>
                     </Pressable>
                   </View>
                 ))}
-                {over && <Text style={s.more}>+{all.length - shown.length} more</Text>}
+                {over && shown.length < cap && <Text style={s.more}>+{all.length - shown.length} more</Text>}
               </Pressable>
             );
           })}
@@ -101,7 +108,7 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
 
 const s = themed(() => StyleSheet.create({
   grid: { flex: 1, minHeight: 0, userSelect: 'none', borderTopWidth: 1, borderTopColor: T.lineSoft },
-  dowRow: { flexDirection: 'row', height: HEAD_H, alignItems: 'center' },
+  dowRow: { flexDirection: 'row', height: DOW_H, alignItems: 'center' },
   column: { flex: 1 },
   // Align the weekday with the centre of the date, including its cell inset.
   dow: { textAlign: 'center', color: T.muted, fontSize: 12, fontWeight: '500' },
@@ -112,6 +119,9 @@ const s = themed(() => StyleSheet.create({
   // negative margin gives the padding back so the line keeps its layout.
   tickHit: { padding: 6, margin: -6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 5, height: LINE_H },
+  // Its calendar's colour at a third, 3 past the line on each side.
+  picked: { marginHorizontal: -3, paddingHorizontal: 3, borderRadius: 4 },
+  pickedText: { color: T.text, opacity: 1, fontWeight: '600' },
   lineBody: { flex: 1, minWidth: 0 },
   outsideLine: { color: T.muted, opacity: 0.75 },
   lineText: { color: T.text, fontSize: 12 },

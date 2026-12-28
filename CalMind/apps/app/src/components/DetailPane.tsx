@@ -24,6 +24,8 @@ export type DetailItem =
   | { key: string; type: 'readonly'; view: ReadOnlyView; onClose: () => void };
 
 export type ReadOnlyView = {
+  /** The pane row it was opened from or belongs to (RestingScroll's `paneRow`). */
+  row?: string;
   heading: string;
   title: string;
   swatch?: string;
@@ -131,22 +133,13 @@ export function PhoneItemHost() {
 }
 
 /** What WideFrame's detail slot draws. */
-export function DetailBody({ item, onContent }: {
-  item: DetailItem;
-  /** The content's own height, however short the pane cuts it (the Calendar's pane budget reads it). */
-  onContent?: (h: number) => void;
-}) {
+export function DetailBody({ item }: { item: DetailItem }) {
   if (item.type === 'edit') {
-    return <ItemEditor key={item.key} {...item.props} draft={item.draft} inline onContent={onContent} />;
+    return <ItemEditor key={item.key} {...item.props} draft={item.draft} inline />;
   }
   const { view } = item;
   return (
-    <Scroll
-      key={item.key}
-      testID="detail-readonly"
-      contentContainerStyle={s.scroll}
-      onContentSizeChange={onContent ? (_w: number, h: number) => onContent(h) : undefined}
-    >
+    <Scroll key={item.key} testID="detail-readonly" contentContainerStyle={s.scroll}>
       <View style={s.head}>
         <Text style={s.heading}>{view.heading}</Text>
         <Pill label="Close" onPress={item.onClose} />
