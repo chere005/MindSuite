@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 /**
  * What the Calendar right-pane specs share (panecards.spec.ts for the
@@ -100,7 +101,7 @@ export async function settle(page: Page, ids: readonly string[] = CAL_CARD_IDS) 
   let last = '';
   let same = 0;
   for (let i = 0; i < 60 && same < 4; i++) {
-    await page.waitForTimeout(80);
+    await pageWait(page, 80);
     const now = JSON.stringify(await cardBoxes(page, ids));
     same = now === last ? same + 1 : 0;
     last = now;

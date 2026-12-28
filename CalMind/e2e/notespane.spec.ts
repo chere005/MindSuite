@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bearer, enroll, uniqueUser } from './account';
+import { pageWait } from './clock';
 import { cardBoxes, comingUp, enterQuick, settle, signup } from './panehelpers';
 import { API } from './port';
 
@@ -153,7 +154,7 @@ test('leaving edit mode, narrow windows and an account with no notes', async ({ 
   const row = (await page.getByTestId('note-row').first().boundingBox())!;
   await page.mouse.move(row.x + 60, row.y + row.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(650);
+  await pageWait(page, 650);
   await page.mouse.up();
   const grip = page.getByTestId('note-grip').first(); // always drawn, clear outside edit mode
   await expect(grip).not.toHaveCSS('opacity', '0');
