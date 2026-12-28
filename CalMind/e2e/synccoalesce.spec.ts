@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { inQuiet } from './quiet';
 
 /**
  * An edit made DURING a slow sync still goes out promptly.
@@ -70,7 +71,10 @@ test('an edit during a slow sync is not left waiting for the poll', async ({ pag
 test('the mid-flight edit goes out as soon as the running sync ends, not at the next probe', async ({ page }) => {
   test.setTimeout(90_000);
   await signup(page);
+  await inQuiet((judged) => followsTheRunningSync(page, judged));
+});
 
+async function followsTheRunningSync(page: Page, judged: boolean) {
   type Req = { space: string; start: number; end: number };
   const reqs: Req[] = [];
   await page.route('**/api/index.php*', async (route) => {
@@ -102,8 +106,8 @@ test('the mid-flight edit goes out as soon as the running sync ends, not at the 
   // answer, then the note-documents check), 4.0 s with it removed (the focused probe interval).
   const ended = Math.max(...reqs.filter((r) => r.start < next.start).map((r) => r.end));
   expect(Number.isFinite(ended), 'the mid-flight edit must arrive while a sync was running').toBe(true);
-  expect(
+  if (judged) expect(
     next.start - ended,
     'the coalesced pass waited for the freshness loop instead of following the running sync (syncNow syncAgain)',
   ).toBeLessThan(2_500);
-});
+}

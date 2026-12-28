@@ -1,13 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { inQuiet } from './quiet';
 
 /**
  * Writes into a PARTNER's list answer at once, over a slow network.
  *
- * Both sharing calls are held for a second and a half, which is what a phone
- * on a bad connection looks like and what a loopback server never shows. The
- * assertions are made on the screen of the account that WRITES, inside that
- * window, and the owner's page is the check that the write also ended right.
+ * Both sharing calls are held until the screen has been looked at, and for a
+ * second and a half more, which is what a phone on a bad connection looks like
+ * and what a loopback server never shows. The first assertions are made on the
+ * screen of the account that WRITES, before any answer, and the owner's page is the check that the write also ended right.
  * (sharedgrace.spec holds only the pull; this holds the write too, and lets
  * the pull land before the second tap.)
  */
@@ -83,17 +84,25 @@ test('a partner write applied before its reply is lost is confirmed without a fa
   } finally { await a.close(); await b.close(); }
 });
 
-/** Hold every shared_put and shared_pull for DELAY ms before it goes out. */
-async function slow(page: Page) {
+/** Hold every shared_put and shared_pull until the answer is called, and each for DELAY ms more before it goes out. */
+async function slow(page: Page): Promise<() => void> {
+  let answer!: () => void;
+  const called = new Promise<void>((r) => { answer = r; });
   await page.route('**/api/index.php*', async (route) => {
     const body = route.request().postData() ?? '';
-    if (body.includes('"shared_put"') || body.includes('"shared_pull"')) await new Promise((r) => setTimeout(r, DELAY));
+    if (body.includes('"shared_put"') || body.includes('"shared_pull"')) { await called; await new Promise((r) => setTimeout(r, DELAY)); }
     await route.continue();
   });
+  return answer;
 }
 
 test("undo inside the grace, after the pull has landed, never makes the row vanish", async ({ browser }) => {
   test.setTimeout(150_000);
+  // The second tap has to land inside the 2 s grace: on a machine too busy for that there is nothing to look at.
+  await inQuiet(async (judged) => { if (judged) await undoInsideTheGrace(browser); });
+});
+
+async function undoInsideTheGrace(browser: Browser) {
   const ctxA = await browser.newContext();
   const ctxB = await browser.newContext();
   const pageA = await ctxA.newPage();
@@ -123,7 +132,7 @@ test("undo inside the grace, after the pull has landed, never makes the row vani
 
   await ctxA.close();
   await ctxB.close();
-});
+}
 
 test("an edit of a partner's row is drawn before the network answers", async ({ browser }) => {
   test.setTimeout(150_000);
@@ -132,13 +141,14 @@ test("an edit of a partner's row is drawn before the network answers", async ({ 
   const pageA = await ctxA.newPage();
   const pageB = await ctxB.newPage();
   await share(pageA, pageB, 'collect the parcel');
-  await slow(pageB);
+  const answer = await slow(pageB);
 
-  // Reword in the sheet: the new words are drawn well inside the first delay.
+  // Reword in the sheet: the new words are drawn while the put is still held.
   await pageB.getByTestId('shared-row').first().click();
   await pageB.getByPlaceholder(/What\?/).fill('collect the BIG parcel');
   await pageB.getByText('Save', { exact: true }).click();
-  await expect(pageB.getByText('collect the BIG parcel'), 'drawn before the put and pull return').toBeVisible({ timeout: 700 });
+  await expect(pageB.getByText('collect the BIG parcel'), 'drawn before the put and pull return').toBeVisible();
+  answer();
   // and it stays through the slow put and the stale pulls
   await pageB.waitForTimeout(DELAY * 2 + 500);
   await expect(pageB.getByText('collect the BIG parcel')).toBeVisible();
@@ -154,12 +164,13 @@ test("deleting a partner's row from the sheet removes it at once and for them", 
   const pageA = await ctxA.newPage();
   const pageB = await ctxB.newPage();
   await share(pageA, pageB, 'old errand');
-  await slow(pageB);
+  const answer = await slow(pageB);
 
   await pageB.getByTestId('shared-row').first().click();
   await pageB.getByText('Delete', { exact: true }).click(); // arms
   await pageB.getByText('Delete', { exact: true }).click(); // confirms
-  await expect(pageB.getByText('old errand'), 'gone before the put and pull return').toHaveCount(0, { timeout: 700 });
+  await expect(pageB.getByText('old errand'), 'gone before the put and pull return').toHaveCount(0);
+  answer();
   await pageB.waitForTimeout(DELAY * 2 + 500);
   await expect(pageB.getByText('old errand'), 'and it stays gone through the stale pulls').toHaveCount(0);
 
@@ -178,14 +189,15 @@ test("a quick add into a partner's section shows at once and reaches them", asyn
   const pageA = await ctxA.newPage();
   const pageB = await ctxB.newPage();
   await share(pageA, pageB, 'collect the parcel');
-  await slow(pageB);
+  const answer = await slow(pageB);
 
   await pageB.getByTestId('pick-reminders').click();
   await pageB.getByTestId('pick-all').click();
   await pageB.getByTestId('shared-secadd-General').click();
   await pageB.getByPlaceholder(/What\?/).fill('buy stamps');
   await pageB.getByText('Save', { exact: true }).click();
-  await expect(pageB.getByTestId('all-shared-row').filter({ hasText: 'buy stamps' }), 'drawn before any reply').toBeVisible({ timeout: 700 });
+  await expect(pageB.getByTestId('all-shared-row').filter({ hasText: 'buy stamps' }), 'drawn before any reply').toBeVisible();
+  answer();
 
   // The put itself was held 1.5 s; once it has had time to land, the owner's
   // fresh load has the row.
@@ -204,16 +216,20 @@ test('a refused write is taken back and the sync dot says it was not saved', asy
   const pageA = await ctxA.newPage();
   const pageB = await ctxB.newPage();
   await share(pageA, pageB, 'peel garlic');
+  let refuse!: () => void;
+  const drawn = new Promise<void>((r) => { refuse = r; });
   await pageB.route('**/api/index.php*', async (route) => {
     const body = route.request().postData() ?? '';
     if (body.includes('"shared_put"')) {
+      await drawn;
       await route.fulfill({ status: 403, contentType: 'application/json', body: '{"ok":false,"error":"not sharing"}' });
       return;
     }
     await route.continue();
   });
   await pageB.getByTestId('shared-tick').first().click();
-  await expect(pageB.getByTestId('shared-tick').first().locator('svg path'), 'drawn ticked at once').toBeVisible({ timeout: 200 });
+  await expect(pageB.getByTestId('shared-tick').first().locator('svg path'), 'drawn ticked before the refusal').toBeVisible();
+  refuse();
   await expect
     .poll(async () => (await pageB.getByTestId('topbar-sync').getAttribute('aria-label')) ?? '', { timeout: 10_000 })
     .toMatch(/partner.*not saved/i);

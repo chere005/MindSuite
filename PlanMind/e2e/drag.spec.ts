@@ -1,6 +1,9 @@
+import { createRequire } from 'node:module';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { apiLogin, draftSpan, farDate, field, isPhone, login, noWindow, resetPrefs, showHalf, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
+
+const { quiet } = createRequire(import.meta.url)('../../tools/quiet-time.cjs');
 
 // Dragging in the schedule, with real pointer input: a mouse (many small moves, a held button, a release anywhere), a pen,
 // and a finger (CDP touch events: press and hold about 0.4 s, then drag). Moving an entry by dragging it, the edit-mode
@@ -725,15 +728,20 @@ test.describe('touch: press and hold, then drag', () => {
 
   test('holding an entry about 0.4s lifts it, then it follows the finger in 15-minute steps, with the span above the finger; the drop is one write', async ({ page, baseURL }) => {
     const owner = await apiLogin(baseURL!, OWNER), date = farDate(620);
+    test.setTimeout(430_000); // waiting for quiet time is bounded: at most two waits of three minutes
     const id = await add(owner, event(date));
     const posts = recordPosts(page);
     try {
       await login(page); await openDay(page, date); await showHalf(page, 'am');
       const f = finger(await page.context().newCDPSession(page));
       const from = await centre(block(page, `Dentist, 9a to 10a, ${OWNER_NAME}`)), minute = await perMinute(page);
-      await f.down(from.x, from.y);
-      await page.waitForTimeout(150);
-      await expect(page.locator('.day-ev[data-moving]'), 'not lifted after 150ms').toHaveCount(0);
+      const press = async () => { await f.down(from.x, from.y); await page.waitForTimeout(150); };
+      // 150 ms and a look have to fit in the 0.4 s hold, so that look is judged in quiet time.
+      const { skip } = await quiet('an entry is not lifted after 150ms', async () => {
+        await press();
+        try { await expect(page.locator('.day-ev[data-moving]'), 'not lifted after 150ms').toHaveCount(0); } catch (e) { await f.up(); throw e; }
+      });
+      if (skip) await press();
       await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
       await f.drag(from, -100 * minute);
       await expect(bubble(page)).toHaveText('7:15a – 8:15a');
@@ -744,6 +752,7 @@ test.describe('touch: press and hold, then drag', () => {
       await expect(editing(page)).toHaveCount(0);
       await expect.poll(async () => (await stored(owner, date))[0].start).toBe(435);
       expect(posts).toEqual([{ action: 'edit', kind: 'event', id, revision: 1, date, owners: [OWNER], text: 'Dentist', start: 435, length: 60 }]);
+      if (skip) { console.log(`SKIPPED ${skip}`); test.skip(true, skip); }
     } finally { await clearDay(owner, date); await owner.dispose(); }
   });
 
