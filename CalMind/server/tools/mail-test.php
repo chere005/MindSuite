@@ -115,17 +115,13 @@ t('a server offering no AUTH mechanism fails cleanly', function () {
 t('timeouts: a silent server and a stalled TLS handshake both give up in bounded time', function () {
     mt_with('hang', 'starttls', function ($cfg, $dir) {
         $cfg['smtp_timeout'] = 1;
-        $t = microtime(true);
-        eq(false, mail_send($cfg, 'a@example.com', 'Hang', "x\n"));
-        ok(microtime(true) - $t < 10, 'took ' . round(microtime(true) - $t, 1) . 's');
+        mt_under(10, 'a silent server', fn() => eq(false, mail_send($cfg, 'a@example.com', 'Hang', "x\n")));
         has('SMTP failed', mt_log($dir));
     });
     mt_with('ok', 'hangtls', function ($cfg, $dir) {
         $cfg['smtp_timeout'] = 1;
         $cfg['smtp_implicit_tls'] = true;
-        $t = microtime(true);
-        eq(false, mail_send($cfg, 'a@example.com', 'Hang', "x\n"));
-        ok(microtime(true) - $t < 10, 'took ' . round(microtime(true) - $t, 1) . 's');
+        mt_under(10, 'a stalled TLS handshake', fn() => eq(false, mail_send($cfg, 'a@example.com', 'Hang', "x\n")));
         has('TLS failed', mt_log($dir));
     });
 });
@@ -249,10 +245,7 @@ function mt_data(string $session): string
 t('[deadline] a server dripping a byte every 300 ms cannot hold the send past the overall deadline', function () {
     mt_with('drip', 'starttls', function ($cfg, $dir) {
         $cfg['smtp_timeout'] = 1;                      // overall deadline 6 s; the drip server keeps going for 24 s
-        $t = microtime(true);
-        eq(false, mail_send($cfg, 'a@example.com', 'Drip', "x\n"));
-        $el = microtime(true) - $t;
-        ok($el < 10, 'a dripping server held the send for ' . round($el, 1) . ' s');
+        mt_under(10, 'a dripping server', fn() => eq(false, mail_send($cfg, 'a@example.com', 'Drip', "x\n")));
         has('SMTP failed', mt_log($dir));
         has('timed out', mt_log($dir));
     });
@@ -272,10 +265,8 @@ t('[reply] an over-long reply line and a flood of reply lines are refused', func
         has('reply line too long', mt_log($dir));
     });
     mt_with('nonewline', 'starttls', function ($cfg, $dir) {                 // never ends: refused at the cap, not at the deadline
-        $t = microtime(true);
-        eq(false, mail_send($cfg, 'a@example.com', 'Endless', "x\n"));
+        mt_under(3, 'an endless line, refused at once', fn() => eq(false, mail_send($cfg, 'a@example.com', 'Endless', "x\n")));
         has('reply line too long', mt_log($dir));
-        ok(microtime(true) - $t < 3, 'waited for the deadline instead of refusing the endless line');
     });
     mt_with('manylines', 'starttls', function ($cfg, $dir) {
         eq(false, mail_send($cfg, 'a@example.com', 'Many', "x\n"));
