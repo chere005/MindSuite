@@ -28,7 +28,8 @@ export type CellLine = {
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const LINE_H = 18;
-const HEAD_H = 28;
+/** The weekday names' row, above the weeks. */
+export const DOW_H = 28;
 const CELL_INSET = 6;
 
 export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHandlers }: {
@@ -40,7 +41,7 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
   const rows: string[][] = [];
   for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
   const dateSlot = useDateSlot();
-  const rowH = h > 0 ? (h - HEAD_H) / rows.length : 90;
+  const rowH = h > 0 ? (h - DOW_H) / rows.length : 90;
   // As many lines as the cell is tall enough for, the last one giving way to
   // "+n more" when the day holds more.
   const cap = Math.max(1, Math.floor((rowH - dateSlot - 8) / LINE_H));
@@ -56,8 +57,8 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
           <View key={w} style={s.column}><Text style={[s.dow, { width: dateSlot + 2 * CELL_INSET }]}>{w}</Text></View>
         ))}
       </View>
-      {rows.map((row, ri) => (
-        <View key={ri} style={s.row}>
+      {rows.map((row) => (
+        <View key={row[0]} style={s.row}>
           {row.map((d) => {
             const all = lines.get(d) ?? [];
             const over = all.length > cap;
@@ -101,7 +102,7 @@ export function WideMonth({ cells, ym, day, today, weekMode, lines, onDay, panHa
 
 const s = themed(() => StyleSheet.create({
   grid: { flex: 1, minHeight: 0, userSelect: 'none', borderTopWidth: 1, borderTopColor: T.lineSoft },
-  dowRow: { flexDirection: 'row', height: HEAD_H, alignItems: 'center' },
+  dowRow: { flexDirection: 'row', height: DOW_H, alignItems: 'center' },
   column: { flex: 1 },
   // Align the weekday with the centre of the date, including its cell inset.
   dow: { textAlign: 'center', color: T.muted, fontSize: 12, fontWeight: '500' },

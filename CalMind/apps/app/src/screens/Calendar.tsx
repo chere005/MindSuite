@@ -27,11 +27,14 @@ import {
   dayReminderVisible,
   duplicateItem,
   eventLine,
-  monthGridFilled,
   monthLegend,
+  monthPlace,
   newId,
+  placeCells,
+  placeShowing,
   prefsOf,
   reminderToggle,
+  rollPlace,
   subOccurrences,
   subSourceLabel,
   timeLabel,
@@ -42,6 +45,7 @@ import {
   type Rec,
   type Reminder,
   viewMarkdown,
+  weekFold,
 } from '@calmind/core';
 import { useStore } from '../store';
 import { useSubIcs } from '../subs';
@@ -58,9 +62,10 @@ import { setRestingPane, type RestingPane } from '../components/restpane';
 import { PaneCard } from '../components/PaneCard';
 import { RestingScroll, paneRow } from '../components/RestingScroll';
 import { paneColors } from '../components/panecolors';
-import { WideMonth, WEEKDAYS, type CellLine } from '../components/WideMonth';
+import { DOW_H, WideMonth, WEEKDAYS, type CellLine } from '../components/WideMonth';
 import { useSwipeLeft } from '../components/swiperow';
-import { wheelStepper } from '../components/wheelstep';
+import { wheelRoller, wheelStepper } from '../components/wheelstep';
+import { publishShowDate } from '../components/calgrid';
 import { BalancedRow } from '../components/BalancedRow';
 import { CHEVRON, Chevron } from '../components/Chevron';
 import { completedLabel, ReminderCheck } from '../components/ReminderCheck';
@@ -93,6 +98,14 @@ function readCalDay(): string | null {
   return calDay;
 }
 
+/**
+ * The month in the title and the layout it stands in, while this screen is up.
+ * A window crossing the wide width gets a new Calendar, made while the old one
+ * still stands: it opens on the title's month, on that month's own grid. After
+ * a tab switch the old one is gone, and the selected day decides as ever.
+ */
+let crossing: { ym: string; wide: boolean } | null = null;
+
 const dueLabels = new Map<string, string>();
 
 /** The day the calendar is showing right now — what the Add tab defaults to
@@ -117,7 +130,12 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   // Room for the day to rest in the right pane beside the grid (>= 1180 px).
   const beside = wide && detailBeside;
   const today = useToday();
-  const [ym, setYm] = useState((readCalDay() ?? today).slice(0, 7));
+  // Which weeks the month grid holds: a month's own, or those the wheel has
+  // rolled it to (wide only). `ym` is the month in the title either way, and
+  // setting it snaps to that month's own grid.
+  const [place, setPlace] = useState(() => monthPlace(crossing && crossing.wide !== wide ? crossing.ym : (readCalDay() ?? today).slice(0, 7)));
+  const { ym } = place;
+  const setYm = (next: string) => setPlace((p) => (p.ym === next && !p.rolled ? p : monthPlace(next)));
   const [day, setDayState] = useState(readCalDay() ?? today);
   const setDay = (d: string) => { calDay = d; calDayToday = todayStr(); setDayState(d); };
   /** One level here — the day panel's groups. See folds.ts. */
@@ -157,6 +175,8 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
    */
   const [calView, setCalViewState] = useState<CalView>('month');
   const weekMode = calView === 'week';
+  useEffect(() => { crossing = weekMode ? null : { ym, wide }; });
+  useEffect(() => () => { crossing = null; }, []);
   const [wkAnchor, setWkAnchor] = useState(today);
   // Midnight: someone resting on today stays on today; a day picked on
   // purpose stays put.
@@ -177,9 +197,11 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   }, []);
   const setCalView = (v: CalView) => {
     setCalViewState(v);
-    // Fold onto the selected day when it's in the shown month, else onto the
-    // shown month itself — folding must never yank the view somewhere else.
-    if (v === 'week') setWkAnchor(day.startsWith(ym) ? day : `${ym}-01`);
+    if (v === 'week') {
+      const fold = weekFold(place, day);
+      setWkAnchor(fold.anchor);
+      setYm(fold.ym);
+    }
     AsyncStorage.setItem('calmind.calView', v).catch(() => {});
   };
   /** Up is further in (month → week → list); down is back out. Clamped at
@@ -222,7 +244,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   const sharedCalById = useMemo(() => new Map(sharedRecs.filter((r): r is Rec<'calendar'> => r.type === 'calendar').map((c) => [c.id, c.payload])), [sharedRecs]);
   // The filled grid: every cell a real date, the neighbours' lightened.
   // Week mode is the owner's TWO-week fold: the anchor's week plus the next.
-  const monthCells = useMemo(() => monthGridFilled(year, month), [year, month]);
+  const monthCells = useMemo(() => placeCells(place), [place]);
   const cells = useMemo(() => (weekMode ? twoWeeksFrom(wkAnchor) : monthCells), [weekMode, wkAnchor, monthCells]);
   /**
    * Subscribed calendars' chips for the visible window — computed from the
@@ -390,7 +412,16 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     const m = ((m0 % 12) + 12) % 12 + 1;
     setYm(`${y}-${String(m).padStart(2, '0')}`);
   };
-
+  // The one way in for the rest of the wide layout (components/calgrid.ts).
+  const showDate = (d: string) => {
+    if (!weekMode) setPlace((p) => placeShowing(p, d));
+    else if (!cells.includes(d)) {
+      setWkAnchor(d);
+      setYm(d.slice(0, 7));
+    }
+  };
+  useEffect(() => { publishShowDate(showDate); });
+  useEffect(() => () => publishShowDate(null), []);
 
   // Swipes on the grid: up folds to a week, down opens the month back up,
   // a firm sideways one pages. Taking the responder past 10px of travel is
@@ -467,22 +498,34 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  // The wheel pages the wide grid, one step per gesture (components/wheelstep.ts).
+  // The wheel moves the wide grid (components/wheelstep.ts): Month view rolls a
+  // week at a time, Week view pages a week per gesture.
   // On the grid only: the list view and the day pane scroll as they always
   // have. Not behind a modal, the same guard as the arrows. preventDefault
   // keeps a sideways trackpad swipe from turning into the browser's back.
   const wheelHost = useRef<View>(null);
+  const gridRows = useRef(0);
+  gridRows.current = cells.length / 7;
   useEffect(() => {
     if (typeof document === 'undefined' || !wide || calView === 'list') return;
     const el = wheelHost.current as unknown as HTMLElement | null;
     if (!el || typeof el.addEventListener !== 'function') return;
     const step = wheelStepper();
+    const roll = wheelRoller();
     const onWheel = (ev: WheelEvent) => {
       if (ev.ctrlKey) return;
       if (document.querySelector('[aria-modal="true"]')) return;
       ev.preventDefault();
-      const dir = step({ dx: ev.deltaX, dy: ev.deltaY, mode: ev.deltaMode, t: ev.timeStamp, ctrl: false });
-      if (dir !== 0) pageRef.current(dir);
+      const input = { dx: ev.deltaX, dy: ev.deltaY, mode: ev.deltaMode, t: ev.timeStamp, ctrl: false };
+      if (calView === 'week') {
+        const dir = step(input);
+        if (dir !== 0) pageRef.current(dir);
+        return;
+      }
+      const move = roll(input, (el.clientHeight - DOW_H) / gridRows.current);
+      // From the place as it is by then: two weeks can come before one is drawn.
+      if (move?.by === 'week') setPlace((p) => rollPlace(p, move.dir));
+      else if (move) pageRef.current(move.dir);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);

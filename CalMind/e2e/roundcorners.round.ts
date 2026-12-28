@@ -86,6 +86,11 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
   await page.getByTestId('tab-calendar').click();
   await check('calendar');
   if (wide) {
+    // Rolled a week by the wheel: the marked days stand in another row.
+    await page.getByTestId('cal-wheel').hover();
+    await page.mouse.wheel(0, 100);
+    await check('calendar, the grid rolled a week');
+    await page.getByRole('button', { name: 'Today', exact: true }).click();
     await page.getByTestId('dp-ev-body').first().click();
     await check('calendar, an event open');
     await page.keyboard.press('Escape');
