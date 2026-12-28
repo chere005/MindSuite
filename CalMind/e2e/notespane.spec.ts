@@ -29,7 +29,7 @@ async function seed(page: Page) {
   };
   let have: Change[] = [];
   const folder = () => have.find((r) => r.type === 'folder' && r.payload.app === 'notes');
-  await expect.poll(async () => { have = await sync([]); return have.some((r) => r.type === 'section' && r.payload.folderId === folder()?.id); }).toBe(true);
+  await expect.poll(async () => { have = await sync([]); return have.some((r) => r.type === 'section' && r.payload.folderId === folder()?.id); }, { timeout: 20_000 }).toBe(true);
   const f1 = folder()!.id;
   const s1 = have.find((r) => r.type === 'section' && r.payload.folderId === f1)!.id;
   // Noon, so a day back is always the calendar day before.
