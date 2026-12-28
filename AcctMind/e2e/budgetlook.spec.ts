@@ -4,7 +4,7 @@
  * menu that a hold opens now.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { monthBudget, stored, thisMonthSet, withStore } from './helpers';
+import { monthBudget, pageWait, stored, thisMonthSet, withStore } from './helpers';
 
 const rec = { created: 1, updated: 1 };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -94,7 +94,7 @@ test('holding a finger on a name does the same', async ({ page }, info) => {
   const box = (await page.getByTestId('line-name-l1').boundingBox())!;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 10, y: box.y + box.height - 12 }] });
-  await page.waitForTimeout(900);
+  await pageWait(page, 900);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.getByTestId('assignment-menu').getByRole('heading')).toHaveText('Rent');
   expect(await snoozes(page)).toEqual([]);
