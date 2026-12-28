@@ -48,9 +48,10 @@ function destSection(recs: AnyRec[], app: 'reminders' | 'notes', deadFolderIds: 
   return folder ? sectionsOf(recs, folder.id)[0] ?? null : null;
 }
 
-export function folderNameTaken(recs: AnyRec[], app: 'reminders' | 'notes', name: string): boolean {
+/** `except`, here and below, is the one being renamed: a name does not clash with itself. */
+export function folderNameTaken(recs: AnyRec[], app: 'reminders' | 'notes', name: string, except?: string): boolean {
   const want = name.trim().toLowerCase();
-  return foldersOf(recs, app).some((f) => f.payload.name.trim().toLowerCase() === want);
+  return foldersOf(recs, app).some((f) => f.id !== except && f.payload.name.trim().toLowerCase() === want);
 }
 
 export function renameFolder(recs: AnyRec[], folderId: string, name: string): ManageResult {
@@ -59,7 +60,7 @@ export function renameFolder(recs: AnyRec[], folderId: string, name: string): Ma
   const clean = name.trim();
   if (clean === '') return { error: 'a folder needs a name' };
   if (clean === f.payload.name) return { put: [] };
-  if (folderNameTaken(recs, folderApp(f.payload), clean)) return { error: 'that name is taken' };
+  if (folderNameTaken(recs, folderApp(f.payload), clean, folderId)) return { error: 'that name is taken' };
   return { put: [{ ...f, payload: { ...f.payload, name: clean } }] };
 }
 
@@ -69,7 +70,7 @@ export function renameSection(recs: AnyRec[], sectionId: string, name: string): 
   const clean = name.trim();
   if (clean === '') return { error: 'a section needs a name' };
   if (clean === s.payload.name) return { put: [] };
-  if (sectionNameTaken(recs, s.payload.folderId, clean)) return { error: 'that name is taken' };
+  if (sectionNameTaken(recs, s.payload.folderId, clean, sectionId)) return { error: 'that name is taken' };
   return { put: [{ ...s, payload: { ...s.payload, name: clean } }] };
 }
 
@@ -122,9 +123,9 @@ export function deleteFolder(recs: AnyRec[], folderId: string): ManageResult {
 
 // ---------------------------------------------------------------- calendars
 
-export function calendarNameTaken(recs: AnyRec[], name: string): boolean {
+export function calendarNameTaken(recs: AnyRec[], name: string, except?: string): boolean {
   const clean = name.trim().toLowerCase();
-  return of(recs, 'calendar').some((c) => c.payload.name.trim().toLowerCase() === clean);
+  return of(recs, 'calendar').some((c) => c.id !== except && c.payload.name.trim().toLowerCase() === clean);
 }
 
 export function renameCalendar(recs: AnyRec[], calendarId: string, name: string): ManageResult {
@@ -133,7 +134,7 @@ export function renameCalendar(recs: AnyRec[], calendarId: string, name: string)
   const clean = name.trim();
   if (clean === '') return { error: 'a calendar needs a name' };
   if (clean === c.payload.name) return { error: 'unchanged' };
-  if (calendarNameTaken(recs, clean)) return { error: 'that name is taken' };
+  if (calendarNameTaken(recs, clean, calendarId)) return { error: 'that name is taken' };
   return { put: [{ ...c, payload: { ...c.payload, name: clean } }] };
 }
 

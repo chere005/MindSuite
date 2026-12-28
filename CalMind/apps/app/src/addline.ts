@@ -58,6 +58,10 @@ export function noDestinationMessage(kind: AddKind, hydrated: boolean): string {
 export const withDefault = (defaultId: string | null) => <O extends { id: string }>(o: O): O & { tag?: string } =>
   (o.id === defaultId ? { ...o, tag: 'Default' } : o);
 
+/** The list's current row: the one picked for this line while it is still there, else where the line would go. */
+export const chosenIn = (options: { id: string }[], picked: string | null, defaultId: string | null): string | null =>
+  (options.find((o) => o.id === picked) ?? options.find((o) => o.id === defaultId) ?? options[0])?.id ?? null;
+
 /** And its last row: the manage window at this kind's column, or a note's folder manager. `from` is the list's test id. */
 export const changeDefault = (kind: AddKind, from: string) => ({
   label: 'Change the default…',

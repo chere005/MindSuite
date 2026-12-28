@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import { Chevron } from './Chevron';
-import { fadeIn, MODAL_FADE, Scroll, useEscape } from '../ui';
+import { Backdrop, fadeIn, MODAL_FADE, PopupCard, Scroll, useEscape } from '../ui';
 import { themed, T } from '../theme';
 
 /** `tag` is a gold word at the right end of its row in the menu. */
@@ -59,9 +59,25 @@ export function Dropdown({
   useEscape(open && keyed, menu, () => setOpen(false));
   useEffect(() => {
     if (!keyed || Platform.OS !== 'web') return;
-    if (open) (currentRow.current as unknown as HTMLElement | null)?.focus();
-    else if (wasOpen.current) (pill.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    if (!open && wasOpen.current) (pill.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
     wasOpen.current = open;
+    const row = currentRow.current as unknown as HTMLElement | null;
+    const card = menu.current as unknown as HTMLElement | null;
+    if (!open || !row || !card) return;
+    row.focus();
+    // In another window, that window's focus trap takes the focus back, and this menu's then gives it to the first row.
+    // Until a key or a press says otherwise it belongs to the current one.
+    const back = (ev: FocusEvent) => { if (ev.target !== row) row.focus(); };
+    const stop = () => {
+      card.removeEventListener('focusin', back);
+      for (const t of ['keydown', 'pointerdown']) document.removeEventListener(t, stop, true);
+      clearTimeout(late);
+    };
+    card.addEventListener('focusin', back);
+    for (const t of ['keydown', 'pointerdown']) document.addEventListener(t, stop, true);
+    // A screen reader moves the focus with neither.
+    const late = setTimeout(stop, 1000);
+    return stop;
   }, [open, keyed]);
   const pendingPick = useRef<string | null>(null);
   const currentOpt = options.find((o) => o.id === value);
@@ -92,8 +108,9 @@ export function Dropdown({
             if (id !== null) onPick(id);
             if (footerWaits.current) { footerWaits.current = false; footer?.onPress(); }
           }}>
-          <Pressable accessible={false} style={[s.backdrop, keyed && fadeIn]} onPress={() => setOpen(false)}>
-            <Pressable ref={menu} accessible={false} style={s.menu} onPress={() => {}}>
+          <View style={[s.backdrop, keyed && fadeIn]}>
+            <Backdrop onPress={() => setOpen(false)} />
+            <PopupCard ref={menu} style={s.menu}>
               <Scroll>
                 {options.map((o) => (
                   <Pressable
@@ -126,8 +143,8 @@ export function Dropdown({
                   <Text style={[s.rowText, s.footerText]}>{footer.label}</Text>
                 </Pressable>
               )}
-            </Pressable>
-          </Pressable>
+            </PopupCard>
+          </View>
         </Modal>}
     </>
   );
@@ -164,7 +181,8 @@ const s = themed(() => StyleSheet.create({
     paddingVertical: ringPad(6),
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 11 },
-  rowText: { color: T.text, fontSize: 15, flexShrink: 1 },
+  // minWidth: a name with no spaces wraps too, and leaves the tag its place.
+  rowText: { color: T.text, fontSize: 15, flexShrink: 1, minWidth: 0 },
   rowActive: { color: T.accent, fontWeight: '600' },
   // The focus ring goes inside: the menu cuts what is outside its rows.
   rowKeyed: { outlineOffset: -2 },

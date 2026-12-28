@@ -13,7 +13,7 @@ import {
   type Repeat,
 } from '@calmind/core';
 import { useStore } from '../store';
-import { changeDefault, useAddLine, useDefaultChosen, withDefault } from '../addline';
+import { changeDefault, chosenIn, useAddLine, useDefaultChosen, withDefault } from '../addline';
 import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { CalendarIcon, PageIcon, TickCircleIcon } from '../components/KindIcons';
@@ -80,6 +80,10 @@ export function Add({
   // in addline.ts — the wide layout's quick-add field files through the same
   // function.
   const { sectionChoices, calendars, sharedIds, defaultId, file } = useAddLine(kind);
+  const destOptions = (kind === 'event'
+    ? calendars.map((c) => ({ id: c.cal.id, label: c.label, color: c.cal.payload.color }))
+    : sectionChoices.map((c) => ({ id: c.sec.id, label: c.label, color: c.color }))
+  ).map(withDefault(defaultId));
 
   const add = (): boolean => {
     const res = file({ kind, text, destId, datePicked, endDatePicked, timeField, endField, repeat, date0 });
@@ -131,23 +135,13 @@ export function Add({
             defaulting to the app's default container. Calendar for an event,
             folder→section for a reminder or note. */}
         <View style={s.panel}>
-          {kind === 'event' ? (
-            <Dropdown
-              testID="add-dest"
-              value={destId ?? defaultId ?? calendars[0]?.cal.id ?? null}
-              options={calendars.map((c) => ({ id: c.cal.id, label: c.label, color: c.cal.payload.color })).map(withDefault(defaultId))}
-              onPick={setDestId}
-              label="Calendar" keyed footer={changeDefault(kind, 'add-dest')}
-            />
-          ) : (
-            <Dropdown
-              testID="add-dest"
-              value={destId ?? defaultId ?? sectionChoices[0]?.sec.id ?? null}
-              options={sectionChoices.map((c) => ({ id: c.sec.id, label: c.label, color: c.color })).map(withDefault(defaultId))}
-              onPick={setDestId}
-              label="List" keyed footer={changeDefault(kind, 'add-dest')}
-            />
-          )}
+          <Dropdown
+            testID="add-dest"
+            value={chosenIn(destOptions, destId, defaultId)}
+            options={destOptions}
+            onPick={setDestId}
+            label={kind === 'event' ? 'Calendar' : 'List'} keyed footer={changeDefault(kind, 'add-dest')}
+          />
           {/* Said out loud once the choice is the partner's: this add is a
               write into THEIR store. */}
           {destId !== null && sharedIds.has(destId) && (

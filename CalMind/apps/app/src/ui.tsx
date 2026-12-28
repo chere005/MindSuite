@@ -4,7 +4,7 @@
  * default here), and the two-press delete that replaces every confirm box.
  */
 import { RING, ringPad } from './ring';
-import { type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, type ScrollViewProps, StyleSheet, type StyleProp, View, type ViewStyle } from 'react-native';
 import { Text, TextInput, usePhoneText, type TextInputProps as StepInputProps } from './Typography';
 import Svg, { Polyline } from 'react-native-svg';
@@ -194,6 +194,22 @@ export const MODAL_FADE = Platform.OS === 'web' ? 'none' : 'fade';
 export const fadeIn: StyleProp<ViewStyle> = Platform.OS === 'web' ? StyleSheet.create({
   fade: { animationKeyframes: { '0%': { opacity: 0 }, '100%': { opacity: 1 } }, animationDuration: '200ms' } as object,
 }).fade : null;
+
+/**
+ * What lies behind a menu or window and closes it. It stands before the card and not around it: a press that begins on
+ * one and ends on the other is on neither. On the web it is a plain element: a Pressable is a Tab stop with no name, and
+ * the Modal's focus trap gives the focus to the first element that takes it. A press on it leaves a field its focus.
+ */
+export function Backdrop({ onPress, testID }: { onPress: () => void; testID?: string }) {
+  if (Platform.OS !== 'web') return <Pressable testID={testID} accessible={false} style={StyleSheet.absoluteFill} onPress={onPress} />;
+  return <View testID={testID} style={StyleSheet.absoluteFill} {...noSteal} {...({ onClick: (e: { stopPropagation(): void }) => { e.stopPropagation(); onPress(); } } as object)} />;
+}
+
+/** The card before a Backdrop: a press on it reaches nothing the menu was opened from, and it is no Tab stop. */
+export function PopupCard({ ref, style, children }: { ref?: Ref<View>; style: StyleProp<ViewStyle>; children: ReactNode }) {
+  if (Platform.OS !== 'web') return <Pressable ref={ref} accessible={false} style={style} onPress={() => {}}>{children}</Pressable>;
+  return <View ref={ref} style={style} {...({ onClick: (e: { stopPropagation(): void }) => e.stopPropagation() } as object)}>{children}</View>;
+}
 
 export function useEscape(open: boolean, inside: RefObject<View | null>, close: () => void) {
   const latest = useRef(close);
@@ -409,29 +425,47 @@ export function FoldCaret({
   );
 }
 
-/** Two-press delete: first press fills red (label never changes), second fires. `what` names the thing where several stand in a list. */
+/** Enter held down clicks a button again and again; only the first of them counts. */
+const firstKey =
+  Platform.OS === 'web' ? ({ onKeyDown: (e: { repeat: boolean; preventDefault(): void }) => { if (e.repeat) e.preventDefault(); } } as object) : null;
+
+/**
+ * Two-press delete: first press fills red (label never changes), second fires. `what` names the thing where several stand
+ * in a list. It is armed for one second press only: that press disarms it, whatever came of it (a refused delete leaves
+ * the thing there), and so do 2.5 seconds and, on the web, a press on anything else.
+ */
 export function ConfirmDelete({ onDelete, onPressIn, size = 26, testID, forceArmed = false, what }: { onDelete: () => void; onPressIn?: () => void; size?: number; testID?: string; forceArmed?: boolean; what?: string }) {
   // forceArmed: the swipe-to-delete flow — the swipe already counted as the
   // first press, so the control renders red and fires on one tap.
   const [selfArmed, setArmed] = useState(false);
   const armed = selfArmed || forceArmed;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const button = useRef<View | null>(null);
+  useEffect(() => {
+    if (!selfArmed) return;
+    const disarm = () => setArmed(false);
+    timer.current = setTimeout(disarm, 2500);
+    const away = (ev: Event) => { if (!(button.current as unknown as HTMLElement | null)?.contains(ev.target as Node)) disarm(); };
+    // The click as well: a key makes no pointerdown.
+    if (Platform.OS === 'web') for (const t of ['pointerdown', 'click']) document.addEventListener(t, away, true);
+    return () => {
+      clearTimeout(timer.current);
+      if (Platform.OS === 'web') for (const t of ['pointerdown', 'click']) document.removeEventListener(t, away, true);
+    };
+  }, [selfArmed]);
   return (
     <Pressable
       {...noSteal}
+      {...firstKey}
+      ref={button}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={`${armed ? 'Confirm delete' : 'Delete'}${what ? ` ${what}` : ''}`}
       onPressIn={onPressIn}
       onTouchStart={onPressIn}
       onPress={() => {
-        if (armed) {
-          clearTimeout(timer.current);
-          onDelete();
-        } else {
-          setArmed(true);
-          timer.current = setTimeout(() => setArmed(false), 2500);
-        }
+        setArmed(!armed);
+        if (armed) onDelete();
       }}
       hitSlop={8}
       style={[s.circle, { width: size, height: size, borderRadius: size / 2 }, armed && s.armed]}

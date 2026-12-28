@@ -1,0 +1,360 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { bearer, enroll, uniqueUser } from './account';
+import { seedManage } from './navhelpers';
+import { day, partnerOf, sync, type Rec } from './partner';
+import { signup } from './panehelpers';
+
+/** The manage window where it was wrong: its last rows, its lists by keyboard, a name half typed, an armed cross, and what a deleted thing leaves behind. */
+const WIDE = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const SIZES = [['wide', WIDE], ['phone', PHONE]] as const;
+
+const modal = (page: Page) => page.locator('[aria-modal="true"]').last();
+const win = (page: Page) => page.getByTestId('manage-window');
+const folderRow = (page: Page, name: string) => page.getByTestId('mgr-row').filter({ hasText: name });
+const calendarRow = (page: Page, name: string) => page.getByTestId('mgr-cal-row').filter({ hasText: name });
+async function openWindow(page: Page, column: 'reminders' | 'calendars' = 'reminders') {
+  await page.getByTestId('tab-reminders').click();
+  await page.getByTestId('pick-reminders').click();
+  await page.getByTestId(`manage-${column}-row`).click();
+  await expect(win(page)).toBeVisible();
+}
+/** A new account with its first records on the server, and a way to write more. */
+async function account(page: Page) {
+  const user = uniqueUser('me');
+  await enroll(page, user);
+  const token = await bearer(page.request, user);
+  const have = () => sync(page, token, []);
+  await expect.poll(async () => { const all = await have(); return all.some((r) => r.type === 'calendar') && all.some((r) => r.type === 'folder' && r.payload.app === 'notes') && all.some((r) => r.type === 'section'); }, { timeout: 20_000 }).toBe(true);
+  return { user, have, write: (recs: Omit<Rec, 'updated'>[]) => sync(page, token, recs.map((r) => ({ ...r, updated: Date.now() }))) };
+}
+const folder = (id: string, name: string, app = 'reminders') => [
+  { id, type: 'folder', payload: { name, color: '#7dc2ed', ord: `z${id}`, app } },
+  { id: `${id}s`, type: 'section', payload: { name: 'General', folderId: id, ord: 'a0' } },
+];
+const reload = async (page: Page) => { await page.reload(); await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 }); };
+const prefs = async (have: () => Promise<Rec[]>, app: string) => (await have()).find((r) => r.id === `prefs_${app}`)?.payload ?? {};
+
+/** Clicks the middle of it with the mouse, and says what was there instead when something covers it. */
+async function pressMiddle(page: Page, at: Locator) {
+  await expect(at).toBeVisible();
+  const b = (await at.boundingBox())!;
+  const x = b.x + b.width / 2, y = b.y + b.height / 2;
+  const over = await at.evaluate((el, [x, y]) => { const top = document.elementFromPoint(x!, y!); return top && el.contains(top) ? '' : `covered by "${top?.textContent?.slice(0, 40) ?? 'nothing'}"`; }, [x, y]);
+  await page.mouse.click(x, y);
+  return over;
+}
+
+const WORDS = { all: 'All', dated: 'Dated', none: 'None' } as const;
+/** All, Dated and None on each of the column's last three rows, at every width. */
+async function everyMode(page: Page, have: () => Promise<Rec[]>, rows: number) {
+  for (const [w, order] of [[1440, ['none', 'dated', 'all']], [1180, ['none', 'all', 'dated']], [1000, ['all', 'dated', 'none']], [390, ['none', 'dated', 'all']]] as const) {
+    await page.setViewportSize({ width: w, height: w === 390 ? 844 : 900 });
+    await openWindow(page);
+    const buttons = page.getByTestId('manage-reminders').getByTestId(/^remmode-/);
+    await expect(buttons).toHaveCount(rows);
+    for (let i = Math.max(0, rows - 3); i < rows; i++) {
+      const button = buttons.nth(i);
+      for (const m of order) {
+        const where = `${w} px, row ${i + 1} of ${rows}, ${WORDS[m]}`;
+        await button.scrollIntoViewIfNeeded();
+        await button.click();
+        expect(await pressMiddle(page, page.getByTestId(`trimode-${m}`)), where).toBe('');
+        await expect(button, where).toHaveAttribute('aria-label', new RegExp(`: ${WORDS[m]}$`));
+      }
+    }
+    await expect.poll(async () => Object.values((await prefs(have, 'calendar')).folderModes ?? {}), { message: `stored at ${w} px`, timeout: 15_000 }).toEqual(Array(Math.min(3, rows)).fill(order[2]));
+    // The colours of the last row lie over what follows it too.
+    const swatch = page.getByTestId('manage-reminders').getByTestId(/^(mgr|shared)-swatch-[^-]+$/).last();
+    await swatch.click();
+    const dots = page.getByTestId('manage-reminders').getByTestId(/^(mgr|shared)-swatch-[^-]+-[0-9a-f]+$/);
+    for (const dot of await dots.all()) {
+      const over = await dot.evaluate((el) => { const b = el.getBoundingClientRect(); const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return top === el ? '' : `covered by "${top?.textContent?.slice(0, 40)}"`; });
+      expect(over, `a colour at ${w} px`).toBe('');
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(win(page)).toHaveCount(0);
+  }
+}
+
+test('All, Dated and None can each be clicked on every row of a new account, at every width', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { have } = await account(page);
+  await everyMode(page, have, 2);
+});
+
+test('and on the last three rows with five folders and a partner\'s, whose row is the last', async ({ browser, page }) => {
+  test.setTimeout(240_000);
+  const { user, have, write } = await account(page);
+  await partnerOf(browser, page, user, [{ text: 'Recital', date: day(3) }]);
+  await write(['One', 'Two', 'Three'].flatMap((n) => folder(`me${n}`, n)));
+  await reload(page);
+  await page.getByTestId('tab-reminders').click();
+  await expect(async () => { await page.getByTestId('pick-reminders').click(); await expect(page.getByTestId('pick-shared-Reminders')).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 30_000 });
+  await page.keyboard.press('Escape');
+  await everyMode(page, have, 6);
+});
+
+/** What is wrong with the stop the keyboard is on: nothing to call it by, or it is the backdrop or a card and not a control. */
+const badStop = (page: Page) => page.evaluate(() => {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el || el === document.body) return 'the page has the focus';
+  const name = (el.getAttribute('aria-label') ?? el.getAttribute('placeholder') ?? el.textContent ?? '').trim();
+  const b = el.getBoundingClientRect();
+  const what = `${el.tagName} ${el.dataset.testid ?? ''} ${Math.round(b.width)}x${Math.round(b.height)}`;
+  if (name === '' && !el.dataset.testid?.startsWith('fold-') && el.getAttribute('role') !== 'checkbox') return `no name: ${what}`;
+  if (el.dataset.testid === 'manage-backdrop' || b.width >= innerWidth || el.querySelector('button, input, [tabindex]')) return `not a control: ${what}`;
+  return '';
+});
+
+for (const [size, viewport] of SIZES) {
+  test.describe(size, () => {
+    test.use({ viewport });
+
+    test('the default lists open on their current row, and Tab only ever stops at a control', async ({ page }) => {
+      test.setTimeout(120_000);
+      await seedManage(page, 2);
+      await openWindow(page);
+      for (const id of ['mgr-default-reminders', 'mgr-default-calendars']) {
+        for (const how of ['Enter', 'Space', 'click'] as const) {
+          const opener = page.getByTestId(id);
+          if (how === 'click') await opener.click(); else { await opener.focus(); await page.keyboard.press(how); }
+          const current = modal(page).locator('[aria-current="true"]');
+          await expect(current).toBeFocused();
+          await page.waitForTimeout(250);
+          await expect(current, `${id} by ${how}, once everything has settled`).toBeFocused();
+          const options = await modal(page).getByRole('button').count();
+          for (let i = 0; i < options + 2; i++) { await page.keyboard.press('Tab'); expect(await badStop(page), `${id}, Tab ${i + 1}`).toBe(''); }
+          await page.keyboard.press('Escape');
+          await expect(opener).toBeFocused();
+        }
+      }
+      await page.getByTestId('remfolders-done').focus();
+      for (let i = 0; i < 3; i++) { await page.keyboard.press('Tab'); expect(await badStop(page), `after Done, Tab ${i + 1}`).toBe(''); }
+      await page.keyboard.press('Escape');
+      for (const tab of ['reminders', 'calendar', 'notes', 'habits']) {
+        await page.getByTestId(`tab-${tab}`).click();
+        await page.getByTestId(`pick-${tab}`).click();
+        const stops = await modal(page).locator('button, [tabindex="0"]').count();
+        for (let i = 0; i < stops + 2; i++) { await page.keyboard.press('Tab'); expect(await badStop(page), `the ${tab} menu, Tab ${i + 1}`).toBe(''); }
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[aria-modal="true"]')).toHaveCount(0);
+      }
+    });
+
+    test('a long name with no spaces stays inside every list and menu, and the Default tag beside it is whole', async ({ page }) => {
+      const { write } = await account(page);
+      const long = 'Wolfeschlegelsteinhausenbergerdorff'.repeat(3);
+      await write([
+        ...folder('melong', long), ...folder('melongn', long, 'notes'),
+        { id: 'melongc', type: 'calendar', payload: { name: long, color: '#f0b429', ord: 'z' } },
+        { id: 'prefs_reminders', type: 'pref', payload: { defaultSectionId: 'melongs' } },
+        { id: 'prefs_notes', type: 'pref', payload: { defaultSectionId: 'melongns' } },
+        { id: 'prefs_calendar', type: 'pref', payload: { defaultCalendarId: 'melongc' } },
+      ]);
+      await reload(page);
+      const inside = async (where: string, tag: boolean) => {
+        await expect(modal(page).getByText(new RegExp(long)).first(), where).toBeVisible();
+        const wrong = await modal(page).evaluate((m) => {
+          const words = [...m.querySelectorAll<HTMLElement>('div[dir], span')].filter((el) => el.textContent);
+          let card: HTMLElement = words[0]!;
+          while (parseFloat(getComputedStyle(card).borderTopLeftRadius) < 12 || card.getBoundingClientRect().width < 200) card = card.parentElement!;
+          const c = card.getBoundingClientRect();
+          return words.filter((el) => { const b = el.getBoundingClientRect(); return b.left < c.left || b.right > c.right || el.scrollWidth > el.clientWidth + 1; }).map((el) => el.textContent!.slice(0, 30));
+        });
+        expect(wrong, where).toEqual([]);
+        if (!tag) return;
+        const word = modal(page).getByText('Default', { exact: true });
+        await expect(word, where).toHaveCount(1);
+        await word.scrollIntoViewIfNeeded();
+        await expect(word, where).toBeInViewport({ ratio: 1 });
+      };
+      for (const tab of ['reminders', 'calendar', 'notes']) {
+        await page.getByTestId(`tab-${tab}`).click();
+        await page.getByTestId(`pick-${tab}`).click();
+        await inside(`the ${tab} menu`, false);
+        await page.keyboard.press('Escape');
+      }
+      for (const kind of ['event', 'reminder', 'note']) {
+        if (size === 'wide') await page.getByTestId(`tab-${kind === 'event' ? 'calendar' : `${kind}s`}`).click();
+        else { await page.getByTestId('tab-add').click(); await page.getByTestId(`add-kind-${kind}`).click(); }
+        await page.getByTestId(size === 'wide' ? 'quick-dest' : 'add-dest').click();
+        await inside(`the list for a new ${kind}`, true);
+        await page.keyboard.press('Escape');
+      }
+      await openWindow(page);
+      for (const id of ['mgr-default-reminders', 'mgr-default-calendars']) {
+        await page.getByTestId(id).click();
+        await inside(id, false);
+        await page.keyboard.press('Escape');
+      }
+    });
+
+    test('a name being typed is kept by another pencil, its own, Done and ×, and only Escape drops it', async ({ page }) => {
+      test.setTimeout(90_000);
+      const { have } = await seedManage(page, 3);
+      let n = 0;
+      for (const [column, from, other, type] of [['reminders', 'Folder 00', 'Folder 02', 'folder'], ['calendars', 'Calendar 00', 'Calendar 02', 'calendar']] as const) {
+        let name: string = from;
+        for (const [how, leave] of [
+          ['another pencil', () => page.getByLabel(`Rename ${other}`).click()],
+          ['its own pencil', () => page.getByLabel(`Rename ${name}`).click()],
+          ['Done', () => page.getByTestId('remfolders-done').click()],
+          ['×', () => page.getByTestId('mgr-close').click()],
+          ['the backdrop', () => page.mouse.click(4, viewport.height / 2)],
+        ] as const) {
+          if (await win(page).count() === 0) await openWindow(page, column);
+          await page.getByLabel(`Rename ${name}`).click();
+          const next = `Typed ${++n}`;
+          await page.getByLabel(`New name for ${name}`).fill(next);
+          await leave();
+          if (how === 'another pencil') await expect(page.getByLabel(`New name for ${other}`), 'which now types there').toBeFocused();
+          else if (how === 'its own pencil') await expect(page.getByLabel(`Rename ${next}`)).toBeFocused();
+          else await expect(win(page), how).toHaveCount(0);
+          await expect.poll(async () => (await have()).some((r) => r.type === type && r.payload.name === next), { message: `${type}, ${how}` }).toBe(true);
+          name = next;
+        }
+      }
+      // A name that cannot be kept says so instead of leaving with the window.
+      await openWindow(page);
+      await page.getByLabel('Rename Folder 02').click();
+      await page.getByLabel('New name for Folder 02').fill('calendar');
+      await page.getByTestId('remfolders-done').click();
+      await expect(page.getByTestId('mgr-error')).toHaveText('that name is taken');
+      await expect(win(page)).toBeVisible();
+      // The same name in other capitals is its own.
+      await page.getByLabel('Rename Folder 02').click();
+      await page.getByLabel('New name for Folder 02').fill('FOLDER 02');
+      await page.keyboard.press('Enter');
+      await expect(page.getByLabel('Rename FOLDER 02')).toBeVisible();
+    });
+
+    test('a cross deletes at its second press, soon after the first, and at no other', async ({ page }) => {
+      await signup(page);
+      await openWindow(page, 'calendars');
+      const cross = page.getByLabel(/^(Confirm delete|Delete) Personal$/);
+      await cross.click();
+      await cross.click();
+      await expect(page.getByTestId('mgr-error')).toHaveText('the last calendar stays');
+      await expect(cross, 'refused, so not armed').toHaveAttribute('aria-label', 'Delete Personal');
+      const field = page.getByPlaceholder('New calendar');
+      await field.fill('Second');
+      await field.press('Enter');
+      await expect(calendarRow(page, 'Second')).toBeVisible();
+      await cross.click();
+      await expect(calendarRow(page, 'Personal'), 'one press deletes nothing').toBeVisible();
+      await expect(cross).toHaveAttribute('aria-label', 'Confirm delete Personal');
+      // Pressing anything else is second thoughts, by mouse and by keyboard.
+      await page.getByText('Reminders and calendars', { exact: true }).click();
+      await expect(cross).toHaveAttribute('aria-label', 'Delete Personal');
+      await cross.click();
+      await page.getByLabel('Color of Personal').focus();
+      await page.keyboard.press('Enter');
+      await expect(cross).toHaveAttribute('aria-label', 'Delete Personal');
+      await page.keyboard.press('Escape');
+      await cross.click();
+      await page.waitForTimeout(2700);
+      await expect(cross, 'and so is waiting').toHaveAttribute('aria-label', 'Delete Personal');
+      // Held down, Enter is one press.
+      await cross.focus();
+      for (let i = 0; i < 6; i++) await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      await expect(cross).toHaveAttribute('aria-label', 'Confirm delete Personal');
+      await page.keyboard.press('Enter');
+      await expect(cross).toHaveCount(0);
+    });
+
+    test('deleting the one thing a page shows brings the page back to All', async ({ page }) => {
+      test.setTimeout(120_000);
+      const { have, write } = await account(page);
+      await write([
+        ...folder('meone', 'One'), ...folder('metwo', 'Two'), ...folder('menote', 'Recipes', 'notes'),
+        { id: 'mecal', type: 'calendar', payload: { name: 'Trips', color: '#f0b429', ord: 'z' } },
+      ]);
+      await reload(page);
+      const pick = async (app: string) => { await page.getByTestId(`tab-${app}`).click(); await page.getByTestId(`pick-${app}`).click(); };
+      const all = async (app: string, box: string) => {
+        await expect.poll(async () => { const p = await prefs(have, app); return [p.lastView, p.hidden, p.hiddenShared]; }, { message: `stored for ${app}` }).toEqual(['all', [], []]);
+        await pick(app);
+        await expect(page.getByRole('checkbox', { name: box })).toBeChecked();
+        await page.keyboard.press('Escape');
+      };
+      const heading = page.getByTestId('foldadd-Reminders');
+
+      // Shown by its name.
+      await pick('reminders');
+      await modal(page).getByText('One', { exact: true }).click();
+      await expect(heading).toHaveCount(0);
+      await openWindow(page);
+      await folderRow(page, 'One').getByTestId('mgr-del').click();
+      await folderRow(page, 'One').getByTestId('mgr-del').click();
+      await page.keyboard.press('Escape');
+      await expect(heading).toBeVisible();
+      await all('reminders', 'Show all folders');
+
+      // And by the ticks of all the others.
+      await pick('reminders');
+      for (const name of ['Reminders', 'Calendar']) await page.getByRole('checkbox', { name: `Show ${name}`, exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(heading).toHaveCount(0);
+      await openWindow(page);
+      await folderRow(page, 'Two').getByTestId('mgr-del').click();
+      await folderRow(page, 'Two').getByTestId('mgr-del').click();
+      await page.keyboard.press('Escape');
+      await expect(heading).toBeVisible();
+      await all('reminders', 'Show all folders');
+
+      await pick('calendar');
+      await modal(page).getByText('Trips', { exact: true }).click();
+      await openWindow(page, 'calendars');
+      await page.getByLabel('Delete Trips').click();
+      await page.getByLabel('Confirm delete Trips').click();
+      await page.keyboard.press('Escape');
+      await all('calendar', 'Show all calendars');
+
+      await pick('notes');
+      await modal(page).getByText('Recipes', { exact: true }).click();
+      await pick('notes');
+      await page.getByTestId('manage-folders-row').click();
+      await folderRow(page, 'Recipes').getByTestId('mgr-del').click();
+      await folderRow(page, 'Recipes').getByTestId('mgr-del').click();
+      await modal(page).getByText('Done', { exact: true }).click();
+      await all('notes', 'Show all folders');
+
+      // Gone without this device's doing: a folder deleted elsewhere, and a partner's who shares nothing any more.
+      const own = (await have()).filter((r) => r.type === 'folder' && !r.deleted && (r.payload.app ?? 'reminders') === 'reminders').map((r) => r.id);
+      for (const lastView of ['melongsince', '@nobody:folder']) {
+        await write([{ id: 'prefs_reminders', type: 'pref', payload: { lastView, hidden: own, hiddenShared: [] } }]);
+        await reload(page);
+        await page.getByTestId('tab-reminders').click();
+        await expect(heading, lastView).toBeVisible({ timeout: 10_000 });
+      }
+    });
+  });
+}
+
+test('the phone\'s Add screen goes back to the default when the list picked for one line is deleted', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await seedManage(page, 2);
+  const dest = page.getByTestId('add-dest');
+  for (const [kind, name, was, row] of [
+    ['reminder', 'Folder 00 · General', 'Reminders · General', folderRow(page, 'Folder 00')],
+    ['event', 'Calendar 00', 'Personal', calendarRow(page, 'Calendar 00')],
+  ] as const) {
+    await page.getByTestId('tab-add').click();
+    await page.getByTestId(`add-kind-${kind}`).click();
+    await dest.click();
+    await modal(page).getByRole('button', { name, exact: true }).click();
+    await expect(dest).toContainText(name);
+    // From the Add screen's own list, so the choice for this line is still there.
+    await dest.click();
+    await page.getByText('Change the default…', { exact: true }).click();
+    await row.getByLabel(/^Delete/).click();
+    await row.getByLabel(/^Confirm delete/).click();
+    await expect(row).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(win(page)).toHaveCount(0);
+    await expect(dest).toContainText(was);
+  }
+});

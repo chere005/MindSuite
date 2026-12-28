@@ -232,6 +232,8 @@ type Store = {
    *  engine — a partner's store is not ours to hold a cursor into. */
   partners: PartnerBadge[];
   sharedPartner: string | null;
+  /** The server has answered who that is, and with what: until then a shared folder may only be late. */
+  sharedPulled: boolean;
   /** My display label for the partner (share-window rename), else the name. */
   sharedPartnerLabel: string | null;
   sharedRecs: AnyRec[];
@@ -276,6 +278,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [sharedTrouble, setSharedTrouble] = useState<SharedTrouble>(false);
   const [partners, setPartners] = useState<PartnerBadge[]>([]);
   const [sharedPartner, setSharedPartner] = useState<string | null>(null);
+  const [sharedPulled, setSharedPulled] = useState(false);
   const [sharedRaw, setSharedRaw] = useState<AnyRec[]>([]);
   const timers = useRef<{ persist?: ReturnType<typeof setTimeout>; sync?: ReturnType<typeof setTimeout> }>({});
   const persistQueue = useRef<Promise<void>>(Promise.resolve());
@@ -477,6 +480,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         onPulled: ({ partners: p, partner }) => {
           setPartners(p);
           setSharedPartner(partner);
+          setSharedPulled(true);
         },
         // Partner writes are never retried. A known refusal is kept until dismissed, a later acknowledgement or reset;
         // a lost reply stays unconfirmed until a later pull can determine whether the write landed.
@@ -508,6 +512,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setChefRecs([]);
     setPartners([]);
     setSharedPartner(null);
+    setSharedPulled(false);
     sharedWrites.current?.reset();
     // Whatever a sign-in from local mode left to finish belonged to that account.
     pendingFoldRef.current = null;
@@ -1367,7 +1372,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [sharedRecs, sharedPartner, sharedPartnerLabel]);
 
   return (
-    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
+    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPulled, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
       {children}
     </Ctx.Provider>
   );

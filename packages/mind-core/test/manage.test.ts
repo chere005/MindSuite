@@ -84,6 +84,19 @@ describe('deleteSection', () => {
 });
 
 describe('renames', () => {
+  it('a change of capitals only is allowed: a name does not clash with itself, but still with another', () => {
+    const recs = [...base(), folder('fb', 'Errands', { ord: 'D' }), section('sb', 'fb', 'Weekly'), section('sb2', 'fb', 'Later'),
+      { id: 'ca', type: 'calendar', updated: 0, payload: { name: 'Work', color: '#fff', ord: 'a' } } as AnyRec,
+      { id: 'cb', type: 'calendar', updated: 0, payload: { name: 'Home', color: '#fff', ord: 'b' } } as AnyRec];
+    const named = (res: ReturnType<typeof renameFolder>) => ('error' in res ? res.error : (res.put[0]!.payload as { name: string }).name);
+    expect(named(renameFolder(recs, 'fb', 'ERRANDS'))).toBe('ERRANDS');
+    expect(named(renameSection(recs, 'sb', 'weekly'))).toBe('weekly');
+    expect(named(renameCalendar(recs, 'ca', 'work'))).toBe('work');
+    expect(named(renameFolder(recs, 'fb', 'a'))).toBe('that name is taken');
+    expect(named(renameSection(recs, 'sb', 'LATER'))).toBe('that name is taken');
+    expect(named(renameCalendar(recs, 'ca', 'HOME'))).toBe('that name is taken');
+  });
+
   it('folder: refuses empty and taken (case-insensitive, same app only)', () => {
     const recs = [...base(), folder('fb', 'B', { ord: 'D' }), section('sb', 'fb')];
     expect('error' in renameFolder(recs, 'fb', '  ')).toBe(true);

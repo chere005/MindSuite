@@ -53,13 +53,15 @@ export function remoteTick(p: Reminder, today: string): Reminder | null {
  * A folder never holds two same-named sections, compared case-insensitively —
  * the suite's rule. Items reference sections by id now, so duplicates wouldn't
  * lose data any more, but two "General"s in one folder still read as a bug.
+ * `except` is the one being renamed: a name does not clash with itself.
  */
-export function sectionNameTaken(recs: AnyRec[], folderId: string, name: string): boolean {
+export function sectionNameTaken(recs: AnyRec[], folderId: string, name: string, except?: string): boolean {
   const want = name.trim().toLowerCase();
   return recs.some(
     (r) =>
       r.type === 'section' &&
       !r.deleted &&
+      r.id !== except &&
       (r as Rec<'section'>).payload.folderId === folderId &&
       (r as Rec<'section'>).payload.name.trim().toLowerCase() === want,
   );

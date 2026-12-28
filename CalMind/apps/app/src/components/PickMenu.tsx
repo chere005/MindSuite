@@ -11,7 +11,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import { themed, T } from '../theme';
-import { fadeIn, MODAL_FADE, pickHit, Scroll, useEscape, WebHitSlop } from '../ui';
+import { Backdrop, fadeIn, MODAL_FADE, pickHit, PopupCard, Scroll, useEscape, WebHitSlop } from '../ui';
 import { openManage, type ManageWhat } from './managestore';
 import { PieDot } from './PieDot';
 import { focusLater, keepFocus } from './windowfocus';
@@ -48,8 +48,9 @@ function Menu({ close, from, manage, children }: { close: () => void; from: stri
   }, [from]);
   return (
     <Modal transparent animationType={MODAL_FADE} onRequestClose={close}>
-      <Pressable accessible={false} style={[s.backdrop, fadeIn]} onPress={close}>
-        <Pressable ref={card} accessible={false} style={s.menu} onPress={() => {}}>
+      <View style={[s.backdrop, fadeIn]}>
+        <Backdrop onPress={close} />
+        <PopupCard ref={card} style={s.menu}>
           <Scroll>{children}</Scroll>
           <View style={s.manage}>
             {manage.map((m) => (
@@ -58,8 +59,8 @@ function Menu({ close, from, manage, children }: { close: () => void; from: stri
               </Pressable>
             ))}
           </View>
-        </Pressable>
-      </Pressable>
+        </PopupCard>
+      </View>
     </Modal>
   );
 }
@@ -121,7 +122,8 @@ const s = themed(() => StyleSheet.create({
   ringIn: { outlineOffset: -2 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 12, height: 12, borderRadius: 6 },
-  rowText: { color: T.text, fontSize: 15, flex: 1 },
+  // minWidth: a name with no spaces wraps too.
+  rowText: { color: T.text, fontSize: 15, flex: 1, minWidth: 0 },
   rowActive: { color: T.accent, fontWeight: '600' },
   box: { color: T.muted, fontSize: 16 },
   boxOn: { color: T.accent },

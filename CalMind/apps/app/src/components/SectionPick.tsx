@@ -14,13 +14,13 @@
  * against this menu's own ticks.
  */
 import { RING, ringPad } from '../ring';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import { byRecOrd, prefsOf, prefsPut, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
-import { pickHit, Scroll, WebHitSlop } from '../ui';
+import { Backdrop, fadeIn, MODAL_FADE, pickHit, PopupCard, Scroll, useEscape, WebHitSlop } from '../ui';
 import { HabitSectionManager } from './HabitSectionManager';
 import { PieDot } from './PieDot';
 
@@ -41,6 +41,8 @@ export function SectionPick() {
   const { sections, hidden, visible } = useHabitSections();
   const [open, setOpen] = useState(false);
   const [manage, setManage] = useState(false);
+  const card = useRef<View | null>(null);
+  useEscape(open, card, () => setOpen(false));
 
   const setPrefs = (next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, 'habits', next)));
 
@@ -60,9 +62,10 @@ export function SectionPick() {
         <PieDot rainbow={hidden.length === 0} colors={visible.map((s) => s.payload.color)} size={16} />
       </Pressable>
       {open && (
-        <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-          <Pressable style={s.backdrop} onPress={() => setOpen(false)}>
-            <Pressable style={s.menu} onPress={() => {}}>
+        <Modal transparent animationType={MODAL_FADE} onRequestClose={() => setOpen(false)}>
+          <View style={[s.backdrop, fadeIn]}>
+            <Backdrop onPress={() => setOpen(false)} />
+            <PopupCard ref={card} style={s.menu}>
               <Scroll>
                 {(() => {
                   const allOn = hidden.length === 0;
@@ -123,8 +126,8 @@ export function SectionPick() {
                   <Text step="body" style={s.manageText}>Manage sections…</Text>
                 </Pressable>
               </Scroll>
-            </Pressable>
-          </Pressable>
+            </PopupCard>
+          </View>
         </Modal>
       )}
       {manage && <HabitSectionManager onClose={() => setManage(false)} />}
@@ -138,7 +141,7 @@ const s = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rowText: { color: T.text, fontSize: 15, flex: 1 },
+  rowText: { color: T.text, fontSize: 15, flex: 1, minWidth: 0 },
   rowActive: { color: T.accent, fontWeight: '600' },
   box: { color: T.muted, fontSize: 16 },
   boxOn: { color: T.accent },

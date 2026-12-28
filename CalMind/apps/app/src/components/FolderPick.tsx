@@ -17,11 +17,13 @@ export type FolderView = {
   hiddenShared: string[];
   visibleShared: Rec<'folder'>[];
   sharedPartner: string | null;
+  /** The one thing shown is no longer there, so this says All whatever is stored. */
+  gone: boolean;
   sharedView: string | null; view: string; hidden: string[]; folders: Rec<'folder'>[]; visible: Rec<'folder'>[] };
 
 /** The screens' read model: current view, and the folders it puts on screen. */
 export function useFolderView(app: 'reminders' | 'notes'): FolderView {
-  const { recs, sharedRecs, sharedPartner } = useStore();
+  const { recs, sharedRecs, sharedPartner, sharedPulled } = useStore();
   return useMemo(() => {
     const folders = recs
       .filter((r): r is Rec<'folder'> => r.type === 'folder' && (r.payload.app ?? 'reminders') === app)
@@ -40,12 +42,15 @@ export function useFolderView(app: 'reminders' | 'notes'): FolderView {
         ? prefs.lastView
         : null;
     const view = sharedView ?? (prefs.lastView && ids.has(prefs.lastView) ? prefs.lastView : 'all');
-    const hidden = (prefs.hidden ?? []).filter((id) => ids.has(id));
+    // What was shown alone is no longer there: All, or the page is blank with every other folder hidden. A partner's is
+    // known to be gone only once theirs have come.
+    const gone = view === 'all' && !!prefs.lastView && prefs.lastView !== 'all' && (!prefs.lastView.startsWith('@') || sharedPulled);
+    const hidden = gone ? [] : (prefs.hidden ?? []).filter((id) => ids.has(id));
     const visible = view === 'all' ? folders.filter((f) => !hidden.includes(f.id)) : folders.filter((f) => f.id === view);
-    const hiddenShared = (prefs.hiddenShared ?? []).filter((id) => sharedFolders.some((f) => f.id === id));
+    const hiddenShared = gone ? [] : (prefs.hiddenShared ?? []).filter((id) => sharedFolders.some((f) => f.id === id));
     const visibleShared = sharedFolders.filter((f) => !hiddenShared.includes(f.id));
-    return { view, hidden, folders, visible, sharedFolders, hiddenShared, visibleShared, sharedPartner, sharedView };
-  }, [recs, sharedRecs, sharedPartner, app]);
+    return { gone, view, hidden, folders, visible, sharedFolders, hiddenShared, visibleShared, sharedPartner, sharedView };
+  }, [recs, sharedRecs, sharedPartner, sharedPulled, app]);
 }
 
 /**
@@ -74,12 +79,14 @@ function useMenuOpen(app: string): [boolean, (next: boolean) => void] {
 
 export function FolderPick({ app }: { app: 'reminders' | 'notes' }) {
   const { recs, mutate, sharedPartnerLabel } = useStore();
-  const { view, hidden, folders, visible, sharedFolders, hiddenShared, sharedPartner, sharedView } = useFolderView(app);
+  const { gone, view, hidden, folders, visible, sharedFolders, hiddenShared, sharedPartner, sharedView } = useFolderView(app);
   const [open, setOpen] = useMenuOpen(app);
 
   const active = folders.find((f) => f.id === view);
   const setPrefs = (next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, app, next)));
   const allOn = hidden.length === 0 && hiddenShared.length === 0;
+  // The stored ones that `gone` passes over would count again.
+  const tick = (next: { hidden?: string[]; hiddenShared?: string[] }) => setPrefs({ ...(gone ? { hidden: [], hiddenShared: [] } : {}), lastView: 'all', ...next });
   const flip = (off: string[], id: string) => (off.includes(id) ? off.filter((x) => x !== id) : [...off, id]);
   const only = (id: string, lastView = id) => {
     const others = (list: { id: string }[]) => list.filter((x) => x.id !== id).map((x) => x.id);
@@ -105,7 +112,7 @@ export function FolderPick({ app }: { app: 'reminders' | 'notes' }) {
       <PickRow
         testID="pick-all" name="All" only={view === 'all'} mark={<PieDot rainbow colors={[]} size={14} />}
         box={<PickBox testID={`fold-all-box-${app}`} label="Show all folders" on={allOn} onPress={() => setPrefs(allOn
-          ? { hidden: folders.map((f) => f.id), hiddenShared: sharedFolders.map((f) => f.id) }
+          ? { lastView: 'all', hidden: folders.map((f) => f.id), hiddenShared: sharedFolders.map((f) => f.id) }
           : { lastView: 'all', hidden: [], hiddenShared: [] })} />}
         onPress={() => { setPrefs({ lastView: 'all', hidden: [], hiddenShared: [] }); setOpen(false); }}
       />
@@ -113,7 +120,7 @@ export function FolderPick({ app }: { app: 'reminders' | 'notes' }) {
         <PickRow
           key={f.id} name={f.payload.name} only={view === f.id} mark={f.payload.color} onPress={() => only(f.id)}
           // The box: toggle this folder on the All canvas, and land on All.
-          box={<PickBox label={`Show ${f.payload.name}`} on={!hidden.includes(f.id)} onPress={() => setPrefs({ hidden: flip(hidden, f.id), lastView: 'all' })} />}
+          box={<PickBox label={`Show ${f.payload.name}`} on={!hidden.includes(f.id)} onPress={() => tick({ hidden: flip(hidden, f.id) })} />}
         />
       ))}
       {sharedFolders.length > 0 && <PickGroup name="Shared with me" />}
@@ -122,7 +129,7 @@ export function FolderPick({ app }: { app: 'reminders' | 'notes' }) {
           key={f.id} testID={`pick-shared-${f.payload.name}`} name={f.payload.name} only={sharedView === `@${sharedPartner}:${f.id}`} mark={f.payload.color}
           chip={<PartnerChip name={sharedPartnerLabel} />} onPress={() => only(f.id, `@${sharedPartner}:${f.id}`)}
           box={<PickBox label={`Show ${f.payload.name}`} on={!hiddenShared.includes(f.id)}
-            onPress={() => setPrefs({ hiddenShared: flip(hiddenShared, f.id), lastView: 'all' })} />}
+            onPress={() => tick({ hiddenShared: flip(hiddenShared, f.id) })} />}
         />
       ))}
     </PickMenu>

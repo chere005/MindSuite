@@ -25,12 +25,13 @@ import {
 } from '@calmind/core';
 import { useStore } from '../store';
 import { APP_PALETTES, APP_PALETTES_SHARED, T, themed } from '../theme';
-import { CircleBtn, ConfirmDelete, fadeIn, Field, MODAL_FADE, Pill, Scroll, useEscape, WebHitSlop } from '../ui';
+import { Backdrop, CircleBtn, ConfirmDelete, fadeIn, Field, MODAL_FADE, Pill, Scroll, useEscape, WebHitSlop } from '../ui';
 import { CalendarImport } from './CalendarImport';
 import { useCalendarView } from './CalendarPick';
 import { guardWindows } from './doublepress';
 import { Dropdown } from './Dropdown';
 import { FolderManager } from './FolderManager';
+import { useFolderView } from './FolderPick';
 import { CalGlyph } from './KindIcons';
 import { closeManage, defaultPicked, useManageAsk, type ManageAsk } from './managestore';
 import { ordForMove, useRowDrag, type RowDrag } from './rowdrag';
@@ -50,7 +51,30 @@ export function ManageHost() {
   useEffect(() => closeManage, []);
   useEffect(() => (Platform.OS === 'web' ? guardWindows() : undefined), []);
   if (!ask) return null;
-  return ask.what === 'notes' ? <FolderManager app="notes" onClose={closeManage} /> : <ManageWindow column={ask.what} />;
+  return ask.what === 'notes'
+    ? <><FoldersShown app="notes" /><FolderManager app="notes" onClose={closeManage} /></>
+    : <><FoldersShown app="reminders" /><CalendarsShown /><ManageWindow column={ask.what} /></>;
+}
+
+/** Deleting the last thing a page still shows brings that page back to All, not to a blank with all the rest hidden. */
+function useNeverBlank(app: 'reminders' | 'notes' | 'calendar', { gone, visible, visibleShared }: { gone: boolean; visible: AnyRec[]; visibleShared: AnyRec[] }) {
+  const { recs, mutate } = useStore();
+  const before = useRef<string[]>([]);
+  useEffect(() => {
+    const was = before.current;
+    // A partner's still show whatever is deleted here.
+    before.current = visibleShared.length > 0 ? [] : visible.map((r) => r.id);
+    const left = was.length > 0 && !recs.some((r) => was.includes(r.id));
+    // Nothing there at all is a sign-out.
+    if (recs.length === 0 || !(gone || left)) return;
+    mutate((e) => e.put(prefsPut(recs, app, { lastView: 'all', hidden: [], hiddenShared: [], ...(app === 'calendar' ? { hiddenSubs: [] } : {}) })));
+  });
+}
+function FoldersShown({ app }: { app: 'reminders' | 'notes' }) { useNeverBlank(app, useFolderView(app)); return null; }
+function CalendarsShown() {
+  const view = useCalendarView();
+  useNeverBlank('calendar', { ...view, visible: [...view.visible, ...view.visibleSubs] });
+  return null;
 }
 
 type Scroller = ScrollView;
@@ -89,9 +113,11 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
     setErr(m);
     errTimer.current = setTimeout(() => setErr(''), 3000);
   };
-  const put = (res: { put: AnyRec[] } | { error: string }) => {
-    if ('error' in res) flash(res.error);
-    else mutate((e) => res.put.forEach((r) => e.put(r)));
+  /** Says why when it is refused, and whether it was done. */
+  const put = (res: { put: AnyRec[] } | { error: string }): boolean => {
+    if ('error' in res) { flash(res.error); return false; }
+    mutate((e) => res.put.forEach((r) => e.put(r)));
+    return true;
   };
   const setPrefs = (app: 'reminders' | 'calendar', next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, app, next)));
 
@@ -114,14 +140,20 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
   const typing = useRef<{ id: string; text: string } | null>(null);
   const [, setTyped] = useState(0);
   const type = (next: { id: string; text: string } | null) => { typing.current = next; setTyped((n) => n + 1); };
-  const commit = (r: Named) => {
-    const text = typing.current?.id === r.id ? typing.current.text.trim() : '';
-    if (typing.current?.id === r.id) type(null);
-    if (text === '' || text === r.payload.name) return;
-    if (r.type === 'folder') put(renameFolder(recs, r.id, text));
-    else if (r.type === 'calendar') put(renameCalendar(recs, r.id, text));
-    else mutate((e) => e.put({ ...r, payload: { ...r.payload, name: text } }));
+  /** Keeps the name being typed; every way out of its field but Escape comes here. False when it was refused. */
+  const keep = (): boolean => {
+    const at = typing.current;
+    if (!at) return true;
+    type(null);
+    const text = at.text.trim();
+    const r = [...folders, ...calendars, ...subs].find((x) => x.id === at.id);
+    if (!r || text === '' || text === r.payload.name) return true;
+    if (r.type === 'folder') return put(renameFolder(recs, r.id, text));
+    if (r.type === 'calendar') return put(renameCalendar(recs, r.id, text));
+    return put({ put: [{ ...r, payload: { ...r.payload, name: text } }] });
   };
+  /** A refused name keeps the window open, which says why. */
+  const leave = () => { if (keep()) closeManage(); };
 
   const escape = () => {
     if (typing.current) {
@@ -201,11 +233,16 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
           onPress={(button) => {
             const scroll = (stacked ? page : scroller).current;
             if (open || !scroll) { setPop(null); return; }
-            // Over the button when there is no room under it: on screen, and in the column, whose end would cut it.
+            // Over the button when there is no room under it: in the column, whose end would cut it, or on screen. What is
+            // still out of sight then is scrolled to.
             placeIn(scroll, [['', button]], ({ spots, offset, view }) => placeIn(scroller.current!, [['', button]], ({ spots: inColumn, content }) => {
+              const { top, height: tall } = inColumn[0]!;
               const over = spots[0]!.top - offset;
-              const under = Math.min(view - over, content - inColumn[0]!.top) - spots[0]!.height;
-              setPop({ id: f.id, what: 'mode', up: under < MODE_MENU && over >= MODE_MENU });
+              const under = view - over - tall;
+              const up = content - top - tall < MODE_MENU || (under < MODE_MENU && over >= MODE_MENU);
+              const short = MODE_MENU - (up ? over : under);
+              if (short > 0) scroll.scrollTo({ y: offset + (up ? -short : short), animated: false });
+              setPop({ id: f.id, what: 'mode', up });
             }));
           }}
           onPick={(next) => { setPrefs('calendar', { folderModes: { ...modes, [f.id]: next } }); setPop(null); }} />
@@ -219,8 +256,8 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
       accessibilityLabel={`New name for ${r.payload.name}`}
       autoFocus
       style={s.renameField}
-      onBlur={() => commit(r)}
-      onSubmitEditing={() => { focusOn(`mgr-name-${r.id}`); commit(r); }}
+      onBlur={() => { if (typing.current?.id === r.id) keep(); }}
+      onSubmitEditing={() => { focusOn(`mgr-name-${r.id}`); keep(); }}
     />
   ) : (
     <View style={s.nameCell}>
@@ -229,22 +266,30 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
     </View>
   ));
   const pencil = (r: Named) => (
-    <CircleBtn testID={`mgr-name-${r.id}`} glyph="✎" label={`Rename ${r.payload.name}`} size={26} onPress={() => type({ id: r.id, text: r.payload.name })} />
+    <CircleBtn testID={`mgr-name-${r.id}`} glyph="✎" label={`Rename ${r.payload.name}`} size={26}
+      onPress={() => {
+        const own = typing.current?.id === r.id;
+        keep();
+        // A row's own pencil ends its typing, as Enter does.
+        if (own) focusOn(`mgr-name-${r.id}`); else type({ id: r.id, text: r.payload.name });
+      }} />
   );
+  // What is open on a row lies over what follows it: the row in its list, and the list in its column, since a view's
+  // place in the pile counts only among its sisters.
   const lift = (r: Named) => pop?.id === r.id && s.lifted;
+  const rows = (of: Named[]) => [s.rows, of.some((r) => r.id === pop?.id) && s.lifted];
   const owner = <Text style={s.ownerBadge} numberOfLines={1}>{sharedPartnerLabel}</Text>;
 
   const scrollBox = [s.scroller, stacked && s.scrollerFlat];
   return (
     <Modal transparent animationType={MODAL_FADE} onRequestClose={escape}>
       <View style={[s.backdrop, fadeIn]}>
-        {/* Beside the card and not around it: a press that begins on one and ends on the other is on neither (a grip let go outside). */}
-        <Pressable testID="manage-backdrop" accessible={false} style={StyleSheet.absoluteFill} onPress={() => (pop ? setPop(null) : closeManage())} />
+        <Backdrop testID="manage-backdrop" onPress={() => (pop ? setPop(null) : leave())} />
         <View ref={card} testID="manage-window" style={[s.card, stacked ? s.cardStacked : { height: Math.min(height - 32, 780) }]}
           onTouchEnd={() => { if (Platform.OS !== 'web' && pop) setPop(null); }}>
           <View style={s.head}>
             <Text accessibilityRole="header" style={s.h2}>Reminders and calendars</Text>
-            <CircleBtn testID="mgr-close" glyph="×" label="Close" size={30} onPress={closeManage} />
+            <CircleBtn testID="mgr-close" glyph="×" label="Close" size={30} onPress={leave} />
           </View>
           <Scroll ref={page} style={s.pageScroll} contentContainerStyle={stacked ? s.stack : s.columns}>
             <Scroll ref={left} testID="manage-reminders" style={scrollBox} contentContainerStyle={s.column} nestedScrollEnabled>
@@ -252,7 +297,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
               <Default column="reminders" label="Default list for new reminders" value={defaultList} options={lists}
                 onPick={(id) => { setPrefs('reminders', { defaultSectionId: id }); defaultPicked('reminder'); }} />
               <NewName placeholder="New folder" label="Add folder" onAdd={addFolder} />
-              <View style={s.rows}>
+              <View style={rows(folders)}>
                 {folders.map((f, i) => (
                   <View key={f.id} style={lift(f)}>
                     {folderDrag.slot === i && <View style={s.dropLine} />}
@@ -271,7 +316,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
               </View>
               {sharedFolders.length > 0 && <Text style={s.label}>Shared with me</Text>}
               {sharedFolders.length > 0 && (
-                <View style={s.rows}>
+                <View style={rows(sharedFolders)}>
                   {sharedFolders.map((f) => (
                     <View key={f.id} style={[s.mrow, lift(f)]}>
                       {colors(f, APP_PALETTES_SHARED.reminders, (hex) => sharedColor('reminders', f.id, hex), `shared-swatch-${f.payload.name}`)}
@@ -294,7 +339,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
                 options={calendars.map((c) => ({ id: c.id, label: c.payload.name, color: c.payload.color }))}
                 onPick={(id) => { setPrefs('calendar', { defaultCalendarId: id }); defaultPicked('event'); }} />
               <NewName placeholder="New calendar" label="Add calendar" onAdd={addCalendar} />
-              <View style={s.rows}>
+              <View style={rows(calendars)}>
                 {calendars.map((c, i) => (
                   <View key={c.id} style={lift(c)}>
                     {calendarDrag.slot === i && <View style={s.dropLine} />}
@@ -310,7 +355,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
                 {calendarDrag.slot === calendars.length && <View style={s.dropLine} />}
               </View>
               <CalendarImport subs={subs} colorOffset={calendars.length + subs.length} />
-              <View style={s.rows}>
+              <View style={rows(subs)}>
                 {subs.map((c) => (
                   <View key={c.id} testID="mgr-sub-row" style={[s.mrow, lift(c)]}>
                     {colors(c, APP_PALETTES.calendar, (hex) => mutate((e) => e.put({ ...c, payload: { ...c.payload, color: hex } })))}
@@ -323,7 +368,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
               </View>
               {sharedCals.length > 0 && <Text style={s.label}>Shared with me</Text>}
               {sharedCals.length > 0 && (
-                <View style={s.rows}>
+                <View style={rows(sharedCals)}>
                   {sharedCals.map((c) => (
                     <View key={c.id} style={[s.mrow, lift(c)]}>
                       {colors(c, APP_PALETTES_SHARED.calendar, (hex) => sharedColor('calendar', c.id, hex))}
@@ -337,7 +382,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
           </Scroll>
           <View style={s.foot}>
             <Text testID="mgr-error" accessibilityRole="alert" style={s.err}>{err}</Text>
-            <Pill testID="remfolders-done" label="Done" primary onPress={closeManage} />
+            <Pill testID="remfolders-done" label="Done" primary onPress={leave} />
           </View>
         </View>
       </View>

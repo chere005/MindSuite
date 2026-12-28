@@ -26,7 +26,7 @@ import { Text, TextInput } from '../Typography';
 import { type SearchHit } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
-import { changeDefault, useAddLine, useDefaultChosen, withDefault, type AddKind } from '../addline';
+import { changeDefault, chosenIn, useAddLine, useDefaultChosen, withDefault, type AddKind } from '../addline';
 import { calSelectedDay } from '../screens/Calendar';
 import { SearchBody } from '../screens/Search';
 import { Field, Pill } from '../ui';
@@ -294,8 +294,7 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
     ? calendars.map((c) => ({ id: c.cal.id, label: c.label, color: c.cal.payload.color }))
     : sectionChoices.map((c) => ({ id: c.sec.id, label: c.label, color: c.color }))
   ).map(withDefault(defaultId));
-  const destId = destOptions.find((o) => dest?.kind === kind && o.id === dest.id)?.id
-    ?? destOptions.find((o) => o.id === defaultId)?.id ?? destOptions[0]?.id ?? null;
+  const destId = chosenIn(destOptions, dest?.kind === kind ? dest.id : null, defaultId);
   const submit = () => {
     const res = file({ kind, text, destId, date0: tab === 'calendar' ? calSelectedDay() : null });
     if (!res.ok) { if (res.err) setErr(res.err); return; }
