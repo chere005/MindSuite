@@ -59,8 +59,8 @@ export function WideFrame({ sidebar, navigator, main, detail, detailResting = fa
   sidebar: React.ReactNode; main: React.ReactNode; detail?: React.ReactNode | null;
   /**
    * Splits the sidebar: `sidebar` stays put and this scrolls under it, below a thin rule. Without it the whole sidebar is
-   * one scroller. Pass it for as long as the frame is up (an empty body, not undefined): adding or removing it remounts
-   * what is above it, and the focus in there with it.
+   * one scroller. Pass it for as long as the frame is up (an empty body, not undefined), so the rule and the space under it
+   * stay; what is above keeps its place in the tree, and its focus, either way.
    */
   navigator?: WideNavigator;
   /** Called by the backdrop when the detail pane is open OVER the main pane. */
@@ -78,11 +78,13 @@ export function WideFrame({ sidebar, navigator, main, detail, detailResting = fa
     <View testID={testID} style={[s.row, { backgroundColor: colors.background }]}>
       <View testID="wide-sidebar" style={[s.sidebar, { width: sidebarSize.width, backgroundColor: colors.sidebar, borderRightColor: colors.line }]}>
         <ScrollView style={navigator && s.fixed} contentContainerStyle={[s.sidebarInner, navigator && s.fixedInner]}
+          {...(navigator && { alwaysBounceVertical: false })}
           showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{sidebar}</ScrollView>
         {navigator && (
-          <View testID="wide-navigator" style={[s.navigator, { borderTopColor: colors.line }]}>
+          <View testID="wide-navigator" style={[s.navigator, navigator.body != null && s.navigatorFilled, { borderTopColor: colors.line }]}>
             {navigator.head != null && <View style={s.navigatorHead}>{navigator.head}</View>}
             <ScrollView key={navigator.key} ref={navigator.scrollRef} style={s.navigatorList} contentContainerStyle={s.navigatorInner}
+              alwaysBounceVertical={false}
               showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{navigator.body}</ScrollView>
           </View>
         )}
@@ -235,7 +237,9 @@ const s = StyleSheet.create({
   // As tall as what it holds. Only a window too short for it and the navigator's least height makes it scroll.
   fixed: { flexGrow: 0, flexShrink: 1 },
   fixedInner: { paddingBottom: 10 },
-  navigator: { flexGrow: 1, flexShrink: 0, flexBasis: 0, minHeight: 96, borderTopWidth: StyleSheet.hairlineWidth },
+  navigator: { flexGrow: 1, flexShrink: 0, flexBasis: 0, borderTopWidth: StyleSheet.hairlineWidth },
+  // Empty, it gives way to what is above it.
+  navigatorFilled: { minHeight: 96 },
   navigatorHead: { alignItems: 'center', paddingHorizontal: 10, paddingTop: 10 },
   navigatorList: { flex: 1, minHeight: 0 },
   navigatorInner: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 16, gap: 2 },
