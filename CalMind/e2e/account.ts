@@ -48,7 +48,15 @@ export async function signIn(page: Page, user: string, opts: { at?: string; pass
   // Either the app opens (a cookie it already had), or the account page does, or (this tab was just sent there and back:
   // the app never redirects twice in a row) the app's "Sign in on the account page" card, whose Sign in goes there.
   const card = page.getByTestId('shared-signin');
-  await expect.poll(async () => page.url().startsWith(account) || (await tab.isVisible()) || (await card.isVisible()), { timeout }).toBe(true);
+  // The app gives the server 8 s to say who this is (api.ts), which a starved machine can miss: then ask again, as a person would.
+  const again = page.getByRole('button', { name: 'Try again', exact: true });
+  await expect.poll(async () => {
+    if (await again.isVisible()) {
+      console.log(`${user}: the app could not reach the server at first; trying again`);
+      await again.click({ timeout: 1_000 }).catch(() => {});
+    }
+    return page.url().startsWith(account) || (await tab.isVisible()) || (await card.isVisible());
+  }, { timeout }).toBe(true);
   if (!page.url().startsWith(account) && (await card.isVisible())) {
     await card.click();
     await page.waitForURL((u) => u.href.startsWith(account), { timeout });
