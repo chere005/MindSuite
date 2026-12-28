@@ -23,7 +23,7 @@ async function clearDay(api: Api, date: string) {
   }
 }
 /** When the finger's next event happens, in ms: the app reads a rest off the events' own times, so a slow machine cannot turn the last 20 ms into one. */
-let at = Date.now();
+let at = 0;
 const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: at / 1000, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
 const pause = (page: Page, ms: number) => { at += ms; return page.waitForTimeout(ms); };
 
@@ -43,6 +43,7 @@ test.describe('a finger lifting off a handle', () => {
 
       // Up one quarter hour (45 → 30), rest there, then the finger rolls a little more than half a quarter back down as it lifts (0.6 of a quarter: the phone's quarter is 11.75px now that the schedule has the row's height, and the rest rule's 8px must still hold).
       let from = await grab();
+      at = Date.now();
       await touch(cdp, 'touchStart', from.x, from.y);
       for (let i = 1; i <= 8; i++) { await touch(cdp, 'touchMove', from.x, from.y - (row * i) / 8); await pause(page, 16); }
       await pause(page, 160);
@@ -53,6 +54,7 @@ test.describe('a finger lifting off a handle', () => {
 
       // Down two quarters (30 → 60), and a real movement in the last moments is not thrown away: it ends where the finger ended.
       from = await grab();
+      at = Date.now();
       await touch(cdp, 'touchStart', from.x, from.y);
       for (let i = 1; i <= 8; i++) { await touch(cdp, 'touchMove', from.x, from.y + row * i / 4); await pause(page, 16); }
       await touch(cdp, 'touchEnd');
