@@ -323,6 +323,17 @@
       "copies": ["MealMind/tools/heavy-lock.sh", "AcctMind/tools/heavy-lock.sh", "PlanMind/tools/heavy-lock.sh", "TaskMind/tools/heavy-lock.sh", "Desktop/tools/heavy-lock.sh"]
     },
     {
+      "id": "tools-quiet-time-sh",
+      "origin": "tools/quiet-time.sh",
+      "copies": ["CalMind/tools/quiet-time.sh"],
+      "note": "AgentSuite's file, exact (its tools/check-quiet-copies.py). CalMind carries its own because its desktop workflow checks out CalMind/ and packages/ only."
+    },
+    {
+      "id": "tools-quiet-time-cjs",
+      "origin": "tools/quiet-time.cjs",
+      "copies": ["CalMind/tools/quiet-time.cjs"]
+    },
+    {
       "id": "tools-machine-env-sh",
       "origin": "CalMind/tools/machine-env.sh",
       "copies": ["MealMind/tools/machine-env.sh", "AcctMind/tools/machine-env.sh", "PlanMind/tools/machine-env.sh", "TaskMind/tools/machine-env.sh", "Desktop/tools/machine-env.sh"]
