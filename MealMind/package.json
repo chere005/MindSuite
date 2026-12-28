@@ -19,7 +19,8 @@
     "test:deploy": "sh tools/check-deploy-guards.sh",
     "test:round": "node tools/round-check.mjs",
     "test:phone": "node tools/phone-text.mjs",
-    "test:layout": "node tools/list-layout.mjs"
+    "test:layout": "node tools/list-layout.mjs",
+    "test:dblclick": "node tools/double-click.mjs"
   },
   "devDependencies": {
     "typescript": "~6.0.3"

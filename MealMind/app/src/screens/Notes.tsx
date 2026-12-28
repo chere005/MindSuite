@@ -2083,7 +2083,8 @@ const s = themed(() => StyleSheet.create({
   secHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   secRename: { flex: 1, minWidth: 0, paddingVertical: 4 },
   // A long name takes two lines and then ends in an ellipsis; the + and × after it stay on the screen.
-  secTap: { flexShrink: 1, minWidth: 0 },
+  // Unselectable: a double click's second press selects the word, and react-native-web then drops the press.
+  secTap: { flexShrink: 1, minWidth: 0, userSelect: 'none' },
   secName: { color: T.gold, fontWeight: '600', flexShrink: 1, minWidth: 0 },
   // An explicit HEIGHT, not the glyph's. This box had width 20 and no
   // height, so its height WAS the chevron — and on the web, where
