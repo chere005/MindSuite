@@ -21,7 +21,8 @@ import { doubleTap } from './clock';
  *
  * These tests use two separate clicks (doubleTap), so they are NOT proof that a real double click works here. On the web one
  * can miss on a habit's name: its second press selects the word, and when that press has a real length react-native-web
- * drops it. A known fault of the app, not fixed here. Every other name is tested with a real one (doubleClick).
+ * drops it. A known fault of the app, not fixed here; Notes and Reminders section names have it too. Everything else is tested
+ * with a real one (doubleClick).
  */
 async function habitsScreen(page: Page) {
   const user = `he${String(Date.now()).slice(-7)}`;
