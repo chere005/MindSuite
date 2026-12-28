@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
-import { apiLogin, draftSpan, farDate, field, login, noWindow, pickList, resetPrefs, showHalf, type Api } from './helpers';
+import { apiLogin, draftSpan, farDate, field, lifted, login, noWindow, pickList, resetPrefs, showHalf, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 // The Day schedule has two pages behind an AM and PM switch. AM is the day as it always was, 7a to 9p (14 hour rows); PM is the night, 9p to 7a the
@@ -751,7 +751,7 @@ test.describe('Day schedule, phone: dragging stays on the page shown', () => {
       const grid = await lanes(page), dentist = (await block(page, `Dentist, 9a to 10a, ${OWNER_NAME}`).boundingBox())!;
       const from = { x: dentist.x + dentist.width / 2, y: dentist.y + 5 };
       await f.down(from.x, from.y);
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       // Down past the bottom of the grid (the finger is in the tab bar's strip by then): the entry cannot start later than 8:45p.
       await f.to(from, grid.y + grid.height + 40);
       await expect(bubble(page)).toHaveText('8:45p – 9:45p');
@@ -780,7 +780,7 @@ test.describe('Day schedule, phone: dragging stays on the page shown', () => {
       const grid = await lanes(page), visit = (await block(page, `Visit, 10p to 11p, ${OWNER_NAME}`).boundingBox())!;
       const from = { x: visit.x + visit.width / 2, y: visit.y + 5 };
       await f.down(from.x, from.y);
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       await f.to(from, Math.max(8, grid.y - 100));
       await expect(bubble(page)).toHaveText('8:15p – 9:15p');
       await f.up();
@@ -811,7 +811,7 @@ test.describe('Day schedule, phone: dragging stays on the page shown', () => {
         const grid = await lanes(page), editing = (await page.locator('.day-ev.day-editing').boundingBox())!;
         const from = { x: editing.x + editing.width / 2, y: editing.y + 5 };
         await f.down(from.x, from.y);
-        await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+        await lifted(page);
         await f.to(from, toBottom ? grid.y + grid.height + 40 : Math.max(8, grid.y - 100));
         await expect(bubble(page)).toHaveText(bubbled);
         await f.up();
@@ -842,7 +842,7 @@ test.describe('Day schedule, phone: dragging stays on the page shown', () => {
       let visit = (await block(page, `Visit, 10a to 11a, ${OWNER_NAME}`).boundingBox())!;
       let from = { x: visit.x + visit.width / 2, y: visit.y + visit.height / 2 };
       await f.down(from.x, from.y);
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       await f.to(from, from.y + hour);
       await expect(bubble(page)).toHaveText('11a – 12p');
       await f.up();
@@ -854,7 +854,7 @@ test.describe('Day schedule, phone: dragging stays on the page shown', () => {
       visit = (await block(page, `Show, 9p to 10p, ${OWNER_NAME}`).boundingBox())!;
       from = { x: visit.x + visit.width / 2, y: visit.y + visit.height / 2 };
       await f.down(from.x, from.y);
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       await f.to(from, from.y + hour);
       await expect(bubble(page)).toHaveText('10p – 11p');
       await f.up();
@@ -875,7 +875,7 @@ test.describe('Day schedule, phone: dragging stays on the page shown', () => {
       const grid = await lanes(page), show = (await block(page, `Show, 9p to 10p, ${OWNER_NAME}`).boundingBox())!;
       const from = { x: show.x + show.width / 2, y: show.y + 5 };
       await f.down(from.x, from.y);
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       // Down into the four empty rows at the bottom of the box, the minutes after 7a that the night does not have, and on past the box.
       await f.to(from, grid.y + grid.height * 12 / 14);
       await expect(bubble(page)).toHaveText('6a – 7a');
@@ -904,7 +904,7 @@ test.describe('Day schedule, phone: dragging stays on the page shown', () => {
       const hour = (await lanes(page)).height / 14, show = (await block(page, `Show, 11p to 12a, ${OWNER_NAME}`).boundingBox())!;
       const from = { x: show.x + show.width / 2, y: show.y + show.height / 2 };
       await f.down(from.x, from.y);
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       // An hour and three quarters of grid down: 11p + 1:45 is 12:45a.
       await f.to(from, from.y + hour * 1.75);
       await expect(bubble(page)).toHaveText('12:45a – 1:45a');
@@ -1120,7 +1120,7 @@ test.describe('Day schedule, phone: dragging stays on the page shown', () => {
       const grid = await lanes(page), visit = (await block(page, `Visit, 9a to 10a, ${OWNER_NAME}`).boundingBox())!;
       const from = { x: visit.x + visit.width / 2, y: visit.y + 5 };
       await f.down(from.x, from.y);
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       // Past the bottom of the grid the nearest free start for an hour is 9:30p, after Show and wholly on PM; a place with none of it on the screen is not followed.
       await f.to(from, grid.y + grid.height + 40);
       await expect(bubble(page)).toHaveText('7:30p – 8:30p');

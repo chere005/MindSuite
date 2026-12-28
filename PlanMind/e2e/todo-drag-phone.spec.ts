@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { apiLogin, farDate, field, login, resetPrefs, showTodos, type Api } from './helpers';
+import { apiLogin, farDate, field, freeze, login, pageWait, resetPrefs, showTodos, type Api } from './helpers';
 import { OWNER, OWNER_NAME } from './people';
 
 // A to-do dragged onto the schedule with a finger (phone project, real CDP touches). The schedule is another tab on a phone: the finger
@@ -48,6 +48,7 @@ test('a held to-do carried to the Schedule tab and let go on a slot there is a h
   const id = await add(owner, todo(date, 'Book flights'));
   const posts = recordPosts(page);
   try {
+    await page.clock.install();
     await login(page); await openDay(page, date); await showTodos(page);
     const cdp = await page.context().newCDPSession(page);
     const title = page.getByRole('button', { name: 'Edit Book flights', exact: true });
@@ -55,11 +56,13 @@ test('a held to-do carried to the Schedule tab and let go on a slot there is a h
 
     // A swipe that does not rest first is the list's scroll: nothing lifts.
     let from = await middle(page, words);
+    await freeze(page);
     await touch(cdp, 'touchStart', from.x, from.y);
     await slide(page, cdp, from, { x: from.x, y: from.y - 60 }, 6);
-    await page.waitForTimeout(500);
+    await page.clock.runFor(500);
     await expect(page.locator('.day-todo [data-lifting]')).toHaveCount(0);
     await touch(cdp, 'touchEnd');
+    await page.clock.resume();
 
     // A tap still opens it to edit.
     await title.tap();
@@ -70,7 +73,7 @@ test('a held to-do carried to the Schedule tab and let go on a slot there is a h
     // Hold, carry it to the Schedule tab, rest there: the tab turns under the finger.
     from = await middle(page, words);
     await touch(cdp, 'touchStart', from.x, from.y);
-    await page.waitForTimeout(550);
+    await pageWait(page, 550);
     await expect(page.locator('.day-todo [data-lifting]')).toHaveCount(1);
     const tab = await middle(page, '.day-tab[data-tab=schedule]');
     await slide(page, cdp, from, tab);
@@ -132,7 +135,7 @@ test('a to-do held over the Schedule tab and let go off the schedule writes noth
     const cdp = await page.context().newCDPSession(page);
     const from = await middle(page, '.day-todo [data-row=todo] .day-task-title');
     await touch(cdp, 'touchStart', from.x, from.y);
-    await page.waitForTimeout(550);
+    await pageWait(page, 550);
     const tab = await middle(page, '.day-tab[data-tab=schedule]');
     await slide(page, cdp, from, tab);
     await expect(page.getByRole('tab', { name: 'Schedule', exact: true })).toHaveAttribute('aria-selected', 'true');

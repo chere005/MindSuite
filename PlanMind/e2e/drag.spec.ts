@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { apiLogin, draftSpan, farDate, field, isPhone, login, noWindow, resetPrefs, showHalf, type Api } from './helpers';
+import { apiLogin, draftSpan, farDate, field, freeze, isPhone, lifted, login, noWindow, resetPrefs, showHalf, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 const { quiet } = createRequire(import.meta.url)('../../tools/quiet-time.cjs');
@@ -742,7 +742,7 @@ test.describe('touch: press and hold, then drag', () => {
         try { await expect(page.locator('.day-ev[data-moving]'), 'not lifted after 150ms').toHaveCount(0); } catch (e) { await f.up(); throw e; }
       });
       if (skip) await press();
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       await f.drag(from, -100 * minute);
       await expect(bubble(page)).toHaveText('7:15a – 8:15a');
       const label = (await bubble(page).boundingBox())!;
@@ -761,15 +761,18 @@ test.describe('touch: press and hold, then drag', () => {
     await add(owner, event(date));
     const posts = recordPosts(page);
     try {
+      await page.clock.install();
       await login(page); await openDay(page, date); await showHalf(page, 'am');
       const cdp = await page.context().newCDPSession(page), f = finger(cdp);
       const from = await centre(block(page, `Dentist, 9a to 10a, ${OWNER_NAME}`)), minute = await perMinute(page);
       // A quick swipe, 40px in 100ms, then the finger rests: the 0.4s timer was cancelled by the first move.
+      await freeze(page);
       await f.down(from.x, from.y);
       await f.drag(from, 40, 4);
-      await page.waitForTimeout(700);
+      await page.clock.runFor(700);
       await expect(page.locator('.day-ev[data-moving]')).toHaveCount(0);
       await f.up();
+      await page.clock.resume();
       expect(posts).toHaveLength(0);
       expect((await stored(owner, date))[0]).toMatchObject({ start: 540, revision: 1 });
       // A tap still opens it for editing, in its block.
@@ -781,7 +784,7 @@ test.describe('touch: press and hold, then drag', () => {
       // Lifted and then cancelled by the system (a call, a gesture): back where it was, nothing written.
       const again = await centre(block(page, `Dentist, 9a to 10a, ${OWNER_NAME}`));
       await f.down(again.x, again.y);
-      await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+      await lifted(page);
       await f.drag(again, 120 * minute);
       await expect(bubble(page)).toBeVisible();
       await f.cancel();

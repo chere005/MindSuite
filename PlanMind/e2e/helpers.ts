@@ -24,6 +24,17 @@ export const isPhone = (projectName: string) => projectName === 'phone';
  */
 export const restFinger = (page: Page) => page.waitForTimeout(100);
 
+/** `ms` on the page's own timers, then a frame: every timer the app set for sooner has fired and been drawn, on a busy machine too (page.waitForTimeout counts in the runner). Not on a paused clock. */
+export const pageWait = (page: Page, ms: number): Promise<void> =>
+  page.evaluate(wait => new Promise<void>(done => { setTimeout(() => requestAnimationFrame(() => done()), wait); }), ms);
+/** A finger just put down on an entry has held it for its 0.4 s: the entry is lifted. */
+export async function lifted(page: Page) {
+  await pageWait(page, 450);
+  await expect(page.locator('.day-ev[data-moving]')).toHaveCount(1, { timeout: 2000 });
+}
+/** Stop the app's clock, so a gesture has made all its moves before any of the app's time has passed; `page.clock.runFor` lets it pass. `page.clock.install()` comes before the page loads. */
+export const freeze = (page: Page) => page.clock.pauseAt(new Date(Date.now() + 10_000));
+
 /*
  * Signing in. The suite's shared sign-in is PlanMind's only one: PlanMind sends a browser with no session to the site's /account/ page
  * (the preview serves the site checkout's real one, tools/preview-router.php), whose form signs it in and sends it back. The preview's

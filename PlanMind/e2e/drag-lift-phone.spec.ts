@@ -22,8 +22,10 @@ async function clearDay(api: Api, date: string) {
     await api.post({ action: 'delete', id: item.id, revision: item.revision, confirm: true });
   }
 }
-const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
-const pause = (page: Page, ms: number) => page.waitForTimeout(ms);
+/** When the finger's next event happens, in ms: the app reads a rest off the events' own times, so a slow machine cannot turn the last 20 ms into one. */
+let at = Date.now();
+const touch = (cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: at / 1000, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+const pause = (page: Page, ms: number) => { at += ms; return page.waitForTimeout(ms); };
 
 test.afterEach(async ({ baseURL }) => { await resetPrefs(baseURL!); });
 

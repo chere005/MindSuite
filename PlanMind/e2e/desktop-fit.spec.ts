@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { CAPS } from '../packages/core/src/planner';
-import { apiLogin, field, login, resetPrefs, type Api } from './helpers';
+import { apiLogin, field, login, pageWait, resetPrefs, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 // A desktop window shows the Day view whole: no scroll bar of the page, none inside the panel, as long as the window is tall
@@ -71,7 +71,7 @@ async function open(page: Page, view: 'day' | 'week' | 'month', date: string) {
   await page.locator(`.view-switch button[data-view=${view}]`).evaluate(el => (el as HTMLButtonElement).click());
   await expect(page.locator('#sidebar .date-row.selected, #day-title').first()).toBeAttached();
   await expect(page.locator(view === 'day' ? '.day-panel' : '.wm-panel')).toBeVisible();
-  await page.waitForTimeout(100);
+  await pageWait(page, 100);
 }
 const setup = async (baseURL: string, theme: string, selection: string, sidebar: 'shown' | 'hidden' = 'shown') => {
   const owner = await apiLogin(baseURL, OWNER);
