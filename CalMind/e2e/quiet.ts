@@ -12,6 +12,6 @@ export async function inQuiet(body: (judged: boolean) => Promise<void>): Promise
   const { skip } = await quiet(info.title, () => body(true));
   if (!skip) return;
   await body(false);
-  console.log(`SKIPPED ${info.title}: ${skip}`);
+  console.log(`SKIPPED ${skip}`);
   info.skip(true, skip);
 }
