@@ -138,9 +138,8 @@ $ready = $site . '/../holding-site';
 $holder = proc_open([PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_EX); touch($argv[2]); usleep(1200000); file_put_contents($argv[3], "ENC1:written-under-lock"); flock($f, LOCK_UN);', '--', $site . '/taskmind-shared.json.lock', $ready, $site . '/taskmind-shared.json'], [], $pipes);
 for ($i = 0; $i < 200 && !is_file($ready); ++$i) { usleep(20000); }
 check(is_file($ready), 'the site holds the board\'s lock');
-$t = microtime(true);
 B\make(harness_dir() . '/never', $o2, BK_NOW, '2.1.0', false, B\KEEP, [$web], $site);
-check(microtime(true) - $t > 0.8, 'the backup waited for the board write in progress');
+check(file_get_contents($site . '/taskmind-shared.json') === 'ENC1:written-under-lock', 'the backup waited for the board write in progress');   // written just before the lock goes
 proc_close($holder);
 check(($e = bk_unzip((string)file_get_contents($o2 . '/' . B\name_for(BK_NOW)))) === null || $e['interim/taskmind-shared.json'] === 'ENC1:written-under-lock', 'and copied what it wrote');
 check(!file_exists($site . '/taskmind-me-alex.json.lock'), 'a board file without a lock file gets none from the job');
@@ -200,9 +199,8 @@ $ready = $data . '/../holding';
 $holder = proc_open([PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_EX); touch($argv[2]); usleep(1200000); file_put_contents($argv[3], "TM1:written-under-lock"); flock($f, LOCK_UN);', '--', $data . '/.workspace.lock', $ready, $data . '/workspace.enc'], [], $pipes);
 for ($i = 0; $i < 200 && !is_file($ready); ++$i) { usleep(20000); }
 check(is_file($ready), 'the writer holds the lock');
-$t = microtime(true);
 B\make($data, $out, BK_NOW, '2.1.0', false, B\KEEP, [$web]);
-check(microtime(true) - $t > 0.8, 'the backup waited for the write in progress');
+check(file_get_contents($data . '/workspace.enc') === 'TM1:written-under-lock', 'the backup waited for the write in progress');
 proc_close($holder);
 check(($e = bk_unzip((string)file_get_contents($out . '/' . B\name_for(BK_NOW)))) === null || $e['workspace.enc'] === 'TM1:written-under-lock', 'and copied what it wrote');
 $noLock = bk_data(); unlink($noLock . '/.workspace.lock');
