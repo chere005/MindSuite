@@ -21,7 +21,7 @@ export function RecipeFolderManager({ app, onClose }: { app: 'reminders' | 'note
 }
 
 function useFolderSections(): (folder: Rec<'folder'>) => ReactNode {
-  const { recs, mutate } = useStore();
+  const { recs, mutate, shared } = useStore();
   const [adding, setAdding] = useState<string | null>(null);
   const [addText, setAddText] = useState('');
   // Enter and the blur that follows it both commit; only the first may add.
@@ -159,7 +159,7 @@ function useFolderSections(): (folder: Rec<'folder'>) => ReactNode {
                     label="Move & delete"
                     primary
                     onPress={() => {
-                      const res = moveSectionEmptyingFolder(recs, ask.sectionId, ask.destFolderId, ask.before);
+                      const res = moveSectionEmptyingFolder(recs, ask.sectionId, ask.destFolderId, ask.before, shared);
                       setAsk(null);
                       if ('error' in res) flash(folder.id, res.error);
                       else write(res.put);

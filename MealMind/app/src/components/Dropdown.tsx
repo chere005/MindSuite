@@ -79,6 +79,10 @@ export function Dropdown({
     const late = setTimeout(stop, 1000);
     return stop;
   }, [open, keyed]);
+  // The row that had the focus was taken off the list, by a sync: the one that is current now has it.
+  useEffect(() => {
+    if (open && keyed && Platform.OS === 'web' && document.activeElement === document.body) (currentRow.current as unknown as HTMLElement | null)?.focus();
+  }, [value, options.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingPick = useRef<string | null>(null);
   const currentOpt = options.find((o) => o.id === value);
   const current = currentOpt?.label ?? placeholder;

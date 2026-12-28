@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import {
-  hasCalendarFeed, newId, normalizeSubUrl, ordBetween, subCalendarName, subIdentity,
+  hasCalendarFeed, keepAll, newId, normalizeSubUrl, ordBetween, subCalendarName, subIdentity,
   type CalSub, type CalSubSource, type Rec,
 } from '@calmind/core';
 import { apiPost } from '../api';
@@ -14,7 +14,7 @@ type RemoteCalendar = { url: string; name: string; color?: string };
 
 /** Connections stay calsub records; remote events never enter the sync store. */
 export function CalendarImport({ subs, colorOffset }: { subs: Rec<'calsub'>[]; colorOffset: number }) {
-  const { session, mutate } = useStore();
+  const { session, mutate, shared } = useStore();
   const [source, setSource] = useState<CalSubSource>('ical');
   const [url, setUrl] = useState('');
   const [username, setUsername] = useState('');
@@ -63,6 +63,7 @@ export function CalendarImport({ subs, colorOffset }: { subs: Rec<'calsub'>[]; c
     const fresh = calendars.filter((calendar) => !duplicate(calendar));
     if (fresh.length === 0) throw new Error('That calendar is already imported.');
     mutate((engine) => {
+      keepAll(engine.all(), 'calendar', shared).forEach((r) => engine.put(r));
       let ord = currentSubs.current[currentSubs.current.length - 1]?.payload.ord ?? null;
       for (const calendar of fresh) {
         ord = ordBetween(ord, null);

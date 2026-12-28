@@ -9,7 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, widgetOwed, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, recLabel, refusalSummary, remoteTick, shareOf, sharedRecolored, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Snapshot } from '@calmind/core';
+import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, widgetOwed, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, recLabel, refusalSummary, remoteTick, shareOf, sharedRecolored, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Shared, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads, setOwnPushToken } from './api';
 import { useOnDayChange } from './today';
 import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold, setFeedState, shareSessionWithWidget } from './watch';
@@ -232,11 +232,11 @@ type Store = {
    *  engine — a partner's store is not ours to hold a cursor into. */
   partners: PartnerBadge[];
   sharedPartner: string | null;
-  /** The server has answered who that is, and with what: until then a shared folder may only be late. */
-  sharedPulled: boolean;
   /** My display label for the partner (share-window rename), else the name. */
   sharedPartnerLabel: string | null;
   sharedRecs: AnyRec[];
+  /** Those two, for core: `pulled` once the server has answered, until when a shared folder may only be late. */
+  shared: Shared;
   sharedPut: (rec: AnyRec) => Promise<void>;
   /** MealMind's records — the same account's `chef` space, see CHEF_SPACE.
    *  Drawn by Notes under the chef's hat, READ-ONLY: there is no write path
@@ -1031,6 +1031,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Core's sharedRecolored: the home-screen widget applies the same overrides to the records it pulls itself.
   const sharedRecs = React.useMemo(() => sharedRecolored(recs, sharedPartner, sharedRaw), [sharedRaw, sharedPartner, recs]);
+  const shared = React.useMemo(() => ({ partner: sharedPartner, recs: sharedRecs, pulled: sharedPulled }), [sharedPartner, sharedRecs, sharedPulled]);
 
   useEffect(() => {
     // Always, even with no saved preference: applyTheme is what writes
@@ -1372,7 +1373,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [sharedRecs, sharedPartner, sharedPartnerLabel]);
 
   return (
-    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPulled, sharedPartnerLabel, sharedRecs, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
+    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
       {children}
     </Ctx.Provider>
   );

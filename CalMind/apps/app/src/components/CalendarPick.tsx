@@ -4,47 +4,22 @@
  * subscribed ones, ending in the two rows that open the manage window.
  */
 import { useMemo, useState } from 'react';
-import { byRecOrd, prefsOf, prefsPut, subSourceLabel, type Rec } from '@calmind/core';
+import { pageView, prefsPut, subSourceLabel, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { PartnerChip, PickBox, PickGroup, PickMenu, PickRow, SourceChip } from './PickMenu';
 import { PieDot } from './PieDot';
 
-export type CalendarView = {
-  sharedCals: Rec<'calendar'>[];
-  hiddenShared: string[];
-  visibleShared: Rec<'calendar'>[];
-  subs: Rec<'calsub'>[];
-  hiddenSubs: string[];
-  visibleSubs: Rec<'calsub'>[];
-  sharedPartner: string | null; gone: boolean; view: string; hidden: string[]; calendars: Rec<'calendar'>[]; visible: Rec<'calendar'>[] };
-
-export function useCalendarView(): CalendarView {
-  const { recs, sharedRecs, sharedPartner } = useStore();
+/**
+ * The Calendar's read model. The partner's calendars and the subscribed ones are lists of their own beside mine, never
+ * merged into one, so whose calendar an event lands in is never a guess; the subscribed are read-only by construction
+ * (their events are never records — see core/calsub.ts).
+ */
+export function useCalendarView() {
+  const { recs, shared } = useStore();
   return useMemo(() => {
-    const calendars = recs.filter((r): r is Rec<'calendar'> => r.type === 'calendar').sort(byRecOrd);
-    const prefs = prefsOf(recs, 'calendar');
-    const ids = new Set(calendars.map((c) => c.id));
-    const view = prefs.lastView && ids.has(prefs.lastView) ? prefs.lastView : 'all';
-    // As in useFolderView: what was shown alone is no longer there, so All.
-    const gone = view === 'all' && !!prefs.lastView && prefs.lastView !== 'all';
-    const hidden = gone ? [] : (prefs.hidden ?? []).filter((id) => ids.has(id));
-    const visible = view === 'all' ? calendars.filter((c) => !hidden.includes(c.id)) : calendars.filter((c) => c.id === view);
-    // The partner's shared calendars ride beside mine, with their own
-    // show/hide flags in hiddenShared — never merged into one list, so whose
-    // calendar an event lands in is never a guess.
-    const sharedCals = sharedPartner
-      ? sharedRecs.filter((r): r is Rec<'calendar'> => r.type === 'calendar').sort(byRecOrd)
-      : [];
-    const hiddenShared = gone ? [] : (prefs.hiddenShared ?? []).filter((id) => sharedCals.some((c) => c.id === id));
-    const visibleShared = sharedCals.filter((c) => !hiddenShared.includes(c.id));
-    // Subscribed-by-link calendars: a third list beside mine and the
-    // partner's, same shape, read-only by construction (their events are
-    // never records — see core/calsub.ts).
-    const subs = recs.filter((r): r is Rec<'calsub'> => r.type === 'calsub').sort(byRecOrd);
-    const hiddenSubs = gone ? [] : (prefs.hiddenSubs ?? []).filter((id) => subs.some((c) => c.id === id));
-    const visibleSubs = subs.filter((c) => !hiddenSubs.includes(c.id));
-    return { gone, view, hidden, calendars, visible, sharedCals, hiddenShared, visibleShared, subs, hiddenSubs, visibleSubs, sharedPartner };
-  }, [recs, sharedRecs, sharedPartner]);
+    const { mine: calendars, theirs: sharedCals, ...view } = pageView<Rec<'calendar'>>(recs, 'calendar', shared);
+    return { ...view, calendars, sharedCals, sharedPartner: shared.partner };
+  }, [recs, shared]);
 }
 
 export function CalendarPick() {
@@ -55,8 +30,8 @@ export function CalendarPick() {
   const setPrefs = (next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, 'calendar', next)));
   // All is the MASTER: ticked only when everything shows; one tap shows the lot, a second (all already on) hides the lot.
   const allOn = hidden.length === 0 && hiddenShared.length === 0 && hiddenSubs.length === 0;
-  // As in FolderPick.
-  const tick = (next: { lastView?: string; hidden?: string[]; hiddenShared?: string[]; hiddenSubs?: string[] }) => setPrefs({ ...(gone ? { lastView: 'all', hidden: [], hiddenShared: [], hiddenSubs: [] } : {}), ...next });
+  // As in FolderPick. A stored view that no longer exists is not kept: with it, the last box unticked would show All.
+  const tick = (next: { lastView?: string; hidden?: string[]; hiddenShared?: string[]; hiddenSubs?: string[] }) => setPrefs({ ...(gone ? { hidden: [], hiddenShared: [], hiddenSubs: [] } : {}), lastView: view, ...next });
   const flip = (off: string[], id: string) => (off.includes(id) ? off.filter((x) => x !== id) : [...off, id]);
   // Isolate on tap, like every row in every picker (the owner, 2026-08-18). lastView can only name one of MINE, so a
   // partner's or a subscribed one is said the other way it can be: everything else hidden.

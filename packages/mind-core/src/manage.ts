@@ -27,6 +27,77 @@ export function prefsPut(recs: AnyRec[], app: PrefsApp, next: Partial<Prefs>): R
   return { id: prefsId(app), type: 'pref', updated: 0, payload: { ...prefsOf(recs, app), ...next } };
 }
 
+// ---------------------------------------------------------------- what a page shows
+
+/** The partner's records beside mine. `pulled`: the server has answered who that is, and with what. */
+export type Shared = { partner: string | null; recs: AnyRec[]; pulled: boolean };
+const NOBODY: Shared = { partner: null, recs: [], pulled: false };
+
+const PAGE = { reminders: 'folder', notes: 'folder', calendar: 'calendar', habits: 'habitsection' } as const;
+type Page = keyof typeof PAGE;
+
+/**
+ * What a page shows of all there is: the rainbow menu's stored choice, read
+ * against what still exists. The pages, the menus' ticks, the deletes and
+ * showAgain all read it here.
+ *
+ * `gone`: what was shown alone is no longer there and the stored lists hide
+ * all the rest, so they are passed over and the page shows All. While
+ * something else would show the lists stand, and everything hidden by hand
+ * stays hidden.
+ */
+export function pageView<R extends AnyRec = AnyRec>(recs: AnyRec[], page: Page, shared: Shared = NOBODY) {
+  const list = (from: AnyRec[]) => of(from, PAGE[page])
+    .filter((r) => r.type !== 'folder' || folderApp(r.payload) === page).sort(byRecOrd) as AnyRec[] as R[];
+  const mine = list(recs);
+  const theirs = shared.partner ? list(shared.recs) : [];
+  const subs = page === 'calendar' ? of(recs, 'calsub').sort(byRecOrd) : [];
+
+  const prefs = prefsOf(recs, page);
+  const last = prefs.lastView || 'all';
+  // A partner's folder is shown alone as `@partner:id`; their calendar, by hiding all the rest.
+  const alone = PAGE[page] === 'folder' ? theirs.filter((r) => `@${shared.partner}:${r.id}` === last) : [];
+  const sharedView = alone.length > 0 ? last : null;
+  const view = sharedView ?? (mine.some((r) => r.id === last) ? last : 'all');
+
+  const off = (all: AnyRec[], ids: string[] = []) => ids.filter((id) => all.some((r) => r.id === id));
+  const on = <T extends AnyRec>(all: T[], ids: string[]) => all.filter((r) => !ids.includes(r.id));
+  const read = (p: Prefs) => {
+    const hidden = off(mine, p.hidden), hiddenShared = off(theirs, p.hiddenShared), hiddenSubs = off(subs, p.hiddenSubs);
+    return {
+      hidden, hiddenShared, hiddenSubs,
+      visible: view === 'all' ? on(mine, hidden) : mine.filter((r) => r.id === view),
+      visibleShared: on(theirs, hiddenShared), visibleSubs: on(subs, hiddenSubs),
+    };
+  };
+  const stored = read(prefs);
+  // A partner's is known to be gone only once theirs have come, and mine once mine have.
+  const gone = view === 'all' && last !== 'all' && (!last.startsWith('@') || shared.pulled) && mine.length > 0
+    && stored.visible.length + stored.visibleShared.length + stored.visibleSubs.length === 0;
+  const seen = gone ? read({}) : stored;
+  // One folder alone is all its page shows; a calendar of mine alone still has the ticked ones of others beside it.
+  const shown: AnyRec[] = sharedView ? alone
+    : [...seen.visible, ...(view === 'all' || page === 'calendar' ? [...seen.visibleShared, ...seen.visibleSubs] : [])];
+  return { mine, theirs, subs, view, sharedView, gone, shown, ...seen };
+}
+
+/** The stored choice that shows everything. */
+const showAll = (page: Page): Partial<Prefs> => (page === 'habits' ? { hidden: [] }
+  : { lastView: 'all', hidden: [], hiddenShared: [], ...(page === 'calendar' ? { hiddenSubs: [] } : {}) });
+
+/** What something new on a page brings with it: a page that shows All only because its lists are passed over (`gone`) goes
+ *  on showing it. Left as they are, the new one alone would show. */
+export function keepAll(recs: AnyRec[], page: Page, shared: Shared = NOBODY): Rec<'pref'>[] {
+  return pageView(recs, page, shared).gone ? [prefsPut(recs, page, showAll(page))] : [];
+}
+
+/** What a delete brings with it: with the only one a page shows, that page goes back to All, not to a blank one. */
+function neverBlank(recs: AnyRec[], page: Page, id: string, shared: Shared): AnyRec[] {
+  if (!pageView(recs, page, shared).shown.some((r) => r.id === id)) return [];
+  const left = pageView(recs.filter((r) => r.id !== id), page, shared);
+  return left.gone || left.shown.length === 0 ? [prefsPut(recs, page, showAll(page))] : [];
+}
+
 const sectionsOf = (recs: AnyRec[], folderId: string) =>
   of(recs, 'section')
     .filter((s) => s.payload.folderId === folderId)
@@ -100,7 +171,7 @@ export function deleteSection(recs: AnyRec[], sectionId: string): ManageResult {
  * re-resolved after the delete. The rideAlong folder and the last folder of an
  * app are undeletable (the suite's permanent-folder and last-folder rules).
  */
-export function deleteFolder(recs: AnyRec[], folderId: string): ManageResult {
+export function deleteFolder(recs: AnyRec[], folderId: string, shared: Shared = NOBODY): ManageResult {
   const f = of(recs, 'folder').find((x) => x.id === folderId);
   if (!f) return { error: 'no such folder' };
   if (f.payload.rideAlong) return { error: 'the Calendar folder is permanent' };
@@ -118,7 +189,7 @@ export function deleteFolder(recs: AnyRec[], folderId: string): ManageResult {
   };
   if (app === 'reminders') for (const r of of(recs, 'reminder')) rehome(r);
   else for (const n of of(recs, 'note')) rehome(n);
-  return { put };
+  return { put: [...put, ...neverBlank(recs, app, folderId, shared)] };
 }
 
 // ---------------------------------------------------------------- calendars
@@ -140,7 +211,7 @@ export function renameCalendar(recs: AnyRec[], calendarId: string, name: string)
 
 /** Deleting a calendar keeps its events — they fall to the first remaining
  *  calendar. The last calendar is undeletable, as the last folder is. */
-export function deleteCalendar(recs: AnyRec[], calendarId: string): ManageResult {
+export function deleteCalendar(recs: AnyRec[], calendarId: string, shared: Shared = NOBODY): ManageResult {
   const cals = of(recs, 'calendar').sort(byRecOrd);
   const c = cals.find((x) => x.id === calendarId);
   if (!c) return { error: 'no such calendar' };
@@ -152,15 +223,20 @@ export function deleteCalendar(recs: AnyRec[], calendarId: string): ManageResult
       put.push({ ...e, payload: { ...e.payload, calendarId: dest.id } });
     }
   }
-  return { put };
+  return { put: [...put, ...neverBlank(recs, 'calendar', calendarId, shared)] };
 }
 
+/** A calendar subscribed by link: nothing is filed in it, so nothing moves. */
+export function deleteCalsub(recs: AnyRec[], id: string, shared: Shared = NOBODY): ManageResult {
+  const c = of(recs, 'calsub').find((x) => x.id === id);
+  if (!c) return { error: 'no such calendar' };
+  return { put: [{ ...c, deleted: true }, ...neverBlank(recs, 'calendar', id, shared)] };
+}
 
 // ---------------------------------------------------------------- habit sections
 
 /** Deleting a habit section keeps its habits — they move to the first
- *  remaining section. The last section stays, as everywhere else. Deleting the
- *  only one shown brings the page back to All, not to a blank one. */
+ *  remaining section. The last section stays, as everywhere else. */
 export function deleteHabitSection(recs: AnyRec[], sectionId: string): ManageResult {
   const sections = of(recs, 'habitsection').sort(byRecOrd);
   const target = sections.find((s) => s.id === sectionId);
@@ -173,10 +249,7 @@ export function deleteHabitSection(recs: AnyRec[], sectionId: string): ManageRes
       put.push({ ...h, payload: { ...h.payload, sectionId: dest.id } });
     }
   }
-  const hidden = prefsOf(recs, 'habits').hidden ?? [];
-  const shown = sections.filter((s) => !hidden.includes(s.id));
-  if (shown.length === 1 && shown[0] === target) put.push(prefsPut(recs, 'habits', { hidden: [] }));
-  return { put };
+  return { put: [...put, ...neverBlank(recs, 'habits', sectionId, NOBODY)] };
 }
 
 // ---------------------------------------------------------------- outline drag
@@ -344,6 +417,7 @@ export function moveSectionEmptyingFolder(
   sectionId: string,
   destFolderId: string,
   beforeSectionId: string | null,
+  shared: Shared = NOBODY,
 ): ManageResult {
   const sec = of(recs, 'section').find((s) => s.id === sectionId);
   if (!sec) return { error: 'no such section' };
@@ -360,7 +434,7 @@ export function moveSectionEmptyingFolder(
   };
   const moved = moveSection([...recs, ghost], sectionId, destFolderId, beforeSectionId);
   if ('error' in moved) return moved;
-  return { put: [...moved.put, { ...srcFolder, deleted: true }] };
+  return { put: [...moved.put, { ...srcFolder, deleted: true }, ...neverBlank(recs, app, srcFolder.id, shared)] };
 }
 
 // ---------------------------------------------------------------- kind conversions
@@ -382,7 +456,10 @@ export function showAgain(
   recs: AnyRec[],
   app: 'reminders' | 'notes' | 'calendar',
   destContainerId: string,
+  shared: Shared = NOBODY,
 ): Rec<'pref'> | null {
+  const [kept] = keepAll(recs, app, shared);
+  if (kept) return kept;
   const p = prefsOf(recs, app);
   const next: Partial<Prefs> = {};
   let needed = false;

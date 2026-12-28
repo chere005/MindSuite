@@ -180,7 +180,7 @@ export type NotesWide = { onExit: () => void; onCook: (noteId: string, variantId
 
 export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { planning?: boolean; openNoteId?: string | null; onOpenConsumed?: () => void; wide?: NotesWide }) {
   const phone = usePhoneText();
-  const { recs, mutate, sharedRecs, sharedPartnerLabel, syncState, persistFailed } = useStore();
+  const { recs, mutate, shared, sharedRecs, sharedPartnerLabel, syncState, persistFailed } = useStore();
   const nav = useNav();
   const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = useFolderView('notes');
   const setNotePrefs = (lastView: string) => mutate((e) => e.put(prefsPut(recs, 'notes', { lastView })));
@@ -1782,7 +1782,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                   label="Move & delete"
                   primary
                   onPress={() => {
-                    const res = moveSectionEmptyingFolder(recs, emptyAsk.sectionId, emptyAsk.slot.folderId, emptyAsk.slot.beforeSectionId);
+                    const res = moveSectionEmptyingFolder(recs, emptyAsk.sectionId, emptyAsk.slot.folderId, emptyAsk.slot.beforeSectionId, shared);
                     if (!('error' in res)) mutate((e) => res.put.forEach((r) => e.put(r)));
                     setEmptyAsk(null);
                   }}

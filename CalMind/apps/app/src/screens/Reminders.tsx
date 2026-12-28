@@ -62,7 +62,7 @@ const NO_FOLDERS: FolderRec[] = [];
 
 export function Reminders() {
   const list = useListText();
-  const { recs, mutate, sharedRecs, sharedPartnerLabel } = useStore();
+  const { recs, mutate, shared, sharedRecs, sharedPartnerLabel } = useStore();
   const folderView = useFolderView('reminders');
   const { view, visible: visibleFolders, visibleShared, sharedView, sharedPartner } = folderView;
   // Remembered, as the suite's remShowDone is. Same gap and same fix as the
@@ -868,7 +868,7 @@ export function Reminders() {
                   label="Move & delete"
                   primary
                   onPress={() => {
-                    const res = moveSectionEmptyingFolder(recs, emptyAsk.sectionId, emptyAsk.slot.folderId, emptyAsk.slot.beforeSectionId);
+                    const res = moveSectionEmptyingFolder(recs, emptyAsk.sectionId, emptyAsk.slot.folderId, emptyAsk.slot.beforeSectionId, shared);
                     if (!('error' in res)) mutate((e) => res.put.forEach((r) => e.put(r)));
                     setEmptyAsk(null);
                   }}

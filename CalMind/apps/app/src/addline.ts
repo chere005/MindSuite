@@ -81,7 +81,7 @@ export function useDefaultChosen(drop: (kind: AddKind) => void) {
 }
 
 export function useAddLine(kind: AddKind) {
-  const { hydrated, recs, mutate, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
+  const { hydrated, recs, mutate, shared, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
   const lastFiled = useRef<{ text: string; at: number } | null>(null);
 
   /**
@@ -183,7 +183,7 @@ export function useAddLine(kind: AddKind) {
       out = { id: newId(), type: 'event', updated: 0, payload: { text: title, date: date ?? today, time, end, endDate: shape.endDate, repeat: shape.repeat, calendarId: cal.id, ord: ordBetween(null, null) } };
       if (!toShared) {
         // Whatever you just added has to be visible afterwards.
-        const widen = showAgain(recs, 'calendar', cal.id);
+        const widen = showAgain(recs, 'calendar', cal.id, shared);
         if (widen) mutate((e) => e.put(widen));
       }
     } else {
@@ -194,7 +194,7 @@ export function useAddLine(kind: AddKind) {
       const { folderId } = pick.sec.payload;
       toShared = sharedIds.has(pick.sec.id);
       if (!toShared) {
-        const widen = showAgain(recs, kind === 'reminder' ? 'reminders' : 'notes', folderId);
+        const widen = showAgain(recs, kind === 'reminder' ? 'reminders' : 'notes', folderId, shared);
         if (widen) mutate((e) => e.put(widen));
       }
       if (kind === 'reminder') {

@@ -5,7 +5,7 @@
  * and taken names. One implementation, every platform.
  */
 import { describe, it, expect } from 'vitest';
-import { deleteCalendar, duplicateItem, showAgain, deleteFolder, deleteHabitSection, deleteSection, moveHabit, moveHabitSection, moveNote, moveReminderBlock, moveSection, convertEventToReminder, convertReminderToEvent, convertToNote, moveSectionEmptyingFolder, reminderBlock, renameCalendar, renameFolder, renameSection, prefsOf, prefsPut } from '../src/manage';
+import { deleteCalendar, deleteCalsub, duplicateItem, keepAll, pageView, showAgain, deleteFolder, deleteHabitSection, deleteSection, moveHabit, moveHabitSection, moveNote, moveReminderBlock, moveSection, convertEventToReminder, convertReminderToEvent, convertToNote, moveSectionEmptyingFolder, reminderBlock, renameCalendar, renameFolder, renameSection, prefsOf, prefsPut, type Shared } from '../src/manage';
 import { prefsId } from '../src/types';
 import type { AnyRec, Rec } from '../src/types';
 
@@ -471,5 +471,115 @@ describe("showAgain — what you just added must be visible", () => {
   it('stays quiet when nothing would swallow the add', () => {
     expect(showAgain([...base(), pref({ lastView: 'calB' })], 'calendar', 'calB')).toBeNull();
     expect(showAgain([...base(), pref({})], 'calendar', 'calB')).toBeNull();
+  });
+});
+
+describe('what a page shows, and what a delete and an add leave of it', () => {
+  const cal = (id: string, type: 'calendar' | 'calsub' = 'calendar'): AnyRec => ({ id, type, updated: 0, payload: { name: id, color: '#fff', ord: id, ...(type === 'calsub' ? { url: id } : {}) } } as AnyRec);
+  const cals = [cal('ant'), cal('bee'), cal('cat'), cal('feed', 'calsub'), cal('zoo', 'calsub')];
+  const folders = [folder('fa', 'A'), section('sa', 'fa'), folder('fb', 'B'), section('sb', 'fb'), folder('fc', 'C'), section('sc', 'fc')];
+  const pam: Shared = { partner: 'pam', pulled: true, recs: [cal('pcal'), cal('pcal2'), folder('pf', 'P'), folder('pf2', 'P2')] };
+  const late: Shared = { partner: null, pulled: false, recs: [] };
+  const none: Shared = { ...late, pulled: true };
+  type Page = 'reminders' | 'calendar';
+  const stored = (page: Page, payload: object): AnyRec => ({ id: prefsId(page), type: 'pref', updated: 0, payload } as AnyRec);
+  const ids = (recs: AnyRec[], page: Page, shared: Shared = none) => pageView(recs, page, shared).shown.map((r) => r.id);
+  /** The records after a change. */
+  const after = (recs: AnyRec[], res: ReturnType<typeof deleteCalendar>) => {
+    if ('error' in res) throw new Error(res.error);
+    return [...recs.filter((r) => !res.put.some((x) => x.id === r.id)), ...res.put.filter((r) => !r.deleted)];
+  };
+  const alone = (id: string) => ({ lastView: id, hidden: ['ant', 'bee', 'cat'].filter((x) => x !== id), hiddenShared: ['pcal', 'pcal2'], hiddenSubs: ['feed', 'zoo'] });
+  const aloneF = (lastView: string) => ({ lastView, hidden: ['fa', 'fb', 'fc'].filter((x) => x !== lastView), hiddenShared: ['pf', 'pf2'].filter((x) => lastView !== `@pam:${x}`) });
+
+  it('shown alone, then deleted: All, whether or not the delete wrote it', () => {
+    for (const shared of [none, late, pam]) {
+      const recs = [...cals, stored('calendar', alone('ant'))];
+      expect(ids(recs, 'calendar', shared)).toEqual(['ant']);
+      const all = ['bee', 'cat', ...(shared === pam ? ['pcal', 'pcal2'] : []), 'feed', 'zoo'];
+      const done = after(recs, deleteCalendar(recs, 'ant', shared));
+      expect(prefsOf(done, 'calendar')).toEqual({ lastView: 'all', hidden: [], hiddenShared: [], hiddenSubs: [] });
+      expect(ids(done, 'calendar', shared)).toEqual(all);
+      const older = recs.filter((r) => r.id !== 'ant');
+      expect(ids(older, 'calendar', shared)).toEqual(all);
+      expect(pageView(older, 'calendar', shared).hidden, 'the ticks say so too').toEqual([]);
+    }
+  });
+
+  it('a subscribed or a partner\'s calendar ticked beside it still shows, and the rest stay hidden', () => {
+    for (const [beside, choice] of [['feed', { hiddenSubs: ['zoo'] }], ['pcal', { hiddenShared: ['pcal2'] }]] as const) {
+      const recs = [...cals, stored('calendar', { ...alone('ant'), ...choice })];
+      expect(ids(recs, 'calendar', pam)).toEqual(['ant', beside]);
+      const done = after(recs, deleteCalendar(recs, 'ant', pam));
+      expect(done.filter((r) => r.type === 'pref')).toEqual(recs.filter((r) => r.type === 'pref'));
+      expect(ids(done, 'calendar', pam)).toEqual([beside]);
+      // And an event filed in a hidden one brings back that one only.
+      const again = showAgain(done, 'calendar', 'bee', pam)!;
+      expect(ids([...done.filter((r) => r.type !== 'pref'), again], 'calendar', pam)).toEqual(['bee', beside]);
+    }
+    // The subscribed one then goes too.
+    const recs = [cal('bee'), cal('feed', 'calsub'), stored('calendar', { ...alone('ant'), hiddenSubs: [] })];
+    expect(ids(recs, 'calendar')).toEqual(['feed']);
+    expect(prefsOf(after(recs, deleteCalsub(recs, 'feed', none)), 'calendar')).toMatchObject({ lastView: 'all', hidden: [] });
+  });
+
+  it('left alone by the ticks of the others, each kind: its delete shows all', () => {
+    const all = { hidden: ['ant', 'bee', 'cat'], hiddenShared: ['pcal', 'pcal2'], hiddenSubs: ['feed', 'zoo'] };
+    const mine = [...cals, stored('calendar', { lastView: 'all', ...all, hidden: ['bee', 'cat'] })];
+    expect(ids(after(mine, deleteCalendar(mine, 'ant', pam)), 'calendar', pam)).toHaveLength(6);
+    const sub = [...cals, stored('calendar', { lastView: 'all', ...all, hiddenSubs: ['zoo'] })];
+    expect(ids(after(sub, deleteCalsub(sub, 'feed', pam)), 'calendar', pam)).toHaveLength(6);
+    const ticked = [...folders, stored('reminders', { lastView: 'all', hidden: ['fb', 'fc'], hiddenShared: ['pf', 'pf2'] })];
+    expect(ids(after(ticked, deleteFolder(ticked, 'fa', pam)), 'reminders', pam)).toEqual(['fb', 'fc', 'pf', 'pf2']);
+    // With a partner's folder still ticked nothing is written.
+    const theirs = [...folders, stored('reminders', { lastView: 'all', hidden: ['fb', 'fc'], hiddenShared: ['pf2'] })];
+    expect(ids(after(theirs, deleteFolder(theirs, 'fa', pam)), 'reminders', pam)).toEqual(['pf']);
+  });
+
+  it('a folder emptied by its last section leaves as any deleted one does', () => {
+    const recs = [...folders, stored('reminders', aloneF('fa'))];
+    expect(prefsOf(after(recs, moveSectionEmptyingFolder(recs, 'sa', 'fb', null, none)), 'reminders')).toMatchObject({ lastView: 'all', hidden: [] });
+  });
+
+  it('a folder opened alone over a choice of ticks gives that choice back', () => {
+    const recs = [...folders, stored('reminders', { lastView: 'fa', hidden: ['fb'] })];
+    expect(ids(recs, 'reminders')).toEqual(['fa']);
+    expect(ids(after(recs, deleteFolder(recs, 'fa', none)), 'reminders')).toEqual(['fc']);
+  });
+
+  it('a partner\'s folder is gone once theirs have come without it, and not while they are late', () => {
+    const recs = [...folders, stored('reminders', aloneF('@pam:pf'))];
+    expect(ids(recs, 'reminders', pam)).toEqual(['pf']);
+    expect(pageView(recs, 'reminders', late)).toMatchObject({ gone: false, visible: [] });
+    expect(showAgain(recs, 'reminders', 'fa', late)?.payload.hidden).toEqual(['fb', 'fc']);
+    expect(ids(recs, 'reminders', none)).toEqual(['fa', 'fb', 'fc']);
+    // Something of theirs that still shows is not blank.
+    expect(ids(recs, 'reminders', { ...pam, recs: [folder('pf2', 'P2'), folder('new', 'New')] })).toEqual(['new']);
+  });
+
+  it('mine arriving after the choice are not taken for gone', () => {
+    const early = [stored('calendar', alone('ant'))];
+    expect(pageView(early, 'calendar', late).gone).toBe(false);
+    expect(ids([...cals, ...early], 'calendar', late)).toEqual(['ant']);
+  });
+
+  it('everything hidden on purpose stays hidden, and no delete or add of something else changes that', () => {
+    const recs = [...cals, stored('calendar', { lastView: 'all', hidden: ['ant', 'bee', 'cat'], hiddenShared: ['pcal', 'pcal2'], hiddenSubs: ['feed', 'zoo'] })];
+    expect(ids(recs, 'calendar', pam)).toEqual([]);
+    expect(ids(after(recs, deleteCalendar(recs, 'ant', pam)), 'calendar', pam)).toEqual([]);
+    expect(ids(after(recs, deleteCalsub(recs, 'feed', pam)), 'calendar', pam)).toEqual([]);
+    expect(keepAll(recs, 'calendar', pam)).toEqual([]);
+    expect(showAgain(recs, 'calendar', 'bee', pam)?.payload.hidden).toEqual(['ant', 'cat']);
+  });
+
+  it('an add or a new folder while the page shows All for want of the one it showed keeps it on All', () => {
+    for (const view of ['long since', '@pam:pf']) {
+      const recs = [...folders, stored('reminders', { ...aloneF(view), hidden: ['fa', 'fb', 'fc'] })];
+      const all = { lastView: 'all', hidden: [], hiddenShared: [] };
+      expect(showAgain(recs, 'reminders', 'fb', none)?.payload, view).toEqual(all);
+      expect(keepAll(recs, 'reminders', none).map((r) => r.payload), view).toEqual([all]);
+    }
+    const cs = [...cals.slice(1), stored('calendar', alone('ant'))];
+    expect(showAgain(cs, 'calendar', 'bee', none)?.payload).toEqual({ lastView: 'all', hidden: [], hiddenShared: [], hiddenSubs: [] });
   });
 });

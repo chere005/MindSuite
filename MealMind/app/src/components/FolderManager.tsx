@@ -15,6 +15,7 @@ import {
   byRecOrd,
   deleteFolder,
   folderNameTaken,
+  keepAll,
   newId,
   ordBetween,
   prefsOf,
@@ -35,7 +36,7 @@ export function FolderManager({ app, onClose, under }: {
   /** Drawn under each folder's row, for an app that manages what a folder holds here. */
   under?: (folder: Rec<'folder'>) => ReactNode;
 }) {
-  const { recs, mutate, sharedRecs, sharedPartner, sharedPartnerLabel } = useStore();
+  const { recs, mutate, shared, sharedRecs, sharedPartner, sharedPartnerLabel } = useStore();
   // The suite's shared recolour: a read-only row per shared folder whose
   // swatch cycles the LIGHTER shared palette — the override is mine, stored
   // in my prefs, and never touches the owner's data.
@@ -83,6 +84,7 @@ export function FolderManager({ app, onClose, under }: {
     }
     mutate((e) => {
       const last = folders[folders.length - 1];
+      keepAll(recs, app, shared).forEach((r) => e.put(r));
       e.put({
         id: newId(), type: 'folder', updated: 0,
         payload: { name, color: pal[folders.length % pal.length]!, ord: ordBetween(last?.payload.ord ?? null, null), app },
@@ -114,7 +116,7 @@ export function FolderManager({ app, onClose, under }: {
   };
 
   const remove = (f: Rec<'folder'>) => {
-    const res = deleteFolder(recs, f.id);
+    const res = deleteFolder(recs, f.id, shared);
     if ('error' in res) {
       flash(res.error);
       return;
@@ -197,11 +199,11 @@ export function FolderManager({ app, onClose, under }: {
             />
 
             <Text style={s.hint}>Deleting a folder keeps its items — they move to the default for new items.</Text>
-            {err !== '' && <Text style={s.err}>{err}</Text>}
-            <View style={s.doneRow}>
-              <Pill label="Done" primary onPress={leave} />
-            </View>
           </Scroll>
+          <View style={s.foot}>
+            <Text accessibilityRole="alert" style={s.err}>{err}</Text>
+            <Pill label="Done" primary onPress={leave} />
+          </View>
         </View>
       </View>
     </Modal>
@@ -219,12 +221,14 @@ const s = themed(() => StyleSheet.create({
   grip: { width: 22, alignItems: 'center', justifyContent: 'center' },
   gripText: { color: T.muted, fontSize: 15, userSelect: 'none' },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
-  rowText: { color: T.text, fontSize: 15, flex: 1 },
-  renameField: { flex: 1, paddingVertical: ringPad(6) },
-  sharedName: { color: T.dim, fontSize: 15, flex: 1 },
+  // minWidth: a name with no spaces wraps too, and leaves the buttons their place.
+  rowText: { color: T.text, fontSize: 15, flex: 1, minWidth: 0 },
+  renameField: { flex: 1, minWidth: 0, paddingVertical: ringPad(6) },
+  sharedName: { color: T.dim, fontSize: 15, flex: 1, minWidth: 0 },
   label: { color: T.dim, fontSize: 13, marginTop: 6 },
   ownerBadge: { color: T.accent, fontSize: 12, fontWeight: '600', backgroundColor: T.accentSoft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden', marginLeft: 'auto' },
   hint: { color: T.muted, fontSize: 13, lineHeight: 18, marginTop: 10 },
-  err: { color: T.danger, fontSize: 13 },
-  doneRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 },
+  // Always in sight, however many rows are scrolled above it.
+  foot: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 12, borderTopWidth: 1, borderTopColor: T.lineSoft },
+  err: { flex: 1, color: T.danger, fontSize: 13 },
 }));

@@ -1896,7 +1896,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                   label="Move & delete"
                   primary
                   onPress={() => {
-                    const res = moveSectionEmptyingFolder(recs, emptyAsk.sectionId, emptyAsk.slot.folderId, emptyAsk.slot.beforeSectionId);
+                    const res = moveSectionEmptyingFolder(recs, emptyAsk.sectionId, emptyAsk.slot.folderId, emptyAsk.slot.beforeSectionId, store.shared);
                     if (!('error' in res)) mutate((e) => res.put.forEach((r) => e.put(r)));
                     setEmptyAsk(null);
                   }}

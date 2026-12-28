@@ -7,51 +7,20 @@
  * record, so the choice follows the account across devices.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { byRecOrd, prefsOf, prefsPut, type Rec } from '@calmind/core';
+import { pageView, prefsPut, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { PartnerChip, PickBox, PickGroup, PickMenu, PickRow } from './PickMenu';
 import { PieDot } from './PieDot';
 
-export type FolderView = {
-  sharedFolders: Rec<'folder'>[];
-  hiddenShared: string[];
-  visibleShared: Rec<'folder'>[];
-  sharedPartner: string | null;
-  /** The one thing shown is no longer there, so this says All whatever is stored. */
-  gone: boolean;
-  sharedView: string | null; view: string; hidden: string[]; folders: Rec<'folder'>[]; visible: Rec<'folder'>[] };
-
 /** The screens' read model: current view, and the folders it puts on screen. */
-export function useFolderView(app: 'reminders' | 'notes'): FolderView {
-  const { recs, sharedRecs, sharedPartner, sharedPulled } = useStore();
+export function useFolderView(app: 'reminders' | 'notes') {
+  const { recs, shared } = useStore();
   return useMemo(() => {
-    const folders = recs
-      .filter((r): r is Rec<'folder'> => r.type === 'folder' && (r.payload.app ?? 'reminders') === app)
-      .sort(byRecOrd);
-    const prefs = prefsOf(recs, app);
-    const ids = new Set(folders.map((f) => f.id));
-    // The partner's shared folders ride along as @partner:folderId views.
-    const sharedFolders = sharedPartner
-      ? sharedRecs
-          .filter((r): r is Rec<'folder'> => r.type === 'folder' && (r.payload.app ?? 'reminders') === app)
-          .sort(byRecOrd)
-      : [];
-    const sharedKey = (fid: string) => `@${sharedPartner}:${fid}`;
-    const sharedView =
-      prefs.lastView?.startsWith('@') && sharedFolders.some((f) => sharedKey(f.id) === prefs.lastView)
-        ? prefs.lastView
-        : null;
-    const view = sharedView ?? (prefs.lastView && ids.has(prefs.lastView) ? prefs.lastView : 'all');
-    // What was shown alone is no longer there: All, or the page is blank with every other folder hidden. A partner's is
-    // known to be gone only once theirs have come.
-    const gone = view === 'all' && !!prefs.lastView && prefs.lastView !== 'all' && (!prefs.lastView.startsWith('@') || sharedPulled);
-    const hidden = gone ? [] : (prefs.hidden ?? []).filter((id) => ids.has(id));
-    const visible = view === 'all' ? folders.filter((f) => !hidden.includes(f.id)) : folders.filter((f) => f.id === view);
-    const hiddenShared = gone ? [] : (prefs.hiddenShared ?? []).filter((id) => sharedFolders.some((f) => f.id === id));
-    const visibleShared = sharedFolders.filter((f) => !hiddenShared.includes(f.id));
-    return { gone, view, hidden, folders, visible, sharedFolders, hiddenShared, visibleShared, sharedPartner, sharedView };
-  }, [recs, sharedRecs, sharedPartner, sharedPulled, app]);
+    const { mine: folders, theirs: sharedFolders, ...view } = pageView<Rec<'folder'>>(recs, app, shared);
+    return { ...view, folders, sharedFolders, sharedPartner: shared.partner };
+  }, [recs, shared, app]);
 }
+export type FolderView = ReturnType<typeof useFolderView>;
 
 /**
  * Which app's picker menu is open, outside any one picker. A screen that lands on a shared folder is drawn twice: the own-folders

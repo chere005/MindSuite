@@ -118,7 +118,7 @@ export function ItemEditor({
   /** The form's own height, however short its pane cuts it. */
   onContent?: (h: number) => void;
 }) {
-  const { recs, mutate, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
+  const { recs, mutate, shared, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
   const clock24 = useClock24();
   const today = useToday();
   const d0 = draft?.current ?? null;
@@ -404,7 +404,7 @@ export function ItemEditor({
     if (mode === 'create' && resolvedDest && !toShared) {
       const app = kind === 'event' ? ('calendar' as const) : kind === 'note' ? ('notes' as const) : ('reminders' as const);
       const container = kind === 'event' ? resolvedDest.id : (resolvedDest as Rec<'section'>).payload.folderId;
-      const widen = showAgain(recs, app, container);
+      const widen = showAgain(recs, app, container, shared);
       if (widen) mutate((e) => e.put(widen));
     }
     // ONE record, built once, then handed to whichever store it belongs to:

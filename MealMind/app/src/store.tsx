@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetMealStorage, readMealStorage } from './storage';
 import { openAccountCache, persistAccount, writeAccountSnapshot, type AccountHold } from './snaphold';
 import { watchForUpdate } from './update';
-import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, shareOf, undeleted, type AnyRec, type Rec, type Snapshot } from '@calmind/core';
+import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, shareOf, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
 import { apiPost, SYNC_SPACE, type Session, syncTransport, ApiError, restoreWebSession } from './api';
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
@@ -134,6 +134,8 @@ type Store = {
   /** My display label for the partner (share-window rename), else the name. */
   sharedPartnerLabel: string | null;
   sharedRecs: AnyRec[];
+  /** Those two, for core: `pulled` once the server has answered, until when a shared folder may only be late. */
+  shared: Shared;
   sharedPut: (rec: AnyRec) => Promise<void>;
   /** No-account local mode (account-optional builds only, always false
    *  otherwise): the records live on this device alone, `session` is null so
@@ -163,6 +165,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [sharedTrouble, setSharedTrouble] = useState<SharedTrouble>(false);
   const [partners, setPartners] = useState<PartnerBadge[]>([]);
   const [sharedPartner, setSharedPartner] = useState<string | null>(null);
+  const [sharedPulled, setSharedPulled] = useState(false);
   const [sharedRaw, setSharedRaw] = useState<AnyRec[]>([]);
   const timers = useRef<{ persist?: ReturnType<typeof setTimeout>; sync?: ReturnType<typeof setTimeout> }>({});
   const persistQueue = useRef<Promise<void>>(Promise.resolve());
@@ -285,6 +288,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         onPulled: ({ partners: p, partner }) => {
           setPartners(p);
           setSharedPartner(partner);
+          setSharedPulled(true);
         },
         // Partner writes are not retried. Known refusals can be dismissed; lost replies await a later pull.
         onTrouble: () => setSharedTrouble(true),
@@ -312,6 +316,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setRecs([]);
     setPartners([]);
     setSharedPartner(null);
+    setSharedPulled(false);
     sharedWrites.current?.reset();
     // Whatever a sign-in from local mode left to finish belonged to that account.
     pendingFoldRef.current = null;
@@ -667,6 +672,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return r;
     }) as AnyRec[];
   }, [sharedRaw, sharedPartner, recs]);
+  const shared = React.useMemo(() => ({ partner: sharedPartner, recs: sharedRecs, pulled: sharedPulled }), [sharedPartner, sharedRecs, sharedPulled]);
 
   useEffect(() => {
     // Always, even with no saved preference: applyTheme is what writes
@@ -814,8 +820,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // One identity per actual change: a fresh object on every provider render
   // re-rendered every screen that reads the store for state it did not use.
   const value = useMemo<Store>(
-    () => ({ ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, localMode, signInOpen, openSignIn, closeSignIn }),
-    [ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, sharedPut, localMode, signInOpen, openSignIn, closeSignIn],
+    () => ({ ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, localMode, signInOpen, openSignIn, closeSignIn }),
+    [ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, localMode, signInOpen, openSignIn, closeSignIn],
   );
   return (
     <Ctx.Provider value={value}>

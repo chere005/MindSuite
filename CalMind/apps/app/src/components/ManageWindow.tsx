@@ -19,8 +19,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
 import { Text } from '../Typography';
 import {
-  byRecOrd, calendarNameTaken, defaultFor, deleteCalendar, deleteFolder, folderApp, folderMode, folderNameTaken,
-  newId, ordBetween, prefsOf, prefsPut, renameCalendar, renameFolder, subSourceLabel,
+  byRecOrd, calendarNameTaken, defaultFor, deleteCalendar, deleteCalsub, deleteFolder, folderApp, folderMode, folderNameTaken,
+  keepAll, newId, ordBetween, prefsOf, prefsPut, renameCalendar, renameFolder, subSourceLabel,
   type AnyRec, type FolderMode, type Rec,
 } from '@calmind/core';
 import { useStore } from '../store';
@@ -31,7 +31,6 @@ import { useCalendarView } from './CalendarPick';
 import { guardWindows } from './doublepress';
 import { Dropdown } from './Dropdown';
 import { FolderManager } from './FolderManager';
-import { useFolderView } from './FolderPick';
 import { CalGlyph } from './KindIcons';
 import { closeManage, defaultPicked, useManageAsk, type ManageAsk } from './managestore';
 import { ordForMove, useRowDrag, type RowDrag } from './rowdrag';
@@ -51,30 +50,7 @@ export function ManageHost() {
   useEffect(() => closeManage, []);
   useEffect(() => (Platform.OS === 'web' ? guardWindows() : undefined), []);
   if (!ask) return null;
-  return ask.what === 'notes'
-    ? <><FoldersShown app="notes" /><FolderManager app="notes" onClose={closeManage} /></>
-    : <><FoldersShown app="reminders" /><CalendarsShown /><ManageWindow column={ask.what} /></>;
-}
-
-/** Deleting the last thing a page still shows brings that page back to All, not to a blank with all the rest hidden. */
-function useNeverBlank(app: 'reminders' | 'notes' | 'calendar', { gone, visible, visibleShared }: { gone: boolean; visible: AnyRec[]; visibleShared: AnyRec[] }) {
-  const { recs, mutate } = useStore();
-  const before = useRef<string[]>([]);
-  useEffect(() => {
-    const was = before.current;
-    // A partner's still show whatever is deleted here.
-    before.current = visibleShared.length > 0 ? [] : visible.map((r) => r.id);
-    const left = was.length > 0 && !recs.some((r) => was.includes(r.id));
-    // Nothing there at all is a sign-out.
-    if (recs.length === 0 || !(gone || left)) return;
-    mutate((e) => e.put(prefsPut(recs, app, { lastView: 'all', hidden: [], hiddenShared: [], ...(app === 'calendar' ? { hiddenSubs: [] } : {}) })));
-  });
-}
-function FoldersShown({ app }: { app: 'reminders' | 'notes' }) { useNeverBlank(app, useFolderView(app)); return null; }
-function CalendarsShown() {
-  const view = useCalendarView();
-  useNeverBlank('calendar', { ...view, visible: [...view.visible, ...view.visibleSubs] });
-  return null;
+  return ask.what === 'notes' ? <FolderManager app="notes" onClose={closeManage} /> : <ManageWindow column={ask.what} />;
 }
 
 type Scroller = ScrollView;
@@ -89,7 +65,7 @@ type Pop = { id: string; what: 'colors' | 'mode'; up?: boolean };
 type Named = Rec<'folder'> | Rec<'calendar'> | Rec<'calsub'>;
 
 function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
-  const { recs, mutate, sharedRecs, sharedPartner, sharedPartnerLabel } = useStore();
+  const { recs, mutate, shared, sharedRecs, sharedPartner, sharedPartnerLabel } = useStore();
   const { calendars, subs, sharedCals } = useCalendarView();
   const { width, height } = useWindowDimensions();
   const stacked = width < TWO_COLUMNS;
@@ -199,18 +175,18 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
   const addFolder = (name: string) => {
     if (folderNameTaken(recs, 'reminders', name)) { flash('that name is taken'); return; }
     const pal = APP_PALETTES.reminders;
-    mutate((e) => e.put({
+    put({ put: [...keepAll(recs, 'reminders', shared), {
       id: newId(), type: 'folder', updated: 0,
       payload: { name, color: pal[folders.length % pal.length]!, ord: ordBetween(folders.at(-1)?.payload.ord ?? null, null), app: 'reminders' },
-    }));
+    }] });
   };
   const addCalendar = (name: string) => {
     if (calendarNameTaken(recs, name)) { flash('that name is taken'); return; }
     const pal = APP_PALETTES.calendar;
-    mutate((e) => e.put({
+    put({ put: [...keepAll(recs, 'calendar', shared), {
       id: newId(), type: 'calendar', updated: 0,
       payload: { name, color: pal[calendars.length % pal.length]!, ord: ordBetween(calendars.at(-1)?.payload.ord ?? null, null) },
-    }));
+    }] });
   };
   /** My own colour for something of the partner's: in my prefs, from the lighter palette, their data untouched. */
   const sharedColor = (app: 'reminders' | 'calendar', id: string, hex: string) =>
@@ -311,7 +287,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
                       {mode(f, left)}
                       {/* The Calendar folder is permanent: it keeps its name and place in the store. */}
                       {f.payload.rideAlong ? <View style={s.noButtons} /> : pencil(f)}
-                      {!f.payload.rideAlong && <ConfirmDelete testID="mgr-del" what={f.payload.name} onDelete={() => put(deleteFolder(recs, f.id))} />}
+                      {!f.payload.rideAlong && <ConfirmDelete testID="mgr-del" what={f.payload.name} onDelete={() => put(deleteFolder(recs, f.id, shared))} />}
                     </View>
                   </View>
                 ))}
@@ -351,7 +327,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
                       {colors(c, APP_PALETTES.calendar, (hex) => mutate((e) => e.put({ ...c, payload: { ...c.payload, color: hex } })))}
                       {title(c, c.id === defaultCalendar)}
                       {pencil(c)}
-                      <ConfirmDelete what={c.payload.name} onDelete={() => put(deleteCalendar(recs, c.id))} />
+                      <ConfirmDelete what={c.payload.name} onDelete={() => put(deleteCalendar(recs, c.id, shared))} />
                     </View>
                   </View>
                 ))}
@@ -365,7 +341,7 @@ function ManageWindow({ column }: { column: 'reminders' | 'calendars' }) {
                     {title(c, false)}
                     <Text style={s.subChip}>{subSourceLabel(c.payload)}</Text>
                     {pencil(c)}
-                    <ConfirmDelete what={c.payload.name} onDelete={() => mutate((e) => e.del(c.id))} />
+                    <ConfirmDelete what={c.payload.name} onDelete={() => put(deleteCalsub(recs, c.id, shared))} />
                   </View>
                 ))}
               </View>

@@ -131,11 +131,11 @@ export function HabitSectionManager({ onClose }: { onClose: () => void }) {
               </View>
             ))}
             {drag.slot === sections.length && <View style={s.dropLine} />}
-            {err !== '' && <Text style={s.err}>{err}</Text>}
-            <View style={s.doneRow}>
-              <Pill label="Done" primary onPress={leave} />
-            </View>
           </Scroll>
+          <View style={s.foot}>
+            <Text accessibilityRole="alert" style={s.err}>{err}</Text>
+            <Pill label="Done" primary onPress={leave} />
+          </View>
         </PopupCard>
       </View>
     </Modal>
@@ -153,8 +153,10 @@ const s = themed(() => StyleSheet.create({
   grip: { width: 22, alignItems: 'center', justifyContent: 'center' },
   gripText: { color: T.muted, fontSize: 15, userSelect: 'none' },
   dropLine: { height: 2, backgroundColor: T.accent, borderRadius: 1, marginVertical: 1 },
-  rowText: { color: T.text, fontSize: 15, flex: 1 },
-  renameField: { flex: 1, paddingVertical: ringPad(6) },
-  err: { color: T.danger, fontSize: 13 },
-  doneRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 },
+  // minWidth: a name with no spaces wraps too, and leaves the buttons their place.
+  rowText: { color: T.text, fontSize: 15, flex: 1, minWidth: 0 },
+  renameField: { flex: 1, minWidth: 0, paddingVertical: ringPad(6) },
+  // Always in sight, however many rows are scrolled above it.
+  foot: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 12, borderTopWidth: 1, borderTopColor: T.lineSoft },
+  err: { flex: 1, color: T.danger, fontSize: 13 },
 }));

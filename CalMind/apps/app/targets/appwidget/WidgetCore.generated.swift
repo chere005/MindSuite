@@ -3,7 +3,7 @@
 // tools/check-widget-core.sh fails while this differs from a fresh build of current core.
 import Foundation
 
-let WIDGET_CORE_DIGEST = "1edbb286a87bd130765b9267a2e34982a3e481b74d6d666e3a1632ba30e7e319"
+let WIDGET_CORE_DIGEST = "51fa7e1266ea96a514eeb5eb207eb5e3fe95603b4267e3b3ccfc5f4aad3f9ff1"
 
 let WIDGET_CORE_JS = #"""
 var CalMindCore = (function(exports) {
