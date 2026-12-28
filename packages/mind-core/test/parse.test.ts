@@ -159,3 +159,47 @@ describe('the add line is not a time field', () => {
     expect(parseTimeRangeFromText('1:00-11:00')).toEqual(['', '13:00', '23:00']);
   });
 });
+
+describe('noon — the one time said as a word (the owner, 2026-12-27)', () => {
+  it('is 12:00 in any case, with or without its 12', () => {
+    for (const said of ['noon', 'Noon', 'NOON', 'nOoN', '12 noon', '12noon', '12 Noon']) {
+      expect(parseTimeFromText(`lunch ${said}`), said).toEqual(['lunch', '12:00']);
+      expect(parseClockField(said), said).toBe('12:00');
+    }
+  });
+  it('takes the word that hands it in, and only at or on', () => {
+    expect(parseTimeFromText('Lunch at Noon with Sam')).toEqual(['Lunch with Sam', '12:00']);
+    expect(parseTimeFromText('report due by noon')).toEqual(['report due by', '12:00']);
+  });
+  it('is not found inside another word', () => {
+    expect(parseTimeFromText('free afternoon')).toEqual(['free afternoon', null]);
+    expect(parseTimeFromText('noontime walk')).toEqual(['noontime walk', null]);
+    expect(parseClockField('afternoon')).toBeNull();
+  });
+  it('gives way to a time written in figures', () => {
+    expect(parseTimeFromText('High Noon 8pm')).toEqual(['High Noon', '20:00']);
+    expect(parseTimeFromText('High Noon 20:15')).toEqual(['High Noon', '20:15']);
+  });
+  it('stands on either side of a range, and lends its pm', () => {
+    expect(parseTimeRangeFromText('lunch noon-1pm')).toEqual(['lunch', '12:00', '13:00']);
+    expect(parseTimeRangeFromText('lunch Noon to 1')).toEqual(['lunch', '12:00', '13:00']);
+    expect(parseTimeRangeFromText('NOON – 2:30')).toEqual(['', '12:00', '14:30']);
+    expect(parseTimeRangeFromText('class 11am-noon')).toEqual(['class', '11:00', '12:00']);
+    expect(parseTimeRangeFromText('class 10 until Noon')).toEqual(['class', '10:00', '12:00']);
+    expect(parseTimeRangeFromText('class 10:30-12 noon')).toEqual(['class', '10:30', '12:00']);
+    expect(parseTimeRangeFromText('free afternoon-2pm')).toEqual(['free afternoon-2pm', null, null]);
+  });
+  it('leaves every range written in figures as it was read before', () => {
+    expect(parseTimeRangeFromText('9am-10am')).toEqual(['', '09:00', '10:00']);
+    expect(parseTimeRangeFromText('lunch 12-1pm')).toEqual(['lunch', '12:00', '13:00']);
+    expect(parseTimeRangeFromText('11-1pm')).toEqual(['', '11:00', '13:00']);
+    expect(parseTimeRangeFromText('11am-1')).toEqual(['', '11:00', '13:00']);
+    expect(parseTimeRangeFromText('12:30-2:00')).toEqual(['', '12:30', '14:00']);
+    expect(parseTimeRangeFromText('score 9-10')).toEqual(['score 9-10', null, null]);
+    expect(parseTimeRangeFromText('3 p.m. to 4:30 P.M')).toEqual(['', '15:00', '16:30']);
+  });
+  it('reads a range whatever the case of its words', () => {
+    expect(parseTimeRangeFromText('3PM TO 4PM')).toEqual(['', '15:00', '16:00']);
+    expect(parseTimeRangeFromText('3pm Until 4')).toEqual(['', '15:00', '16:00']);
+  });
+});

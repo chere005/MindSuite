@@ -547,5 +547,70 @@
     "text": "sun-dried tomatoes",
     "date": null,
     "time": null
+  },
+  {
+    "name": "the word noon is 12:00, and its 'at' leaves with it",
+    "input": "Lunch at noon",
+    "today": "2026-08-01",
+    "text": "Lunch",
+    "date": "2026-08-01",
+    "time": "12:00"
+  },
+  {
+    "name": "noon in any case",
+    "input": "NOON standup",
+    "today": "2026-08-01",
+    "text": "standup",
+    "date": "2026-08-01",
+    "time": "12:00"
+  },
+  {
+    "name": "12 noon is one token",
+    "input": "Lunch 12 Noon 8/3",
+    "today": "2026-08-01",
+    "text": "Lunch",
+    "date": "2026-08-03",
+    "time": "12:00"
+  },
+  {
+    "name": "noon that has gone by is tomorrow's",
+    "input": "Call mum noon",
+    "today": "2026-08-01",
+    "now": "15:00",
+    "text": "Call mum",
+    "date": "2026-08-02",
+    "time": "12:00"
+  },
+  {
+    "name": "a time in figures outranks the word noon",
+    "input": "High Noon 8pm",
+    "today": "2026-08-01",
+    "text": "High Noon",
+    "date": "2026-08-01",
+    "time": "20:00"
+  },
+  {
+    "name": "afternoon is not noon",
+    "input": "Free afternoon",
+    "today": "2026-08-01",
+    "text": "Free afternoon",
+    "date": null,
+    "time": null
+  },
+  {
+    "name": "an escaped noon stays a word",
+    "input": "Watch High \\Noon",
+    "today": "2026-08-01",
+    "text": "Watch High Noon",
+    "date": null,
+    "time": null
+  },
+  {
+    "name": "a range from noon",
+    "input": "Lunch Noon-1",
+    "today": "2026-08-01",
+    "text": "Lunch",
+    "date": "2026-08-01",
+    "time": "12:00"
   }
 ]
