@@ -29,8 +29,14 @@ async function atOnce(at: Locator, press: () => Promise<void>): Promise<void> {
   await page.evaluate(() => { Date.now = (window as unknown as { realNow: () => number }).realNow; });
 }
 
-/** A mouse's double click, with the word selection its second press makes. */
-export const doubleClick = (at: Locator): Promise<void> => atOnce(at, () => at.dblclick());
-
-/** Two separate clicks, which select nothing: only for a name that can drop a double click's second press (habitedit.spec.ts says why). */
-export const doubleTap = (at: Locator): Promise<void> => atOnce(at, async () => { await at.click(); await at.click(); });
+/**
+ * A mouse's double click, its second press held `hold` ms as a hand holds it: by then the browser has announced the word that
+ * press selects, and react-native-web cancels a press over selected text. `dblclick()` lets go at once and mostly beats it.
+ */
+export const doubleClick = (at: Locator, { hold = 80, ...where }: { hold?: number; position?: { x: number; y: number } } = {}): Promise<void> => atOnce(at, async () => {
+  const { mouse } = at.page();
+  await at.click(where);
+  await mouse.down({ clickCount: 2 });
+  await pageWait(at.page(), hold);
+  await mouse.up({ clickCount: 2 });
+});

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
-import { doubleTap } from './clock';
+import { doubleClick } from './clock';
 
 /**
  * Getting into habits' edit mode, and back out of it.
@@ -18,11 +18,6 @@ import { doubleTap } from './clock';
  *     tapping anywhere in the grid did nothing at all.
  *
  * Run at the desktop shell's window size, because that is where he found them.
- *
- * These tests use two separate clicks (doubleTap), so they are NOT proof that a real double click works here. On the web one
- * can miss on a habit's name: its second press selects the word, and when that press has a real length react-native-web
- * drops it. A known fault of the app, not fixed here; Notes and Reminders section names have it too. Everything else is tested
- * with a real one (doubleClick).
  */
 async function habitsScreen(page: Page) {
   const user = `he${String(Date.now()).slice(-7)}`;
@@ -41,7 +36,7 @@ test('double-click enters edit mode, and a tap in the GRID leaves it', async ({ 
   await habitsScreen(page);
 
   await expect(page.getByTestId('habit-edit'), 'no pencil before editing').toHaveCount(0);
-  await doubleTap(page.getByTestId('habit-name').first());
+  await doubleClick(page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first(), 'double-click is a way in with a mouse').toBeVisible();
 
   // The tick cell — a Pressable, and therefore the case that was broken: a
@@ -60,7 +55,7 @@ test('a tap on the habit itself opens its editor rather than leaving', async ({ 
   await page.setViewportSize({ width: 1160, height: 800 });
   await habitsScreen(page);
 
-  await doubleTap(page.getByTestId('habit-name').first());
+  await doubleClick(page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first()).toBeVisible();
 
   // The keep-list's whole job: the thing you are editing must not be "elsewhere".
@@ -73,7 +68,7 @@ test('editing a habit from the pencil does not turn edit mode off behind the she
   await page.setViewportSize({ width: 1160, height: 800 });
   await habitsScreen(page);
 
-  await doubleTap(page.getByTestId('habit-name').first());
+  await doubleClick(page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first()).toBeVisible();
 
   // Open the editor from the pencil, change something, save.
@@ -117,7 +112,7 @@ test('the floating edit controls actually hide the name under them', async ({ pa
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1160, height: 800 });
   await habitsScreen(page);
-  await doubleTap(page.getByTestId('habit-name').first());
+  await doubleClick(page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first()).toBeVisible();
 
   // The cluster is the pencil's parent — the positioned View the two controls
