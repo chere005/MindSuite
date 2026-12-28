@@ -109,7 +109,7 @@ test('a to-do carried to the Schedule tab and rested on PM turns the schedule, a
     const cdp = await page.context().newCDPSession(page);
     const from = await middle(page, '.day-todo [data-row=todo] .day-task-title');
     await touch(cdp, 'touchStart', from.x, from.y);
-    await page.waitForTimeout(550);
+    await pageWait(page, 550);
     const tab = await middle(page, '.day-tab[data-tab=schedule]');
     await slide(page, cdp, from, tab);
     await expect(page.getByRole('tab', { name: 'Schedule', exact: true })).toHaveAttribute('aria-selected', 'true');
