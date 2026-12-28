@@ -4,7 +4,7 @@
  * signs up its own account, so state never leaks between them.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { enroll } from './account';
+import { enroll, expectSignedOut } from './account';
 import { doubleClick, freeze, pageWait, pushed } from './clock';
 
 
@@ -433,8 +433,8 @@ test('swipe a row left: the delete arrives already armed, one tap fires', async 
 test('a theme picked in Settings repaints the app, syncs, and login stays midnight', async ({ page }) => {
   await signup(page);
   const pageBg = () => page.evaluate(() => {
-    const el = document.querySelector('[data-testid="page-root"]') as HTMLElement;
-    return getComputedStyle(el).backgroundColor;
+    const el = document.querySelector('[data-testid="page-root"]');
+    return el ? getComputedStyle(el).backgroundColor : 'not drawn yet';
   });
   expect(await pageBg()).toBe('rgb(17, 17, 17)'); // midnight #111111
   await page.getByTestId('topbar-sync').click();
@@ -451,10 +451,19 @@ test('a theme picked in Settings repaints the app, syncs, and login stays midnig
   await page.reload();
   await expect.poll(pageBg, { timeout: 10_000 }).toBe('rgb(254, 250, 224)');
   await expect.poll(bodyBg, { timeout: 10_000 }).toBe('rgb(254, 250, 224)');
-  // Logging out returns to midnight — the login page has no user to theme.
+  // Logging out returns to midnight — the login page has no user to theme. The app's own login card then sends the browser
+  // to /account/, which has no page-root: that trip waits until the card's colour is read, however long this machine takes.
+  let leave = () => {};
+  const read = new Promise<void>((done) => { leave = done; });
+  await page.route((url) => url.pathname.startsWith('/account/'), async (route) => {
+    if (route.request().isNavigationRequest()) await read;
+    await route.fallback();
+  });
   await page.getByTestId('topbar-sync').click();
   await page.getByText('Sign out', { exact: true }).click();
   await expect.poll(pageBg, { timeout: 10_000 }).toBe('rgb(17, 17, 17)');
+  leave();
+  await expectSignedOut(page);
 });
 
 test('edit mode gates the row controls: absent, long-press reveals, Escape leaves', async ({ page }) => {
