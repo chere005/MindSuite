@@ -33,6 +33,7 @@ export * from './remindersahead';
 export * from './recentnotes';
 export * from './navigator';
 export * from './monthplace';
+export * from './eventsahead';
 export * from './folds';
 export * from './chefdate';
 export * from './dailylog';
