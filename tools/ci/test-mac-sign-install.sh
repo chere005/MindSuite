@@ -221,16 +221,19 @@ if TEST_TERM_AT='*/.Example.app.new.*' bash "$SCRIPT" --install-dir "$tmp/instal
 reset; make_app "$tmp/install" 1.0.0; echo old > "$tmp/install/Example.app/Contents/OLDMARK"
 printf '#!/bin/sh\nexec sleep 300\n' > "$tmp/install/Example.app/Contents/MacOS/example"
 INSTALL_PROBE="$tmp/install/Example.app/Contents/MacOS/" ; export INSTALL_PROBE
+started() {
+  for _ in $(seq 100); do pgrep -f -- "$INSTALL_PROBE" >/dev/null && return; sleep 0.1; done
+  fail 'test process did not start'
+}
 ( exec -a "$INSTALL_PROBE/example" sleep 300 ) >/dev/null 2>&1 &
-sleep 1
-pgrep -f -- "$INSTALL_PROBE" >/dev/null || fail 'test process did not start'
+started
 run > "$tmp/out" 2>&1 || { cat "$tmp/out" >&2; fail 'install over a running app failed'; }
 grep -q '^osascript' "$CALLS" || fail 'the running app was not asked to quit'
 grep -q "^open $tmp/install/Example.app" "$CALLS" || fail 'the app was not reopened'
 [ -f "$tmp/install/Example.app/Contents/_stapled" ] || fail 'running-app install did not replace'
 reset; make_app "$tmp/install" 1.0.0; echo old > "$tmp/install/Example.app/Contents/OLDMARK"
 ( trap '' TERM; exec -a "$INSTALL_PROBE/example" sleep 300 ) >/dev/null 2>&1 &
-sleep 1
+started
 if TEST_STUBBORN=1 run > "$tmp/out" 2>&1; then fail 'a stubborn running app was replaced'; fi
 [ -f "$tmp/install/Example.app/Contents/OLDMARK" ] || fail 'the stubborn app lost its old copy'
 grep -q 'would not quit' "$tmp/out" || fail 'the stubborn app was not reported'
@@ -239,8 +242,7 @@ pkill -9 -f -- "$INSTALL_PROBE" 2>/dev/null || true
 # --no-kill: the app is only ASKED to quit; one that will not is left running, untouched (no TERM), and the old copy stays
 reset; make_app "$tmp/install" 1.0.0; echo old > "$tmp/install/Example.app/Contents/OLDMARK"
 ( exec -a "$INSTALL_PROBE/example" sleep 300 ) >/dev/null 2>&1 &
-sleep 1
-pgrep -f -- "$INSTALL_PROBE" >/dev/null || fail 'test process did not start'
+started
 if TEST_STUBBORN=1 run --no-kill > "$tmp/out" 2>&1; then fail 'a running app that would not quit was replaced under --no-kill'; fi
 grep -q 'would not quit' "$tmp/out" || fail '--no-kill did not say the app would not quit'
 pgrep -f -- "$INSTALL_PROBE" >/dev/null || fail '--no-kill killed the running app'
@@ -251,7 +253,7 @@ pkill -9 -f -- "$INSTALL_PROBE" 2>/dev/null || true
 reset; make_app "$tmp/install" 1.0.0; echo old > "$tmp/install/Example.app/Contents/OLDMARK"
 ( exec perl -e "sleep 300" "$INSTALL_PROBE" ) >/dev/null 2>&1 &
 mention=$!
-sleep 1
+started
 run > "$tmp/out" 2>&1 || { cat "$tmp/out" >&2; kill "$mention" 2>/dev/null; fail 'a process that only mentions the app path blocked the install'; }
 kill -0 "$mention" 2>/dev/null || fail 'a process that only mentions the app path was signalled'
 kill "$mention" 2>/dev/null || true

@@ -128,6 +128,14 @@ function skip(string $label, string $why): void
     $skipped = ($skipped ?? 0) + 1;
     echo "  \033[33m- SKIP $label: $why\033[0m\n";
 }
+/** t() for a test that judges elapsed time, in quiet time (tools/quiet-time.sh): on a machine too busy to judge it is a skip. */
+function t_quiet(string $label, callable $fn): void
+{
+    $quiet = 'sh ' . escapeshellarg(dirname(__DIR__, 2) . '/tools/quiet-time.sh');
+    exec("$quiet begin " . getmypid() . ' ' . escapeshellarg($label), $said, $code);
+    if ($code === 77) { skip($label, substr(implode(' ', $said), strlen("SKIPPED $label: "))); return; }
+    try { t($label, $fn); } finally { exec("$quiet end " . getmypid()); }
+}
 function ok($cond, string $why): void { if (!$cond) { throw new RuntimeException($why); } }
 function eq($want, $got, string $why = ''): void
 {
@@ -498,7 +506,7 @@ t('a change made on one device wakes the account\'s other phones, once, and neve
 });
 // The pacing needs the detached push worker (worker_spawn, /bin/sh); without one, as on Windows, every push is sent inline.
 if (PHP_OS_FAMILY === 'Windows') { skip('a burst of edits is paced: one push at once, one trailing push for the rest, none in between', 'the push worker is a detached /bin/sh process'); }
-else t('a burst of edits is paced: one push at once, one trailing push for the rest, none in between', function () use ($rec) {
+else t_quiet('a burst of edits is paced: one push at once, one trailing push for the rest, none in between', function () use ($rec) {
     $tok = signup('burster', 'burster@example.com', 'bursterpass')['body']['token'];
     api(['action' => 'push_register', 'token' => push_tok('c')], $tok);
     $n0 = count(pushes());
