@@ -168,8 +168,8 @@ for (const look of ['dark', 'light'] as const) {
     expect(days.length % 7, 'whole weeks on the grid').toBe(0);
 
     await notch(page, 100);
+    await expect.poll(() => gridDates(page), { message: 'down is the next week' }).not.toBe(start);
     const next = await gridDates(page);
-    expect(next, 'down is the next week').not.toBe(start);
     // Exactly one week on: the grid now starts where its second week did,
     // or (a single-week grid) on the day after the last one shown.
     if (days.length > 7) expect(next.split(',')[0], 'one week, not more').toBe(days[7]);

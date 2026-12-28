@@ -1173,9 +1173,7 @@ test('a ticked repeat ROLLS and flashes instead of checking off', async ({ page 
   await expect(row).toBeVisible();
   const bg = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(bg).not.toBe('rgba(0, 0, 0, 0)'); // the accent-soft flash is on
-  await page.waitForTimeout(2400);
-  const after = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(after).toBe('rgba(0, 0, 0, 0)'); // and it fades back out
+  await expect.poll(() => row.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)'); // and it fades back out
 });
 
 test('the selected day survives a trip to another tab', async ({ page }) => {

@@ -522,11 +522,8 @@ test.describe('a year that rolls over while the ledger is open', () => {
 
       await page.clock.setFixedTime(AFTER_MIDNIGHT);
       await page.getByTestId('wide-row-name').nth(5).click();
-      await page.waitForTimeout(300);
-      const after = await dates();
-      expect(after.length).toBe(ROLL);
-      const stale = after.filter((d) => !d.endsWith(', 2026'));
-      expect(stale, `${stale.length} of ${ROLL} dates still read as this year`).toEqual([]);
+      await expect.poll(async () => (await dates()).filter((d) => !d.endsWith(', 2026')), { message: `of ${ROLL} dates, those that still read as this year` }).toEqual([]);
+      expect((await dates()).length).toBe(ROLL);
 
       const again = await renders(page, () => page.getByTestId('wide-row-name').nth(7).click());
       expect(again, 'a selection once the year has moved').toBeLessThan(MEMOISED);
