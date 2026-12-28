@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { yieldToQuiet } from '../../tools/quiet-time.cjs';
 import { APP, loadPlaywright, routeApi, signup, startServer, useTheme, walkPhone, walkWide } from './round-check.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -51,6 +52,7 @@ for (const width of WIDTHS) {
     for (const theme of themes) {
       if (theme !== 'midnight') await useTheme(page, theme);
       const stop = async (label, open) => {
+        await yieldToQuiet('phone text');
         try {
           await page.goto(APP);
           await page.getByTestId('tab-shopping').or(page.getByTestId('side-shopping')).first().waitFor({ timeout: 30_000 });

@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { yieldToQuiet } from '../../tools/quiet-time.cjs';
 import { withStore } from './helpers';
 import { chooseFile, walkPhone, type Stop } from './walk';
 import { wideLedger } from './wide-data';
@@ -45,6 +46,9 @@ test('every rounded corner is smooth at this scale', async ({ page }, info) => {
     }
   };
   const check = async (label: string) => {
+    const asked = Date.now();
+    await yieldToQuiet('round check');
+    info.setTimeout(info.timeout + Date.now() - asked); // waiting is not the check's own time
     await page.waitForTimeout(350); // fades and slides have ended
     if (SHOTS) await page.screenshot({ path: join(SHOTS, info.project.name, `${String(++shot).padStart(2, '0')}-${label.replace(/[^\w.-]+/g, '_')}.png`) });
     // A pill cut off by the edge of a row that scrolls sideways has no whole corner to read. It is left out of that

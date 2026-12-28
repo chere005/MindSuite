@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { yieldToQuiet } from '../tools/quiet-time.cjs';
 import { enterQuick, seedDays, signup } from './panehelpers';
 
 /**
@@ -30,6 +31,9 @@ test('every rounded corner is smooth at this scale', async ({ page }, info) => {
   const seen = new Set<string>();
   let corners = 0;
   const check = async (label: string) => {
+    const asked = Date.now();
+    await yieldToQuiet('round check');
+    info.setTimeout(info.timeout + Date.now() - asked); // waiting is not the check's own time
     await page.waitForTimeout(250); // fades and slides have ended
     const r = await checkPage(page, { label: `${info.project.name} ${label}`, seen: new Set(), outDir: OUT ? join(OUT, info.project.name) : null, shotDir: SHOTS ? join(SHOTS, info.project.name) : null });
     corners += r.counts.corners;

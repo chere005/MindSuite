@@ -1,10 +1,13 @@
 import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { login, today } from './helpers';
 import { seed, setTheme, useTheme, walkBar, walkDesktop, walkPhone, type Check } from './walk';
+
+const { yieldToQuiet } = createRequire(import.meta.url)('../../tools/quiet-time.cjs');
 
 /**
  * No rounded corner may look pixelated, at any display scale or window size.
@@ -36,6 +39,9 @@ test('every rounded corner is smooth at this scale', async ({ page, baseURL }, i
   const seen = new Set<string>();
   let corners = 0, stops = 0;
   const check: Check = async (label, ignore = []) => {
+    const asked = Date.now();
+    await yieldToQuiet('round check');
+    info.setTimeout(info.timeout + Date.now() - asked); // waiting is not the check's own time
     // Fades and slides have ended (a menu, a sheet, the drawer).
     await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'), null, { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(250);
