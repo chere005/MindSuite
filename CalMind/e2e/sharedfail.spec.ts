@@ -80,13 +80,11 @@ test('a tick on a row the partner just un-shared fails quietly and honestly', as
   });
 
   await pageB.getByTestId('shared-tick').first().click();
-  await pageB.waitForTimeout(2_000);
 
   // The person is told the truth: the change to the partner's list was not saved
   // (not the own-list 'offline', which promises a retry that never comes).
-  const label = (await pageB.getByTestId('topbar-sync').getAttribute('aria-label')) ?? '';
-  expect(label).toMatch(/partner.*not saved/i);
-  expect(label).not.toMatch(/offline/i);
+  await expect(pageB.getByTestId('topbar-sync')).toHaveAttribute('aria-label', /partner.*not saved/i);
+  await expect(pageB.getByTestId('topbar-sync')).not.toHaveAttribute('aria-label', /offline/i);
 
   // A partner refusal says nothing about this account's own note, and can be dismissed even after sharing ends.
   await pageB.getByTestId('tab-notes').click();

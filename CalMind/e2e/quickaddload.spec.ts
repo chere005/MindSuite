@@ -97,7 +97,7 @@ test('the Add screen before the first sync answers says why and keeps the line; 
     await expect(field).toHaveValue('Early standup 9am');
     release();
     await expect(async () => {
-      await page.getByText('Done', { exact: true }).click({ timeout: 1000 });
+      if (await field.count()) await page.getByText('Done', { exact: true }).click({ timeout: 1000 });
       await expect(field).toHaveCount(0, { timeout: 500 });
     }).toPass({ timeout: 15_000 });
     await page.getByTestId('tab-calendar').click();

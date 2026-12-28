@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 /**
  * A note's edit mode: hold to enter, the grip on the left, the date, duplicate
@@ -34,7 +35,7 @@ async function hold(page: Page) {
   const box = (await row.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(600);
+  await pageWait(page, 600);
   await page.mouse.up();
 }
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { enroll, signIn } from './account';
+import { pushed } from './clock';
 
 /**
  * Something deleted while you are standing on it.
@@ -28,7 +29,7 @@ test('a note deleted on another device leaves its editor gracefully, not blank',
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('note-title').fill('doomed');
   await page.getByTestId('note-back').click();
-  await page.waitForTimeout(2_000); // let the push land
+  await pushed(page);
 
   // This device hears nothing until the reload below: its own live sync would otherwise take the row away before it is
   // opened, whenever the other device's half of this takes longer than one poll.

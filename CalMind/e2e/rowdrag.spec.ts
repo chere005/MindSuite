@@ -24,6 +24,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -38,9 +39,9 @@ async function editMode(page: Page) {
   const box = (await page.getByTestId('rem-body').first().boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
   await expect(page.getByTestId('row-grip').first()).toBeVisible();
 }
 
@@ -91,11 +92,11 @@ async function dragRow(page: Page, text: string, dy: number) {
   await page.mouse.down();
   // The rows are measured asynchronously at grant; a gesture that outruns
   // that is one no hand can make.
-  await page.waitForTimeout(200);
+  await pageWait(page, 200);
   for (let i = 1; i <= 8; i++) await page.mouse.move(x, y + (dy * i) / 8);
-  await page.waitForTimeout(150);
+  await pageWait(page, 150);
   await page.mouse.up();
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 }
 
 async function twoSections(page: Page) {
@@ -149,7 +150,7 @@ test('a row dropped under a shut section joins it', async ({ page }) => {
   const rowH = (await page.getByTestId('rem-row').first().boundingBox())!.height;
   await editMode(page);
   await page.getByTestId('secfold-Later').click();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
   await expect(page.getByTestId('rem-row')).toHaveCount(1);
 
   // Down onto the shut header: the end of Later.
@@ -158,7 +159,7 @@ test('a row dropped under a shut section joins it', async ({ page }) => {
   await dragRow(page, 'gen one', head.y + head.height / 2 - (row.y + row.height / 2) + 4);
 
   await page.getByTestId('secfold-Later').click();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
   await expect
     .poll(() => sectionOf(page, 'gen one'), { message: 'it went into the shut section', timeout: 10_000 })
     .toBe('Later');
@@ -200,7 +201,7 @@ test('a shut FOLDER above does not redirect a drag below it', async ({ page }) =
   const rowH = (await page.getByTestId('rem-row').first().boundingBox())!.height;
   await editMode(page);
   await page.getByTestId('foldfold-Reminders').click();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
   await expect
     .poll(() => page.getByTestId('rem-body').allTextContents(), { timeout: 10_000 })
     .toEqual(['a', 'b', 'c']);
@@ -245,7 +246,7 @@ test('a shut FOLDER can be dropped INTO, and the row joins it', async ({ page })
   const rowH = (await page.getByTestId('rem-row').first().boundingBox())!.height;
   await editMode(page);
   await page.getByTestId('foldfold-Attic').click();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 
   // Well past Attic's head — a drop beyond the last entry is the end of the
   // last thing drawn, which is that head.

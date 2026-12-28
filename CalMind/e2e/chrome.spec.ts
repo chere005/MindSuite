@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 /**
  * The top bar's invariants, on every screen and in every mode.
@@ -109,7 +110,7 @@ test('a fortnight of marks comes with a legend to read them by', async ({ page }
   await page.getByText('Event', { exact: true }).click();
   await page.getByPlaceholder(/Dentist/).fill('dinner today');
   await page.getByText('Done', { exact: true }).click();
-  await page.waitForTimeout(600);
+  await pageWait(page, 600);
 
   await page.evaluate(() => window.localStorage.setItem('calmind.calWeekMode', '1'));
   await page.reload();

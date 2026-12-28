@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { doubleTap } from './clock';
 
 /**
  * Getting into habits' edit mode, and back out of it.
@@ -35,7 +36,7 @@ test('double-click enters edit mode, and a tap in the GRID leaves it', async ({ 
   await habitsScreen(page);
 
   await expect(page.getByTestId('habit-edit'), 'no pencil before editing').toHaveCount(0);
-  await page.getByTestId('habit-name').first().dblclick();
+  await doubleTap(page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first(), 'double-click is a way in with a mouse').toBeVisible();
 
   // The tick cell — a Pressable, and therefore the case that was broken: a
@@ -54,7 +55,7 @@ test('a tap on the habit itself opens its editor rather than leaving', async ({ 
   await page.setViewportSize({ width: 1160, height: 800 });
   await habitsScreen(page);
 
-  await page.getByTestId('habit-name').first().dblclick();
+  await doubleTap(page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first()).toBeVisible();
 
   // The keep-list's whole job: the thing you are editing must not be "elsewhere".
@@ -67,7 +68,7 @@ test('editing a habit from the pencil does not turn edit mode off behind the she
   await page.setViewportSize({ width: 1160, height: 800 });
   await habitsScreen(page);
 
-  await page.getByTestId('habit-name').first().dblclick();
+  await doubleTap(page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first()).toBeVisible();
 
   // Open the editor from the pencil, change something, save.
@@ -111,7 +112,7 @@ test('the floating edit controls actually hide the name under them', async ({ pa
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1160, height: 800 });
   await habitsScreen(page);
-  await page.getByTestId('habit-name').first().dblclick();
+  await doubleTap(page.getByTestId('habit-name').first());
   await expect(page.getByTestId('habit-edit').first()).toBeVisible();
 
   // The cluster is the pencil's parent — the positioned View the two controls

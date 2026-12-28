@@ -70,13 +70,13 @@ test('a shout painted BEFORE the render retracts when the render arrives', async
   await signup(page, 'shout');
   await page.evaluate(() => {
     const root = document.getElementById('root')!;
-    const kids = [...root.childNodes];
+    Object.assign(window, { kids: [...root.childNodes] });
     root.replaceChildren(); // boot not yet drawn
     setTimeout(() => { throw new Error('early and scrubbed-ish'); }, 0);
-    // The app "finishes booting" a moment later.
-    setTimeout(() => { for (const k of kids) root.appendChild(k); }, 400);
   });
   await expect(page.getByTestId('fatal-error')).toBeVisible({ timeout: 2_000 });
+  // The app "finishes booting" once the screen has been seen.
+  await page.evaluate(() => document.getElementById('root')!.append(...(window as unknown as { kids: Node[] }).kids));
   await expect(page.getByTestId('fatal-error')).toHaveCount(0, { timeout: 3_000 });
   await expect(page.getByTestId('tab-reminders')).toBeVisible();
 });

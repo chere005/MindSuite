@@ -29,6 +29,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -50,7 +51,7 @@ async function openRecipe(page: Page) {
   await page.getByText('Recipe', { exact: true }).last().click();
   // The page slides in; measuring a row mid-animation aims the swipe at where
   // it used to be.
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 }
 
 /** Swipe a row left far enough to park its delete. */
@@ -114,7 +115,7 @@ test('reordering dismisses it too', async ({ page }) => {
     await page.mouse.move(x, y);
     await page.mouse.down();
     for (let i = 1; i <= 8; i++) await page.mouse.move(x, y + (i * (r2.y - r0.y)) / 8);
-    await page.waitForTimeout(120);
+    await pageWait(page, 120);
     await page.mouse.up();
     await expect(page.getByTestId('ing-del'), 'the × does not survive a reorder').toHaveCount(0);
   }

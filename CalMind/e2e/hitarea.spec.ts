@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 /**
  * A button is as big as it looks — on the web too.
@@ -245,7 +246,7 @@ test('a drag starts from the widened part of a grip, not just the drawn part', a
   await page.mouse.move(x, y);
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) await page.mouse.move(x, y + (i * dy) / 8);
-  await page.waitForTimeout(120);
+  await pageWait(page, 120);
   await page.mouse.up();
 
   await expect(rows.first(), 'the row moved, so the press outside the ≡ was a real grab').toContainText('Calendar');

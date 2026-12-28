@@ -31,6 +31,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -53,7 +54,7 @@ async function enterEdit(page: Page, text: string) {
   const box = (await page.getByTestId('rem-body').filter({ hasText: text }).boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
   await expect(page.getByTestId('rem-pencil').first(), 'the page is in edit mode').toBeVisible();
 }

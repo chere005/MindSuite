@@ -23,6 +23,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -62,7 +63,7 @@ const stepNums = (page: Page) => page.getByTestId('step-grip').allTextContents()
 async function swipeToDelete(page: Page, row: ReturnType<Page['getByTestId']>) {
   // The recipe page slides in; measuring a row mid-animation aims the swipe
   // at where it USED to be, and the parked delete never appears.
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
   const box = (await row.boundingBox())!;
   const y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width - 20, y);

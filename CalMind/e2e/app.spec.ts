@@ -5,6 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { doubleTap, freeze, pageWait, pushed } from './clock';
 
 
 /** A vertical drag in steps, from a grip, by a measured dy. */
@@ -19,7 +20,7 @@ async function dragVert(page: Page, grip: ReturnType<Page['getByTestId']>, dy: n
   // touch-down, and a mouse that presses, crosses three rows and releases
   // inside one frame can outrun that — which no finger can. Without this the
   // harness was testing a gesture the app will never receive.
-  await page.waitForTimeout(120);
+  await pageWait(page, 120);
   await page.mouse.up();
 }
 
@@ -29,7 +30,7 @@ async function longPress(page: Page, locator: ReturnType<Page['getByTestId']>) {
   const box = (await locator.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
 }
 
@@ -44,7 +45,7 @@ async function holdCaret(page: Page, locator: ReturnType<Page['getByTestId']>) {
   const box = (await locator.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
 }
 
@@ -137,7 +138,7 @@ test('a long-press opens edit mode, where the row waits for the pencil', async (
   const box = (await body.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
   await expect(page.getByTestId('rem-pencil').first(), 'edit mode is armed').toBeVisible();
 
@@ -292,7 +293,7 @@ test('editing a reminder into a Note converts one-way', async ({ page }) => {
   const box = (await body.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
   await expect(page.getByTestId('rem-pencil')).toBeVisible();
   await page.getByTestId('rem-pencil').click();
@@ -314,7 +315,7 @@ test('the ⧉ copies a reminder directly under itself', async ({ page }) => {
   const box = (await body.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
   await expect(page.getByTestId('rem-dup')).toBeVisible();
   await page.getByTestId('rem-dup').click();
@@ -1092,7 +1093,7 @@ test("sharing: a calendar shows under the partner's day-panel group; notes read 
   await pageA.getByText('Recipe', { exact: true }).last().click();
   await expect(pageA.getByTestId('recipe-back')).toBeVisible({ timeout: 10_000 });
   await pageA.getByTestId('recipe-back').click();
-  await pageA.waitForTimeout(2_000);
+  await pushed(pageA);
   await pageB.reload();
   await pageB.getByTestId('tab-notes').click();
   await pageB.getByTestId('pick-notes').click();
@@ -1141,6 +1142,7 @@ test('?tick= opens the one-reminder Done page and rolls a repeat', async ({ page
 });
 
 test('a ticked repeat ROLLS and flashes instead of checking off', async ({ page }) => {
+  await page.clock.install();
   await signup(page);
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('secadd-General').first().click();
@@ -1169,10 +1171,12 @@ test('a ticked repeat ROLLS and flashes instead of checking off', async ({ page 
   await page.keyboard.press('Escape');
   // Tick it: the row STAYS (rolled, not done) and flashes.
   const row = page.getByTestId('rem-row').filter({ hasText: 'water ferns' });
+  await freeze(page);   // the flash lasts 2.2 s of the app's clock: look at it before they pass
   await row.getByTestId('tick').click();
   await expect(row).toBeVisible();
   const bg = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(bg).not.toBe('rgba(0, 0, 0, 0)'); // the accent-soft flash is on
+  await page.clock.resume();
   await expect.poll(() => row.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)'); // and it fades back out
 });
 
@@ -1467,7 +1471,7 @@ test('the day panel cluster waits for a double-click, like the suite', async ({ 
   await page.getByText('Done', { exact: true }).click();
   await expect(page.getByText('two step')).toBeVisible();
   await expect(page.getByText('✎')).toBeHidden();
-  await page.getByText('two step').dblclick();
+  await doubleTap(page.getByText('two step'));
   await expect(page.getByText('✎')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByText('✎')).toBeHidden();
@@ -1484,7 +1488,7 @@ test('a section deletes with two presses from edit mode', async ({ page }) => {
   const box = (await name.boundingBox())!;
   await page.mouse.move(box.x + 10, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
   const del = page.getByTestId('secdel-Doomed');
   await expect(del).toBeVisible();
@@ -1518,7 +1522,7 @@ test('Notes can make a section at all — the folder head carries the +', async 
 test('a Notes section renames via double-click', async ({ page }) => {
   await signup(page);
   await page.getByTestId('tab-notes').click();
-  await page.getByTestId('nsec-name-General').dblclick();
+  await doubleTap(page.getByTestId('nsec-name-General'));
   const field = page.getByTestId('nsec-rename');
   await expect(field).toBeVisible();
   await field.fill('Stuff');
@@ -1572,7 +1576,7 @@ test('the item sheet dates a reminder from the calendar picker', async ({ page }
   await page.getByTestId('add-kind-reminder').click();
   await page.getByTestId('add-text').fill('call the vet');
   await page.getByText('Done', { exact: true }).click();
-  await page.getByText('call the vet').dblclick();
+  await doubleTap(page.getByText('call the vet'));
   await page.getByRole('button', { name: 'Edit' }).first().click();
 
   const tomorrow = new Date(Date.now() + 86_400_000);
@@ -1645,7 +1649,7 @@ test('recipe lines reorder by dragging the marker they already wear', async ({ p
   await expect.poll(rows).toEqual(['flour2 cups', 'milk1 cup', 'eggs3']);
   // The Recipe page slides in; measuring a grip mid-animation aims the drag
   // at where the row USED to be.
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 
   const grips = page.getByTestId('ing-grip');
   const g0 = (await grips.nth(0).boundingBox())!;
@@ -1697,7 +1701,7 @@ test('a recipe line deletes by swiping it, not by a × parked on every row', asy
   await page.getByTestId('note-type').click();
   await page.getByText('Recipe', { exact: true }).last().click();
   await expect.poll(() => page.getByTestId('ing-row').allTextContents().then(deIcon)).toEqual(['flour2 cups', 'milk1 cup']);
-  await page.waitForTimeout(400); // the page slides in
+  await pageWait(page, 400); // the page slides in
 
   await expect(page.getByTestId('ing-del')).toHaveCount(0); // nothing parked
   const row = page.getByTestId('ing-row').first();

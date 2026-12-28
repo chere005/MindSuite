@@ -25,7 +25,12 @@ async function theme(page: Page, name: 'midnight' | 'sage') {
   await page.getByTestId('topbar-sync').click();
   await page.getByText('Settings', { exact: true }).click();
   await page.getByTestId(`theme-${name}`).click();
-  await page.getByRole('button', { name: 'Done', exact: true }).last().click({ timeout: 1_500 }).catch(() => {});
+  // The pick redraws the app in its colours, which may close Settings with it.
+  const pick = page.getByTestId(`theme-${name}`);
+  await expect(async () => {
+    if (await pick.count()) await page.getByRole('button', { name: 'Done', exact: true }).last().click({ timeout: 1_500 });
+    await expect(pick).toHaveCount(0, { timeout: 1_500 });
+  }).toPass();
 }
 
 const heading = (page: Page) => page.getByTestId('cal-ym').textContent().then((t) => (t ?? '').trim());
@@ -44,7 +49,10 @@ async function notch(page: Page, dy: number, dx = 0) {
 /** A trackpad flick: many small events in a row, as a momentum scroll sends them. */
 async function flick(page: Page, dy: number) {
   await page.getByTestId('cal-wheel').hover({ position: { x: 200, y: 200 } });
-  for (let i = 0; i < 25; i++) await page.mouse.wheel(0, dy);
+  // Sent from inside the page: the app ends a gesture 150 ms after its last event, which a busy runner can fall behind.
+  await page.getByTestId('cal-wheel').evaluate((el, deltaY) => {
+    for (let i = 0; i < 25; i++) el.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
+  }, dy);
   await page.waitForTimeout(300);
 }
 

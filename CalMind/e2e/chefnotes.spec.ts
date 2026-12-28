@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { API } from './port';
 import { enroll, sessionBearer } from './account';
+import { pageWait } from './clock';
 
 /**
  * MealMind's recipes, drawn in Notes under the chef's hat — and edited there.
@@ -26,7 +27,7 @@ async function longPress(page: Page, locator: ReturnType<Page['getByTestId']>) {
   const box = (await locator.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
 }
 

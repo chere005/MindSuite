@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DAY_MIN, EDITOR_ROOM } from '../apps/app/src/components/panecards';
 import { LONG_TITLES, RING, cardBoxes, comingUp, enterQuick, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, subscribeTeamSync, useTheme, type Box } from './panehelpers';
+import { pageWait } from './clock';
 
 /**
  * The Calendar's right pane at desktop width: a column of cards on a recessed
@@ -607,7 +608,7 @@ test("the day card's edit mode: the row controls cover the row on the card's own
   const row = (await page.getByTestId('dp-ev-body').first().boundingBox())!;
   await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(650);
+  await pageWait(page, 650);
   await page.mouse.up();
   await expect(page.getByTestId('cal-pane-day').getByLabel('Duplicate').first()).toBeVisible();
   const fills = await page.getByTestId('cal-pane-day').evaluate((card) => {

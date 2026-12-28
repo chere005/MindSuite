@@ -30,6 +30,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll, signIn } from './account';
+import { doubleTap } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -65,7 +66,7 @@ test('a sheet whose record was deleted elsewhere leaves, and cannot put it back'
   await expect(b.getByText('call the vet')).toBeVisible({ timeout: 20_000 });
 
   // A stands inside the sheet: double tap into the day-panel row, then pencil.
-  await a.getByText('call the vet').dblclick();
+  await doubleTap(a.getByText('call the vet'));
   await a.getByRole('button', { name: 'Edit' }).first().click();
   await expect(a.getByPlaceholder(/What\?/), 'the sheet is open to begin with').toBeVisible();
 

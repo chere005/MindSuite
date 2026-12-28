@@ -5,6 +5,7 @@ import { bearer, enroll, uniqueUser } from './account';
 import { enlarge } from './navhelpers';
 import { day, partnerOf, rid, sync, type Rec } from './partner';
 import { BASE } from './port';
+import { pageWait } from './clock';
 
 /**
  * The list pages' indents, measured as drawn (the owner, 2026-12-23): from the folder arrow's center, the section arrow 9
@@ -219,7 +220,7 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
     await page.getByTestId(`tab-${tab}`).click({ timeout: 20_000 });
     await expect(page.getByTestId(wait).first()).toBeVisible({ timeout: 20_000 });
     await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(400);
+    await pageWait(page, 400);
     if (larger) await enlarge(page, scale);
   };
 
@@ -247,7 +248,7 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
     const row = (await page.getByTestId('rem-body').first().boundingBox())!;
     await page.mouse.move(row.x + 10, row.y + row.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(800);
+    await pageWait(page, 800);
     await page.mouse.up();
     await expect(page.getByTestId('rem-pencil').first()).toBeVisible();
     await enlarge(page, scale);
@@ -261,14 +262,14 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
     const row = (await page.getByTestId('rem-body').first().boundingBox())!;
     await page.mouse.move(row.x + 10, row.y + row.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(800);
+    await pageWait(page, 800);
     await page.mouse.up();
     await expect(page.getByTestId('rem-pencil').first()).toBeVisible();
     await page.keyboard.press('Escape').catch(() => {});
     if (!(await page.getByTestId('rem-pencil').first().isVisible())) {
       await page.mouse.move(row.x + 10, row.y + row.height / 2);
       await page.mouse.down();
-      await page.waitForTimeout(800);
+      await pageWait(page, 800);
       await page.mouse.up();
     }
     await stop('reminders-edit');
@@ -371,7 +372,7 @@ async function theme(page: Page, id: 'midnight' | 'sage') {
   await page.getByTestId('topbar-sync').click();
   await page.getByText('Settings', { exact: true }).click();
   await page.getByTestId(`theme-${id}`).click();
-  await page.waitForTimeout(1_500); // the debounced save
+  await pageWait(page, 1_500); // the debounced save
 }
 
 for (const width of [390, 1280]) {

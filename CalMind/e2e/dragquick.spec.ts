@@ -16,6 +16,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -43,9 +44,9 @@ async function editMode(page: Page) {
   const body = (await page.getByTestId('rem-body').first().boundingBox())!;
   await page.mouse.move(body.x + 20, body.y + body.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
   await expect.poll(() => inEditMode(page)).toBe(true);
 }
 

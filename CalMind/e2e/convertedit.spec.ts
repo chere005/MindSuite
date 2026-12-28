@@ -22,6 +22,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { doubleTap } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -44,7 +45,7 @@ async function addReminder(page: Page, text: string) {
 
 /** Open the edit sheet for a day-panel row: double tap in, then the pencil. */
 async function openEditSheet(page: Page, text: string) {
-  await page.getByText(text).dblclick();
+  await doubleTap(page.getByText(text));
   await page.getByRole('button', { name: 'Edit' }).first().click();
   await expect(page.getByPlaceholder(/What\?/)).toBeVisible();
 }

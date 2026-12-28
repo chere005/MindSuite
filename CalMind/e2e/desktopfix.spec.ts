@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { snapshotKey } from './port';
 import { enroll } from './account';
+import { freeze } from './clock';
 
 /**
  * The wide layout's review fixes: what saving the pane writes, what survives
@@ -167,6 +168,7 @@ test('3. an imported event opens read-only with where to edit, and opens again a
 
 test('6. a reminder ticked in the month grid stays for the grace and can be unticked, on a 24px target', async ({ page }) => {
   await page.setViewportSize(WIDE);
+  await page.clock.install();
   const user = await signup(page);
   await quick(page, 'reminder', 'Pay rent');
   const line = page.getByTestId('cell-line').filter({ hasText: 'Pay rent' });
@@ -175,13 +177,16 @@ test('6. a reminder ticked in the month grid stays for the grace and can be unti
   const box = (await tick.boundingBox())!;
   expect(box.width, 'a real tap target').toBeGreaterThanOrEqual(24);
   expect(box.height).toBeGreaterThanOrEqual(24);
+  await freeze(page);   // the grace is the app's own two seconds, however long the save takes to arrive
   await tick.click();
+  await page.clock.runFor(1000);
   await expect.poll(async () => byText(await recs(page, user), 'Pay rent')?.payload.done).toBe(true);
-  await page.waitForTimeout(500);
+  await page.clock.runFor(500);
   await expect(line, 'held for the grace, not dropped at once').toBeVisible();
   await tick.click();
+  await page.clock.runFor(1000);
   await expect.poll(async () => byText(await recs(page, user), 'Pay rent')?.payload.done).toBe(false);
-  await page.waitForTimeout(2600);
+  await page.clock.runFor(2600);
   await expect(line, 'unticked, so it stays').toBeVisible();
 });
 

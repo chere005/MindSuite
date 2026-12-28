@@ -1,12 +1,13 @@
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 /** Hold a control: the way into edit mode now the pencil is gone. */
 async function longPress(page: Page, locator: Locator) {
   const box = (await locator.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
 }
 
@@ -39,7 +40,7 @@ test('a habit section drags below its neighbour, and stays there', async ({ page
   await page.getByText('Done', { exact: true }).click();
   // Hold a SECTION to enter edit mode — where the grips live.
   await longPress(page, page.locator('[data-testid^="hsec-name-"]').first());
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 
   // Read from the section NAMES, not the grips: grips exist only inside edit
   // mode since 2026-08-12, and this order is also read after a reload, when
@@ -56,9 +57,9 @@ test('a habit section drags below its neighbour, and stays there', async ({ page
   const y1 = last.y + 420;                 // clear of the last "before" slot
   await page.mouse.move(x, y0);
   await page.mouse.down();
-  await page.waitForTimeout(300);          // the headers are measured on grant
+  await pageWait(page, 300);          // the headers are measured on grant
   for (let i = 1; i <= 12; i++) await page.mouse.move(x, y0 + ((y1 - y0) * i) / 12);
-  await page.waitForTimeout(150);
+  await pageWait(page, 150);
   await page.mouse.up();
 
   await expect.poll(order, { timeout: 10_000 }).toEqual(['Habits', 'Morning', 'Evening']);

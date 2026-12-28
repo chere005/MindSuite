@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { freeze } from './clock';
 
 /**
  * Two seconds to change your mind about a tick.
@@ -34,9 +35,11 @@ async function addReminder(page: Page, text: string) {
 test('a ticked reminder stays for two seconds, and can be unticked in them', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
   await signup(page);
   await addReminder(page, 'take the bins out');
 
+  await freeze(page);   // the two seconds pass when this test says so
   await page.getByTestId('tick').first().click();
 
   // Still there, and visibly ticked — not merely still in the DOM.
@@ -48,7 +51,7 @@ test('a ticked reminder stays for two seconds, and can be unticked in them', asy
   await expect(page.getByTestId('tick').first().locator('svg path'), 'the tick is gone again').toHaveCount(0);
 
   // …and it is still there afterwards, because it is no longer done at all.
-  await page.waitForTimeout(2_400);
+  await page.clock.runFor(2_400);
   await expect(page.getByText('take the bins out'), 'unticking keeps it for good').toBeVisible();
 });
 

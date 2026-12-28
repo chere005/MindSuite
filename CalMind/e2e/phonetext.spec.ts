@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { enroll, uniqueUser } from './account';
+import { pageWait } from './clock';
 import { enterQuick, LONG_TITLES, mdIn, seedDays } from './panehelpers';
 import { BASE } from './port';
 import { inspectText, inspectSizes } from './phonetext-check';
@@ -64,7 +65,7 @@ async function walk(page: Page, stop: Stop, broke: string[]) {
   await at('reminders-sheet', 'reminders', async () => { const box = (await page.getByText('Water plants').first().boundingBox())!;
     await page.mouse.move(box.x + 10, box.y + box.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(800);
+    await pageWait(page, 800);
     await page.mouse.up();
     await page.getByTestId('rem-pencil').first().click();
   });
@@ -99,7 +100,7 @@ async function walk(page: Page, stop: Stop, broke: string[]) {
   await at('habits-month', 'habits', async () => { await page.getByText('Month', { exact: true }).first().click(); });
   await home(page, 'habits');
   await page.getByText('Week', { exact: true }).first().click().catch(() => {});
-  await page.waitForTimeout(800);
+  await pageWait(page, 800);
   await at('habits-editor', 'habits', async () => { await page.getByTestId(/^habit-add-/).first().click(); });
   await at('habits-sections', 'habits', async () => { await page.getByTestId('pick-habits').click(); });
   await at('search', 'reminders', async () => { await menu(page, 'menu-search'); await page.getByTestId('search-field').fill('the'); });

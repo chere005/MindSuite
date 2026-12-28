@@ -10,12 +10,13 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 async function longPress(page: Page, locator: ReturnType<Page['getByTestId']>) {
   const box = (await locator.boundingBox())!;
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
 }
 
@@ -138,7 +139,7 @@ test('and the round trip closes: copy an event, paste it, get the same event', a
   const b = (await body.boundingBox())!;
   await page.mouse.move(b.x + 15, b.y + b.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(700);
+  await pageWait(page, 700);
   await page.mouse.up();
   await page.getByTestId('dp-ev-copy').first().click();
   await expect(page.getByTestId('toast')).toHaveText('Copied', { timeout: 10_000 });

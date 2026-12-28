@@ -19,6 +19,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { freeze } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -30,6 +31,7 @@ async function signup(page: Page): Promise<string> {
 
 test('a rider ticked on the day panel waits out its grace before leaving', async ({ page }) => {
   test.setTimeout(120_000);
+  await page.clock.install();
   await signup(page);
 
   // An UNDATED reminder, in a folder switched to 'all' so it RIDES onto
@@ -57,21 +59,23 @@ test('a rider ticked on the day panel waits out its grace before leaving', async
   const row = page.getByText('rider row');
   await expect(row, 'the undated reminder rides onto today').toBeVisible({ timeout: 10_000 });
 
-  // Tick it on the day panel.
+  // Tick it on the day panel. From here the app's two seconds pass when this test says so.
+  await freeze(page);
   await page.getByTestId('day-tick').first().click();
 
   // STILL THERE a moment later — this is the assertion that was failing for
   // real: before the fix it vanished on the same frame as the tap.
-  await page.waitForTimeout(600);
+  await page.clock.runFor(600);
   await expect(row, 'it stays for the grace, so a mis-tap can be taken back').toBeVisible();
 
   // And the tick can actually be taken back inside the window.
   await page.getByTestId('day-tick').first().click();
-  await page.waitForTimeout(2_600);
+  await page.clock.runFor(2_600);
   await expect(row, 'unticked inside the window, it simply stays').toBeVisible();
 
   // Ticked and left alone, it goes when the grace runs out.
   await page.getByTestId('day-tick').first().click();
+  await page.clock.resume();
   await expect
     .poll(async () => row.count(), { message: 'and after the two seconds it leaves', timeout: 15_000 })
     .toBe(0);
