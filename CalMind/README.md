@@ -55,7 +55,7 @@ Reference notes and recipes, in folders.
 
 Ingredients, quantities and steps. Recipes can be imported from a photo or a URL.
 
-<picture><img src="docs/screenshots/calmind-recipe-note-mobile.png" width="320" alt="Recipe editor"></picture>
+<picture><img src="docs/screenshots/calmind-recipe-note-mobile.webp" width="320" alt="CalMind: a ghormeh sabzi recipe open for editing, with measured ingredients"></picture>
 
 ## Notes
 

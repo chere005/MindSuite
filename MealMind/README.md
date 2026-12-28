@@ -26,7 +26,7 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 
 Browse recipes by folder. Open a recipe to cook or edit it, or use *From photo* to import one.
 
-<picture><img src="docs/screenshots/mealmind-recipes-mobile.png" width="320" alt="Recipes"></picture>
+<picture><img src="docs/screenshots/mealmind-recipes-mobile.webp" width="320" alt="MealMind: recipes in folders, with ghormeh sabzi among the Persian main dishes"></picture>
 
 ### Recipe
 

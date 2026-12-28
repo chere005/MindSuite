@@ -37,7 +37,7 @@ Income and expenses by account, with dates, categories, balances and cleared sta
 
 Name, date, category, description, amount.
 
-<picture><img src="docs/screenshots/acctmind-add-transaction-mobile.png" width="320" alt="Add a transaction"></picture>
+<picture><img src="docs/screenshots/acctmind-add-transaction-mobile.webp" width="320" alt="AcctMind: a new transaction, with its name, date, category and amount"></picture>
 
 ## Notes
 
