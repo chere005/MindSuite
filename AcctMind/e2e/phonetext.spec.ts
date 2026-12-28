@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { withStore } from './helpers';
+import { pageWait, withStore } from './helpers';
 import { walkPhone, type Stop } from './walk';
 import { wideLedger } from './wide-data';
 
@@ -88,7 +88,7 @@ for (const width of [320, 390, 430]) {
         await page.goto('./');
         await expect(page.getByTestId('tab-budget')).toBeVisible({ timeout: 20_000 });
         if (open) await open();
-        await page.waitForTimeout(350);
+        await pageWait(page, 350);
         if (SHOTS) await page.screenshot({ path: join(SHOTS, `${width}-${String(++shot).padStart(2, '0')}-${label.replace(/[^\w.-]+/g, '_')}.png`) });
         for (const why of await page.evaluate(look, [LONG, 'Savings, holidays', 'Emergency fund and', 'membership and safe'])) failures.add(`${label}: ${why}`);
       } catch (e) { broke.push(`${label}: ${String(e).split('\n')[0]}`); }
@@ -154,6 +154,6 @@ test('the wide layout keeps its sizes at 1280', async ({ page }) => {
   expect(await sizeOf(page, 'wide-row-name'), 'a row').toBe(14);
   expect(await sizeOf(page, 'wide-search'), 'the search field').toBe(14);
   await page.getByTestId('wide-nav-reports').click();
-  await page.waitForTimeout(350);
+  await pageWait(page, 350);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '1280-reports.png') });
 });

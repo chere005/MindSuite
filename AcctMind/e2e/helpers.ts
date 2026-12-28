@@ -33,9 +33,9 @@ export async function withStore(page: Page, raw: string): Promise<void> {
     [KEY, raw] as const,
   );
   await page.goto('./');
-  // A damaged store shows no tabs at all, only its own screen.
+  // A damaged store shows no tabs at all, only its own screen; nor does the wide layout, which has its sidebar.
+  await expect(page.getByTestId(/^(tab-transactions|blocked|wide-sidebar)$/)).toBeVisible({ timeout: 20_000 });
   const tab = page.getByTestId('tab-transactions');
-  await expect(tab.or(page.getByTestId('blocked'))).toBeVisible({ timeout: 20_000 });
   if (await tab.isVisible()) await tab.click();
 }
 
