@@ -31,11 +31,10 @@ const selected = (page: Page) => page.getByTestId('cal-grid').locator('[aria-sel
 /** The tinted lines of the grid: their words, and that nothing else has a fill. */
 const tinted = (page: Page) => page.getByTestId('cal-grid').evaluate((grid) => [...grid.querySelectorAll('[data-testid="cell-line"]')]
   .filter((l) => getComputedStyle(l.parentElement!).backgroundColor !== 'rgba(0, 0, 0, 0)').map((l) => l.textContent));
-/** Esc does nothing while the menu is still fading in. */
-const shutMenu = (page: Page) => expect(async () => {
+const shutMenu = async (page: Page) => {
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('cal-all-box')).toHaveCount(0, { timeout: 600 });
-}).toPass();
+  await expect(page.getByTestId('cal-all-box')).toHaveCount(0);
+};
 const notch = async (page: Page) => {
   await page.getByTestId('cal-wheel').hover({ position: { x: 200, y: 200 } });
   await page.mouse.wheel(0, 100);

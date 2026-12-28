@@ -33,6 +33,7 @@ import { useClock24 } from '../useClock24';
 import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { FolderPick, useFolderView } from '../components/FolderPick';
+import { windowOpen } from '../components/windowfocus';
 import { DropLine, flatKey, useRowDrag, type RowDrag } from '../components/rowdrag';
 import { dropTarget, slotEntries } from '../components/rowslots';
 import { useSwipeLeft } from '../components/swiperow';
@@ -98,7 +99,7 @@ export function Reminders() {
   const exitEdit = () => { setPageEdit(false); setEditing(null); };
   useEffect(() => {
     if (!pageEdit || typeof document === 'undefined') return;
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') exitEdit(); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && !windowOpen()) exitEdit(); };
     // Capture phase: a focused field can swallow Escape before it bubbles.
     document.addEventListener('keydown', onKey, true);
     // The suite's rule, ported verbatim from reminders/index.php: "A tap stays

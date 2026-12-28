@@ -5,9 +5,10 @@
  * rule, the double-tap guard and the shared-store routing cannot drift apart.
  * (Moved out of screens/Add.tsx unchanged.)
  */
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   byRecOrd,
+  defaultFor,
   newId,
   nowStr,
   normalizeEndDate,
@@ -15,13 +16,14 @@ import {
   ordBetween,
   parseClockField,
   parseWhenFromText,
-  prefsOf,
   showAgain,
+  storedDefault,
   todayStr,
   type Rec,
   type Repeat,
 } from '@calmind/core';
 import { useStore } from './store';
+import { openManage, useDefaultPicks } from './components/managestore';
 
 export type AddKind = 'reminder' | 'event' | 'note';
 
@@ -50,6 +52,28 @@ export function noDestinationMessage(kind: AddKind, hydrated: boolean): string {
   const what = kind === 'event' ? 'calendar' : kind === 'note' ? 'folder' : 'list';
   if (!hydrated) return `Your ${what}s are still loading. Try again in a moment.`;
   return `There is no ${what} to file this into. Add one first.`;
+}
+
+/** For a destination list: the default wears its gold word. */
+export const withDefault = (defaultId: string | null) => <O extends { id: string }>(o: O): O & { tag?: string } =>
+  (o.id === defaultId ? { ...o, tag: 'Default' } : o);
+
+/** And its last row: the manage window at this kind's column, or a note's folder manager. `from` is the list's test id. */
+export const changeDefault = (kind: AddKind, from: string) => ({
+  label: 'Change the default…',
+  testID: `${from}-default`,
+  onPress: () => openManage(kind === 'event' ? 'calendars' : kind === 'note' ? 'notes' : 'reminders', from),
+});
+
+/** A destination picked for one line is a one-off: `drop` lets it go when a default is chosen for that kind, here or on another device. */
+export function useDefaultChosen(drop: (kind: AddKind) => void) {
+  const { recs } = useStore();
+  const event = `${storedDefault(recs, 'event')} ${useDefaultPicks('event')}`;
+  const reminder = `${storedDefault(recs, 'reminder')} ${useDefaultPicks('reminder')}`;
+  const note = storedDefault(recs, 'note');
+  useEffect(() => drop('event'), [event]);
+  useEffect(() => drop('reminder'), [reminder]);
+  useEffect(() => drop('note'), [note]);
 }
 
 export function useAddLine(kind: AddKind) {
@@ -85,9 +109,8 @@ export function useAddLine(kind: AddKind) {
     };
   }, [recs, sharedRecs, sharedPartner, sharedPartnerLabel, kind]);
 
-  // The default shown by Quick Add is the same one used when a choice disappears.
-  const defaultId = kind === 'event' ? prefsOf(recs, 'calendar').defaultCalendarId
-    : prefsOf(recs, kind === 'note' ? 'notes' : 'reminders').defaultSectionId;
+  // Where a line goes with nothing chosen, which is also what Quick Add and the manage window show as the default.
+  const defaultId = useMemo(() => defaultFor(recs, kind), [recs, kind]);
 
   const file = (input: AddLineInput): AddLineResult => {
     const { kind, destId = null, datePicked = null, endDatePicked = null, timeField = '', endField = '', repeat = null, date0 = null } = input;

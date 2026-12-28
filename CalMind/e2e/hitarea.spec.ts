@@ -228,7 +228,7 @@ test('a drag starts from the widened part of a grip, not just the drawn part', a
   await signUp(page, 'grp');
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
 
   const rows = page.getByTestId('mgr-row');
   await expect(rows).toHaveCount(2);

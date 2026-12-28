@@ -37,7 +37,7 @@ const CONTROLS: [string, string[], number, number][] = [
   ['components/SuiteTopBar.tsx', ['accountFace'], phoneSize(14), 32],
   ['components/HabitEditor.tsx', ['freq'], phoneSize(14), 38],
   ['screens/Notes.tsx', ['row'], phoneSize(16), 44],
-  ['components/CalendarPick.tsx', ['mrow'], phoneSize(16), 44],
+  ['components/ManageWindow.tsx', ['mrow'], phoneSize(16), 44],
   ['components/HabitSectionManager.tsx', ['row'], phoneSize(16), 44],
   ['screens/Reminders.tsx', ['editField', 'editFieldPhone'], phoneSize(16), 23],
 ];

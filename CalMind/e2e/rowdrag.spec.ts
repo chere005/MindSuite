@@ -178,7 +178,7 @@ test('a shut FOLDER above does not redirect a drag below it', async ({ page }) =
   // folder that gets shut is the original — the rows hidden by it have to be
   // ABOVE the drag or their absence from the index changes nothing.
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
   await page.getByPlaceholder('New folder').fill('Attic');
   await page.getByPlaceholder('New folder').press('Enter');
   await page.getByText('Done', { exact: true }).click();
@@ -230,7 +230,7 @@ test('a shut FOLDER can be dropped INTO, and the row joins it', async ({ page })
   await page.getByTestId('tab-reminders').click();
   // A new folder lands BELOW, so Attic is the one under the rows.
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
   await page.getByPlaceholder('New folder').fill('Attic');
   await page.getByPlaceholder('New folder').press('Enter');
   await page.getByText('Done', { exact: true }).click();

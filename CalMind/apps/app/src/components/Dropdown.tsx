@@ -7,14 +7,15 @@
  * The `gold` variant is the fallback tint where no colour is supplied.
  */
 import { RING, ringPad } from '../ring';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import { Chevron } from './Chevron';
-import { Scroll } from '../ui';
+import { fadeIn, MODAL_FADE, Scroll, useEscape } from '../ui';
 import { themed, T } from '../theme';
 
-export type DropdownOption = { id: string; label: string; color?: string; testID?: string };
+/** `tag` is a gold word at the right end of its row in the menu. */
+export type DropdownOption = { id: string; label: string; color?: string; testID?: string; tag?: string };
 
 export function Dropdown({
   value,
@@ -24,6 +25,10 @@ export function Dropdown({
   placeholder = '—',
   testID,
   deferSelection = false,
+  label,
+  keyed = false,
+  roomy = false,
+  footer,
 }: {
   value: string | null;
   options: DropdownOption[];
@@ -33,8 +38,31 @@ export function Dropdown({
   testID?: string;
   /** Finish dismissing the iOS menu before opening another modal. */
   deferSelection?: boolean;
+  /** What is being chosen, said before the choice by a screen reader. */
+  label?: string;
+  /**
+   * For the keyboard: the menu answers Escape from its first frame, opens on its current row, which is filled, and hands
+   * the focus back to the pill.
+   */
+  keyed?: boolean;
+  /** The pill may take all the width it is given, and a gold one stays gold beside a coloured dot. */
+  roomy?: boolean;
+  /** A last row under the options, that is not one of them. */
+  footer?: { label: string; testID?: string; onPress: () => void };
 }) {
   const [open, setOpen] = useState(false);
+  const pill = useRef<View | null>(null);
+  const currentRow = useRef<View | null>(null);
+  const wasOpen = useRef(false);
+  const footerWaits = useRef(false);
+  const menu = useRef<View | null>(null);
+  useEscape(open && keyed, menu, () => setOpen(false));
+  useEffect(() => {
+    if (!keyed || Platform.OS !== 'web') return;
+    if (open) (currentRow.current as unknown as HTMLElement | null)?.focus();
+    else if (wasOpen.current) (pill.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    wasOpen.current = open;
+  }, [open, keyed]);
   const pendingPick = useRef<string | null>(null);
   const currentOpt = options.find((o) => o.id === value);
   const current = currentOpt?.label ?? placeholder;
@@ -43,32 +71,39 @@ export function Dropdown({
     <>
       <Pressable
         testID={testID}
+        ref={pill}
         accessibilityRole="button"
-        style={[s.pill, gold && s.pillGold, curColor ? { borderColor: curColor } : null]}
+        accessibilityLabel={label !== undefined ? `${label}: ${current}` : undefined}
+        aria-expanded={keyed ? open : undefined}
+        style={[s.pill, gold && s.pillGold, curColor && !(gold && roomy) ? { borderColor: curColor } : null, roomy && s.pillRoomy]}
         onPress={() => setOpen(true)}
       >
         {curColor ? <View style={[s.dot, { backgroundColor: curColor }]} /> : null}
         <Text step="small" style={[s.text, gold && s.textGold]} numberOfLines={1}>
           {current}
         </Text>
-        <Chevron open color={gold ? T.gold : undefined} />
+        {/* Beside a cut-off name the arrow would give up its own width too. */}
+        {keyed ? <View style={s.arrow}><Chevron open color={gold ? T.gold : undefined} /></View> : <Chevron open color={gold ? T.gold : undefined} />}
       </Pressable>
-        {(open || Platform.OS !== 'web') && <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}
+        {(open || Platform.OS !== 'web') && <Modal visible={open} transparent animationType={keyed ? MODAL_FADE : 'fade'} onRequestClose={() => setOpen(false)}
           onDismiss={() => {
             const id = pendingPick.current;
             pendingPick.current = null;
             if (id !== null) onPick(id);
+            if (footerWaits.current) { footerWaits.current = false; footer?.onPress(); }
           }}>
-          <Pressable accessible={false} style={s.backdrop} onPress={() => setOpen(false)}>
-            <Pressable accessible={false} style={s.menu} onPress={() => {}}>
+          <Pressable accessible={false} style={[s.backdrop, keyed && fadeIn]} onPress={() => setOpen(false)}>
+            <Pressable ref={menu} accessible={false} style={s.menu} onPress={() => {}}>
               <Scroll>
                 {options.map((o) => (
                   <Pressable
                     key={o.id}
                     testID={o.testID}
                     accessibilityRole="button"
-                    accessibilityLabel={o.label}
-                    style={s.row}
+                    ref={o.id === value ? currentRow : undefined}
+                    accessibilityLabel={o.tag ? `${o.label}, ${o.tag}` : o.label}
+                    aria-current={keyed && o.id === value ? 'true' : undefined}
+                    style={[s.row, keyed && s.rowKeyed, keyed && o.id === value && s.rowOn]}
                     onPress={() => {
                       if (deferSelection && Platform.OS === 'ios') pendingPick.current = o.id;
                       else onPick(o.id);
@@ -77,9 +112,20 @@ export function Dropdown({
                   >
                     {o.color ? <View style={[s.dot, { backgroundColor: o.color }]} /> : null}
                     <Text style={[s.rowText, o.id === value && s.rowActive]}>{o.label}</Text>
+                    {o.tag !== undefined && <Text style={s.tag}>{o.tag}</Text>}
                   </Pressable>
                 ))}
               </Scroll>
+              {footer && (
+                <Pressable testID={footer.testID} accessibilityRole="button" style={[s.row, s.rowKeyed, s.footer]} onPress={() => {
+                  // iOS shows no second Modal while this one is still leaving.
+                  if (Platform.OS === 'ios') footerWaits.current = true;
+                  else footer.onPress();
+                  setOpen(false);
+                }}>
+                  <Text style={[s.rowText, s.footerText]}>{footer.label}</Text>
+                </Pressable>
+              )}
             </Pressable>
           </Pressable>
         </Modal>}
@@ -100,6 +146,8 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: T.surface,
     maxWidth: 220,
   },
+  arrow: { flexShrink: 0 },
+  pillRoomy: { maxWidth: '100%' },
   pillGold: { borderColor: T.gold },
   dot: { width: 10, height: 10, borderRadius: 5 },
   text: { color: T.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
@@ -118,4 +166,10 @@ const s = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 11 },
   rowText: { color: T.text, fontSize: 15, flexShrink: 1 },
   rowActive: { color: T.accent, fontWeight: '600' },
+  // The focus ring goes inside: the menu cuts what is outside its rows.
+  rowKeyed: { outlineOffset: -2 },
+  rowOn: { backgroundColor: T.accentSoft },
+  tag: { color: T.gold, fontSize: 13, fontWeight: '600', marginLeft: 'auto', flexShrink: 0 },
+  footer: { borderTopWidth: 1, borderTopColor: T.lineSoft, marginTop: 4 },
+  footerText: { color: T.dim },
 }));

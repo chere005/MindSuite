@@ -120,3 +120,27 @@ export const enlarge = (page: Page, scale: number) => scale === 1 ? Promise.reso
     if (sizes[i]![1]) el.style.lineHeight = `${sizes[i]![1] * scale}px`;
   });
 }, scale);
+
+/** Rows enough that each column of the manage window scrolls, long names among them, and one subscribed calendar. */
+export async function seedManage(page: Page, many = 14): Promise<{ user: string; have: () => Promise<Rec[]> }> {
+  const user = uniqueUser('mw');
+  await enroll(page, user);
+  const token = await bearer(page.request, user);
+  await expect.poll(async () => { const have = await sync(page, token, []); return ['calendar', 'section', 'pref'].every((t) => have.some((r) => r.type === t)) || have.filter((r) => r.type === 'section').length > 2; }, { timeout: 20_000 }).toBe(true);
+  const colors = ['#7dc2ed', '#f0b429', '#c4b5fd', '#f28b82', '#81c995'];
+  const recs: Rec[] = [];
+  for (let i = 0; i < many; i++) {
+    const n = String(i).padStart(2, '0');
+    const color = colors[i % colors.length]!;
+    recs.push(
+      { id: `mwfolder${n}`, type: 'folder', updated: Date.now(), payload: { name: i === 1 ? LONG_FOLDER : `Folder ${n}`, color, ord: `z${n}`, app: 'reminders' } },
+      { id: `mwsection${n}`, type: 'section', updated: Date.now(), payload: { name: i === 1 ? LONG_SECTION : 'General', folderId: `mwfolder${n}`, ord: 'a0' } },
+      { id: `mwcalendar${n}`, type: 'calendar', updated: Date.now(), payload: { name: i === 1 ? LONG_CALENDAR : `Calendar ${n}`, color, ord: `z${n}` } },
+    );
+  }
+  recs.push({ id: 'mwsub', type: 'calsub', updated: Date.now(), payload: { name: 'Public holidays and every school closing day', color: '#81c995', url: 'https://feeds.example.com/holidays.ics', ord: 'z' } });
+  await sync(page, token, recs);
+  await page.reload();
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+  return { user, have: () => sync(page, token, []) };
+}

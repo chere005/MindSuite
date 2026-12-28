@@ -26,7 +26,7 @@ import { Text, TextInput } from '../Typography';
 import { type SearchHit } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
-import { useAddLine, type AddKind } from '../addline';
+import { changeDefault, useAddLine, useDefaultChosen, withDefault, type AddKind } from '../addline';
 import { calSelectedDay } from '../screens/Calendar';
 import { SearchBody } from '../screens/Search';
 import { Field, Pill } from '../ui';
@@ -269,6 +269,8 @@ function useQuickAddState() {
   const [picked, setPicked] = useState<{ kind: AddKind; tab: Section } | null>(null);
   // Keep the selection with the draft when the card moves below the top bar.
   const [dest, setDest] = useState<{ kind: AddKind; id: string } | null>(null);
+  // It is a one-off: a default chosen for its kind drops it, here or on another device.
+  useDefaultChosen((kind) => setDest((d) => (d?.kind === kind ? null : d)));
   return { text, setText, err, setErr, picked, setPicked, dest, setDest };
 }
 
@@ -288,9 +290,10 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
   const kind: AddKind = picked && picked.tab === tab ? picked.kind : tab === 'reminders' ? 'reminder' : tab === 'notes' ? 'note' : 'event';
   const { file, calendars, sectionChoices, defaultId } = useAddLine(kind);
   const { dest, setDest } = state;
-  const destOptions = kind === 'event'
+  const destOptions = (kind === 'event'
     ? calendars.map((c) => ({ id: c.cal.id, label: c.label, color: c.cal.payload.color }))
-    : sectionChoices.map((c) => ({ id: c.sec.id, label: c.label, color: c.color }));
+    : sectionChoices.map((c) => ({ id: c.sec.id, label: c.label, color: c.color }))
+  ).map(withDefault(defaultId));
   const destId = destOptions.find((o) => dest?.kind === kind && o.id === dest.id)?.id
     ?? destOptions.find((o) => o.id === defaultId)?.id ?? destOptions[0]?.id ?? null;
   const submit = () => {
@@ -338,7 +341,10 @@ function QuickAdd({ tab, onNoteCreated, state, paneIds, onHeight }: {
         {/* Beside the kind buttons, not under them: the Add card's height is budgeted (panecards.ts). */}
         {destOptions.length > 0 && (
           <View style={s.destWrap}>
-            <Dropdown testID="quick-dest" value={destId} options={destOptions} onPick={(id) => setDest({ kind, id })} />
+            <Dropdown
+              testID="quick-dest" label={kind === 'event' ? 'Calendar' : 'List'} keyed value={destId} options={destOptions} onPick={(id) => setDest({ kind, id })}
+              footer={changeDefault(kind, 'quick-dest')}
+            />
           </View>
         )}
         <Pill testID="quick-add-go" compact primary label="Add" onPress={submit} />

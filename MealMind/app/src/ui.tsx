@@ -4,7 +4,7 @@
  * default here), and the two-press delete that replaces every confirm box.
  */
 import { RING, ringPad } from './ring';
-import { type ReactNode, type Ref, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, type ScrollViewProps, StyleSheet, type StyleProp, View, type ViewStyle } from 'react-native';
 import { Text, TextInput, usePhoneText, type TextInputProps as StepInputProps } from './Typography';
 import Svg, { Polyline } from 'react-native-svg';
@@ -181,6 +181,36 @@ const noSteal =
 export function Scroll({ ref, ...props }: ScrollViewProps & { ref?: Ref<ScrollView> }) {
   return <ScrollView ref={ref} alwaysBounceVertical={false} alwaysBounceHorizontal={false} {...props}
     showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} />;
+}
+
+/**
+ * For a Modal that answers Escape and holds Tab from its first frame. On the
+ * web a Modal does neither until its own fade has ended, so there it opens
+ * with no animation of its own and its backdrop, wearing `fadeIn`, fades. Even
+ * so a quick Escape could come before its listener, so useEscape has its own,
+ * from the commit that draws it; `inside` is any view of the Modal's.
+ */
+export const MODAL_FADE = Platform.OS === 'web' ? 'none' : 'fade';
+export const fadeIn: StyleProp<ViewStyle> = Platform.OS === 'web' ? StyleSheet.create({
+  fade: { animationKeyframes: { '0%': { opacity: 0 }, '100%': { opacity: 1 } }, animationDuration: '200ms' } as object,
+}).fade : null;
+
+export function useEscape(open: boolean, inside: RefObject<View | null>, close: () => void) {
+  const latest = useRef(close);
+  latest.current = close;
+  useLayoutEffect(() => {
+    if (!open || Platform.OS !== 'web') return;
+    const up = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      // Only the window on top: the last one, as each is added to the end of the page.
+      const top = [...document.querySelectorAll('[aria-modal="true"]')].at(-1);
+      if (!top?.contains(inside.current as unknown as Node | null)) return;
+      ev.stopImmediatePropagation();
+      latest.current();
+    };
+    window.addEventListener('keyup', up, true);
+    return () => window.removeEventListener('keyup', up, true);
+  }, [open, inside]);
 }
 
 export function WebHitSlop({ slop = 8 }: { slop?: number }) {
@@ -379,8 +409,8 @@ export function FoldCaret({
   );
 }
 
-/** Two-press delete: first press fills red (label never changes), second fires. */
-export function ConfirmDelete({ onDelete, onPressIn, size = 26, testID, forceArmed = false }: { onDelete: () => void; onPressIn?: () => void; size?: number; testID?: string; forceArmed?: boolean }) {
+/** Two-press delete: first press fills red (label never changes), second fires. `what` names the thing where several stand in a list. */
+export function ConfirmDelete({ onDelete, onPressIn, size = 26, testID, forceArmed = false, what }: { onDelete: () => void; onPressIn?: () => void; size?: number; testID?: string; forceArmed?: boolean; what?: string }) {
   // forceArmed: the swipe-to-delete flow — the swipe already counted as the
   // first press, so the control renders red and fires on one tap.
   const [selfArmed, setArmed] = useState(false);
@@ -391,7 +421,7 @@ export function ConfirmDelete({ onDelete, onPressIn, size = 26, testID, forceArm
       {...noSteal}
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={armed ? 'Confirm delete' : 'Delete'}
+      accessibilityLabel={`${armed ? 'Confirm delete' : 'Delete'}${what ? ` ${what}` : ''}`}
       onPressIn={onPressIn}
       onTouchStart={onPressIn}
       onPress={() => {

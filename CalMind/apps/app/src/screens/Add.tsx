@@ -13,7 +13,7 @@ import {
   type Repeat,
 } from '@calmind/core';
 import { useStore } from '../store';
-import { useAddLine } from '../addline';
+import { changeDefault, useAddLine, useDefaultChosen, withDefault } from '../addline';
 import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { CalendarIcon, PageIcon, TickCircleIcon } from '../components/KindIcons';
@@ -45,6 +45,7 @@ export function Add({
   const [kind, setKind] = useState<Kind>('event');
   const [text, setText] = useState('');
   const [destId, setDestId] = useState<string | null>(null);
+  useDefaultChosen((k) => { if (k === kind) setDestId(null); });
   // Folder/Section no longer reveals — the destination dropdown shows from
   // the start (the owner, 2026-09-15), defaulting to the app's default container.
   // Date/Time and Repeat stay reveals, but pressing the pill now REPLACES it
@@ -78,7 +79,7 @@ export function Add({
   // Mine, then the partner's shared containers, and the filing itself, live
   // in addline.ts — the wide layout's quick-add field files through the same
   // function.
-  const { sectionChoices, calendars, sharedIds, file } = useAddLine(kind);
+  const { sectionChoices, calendars, sharedIds, defaultId, file } = useAddLine(kind);
 
   const add = (): boolean => {
     const res = file({ kind, text, destId, datePicked, endDatePicked, timeField, endField, repeat, date0 });
@@ -133,16 +134,18 @@ export function Add({
           {kind === 'event' ? (
             <Dropdown
               testID="add-dest"
-              value={destId ?? calendars[0]?.cal.id ?? null}
-              options={calendars.map((c) => ({ id: c.cal.id, label: c.label, color: c.cal.payload.color }))}
+              value={destId ?? defaultId ?? calendars[0]?.cal.id ?? null}
+              options={calendars.map((c) => ({ id: c.cal.id, label: c.label, color: c.cal.payload.color })).map(withDefault(defaultId))}
               onPick={setDestId}
+              label="Calendar" keyed footer={changeDefault(kind, 'add-dest')}
             />
           ) : (
             <Dropdown
               testID="add-dest"
-              value={destId ?? sectionChoices[0]?.sec.id ?? null}
-              options={sectionChoices.map((c) => ({ id: c.sec.id, label: c.label, color: c.color }))}
+              value={destId ?? defaultId ?? sectionChoices[0]?.sec.id ?? null}
+              options={sectionChoices.map((c) => ({ id: c.sec.id, label: c.label, color: c.color })).map(withDefault(defaultId))}
               onPick={setDestId}
+              label="List" keyed footer={changeDefault(kind, 'add-dest')}
             />
           )}
           {/* Said out loud once the choice is the partner's: this add is a

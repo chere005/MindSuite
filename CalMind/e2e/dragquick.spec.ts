@@ -128,7 +128,7 @@ test('the folder manager (drawn from dragDy): quick drags of 2.4 and 0.6 rows, f
   await signup(page);
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
   for (const f of ['Fa', 'Fb', 'Fc']) {
     await page.getByPlaceholder('New folder').fill(f);
     await page.getByPlaceholder('New folder').press('Enter');
@@ -154,7 +154,7 @@ test('the folder manager (drawn from dragDy): quick drags of 2.4 and 0.6 rows, f
   // Reopen and start the drag on the first visible frame. The backdrop must never own this grip's press.
   await page.getByText('Done', { exact: true }).click();
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
   await drag('Calendar', 2.4); // the manager's first drag
   await expect.poll(folders, { message: 'Calendar passed Fa and Fb, not Fc' }).toEqual(['Reminders', 'Fa', 'Fb', 'Calendar', 'Fc']);
   await drag('Reminders', 2.4); // the first row, straight after

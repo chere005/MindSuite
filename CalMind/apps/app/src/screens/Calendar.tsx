@@ -53,7 +53,7 @@ import { useClock24 } from '../useClock24';
 import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { CalendarPick, useCalendarView } from '../components/CalendarPick';
-import { CalendarImport } from '../components/CalendarImport';
+import { windowOpen } from '../components/windowfocus';
 import { CalGlyph, ChefHatGlyph, PageGlyph, TickBoxGlyph } from '../components/KindIcons';
 import { type ItemKind } from '../components/ItemModal';
 import { ItemSheet, ReadOnlySheet, useDetail, type ReadOnlyView } from '../components/DetailPane';
@@ -489,7 +489,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (windowOpen()) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.isContentEditable)) return;
       ev.preventDefault();
@@ -515,7 +515,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     const roll = wheelRoller();
     const onWheel = (ev: WheelEvent) => {
       if (ev.ctrlKey) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
+      if (windowOpen()) return;
       ev.preventDefault();
       const input = { dx: ev.deltaX, dy: ev.deltaY, mode: ev.deltaMode, t: ev.timeStamp, ctrl: false };
       if (calView === 'week') {
@@ -543,7 +543,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
   };
   useEffect(() => {
     if (!panelEdit || typeof document === 'undefined') return;
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setPanelEdit(false); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && !windowOpen()) setPanelEdit(false); };
     document.addEventListener('keydown', onKey, true);
     // The suite's rule, the same one Reminders and Notes use: a tap leaves
     // edit mode unless it lands on the thing you are editing or an edit
@@ -1179,7 +1179,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         ])}
         showCompleted={showDone}
         onToggleCompleted={() => setShowDone(!showDone)}
-        picker={<CalendarPick renderImport={(props) => <CalendarImport {...props} />} subscriptionLabel={subSourceLabel} />}
+        picker={<CalendarPick />}
       />
       <CalendarPager ym={ym} wide={wide} view={calView} onView={setCalView} onPage={page}
         onToday={() => { setYm(today.slice(0, 7)); setDay(today); setWkAnchor(today); }} />

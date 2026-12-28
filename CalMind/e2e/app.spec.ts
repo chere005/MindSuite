@@ -86,7 +86,7 @@ test('the folder manager reorders with a REAL drag, and it survives a reload', a
   await signup(page);
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
   const rows = page.getByTestId('mgr-row');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('Reminders');
@@ -101,7 +101,7 @@ test('the folder manager reorders with a REAL drag, and it survives a reload', a
   await page.reload();
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
   await expect(page.getByTestId('mgr-row').first()).toContainText('Calendar', { timeout: 10_000 });
 });
 
@@ -109,7 +109,7 @@ test('deleting takes two presses, never one', async ({ page }) => {
   await signup(page);
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
   await page.getByPlaceholder('New folder').fill('Doomed');
   await page.getByPlaceholder('New folder').press('Enter');
   const doomed = page.getByTestId('mgr-row').filter({ hasText: 'Doomed' });
@@ -963,7 +963,7 @@ test('sharing: mutual handshake, @partner view, a tick lands in their store', as
 
   // The shared recolour: my override, my prefs, their data untouched.
   await pageB.getByTestId('pick-reminders').click();
-  await pageB.getByText('Manage folders…').click();
+  await pageB.getByTestId('manage-reminders-row').click();
   const swatch = pageB.getByTestId('shared-swatch-Reminders');
   await swatch.click(); // opens the tray
   await pageB.getByTestId('shared-swatch-Reminders-f6b4b2').click(); // pick the rose
@@ -1282,7 +1282,7 @@ test("a folder's colour is one source of truth: manage menu → legend chip → 
   // Repaint the folder in the manage menu and watch both ends of the chain.
   await page.getByTestId('tab-reminders').click();
   await page.getByTestId('pick-reminders').click();
-  await page.getByText('Manage folders…').click();
+  await page.getByTestId('manage-reminders-row').click();
   await page.getByTestId('mgr-swatch-Reminders').click();
   const options = page.getByTestId(/^mgr-swatch-Reminders-/);
   const hexes = (await options.evaluateAll((els) =>

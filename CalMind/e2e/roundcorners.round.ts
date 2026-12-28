@@ -81,6 +81,36 @@ async function useTheme(page: Page, theme: 'midnight' | 'sage') {
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 }
 
+/** The rainbow menu's manage rows, then the window they open with everything that opens inside it. */
+async function manageWindow(page: Page, check: (label: string) => Promise<void>) {
+  await page.getByTestId('pick-calendar').click();
+  await page.getByTestId('manage-reminders-row').focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await check('the calendar menu, a manage row focused');
+  await page.keyboard.press('Tab');
+  await check('the calendar menu, the first row focused');
+  await page.getByTestId('manage-reminders-row').click();
+  await expect(page.getByTestId('manage-window')).toBeVisible();
+  await check('the manage window'); // the Default tags, the gold list with the focus
+  for (const column of ['reminders', 'calendars']) {
+    await page.getByTestId(`mgr-default-${column}`).click();
+    await check(`the manage window, the default ${column} open`);
+    await page.keyboard.press('Escape');
+  }
+  await page.getByTestId('remmode-Reminders').click();
+  await check('the manage window, All Dated None open');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('mgr-swatch-Reminders').click();
+  await check('the manage window, a folder\'s colors open');
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Rename Personal').click();
+  await check('the manage window, a name being typed');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('remfolders-done').click();
+  await expect(page.getByTestId('manage-window')).toHaveCount(0);
+}
+
 async function walk(page: Page, wide: boolean, check: (label: string) => Promise<void>) {
   // Calendar: the grid, the quick-add line with its kind buttons and destination pill.
   await page.getByTestId('tab-calendar').click();
@@ -117,6 +147,7 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
     await check('calendar, the destination menu');
     await page.keyboard.press('Escape');
   }
+  await manageWindow(page, check);
   // Reminders and notes: the same line, a coloured destination pill, rows and their ticks.
   await page.getByTestId('tab-reminders').click();
   await check('reminders'); // with the section in view marked in the sidebar's navigator
@@ -168,6 +199,9 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
     await check('add');
     await page.getByTestId('add-text').fill('Lunch with Ada tomorrow 12pm');
     await check('add, a line typed');
+    await page.getByTestId('add-dest').click();
+    await check('add, the destination list');
+    await page.keyboard.press('Escape');
     await page.getByTestId('tab-calendar').click();
   }
   await page.getByTestId('topbar-sync').click();

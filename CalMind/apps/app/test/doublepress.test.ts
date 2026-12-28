@@ -23,6 +23,16 @@ describe('strayPress', () => {
   test('a double-click inside one card is its own business', () => {
     expect(strayPress(first, then({ where: day }))).toBe(false);
   });
+  test('a click that opened a window does not press what is in it, nor one that closed it the page', () => {
+    const page = 'page';
+    const button = {};
+    const backdrop = {};
+    for (const where of [button, backdrop]) {
+      expect(strayPress({ ...first, where: page }, then({ where }))).toBe(true);
+      expect(strayPress({ ...first, where }, then({ where: page }))).toBe(true);
+    }
+    expect(strayPress({ ...first, where: page }, then({ where: page }))).toBe(false);
+  });
   test('a press later, or elsewhere, is a new one', () => {
     expect(strayPress(first, then({ at: first.at + DOUBLE_MS }))).toBe(false);
     expect(strayPress(first, then({ x: first.x + DOUBLE_PX + 1 }))).toBe(false);

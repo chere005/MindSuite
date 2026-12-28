@@ -1,20 +1,15 @@
 /**
  * The folder picker — the suite's round colour button by the username,
- * dropping a menu grouped like prod's: All at the top, every folder with a
- * show/hide checkbox, "Manage folders" as the last row. Tapping a ROW opens
+ * dropping the rainbow menu (PickMenu.tsx): All at the top, every folder with a
+ * show/hide checkbox, the manage rows last. Tapping a ROW opens
  * that folder; tapping the BOX toggles it in the All view and lands on All
  * (the ticks describe the All canvas). View + hidden live in the synced pref
  * record, so the choice follows the account across devices.
  */
-import { RING, ringPad } from '../ring';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '../Typography';
 import { byRecOrd, prefsOf, prefsPut, type Rec } from '@calmind/core';
 import { useStore } from '../store';
-import { themed, T } from '../theme';
-import { pickHit, Scroll, WebHitSlop } from '../ui';
-import { FolderManager } from './FolderManager';
+import { PartnerChip, PickBox, PickGroup, PickMenu, PickRow } from './PickMenu';
 import { PieDot } from './PieDot';
 
 export type FolderView = {
@@ -81,121 +76,55 @@ export function FolderPick({ app }: { app: 'reminders' | 'notes' }) {
   const { recs, mutate, sharedPartnerLabel } = useStore();
   const { view, hidden, folders, visible, sharedFolders, hiddenShared, sharedPartner, sharedView } = useFolderView(app);
   const [open, setOpen] = useMenuOpen(app);
-  const [manage, setManage] = useState(false);
 
   const active = folders.find((f) => f.id === view);
   const setPrefs = (next: Parameters<typeof prefsPut>[2]) => mutate((e) => e.put(prefsPut(recs, app, next)));
+  const allOn = hidden.length === 0 && hiddenShared.length === 0;
+  const flip = (off: string[], id: string) => (off.includes(id) ? off.filter((x) => x !== id) : [...off, id]);
+  const only = (id: string, lastView = id) => {
+    const others = (list: { id: string }[]) => list.filter((x) => x.id !== id).map((x) => x.id);
+    setPrefs({ lastView, hidden: others(folders), hiddenShared: others(sharedFolders) });
+    setOpen(false);
+  };
 
   return (
-    <>
-      <Pressable testID={`pick-${app}`} accessibilityRole="button" accessibilityLabel="Choose folders" style={pickHit} onPress={() => setOpen(true)} hitSlop={8}>
-        {/* One folder = its colour; several = the pie; everything on = the rainbow. */}
-        <PieDot rainbow={!active && hidden.length === 0 && hiddenShared.length === 0} colors={active ? [active.payload.color] : visible.map((f) => f.payload.color)} size={16} />
-      </Pressable>
-
-      {open && (
-        <Modal transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-          <Pressable style={s.backdrop} onPress={() => setOpen(false)}>
-            <Pressable style={s.menu} onPress={() => {}}>
-              <Scroll>
-                {(() => {
-                  const allOn = hidden.length === 0 && hiddenShared.length === 0;
-                  return (
-                    <View style={s.row}>
-                      <Pressable
-                        testID={`fold-all-box-${app}`}
-                        hitSlop={8}
-                        onPress={() => setPrefs(allOn
-                          ? { hidden: folders.map((f) => f.id), hiddenShared: sharedFolders.map((f) => f.id) }
-                          : { lastView: 'all', hidden: [], hiddenShared: [] })}
-                      >
-                        <WebHitSlop />
-                        <Text style={[s.box, allOn && s.boxOn]}>{allOn ? '☑' : '☐'}</Text>
-                      </Pressable>
-                      <Pressable testID="pick-all" style={s.rowMain} onPress={() => { setPrefs({ lastView: 'all', hidden: [], hiddenShared: [] }); setOpen(false); }}>
-                        <PieDot rainbow colors={folders.map((f) => f.payload.color)} size={14} />
-                        <Text style={[s.rowText, view === 'all' && s.rowActive]}>All</Text>
-                      </Pressable>
-                    </View>
-                  );
-                })()}
-                {folders.map((f) => {
-                  const off = hidden.includes(f.id);
-                  return (
-                    <View key={f.id} style={s.row}>
-                      <Pressable
-                        hitSlop={8}
-                        onPress={() =>
-                          // The box: toggle this folder on the All canvas, and land on All.
-                          setPrefs({ hidden: off ? hidden.filter((id) => id !== f.id) : [...hidden, f.id], lastView: 'all' })
-                        }
-                      >
-                        <WebHitSlop />
-                        <Text style={[s.box, !off && s.boxOn]}>{off ? '☐' : '☑'}</Text>
-                      </Pressable>
-                      <Pressable style={s.rowMain} onPress={() => { setPrefs({ lastView: f.id, hidden: folders.filter((x) => x.id !== f.id).map((x) => x.id), hiddenShared: sharedFolders.map((x) => x.id) }); setOpen(false); }}>
-                        <View style={[s.dot, { backgroundColor: f.payload.color }]} />
-                        <Text style={[s.rowText, view === f.id && s.rowActive]}>{f.payload.name}</Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-                {sharedFolders.length > 0 && <Text step="small" style={s.groupHead}>Shared with me</Text>}
-                {sharedFolders.map((f) => {
-                  const key = `@${sharedPartner}:${f.id}`;
-                  const off = hiddenShared.includes(f.id);
-                  return (
-                    <View key={key} style={s.row}>
-                      <Pressable
-                        hitSlop={8}
-                        onPress={() => setPrefs({ hiddenShared: off ? hiddenShared.filter((id) => id !== f.id) : [...hiddenShared, f.id], lastView: 'all' })}
-                      >
-                        <WebHitSlop />
-                        <Text style={[s.box, !off && s.boxOn]}>{off ? '☐' : '☑'}</Text>
-                      </Pressable>
-                      <Pressable testID={`pick-shared-${f.payload.name}`} style={s.rowMain} onPress={() => { setPrefs({ lastView: key, hidden: folders.map((x) => x.id), hiddenShared: sharedFolders.filter((x) => x.id !== f.id).map((x) => x.id) }); setOpen(false); }}>
-                        <View style={[s.dot, { backgroundColor: f.payload.color }]} />
-                        <Text style={[s.rowText, sharedView === key && s.rowActive]}>{f.payload.name}</Text>
-                        <Text style={s.partnerChip}>{sharedPartnerLabel}</Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-                <Pressable style={[s.row, s.manageRow]} onPress={() => { setOpen(false); setManage(true); }}>
-                  <Text step="body" style={s.manageText}>Manage folders…</Text>
-                </Pressable>
-              </Scroll>
-            </Pressable>
-          </Pressable>
-        </Modal>
-      )}
-
-      {manage && <FolderManager app={app} onClose={() => setManage(false)} />}
-    </>
+    <PickMenu
+      testID={`pick-${app}`}
+      label="Choose folders"
+      // One folder = its colour; several = the pie; everything on = the rainbow.
+      pie={{ rainbow: !active && allOn, colors: active ? [active.payload.color] : visible.map((f) => f.payload.color) }}
+      open={open}
+      setOpen={setOpen}
+      manage={app === 'notes'
+        ? [{ what: 'notes', label: 'Manage folders…', testID: 'manage-folders-row' }]
+        : [
+          { what: 'reminders', label: 'Manage reminders…', testID: 'manage-reminders-row' },
+          { what: 'calendars', label: 'Manage calendars…', testID: 'manage-calendars-row' },
+        ]}
+    >
+      <PickRow
+        testID="pick-all" name="All" only={view === 'all'} mark={<PieDot rainbow colors={[]} size={14} />}
+        box={<PickBox testID={`fold-all-box-${app}`} label="Show all folders" on={allOn} onPress={() => setPrefs(allOn
+          ? { hidden: folders.map((f) => f.id), hiddenShared: sharedFolders.map((f) => f.id) }
+          : { lastView: 'all', hidden: [], hiddenShared: [] })} />}
+        onPress={() => { setPrefs({ lastView: 'all', hidden: [], hiddenShared: [] }); setOpen(false); }}
+      />
+      {folders.map((f) => (
+        <PickRow
+          key={f.id} name={f.payload.name} only={view === f.id} mark={f.payload.color} onPress={() => only(f.id)}
+          // The box: toggle this folder on the All canvas, and land on All.
+          box={<PickBox label={`Show ${f.payload.name}`} on={!hidden.includes(f.id)} onPress={() => setPrefs({ hidden: flip(hidden, f.id), lastView: 'all' })} />}
+        />
+      ))}
+      {sharedFolders.length > 0 && <PickGroup name="Shared with me" />}
+      {sharedFolders.map((f) => (
+        <PickRow
+          key={f.id} testID={`pick-shared-${f.payload.name}`} name={f.payload.name} only={sharedView === `@${sharedPartner}:${f.id}`} mark={f.payload.color}
+          chip={<PartnerChip name={sharedPartnerLabel} />} onPress={() => only(f.id, `@${sharedPartner}:${f.id}`)}
+          box={<PickBox label={`Show ${f.payload.name}`} on={!hiddenShared.includes(f.id)}
+            onPress={() => setPrefs({ hiddenShared: flip(hiddenShared, f.id), lastView: 'all' })} />}
+        />
+      ))}
+    </PickMenu>
   );
 }
-
-const s = themed(() => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: '#0009', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  menu: {
-    width: '100%',
-    maxWidth: 340,
-    maxHeight: '70%',
-    backgroundColor: T.surface,
-    borderWidth: RING,
-    borderColor: T.line,
-    borderRadius: 14,
-    paddingVertical: ringPad(6),
-  },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dot: { width: 12, height: 12, borderRadius: 6 },
-  rowText: { color: T.text, fontSize: 15, flex: 1 },
-  rowActive: { color: T.accent, fontWeight: '600' },
-  box: { color: T.muted, fontSize: 16 },
-  boxOn: { color: T.accent },
-  partnerChip: { color: '#c4b5fd', backgroundColor: '#3b3355', fontSize: 12, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden', marginLeft: 'auto' },
-  groupHead: { color: T.muted, fontSize: 11, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, paddingHorizontal: 12, paddingTop: 10 },
-  manageRow: { borderTopWidth: 1, borderTopColor: T.lineSoft, marginTop: 4 },
-  manageText: { color: T.dim, fontSize: 14 },
-}));

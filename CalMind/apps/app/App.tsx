@@ -17,6 +17,7 @@ import { Search } from './src/screens/Search';
 import { DetailProvider, PhoneItemHost, layoutCrossing, useDetail } from './src/components/DetailPane';
 import { WideShell, focusSidebarSearch } from './src/components/WideShell';
 import { useWide } from './src/components/WideFrame';
+import { ManageHost } from './src/components/ManageWindow';
 import { PhoneText } from './src/Typography';
 import { inlineCarry } from './src/carry';
 import { Request } from './src/screens/Request';
@@ -156,6 +157,8 @@ function Root() {
       {searchOpen && <Search onClose={() => setSearchOpen(false)} onOpen={openHit} />}
     </View>
     )}
+    {/* Beside both layouts, so the window stays open when its opener, or the layout under it, is drawn again. */}
+    <ManageHost />
     </NavCtx.Provider>
   );
 }

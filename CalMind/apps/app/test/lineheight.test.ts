@@ -11,7 +11,7 @@ import { expect, test } from 'vitest';
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 
 const ALLOWED: Record<string, string> = {
-  "components/CalendarPick.tsx triNone": "a single ✕",
+  "components/ManageWindow.tsx triNone": "a single ✕",
   "listlayout.ts inline": "computed: at least 1.26 times the size it stands beside (e2e/listlayout.spec.ts measures the lines drawn)",
   "screens/Calendar.tsx markMore": "a single + in a month cell, never mapped (step keep)",
   "screens/Settings.tsx pkX": "a single ×",

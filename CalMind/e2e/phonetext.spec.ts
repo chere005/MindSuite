@@ -75,6 +75,7 @@ async function walk(page: Page, stop: Stop, broke: string[]) {
   await at('calendar-picker', 'calendar', async () => { await page.getByTestId('pick-calendar').click(); });
   await at('calendar-manage', 'calendar', async () => { await page.getByTestId('pick-calendar').click(); await page.getByTestId('manage-calendars-row').click(); });
   await at('calendar-manage-reminders', 'calendar', async () => { await page.getByTestId('pick-calendar').click(); await page.getByTestId('manage-reminders-row').click(); });
+  await at('calendar-manage-default', 'calendar', async () => { await page.getByTestId('pick-calendar').click(); await page.getByTestId('manage-reminders-row').click(); await page.getByTestId('mgr-default-reminders').click(); });
   await at('calendar-list', 'calendar', async () => {
     const box = (await page.getByTestId('cal-grid').boundingBox())!;
     for (let i = 0; i < 2; i++) {

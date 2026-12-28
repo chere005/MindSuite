@@ -437,7 +437,7 @@ test('the wide quick-add card picks where an item is filed: a reminder lands in 
   const dest = page.getByTestId('quick-dest');
   await expect(dest).toBeVisible();
   await dest.click();
-  const options = page.getByRole('button', { name: / · / });
+  const options = page.locator('[aria-modal="true"]').getByRole('button', { name: / · / });
   expect(await options.count(), 'a fresh account has more than one list to choose from').toBeGreaterThan(1);
   const labels = await options.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''));
   const last = options.last();

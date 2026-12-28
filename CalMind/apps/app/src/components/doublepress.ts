@@ -10,7 +10,7 @@
  * follows it at once, in the same place, anywhere else in the pane is not passed
  * on. Web only: a finger does not leave a pointer behind.
  */
-/** `where` is the card pressed, WELL between and under the cards, null outside the pane. */
+/** `where` is the card pressed, WELL between and under the cards, null outside the pane; for windows, see guardWindows. */
 export type Press = { at: number; x: number; y: number; where: unknown };
 export const WELL = 'well';
 
@@ -33,18 +33,35 @@ export function strayPress(prev: Press | null, next: Press): boolean {
  * that came over it is stray too. Returns the clean-up.
  */
 export function guardCards(host: () => HTMLElement | null): () => void {
+  return guard((t) => {
+    const well = host();
+    if (!well?.contains(t)) return null;
+    return Array.from(well.children).find((c) => c.contains(t)) ?? WELL;
+  });
+}
+
+/**
+ * The same for menus and windows (anything `aria-modal`), wherever they are in the app: a double-click on what opens one
+ * does not press what came under the pointer, nor the backdrop that would close it again, and one on a row that closes
+ * it does not press the page. Inside one, each control is a place of its own, for the lists that open and rows that
+ * leave there. The page is one place, so nothing changes on it while no window opens or closes.
+ */
+export function guardWindows(): () => void {
+  return guard((t) => {
+    const window = t.closest('[aria-modal="true"]');
+    return window ? t.closest(`[aria-modal="true"] :is(button, input, textarea, [tabindex])`) ?? window : PAGE;
+  });
+}
+const PAGE = 'page';
+
+function guard(placeOf: (t: Element) => unknown): () => void {
   let last: Press | null = null;
   let drop = false;
-  const placeOf = (t: EventTarget | null) => {
-    const well = host();
-    if (!(t instanceof Node) || !well?.contains(t)) return null;
-    return Array.from(well.children).find((c) => c.contains(t)) ?? WELL;
-  };
   const stop = (ev: Event) => { ev.preventDefault(); ev.stopImmediatePropagation(); };
   const down = (ev: PointerEvent) => {
-    const next: Press = { at: ev.timeStamp, x: ev.clientX, y: ev.clientY, where: placeOf(ev.target) };
+    const next: Press = { at: ev.timeStamp, x: ev.clientX, y: ev.clientY, where: ev.target instanceof Element ? placeOf(ev.target) : null };
     drop = ev.pointerType === 'mouse' && strayPress(last, next);
-    // A dropped press keeps the first one's card: a third click still belongs to the same run.
+    // A dropped press keeps the first one's place: a third click still belongs to the same run.
     last = drop && last ? { ...next, where: last.where } : next;
     if (drop) stop(ev);
   };

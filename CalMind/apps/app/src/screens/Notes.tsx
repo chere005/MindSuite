@@ -18,6 +18,7 @@ import { useNav } from '../nav';
 import { themed, T } from '../theme';
 import { TopBar } from '../chrome';
 import { FolderPick, useFolderView } from '../components/FolderPick';
+import { windowOpen } from '../components/windowfocus';
 import { CircleBtn, ConfirmDelete, DayPickBtn, DeletePill, Field, FoldCaret, Pill, Scroll, TOPBAR_CTRL, TOPBAR_DOT_TOP, WebHitSlop } from '../ui';
 import { SECTION_IN, useListText } from '../listlayout';
 import { useToday } from '../today';
@@ -450,7 +451,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   const toggleFolderFold = folderFolds.toggle;
   useEffect(() => {
     if (!pageEdit || typeof document === 'undefined') return;
-    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setPageEdit(false); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && !windowOpen()) setPageEdit(false); };
     // Capture phase: a focused field can swallow Escape before it bubbles.
     document.addEventListener('keydown', onKey, true);
     // The suite's rule, the same one Reminders uses: a tap leaves edit mode
