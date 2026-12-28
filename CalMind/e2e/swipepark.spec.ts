@@ -40,7 +40,7 @@ test('a parked delete floats over the reminder row instead of squeezing it', asy
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('rem-add-field').fill('water the plants friday');
   await page.getByTestId('rem-add-field').press('Enter');
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 
   const body = page.getByTestId('rem-body').first();
   const before = (await body.boundingBox())!;
@@ -64,7 +64,7 @@ test('a tap anywhere else puts the parked delete away', async ({ page }) => {
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('rem-add-field').fill('take the bins out');
   await page.getByTestId('rem-add-field').press('Enter');
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 
   const body = page.getByTestId('rem-body').first();
   await swipeLeft(page, (await body.boundingBox())!);

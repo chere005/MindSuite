@@ -42,7 +42,7 @@ test('back sits left of the title on every screen', async ({ page }) => {
 
   for (const [tab, title] of Object.entries(TITLES)) {
     await page.getByTestId(`tab-${tab}`).click();
-    await page.waitForTimeout(250);
+    await pageWait(page, 250);
     await expect(page.getByTestId('nav-back'), `${tab}: back is drawn, not just present`).toBeVisible();
     const back = await page.getByTestId('nav-back').boundingBox();
     const head = await page.getByText(title, { exact: true }).first().boundingBox();
@@ -208,7 +208,7 @@ test('every control in the top bar is one height', async ({ page }) => {
   for (const [tab, title] of Object.entries(TITLES)) {
     await page.getByTestId(`tab-${tab}`).click();
     await expect(page.getByText(title, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(250);
+    await pageWait(page, 250);
 
     // Every control in the bar, found by walking the row itself — a control
     // added later is caught without anyone remembering to list it here. The

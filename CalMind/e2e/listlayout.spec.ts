@@ -291,7 +291,7 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
     await page.getByTestId('pick-reminders').click();
     await page.getByTestId('pick-shared-Reminders').click();
     await expect(page.getByTestId('shared-tick')).toBeVisible();
-    await page.waitForTimeout(300);
+    await pageWait(page, 300);
     await stop('reminders-partner');
     const name = !LOOK && await page.evaluate(() => {
       const row = document.querySelector('[data-testid="shared-tick"]')!.getBoundingClientRect();
@@ -428,7 +428,7 @@ test('habits on a 375 phone: a long section name takes two lines beside its +, a
   await page.getByTestId('tab-habits').click({ timeout: 20_000 });
   await expect(page.getByTestId(`hsec-name-${long}`)).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 
   const name = page.getByTestId(`hsec-name-${long}`).locator('div[dir]');
   const line = await name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));

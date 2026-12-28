@@ -115,7 +115,7 @@ async function setTheme(page: Page, theme: 'midnight' | 'sage') {
   await page.getByTestId('topbar-sync').click();
   await page.getByText('Settings', { exact: true }).click();
   await page.getByTestId(`theme-${theme}`).click();
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 }
 
 for (const width of [...phoneWidths, 1280]) {
@@ -131,7 +131,7 @@ for (const width of [...phoneWidths, 1280]) {
     for (const theme of themes) {
       if (theme !== 'midnight') await setTheme(page, theme);
       const stop: Stop = async (name) => {
-        await page.waitForTimeout(350);
+        await pageWait(page, 350);
         if (SHOTS) {
           const dir = join(SHOTS, `${width}-${theme}`);
           mkdirSync(dir, { recursive: true });

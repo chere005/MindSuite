@@ -31,7 +31,7 @@ async function addRow(page: Page, line: string) {
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('rem-add-field').fill(line);
   await page.getByTestId('rem-add-field').press('Enter');
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 }
 
 /** Long-press a row: the way into edit mode, where the cluster lives. */

@@ -102,7 +102,7 @@ test('extra tap area stays near its control, and off its neighbours', async ({ p
 
   for (const tab of ['reminders', 'calendar', 'add', 'notes', 'habits']) {
     await page.getByTestId(`tab-${tab}`).click();
-    await page.waitForTimeout(350);
+    await pageWait(page, 350);
     await landmark[tab]!();
 
     // Every piece of extra area on the page, found by shape rather than by
