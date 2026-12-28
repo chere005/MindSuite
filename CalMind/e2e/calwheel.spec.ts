@@ -12,6 +12,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 1000, height: 800 }];
 
@@ -43,17 +44,22 @@ const gridDates = (page: Page) =>
 async function notch(page: Page, dy: number, dx = 0) {
   await page.getByTestId('cal-wheel').hover({ position: { x: 200, y: 200 } });
   await page.mouse.wheel(dx, dy);
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 }
 
-/** A trackpad flick: many small events in a row, as a momentum scroll sends them. */
-async function flick(page: Page, dy: number) {
+/** A trackpad flick: many small events in a row, as a momentum scroll sends them, `gap` ms apart by their own stamps. */
+async function flick(page: Page, dy: number, n = 25, gap = 0) {
   await page.getByTestId('cal-wheel').hover({ position: { x: 200, y: 200 } });
   // Sent from inside the page: the app ends a gesture 150 ms after its last event, which a busy runner can fall behind.
-  await page.getByTestId('cal-wheel').evaluate((el, deltaY) => {
-    for (let i = 0; i < 25; i++) el.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
-  }, dy);
-  await page.waitForTimeout(300);
+  await page.getByTestId('cal-wheel').evaluate(async (el, [deltaY, n, gap]) => {
+    const from = new Event('wheel').timeStamp;
+    for (let i = 0; i < n!; i++) {
+      const ev = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+      el.dispatchEvent(Object.defineProperty(ev, 'timeStamp', { value: from + i * gap! }));
+      if (gap) await new Promise((next) => setTimeout(next, gap));
+    }
+  }, [dy, n, gap]);
+  await pageWait(page, 300);
 }
 
 async function calendar(page: Page, view: 'month' | 'week' | 'list') {
@@ -74,14 +80,11 @@ const weeksOn = async (page: Page) => {
   return Array.from({ length: 40 }, (_, n) => n).find((n) => gridFrom(DEC, n) === now) ?? -1;
 };
 const rowHeight = (page: Page) => page.getByTestId('cal-cell').first().evaluate((c) => c.getBoundingClientRect().height);
-/** Wheel events on the heels of one another, `gap` ms apart. */
-async function spin(page: Page, n: number, dy: number, gap = 0) {
+/** Mouse-wheel notches on the heels of one another. */
+async function spin(page: Page, n: number, dy: number) {
   await page.getByTestId('cal-wheel').hover({ position: { x: 200, y: 200 } });
-  for (let i = 0; i < n; i++) {
-    await page.mouse.wheel(0, dy);
-    if (gap) await page.waitForTimeout(gap);
-  }
-  await page.waitForTimeout(300);
+  for (let i = 0; i < n; i++) await page.mouse.wheel(0, dy);
+  await pageWait(page, 300);
 }
 /** The day cell of a date by its place on the grid now showing, pressed clear of its lines. */
 const press = (page: Page, i: number) => page.getByTestId('cal-cell').nth(i).click({ position: { x: 60, y: 10 } });
@@ -135,13 +138,13 @@ for (const look of ['dark', 'light'] as const) {
       expect(await heading(page)).toBe('Dec 2026');
 
       // One gesture of small events goes as far as it would scroll a list: a flick of 300 px, a held scroll of 900.
-      await spin(page, 25, 12);
+      await flick(page, 12);
       const flicked = await weeksOn(page);
       expect(flicked, 'a flick goes on past its first week').toBeGreaterThan(1);
       expect(flicked, 'and no further than its travel').toBeLessThanOrEqual(1 + Math.ceil(300 / tall));
       await page.getByRole('button', { name: 'Today', exact: true }).click();
-      expect(await gridDates(page)).toBe(start);
-      await spin(page, 75, 12, 16);
+      await expect.poll(() => gridDates(page)).toBe(start);
+      await flick(page, 12, 75, 16);
       const held = await weeksOn(page);
       expect(held, 'a held scroll keeps rolling').toBeGreaterThan(flicked);
       expect(held).toBeLessThanOrEqual(1 + Math.ceil(900 / tall));
@@ -226,11 +229,11 @@ test('a rolled grid holds for a day it shows; the arrows, Today and a swipe go t
   await notch(page, 100);
   expect(await gridDates(page), 'six rows roll as six').toBe(gridFrom([2027, 1, 3], 0, 6));
   await page.getByTestId('cal-prev').click();
-  expect(await gridDates(page), 'the button').toBe(gridFrom(DEC));
+  await expect.poll(() => gridDates(page), { message: 'the button' }).toBe(gridFrom(DEC));
   await spin(page, 3, 100);
   expect(await heading(page)).toBe('Jan 2027');
   await page.getByRole('button', { name: 'Today', exact: true }).click();
-  expect(await gridDates(page), 'Today').toBe(gridFrom(DEC));
+  await expect.poll(() => gridDates(page), { message: 'Today' }).toBe(gridFrom(DEC));
   await expect(day).toHaveText('Wednesday, Dec 16');
   await notch(page, 100);
   const box = (await page.getByTestId('cal-grid').boundingBox())!;
@@ -301,6 +304,7 @@ test('from a rolled grid: Week view, a narrow window, a reload and midnight', as
   expect(await gridDates(page)).toBe(gridFrom(DEC, 1));
   await page.getByRole('button', { name: 'Today', exact: true }).click();
   await expect(day).toHaveText('Thursday, Dec 17');
+  await page.clock.resume();
   await notch(page, 100);
   await page.clock.pauseAt(new Date(2026, 11, 17, 23, 59, 0));
   await page.clock.runFor(3 * 60_000);
