@@ -92,8 +92,24 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
     await check('calendar, the grid rolled a week');
     await page.getByRole('button', { name: 'Today', exact: true }).click();
     await page.getByTestId('dp-ev-body').first().click();
-    await check('calendar, an event open');
+    await check('calendar, an event open'); // its row marked in the sidebar's navigator, its lines tinted in the grid
+    await expect(page.getByTestId('wide-navigator').locator('[data-testid="nav-event"][aria-current="true"]')).toHaveCount(1);
     await page.keyboard.press('Escape');
+    // The navigator: both halves of its switch focused and chosen, then a group's arrow and name, and a row.
+    await page.getByTestId('tab-habits').focus();
+    for (const [id, what] of [['nav-by-week', 'grouping by week'], ['nav-by-calendar', 'grouping by calendar'], ['nav-folder-fold', "a group's arrow"], ['nav-folder', 'a group'], ['nav-event', 'an event']] as const) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByTestId(id).first()).toBeFocused();
+      await check(`calendar, ${what} focused in the navigator`);
+    }
+    await page.getByTestId('nav-by-calendar').click();
+    await check('calendar, the events by calendar');
+    await page.getByTestId('nav-by-calendar').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('nav-by-week')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await check('calendar, the chosen grouping focused');
+    await page.getByTestId('nav-by-week').click();
     await page.getByTestId('pick-calendar').click();
     await check('calendar, the calendar list');
     await page.keyboard.press('Escape');

@@ -4,7 +4,7 @@
  * navigator lists and takes the jumps asked of it; the shell only finds it a
  * place. The section of the list in view is held here and not in the screen's
  * state: it changes as the list scrolls, and only the two rows concerned may
- * redraw for it.
+ * redraw for it. On the Calendar it is the open event instead.
  *
  * `asked` counts the jumps: the shell drops a typed search on one, or its
  * results would cover the list (as opennote.ts does for a note).
@@ -58,9 +58,13 @@ export const useHoldsCurrent = (rows: readonly { key: string }[]): boolean =>
 
 export function jumpTo(to: Jump) {
   if (!jumper) return;
+  putSearchAway();
+  jumper(to);
+}
+/** For a click in the navigator that shows something on the page: a typed search's results would cover it. */
+export function putSearchAway() {
   asked++;
   tell();
-  jumper(to);
 }
 export const useNavAsks = (): number => useSyncExternalStore(subscribe, () => asked);
 

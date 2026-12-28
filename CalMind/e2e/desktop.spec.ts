@@ -349,8 +349,15 @@ test('the sidebar: section buttons at 17 with counts at 14, and a place under th
       }
     }
   }
-  // What to show is chosen in the rainbow menus now; the sidebar lists neither calendars nor folders.
-  for (const words of ['Calendars', 'Reminder lists', 'All lists', 'Personal']) await expect(sidebar.getByText(words, { exact: true })).toHaveCount(0);
+  // What to show is chosen in the rainbow menus now: on no section has the sidebar a list to tick. A calendar's or a
+  // folder's name is in the navigator alone, where it heads what is on it.
+  for (const key of ['reminders', 'calendar', 'notes', 'habits']) {
+    await page.getByTestId(`tab-${key}`).click();
+    for (const words of ['Calendars', 'Reminder lists', 'All lists']) await expect(sidebar.getByText(words, { exact: true })).toHaveCount(0);
+    await expect(sidebar.getByRole('checkbox')).toHaveCount(0);
+    const named = sidebar.getByText('Personal', { exact: true });
+    await expect(named).toHaveCount(await navigator.getByTestId('nav-folder').getByText('Personal', { exact: true }).count());
+  }
 
   // The rule runs edge to edge under the last button, and the place below it takes the rest of the height.
   const side = (await sidebar.boundingBox())!;

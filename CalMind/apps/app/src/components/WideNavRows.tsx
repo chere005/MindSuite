@@ -6,7 +6,8 @@
  *
  * Indents follow AgentSuite's lists.md: from the heading's arrow, its square
  * 16 right and its name 30 right; a row's words 6 past that name, and 6 more a
- * level down. Focus rings go inside: rows stand 2 apart.
+ * level down. An event's mark stands under its heading's square, or with no
+ * square under the arrow. Focus rings go inside: rows stand 2 apart.
  */
 import React, { useEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -118,8 +119,8 @@ export function NavRow({ testID, label, edge, lead, level = 1, on, fold, onPress
   edge?: string | number | null;
   /** A mark before the words (an event's colour). */
   lead?: React.ReactNode;
-  /** 2 for what is listed under a row. */
-  level?: 1 | 2;
+  /** 0 under a heading with no square, 2 for what is listed under a row. */
+  level?: 0 | 1 | 2;
   on: boolean;
   /** An arrow of its own that opens what is under it. */
   fold?: Fold;
@@ -130,8 +131,8 @@ export function NavRow({ testID, label, edge, lead, level = 1, on, fold, onPress
     <View ref={row} collapsable={false} style={s.row}>
       {fold && <Arrow testID="nav-section-fold" fold={fold} label={`${fold.open ? 'Hide' : 'Show'} notes in ${label}`} style={s.rowArrow} />}
       <Pressable testID={testID} accessibilityRole="button" aria-current={on ? 'true' : undefined} onPress={onPress}
-        style={({ pressed }) => [s.rowMain, on && s.rowOn, level === 2 ? s.level2 : s.level1, pressed && !on && s.pressed]}>
-        {lead}
+        style={({ pressed }) => [s.rowMain, on && s.rowOn, s[`level${level}`], lead !== undefined && s[`lead${level}`], pressed && !on && s.pressed]}>
+        {lead !== undefined && <View style={s.lead}>{lead}</View>}
         <Text numberOfLines={1} style={[s.rowText, on && s.textOn, on && s.rowTextOn]}>{label}</Text>
         <Edge text={edge} on={on} />
       </Pressable>
@@ -156,8 +157,14 @@ const s = themed(() => StyleSheet.create({
   // On the button, whose focus ring is the same curve: on the row behind it the two would be drawn one over the other.
   rowOn: { backgroundColor: T.accentSoft },
   rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34, paddingRight: 10, borderRadius: 17, outlineOffset: -2, userSelect: 'none' },
+  level0: { paddingLeft: 26 },
   level1: { paddingLeft: 46 },
   level2: { paddingLeft: 52 },
+  // The words stay where they were; the mark takes the room before them, centred in 20.
+  lead: { width: 20, alignItems: 'center' },
+  lead0: { paddingLeft: 0, gap: 6 },
+  lead1: { paddingLeft: 16, gap: 10 },
+  lead2: { paddingLeft: 24 },
   rowText: { color: T.text, fontSize: 16, lineHeight: 24, flex: 1, minWidth: 0 },
   rowTextOn: { fontWeight: '600' },
   textOn: { color: T.text },

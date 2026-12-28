@@ -48,8 +48,65 @@ export async function seedNavigator(page: Page): Promise<string> {
   return user;
 }
 
+/** A Tuesday; the grid of its month is five whole weeks, December 28 to January 31. */
+export const AHEAD_TODAY = new Date(2026, 0, 6, 10);
+export const LONG_CALENDAR = 'Work and everything the office plans for us';
+export const LONG_EVENT = 'Quarterly planning review with the whole regional leadership team';
+/** Seeded as if long ago: the page's clock stands at AHEAD_TODAY, and what is edited there must be the newer. */
+const LONG_AGO = Date.UTC(2025, 11, 1);
+
+/** What every group of the Calendar's navigator holds, on AHEAD_TODAY. The rainbow menu hides one calendar. */
+export const AHEAD_EVENTS: [id: string, calendar: 'home' | 'work' | 'away', payload: Record<string, unknown>][] = [
+  ['past', 'home', { text: 'Old thing', date: '2026-01-02' }],
+  ['lake', 'home', { text: 'Trip to the lake', date: '2026-01-05', endDate: '2026-01-07' }],
+  ['dentist', 'home', { text: 'Dentist', date: '2026-01-08', time: '11:00' }],
+  ['haircut', 'home', { text: 'Haircut', date: '2026-01-11', time: '15:00' }],
+  ['board', 'work', { text: 'Board meeting', date: '2026-01-13', time: '09:00' }],
+  ['review', 'work', { text: LONG_EVENT, date: '2026-01-20', time: '14:00' }],
+  ['ski', 'home', { text: 'Ski weekend', date: '2026-01-30', endDate: '2026-02-02' }],
+  ['fair', 'home', { text: 'School fair', date: '2026-02-10' }],
+  ['wedding', 'home', { text: 'Wedding', date: '2027-03-06' }],
+  ['standup', 'work', { text: 'Standup', date: '2025-11-03', time: '09:30', repeat: { n: 1, unit: 'week' } }],
+  ['payroll', 'work', { text: 'Payroll', date: '2025-12-15', repeat: { n: 1, unit: 'month' } }],
+  ['sight', 'away', { text: 'Out of sight', date: '2026-01-09' }],
+];
+
+/** An account with those events, on the Calendar with the clock at AHEAD_TODAY. `write` is another device of the same account. */
+export async function seedAhead(page: Page, events = AHEAD_EVENTS) {
+  await page.clock.install({ time: AHEAD_TODAY });
+  const user = uniqueUser('ah');
+  await enroll(page, user);
+  const token = await bearer(page.request, user);
+  let have: Rec[] = [];
+  await expect.poll(async () => { have = await sync(page, token, []); return have.some((r) => r.type === 'calendar'); }, { timeout: 20_000 }).toBe(true);
+  const home = have.find((r) => r.type === 'calendar')!;
+  const calendars = { home: home.id, work: 'aheadwork', away: 'aheadaway' };
+  const event = (id: string, calendar: keyof typeof calendars, payload: Record<string, unknown>, updated = LONG_AGO): Rec =>
+    ({ id: `ahead${id}`, type: 'event', updated, payload: { time: null, repeat: null, ord: `a${id}`, calendarId: calendars[calendar], ...payload } });
+  await sync(page, token, [
+    { id: calendars.work, type: 'calendar', updated: LONG_AGO, payload: { name: LONG_CALENDAR, color: '#f0b429', ord: 'y' } },
+    { id: calendars.away, type: 'calendar', updated: LONG_AGO, payload: { name: 'Put away', color: '#888888', ord: 'z' } },
+    { id: 'prefs_calendar', type: 'pref', updated: LONG_AGO, payload: { ...have.find((r) => r.id === 'prefs_calendar')?.payload, lastView: 'all', hidden: [calendars.away] } },
+    ...events.map(([id, calendar, payload]) => event(id, calendar, payload)),
+  ]);
+  await page.reload();
+  await expect(page.getByTestId('tab-calendar')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('tab-calendar').click();
+  return { user, calendars, event, write: (recs: Rec[]) => sync(page, token, recs), have: () => sync(page, token, []) };
+}
+
+/** The groups as drawn, each by its name with its rows' words. */
+export const aheadGroups = (page: Page) => page.getByTestId('wide-navigator').evaluate((nav) => {
+  const groups: string[][] = [];
+  for (const el of nav.querySelectorAll('[data-testid="nav-folder"], [data-testid="nav-event"]')) {
+    const words = [...el.querySelectorAll('div[dir]')].map((x) => x.textContent).join(' | ');
+    if (el.getAttribute('data-testid') === 'nav-folder') groups.push([words]); else groups.at(-1)!.push(words);
+  }
+  return groups;
+});
+
 /** A row or heading of the navigator, by its whole name. */
-export const navRow = (page: Page, id: 'nav-folder' | 'nav-section' | 'nav-note', name: string) =>
+export const navRow = (page: Page, id: 'nav-folder' | 'nav-section' | 'nav-note' | 'nav-event', name: string) =>
   page.getByTestId('wide-navigator').getByTestId(id).filter({ has: page.getByText(name, { exact: true }) });
 /** The highlighted row. */
 export const navCurrent = (page: Page) => page.getByTestId('wide-navigator').locator('[aria-current="true"]');

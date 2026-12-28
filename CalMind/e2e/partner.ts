@@ -18,8 +18,8 @@ export async function sync(page: Page, token: string, changes: Rec[]) {
   return body.changes ?? [];
 }
 
-/** A partner whose reminders folder is shared with `page`'s account: the handshake the app makes. */
-export async function partnerOf(browser: Browser, page: Page, user: string) {
+/** A partner whose reminders folder is shared with `page`'s account: the handshake the app makes. With `events`, their calendar too, holding those. */
+export async function partnerOf(browser: Browser, page: Page, user: string, events: Record<string, unknown>[] = []) {
   const context = await browser.newContext();
   const other = await context.newPage();
   const otherUser = uniqueUser('llb');
@@ -52,7 +52,10 @@ export async function partnerOf(browser: Browser, page: Page, user: string) {
   const record = all.find((r) => r.type === 'share')!;
   const sel = (record.payload.sel ?? {}) as Record<string, Record<string, string[]>>;
   const noted = { id: rid('pn'), type: 'section', updated: Date.now(), payload: { name: 'Letters and lists we keep meaning to finish writing together', folderId: theirs.id, ord: 'a5' } };
-  await sync(other, token, [noted, { ...record, updated: Date.now(), payload: { ...record.payload, notefolders: [theirs.id],
-    sel: Object.fromEntries(Object.entries(sel).map(([who, one]) => [who, { ...one, notefolders: [theirs.id] }])) } }]);
+  const calendar = all.find((r) => r.type === 'calendar')!;
+  const more = { notefolders: [theirs.id], ...(events.length > 0 ? { calendars: [calendar.id] } : {}) };
+  const theirEvents = events.map((payload, i) => ({ id: rid('pe'), type: 'event', updated: Date.now(), payload: { time: null, repeat: null, calendarId: calendar.id, ord: `a${i}`, ...payload } }));
+  await sync(other, token, [noted, ...theirEvents, { ...record, updated: Date.now(), payload: { ...record.payload, ...more,
+    sel: Object.fromEntries(Object.entries(sel).map(([who, one]) => [who, { ...one, ...more }])) } }]);
   await context.close();
 }

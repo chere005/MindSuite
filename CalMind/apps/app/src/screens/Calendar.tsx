@@ -56,7 +56,7 @@ import { CalendarPick, useCalendarView } from '../components/CalendarPick';
 import { CalendarImport } from '../components/CalendarImport';
 import { CalGlyph, ChefHatGlyph, PageGlyph, TickBoxGlyph } from '../components/KindIcons';
 import { type ItemKind } from '../components/ItemModal';
-import { ItemSheet, ReadOnlySheet, type ReadOnlyView } from '../components/DetailPane';
+import { ItemSheet, ReadOnlySheet, useDetail, type ReadOnlyView } from '../components/DetailPane';
 import { useWide } from '../components/WideFrame';
 import { setRestingPane, type RestingPane } from '../components/restpane';
 import { PaneCard } from '../components/PaneCard';
@@ -66,6 +66,7 @@ import { DOW_H, WideMonth, WEEKDAYS, type CellLine } from '../components/WideMon
 import { useSwipeLeft } from '../components/swiperow';
 import { wheelRoller, wheelStepper } from '../components/wheelstep';
 import { publishShowDate } from '../components/calgrid';
+import { useEventNav } from '../components/WideEventNav';
 import { BalancedRow } from '../components/BalancedRow';
 import { CHEVRON, Chevron } from '../components/Chevron';
 import { completedLabel, ReminderCheck } from '../components/ReminderCheck';
@@ -659,6 +660,24 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
     setDay(d);
     setModal({ mode: 'edit', kind, rec });
   };
+  // The open event, however it was opened: the sidebar marks its row, the grid every line of it. Asked of the pane, which
+  // keeps the item open when this screen is made anew (a window crossing the wide width).
+  const { item: openItem } = useDetail();
+  const openEvent = openItem?.type === 'edit' && openItem.props.kind === 'event' ? openItem.props.rec?.id ?? null : null;
+  const aheadOf = useMemo(() => [
+    { recs, calendars: visibleCals },
+    { recs: sharedRecs, calendars: visibleShared, prefix: 'sh:', from: sharedPartnerLabel ?? sharedPartner ?? undefined },
+  ], [recs, visibleCals, sharedRecs, visibleShared, sharedPartnerLabel, sharedPartner]);
+  const goTo = (d: string) => { setDay(d); showDate(d); };
+  useEventNav({
+    on: wide, sources: aheadOf, today, openId: openEvent, onDay: goTo,
+    onOpen: (id, d) => {
+      const rec = [...recs, ...sharedRecs].find((r): r is Rec<'event'> => r.id === id && r.type === 'event');
+      // Open already, it stays as it is, with what was typed in it.
+      if (rec && id !== openEvent) openEdit(d, 'event', rec);
+      goTo(d);
+    },
+  });
   const dateWord = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   /** An imported event has no record; this names its row in the day card. */
   const subRow = (o: (typeof subOccs)[number]) => `sub:${o.subId}:${o.occ.uid}:${o.occ.time ?? ''}`;
@@ -1181,7 +1200,7 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
       ) : (
       <>
       {wide ? (
-        <View ref={wheelHost} testID="cal-wheel" style={s.wideGridCap}><WideMonth cells={cells as string[]} ym={ym} day={day} today={today} weekMode={weekMode} lines={cellLines} onDay={setDay} panHandlers={gridPan.panHandlers} /></View>
+        <View ref={wheelHost} testID="cal-wheel" style={s.wideGridCap}><WideMonth cells={cells as string[]} ym={ym} day={day} today={today} weekMode={weekMode} lines={cellLines} picked={openEvent && `e${openEvent}`} onDay={setDay} panHandlers={gridPan.panHandlers} /></View>
       ) : (
       <View testID="cal-grid" style={s.grid} {...gridPan.panHandlers}>
         {WEEKDAYS.map((w, i) => (
