@@ -11,6 +11,8 @@
 // Usage: electron chromium.cjs <bundle.js> <photo.jpg> <out.png> <sideways.jpg> <out.json>
 'use strict';
 const { app, BrowserWindow } = require('electron');
+// An uncaught error ends the test with its message. Electron's own answer is an error box, with a ding, that waits for a click.
+process.on('uncaughtException', error => { console.error(error); app.exit(1); });
 const { readFileSync, writeFileSync } = require('node:fs');
 
 const [bundle, photo, outPng, sideways, outJson] = process.argv.slice(-5);
