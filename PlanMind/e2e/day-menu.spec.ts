@@ -20,7 +20,7 @@ test('a desktop keeps both controls on the Schedule heading, shows no corner wor
   const head = page.locator('.day-sechead');
   await expect(head.locator('.day-calbtn')).toBeVisible();
   await expect(head.locator('.day-half')).toBeVisible();
-  await expect(page.locator('.day-corner')).toHaveCount(0);
+  await expect(page.locator('.day-half')).toHaveCount(1);
   await expect(page.locator('#day-tools')).toBeHidden();
   await expect(page.locator('#menu')).toBeHidden();
   // Hiding the sidebar leaves the choices where they are.

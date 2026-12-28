@@ -25,19 +25,19 @@ Feel free to deploy this on your own website, build and deploy the iOS version, 
 
 Categories with lines under them. Adjust an allocation and see its target, spent and remaining.
 
-<picture><img src="docs/screenshots/acctmind-budget-mobile.png" width="320" alt="Budget"></picture>
+<picture><img src="docs/screenshots/acctmind-budget-mobile.webp" width="320" alt="AcctMind: a monthly budget, with what is assigned, spent and left in each category"></picture>
 
 ### Transactions
 
 Income and expenses by account, with dates, categories, balances and cleared status.
 
-<picture><img src="docs/screenshots/acctmind-transactions-mobile.png" width="320" alt="Transactions"></picture>
+<picture><img src="docs/screenshots/acctmind-transactions-mobile.webp" width="320" alt="AcctMind: transactions in a checking account and on a card"></picture>
 
 ### Add a transaction
 
 Name, date, category, description, amount.
 
-<picture><img src="docs/screenshots/acctmind-add-transaction-mobile.png" width="320" alt="Add a transaction"></picture>
+<picture><img src="docs/screenshots/acctmind-add-transaction-mobile.webp" width="320" alt="AcctMind: a new transaction, with its name, date, category and amount"></picture>
 
 ## Notes
 

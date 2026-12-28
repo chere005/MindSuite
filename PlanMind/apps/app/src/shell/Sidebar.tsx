@@ -20,7 +20,7 @@ const LOGO = require('../../assets/icon.png');
 export const drawerWidth = (width: number) => Math.min(width * 0.86, 290);
 
 /**
- * The sidebar: the view switch, the month and its Today, the 15-row date list, the phone's Day schedule choices and the two people.
+ * The sidebar: the view switch, the month and its Today, the 15-row date list, the phone's CalMind events switch and the two people.
  * On a desktop it stands at the left (hidden by the top bar's button); on a phone it is the drawer that slides over the page.
  */
 export function Sidebar({ phone, open, close, collapsed = false, slide, shown: drawn }: {
@@ -29,7 +29,7 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
   slide?: Animated.Value; shown?: boolean;
 }) {
   const ctx = useCtx();
-  const tools = useUi();
+  useUi();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const sideWidth = useSidebarWidth(width);
@@ -109,15 +109,6 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
         {rows}
       </ScrollView>
       {showTools && <Box id="day-tools" className="drawer-day" role="group" aria-label="Schedule" style={s.tools}>
-        <Txt className="drawer-day-label" style={s.headingText}>Schedule</Txt>
-        <Box className="view-switch" role="group" aria-label="Part of the day" style={[s.switch, { marginBottom: 2 }]}>
-          {(['am', 'pm'] as const).map(h => (
-            <Btn key={h} data={{ half: h }} aria={{ pressed: String(tools.half === h) }} style={[s.switchBtn, { minHeight: 44 }, tools.half === h && s.switchOn]}
-              onPress={() => { close(); ui.setHalf(h); announce(`${h === 'pm' ? 'PM' : 'AM'}: the schedule shows ${h === 'pm' ? '9p to 7a' : '7a to 9p'}.`); }}>
-              <Txt style={[s.switchText, { fontSize: 13 }, tools.half === h && { color: T.text }]}>{h.toUpperCase()}</Txt>
-            </Btn>
-          ))}
-        </Box>
         <Btn id="calmind-switch" className="drawer-switch" role="switch" aria={{ checked: String(!ctx.state.calmindHidden) }} style={s.drawerSwitch}
           onPress={() => { const next = ctx.state.calmindHidden; close(); void ctx.state.setCalmindHidden(!ctx.state.calmindHidden); announce(`CalMind events ${next ? 'shown' : 'hidden'}.`); }}>
           <Icon name="calmind" color={T.dim} />

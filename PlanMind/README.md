@@ -2,10 +2,14 @@
 
 A private shared planner for two people, part of [MindSuite](../README.md). Any other MindSuite account gets a solo planner of its own.
 
+<picture><img src="docs/screenshots/planmind-day.webp" width="800" alt="PlanMind: one day with a schedule, priorities, to-dos and a note"></picture>
+
 ## Platforms
 
 - Web, iOS and Android
 - macOS, Windows and Linux through [MindSuite Desktop](../Desktop/README.md)
+
+<picture><img src="docs/screenshots/planmind-day-mobile.webp" width="320" alt="PlanMind: the same day on a phone"></picture>
 
 ## Key features
 

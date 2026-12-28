@@ -108,17 +108,17 @@ export function Shell() {
 function Banner({ phone }: { phone: boolean }) {
   const ctx = useCtx(['status', 'data', 'busy', 'closed']);
   const message = ctx.state.error;
-  // On a phone the banner lies over the date toolbar's date and its arrows, under the bar's menu and picker (#146): the AM/PM switch, the lane
+  // On a phone the banner lies over the date toolbar's date and its arrows, under the bar's menu and picker (#146), and ends before the AM/PM switch: it, the lane
   // names and the panel stay in sight, and nothing moves. Its place is that stretch of the toolbar as drawn now (the DOM app's seatBanner).
   const slot = useRef<View>(null);
   const [seat, setSeat] = useState<{ top: number; left: number; right: number } | null>(null);
   useLayoutEffect(() => {
     if (!isWeb || !phone || !message) { setSeat(null); return; }
     const place = () => {
-      const nav = document.querySelector<HTMLElement>('.phone-nav'), here = slot.current as unknown as HTMLElement | null;
+      const nav = document.querySelector<HTMLElement>('.phone-nav'), half = nav?.querySelector<HTMLElement>('.day-half'), here = slot.current as unknown as HTMLElement | null;
       if (!nav || !here || !nav.getClientRects().length) { setSeat(null); return; }
       const n = nav.getBoundingClientRect(), p = here.getBoundingClientRect();
-      const next = { top: Math.round(n.top - p.top), left: Math.round(n.left - p.left), right: Math.round(p.right - n.right) };
+      const next = { top: Math.round(n.top - p.top), left: Math.round(n.left - p.left), right: Math.round(p.right - (half ? half.getBoundingClientRect().left - 6 : n.right)) };
       setSeat(was => (was && was.top === next.top && was.left === next.left && was.right === next.right ? was : next));
     };
     place();

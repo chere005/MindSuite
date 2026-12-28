@@ -1,7 +1,7 @@
 import { RING, ringPad } from '../ring';
 import type React from 'react';
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { dayLabel, shiftPeriod, type View as PlanView } from '@planmind/core';
 import { weekRange } from '../dates';
 import { useCtx, type PanelContext } from '../store';
@@ -10,10 +10,12 @@ import { Box, Btn, Dom, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { ListPicker } from '../picker/ListPicker';
 import { DateSheet } from '../components/DateSheet';
+import { HALF_WIDTH, HalfSwitch } from './HalfSwitch';
 import { Settings } from './Settings';
 import { ACCOUNT_MANAGED_FACE, ACCOUNT_MANAGED_LABEL, AccountMenu, TopBarFrame, useAccountManaged, useBarTitleSize, type AccountMenuItem, type TopBarColors } from '../components/SuiteTopBar';
 import { signOut, accountHref, webSignOutForm } from '../session';
 import { SIGN_OUT } from '@planmind/core';
+import { useUi } from '../ui-state';
 
 const MODES: Record<PlanView, string> = { day: 'Daily planner', week: 'Weekly planner', month: 'Monthly planner' };
 const BACK_LABEL: Record<PlanView, string> = { day: 'Day', week: 'Week', month: 'Month' };
@@ -26,7 +28,8 @@ const barColors = (): TopBarColors => ({ background: T.bg, surface: T.surface, l
 
 /**
  * The suite's app bar (CalMind's SuiteTopBar.tsx frame: identity, Back, the sidebar button, the status, the picker, the account), and on a
- * phone the date toolbar under it. The wrapper keeps the page's hooks (header.topbar, data-back) and the safe area; the frame draws the bar.
+ * phone the date toolbar under it (on the Day's Schedule tab with the AM | PM switch at its right end). The wrapper keeps the page's hooks
+ * (header.topbar, data-back) and the safe area; the frame draws the bar.
  */
 export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boolean; openDrawer: () => void; drawerOpen: boolean; topInset: number }) {
   const ctx = useCtx();
@@ -35,6 +38,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
   const back = ctx.backTo;
   const hidden = ctx.state.sidebar === 'hidden';
   const step = (amount: number) => ctx.go(shiftPeriod(ctx.date, amount, ctx.view));
+  const day = ctx.view === 'day', tab = useUi().tab('day');
   const left = <>
     {phone && <Btn id="menu" className="icon-button ms-app-icon mobile-only" label="Open menu" aria={{ controls: 'sidebar', expanded: String(drawerOpen) }} style={s.target} onPress={openDrawer}><Face><Icon name="menu" color={T.dim} /></Face></Btn>}
     {back && <Btn id="back-view" className="back-button ms-app-icon" label={`Back to ${back}`} style={s.target} onPress={() => {
@@ -62,6 +66,7 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
       </Box>
       {phone && <Box className="phone-toolbar mobile-only" style={s.toolbar}>
         <Box className="phone-nav" style={s.nav}>
+          <View style={s.navEnd} />
           <Btn id="pill-prev" className="icon-button" label={`Previous ${ctx.view}`} style={s.icon44} onPress={() => step(-1)}><Icon name="left" color={T.dim} /></Btn>
           <Btn id="date-pill" className="date-pill" label={`${pillLabel(ctx.view, ctx.date)}. ${CHOOSE[ctx.view]}`} aria={{ haspopup: 'dialog' }} style={s.pill} onPress={() => setSheet(true)}>
             <Box style={s.pillFace}><Txt style={s.pillText} numberOfLines={1}>{pillLabel(ctx.view, ctx.date)}</Txt></Box>
@@ -70,6 +75,8 @@ export function TopBar({ phone, openDrawer, drawerOpen, topInset }: { phone: boo
             onChange={(e: { target: HTMLInputElement }) => { if (e.target.value) { ctx.go(e.target.value, true); } }}
             style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', border: 0 }} />
           <Btn id="pill-next" className="icon-button" label={`Next ${ctx.view}`} style={s.icon44} onPress={() => step(1)}><Icon name="right" color={T.dim} /></Btn>
+          {/* The switch's place is kept on every tab of the Day, so the date stays where it is from tab to tab. */}
+          <View style={[s.navEnd, day && s.navSwitch]}>{day && !ctx.choresPage && tab === 'schedule' && <HalfSwitch />}</View>
         </Box>
       </Box>}
       {sheet && <DateSheet close={() => setSheet(false)} />}
@@ -147,10 +154,13 @@ const s = themed(() => StyleSheet.create({
   face: { width: 32, height: 32, borderRadius: 16, borderWidth: RING, borderColor: T.line, backgroundColor: T.surface, alignItems: 'center', justifyContent: 'center' },
   icon44: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   // One pixel down: the bar above is opaque to its last pixel, which lies over this row (its marginBottom), and it hid the pill's top line.
-  toolbar: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, minWidth: 0 },
-  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minWidth: 0, width: '100%' },
+  toolbar: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, minWidth: 0 },
+  // Its two ends share what the date leaves, so the date is in the middle; where that is less than the switch needs, it gives way to the left.
+  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, minWidth: 0, width: '100%' },
+  navEnd: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, alignItems: 'flex-end' },
+  navSwitch: { minWidth: HALF_WIDTH },
   // A 34 px face in a 44 px target, as the bar's round buttons are: its outline clears the bar's line above and the lane names below.
-  pill: { minHeight: 44, justifyContent: 'center', maxWidth: '70%' },
+  pill: { minHeight: 44, justifyContent: 'center', maxWidth: '70%', flexShrink: 1, minWidth: 0 },
   pillFace: { minHeight: 34, borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingHorizontal: ringPad(16), justifyContent: 'center', minWidth: 0 },
   pillText: { fontSize: 13, color: T.text },
 }));

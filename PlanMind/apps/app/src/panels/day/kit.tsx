@@ -30,11 +30,10 @@ export function Swatch({ color }: { color: Lane['color'] }) {
   return <Box className="day-sw" style={[ks.sw, { backgroundColor: tone(color).line }]} />;
 }
 
-/** The lane names row (aria-hidden); `corner` is a small word over the hour labels. */
-export function LaneHead({ lanes, phone, corner }: { lanes: readonly Lane[]; phone: boolean; corner?: string }) {
+/** The lane names row (aria-hidden). */
+export function LaneHead({ lanes, phone }: { lanes: readonly Lane[]; phone: boolean }) {
   return (
     <Box className="day-lanehead" data={{ n: lanes.length }} aria-hidden style={[ks.head, phone && ks.headPhone]}>
-      {corner ? <Txt className="day-corner" data={{ corner }} style={ks.corner}>{corner}</Txt> : null}
       {lanes.map(l => (
         <Box key={l.listId} className="day-lane" data={{ c: l.color }} style={ks.lane}>
           <Swatch color={l.color} />
@@ -61,7 +60,6 @@ export const ks = themed(() => StyleSheet.create({
   gone: { display: 'none' },
   head: { position: 'relative', flexDirection: 'row', gap: 4, paddingLeft: GUT, marginBottom: 4 },
   headPhone: { marginBottom: 2 },
-  corner: { position: 'absolute', left: 0, top: 0, width: GUT, fontSize: 11, fontWeight: '600', letterSpacing: 0.4, color: T.dim, pointerEvents: 'none' },
   lane: { flexGrow: 1, flexShrink: 1, flexBasis: 0, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   // The desktop's line is the font's own (the DOM app's line-height normal), the phone's 16px.
   laneName: { fontSize: 12, color: T.dim, flexShrink: 1, minWidth: 0, ...ellipsis },

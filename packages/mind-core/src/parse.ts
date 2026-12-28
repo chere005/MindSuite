@@ -6,6 +6,19 @@
  */
 
 const TIME_RE = /\b(\d{1,2})(?::(\d{2}))?\s*([apAP])\.?[mM]\.?\b/;
+/**
+ * The clock times that have names, in any case: "noon" and "midday" are 12pm,
+ * "midnight" is 12am, each with or without a 12 before it (the owner,
+ * 2026-12-27: "calmind should recognize noon or Noon are 12pm", "case
+ * shouldn't matter", "obviously midnight and similar"). Words, so a time
+ * written in figures on the same line outranks them: "High Noon 8pm" is at
+ * eight and keeps its name. The backslash keeps one a word anywhere
+ * ("\noon"). "morning", "tonight" and the like name no hour and stay text.
+ */
+const CLOCK_WORD = String.raw`(?:12\s*)?(?:noon|mid-?day|midnight)`;
+const CLOCK_WORD_RE = new RegExp(String.raw`\b${CLOCK_WORD}\b`, 'i');
+/** Which half of the day a named time is in: its hour is always 12. */
+const wordMeridiem = (word: string): 'a' | 'p' => (/night/i.test(word) ? 'a' : 'p');
 // No lookbehind (older Hermes lacks it): a leading (^|[^\d/]) group stands in for it.
 const DATE_RE = /(^|[^\d/])(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?(?![\d/])/;
 
@@ -61,7 +74,7 @@ export function assumeMeridiem(h: number): number {
  */
 const BARE_TIME_RE = /\b(\d{1,2}):(\d{2})\b/;
 
-/** Pull "2pm" / "2:30 pm" / "12:30" out; returns [cleanedText, 'HH:MM' | null]. */
+/** Pull "2pm" / "2:30 pm" / "12:30" / "noon" / "midnight" out; returns [cleanedText, 'HH:MM' | null]. */
 export function parseTimeFromText(text: string): [string, string | null] {
   const m = TIME_RE.exec(text);
   if (m) {
@@ -75,11 +88,16 @@ export function parseTimeFromText(text: string): [string, string | null] {
   }
   // Said without a meridiem. The hour picks its own half of the day.
   const b = BARE_TIME_RE.exec(text);
-  if (!b) return [text, null];
-  const h = parseInt(b[1]!, 10);
-  const min = parseInt(b[2]!, 10);
-  if (h > 23 || min >= 60) return [text, null];
-  return [lift(text, b.index, b[0].length), `${pad(assumeMeridiem(h))}:${pad(min)}`];
+  if (b) {
+    const h = parseInt(b[1]!, 10);
+    const min = parseInt(b[2]!, 10);
+    if (h > 23 || min >= 60) return [text, null];
+    return [lift(text, b.index, b[0].length), `${pad(assumeMeridiem(h))}:${pad(min)}`];
+  }
+  // Said as a word, and only when no figures said otherwise.
+  const word = CLOCK_WORD_RE.exec(text);
+  if (!word) return [text, null];
+  return [lift(text, word.index, word[0].length), wordMeridiem(word[0]) === 'a' ? '00:00' : '12:00'];
 }
 
 /**
@@ -104,7 +122,7 @@ export function parseClockField(text: string): string | null {
 }
 
 /**
- * A time RANGE — "9am-10am", "9–10am", "lunch 12-1pm", "3pm to 4:30pm".
+ * A time RANGE — "9am-10am", "9–10am", "lunch 12-1pm", "3pm to 4:30pm", "noon-1", "8pm-midnight".
  *
  * The owner, 2026-08-20, after the event Copy shipped a line the parser could not
  * read back: "add range parsing to time specifications everywhere". It goes
@@ -138,8 +156,11 @@ export function parseClockField(text: string): string | null {
  * number is a time in the Time and End FIELDS, where it cannot mean anything
  * else, and stays text in a line of prose. parseClockField() is that door.
  */
-const RANGE_RE =
-  /\b(\d{1,2})(?::(\d{2}))?\s*([apAP])?\.?[mM]?\.?\s*(?:-|–|—|to|until|till)\s*(\d{1,2})(?::(\d{2}))?\s*([apAP])?\.?[mM]?\.?\b/;
+// Either side may be a named time, which says its own half of the day and lends it like any other ("noon-1", "10-midnight").
+// Case is nothing here: "3PM TO 4PM" is the same range.
+// The name goes first: "12 noon" is one side, not a bare 12 with a word after it.
+const RANGE_SIDE = String.raw`(?:(${CLOCK_WORD})|(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?m?\.?)`;
+const RANGE_RE = new RegExp(String.raw`\b${RANGE_SIDE}\s*(?:-|–|—|to|until|till)\s*${RANGE_SIDE}\b`, 'i');
 
 const clampHM = (h: number, min: number, ap: 'a' | 'p'): string => {
   let hh = h;
@@ -152,16 +173,17 @@ const clampHM = (h: number, min: number, ap: 'a' | 'p'): string => {
 export function parseTimeRangeFromText(text: string): [string, string | null, string | null] {
   const m = RANGE_RE.exec(text);
   if (!m) return [text, null, null];
-  const h1 = parseInt(m[1]!, 10);
-  const n1 = m[2] ? parseInt(m[2], 10) : 0;
-  const a1 = m[3]?.toLowerCase() as 'a' | 'p' | undefined;
-  const h2 = parseInt(m[4]!, 10);
-  const n2 = m[5] ? parseInt(m[5], 10) : 0;
-  const a2 = m[6]?.toLowerCase() as 'a' | 'p' | undefined;
+  // Groups 1 to 4 are the start (a named time, or hour, minutes, a or p), 5 to 8 the end.
+  const h1 = m[1] ? 12 : parseInt(m[2]!, 10);
+  const n1 = m[3] ? parseInt(m[3], 10) : 0;
+  const a1 = (m[1] ? wordMeridiem(m[1]) : m[4]?.toLowerCase()) as 'a' | 'p' | undefined;
+  const h2 = m[5] ? 12 : parseInt(m[6]!, 10);
+  const n2 = m[7] ? parseInt(m[7], 10) : 0;
+  const a2 = (m[5] ? wordMeridiem(m[5]) : m[8]?.toLowerCase()) as 'a' | 'p' | undefined;
   // Both bare is a range only when both sides are written as clock times —
-  // see the note above. m[2] and m[5] are the two ':MM' groups.
+  // see the note above. m[3] and m[7] are the two ':MM' groups.
   const bothBare = !a1 && !a2;
-  if (bothBare && !(m[2] && m[5])) return [text, null, null];
+  if (bothBare && !(m[3] && m[7])) return [text, null, null];
   // A bare side may be an unambiguous 24-hour hour; a side wearing am/pm may not.
   const lo = bothBare ? 0 : 1;
   const hi = bothBare ? 23 : 12;

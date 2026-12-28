@@ -30,7 +30,7 @@ import { cls } from '../../web';
 /**
  * The Day's schedule (the DOM app's ScheduleSection, EventDrag, EventHandles, EventDelete and Gesture's bubble, on React Native):
  * - the 7a–7a planner day in an AM page (7a to 9p) and a PM page (9p to 7a), `ui.half`; a desktop has the AM/PM switch and the CalMind button on
- *   the Schedule heading's line, a phone has them in the drawer (the shell's Sidebar);
+ *   the Schedule heading's line, a phone the switch on the date row (the shell's HalfSwitch) and CalMind in the drawer (its Sidebar);
  * - half-hour creation slots (the tap's quarter hour decides the start, core slotStart and fitNewEntry), and in the Both view with the two lanes the
  *   width cut in thirds (left lane, an entry for both, right lane) with a hover ghost of what a tap would make;
  * - an entry edited where it stands: its title is the one field, its time is set by dragging the block or a start or end handle (or Alt+Up/Down,
@@ -97,11 +97,10 @@ function pendingCell(cell: EventCell, open: DaySession | null): EventCell {
 const listName = (ctx: PanelContext, id: string) => ctx.lists.find(l => l.id === id)?.name ?? 'That list';
 const openEvent = () => edits.current?.meta.kind === 'event' ? edits.current : null;
 
-/** The lane names row; `corner` is a small word over the hour labels (the half of the day the schedule shows, on a phone). */
-export function LaneHead({ lanes, corner = '', phone, barOver = false }: { lanes: readonly Lane[]; corner?: string; phone: boolean; barOver?: boolean }) {
+/** The lane names row. */
+export function LaneHead({ lanes, phone, barOver = false }: { lanes: readonly Lane[]; phone: boolean; barOver?: boolean }) {
   return (
     <Box className={`day-lanehead n${Math.min(Math.max(lanes.length, 1), 4)}`} aria-hidden style={[s.lanehead, phone && s.laneheadPhone, barOver && s.barOver]}>
-      {corner ? <Txt className="day-corner" data={{ corner }} style={s.corner}>{corner}</Txt> : null}
       {lanes.map(l => (
         <Box key={l.listId} className="day-lane" data={{ c: l.color }} style={s.lane}>
           <Tag tag="i" className="day-sw" style={[s.sw, { backgroundColor: tone(l.color).line }]} />
@@ -148,7 +147,7 @@ export function ScheduleSection() {
   const win: Win = WINDOWS[half];
   const seenHalf = useRef(ui.half);
   useEffect(() => ui.subscribe(() => {
-    // Another half asked for (the phone's menu): the entry being edited is saved first, as for the desktop switch.
+    // Another half asked for (the phone's switch): the entry being edited is saved first, as for the desktop switch.
     if (ui.half !== seenHalf.current) { seenHalf.current = ui.half; edits.current?.release?.(); }
   }), []);
   useEffect(() => { if (ui.half !== win.half) { seenHalf.current = win.half; ui.setHalf(win.half); } });
@@ -599,7 +598,7 @@ export function ScheduleSection() {
     },
   };
   const liveTarget = useRef(todoTarget); liveTarget.current = todoTarget;
-  // The other half's button turns the page under a held to-do (a desktop's switch; a phone has its switch in the drawer).
+  // The other half's button turns the page under a held to-do (a desktop's switch; a phone's is on the date row and registers its own, HalfSwitch).
   const turnSpots = { am: useTurnSpot('am', !phone && win.half !== 'am'), pm: useTurnSpot('pm', !phone && win.half !== 'pm') };
   useEffect(() => attachTodoDrop({
     land: (at, todo) => liveTarget.current.land(at, todo),
@@ -763,7 +762,6 @@ export function ScheduleSection() {
   const chips = alldayStrip(alldayCells(calAllDay, ctx.date, view.lanes), view.lanes.length);
   const who = (cell: EventCell) => cell.linked ? 'Both' : listName(ctx, cell.item.owners[0]!);
   const hourH = size.height / HOURS, laneW = size.width / Math.max(1, laneCount);
-  const corner = phone ? (win.half === 'am' ? 'AM' : 'PM') : '';
   const sessionKey = open?.key ?? '';
   // A drag's handlers keep their own state from the press to the release: they are made once per block and half (a draw in the middle of a
   // drag, a window that changes size, must not start them over). What they read of the page (ctx, the grid's box) they read live.
@@ -821,7 +819,7 @@ export function ScheduleSection() {
           </Box>
         </Box>}
       </Box>
-      <LaneHead lanes={view.lanes} corner={corner} phone={phone} barOver={barOver} />
+      <LaneHead lanes={view.lanes} phone={phone} barOver={barOver} />
       <AllDayStrip chips={chips} view={view} ctx={ctx} barOver={barOver} />
       {/* A phone's schedule is sized to its screen and never scrolls or bounces (a finger on it drags entries, not the grid). */}
       <ScrollView ref={timelineRef} style={[cls('day-timeline'), s.timeline, !phone && { minHeight: (isWeb ? 'min(308px, 50dvh)' : 308) as never }, phone && webOnly({ overflow: 'hidden' } as object)]} contentContainerStyle={[s.timelineContent, barOver && s.barOver]} onLayout={fitBar}

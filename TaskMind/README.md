@@ -2,6 +2,8 @@
 
 A private team task app, part of [MindSuite](../README.md).
 
+<picture><img src="docs/screenshots/taskmind-board.webp" width="800" alt="TaskMind: a board for the LoopMind project, with columns from To do to Done"></picture>
+
 ## Platforms
 
 - Web, iOS and Android
@@ -13,6 +15,8 @@ A private team task app, part of [MindSuite](../README.md).
 - Four roles: owner, admin, member and viewer.
 - Private projects that only their members can see.
 - Only people on the team get in; there is no public sign-up or sharing.
+
+<picture><img src="docs/screenshots/taskmind-task.webp" width="800" alt="TaskMind: one task open beside the board"></picture>
 
 ## Tech stack
 

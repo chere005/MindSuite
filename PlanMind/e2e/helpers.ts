@@ -261,27 +261,16 @@ export const draftSpan = (page: Page) => page.locator('.day-ev.day-editing[data-
 });
 
 /**
- * Chooses the AM or the PM page of the Day schedule (the AM and PM switch: on the Schedule heading's line on a desktop, in the menu behind the hamburger on
+ * Chooses the AM or the PM page of the Day schedule (the AM and PM switch: on the Schedule heading's line on a desktop, at the right end of the date row on
  * a phone). AM is the old day, 7a to 9p; PM is the night, 9p to 7a. The page opens on AM; a test that taps an hour of the other page calls this
  * first. The choice is kept while the page is open.
  */
 export async function showHalf(page: Page, half: 'am' | 'pm') {
-  // A phone has the switch in the menu behind the hamburger (choosing closes it); a desktop has it on the Schedule heading.
-  // Which of the two it is can only be told once the shell has drawn (right after a reload it has not).
-  await expect(page.locator('#sidebar .date-row.selected')).toBeAttached();
-  if (await page.locator('#menu').isVisible()) {
-    const sched = page.locator('.day-sched');
-    if ((await sched.getAttribute('data-half')) !== half) {
-      await page.locator('#menu').click();
-      await page.locator(`#sidebar [data-half=${half}]`).click();
-    }
-    await expect(sched).toHaveAttribute('data-half', half);
-    await expect(page.locator('#sidebar')).toBeHidden();
-    return;
-  }
+  // A phone has the switch on the date row, a desktop on the Schedule heading: the one .day-half on the page.
   const button = page.locator(`.day-half button[data-half=${half}]`);
   if ((await button.getAttribute('aria-pressed')) !== 'true') { await button.click(); }
   await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.day-sched')).toHaveAttribute('data-half', half);
 }
 
 // ---- a list that scrolls inside a panel: its keyboard rings and its place ----

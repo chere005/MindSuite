@@ -37,25 +37,25 @@ Use the calendar picker → **Manage calendars…** → **Import read-only calen
 
 Imports create separate calendar folders and leave your existing folders intact. Imported events refresh on foreground or every twenty minutes, with a cached copy for offline use. Rename, recolor, hide or remove the connection here; edit events in the original calendar. Google uses its iCal feed, so no Google Cloud project or OAuth setup is needed. CalDAV requires the server's cURL and DOM XML extensions. Connection details sync with your account and are encrypted at rest on the server, like the rest of the snapshot; local app storage contains the connection details.
 
-<picture><img src="docs/screenshots/calmind-dinner-calendar-mobile.png" width="320" alt="Calendar"></picture>
+<picture><img src="docs/screenshots/calmind-calendar-mobile.webp" width="320" alt="CalMind: a month on a phone, with one day's events listed below it"></picture>
 
 ### Reminders
 
-Home, errands and work to-dos, dated or not.
+Home and work to-dos, dated or not.
 
-<picture><img src="docs/screenshots/calmind-ingredient-prep-mobile.png" width="320" alt="Reminders"></picture>
+<picture><img src="docs/screenshots/calmind-reminders-mobile.webp" width="320" alt="CalMind: reminders in sections for home and work"></picture>
 
 ### Notes
 
 Reference notes and recipes, in folders.
 
-<picture><img src="docs/screenshots/calmind-notes-mobile.png" width="320" alt="Notes"></picture>
+<picture><img src="docs/screenshots/calmind-notes-mobile.webp" width="320" alt="CalMind: notes in folders, with a recipe shared from the meal app"></picture>
 
 ### Recipe editor
 
 Ingredients, quantities and steps. Recipes can be imported from a photo or a URL.
 
-<picture><img src="docs/screenshots/calmind-recipe-note-mobile.png" width="320" alt="Recipe editor"></picture>
+<picture><img src="docs/screenshots/calmind-recipe-note-mobile.webp" width="320" alt="CalMind: a ghormeh sabzi recipe open for editing, with measured ingredients"></picture>
 
 ## Notes
 

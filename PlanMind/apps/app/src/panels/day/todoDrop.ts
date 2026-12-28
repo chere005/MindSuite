@@ -16,7 +16,7 @@ import { turnAt as spotAt, type TurnTo } from './turnHit';
  *
  * Turning the page while the to-do is held: resting DWELL_MS on the phone's Schedule tab switches to it (the To-do tab's sections stay
  * mounted, hidden, while it is carried, so the pressed row and its pointer capture outlive the switch: `carrying`), and resting on the
- * other AM or PM button turns the half (the phone's AM/PM is in the drawer, out of reach while dragging). Those buttons register their own
+ * other AM or PM button turns the half (a desktop's on the Schedule heading, a phone's on the date row). Those buttons register their own
  * boxes (useTurnSpot: getBoundingClientRect on web, measureInWindow on native), so the same hit test (turnHit.ts) works on web and native.
  */
 export type TodoLike = { title: string; owners: Owners };

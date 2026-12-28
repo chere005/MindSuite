@@ -203,7 +203,7 @@ test.describe('Back to month, in a phone-sized page', () => {
   }
   const pill = (date: string) => dayLabel(date, { weekday: 'short', month: 'short', day: 'numeric' });
 
-  test('#menu stays at the left of the bar while Back is shown (the menu holds the Day\'s AM/PM and CalMind choices), Back stands right after it, finger-sized; Back returns to the Month', async ({ page }) => {
+  test('#menu stays at the left of the bar while Back is shown (the menu holds the Day\'s CalMind choice), Back stands right after it, finger-sized; Back returns to the Month', async ({ page }) => {
     await login(page);
     await expect(page.locator('#menu')).toBeVisible();
     const menuBox = (await page.locator('#menu').boundingBox())!;

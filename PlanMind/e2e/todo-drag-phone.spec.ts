@@ -97,6 +97,32 @@ test('a held to-do carried to the Schedule tab and let go on a slot there is a h
   } finally { await clearDay(owner, date); await owner.dispose(); }
 });
 
+test('a to-do carried to the Schedule tab and rested on PM turns the schedule, and lands on the night', async ({ page, baseURL }) => {
+  const owner = await apiLogin(baseURL!, OWNER), date = farDate(946);
+  await add(owner, todo(date, 'Night run'));
+  const posts = recordPosts(page);
+  try {
+    await login(page); await openDay(page, date); await showTodos(page);
+    const cdp = await page.context().newCDPSession(page);
+    const from = await middle(page, '.day-todo [data-row=todo] .day-task-title');
+    await touch(cdp, 'touchStart', from.x, from.y);
+    await page.waitForTimeout(550);
+    const tab = await middle(page, '.day-tab[data-tab=schedule]');
+    await slide(page, cdp, from, tab);
+    await expect(page.getByRole('tab', { name: 'Schedule', exact: true })).toHaveAttribute('aria-selected', 'true');
+    const pm = await middle(page, '.phone-toolbar .day-half [data-half=pm]');
+    await slide(page, cdp, tab, pm, 20);
+    await expect(page.locator('.day-sched')).toHaveAttribute('data-half', 'pm');
+    const to = await spot(page, 22 * 60 + 40);
+    await slide(page, cdp, pm, to, 12);
+    await expect(page.locator('.day-preview.day-todrop')).toHaveText('10:30p – 11p');
+    await touch(cdp, 'touchEnd');
+    await expect(page.getByRole('button', { name: `Night run, 10:30p to 11p, ${OWNER_NAME}`, exact: true })).toBeVisible();
+    expect(posts).toEqual([expect.objectContaining({ action: 'add', kind: 'event', date, owners: [OWNER], text: 'Night run', start: 1350, length: 30 })]);
+    await cdp.detach();
+  } finally { await clearDay(owner, date); await owner.dispose(); }
+});
+
 test('a to-do held over the Schedule tab and let go off the schedule writes nothing', async ({ page, baseURL }) => {
   const owner = await apiLogin(baseURL!, OWNER), date = farDate(945);
   await add(owner, todo(date, 'Pay rent'));
