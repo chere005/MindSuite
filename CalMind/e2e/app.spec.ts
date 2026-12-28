@@ -5,7 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
-import { doubleTap, freeze, pageWait, pushed } from './clock';
+import { doubleClick, freeze, pageWait, pushed } from './clock';
 
 
 /** A vertical drag in steps, from a grip, by a measured dy. */
@@ -1471,7 +1471,7 @@ test('the day panel cluster waits for a double-click, like the suite', async ({ 
   await page.getByText('Done', { exact: true }).click();
   await expect(page.getByText('two step')).toBeVisible();
   await expect(page.getByText('✎')).toBeHidden();
-  await doubleTap(page.getByText('two step'));
+  await doubleClick(page.getByText('two step'));
   await expect(page.getByText('✎')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByText('✎')).toBeHidden();
@@ -1522,7 +1522,7 @@ test('Notes can make a section at all — the folder head carries the +', async 
 test('a Notes section renames via double-click', async ({ page }) => {
   await signup(page);
   await page.getByTestId('tab-notes').click();
-  await doubleTap(page.getByTestId('nsec-name-General'));
+  await doubleClick(page.getByTestId('nsec-name-General'));
   const field = page.getByTestId('nsec-rename');
   await expect(field).toBeVisible();
   await field.fill('Stuff');
@@ -1576,7 +1576,7 @@ test('the item sheet dates a reminder from the calendar picker', async ({ page }
   await page.getByTestId('add-kind-reminder').click();
   await page.getByTestId('add-text').fill('call the vet');
   await page.getByText('Done', { exact: true }).click();
-  await doubleTap(page.getByText('call the vet'));
+  await doubleClick(page.getByText('call the vet'));
   await page.getByRole('button', { name: 'Edit' }).first().click();
 
   const tomorrow = new Date(Date.now() + 86_400_000);

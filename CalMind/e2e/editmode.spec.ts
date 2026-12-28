@@ -24,7 +24,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
-import { doubleTap, pageWait } from './clock';
+import { doubleClick, pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -124,7 +124,7 @@ test("a tap outside leaves the calendar day panel's edit mode", async ({ page })
 
   const controls = page.getByRole('button', { name: 'Duplicate' });
   await expect(controls, 'nothing parked before the gesture').toHaveCount(0);
-  await doubleTap(page.getByText('vet visit').first());
+  await doubleClick(page.getByText('vet visit').first());
   await expect(controls.first(), 'the day panel is in edit mode').toBeVisible({ timeout: 5_000 });
   await tapAway(page);
   await expect(controls, 'and a tap outside leaves it').toHaveCount(0);
@@ -199,7 +199,7 @@ test("entering the calendar day panel's edit mode does not move anything", async
 
   // A double-click is this panel's way in — see caldbltap.spec.ts. It arms edit
   // mode and opens nothing, so there is no sheet over what is being measured.
-  await doubleTap(page.getByText('vet visit').first());
+  await doubleClick(page.getByText('vet visit').first());
   await expect(page.getByRole('button', { name: 'Duplicate' }).first(), 'the panel is in edit mode')
     .toBeVisible({ timeout: 5_000 });
 

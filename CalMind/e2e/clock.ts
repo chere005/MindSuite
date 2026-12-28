@@ -21,15 +21,16 @@ export async function pushed(page: Page): Promise<void> {
 /** Stop the app's clock, so a window of its time (the 2 s grace after a tick) stays open until `page.clock.runFor`. `page.clock.install()` comes before the page loads. */
 export const freeze = (page: Page): Promise<void> => page.clock.pauseAt(new Date(Date.now() + 10_000));
 
-/**
- * Two real clicks that the app dates at the same instant: its double tap is two within 300 ms of `Date.now`. Not `dblclick()`:
- * that selects the word under it on the second press, and react-native-web drops a press whose selection is announced before
- * the release, as it is on a busy machine.
- */
-export async function doubleTap(at: Locator): Promise<void> {
+/** Run `press` with the page's `Date.now` standing still: the app's double tap is two presses within 300 ms of it, so they are one however far apart they arrive. */
+async function atOnce(at: Locator, press: () => Promise<void>): Promise<void> {
   const page = at.page();
   await at.evaluate(() => { const now = Date.now(); Object.assign(window, { realNow: Date.now }); Date.now = () => now; });
-  await at.click();
-  await at.click();
+  await press();
   await page.evaluate(() => { Date.now = (window as unknown as { realNow: () => number }).realNow; });
 }
+
+/** A mouse's double click, with the word selection its second press makes. */
+export const doubleClick = (at: Locator): Promise<void> => atOnce(at, () => at.dblclick());
+
+/** Two separate clicks, which select nothing: only for a name that can drop a double click's second press (habitedit.spec.ts says why). */
+export const doubleTap = (at: Locator): Promise<void> => atOnce(at, async () => { await at.click(); await at.click(); });

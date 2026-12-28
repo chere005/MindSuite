@@ -18,6 +18,10 @@ import { doubleTap } from './clock';
  *     tapping anywhere in the grid did nothing at all.
  *
  * Run at the desktop shell's window size, because that is where he found them.
+ *
+ * These tests use two separate clicks (doubleTap), so they are NOT proof that a real double click works here. On the web one
+ * can miss on a habit's name: its second press selects the word, and when that press has a real length react-native-web
+ * drops it. A known fault of the app, not fixed here. Every other name is tested with a real one (doubleClick).
  */
 async function habitsScreen(page: Page) {
   const user = `he${String(Date.now()).slice(-7)}`;
