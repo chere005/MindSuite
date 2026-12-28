@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { periodStart } from '../packages/core/src/planner';
 import { apiLogin, farDate, login, resetChores, resetPrefs, showTodos, todo, unique, type Api } from './helpers';
 import { OWNER } from './people';
+import { inQuiet } from './quiet';
 
 // #230: a check-off crosses the row out and moves it where done rows go in the frame of the tap, not when the last save returns. Every write is held at the
 // network until the test lets it go (an endless reply latency), so what shows before the first reply is what the person sees on a slow connection.
@@ -27,6 +28,15 @@ async function hold(page: Page): Promise<Held> {
     replies: () => replies, posts: () => posts, refuse: (code, body, upTo) => { refusal = { code, body, upTo }; },
   };
 }
+
+/** What a tap shows has 1.5 s to show, judged in quiet time (quiet.ts). A second run of the body starts on a fresh page, signed out. */
+let soon = 1500;
+const timed = (name: string, body: (on: { page: Page; baseURL: string | undefined }) => Promise<void>) => test(name, ({ context, baseURL }) => inQuiet(async judged => {
+  soon = judged ? 1500 : 20_000;
+  await context.clearCookies();
+  const page = await context.newPage();
+  try { await body({ page, baseURL }); } finally { await page.close(); }
+}));
 
 const THU = '2027-03-11';   // the 2nd Thursday of a Week A: Dishes is the first of the day's own chores (chores.spec.ts)
 
@@ -76,7 +86,7 @@ export function defineCheckoffNow(phone: boolean) {
   const state = async (api: Api, titles: string[]) => (await api.snapshot()).tasks.filter((t: { title: string }) => titles.includes(t.title)).sort((a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title)).map((t: { title: string; done: boolean }) => [t.title, t.done]);
 
   for (const scope of ['day', 'week'] as const) {
-    test(`${sized} ${scope}: a check-off is crossed out and sent to the done rows before any reply, an untick comes back, taps land on the row tapped`, async ({ page, baseURL }) => {
+    timed(`${sized} ${scope}: a check-off is crossed out and sent to the done rows before any reply, an untick comes back, taps land on the row tapped`, async ({ page, baseURL }) => {
       const { api, date, titles } = await seed(baseURL!, scope, 5);
       const [a, b, c, d, e] = titles as [string, string, string, string, string];
       await login(page); const held = await hold(page);
@@ -85,14 +95,14 @@ export function defineCheckoffNow(phone: boolean) {
       expect(await rows(page, scope, titles)).toEqual([[a, false], [b, false], [c, false], [d, false], [e, false]]);
       // The first tap: A is crossed out in the done rows, below every open row, while the write is still on its way.
       await press(circle(page, scope, a));
-      await expect.poll(() => rows(page, scope, titles), { timeout: 1500 }).toEqual([[b, false], [c, false], [d, false], [e, false], [a, true]]);
+      await expect.poll(() => rows(page, scope, titles), { timeout: soon }).toEqual([[b, false], [c, false], [d, false], [e, false], [a, true]]);
       expect(held.replies(), 'no reply has come').toBe(0);
       // The rows moved up: the next tap is on what is drawn at that place now, which is B (by its id, not by where A was).
       await press(circle(page, scope, b));
-      await expect.poll(() => rows(page, scope, titles), { timeout: 1500 }).toEqual([[c, false], [d, false], [e, false], [a, true], [b, true]]);
+      await expect.poll(() => rows(page, scope, titles), { timeout: soon }).toEqual([[c, false], [d, false], [e, false], [a, true], [b, true]]);
       // A tap on the crossed-out A reopens it: back among the open rows, above the done ones.
       await press(circle(page, scope, a));
-      await expect.poll(() => rows(page, scope, titles), { timeout: 1500 }).toEqual([[a, false], [c, false], [d, false], [e, false], [b, true]]);
+      await expect.poll(() => rows(page, scope, titles), { timeout: soon }).toEqual([[a, false], [c, false], [d, false], [e, false], [b, true]]);
       expect(held.replies(), 'still no reply').toBe(0);
       held.release();
       await expect.poll(async () => state(api, titles), { timeout: 8000 }).toEqual([[a, false], [b, true], [c, false], [d, false], [e, false]]);
@@ -102,14 +112,14 @@ export function defineCheckoffNow(phone: boolean) {
     });
   }
 
-  test(`${sized} day: a refused check-off is taken back alone, with its reason on the banner`, async ({ page, baseURL }) => {
+  timed(`${sized} day: a refused check-off is taken back alone, with its reason on the banner`, async ({ page, baseURL }) => {
     const { api, date, titles } = await seed(baseURL!, 'day', 3);
     const [a, b, c] = titles as [string, string, string];
     await login(page); const held = await hold(page);
     await openDay(page, date);
     await press(circle(page, 'day', a));
     await press(circle(page, 'day', b));
-    await expect.poll(() => rows(page, 'day', titles), { timeout: 1500 }).toEqual([[c, false], [a, true], [b, true]]);
+    await expect.poll(() => rows(page, 'day', titles), { timeout: soon }).toEqual([[c, false], [a, true], [b, true]]);
     // The server refuses the first write only: it is taken off again, alone (the second stays), and the reason is on the banner.
     held.refuse(400, { error: 'Refused for the test.', code: 'invalid' }, 1);
     held.release();
@@ -119,7 +129,7 @@ export function defineCheckoffNow(phone: boolean) {
     await api.dispose();
   });
 
-  test(`${sized} day: nothing is redrawn under a pressed pointer or a focused text field`, async ({ page, baseURL }) => {
+  timed(`${sized} day: nothing is redrawn under a pressed pointer or a focused text field`, async ({ page, baseURL }) => {
     const { api, date, titles } = await seed(baseURL!, 'day', 4);
     const [a, b, c, d] = titles as [string, string, string, string];
     await login(page); const held = await hold(page);
@@ -136,7 +146,7 @@ export function defineCheckoffNow(phone: boolean) {
     expect(await rows(page, 'day', titles)).toEqual([[a, false], [b, false], [c, false], [d, false]]);
     await add.evaluate(el => (el as HTMLElement).blur());
     // Blurring is a quiet moment: A is crossed out now.
-    await expect.poll(() => rows(page, 'day', titles), { timeout: 1500 }).toEqual([[b, false], [c, false], [d, false], [a, true]]);
+    await expect.poll(() => rows(page, 'day', titles), { timeout: soon }).toEqual([[b, false], [c, false], [d, false], [a, true]]);
     // A pressed pointer: the row under it is the same element until it is let go (the reply comes while it is down).
     const target = circle(page, 'day', c);
     const at = (await target.boundingBox())!;
@@ -160,14 +170,14 @@ export function defineCheckoffNow(phone: boolean) {
     await api.dispose();
   });
 
-  test(`${sized} day: a key held on a circle while a reply lands still acts on that circle`, async ({ page, baseURL }) => {
+  timed(`${sized} day: a key held on a circle while a reply lands still acts on that circle`, async ({ page, baseURL }) => {
     const { api, date, titles } = await seed(baseURL!, 'day', 4);
     const [a, b, c, d] = titles as [string, string, string, string];
     await login(page); const held = await hold(page);
     await openDay(page, date);
     await press(circle(page, 'day', a));
     await press(circle(page, 'day', c));
-    await expect.poll(() => rows(page, 'day', titles), { timeout: 1500 }).toEqual([[b, false], [d, false], [a, true], [c, true]]);
+    await expect.poll(() => rows(page, 'day', titles), { timeout: soon }).toEqual([[b, false], [d, false], [a, true], [c, true]]);
     // Space goes down on B; the first reply comes while it is down (the second write is still on its way): the circle is not replaced, so the release ticks B.
     await circle(page, 'day', b).focus();
     await circle(page, 'day', b).evaluate(el => { (el as HTMLElement & { heldKey?: boolean }).heldKey = true; });
@@ -180,7 +190,7 @@ export function defineCheckoffNow(phone: boolean) {
     await page.waitForTimeout(100);
     expect(await circle(page, 'day', b).evaluate(el => (el as HTMLElement & { heldKey?: boolean }).heldKey), 'releasing another key does not release Space').toBe(true);
     await page.keyboard.up('Space');
-    await expect.poll(() => rows(page, 'day', titles), { timeout: 1500 }).toEqual([[d, false], [a, true], [b, true], [c, true]]);
+    await expect.poll(() => rows(page, 'day', titles), { timeout: soon }).toEqual([[d, false], [a, true], [b, true], [c, true]]);
     held.release();
     await expect.poll(async () => state(api, titles), { timeout: 8000 }).toEqual([[a, true], [b, true], [c, true], [d, false]]);
     await api.dispose();
@@ -206,11 +216,16 @@ export function defineCheckoffNow(phone: boolean) {
         held.refuse(400, { error: 'Refused for the test.', code: 'invalid' }, 2);
         held.release();
         await expect.poll(() => held.replies()).toBe(2);
-        await target.evaluate((el, p) => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'pen', clientX: p.x, clientY: p.y })), point);
-        // A browser may dispatch the pen's compatibility click in a later task, as it does for touch.
-        await page.waitForTimeout(100);
-        expect(await target.evaluate(el => (el as HTMLElement & { penHeld?: boolean }).penHeld), 'the row stays under the pen until the click').toBe(true);
-        await page.evaluate(p => (document.elementFromPoint(p.x, p.y) as HTMLInputElement).click(), point);
+        // A browser may dispatch the pen's compatibility click in a later task, as it does for touch: here 100 ms later on the page's own timers, since
+        // the app waits 400 ms of them for it.
+        const kept = await target.evaluate(async (el, p) => {
+          el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'pen', clientX: p.x, clientY: p.y }));
+          await new Promise(done => setTimeout(done, 100));
+          const under = document.elementFromPoint(p.x, p.y) as HTMLInputElement & { penHeld?: boolean };
+          under.click();
+          return under.penHeld;
+        }, point);
+        expect(kept, 'the row stays under the pen until the click').toBe(true);
         await expect.poll(() => rows(page, 'day', titles)).toEqual([[a, false], [b, false], [c, false], [e, false], [d, true]]);
         await expect.poll(async () => state(api, titles)).toEqual([[a, false], [b, false], [c, false], [d, true], [e, false]]);
       } finally { held.release(); await api.dispose(); }
@@ -218,7 +233,7 @@ export function defineCheckoffNow(phone: boolean) {
   }
 
   if (phone) {
-    test(`${sized} day: a finger scrolling the list is not drawn under`, async ({ page, baseURL }) => {
+    timed(`${sized} day: a finger scrolling the list is not drawn under`, async ({ page, baseURL }) => {
       const { api, date, titles } = await seed(baseURL!, 'day', 13, 7);
       const [a, b] = titles as [string, string];
       await login(page); const held = await hold(page);
@@ -226,7 +241,7 @@ export function defineCheckoffNow(phone: boolean) {
       await expect(circle(page, 'day', a)).toBeVisible();
       await press(circle(page, 'day', a));
       await press(circle(page, 'day', b));
-      await expect.poll(() => rows(page, 'day', titles).then(r => r.slice(-2)), { timeout: 1500 }).toEqual([[a, true], [b, true]]);
+      await expect.poll(() => rows(page, 'day', titles).then(r => r.slice(-2)), { timeout: soon }).toEqual([[a, true], [b, true]]);
       const cdp = await page.context().newCDPSession(page);
       const list = page.locator('.day-tasks');
       const box = (await list.boundingBox())!, [x, y] = [box.x + box.width / 2, box.y + box.height - 30];
@@ -245,14 +260,14 @@ export function defineCheckoffNow(phone: boolean) {
       await api.dispose();
     });
 
-    test(`${sized} day: a tap whose press began before a refusal acts on the row pressed`, async ({ page, baseURL }) => {
+    timed(`${sized} day: a tap whose press began before a refusal acts on the row pressed`, async ({ page, baseURL }) => {
       const { api, date, titles } = await seed(baseURL!, 'day', 5);
       const [a, b, c, d, e] = titles as [string, string, string, string, string];
       await login(page); const held = await hold(page);
       await openDay(page, date);
       await press(circle(page, 'day', a));
       await press(circle(page, 'day', b));
-      await expect.poll(() => rows(page, 'day', titles), { timeout: 1500 }).toEqual([[c, false], [d, false], [e, false], [a, true], [b, true]]);
+      await expect.poll(() => rows(page, 'day', titles), { timeout: soon }).toEqual([[c, false], [d, false], [e, false], [a, true], [b, true]]);
       const at = (await circle(page, 'day', d).boundingBox())!, [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
@@ -263,13 +278,13 @@ export function defineCheckoffNow(phone: boolean) {
       await page.waitForTimeout(150);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       // The click belongs to D, the row pressed (by id), then the list is drawn again.
-      await expect.poll(() => rows(page, 'day', titles), { timeout: 3000 }).toEqual([[a, false], [b, false], [c, false], [e, false], [d, true]]);
+      await expect.poll(() => rows(page, 'day', titles), { timeout: 2 * soon }).toEqual([[a, false], [b, false], [c, false], [e, false], [d, true]]);
       await expect.poll(async () => state(api, titles), { timeout: 8000 }).toEqual([[a, false], [b, false], [c, false], [d, true], [e, false]]);
       await api.dispose();
     });
   }
 
-  test(`${sized} chores: a ticked chore is crossed out among the done rows before any reply, an untick comes back`, async ({ page, baseURL }) => {
+  timed(`${sized} chores: a ticked chore is crossed out among the done rows before any reply, an untick comes back`, async ({ page, baseURL }) => {
     const owner = await apiLogin(baseURL!, OWNER);
     await resetChores(owner, '2027-03');
     try {
@@ -285,10 +300,10 @@ export function defineCheckoffNow(phone: boolean) {
       const first = (await list('kind'))[0]!;
       expect(first).toEqual(['Dishes', 'open']);
       await press(dishes);
-      await expect.poll(async () => { const rows = await list('kind'); return rows[rows.length - 1]; }, { timeout: 1500 }).toEqual(['Dishes', 'done']);
+      await expect.poll(async () => { const rows = await list('kind'); return rows[rows.length - 1]; }, { timeout: soon }).toEqual(['Dishes', 'done']);
       expect(held.replies(), 'no reply has come').toBe(0);
       await press(page.locator('input.ch-circle[aria-label$=" Dishes"]'));
-      await expect.poll(async () => (await list('kind'))[0], { timeout: 1500 }).toEqual(['Dishes', 'open']);
+      await expect.poll(async () => (await list('kind'))[0], { timeout: soon }).toEqual(['Dishes', 'open']);
       held.release();
       await expect.poll(() => held.posts().length > 0 && held.replies() === held.posts().length, { timeout: 8000 }).toBe(true);
       await expect.poll(async () => (await owner.snapshot()).choreMarks.filter((m: { date: string; state: string }) => m.date === THU && m.state === 'done').length, { timeout: 8000 }).toBe(0);

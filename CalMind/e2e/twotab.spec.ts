@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 /**
  * TWO TABS, not two devices.
@@ -49,7 +50,7 @@ test('two offline tabs do not overwrite each other in the snapshot', async ({ pa
   await context.setOffline(true);
   await addReminder(page, 'written in tab A');
   await addReminder(tabB, 'written in tab B');
-  await page.waitForTimeout(1_500);
+  await Promise.all([pageWait(page, 1_500), pageWait(tabB, 1_500)]);   // both have stored their row
 
   // Tab B closes while still offline, so its own memory can never send its
   // row: whatever is in the shared snapshot IS the whole of what survives.

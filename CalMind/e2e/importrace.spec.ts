@@ -31,6 +31,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 const LD = JSON.stringify({
   '@context': 'https://schema.org',
@@ -65,17 +66,19 @@ test('a correction typed during an import lands on the line it was typed into', 
   await page.getByTestId('note-body-edit').fill('2 cups flour\n1 cup milk\n1. Mix it');
   await page.getByTestId('note-type').click();
   await page.getByText('Recipe', { exact: true }).last().click();
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
   const ings = () => page.getByTestId('ing-row').allTextContents().then(deIcon);
   await expect.poll(ings).toEqual(['flour2 cups', 'milk1 cup']);
 
-  // A slow fetch, so the import is guaranteed to land mid-edit rather than
+  // A held fetch, so the import is guaranteed to land mid-edit rather than
   // by luck. `ok: true` is what apiPost requires — without it the import
   // throws and this test silently proves nothing.
+  let land!: () => void;
+  const editing = new Promise<void>((r) => { land = r; });
   await page.route('**/api/**', async (route) => {
     const body = route.request().postData() ?? '';
     if (!body.includes('recipe_fetch')) return route.fallback();
-    await new Promise((r) => setTimeout(r, 3000));
+    await editing;
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -91,6 +94,7 @@ test('a correction typed during an import lands on the line it was typed into', 
   await page.waitForTimeout(300);
   await page.getByTestId('ing-row').nth(1).click();
   await page.getByTestId('ing-edit').fill('2 cups whole milk');
+  land();
 
   // The import lands here, prepending two ingredients under the open field.
   await expect

@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { periodStart } from '../packages/core/src/planner';
-import { apiLogin, farDate, isPhone, login, pickList, resetPrefs, showTodos, type Api } from './helpers';
+import { apiLogin, farDate, isPhone, login, pageWait, pickList, resetPrefs, showTodos, type Api } from './helpers';
 import { OWNER, OWNER_NAME, PARTNER } from './people';
 
 // Drag to reorder (#135, the owner 2026-11-29): Day to-dos, Day priorities, Week to-dos. A mouse presses and moves; a finger presses, holds
@@ -38,7 +38,7 @@ async function drag(page: Page, phone: boolean, from: Locator, to: Locator, dy =
   if (phone) {
     const cdp = await page.context().newCDPSession(page);
     await touch(cdp, 'touchStart', a.x, a.y);
-    await page.waitForTimeout(520);
+    await pageWait(page, 520);
     for (let i = 1; i <= steps; i++) { await touch(cdp, 'touchMove', a.x, a.y + ((b.y + dy - a.y) * i) / steps); await page.waitForTimeout(16); }
     await check?.();
     await touch(cdp, 'touchEnd');

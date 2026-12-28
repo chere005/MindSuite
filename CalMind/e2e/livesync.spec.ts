@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page, type Locator } from '@playwright/test';
 import { bearer, enroll } from './account';
 import { API, BASE } from './port';
+import { inQuiet } from './quiet';
 
 /**
  * Another device's change reaches an OPEN surface on its own, with no reload (the owner, 2026-12-18: "calmind hasn't
@@ -51,9 +52,13 @@ async function otherDevice(request: APIRequestContext, user: string) {
   };
   // The reader's own first reminder says where General is (starter sections are seeded per device and reach the server
   // with the first edit).
-  const all = await call({ action: 'sync', cursor: 0, changes: [] });
-  const anchor = all.changes.find((r) => r.type === 'reminder' && !r.deleted && r.payload.text === 'anchor');
-  expect(anchor, 'the reader\'s anchor reached the server').toBeDefined();
+  let all!: { cursor: number; changes: Rec[] };
+  let anchor: Rec | undefined;
+  await expect.poll(async () => {
+    all = await call({ action: 'sync', cursor: 0, changes: [] });
+    anchor = all.changes.find((r) => r.type === 'reminder' && !r.deleted && r.payload.text === 'anchor');
+    return anchor !== undefined;
+  }, { message: 'the reader\'s anchor reached the server', timeout: 20_000 }).toBe(true);
   const general = { id: anchor!.payload.sectionId as string, payload: { folderId: anchor!.payload.folderId } };
   let n = 0;
   return {
@@ -68,6 +73,8 @@ async function otherDevice(request: APIRequestContext, user: string) {
     },
   };
 }
+
+type Writer = Awaited<ReturnType<typeof otherDevice>>;
 
 /** How long until `row` is in the reader's DOM (drawn), from `since`. */
 async function arrival(row: Locator, since: number, within: number): Promise<number> {
@@ -84,8 +91,6 @@ async function reader(page: Page, user: string) {
   await page.getByTestId('rem-add-field').fill('anchor');
   await page.getByTestId('rem-add-field').press('Enter');
   await page.keyboard.press('Escape');
-  // Let that push land before the writer reads it.
-  await page.waitForTimeout(2_500);
 }
 
 const rowIn = (root: Page | ReturnType<Page['frameLocator']>, text: string) => root.getByTestId('rem-row').filter({ hasText: text });
@@ -97,57 +102,65 @@ test('focused, unfocused, hidden then shown: another device\'s write arrives wit
   const user = `ls${Date.now()}`.toLowerCase();
   await reader(page, user);
   const other = await otherDevice(page.request, user);
+  let round = 0;
+  await inQuiet((judged) => cadences(page, other, judged, ++round));
+});
+
+/** Every presence in turn; `round` keeps the rows of a second run apart from the first's. */
+async function cadences(page: Page, other: Writer, judged: boolean, round: number) {
+  const add = (text: string) => other.add(`${text} ${round}`), row = (text: string) => rowIn(page, `${text} ${round}`);
+  const within = (ms: number) => (judged ? bound(ms) : 45_000);
   const report: string[] = [];
 
   // Focused (the window someone is looking at): one probe interval (4 s) plus the sync.
   await setPresence(page, { focus: true, visible: true });
   await page.waitForTimeout(1_000);
-  let t = await other.add('while focused');
-  const focused = await arrival(rowIn(page, 'while focused'), t, bound(6_000));
+  let t = await add('while focused');
+  const focused = await arrival(row('while focused'), t, within(6_000));
   report.push(`focused ${focused} ms`);
 
   // Visible, not focused (beside the window in use): the 15 s cadence.
   await setPresence(page, { focus: false });
   await page.waitForTimeout(1_000);
-  t = await other.add('while unfocused');
-  const unfocused = await arrival(rowIn(page, 'while unfocused'), t, bound(17_000));
+  t = await add('while unfocused');
+  const unfocused = await arrival(row('while unfocused'), t, within(17_000));
   report.push(`visible, unfocused ${unfocused} ms`);
 
   // Hidden (another tab, minimised): nothing for a while, then shown is one round trip.
   await setPresence(page, { visible: false });
   await page.waitForTimeout(1_000);
-  t = await other.add('while hidden');
+  t = await add('while hidden');
   await page.waitForTimeout(3_000);
-  if (!MEASURE) await expect(rowIn(page, 'while hidden'), 'a hidden page does not chase every write').toHaveCount(0);
+  if (!MEASURE) await expect(row('while hidden'), 'a hidden page does not chase every write').toHaveCount(0);
   t = Date.now();
   await setPresence(page, { visible: true, focus: true });
-  const shown = await arrival(rowIn(page, 'while hidden'), t, bound(3_000));
+  const shown = await arrival(row('while hidden'), t, within(3_000));
   report.push(`hidden then shown ${shown} ms after showing`);
 
   // Focus without any visibility change (another window was in front): the focus event probes at once.
   await setPresence(page, { focus: false });
   await page.waitForTimeout(1_000);
-  t = await other.add('refocused');
+  t = await add('refocused');
   await page.waitForTimeout(1_500);
   t = Date.now();
   await page.evaluate(() => { (window as unknown as { __e2eFocus?: boolean }).__e2eFocus = true; window.dispatchEvent(new Event('focus')); });
-  const refocus = await arrival(rowIn(page, 'refocused'), t, bound(3_000));
+  const refocus = await arrival(row('refocused'), t, within(3_000));
   report.push(`refocused ${refocus} ms after focus`);
 
   // The network back: one probe at once.
   await setPresence(page, { focus: false });
   await page.context().setOffline(true);
   await page.waitForTimeout(500);
-  t = await other.add('back online');
+  t = await add('back online');
   await page.waitForTimeout(1_500);
   await page.context().setOffline(false);
   t = Date.now();
-  const online = await arrival(rowIn(page, 'back online'), t, bound(3_000));
+  const online = await arrival(row('back online'), t, within(3_000));
   report.push(`back online ${online} ms after the network`);
 
   test.info().annotations.push({ type: 'livesync', description: report.join('; ') });
   console.log(`livesync${MEASURE ? ' (measure)' : ''}: ${report.join('; ')}`);
-});
+}
 
 test('a MindSuite web shell pane (display:none iframe) shown again catches up in one round trip', async ({ page }) => {
   test.setTimeout(MEASURE ? 180_000 : 90_000);
@@ -167,18 +180,22 @@ test('a MindSuite web shell pane (display:none iframe) shown again catches up in
   await expect(frame.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await frame.getByTestId('tab-reminders').click();
   await page.waitForTimeout(2_000);
+  let round = 0;
+  await inQuiet((judged) => shownAgain(page, frame, other, judged, `framed write ${++round}`));
+});
 
+async function shownAgain(page: Page, frame: ReturnType<Page['frameLocator']>, other: Writer, judged: boolean, text: string) {
   // Another app's tab is chosen: this pane goes display:none. Its visibilityState stays 'visible'; only its 0x0 size says so.
   await page.evaluate(() => { (document.getElementById('cal') as HTMLIFrameElement).style.display = 'none'; });
   await page.waitForTimeout(1_000);
-  await other.add('framed write');
+  await other.add(text);
   await page.waitForTimeout(4_000);
-  if (!MEASURE) await expect(rowIn(frame, 'framed write'), 'a hidden pane does not poll at the focused rate').toHaveCount(0);
+  if (!MEASURE) await expect(rowIn(frame, text), 'a hidden pane does not poll at the focused rate').toHaveCount(0);
 
   // Back to the CalMind tab.
   const t = Date.now();
   await page.evaluate(() => { (document.getElementById('cal') as HTMLIFrameElement).style.display = 'block'; });
-  const shown = await arrival(rowIn(frame, 'framed write'), t, bound(3_000));
+  const shown = await arrival(rowIn(frame, text), t, judged ? bound(3_000) : 45_000);
   test.info().annotations.push({ type: 'livesync', description: `shell pane shown ${shown} ms` });
   console.log(`livesync${MEASURE ? ' (measure)' : ''}: shell pane shown ${shown} ms after showing`);
-});
+}

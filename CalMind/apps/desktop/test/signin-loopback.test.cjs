@@ -7,6 +7,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { checkUrl, listen, queryParam, validState } = require('../shell/signin-loopback.cjs');
+const { quiet } = require('../../../tools/quiet-time.cjs');
 
 const STATE = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ-_';
 const ORIGIN = 'https://seancheren.com';
@@ -24,6 +25,12 @@ function raw(port, text) {
   });
 }
 const get = (port, target) => raw(port, `GET ${target} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`);
+
+/** `run` resolves to the ms it took: judged in quiet time, or run unjudged and reported as skipped on a machine too busy to judge. */
+async function takesUnder(t, ms, run) {
+  const { skip } = await quiet(t.name, async () => { const took = await run(); assert.ok(took < ms, `took ${took} ms`); });
+  if (skip) { await run(); t.skip(skip); }
+}
 
 test('the state bounds', () => {
   assert.ok(validState(STATE));
@@ -89,21 +96,21 @@ test('an error return with our state is handed over too', async () => {
   assert.equal(await p.wait(), q);
 });
 
-test('cancel ends the wait quickly', async () => {
+test('cancel ends the wait quickly', t => takesUnder(t, 500, async () => {
   const p = await listen(STATE, { limitMs: 30_000 });
   const started = Date.now();
   setTimeout(() => p.cancel(), 150);
   assert.equal(await p.wait(), null);
-  assert.ok(Date.now() - started < 500);
-});
+  return Date.now() - started;
+}));
 
 test('the limit is a timeout', async () => {
   const p = await listen(STATE, { limitMs: 300 });
   await assert.rejects(p.wait(), { message: 'timeout' });
 });
 
-test('an idle connection cannot delay cancel or the overall timeout', async () => {
-  for (const cancel of [false, true]) {
+for (const cancel of [false, true]) {
+  test(`an idle connection cannot delay ${cancel ? 'cancel' : 'the overall timeout'}`, t => takesUnder(t, 700, async () => {
     const p = await listen(STATE, { limitMs: 300 });
     const idle = net.connect(p.port, '127.0.0.1', () => idle.write('GET /signin?state='));
     idle.on('error', () => {});
@@ -111,10 +118,11 @@ test('an idle connection cannot delay cancel or the overall timeout', async () =
     const started = Date.now();
     if (cancel) assert.equal(await p.wait(), null);
     else await assert.rejects(p.wait(), { message: 'timeout' });
-    assert.ok(Date.now() - started < 700, `idle connection delayed the outcome: ${Date.now() - started} ms`);
+    const took = Date.now() - started;
     idle.destroy();
-  }
-});
+    return took;
+  }));
+}
 
 test('a connection that says nothing, or junk, does not end the wait', async () => {
   const p = await listen(STATE, { limitMs: 15_000 });

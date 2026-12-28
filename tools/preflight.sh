@@ -110,7 +110,7 @@ node --test tools/test-check-hosted.mjs
 bash -n Desktop/tools/mac-sign-install.sh
 # The standalone CalMind desktop app (CalMind/apps/desktop): its unit tests (identity, handler, window, sign-in, release
 # tools, and the guard that it needs nothing of Desktop/) need no install; the release tools are syntax-checked
-(cd CalMind/apps/desktop && node --test test/*.test.cjs)
+(cd CalMind/apps/desktop && npm run -s check)
 for f in CalMind/apps/desktop/tools/*.cjs; do node --check "$f"; done
 for f in CalMind/apps/desktop/tools/*.sh; do bash -n "$f"; done
 sh tools/suite/check-plan.sh

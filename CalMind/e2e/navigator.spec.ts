@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bearer, sessionBearer } from './account';
+import { pageWait } from './clock';
 import { LONG_FOLDER, LONG_NOTE, LONG_SECTION, enlarge, navCurrent, navRow, seedNavigator } from './navhelpers';
 import { partnerOf, sync } from './partner';
 import { API } from './port';
@@ -74,22 +75,28 @@ test('Reminders: the folders and sections of the list, a click scrolls to one, a
   await expect(navCurrent(page)).toHaveText('Someday');
 
   // Scrolling moves the mark, there and back, and draws nothing in the list again.
-  await page.evaluate(() => {
-    const w = window as unknown as { __drawn: number };
-    w.__drawn = 0;
-    // React hands an element new props each time the screen that made it renders, whether or not they come out the same.
-    const props = () => [...document.querySelectorAll('[data-testid="wide-main"] [data-testid^="head-sec-"]')].map((el) => (el as unknown as Record<string, unknown>)[Object.keys(el).find((k) => k.startsWith('__reactProps$'))!]);
-    const before = props();
-    Object.assign(window, { __same: () => before.length > 8 && before.every(Boolean) && props().every((x, i) => x === before[i]) });
-    new MutationObserver((all) => { w.__drawn += all.length; }).observe(document.querySelector('[data-testid="wide-main"]')!, { subtree: true, childList: true, attributes: true, characterData: true });
-  });
-  const seen = new Set<string>();
-  for (let i = 0; i < 12; i++) { await wheelList(page, 120); await page.waitForTimeout(60); seen.add((await navCurrent(page).textContent())!); }
-  expect(seen.size, 'the mark passed through sections on the way').toBeGreaterThan(1);
-  await wheelList(page, -20_000);
-  await expect(navCurrent(page)).toHaveText(first!);
-  expect(await page.evaluate(() => (window as unknown as { __drawn: number }).__drawn), 'changes to the list while it scrolled').toBe(0);
-  expect(await page.evaluate(() => (window as unknown as { __same: () => boolean }).__same()), 'the list was never rendered again').toBe(true);
+  // The app's own sync draws the list too, every 30 s: a go that met one is followed by a second, which cannot.
+  for (let go = 1; go <= 2; go++) {
+    await page.evaluate(() => {
+      const w = window as unknown as { __drawn: number };
+      w.__drawn = 0;
+      // React hands an element new props each time the screen that made it renders, whether or not they come out the same.
+      const props = () => [...document.querySelectorAll('[data-testid="wide-main"] [data-testid^="head-sec-"]')].map((el) => (el as unknown as Record<string, unknown>)[Object.keys(el).find((k) => k.startsWith('__reactProps$'))!]);
+      const before = props();
+      Object.assign(window, { __same: () => before.length > 8 && before.every(Boolean) && props().every((x, i) => x === before[i]) });
+      new MutationObserver((all) => { w.__drawn += all.length; }).observe(document.querySelector('[data-testid="wide-main"]')!, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
+    const seen = new Set<string>();
+    for (let i = 0; i < 12; i++) { await wheelList(page, 120); await pageWait(page, 60); seen.add((await navCurrent(page).textContent())!); }
+    expect(seen.size, 'the mark passed through sections on the way').toBeGreaterThan(1);
+    await wheelList(page, -20_000);
+    await expect(navCurrent(page)).toHaveText(first!);
+    const { drawn, same } = await page.evaluate(() => { const w = window as unknown as { __drawn: number; __same: () => boolean }; return { drawn: w.__drawn, same: w.__same() }; });
+    if (go === 1 && (drawn > 0 || !same)) continue;
+    expect(drawn, 'changes to the list while it scrolled').toBe(0);
+    expect(same, 'the list was never rendered again').toBe(true);
+    break;
+  }
   // And that check can tell: a tick does render it.
   await page.getByTestId('rem-row').first().getByTestId('tick').click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __same: () => boolean }).__same())).toBe(false);
@@ -115,7 +122,7 @@ test('Reminders: the folders and sections of the list, a click scrolls to one, a
     while (!['auto', 'scroll'].includes(getComputedStyle(list).overflowY)) list = list.parentElement!;
     const slow = (to: ScrollToOptions) => {
       const from = list.scrollTop; const end = Math.min(to.top!, list.scrollHeight - list.clientHeight); const start = performance.now();
-      const step = () => { const part = Math.min(1, (performance.now() - start) / 2500); list.scrollTop = from + (end - from) * part; if (part < 1) requestAnimationFrame(step); else list.dataset.over = '1'; };
+      const step = () => { const part = Math.min(1, (performance.now() - start) / 2500); list.scrollTop = from + (end - from) * part; if (part < 1) setTimeout(step, 16); else list.dataset.over = '1'; };
       step();
     };
     list.scrollTop = 0;
@@ -123,7 +130,7 @@ test('Reminders: the folders and sections of the list, a click scrolls to one, a
   });
   await expect(navCurrent(page)).toHaveText(first!);
   await navRow(page, 'nav-section', 'Bookings').click();
-  await expect(page.locator('[data-over="1"]')).toHaveCount(1);
+  await expect(page.locator('[data-over="1"]')).toHaveCount(1, { timeout: 15_000 });
   await page.waitForTimeout(1300);
   await expect(navCurrent(page)).toHaveText('Bookings2');
   await page.evaluate(() => { const list = document.querySelector('[data-over="1"]') as unknown as Record<string, unknown>; delete list.scroll; });

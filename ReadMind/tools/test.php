@@ -279,7 +279,8 @@ putenv("READMIND_TEST_DATA=$dataDir");
 $sink = [0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'], 1 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w'], 2 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'w']];
 $p1 = proc_open([PHP_BINARY, '-S', "127.0.0.1:$MOCK", '-t', $mockRoot], $sink, $x1);
 // The app itself runs only behind the shared sign-in (the second half below); req() talks to that server.
-usleep(400000);
+for ($i = 0; $i < 200 && !($up = @fsockopen('127.0.0.1', $MOCK, $errno, $errstr, 0.2)); $i++) { usleep(25000); }
+if ($up) { fclose($up); }
 
 function req(string $method, string $path, array $post = [], array &$jar = [], array $extra = []): array
 {

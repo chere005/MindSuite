@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 /**
  * Adding and editing a habit on its own small screen, with a Frequency.
@@ -56,7 +57,7 @@ test('a habit is added on its own screen, with a frequency that sticks', async (
   // Enter edit mode the way the owner does: hold the habit.
   await page.getByText('Stretch').hover();
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
 
   await expect(

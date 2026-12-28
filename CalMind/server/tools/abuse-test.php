@@ -350,6 +350,7 @@ t('meetreq_mail: only the request owner mails a request\'s address; nobody may m
     call($S, ['action' => 'sync', 'cursor' => 0, 'changes' => [['id' => 'mrforged', 'type' => 'meetreq', 'updated' => 1, 'deleted' => false,
         'payload' => ['name' => 'x', 'email' => 'target@example.com', 'date' => '2030-01-01', 'time' => '10:00', 'status' => 'new']]]], $mal);
     eq(403, $mail($mal, ['to' => 'target@example.com', 'id' => 'mrforged'])['status'], 'a self-made meetreq record is not a licence');
+    wait_to($S, 'guest1@example.com', 1);
     wait_to($S, 'guest2@example.com', 1);
     usleep(500000);
     $after = delivered($S);
@@ -392,6 +393,7 @@ t('meetreq_mail: 3 per destination address per hour, however fast the owner\'s c
     $codes = [];
     for ($j = 0; $j < 6; $j++) { $codes[] = call($S, ['action' => 'meetreq_mail', 'to' => 'guest3@example.com', 'kind' => 'accepted', 'when' => '2026-11-16 4pm'], $own)['status']; }
     eq([200, 200, 200, 429, 429, 429], $codes);
+    wait_to($S, 'guest3@example.com', $base + 3);
     usleep(1500000);
     eq($base + 3, delivered($S)['guest3@example.com'] ?? 0, 'the guest got three, not six');
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pageWait } from './clock';
 import { AHEAD_EVENTS, LONG_CALENDAR, LONG_EVENT, aheadGroups, navCurrent, navRow, seedAhead } from './navhelpers';
 import { partnerOf } from './partner';
 
@@ -38,7 +39,7 @@ const shutMenu = async (page: Page) => {
 const notch = async (page: Page) => {
   await page.getByTestId('cal-wheel').hover({ position: { x: 200, y: 200 } });
   await page.mouse.wheel(0, 100);
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 };
 
 test('the events ahead are listed by week, or by calendar, and the choice and the folds are remembered', async ({ page }) => {

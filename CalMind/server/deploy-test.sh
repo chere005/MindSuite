@@ -231,6 +231,7 @@ if [ "$WEB" = 1 ]; then
       echo "full output: $GLOG" >&2
       exit 1
     fi
+    grep '^SKIPPED ' "$GLOG" || : # a time limit the machine was too busy to judge
     rm -f "$GLOG"
 
     # …AND WEBKIT, which this gate did not run. The suite exists because a

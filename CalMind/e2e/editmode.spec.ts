@@ -24,6 +24,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { doubleClick, pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -37,16 +38,16 @@ async function signup(page: Page): Promise<string> {
 async function longPress(page: Page, b: { x: number; y: number; width: number; height: number }) {
   await page.mouse.move(b.x + 15, b.y + b.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(700);
+  await pageWait(page, 700);
   await page.mouse.up();
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 }
 
 /** A tap on empty space well away from any row or control. */
 async function tapAway(page: Page) {
   const vp = page.viewportSize()!;
   await page.mouse.click(vp.width - 8, Math.round(vp.height * 0.75));
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 }
 
 async function makeReminder(page: Page) {
@@ -54,7 +55,7 @@ async function makeReminder(page: Page) {
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('rem-add-field').fill('feed the cat');
   await page.getByTestId('rem-add-field').press('Enter');
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 }
 
 async function makeNote(page: Page) {
@@ -62,7 +63,7 @@ async function makeNote(page: Page) {
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('note-title').fill('Pancakes');
   await page.getByTestId('note-back').click();
-  await page.waitForTimeout(400);
+  await pageWait(page, 400);
 }
 
 async function makeHabit(page: Page) {
@@ -70,7 +71,7 @@ async function makeHabit(page: Page) {
   await page.getByTestId(/^habit-add-/).first().click();
   await page.getByTestId('habit-name-field').fill('Stretch');
   await page.getByTestId('habit-save').click();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
 }
 
 async function makeDayRow(page: Page, text = 'vet visit') {
@@ -123,7 +124,7 @@ test("a tap outside leaves the calendar day panel's edit mode", async ({ page })
 
   const controls = page.getByRole('button', { name: 'Duplicate' });
   await expect(controls, 'nothing parked before the gesture').toHaveCount(0);
-  await page.getByText('vet visit').first().dblclick();
+  await doubleClick(page.getByText('vet visit').first());
   await expect(controls.first(), 'the day panel is in edit mode').toBeVisible({ timeout: 5_000 });
   await tapAway(page);
   await expect(controls, 'and a tap outside leaves it').toHaveCount(0);
@@ -198,7 +199,7 @@ test("entering the calendar day panel's edit mode does not move anything", async
 
   // A double-click is this panel's way in — see caldbltap.spec.ts. It arms edit
   // mode and opens nothing, so there is no sheet over what is being measured.
-  await page.getByText('vet visit').first().dblclick();
+  await doubleClick(page.getByText('vet visit').first());
   await expect(page.getByRole('button', { name: 'Duplicate' }).first(), 'the panel is in edit mode')
     .toBeVisible({ timeout: 5_000 });
 

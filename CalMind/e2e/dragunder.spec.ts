@@ -26,6 +26,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { freeze, pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -37,6 +38,7 @@ async function signup(page: Page): Promise<string> {
 
 test('a ticked row leaving mid-drag does not redirect the drag', async ({ page }) => {
   test.setTimeout(120_000);
+  await page.clock.install();
   await signup(page);
   await page.getByTestId('tab-reminders').click();
   // Added newest-first, so the list reads a b c d e f.
@@ -53,11 +55,12 @@ test('a ticked row leaving mid-drag does not redirect the drag', async ({ page }
   const bb = (await body.boundingBox())!;
   await page.mouse.move(bb.x + 20, bb.y + bb.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 
   const rows = page.getByTestId('rem-row');
+  await freeze(page);   // the grace cannot run out before the grip is held
   await rows.first().getByTestId('tick').click();            // 'a' — above 'c'
 
 
@@ -70,7 +73,8 @@ test('a ticked row leaving mid-drag does not redirect the drag', async ({ page }
   await page.mouse.move(x, y + 8);
   // The grace is two seconds from the tick; hold well past it so 'a' leaves
   // while this gesture is already measured and in flight.
-  await page.waitForTimeout(2600);
+  await page.clock.runFor(2600);
+  await page.clock.resume();
   await expect.poll(order).toEqual(['b', 'c', 'd', 'e', 'f']);
   await expect.poll(async () => {
     const held = (await rows.filter({ hasText: 'c' }).first().getByTestId('row-grip').boundingBox())!;
@@ -80,7 +84,7 @@ test('a ticked row leaving mid-drag does not redirect the drag', async ({ page }
   const f = (await rows.filter({ hasText: 'f' }).first().boundingBox())!;
   const targetY = (e.y + e.height / 2 + f.y + f.height / 2) / 2;
   for (let i = 1; i <= 6; i++) await page.mouse.move(x, y + ((targetY - y) * i) / 6);
-  await page.waitForTimeout(150);
+  await pageWait(page, 150);
   await page.mouse.up();
 
   await expect

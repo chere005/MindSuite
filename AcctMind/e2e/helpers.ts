@@ -33,11 +33,14 @@ export async function withStore(page: Page, raw: string): Promise<void> {
     [KEY, raw] as const,
   );
   await page.goto('./');
-  // A damaged store shows no tabs at all, so this is speculative and gets its
-  // own short timeout — a click on a control that has gone waits out the whole
-  // test budget and reads as a hang.
-  await page.getByTestId('tab-transactions').click({ timeout: 1500 }).catch(() => {});
+  // A damaged store shows no tabs at all, only its own screen; nor does the wide layout, which has its sidebar.
+  await expect(page.getByTestId(/^(tab-transactions|blocked|wide-sidebar)$/)).toBeVisible({ timeout: 20_000 });
+  const tab = page.getByTestId('tab-transactions');
+  if (await tab.isVisible()) await tab.click();
 }
+
+/** `ms` on the page's own timers: every timer the app set for sooner (the 350 ms hold) has fired, on a busy machine too, where page.waitForTimeout counts in the runner. */
+export const pageWait = (page: Page, ms: number): Promise<void> => page.evaluate((wait) => new Promise<void>((done) => { setTimeout(done, wait); }), ms);
 
 /**
  * Fill the add form and save. Leaves the date alone unless one is given.

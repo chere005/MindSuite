@@ -64,11 +64,9 @@ test('an up-swipe that STARTS on the legend does what one on the grid does', asy
   // which is what made this look like a responder problem for so long.
   const legend = (await page.getByTestId('cal-legend').boundingBox())!;
   await dragUp(page, { x: legend.x + legend.width / 2, y: legend.y + legend.height / 2 });
-  await page.waitForTimeout(400);
 
-  const rowsAfter = await page.getByTestId('cal-cell').count();
-  expect(
-    rowsAfter,
+  await expect.poll(
+    () => page.getByTestId('cal-cell').count(),
     'the swipe collapsed the month to a week, exactly as it does from the grid',
   ).toBeLessThan(rowsBefore);
 });
@@ -79,9 +77,10 @@ test('a DOWN swipe from the legend opens the month back up', async ({ page }) =>
   await calendarWithLegend(page);
 
   // Collapse first, from the grid, so there is something to open back up.
+  const month = await page.getByTestId('cal-cell').count();
   const grid = (await page.getByTestId('cal-grid').boundingBox())!;
   await dragUp(page, { x: grid.x + grid.width / 2, y: grid.y + grid.height / 2 });
-  await page.waitForTimeout(400);
+  await expect.poll(() => page.getByTestId('cal-cell').count()).toBeLessThan(month);
   const collapsed = await page.getByTestId('cal-cell').count();
 
   // Down, from the legend. This is the direction that travels AWAY from the
@@ -92,10 +91,9 @@ test('a DOWN swipe from the legend opens the month back up', async ({ page }) =>
   await page.mouse.down();
   for (let i = 1; i <= 8; i++) { await page.mouse.move(x, y + i * 12); await page.waitForTimeout(16); }
   await page.mouse.up();
-  await page.waitForTimeout(400);
 
-  expect(
-    await page.getByTestId('cal-cell').count(),
+  await expect.poll(
+    () => page.getByTestId('cal-cell').count(),
     'the month opens back up from a downward swipe begun on the legend',
   ).toBeGreaterThan(collapsed);
 });

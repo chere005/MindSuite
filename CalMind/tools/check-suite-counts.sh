@@ -76,11 +76,14 @@ cmp_count WebKit "$(claim WebKit)" "$(listed x playwright.webkit.config.ts)"
 # detached /bin/sh workers); those count towards the claim there and nowhere
 # else. A failed case still fails the suite itself, and a case that is deleted,
 # or skipped anywhere a POSIX host runs this, still shows up here as a loss.
+# Except a timing case skipped because the machine was too busy to judge it
+# (test.php's t_quiet()): that says nothing about the suite, so it counts.
 if ACT=$(handed "${CALMIND_COUNT_SERVER:-}"); then
   SKIP=$(handed "${CALMIND_COUNT_SERVER_SKIPPED:-}") || SKIP=0
 else
   _sum=$(php server/tools/test.php 2>&1 | grep -m1 -E '^[0-9]+ passed, [0-9]+ failed' || true)
   ACT=$(printf '%s' "$_sum" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+')
+  ACT=$((ACT + $(printf '%s' "$_sum" | grep -oE '[0-9]+ of them for load' | grep -oE '[0-9]+' || echo 0)))
   SKIP=$(printf '%s' "$_sum" | grep -oE '[0-9]+ skipped' | grep -oE '[0-9]+' || echo 0)
 fi
 case "$(uname -s)" in

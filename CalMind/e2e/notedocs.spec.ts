@@ -78,7 +78,11 @@ async function theme(page: Page, name: 'midnight' | 'sage') {
   await settings(page);
   await page.getByTestId(`theme-${name}`).click();
   // The pick redraws the app in its colours, which may close Settings with it.
-  await page.getByRole('button', { name: 'Done', exact: true }).last().click({ timeout: 1_500 }).catch(() => {});
+  const pick = page.getByTestId(`theme-${name}`);
+  await expect(async () => {
+    if (await pick.count()) await page.getByRole('button', { name: 'Done', exact: true }).last().click({ timeout: 1_500 });
+    await expect(pick).toHaveCount(0, { timeout: 1_500 });
+  }).toPass();
 }
 
 async function synced(page: Page) {

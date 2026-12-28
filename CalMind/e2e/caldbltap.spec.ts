@@ -26,6 +26,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { doubleClick } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -56,7 +57,7 @@ test('a double tap on a day-panel row opens edit mode', async ({ page }) => {
   // nothing about the gesture.
   await expect(editControls(page), 'edit mode is off to begin with').toHaveCount(0);
 
-  await page.getByText('vet appointment').dblclick();
+  await doubleClick(page.getByText('vet appointment'));
   await expect(editControls(page).first(), 'the row controls appear').toBeVisible({ timeout: 5_000 });
 });
 

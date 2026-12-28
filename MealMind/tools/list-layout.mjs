@@ -15,6 +15,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { API, APP, loadPlaywright, routeApi, signup, startServer, useTheme } from './round-check.mjs';
+import { yieldToQuiet } from '../../tools/quiet-time.cjs';
 
 const args = process.argv.slice(2), arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const SHOTS = arg('--shots') || '', LOOK = args.includes('--look');
@@ -346,6 +347,7 @@ async function main() {
       for (const theme of SHOTS ? ['midnight', 'sage'] : ['midnight']) {
         if (SHOTS) { await useTheme(page, theme); await page.waitForTimeout(1500); }
         for (const scale of theme === 'midnight' && !LOOK ? SCALES : [1]) {
+          await yieldToQuiet('list layout');
           await page.addInitScript((s) => { window.__fontScale = s; }, scale);
           where = `${width} x${scale}`;
           await (width < 900 ? phonePages : widePages)(page, scale, async (name) => {

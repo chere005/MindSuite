@@ -26,6 +26,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -57,8 +58,7 @@ test('a sideways swipe pages the week, and back again', async ({ page }) => {
   const start = await label(page);
 
   await swipe(page, -160);
-  const forward = await label(page);
-  expect(forward, 'swiping left moves the week on').not.toBe(start);
+  await expect.poll(() => label(page), { message: 'swiping left moves the week on' }).not.toBe(start);
 
   await swipe(page, 160);
   await expect.poll(() => label(page), { message: 'and swiping right comes back' }).toBe(start);
@@ -79,8 +79,7 @@ test('it pages MONTHS in month view, not weeks', async ({ page }) => {
   // The label is the month's name in this view, so a week-sized step would
   // leave it unchanged and this would fail — which is the point.
   await swipe(page, -160);
-  const next = await label(page);
-  expect(next, 'the month moved on').not.toBe(start);
+  await expect.poll(() => label(page), { message: 'the month moved on' }).not.toBe(start);
   await swipe(page, 160);
   await expect.poll(() => label(page), { message: 'and back' }).toBe(start);
 });
@@ -106,9 +105,9 @@ test('a VERTICAL drag still reorders (see the header: this does not pin the axis
   const fb = (await first.boundingBox())!;
   await page.mouse.move(fb.x + 10, fb.y + fb.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(600);
+  await pageWait(page, 600);
   await page.mouse.up();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 
   const grip = page.getByTestId('habit-grip').first();
   await expect(grip, 'edit mode really opened and the grips are there').toBeVisible();
@@ -123,7 +122,7 @@ test('a VERTICAL drag still reorders (see the header: this does not pin the axis
   // compares the dragged row's centre with the other rows' centres.
   const to = r1.y + r1.height / 2 + 10;
   for (let i = 1; i <= 8; i++) await page.mouse.move(x, y + ((to - y) * i) / 8);
-  await page.waitForTimeout(120);
+  await pageWait(page, 120);
   await page.mouse.up();
 
   await expect

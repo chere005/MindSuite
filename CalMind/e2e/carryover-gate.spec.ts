@@ -49,7 +49,7 @@ async function add(page: Page, kind: 'event' | 'reminder', line: string): Promis
   // Until a new account's first sync has answered there is no list to file into: the app says so and keeps the line
   // (quickaddload.spec.ts). So press Done as a person would, until the line is taken; one that never is fails here.
   await expect(async () => {
-    await page.getByText('Done', { exact: true }).click({ timeout: 1000 });
+    if (await page.getByTestId('add-text').count()) await page.getByText('Done', { exact: true }).click({ timeout: 1000 });
     await expect(page.getByTestId('add-text'), `"${line}" is filed and the Add screen closes`).toHaveCount(0, { timeout: 500 });
   }).toPass({ timeout: 15_000 });
   await page.getByTestId('tab-calendar').click();

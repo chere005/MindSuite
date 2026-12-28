@@ -15,6 +15,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -29,7 +30,7 @@ async function addRow(page: Page, line: string) {
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('rem-add-field').fill(line);
   await page.getByTestId('rem-add-field').press('Enter');
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 }
 
 /** A plain tap opens the field — NOT in edit mode (the owner, 2026-08-20: "tap to
@@ -52,7 +53,7 @@ test('edit mode does NOT retype: the row waits for the pencil there', async ({ p
   const b = (await body.boundingBox())!;
   await page.mouse.move(b.x + 15, b.y + b.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(700);
+  await pageWait(page, 700);
   await page.mouse.up();
   await expect(page.getByTestId('rem-pencil').first(), 'edit mode is armed').toBeVisible();
 

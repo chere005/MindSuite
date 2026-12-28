@@ -9,6 +9,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -34,9 +35,9 @@ test('a row arriving above mid-drag does not shorten or lose the drop', async ({
   const bb = (await body.boundingBox())!;
   await page.mouse.move(bb.x + 20, bb.y + bb.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 
   const rows = page.getByTestId('rem-row');
   const rowH = (await rows.nth(1).boundingBox())!.height;
@@ -63,9 +64,10 @@ test('a row arriving above mid-drag does not shorten or lose the drop', async ({
   }, { message: 'a synced insertion cannot move the held row, even without another pointer event' }).toBeLessThan(4);
 
   for (let i = 1; i <= 6; i++) await page.mouse.move(x, y + (i * rowH * 3.5) / 6);
-  await page.waitForTimeout(150);
-  const drawn = (await page.getByTestId('rem-row').filter({ hasText: 'b' }).first().getByTestId('row-grip').boundingBox())!;
-  expect(Math.abs(drawn.y + drawn.height / 2 - (y + rowH * 3.5)), 'the grip stays under the pointer when a row arrives above').toBeLessThan(4);
+  await expect.poll(async () => {
+    const drawn = (await page.getByTestId('rem-row').filter({ hasText: 'b' }).first().getByTestId('row-grip').boundingBox())!;
+    return Math.abs(drawn.y + drawn.height / 2 - (y + rowH * 3.5));
+  }, { message: 'the grip stays under the pointer when a row arrives above' }).toBeLessThan(4);
   await page.mouse.up();
   await expect
     .poll(order, { message: 'b moved past two rows', timeout: 10_000 })

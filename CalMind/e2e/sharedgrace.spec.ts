@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { freeze } from './clock';
 
 /**
  * The same two seconds, on a PARTNER's row.
@@ -67,7 +68,9 @@ test("a partner's ticked row lingers, then goes", async ({ browser }) => {
   const ctxB = await browser.newContext();
   const pageA = await ctxA.newPage();
   const pageB = await ctxB.newPage();
+  await pageB.clock.install();
   await share(pageA, pageB, 'collect the parcel');
+  await freeze(pageB);
 
   await pageB.getByTestId('shared-tick').first().click();
 
@@ -76,6 +79,7 @@ test("a partner's ticked row lingers, then goes", async ({ browser }) => {
   await expect(pageB.getByText('collect the parcel'), 'and the row holds its place').toBeVisible();
 
   // The half that makes the first half mean something: it does end.
+  await pageB.clock.resume();
   await expect(pageB.getByText('collect the parcel'), 'the row leaves when the grace expires').toHaveCount(0, {
     timeout: 10_000,
   });
@@ -90,21 +94,25 @@ test("tapping a partner's row again in the grace really un-ticks it for them", a
   const ctxB = await browser.newContext();
   const pageA = await ctxA.newPage();
   const pageB = await ctxB.newPage();
+  await pageB.clock.install();
   await share(pageA, pageB, 'book the ferry');
 
   // HOLD THE RE-PULL OPEN. Written first without this, and it passed with the
   // bug in place: a loopback server answers so fast that the record is already
   // back and correct before a second tap can be made, so the window this test
-  // exists for never opened. Delaying shared_pull inside the grace makes the
+  // exists for never opened. Holding shared_pull until the second tap makes the
   // stale window a fact rather than something to hope for — sharedfail.spec's
   // lesson, which forces its 403 rather than racing for it.
+  let answer!: () => void;
+  const untapped = new Promise<void>((r) => { answer = r; });
   await pageB.route('**/api/index.php*', async (route) => {
     if ((route.request().postData() ?? '').includes('"shared_pull"')) {
-      await new Promise((r) => setTimeout(r, 1_500));
+      await untapped;
     }
     await route.continue();
   });
 
+  await freeze(pageB);   // the second tap is inside the grace, however slow the machine
   await pageB.getByTestId('shared-tick').first().click();
   await expect(pageB.getByTestId('shared-tick').first().locator('svg path')).toBeVisible();
 
@@ -112,6 +120,8 @@ test("tapping a partner's row again in the grace really un-ticks it for them", a
   // still saying it is not done.
   await pageB.getByTestId('shared-tick').first().click();
   await expect(pageB.getByTestId('shared-tick').first().locator('svg path'), 'the tick comes off').toHaveCount(0);
+  await pageB.clock.resume();
+  answer();
   await pageB.waitForTimeout(3_000);
   await expect(pageB.getByText('book the ferry'), 'and it stays, being no longer done').toBeVisible();
 

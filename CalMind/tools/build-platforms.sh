@@ -613,7 +613,7 @@ if [ "$WANT_MAC" = 1 ]; then
   heavy_unlock
   sh tools/carryover-gate.sh --dist || { echo "carry-over gate failed — the desktop app was not built" >&2; exit 1; }
   # release:mac takes the heavy-build lock for its own build; publish and install are not heavy.
-  ( cd apps/desktop && npm ci --no-audit --no-fund && node --test test/*.test.cjs && npm run -s release:mac && npm run -s publish:mac && npm run -s install:mac ) \
+  ( cd apps/desktop && npm ci --no-audit --no-fund && npm run -s check && npm run -s release:mac && npm run -s publish:mac && npm run -s install:mac ) \
     || { echo "the CalMind desktop $DESKTOP_VERSION Mac release did not finish" >&2; exit 1; }
   echo "    CalMind desktop $DESKTOP_VERSION published and installed in /Applications"
 fi

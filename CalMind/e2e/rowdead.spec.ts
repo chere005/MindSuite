@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 /**
  * A row that looks tappable all over, and is not.
@@ -103,7 +104,7 @@ test('the whole height of a reminder row answers a long press', async ({ page })
   // only because the row itself is shorter.
   await page.mouse.move(mid.x, mid.y - 12);
   await page.mouse.down();
-  await page.waitForTimeout(600);
+  await pageWait(page, 600);
   await page.mouse.up();
 
   await expect(

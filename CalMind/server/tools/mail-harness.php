@@ -75,11 +75,24 @@ function mt_with(string $mode, string $tls, callable $fn, string $certcn = 'loca
 function mt_session(string $dir, int $n = 1): string { return (string) @file_get_contents("$dir/session.$n"); }
 function mt_log(string $dir): string { return (string) @file_get_contents("$dir/mail.log"); }
 
+/** Runs $fn, a send that must take under $limit seconds, in quiet time (tools/quiet-time.sh). A machine too busy to judge the time skips the limit alone: $fn's own checks always run. */
+function mt_under(float $limit, string $what, callable $fn): void
+{
+    global $unjudged;
+    $quiet = 'sh ' . escapeshellarg(dirname(__DIR__, 3) . '/tools/quiet-time.sh');
+    exec("$quiet begin " . getmypid() . ' ' . escapeshellarg($what), $said, $code);
+    $t = microtime(true);
+    try { $fn(); $took = microtime(true) - $t; } finally { if ($code !== 77) { exec("$quiet end " . getmypid()); } }
+    if ($code !== 77) { ok($took < $limit, "$what: took " . round($took, 1) . " s, the limit is $limit s"); return; }
+    $unjudged = ($unjudged ?? 0) + 1;
+    fwrite(STDERR, implode("\n", $said) . "\n");   // a release may send stdout away
+    echo '  SKIP ' . substr(implode(' ', $said), strlen('SKIPPED ')) . "\n";
+}
 
 /** Run every registered test, print the tally, exit 1 if any failed. */
 function mt_run(): void
 {
-    global $AREAS;
+    global $AREAS, $unjudged;
     $pass = $fail = 0;
     $only = (string) getenv('MAIL_TEST_ONLY');           // run just the tests whose name holds this text (spot checks, mutation runs)
     foreach ($AREAS as [$label, $fn]) {
@@ -87,6 +100,6 @@ function mt_run(): void
         try { $fn(); $pass++; echo "  ok   $label\n"; }
         catch (Throwable $e) { $fail++; echo "  FAIL $label\n       " . $e->getMessage() . "\n"; }
     }
-    echo "\n$pass passed, $fail failed\n";
+    echo "\n$pass passed, $fail failed" . ($unjudged ? ", $unjudged time limit(s) skipped for load" : '') . "\n";
     exit($fail ? 1 : 0);
 }

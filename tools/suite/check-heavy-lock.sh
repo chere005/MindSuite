@@ -17,7 +17,8 @@
 # Every case that touches a trap runs a second time under `set -e`, because
 # every caller does and a trap can trip errexit where nothing else would.
 #
-# About two and a half minutes, most of it the holds the cases wait out.
+# About three minutes, most of it the holds the cases wait out. With a word,
+# only the cases whose label has it: sh tools/suite/check-heavy-lock.sh quiet
 # Run it after any change to the helper; nothing in a lane runs it.
 set -e
 cd "$(dirname "$0")/../.."
@@ -25,6 +26,8 @@ HELPER="$(pwd)/CalMind/tools/heavy-lock.sh"
 [ -f "$HELPER" ] || { echo "check-heavy-lock: $HELPER is missing: nothing to prove" >&2; exit 1; }
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/heavylock.XXXXXX")
 KIDS=""
+# Nor the machine's own quiet time: these cases do not wait for a real timing test.
+MIND_QUIET_LOCK="$TMP/no-quiet"; export MIND_QUIET_LOCK; unset MIND_QUIET_IN
 # Holders a case left running (it failed half-way, or a broken copy never let
 # go) are killed on the way out, so no proof outlives this script.
 cleanup() {
@@ -34,6 +37,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+ONLY="${1:-}"
 PASS=0; FAIL=0; SKIP=0
 ok()  { PASS=$((PASS + 1)); printf '  \033[32m✓\033[0m %s\n' "$1"; }
 bad() { FAIL=$((FAIL + 1)); printf '  \033[31m✗\033[0m %s\n' "$1"; }
@@ -408,6 +412,43 @@ case_late_breaker() {
   [ ! -d "$W/lock" ] || why "the lock outlived its holders"
 }
 
+# While another process's timing test has quiet time, nobody takes the lock and
+# a holder's heavy_yield waits; both go on when it ends. A marker whose holder
+# died or ran out of time holds nobody, and neither does the script's own.
+case_quiet() {
+  sleep 60 & QP=$!; KIDS="$KIDS $QP"
+  _qs=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$QP" 2>/dev/null | sed 's/  */ /g; s/^ //; s/ $//') || _qs=""
+  printf '%s\t%s\t%s\tcost test\n' "$QP" "${_qs:--}" "$(($(date +%s) + 60))" >"$W/quiet"
+  MIND_QUIET_LOCK="$W/quiet" MIND_HEAVY_LOCK="$W/lock" "$2" -c '
+    . "$1"; heavy_lock builder || exit 9; echo held >"$2"; heavy_unlock' _ "$1" "$W/held" 2>"$W/err" &
+  WP=$!; KIDS="$KIDS $WP"
+  MIND_QUIET_LOCK="$W/quiet" MIND_HEAVY_LOCK="$W/lock2" "$2" -c '. "$1"; heavy_yield; echo on >"$2"' _ "$1" "$W/on" 2>/dev/null &
+  YP=$!; KIDS="$KIDS $YP"
+  sleep 2.5
+  [ ! -f "$W/held" ] || why "the lock was taken in another test's quiet time" || return 1
+  [ ! -f "$W/on" ] || why "heavy_yield did not wait" || return 1
+  grep -q 'waiting for a timing test to finish (cost test)' "$W/err" || why "the waiter did not say what for" || return 1
+  rm -f "$W/quiet"
+  waitpid "$WP" 6 || why "the lock was not taken once quiet time ended" || return 1
+  waitpid "$YP" 6 || why "heavy_yield did not go on" || return 1
+  # Its own quiet time, or that of the script that started it: no wait.
+  MIND_QUIET_LOCK="$W/quiet" MIND_HEAVY_LOCK="$W/lock" "$2" -c '
+    printf "%s\t-\t%s\tmine\n" "$$" "$(($(date +%s) + 60))" >"$MIND_QUIET_LOCK"
+    . "$1"; heavy_lock own || exit 9; heavy_unlock' _ "$1" 2>"$W/err" &
+  WP=$!; KIDS="$KIDS $WP"
+  waitpid "$WP" 6 || why "a script waited for its own quiet time" || return 1
+  # That script is gone now and its marker is not; then one that ran out.
+  sleep 0 & D=$!; wait "$D" || true
+  for m in "$D $(($(date +%s) + 60))" "$QP $(($(date +%s) - 1))"; do
+    if [ "$m" = "$D ${m#* }" ] && ! ps -o pid= -p $$ >/dev/null 2>&1; then continue; fi  # no ps -o: only time says
+    printf '%s\t-\t%s\told\n' "${m% *}" "${m#* }" >"$W/quiet"
+    MIND_QUIET_LOCK="$W/quiet" MIND_HEAVY_LOCK="$W/lock" "$2" -c '. "$1"; heavy_lock late || exit 9; heavy_unlock' _ "$1" 2>"$W/err" &
+    WP=$!; KIDS="$KIDS $WP"
+    waitpid "$WP" 6 || why "a marker nobody holds kept the lock waiting ($m)" || return 1
+  done
+  kill "$QP" 2>/dev/null || true
+}
+
 # ---------------------------------------------------------- the Ctrl-C driver
 # Ctrl-C has to be TYPED to be the real thing: a script's background job has
 # INT ignored from birth, so `kill -INT` from here proves nothing about a
@@ -455,12 +496,14 @@ elif ! $MIND_PYTHON -c 'import os, pty, termios; os.fork' >/dev/null 2>&1; then
   PTY=no
 fi
 prun() { # like run, but skipped where the Ctrl-C driver has no pty
+  case "$2" in *"$ONLY"*) ;; *) return 0 ;; esac
   if [ "$PTY" = yes ]; then run "$@"
   else skip "$2" "no pty for the Ctrl-C driver: $MIND_PYTHON has no pty, termios or fork"; fi
 }
 
 N=0
 run() { # run <expect: pass|fail> <label> <case> <helper> <shell>
+  case "$2" in *"$ONLY"*) ;; *) return 0 ;; esac
   N=$((N + 1)); W="$TMP/w$N"; mkdir -p "$W"; rm -f "$W/why"
   # The case's stderr is the shell's own chatter about the holders it killed
   # ("Killed: 9"), which is the point of those cases rather than news.
@@ -494,6 +537,9 @@ for SH in $SHELLS; do
   run pass "a background job holding it is not waved through"  case_shared_pid  "$HELPER" "$SH"
   run pass "asking twice without letting go is refused"        case_twice       "$HELPER" "$SH"
   run pass "no lock to create is a loud failure, not a wait"   case_blind       "$HELPER" "$SH"
+done
+for SH in $SHELLS; do
+  run pass "a timing test's quiet time is waited for, and only that ($SH)" case_quiet "$HELPER" "$SH"
 done
 run pass "an ownerless lock is taken after 10s (sh)"           case_ownerless   "$HELPER" sh
 
@@ -544,6 +590,9 @@ if ps -o pid= -p $$ >/dev/null 2>&1; then
 else
   skip "a start time in the caller's zone breaks a live lock" "this ps has no -o; the helper reads /proc"
 fi
+broken no-quiet '/^_hl_quiet() {$/a\
+  return 1' \
+  && run fail "a lock that ignores quiet time builds beside a timing test" case_quiet "$TMP/no-quiet.sh" sh
 broken no-reread 's/if \[ -d "\$HEAVY_LOCK" \] && \[ "\$_hl_bline" = "\$1" \]; then/if [ -d "$HEAVY_LOCK" ]; then/' \
   && run fail "a breaker that does not re-read the owner breaks a live one" case_late_breaker "$TMP/no-reread.sh" sh
 

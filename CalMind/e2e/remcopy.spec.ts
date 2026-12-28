@@ -16,6 +16,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -30,7 +31,7 @@ async function addRow(page: Page, line: string) {
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('rem-add-field').fill(line);
   await page.getByTestId('rem-add-field').press('Enter');
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 }
 
 /** Long-press a row: the way into edit mode, where the cluster lives. */
@@ -39,7 +40,7 @@ async function enterEdit(page: Page, text: string) {
   const b = (await body.boundingBox())!;
   await page.mouse.move(b.x + 15, b.y + b.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(700);
+  await pageWait(page, 700);
   await page.mouse.up();
   await expect(page.getByTestId('rem-pencil').first()).toBeVisible();
 }
@@ -143,7 +144,7 @@ test('an event row copies too, with its time range', async ({ page, context }) =
   const b = (await body.boundingBox())!;
   await page.mouse.move(b.x + 15, b.y + b.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(700);
+  await pageWait(page, 700);
   await page.mouse.up();
 
   const btn = page.getByTestId('dp-ev-copy').first();

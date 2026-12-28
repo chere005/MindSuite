@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { apiLogin, farDate, field, login, pickList, resetPrefs, restFinger, showHalf, type Api } from './helpers';
+import { apiLogin, farDate, field, lifted, login, pickList, resetPrefs, restFinger, showHalf, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 // Dragging an entry across the owner / Both / the partner with a finger (press and hold about 0.4 s, then move): in the Both view with the two lanes the
@@ -49,7 +49,7 @@ function finger(page: Page, cdp: CDPSession) {
   let at = { x: 0, y: 0 };
   return {
     /** Presses and waits for the lift (the hold is about 0.4 s). */
-    async hold(x: number, y: number) { at = { x, y }; await send('touchStart', x, y); await expect(moving(page)).toHaveCount(1, { timeout: 2000 }); },
+    async hold(x: number, y: number) { at = { x, y }; await send('touchStart', x, y); await lifted(page); },
     async to(x: number, y: number, steps = 16) {
       const from = at;
       for (let i = 1; i <= steps; i++) { await send('touchMove', from.x + ((x - from.x) * i) / steps, from.y + ((y - from.y) * i) / steps); await page.waitForTimeout(8); }

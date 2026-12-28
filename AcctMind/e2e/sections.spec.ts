@@ -7,14 +7,14 @@
  * code happens to hold.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { addTransaction, fresh, stored } from './helpers';
+import { addTransaction, fresh, pageWait, stored } from './helpers';
 
 /** A long press — 350ms is the suite's one threshold (core's LONG_PRESS_MS). */
 async function hold(page: Page, locator: ReturnType<Page['getByTestId']>) {
   const box = (await locator.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(500);
+  await pageWait(page, 500);
   await page.mouse.up();
 }
 

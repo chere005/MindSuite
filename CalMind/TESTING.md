@@ -1587,7 +1587,7 @@ temptation to report them was real:
   all (kill it hard — a plain pkill doesn't — and restart with `-gpu
   swiftshader_indirect`), and `expo run:android --device` wants the AVD
   NAME, not the adb serial.
-- **Desktop**: `apps/desktop` has its unit tests (`node --test test/*.test.cjs`: identity, page handler, window
+- **Desktop**: `apps/desktop` has its unit tests (`npm run check`: identity, page handler, window
   lockdown, sign-in loopback, release tools, and the guard that it needs nothing of `../Desktop`) and a hidden smoke
   (`node test/smoke.cjs [<packaged executable>]`: offline open, CSP, API through a loopback stand-in, no other network,
   navigation lockdown, the full sign-in round trip), run by CI on the packaged Windows and Linux builds. MindSuite

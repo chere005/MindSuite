@@ -31,6 +31,7 @@ import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { yieldToQuiet } from '../../tools/quiet-time.cjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = dirname(HERE);
 const args = process.argv.slice(2), arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -366,6 +367,7 @@ async function runProject(chromium, project, checkPage) {
     };
     let shot = 0;
     const check = async (label) => {
+      await yieldToQuiet('round check');
       await page.waitForTimeout(350); // fades and slides have ended
       if (SHOTS) { mkdirSync(join(SHOTS, project.name), { recursive: true }); await page.screenshot({ path: join(SHOTS, project.name, `${String(++shot).padStart(2, '0')}-${label.replace(/[^\w.-]+/g, '_')}.png`) }); }
       // A pill cut off by the edge of a row that scrolls sideways has no whole corner to read. It is left out of that

@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { COLOR_KEYS, nextCustomColor, type ColorKey } from '../packages/core/src/planner';
-import { API, apiLogin, browserStorage, field, login, todo, today, unique, type Api } from './helpers';
+import { API, apiLogin, browserStorage, field, login, pageWait, todo, today, unique, type Api } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 // The list picker and the manager. Desktop project only (the file name has no "phone"); the phone layout is
@@ -698,7 +698,7 @@ test.describe('the list manager', () => {
     const polled = page.waitForResponse(response => response.request().method() === 'GET' && response.url().includes('api.php'));
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await polled;
-    await page.waitForTimeout(150);
+    await pageWait(page, 150);
     await field(page, `Edit list: ${camp.name}`).press('Enter');
     await expect(manager(page).locator('.manager-row-message')).toContainText('Refresh to see the latest');
     await expect(manager(page).locator('.manager-row-message')).toContainText('Enter saves yours over it');

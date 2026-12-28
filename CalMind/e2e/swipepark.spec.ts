@@ -14,6 +14,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { enroll } from './account';
+import { pageWait } from './clock';
 
 let seq = 0;
 async function signup(page: Page): Promise<string> {
@@ -29,7 +30,7 @@ async function swipeLeft(page: Page, box: { x: number; y: number; width: number;
   await page.mouse.down();
   for (let i = 1; i <= 6; i++) await page.mouse.move(box.x + box.width - 20 - i * 15, y);
   await page.mouse.up();
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 }
 
 test('a parked delete floats over the reminder row instead of squeezing it', async ({ page }) => {
@@ -39,7 +40,7 @@ test('a parked delete floats over the reminder row instead of squeezing it', asy
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('rem-add-field').fill('water the plants friday');
   await page.getByTestId('rem-add-field').press('Enter');
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 
   const body = page.getByTestId('rem-body').first();
   const before = (await body.boundingBox())!;
@@ -63,7 +64,7 @@ test('a tap anywhere else puts the parked delete away', async ({ page }) => {
   await page.getByTestId('secadd-General').first().click();
   await page.getByTestId('rem-add-field').fill('take the bins out');
   await page.getByTestId('rem-add-field').press('Enter');
-  await page.waitForTimeout(300);
+  await pageWait(page, 300);
 
   const body = page.getByTestId('rem-body').first();
   await swipeLeft(page, (await body.boundingBox())!);

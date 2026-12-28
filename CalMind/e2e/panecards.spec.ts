@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DAY_MIN, EDITOR_ROOM } from '../apps/app/src/components/panecards';
 import { LONG_TITLES, RING, cardBoxes, comingUp, enterQuick, mdIn, openFirstEvent, paneOf, seedDays, settle, signup, subscribeTeamSync, useTheme, type Box } from './panehelpers';
+import { pageWait } from './clock';
 
 /**
  * The Calendar's right pane at desktop width: a column of cards on a recessed
@@ -299,12 +300,18 @@ test('a double-click on the day card never acts on the form that opened under it
   const before = (await cardBoxes(page))['cal-pane-day']!;
   const editor = page.getByTestId('cal-pane-editor');
   const title = page.getByTestId('wide-detail').getByPlaceholder(/What\?/);
-  // Two real presses at one spot, far enough apart for the first one's card to have been drawn.
-  const twice = async (x: number, y: number, between: () => Promise<unknown>) => {
+  // Two real presses at one spot, far enough apart for the first one's card to have been drawn. By their stamps, which are
+  // what the app goes by, that is always 120 ms: past 500 they are two clicks (components/doublepress.ts).
+  const cdp = await page.context().newCDPSession(page);
+  const twice = async (x: number, y: number, between?: () => Promise<unknown>) => {
     await page.mouse.move(x, y);
-    await page.mouse.down(); await page.mouse.up();
-    await between();
-    await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 });
+    const at = Date.now() / 1000;
+    for (const clickCount of [1, 2]) {
+      for (const type of ['mousePressed', 'mouseReleased'] as const) {
+        await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount, timestamp: at + (clickCount - 1) * 0.12 });
+      }
+      if (clickCount === 1) await between?.();
+    }
   };
   // The reminder is the day's last row: the open form covers where it was.
   const row = (await page.getByTestId('dp-rem-body').first().boundingBox())!;
@@ -359,7 +366,7 @@ test('a double-click on the day card never acts on the form that opened under it
   }
   // Nor does a double-click on the well itself, or on a row, its own or an imported one.
   const pane = (await page.getByTestId('cal-pane-cards').boundingBox())!;
-  await page.mouse.dblclick(pane.x + pane.width / 2, pane.y + pane.height - 40);
+  await twice(pane.x + pane.width / 2, pane.y + pane.height - 40);
   expect(await selected()).toBe('');
   for (const id of ['dp-ev-body', 'dp-sub-body']) {
     const r = (await page.getByTestId(id).first().boundingBox())!;
@@ -607,7 +614,7 @@ test("the day card's edit mode: the row controls cover the row on the card's own
   const row = (await page.getByTestId('dp-ev-body').first().boundingBox())!;
   await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2);
   await page.mouse.down();
-  await page.waitForTimeout(650);
+  await pageWait(page, 650);
   await page.mouse.up();
   await expect(page.getByTestId('cal-pane-day').getByLabel('Duplicate').first()).toBeVisible();
   const fills = await page.getByTestId('cal-pane-day').evaluate((card) => {

@@ -494,6 +494,7 @@ if [ "$WEB" = 1 ]; then
       exit 1
     fi
     echo "    $LISTED tests, every one accounted for, and WebKit, in $(( $(date +%s) - G0 ))s"
+    grep -h '^SKIPPED ' "$GDIR"/shard-*.log || : # a time limit the machine was too busy to judge
 
     # ROUNDED CORNERS, measured at every display scale and window size
     # (playwright.round.config.ts). The owner found stair-stepped pills on

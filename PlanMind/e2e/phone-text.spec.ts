@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { login, today } from './helpers';
+import { login, pageWait, today } from './helpers';
 import { seed, setTheme, useTheme, walkBar, walkPhone, type Check } from './walk';
 
 /**
@@ -70,7 +70,7 @@ for (const width of [320, 390, 430]) {
     let shot = 0, theme = 'midnight';
     const check: Check = async (label) => {
       await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'), null, { timeout: 5000 }).catch(() => {});
-      await page.waitForTimeout(250);
+      await pageWait(page, 250);
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `${width}-${theme}-${String(++shot).padStart(2, '0')}-${label.replace(/[^\w.-]+/g, '_')}.png`) });
       // A CalMind card or a schedule block of a quarter or half hour holds what it can of its words, and ends in an ellipsis.
       for (const why of await page.evaluate(look, ['Call the school about the trip'])) failures.add(`${theme} ${label}: ${why}`);
@@ -95,7 +95,7 @@ test('the wide layout keeps its sizes at 1280', async ({ page, baseURL }) => {
   await login(page);
   const size = (css: string) => page.locator(css).first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   const shot = async (name: string) => {
-    await page.waitForTimeout(500);
+    await pageWait(page, 500);
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `1280-${name}.png`) });
   };
   await page.getByRole('button', { name: 'Day', exact: true }).click();
