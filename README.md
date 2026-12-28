@@ -4,7 +4,7 @@ Productivity tools bundled in one place, primarily for desktop. Small apps that 
 
 This is a personal project to have some fun with Claude Code, which generated essentially all of the code.
 
-<picture><img src="docs/screenshots/mindsuite-split-view.webp" width="800" alt="MindSuite Desktop: PlanMind and TaskMind side by side in one window"></picture>
+<picture><img src="docs/screenshots/mindsuite-split-view.webp" width="800" alt="MindSuite: PlanMind and TaskMind side by side in one window, with tabs for all five apps"></picture>
 
 ## Apps
 

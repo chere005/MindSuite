@@ -28,11 +28,11 @@ Browse recipes by folder. Open a recipe to cook or edit it, or use *From photo* 
 
 <picture><img src="docs/screenshots/mealmind-recipes-mobile.png" width="320" alt="Recipes"></picture>
 
-### Recipe editor
+### Recipe
 
 Ingredients, quantities and steps.
 
-<picture><img src="docs/screenshots/mealmind-recipe-mobile.png" width="320" alt="Recipe editor"></picture>
+<picture><img src="docs/screenshots/mealmind-recipe-mobile.webp" width="320" alt="MealMind: a ghormeh sabzi recipe with measured ingredients and steps"></picture>
 
 ### Meal Planning
 
@@ -42,13 +42,13 @@ See how many ingredients you still need for each recipe. *Can make now* shows re
 
 What you have, typed in or scanned from a receipt. Pantry items are left off the shopping list.
 
-<picture><img src="docs/screenshots/mealmind-pantry-mobile.png" width="320" alt="Pantry"></picture>
+<picture><img src="docs/screenshots/mealmind-pantry-mobile.webp" width="320" alt="MealMind: the pantry, sorted by kind"></picture>
 
 ### Shopping list
 
 Ingredients combined and grouped by aisle.
 
-<picture><img src="docs/screenshots/mealmind-shopping-mobile.png" width="320" alt="Shopping list"></picture>
+<picture><img src="docs/screenshots/mealmind-shopping-mobile.webp" width="320" alt="MealMind: a shopping list made from the recipe, sorted by aisle"></picture>
 
 ## Notes
 

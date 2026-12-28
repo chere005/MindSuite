@@ -2,7 +2,7 @@
 
 A private team task app, part of [MindSuite](../README.md).
 
-<picture><img src="docs/screenshots/taskmind-board.webp" width="800" alt="TaskMind: a project board with columns from To do to Done"></picture>
+<picture><img src="docs/screenshots/taskmind-board.webp" width="800" alt="TaskMind: a board for the LoopMind project, with columns from To do to Done"></picture>
 
 ## Platforms
 
