@@ -612,5 +612,30 @@
     "text": "Lunch",
     "date": "2026-08-01",
     "time": "12:00"
+  },
+  {
+    "name": "midnight is 00:00, the next one",
+    "input": "Fireworks at Midnight",
+    "today": "2026-08-01",
+    "now": "18:00",
+    "text": "Fireworks",
+    "date": "2026-08-02",
+    "time": "00:00"
+  },
+  {
+    "name": "midday is noon",
+    "input": "Lunch MIDDAY 8/3",
+    "today": "2026-08-01",
+    "text": "Lunch",
+    "date": "2026-08-03",
+    "time": "12:00"
+  },
+  {
+    "name": "a range to midnight",
+    "input": "Party 8pm-midnight",
+    "today": "2026-08-01",
+    "text": "Party",
+    "date": "2026-08-01",
+    "time": "20:00"
   }
 ]

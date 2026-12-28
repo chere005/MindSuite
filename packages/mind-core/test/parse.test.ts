@@ -203,3 +203,32 @@ describe('noon — the one time said as a word (the owner, 2026-12-27)', () => {
     expect(parseTimeRangeFromText('3pm Until 4')).toEqual(['', '15:00', '16:00']);
   });
 });
+
+describe('midnight and midday — the other times with names (the owner, 2026-12-27)', () => {
+  it('midnight is 00:00 and midday 12:00, in any case, with or without a 12', () => {
+    for (const said of ['midnight', 'Midnight', 'MIDNIGHT', '12 midnight', '12midnight']) {
+      expect(parseTimeFromText(`fireworks at ${said}`), said).toEqual(['fireworks', '00:00']);
+      expect(parseClockField(said), said).toBe('00:00');
+    }
+    for (const said of ['midday', 'Midday', 'MID-DAY', 'mid-day', '12 midday']) {
+      expect(parseTimeFromText(`lunch ${said}`), said).toEqual(['lunch', '12:00']);
+      expect(parseClockField(said), said).toBe('12:00');
+    }
+  });
+  it('is not found inside another word, and gives way to figures', () => {
+    expect(parseTimeFromText('midnights are long')).toEqual(['midnights are long', null]);
+    expect(parseTimeFromText('Midnight Mass 11pm')).toEqual(['Midnight Mass', '23:00']);
+  });
+  it('stands on either side of a range, and lends its half of the day', () => {
+    expect(parseTimeRangeFromText('party 8pm-midnight')).toEqual(['party', '20:00', '00:00']);
+    expect(parseTimeRangeFromText('party 10 until Midnight')).toEqual(['party', '22:00', '00:00']);
+    expect(parseTimeRangeFromText('watch midnight-2')).toEqual(['watch', '00:00', '02:00']);
+    expect(parseTimeRangeFromText('shift noon to midnight')).toEqual(['shift', '12:00', '00:00']);
+    expect(parseTimeRangeFromText('shift MIDNIGHT – Noon')).toEqual(['shift', '00:00', '12:00']);
+    expect(parseTimeRangeFromText('lunch midday-1:30')).toEqual(['lunch', '12:00', '13:30']);
+  });
+  it('names no hour for the vague words', () => {
+    for (const said of ['morning', 'evening', 'tonight', 'afternoon']) expect(parseTimeFromText(`call ${said}`), said).toEqual([`call ${said}`, null]);
+  });
+});
+
