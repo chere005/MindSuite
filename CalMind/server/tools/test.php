@@ -131,9 +131,15 @@ function skip(string $label, string $why): void
 /** t() for a test that judges elapsed time, in quiet time (tools/quiet-time.sh): on a machine too busy to judge it is a skip. */
 function t_quiet(string $label, callable $fn): void
 {
+    global $unjudged;
     $quiet = 'sh ' . escapeshellarg(dirname(__DIR__, 2) . '/tools/quiet-time.sh');
     exec("$quiet begin " . getmypid() . ' ' . escapeshellarg($label), $said, $code);
-    if ($code === 77) { skip($label, substr(implode(' ', $said), strlen("SKIPPED $label: "))); return; }
+    if ($code === 77) {
+        $unjudged = ($unjudged ?? 0) + 1;
+        fwrite(STDERR, implode("\n", $said) . "\n"); // the deploy sends stdout away
+        skip($label, substr(implode(' ', $said), strlen("SKIPPED $label: ")));
+        return;
+    }
     try { t($label, $fn); } finally { exec("$quiet end " . getmypid()); }
 }
 function ok($cond, string $why): void { if (!$cond) { throw new RuntimeException($why); } }
@@ -2070,5 +2076,5 @@ t('widget_pull: an own write, a partner write, a partner un-share and a forged o
     }
 });
 
-echo "\n────────────────────────────────\n$pass passed, $fail failed" . (($skipped ?? 0) > 0 ? ", $skipped skipped" : '') . "\n";
+echo "\n────────────────────────────────\n$pass passed, $fail failed" . (($skipped ?? 0) > 0 ? ", $skipped skipped" : '') . (($unjudged ?? 0) > 0 ? ", $unjudged of them for load" : '') . "\n";
 exit($fail === 0 ? 0 : 1);
