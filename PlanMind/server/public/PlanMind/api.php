@@ -33,7 +33,8 @@ try {
         echo json_encode(\PlanMind\calmind_events($calmindDir, $user, $_GET['from'] ?? null, $_GET['to'] ?? null, $bothCalendar, $marks, pm_today()) + ['tag' => $tag], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
     } elseif ($method === 'GET') {
         $csrf = $_SESSION['csrf']; $theme = theme_get(); $calmind = pm_calmind_hidden() ? 'hidden' : 'shown'; $bothColor = \PlanMind\both_color_get(); session_write_close();
-        $data = pm_store()->transaction('tasks', fn($db) => $db);
+        $store = pm_store();
+        $data = $store->transaction('tasks', fn($db) => $db);
         // ?since=N is a poll: nothing is sent when the client already holds this revision, and then the store is not validated and copied for nothing (a read that sends data still is).
         $since = \PlanMind\poll_since($_GET['since'] ?? null);
         if (\PlanMind\poll_unchanged($data, $user, $since)) {
@@ -43,7 +44,9 @@ try {
             if ($since !== null && $since === $snapshot['revision']) {
                 echo json_encode(['unchanged' => true, 'revision' => $snapshot['revision']], JSON_THROW_ON_ERROR);
             } else {
-                echo json_encode(['user' => $user, 'csrf' => $csrf, 'theme' => $theme, 'calmind' => $calmind, 'bothColor' => $bothColor, 'timezone' => app_config()['timezone'] ?? 'America/Chicago', 'people' => \PlanMind\pm_people(), 'solo' => \PlanMind\pm_is_solo(), ...$snapshot], JSON_THROW_ON_ERROR);
+                // The key the browser seals its unsent words with (app: unsent/vault.ts): this account's own, never stored there.
+                $draftKey = rtrim(strtr(base64_encode($store->derive('PlanMind:unsent:' . $user)), '+/', '-_'), '=');
+                echo json_encode(['user' => $user, 'csrf' => $csrf, 'draftKey' => $draftKey, 'theme' => $theme, 'calmind' => $calmind, 'bothColor' => $bothColor, 'timezone' => app_config()['timezone'] ?? 'America/Chicago', 'people' => \PlanMind\pm_people(), 'solo' => \PlanMind\pm_is_solo(), ...$snapshot], JSON_THROW_ON_ERROR);
             }
         }
     } elseif ($method === 'POST') {

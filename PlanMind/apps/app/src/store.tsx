@@ -12,8 +12,8 @@ import type { AppState, Change, Draft, SendResult } from './state';
  * - Draw from core view models (dayView, weekView, monthView, the chore views); behavior belongs in packages/core, with a test.
  * - Writes go through ctx.send(). A write sent with { optimistic: true } is laid over the snapshot (ctx.session) at once.
  * - Find a record by its id, never by its position: a poll can move rows between a person's taps.
- * - An item is edited where it stands (inplace/); no window opens for content. Unsent words live in component state or ctx.drafts,
- *   never in browser storage.
+ * - An item is edited where it stands (inplace/); no window opens for content. Unsent words live where panels/unsent.ts can find them, which
+ *   keeps them on the device until they are saved; a new place that holds words is added there. Nothing readable goes into browser storage.
  * - Colors come from colors.ts tone(key), and the element carries data-c=<key> on web (web.ts data()).
  */
 export type PanelContext = {

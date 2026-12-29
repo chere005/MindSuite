@@ -8,7 +8,7 @@ import {
 } from '@planmind/core';
 import { tone } from '../../colors';
 import { InCount, InDelete, InError, InField, RESTORED, badColor, cancel, commit, fieldName, idle, press, redraw, unpress, useLiveHost, usePaint, useRow, type Host, type Plan } from '../../inplace/Inline';
-import type { Session } from '../../inplace/session';
+import { untouched, type Session } from '../../inplace/session';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
 import { Box, Btn, RING_CSS, Txt, isWeb } from '../../ui';
@@ -141,7 +141,7 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
     for (const cell of row.cells) {
       covered.add(cell.lane); if (cell.span === 2) { covered.add(cell.lane + 1); }
       // A linked priority on different lines of the two lists is two cells: the one in the lane it was opened from is the one edited.
-      const mine = open?.key === keyOf(cell.item.id) && view.lanes[cell.lane]?.listId === open.meta.listId;
+      const mine = open?.meta.kind === 'priority' && open.meta.id === cell.item.id && view.lanes[cell.lane]?.listId === open.meta.listId;
       cells.push({ lane: cell.lane, flex: cell.span, el: mine
         ? <PriorityEditor key={`e:${cell.item.id}`} kit={kit} s={open!} lane={cell.lane} span={cell.span} line={cell.line} color={cell.color} item={cell.item} />
         : <StoredCell key={`c:${cell.item.id}:${cell.lane}`} cell={cell} kit={kit} drag={drag} places={places} onOpen={() => openStored(cell)} /> });
@@ -161,7 +161,8 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
       view.lanes.forEach((lane, i) => {
         if (covered.has(i)) { return; }
         const key = blankKey(lane.listId, row.line);
-        if (open?.key === key) {
+        // (One found stored since, its answer lost, is edited in its own cell, wherever that is now.)
+        if (open?.key === key && !ctx.session.priorities.some(p => p.id === open.meta.id)) {
           cells.push({ lane: i, flex: 1, el: <PriorityEditor key={`n:${key}`} kit={kit} s={open} lane={i} span={1} line={row.line} color={lane.color} item={null} name={`New priority ${row.line} for ${lane.name}`} /> });
           if (view.lanes.length > 1 || phone) { editingWide = true; }
         } else {
@@ -239,7 +240,8 @@ function PriorityEditor({ kit, s, lane, span, line, color, item: drawn, name }: 
   const paint = usePaint();
   const root = useRef<any>(null);
   const { id, stored, owners, listId } = s.meta;
-  const item = (): Priority | null => (stored ? ctx.session.priorities.find(p => p.id === id) ?? null : null);
+  // A new one is there too once its add went through, though its answer was lost: what was typed since is an edit of it.
+  const item = (): Priority | null => ctx.session.priorities.find(p => p.id === id) ?? null;
   const lineNow = () => item()?.slots[listId] ?? s.meta.line;
   const slotsFor = () => item()?.slots ?? pickSlots(ctx.session.priorities, ctx.date, owners, null, lineNow());
   const verdict = () => {
@@ -256,8 +258,8 @@ function PriorityEditor({ kit, s, lane, span, line, color, item: drawn, name }: 
     if (text === '') { return { kind: 'empty' }; }
     if (!v.ok || !v.slots) { return { kind: 'invalid', message: v.message }; }
     if (!now) { return { kind: 'send', said: 'Saved.', focusKey: keyOf(id), mutation: { action: 'add', kind: 'priority', id, date: ctx.date, owners, slots: v.slots, text } }; }
-    if (text === now.text) { return { kind: 'none' }; }
-    return { kind: 'send', said: 'Saved.', mutation: { action: 'edit', kind: 'priority', id, revision: s.stale ? now.revision : s.meta.revision, date: now.date, owners, slots: v.slots, text } };
+    if (text === now.text || (stored && untouched(s, now))) { return { kind: 'none' }; }
+    return { kind: 'send', said: 'Saved.', mutation: { action: 'edit', kind: 'priority', id, revision: s.stale ? now.revision : stored ? s.meta.revision : 1, date: now.date, owners, slots: v.slots, text } };
   };
   const host: Host<DayFields, DayMeta> = { ctx, edits, s, root: () => (isWeb ? root.current : null), paint, plan, button: stored ? keyOf(id) : s.key, rerender: kit.rerender };
   useLiveHost(host);

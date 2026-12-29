@@ -231,7 +231,7 @@ test.describe('a new release reaches an open page', () => {
     await reloaded(page);
   });
 
-  test('it waits while the list manager is open, with a name typed in it and the focus elsewhere, and loads when it is closed', async ({ page }) => {
+  test('it waits while the list manager is open, with a name typed in it and the focus elsewhere, and loads once it is closed and the name is gone', async ({ page }) => {
     const served = await host(page);
     await login(page);
     await mark(page);
@@ -245,6 +245,13 @@ test.describe('a new release reaches an open page', () => {
     await still(page, 'the list manager is open with a name typed in it');
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
+    // The name is held after the panel closed, as any unsent words are.
+    await poll(page);
+    await still(page, 'the name typed in the list manager is not saved');
+    await page.locator('#picker-button').click();
+    await page.getByRole('button', { name: 'Manage lists…', exact: true }).click();
+    await dialog.getByLabel('New list name', { exact: true }).fill('');
+    await page.getByRole('button', { name: 'Close lists', exact: true }).click();
     await reloaded(page);
   });
 

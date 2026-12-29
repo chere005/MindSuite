@@ -16,6 +16,7 @@ import { T, themed } from '../theme';
 import { Box, Btn, Dom, FONT, RING_CSS, Txt, isWeb } from '../ui';
 import { told } from '../inplace/session';
 import { cls, heldKey } from '../web';
+import { nothingTyped, pickerWords, type ChoreEdit } from './words';
 
 const DAY_SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'] as const;
 const DAY_NAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
@@ -25,8 +26,6 @@ const MONTHS = [['every', 'Every month'], ['odd', 'Odd months'], ['even', 'Even 
 const GROUP_LABEL: Record<RhythmGroupKey, string> = { daily: 'Daily (Sun–Fri)', weekly: 'Weekly', weekA: 'Week A', weekB: 'Week B', monthly: 'Monthly' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-type Editing = { id: string; name: string; error: string; revision: number; stale: boolean; refused: boolean };
-type Add = { title: string; id: string; idTitle: string };
 
 /**
  * "The rhythm…" (the DOM app's picker/RhythmEditor.ts): the chore rules in five groups (Daily, Weekly, Week A, Week B, Monthly), each ending
@@ -34,7 +33,7 @@ type Add = { title: string; id: string; idTitle: string };
  * its default owner (a tap hands it to the next: the partner, the owner, Both) and saves; its title is edited where it stands (Enter or the
  * focus leaving the row saves, Escape cancels) and, while the row is open, so are its days and weeks or months, each saved when chosen (a rule
  * that changes week moves to that group); Delete is the red icon that deletes on its second press. A new rule is for both of us, whatever the
- * picker shows. Unsent words stay in this component, so a refresh never loses them.
+ * picker shows. Unsent words outlive the dialog and the app (words.ts).
  */
 export function RhythmEditor({ close }: { close: () => void }) {
   const ctx = useCtx();
@@ -42,7 +41,7 @@ export function RhythmEditor({ close }: { close: () => void }) {
   const box = useRef<View>(null);
   // The editor's own state, as the DOM app's closure: read by the focus and key listeners at the moment they fire.
   const st = useRef({
-    editing: null as Editing | null, armed: false, message: '', adds: new Map<RhythmGroupKey, Add>(),
+    get editing(): ChoreEdit | null { return pickerWords.choreEdit; }, set editing(edit: ChoreEdit | null) { pickerWords.choreEdit = edit; }, armed: false, message: '', adds: pickerWords.choreAdds,
     armedTimer: undefined as ReturnType<typeof setTimeout> | undefined, drawing: false, focus: undefined as string | undefined, alive: true, pressing: false,
   }).current;
   const { width, height } = useWindowDimensions();
@@ -105,22 +104,40 @@ export function RhythmEditor({ close }: { close: () => void }) {
   /** Enter, or the focus leaving the row: the title is one write. An emptied title on leaving cancels; on Enter it asks for text or Delete. */
   async function saveEdit(how: 'enter' | 'leave') {
     const mine = st.editing;
+    if (mine?.saving) { return; }
     // Over a newer version that is still being read: the save waits for it.
     if (mine?.stale && ctx.state.behind) { await ctx.state.caughtUp(); if (st.editing !== mine && (how === 'enter' || !ruleOf(mine.id))) { return; } }
     const rule = mine && ruleOf(mine.id);
-    if (!mine || !rule) { say('That chore is gone.'); st.editing = null; render(); return; }
+    if (!mine || !rule) {
+      const box = addOf('weekly'), keep = !!mine && mine.name.trim() !== mine.was && !box.title.trim();
+      say(keep ? 'That chore is gone. The name you typed is in the box under Weekly.' : 'That chore is gone.');
+      if (keep) { st.adds.set('weekly', { title: mine.name, id: randomUUID(), idTitle: '' }); }
+      if (st.editing === mine) { st.editing = null; }
+      render(); return;
+    }
     const title = mine.name.trim();
     if (!title) {
       if (how === 'leave') { if (st.editing === mine) { endEdit(false); } } else { mine.error = 'Type a name, or use Delete.'; render('edit-name'); }
       return;
     }
     if (counter(title, CAPS.choreTitleChars).over) { mine.error = `Keep it to ${CAPS.choreTitleChars} characters.`; render(how === 'enter' ? 'edit-name' : undefined); return; }
-    if (title === rule.title) { if (st.editing === mine) { endEdit(how === 'enter'); } return; }
-    mine.error = ''; mine.refused = false;
-    const result = await run({ ...choreEdit(rule, { title }), revision: mine.stale ? rule.revision : mine.revision }, true);
-    // Another row may have been opened while this one was written (the focus leaving a row is what saves it): that one is not this one's to end.
-    if (st.editing !== mine) { render(); return; }
-    if (result.ok) { endEdit(how === 'enter'); return; }
+    if (nothingTyped(mine, { name: rule.title, revision: rule.revision })) { if (st.editing === mine) { endEdit(how === 'enter'); } return; }
+    mine.error = ''; mine.refused = false; mine.saving = true;
+    const result = await run({ ...choreEdit(rule, { title }), revision: mine.stale ? rule.revision : mine.revision });
+    mine.saving = false;
+    if (result.ok) {
+      // Typed on while it was written: that is still to save.
+      if (mine.name.trim() !== title) { mine.stale = false; mine.revision = ruleOf(mine.id)?.revision ?? mine.revision; render(); return; }
+      // Another row may have been opened while this one was written (the focus leaving a row is what saves it): that one is not this one's to end.
+      if (st.editing === mine) { endEdit(how === 'enter'); } else { render(); }
+      return;
+    }
+    if (!result.skipped) { say(''); mine.error = result.message; }
+    // The row opened meanwhile gives way to the words that were not saved, unless words were typed there too: then the dialog says which were not.
+    if (st.editing !== mine) {
+      const other = st.editing, there = other && ruleOf(other.id);
+      if (!other || (there && nothingTyped(other, { name: there.title, revision: there.revision }))) { st.editing = mine; } else { say(`“${title}” was not saved. ${mine.error}`); render(); return; }
+    }
     // Stale: the title typed stays, and the next Enter saves it over the newer version.
     if (!result.skipped && result.code === 'stale') { mine.stale = false; mine.refused = true; mine.error = `${result.message} Enter saves yours over it, Escape keeps theirs.`; }
     render(how === 'enter' ? 'edit-name' : undefined);
@@ -136,7 +153,10 @@ export function RhythmEditor({ close }: { close: () => void }) {
       return;
     }
     clearTimeout(st.armedTimer);
+    // Its row goes with it, name and all: nothing of it is unsaved (panels/unsent.ts leaves one with a write in flight alone).
+    mine.saving = true;
     const removed = (await run({ action: 'deleteChore', id: rule.id, revision: mine.stale ? rule.revision : mine.revision, confirm: true }, true)).ok;
+    mine.saving = false;
     if (st.editing !== mine) { render(); return; }
     if (removed) { st.editing = null; st.armed = false; }
     render();
@@ -151,7 +171,14 @@ export function RhythmEditor({ close }: { close: () => void }) {
   function openEdit(id: string) {
     const rule = ruleOf(id);
     const same = st.editing?.id === rule?.id;
-    st.editing = rule && !same ? { id: rule.id, name: rule.title, error: '', revision: rule.revision, stale: false, refused: false } : null;
+    // A name brought back or refused holds no focus, so leaving it never saved it.
+    if (st.editing && !same) {
+      const mine = st.editing;
+      void saveEdit('leave');
+      // One that cannot be saved as it is (too long) keeps its row until it can.
+      if (mine.error && !mine.saving) { render('edit-name'); return; }
+    }
+    st.editing = rule && !same ? { id: rule.id, name: rule.title, was: rule.title, error: '', revision: rule.revision, stale: false, refused: false } : null;
     st.armed = false;
     render(st.editing ? 'edit-name' : `edit:${id}`);
   }

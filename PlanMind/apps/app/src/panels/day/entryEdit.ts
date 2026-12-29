@@ -1,5 +1,6 @@
 import type { Mutation } from '@planmind/core';
-import type { Session } from '../../inplace/session';
+import { anew } from '../../inplace/anew';
+import { goneMessage, type Session } from '../../inplace/session';
 import type { PanelContext } from '../../store';
 import { edits, type DayFields, type DayMeta } from './edits';
 
@@ -56,19 +57,27 @@ export function cancel(h: Host) {
   finish(h, h.button);
 }
 
+/** The entry was deleted elsewhere: words typed into it are a new entry now, and the page says so. False when there were none. */
+function keepWords({ ctx, s }: Host): boolean {
+  const next = edits.gone(s, h => anew(ctx, h));
+  if (next) { ctx.report(goneMessage(next.draft.text)); }
+  return !!next;
+}
+
 /** The result of a write, for the entry that made it. */
 function settle(h: Host, result: Awaited<ReturnType<PanelContext['send']>>, plan: Extract<Plan, { kind: 'send' }>, refocus: boolean) {
   const { ctx, s } = h;
   s.saving = false;
   if (result.ok) {
     ctx.announce(plan.said);
-    if (edits.current === s) { finish(h, refocus ? plan.focusKey ?? h.button : undefined); } else { edits.forget(s.key); }
+    if (edits.current === s) { finish(h, refocus ? plan.focusKey ?? h.button : undefined); } else { edits.forget(s); }
     return;
   }
-  if (result.skipped) { s.error = ''; edits.changed(); return; }
+  if (result.skipped) { edits.keep(s); s.error = ''; edits.changed(); return; }
   if (result.code === 'gone') {
     ctx.announce(result.message);
-    if (edits.current === s) { finish(h); } else { edits.forget(s.key); }
+    if (keepWords(h)) { return; }
+    if (edits.current === s) { finish(h); } else { edits.forget(s); }
     return;
   }
   edits.keep(s);
@@ -87,11 +96,11 @@ export async function commit(h: Host, how: 'enter' | 'leave') {
   if (s.stale && ctx.state.behind) { s.saving = true; s.error = ''; edits.changed(); await ctx.state.caughtUp(); s.saving = false; }
   const plan = h.plan(how);
   // Left while it waited: only a write is still of use, and words that cannot be written wait for the next opening.
-  if (edits.current !== s && plan.kind !== 'send') { if (plan.kind === 'invalid') { edits.keep(s); } return; }
+  if (edits.current !== s && plan.kind !== 'send') { if (plan.kind === 'invalid') { edits.keep(s); } else if (plan.kind !== 'gone' || !keepWords(h)) { edits.forget(s); } return; }
   s.error = ''; s.refused = false;
   switch (plan.kind) {
     case 'none': finish(h, how === 'enter' ? h.button : undefined); return;
-    case 'gone': ctx.report('That item is gone.'); finish(h); return;
+    case 'gone': if (!keepWords(h)) { ctx.report('That item is gone.'); finish(h); } return;
     case 'empty':
       // Leaving a new entry with nothing in it drops it; Enter on a stored one that was emptied asks for words.
       if (how === 'leave' || s.key.includes(':new')) { finish(h, how === 'enter' ? h.button : undefined); } else { s.error = h.emptyMessage; edits.changed(); }

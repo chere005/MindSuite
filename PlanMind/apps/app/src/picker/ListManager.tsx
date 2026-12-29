@@ -9,11 +9,11 @@ import { Icon } from '../icons';
 import type { SendResult } from '../state';
 import { useCtx, type PanelContext } from '../store';
 import { T, themed } from '../theme';
-import { ui } from '../ui-state';
 import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { told } from '../inplace/session';
 import { cls, heldKey } from '../web';
 import { Swatch } from './ListPicker';
+import { newListAdd, nothingTyped, pickerWords, type ListAdd, type ListEdit } from './words';
 
 const colorName = (key: ColorKey) => key[0]!.toUpperCase() + key.slice(1);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -22,10 +22,9 @@ const deleteLabel = (ctx: PanelContext, list: ListRecord) => {
   const taken = [items && plural(items, 'item', 'items'), notes && plural(notes, 'note', 'notes')].filter(Boolean).join(' and ');
   return `Delete ${list.name}${taken ? ` with ${taken}` : ''}?`;
 };
-type Editing = { id: string; name: string; color: ColorKey; error: string; revision: number; stale: boolean; refused: boolean };
 type Model = {
-  editing: Editing | null; armed: boolean; armedTimer?: ReturnType<typeof setTimeout>;
-  add: { name: string; color: ColorKey; id: string; idName: string };
+  editing: ListEdit | null; armed: boolean; armedTimer?: ReturnType<typeof setTimeout>;
+  add: ListAdd & { color: ColorKey };
   message: string; refocus?: string; focus?: string; drawing: boolean; closed: boolean;
 };
 
@@ -35,7 +34,7 @@ type Model = {
  * focus starts on its heading. It is not modal: the top bar and sidebar stay in reach, the page behind is inert. Colors of the two
  * people's lists and Both save when picked (Both through the person's own setBothColor). A custom list is edited in its own row (the
  * owner, 2026-10-31: no window for editing content): its name becomes a field there, a swatch row and Delete join it; Enter, or the
- * focus leaving the row, saves name and color together, Escape cancels. Unsent text stays in this component, never in storage.
+ * focus leaving the row, saves name and color together, Escape cancels. Unsent text outlives the panel and the app (words.ts).
  */
 export function ListManager({ close }: { close: () => void }) {
   const ctx = useCtx();
@@ -44,7 +43,14 @@ export function ListManager({ close }: { close: () => void }) {
   const closeRef = useRef(close); closeRef.current = close;
   const { width } = useWindowDimensions();
   const [place, setPlace] = useState<{ top: number; left: number; width: number } | null>(null);
-  const [m] = useState<Model>(() => ({ editing: null, armed: false, add: { name: '', color: nextCustomColor(ctx.lists), id: randomUUID(), idName: '' }, message: '', drawing: false, closed: false }));
+  const [m] = useState<Model>(() => {
+    if (!pickerWords.listAdd.name || !pickerWords.listAdd.color) { pickerWords.listAdd.color = nextCustomColor(ctx.lists); }
+    return {
+      get editing() { return pickerWords.listEdit; }, set editing(edit) { pickerWords.listEdit = edit; },
+      get add() { return pickerWords.listAdd as ListAdd & { color: ColorKey }; }, set add(add) { pickerWords.listAdd = add; },
+      armed: false, message: '', drawing: false, closed: false,
+    };
+  });
   const dom = () => root.current as unknown as HTMLElement | null;
 
   const listOf = (id: string) => ctx.lists.find(l => l.id === id);
@@ -79,7 +85,7 @@ export function ListManager({ close }: { close: () => void }) {
     if (!name || counter(name, CAPS.listNameChars).over || ctx.busy) { return; }
     if (m.add.idName !== name) { m.add.id = randomUUID(); m.add.idName = name; }
     if ((await run({ action: 'saveList', id: m.add.id, name, color: m.add.color, revision: 0 })).ok) {
-      m.add = { name: '', color: nextCustomColor(ctx.lists), id: randomUUID(), idName: '' };
+      m.add = { ...newListAdd(), color: nextCustomColor(ctx.lists) };
       render('new-name');
     } else { render(); }
   }
@@ -91,22 +97,41 @@ export function ListManager({ close }: { close: () => void }) {
   }
   /** Enter, or the focus leaving the row: name and color are one write. An emptied name on leaving cancels; on Enter it asks for text or Delete. */
   async function saveEdit(how: 'enter' | 'leave', mine = m.editing) {
+    if (mine?.saving) { return; }
     // Over a newer version that is still being read: the save waits for it.
     if (mine?.stale && ctx.state.behind) { await ctx.state.caughtUp(); if (m.editing !== mine && (how === 'enter' || !listOf(mine.id))) { return; } }
     const list = mine && listOf(mine.id);
-    if (!mine || !list) { say('That list is gone.'); m.editing = null; render(); return; }
+    if (!mine || !list) { 
+      const keep = !!mine && mine.name.trim() !== mine.was && !m.add.name.trim();
+      say(keep ? 'That list is gone. The name you typed is in the box below.' : 'That list is gone.');
+      if (keep) { m.add = { ...newListAdd(), name: mine.name, color: mine.color }; }
+      if (m.editing === mine) { m.editing = null; }
+      render(); return;
+    }
     const name = mine.name.trim();
     if (!name) {
       if (how === 'leave') { if (m.editing === mine) { endEdit(false); } } else { mine.error = 'Type a name, or use Delete.'; render('edit-name'); }
       return;
     }
     if (counter(name, CAPS.listNameChars).over) { mine.error = `Keep it to ${CAPS.listNameChars} characters.`; render(how === 'enter' ? 'edit-name' : undefined); return; }
-    if (name === list.name && mine.color === list.color) { if (m.editing === mine) { endEdit(how === 'enter'); } return; }
-    mine.error = ''; mine.refused = false;
-    const result = await run({ action: 'saveList', id: list.id, name, color: mine.color, revision: mine.stale ? list.revision : mine.revision }, true);
-    // Another row may have been opened while this one was written (the focus leaving a row is what saves it): that one is not this one's to end.
-    if (m.editing !== mine) { render(); return; }
-    if (result.ok) { endEdit(how === 'enter'); return; }
+    if (nothingTyped(mine, list)) { if (m.editing === mine) { endEdit(how === 'enter'); } return; }
+    const color = mine.color;
+    mine.error = ''; mine.refused = false; mine.saving = true;
+    const result = await run({ action: 'saveList', id: list.id, name, color, revision: mine.stale ? list.revision : mine.revision });
+    mine.saving = false;
+    if (result.ok) {
+      // Typed on while it was written: that is still to save.
+      if (mine.name.trim() !== name || mine.color !== color) { mine.stale = false; mine.revision = listOf(mine.id)?.revision ?? mine.revision; render(); return; }
+      // Another row may have been opened while this one was written (the focus leaving a row is what saves it): that one is not this one's to end.
+      if (m.editing === mine) { endEdit(how === 'enter'); } else { render(); }
+      return;
+    }
+    if (!result.skipped) { say(''); mine.error = result.message; }
+    // The row opened meanwhile gives way to the words that were not saved, unless words were typed there too: then the panel says which were not.
+    if (m.editing !== mine) {
+      const other = m.editing, there = other && listOf(other.id);
+      if (!other || (there && nothingTyped(other, there))) { m.editing = mine; } else { say(`“${name}” was not saved. ${mine.error}`); render(); return; }
+    }
     // Stale: the name typed stays, and the next Enter saves it over the newer version.
     if (!result.skipped && result.code === 'stale') { mine.stale = false; mine.refused = true; mine.error = `${result.message} Enter saves yours over it, Escape keeps theirs.`; }
     render(how === 'enter' ? 'edit-name' : undefined);
@@ -122,14 +147,24 @@ export function ListManager({ close }: { close: () => void }) {
       return;
     }
     clearTimeout(m.armedTimer);
+    // Its row goes with it, name and all: nothing of it is unsaved (panels/unsent.ts leaves one with a write in flight alone).
+    mine.saving = true;
     const removed = (await run({ action: 'deleteList', id: list.id, revision: list.revision, confirm: true }, true)).ok;
+    mine.saving = false;
     if (m.editing !== mine) { render(); return; }
     if (removed) { m.editing = null; m.armed = false; render('new-name'); } else { render(); }
   }
   const openEdit = (id: string) => {
     const list = listOf(id);
     const same = m.editing?.id === list?.id;
-    m.editing = list && !same ? { id: list.id, name: list.name, color: list.color, error: '', revision: list.revision, stale: false, refused: false } : null;
+    // A name brought back or refused holds no focus, so leaving it never saved it.
+    if (m.editing && !same) {
+      const mine = m.editing;
+      void saveEdit('leave', mine);
+      // One that cannot be saved as it is (too long) keeps its row until it can.
+      if (mine.error && !mine.saving) { render('edit-name'); return; }
+    }
+    m.editing = list && !same ? { id: list.id, name: list.name, was: list.name, color: list.color, wasColor: list.color, error: '', revision: list.revision, stale: false, refused: false } : null;
     m.armed = false;
     render(m.editing ? 'edit-name' : `edit:${id}`);
   };
@@ -145,8 +180,7 @@ export function ListManager({ close }: { close: () => void }) {
 
   // Mount: the page behind is out of reach, the focus starts on the heading; the panel follows the content column. Unmount gives it all back.
   useEffect(() => {
-    const offUnsent = ui.unsent(() => !!m.add.name.trim() || (!!m.editing && m.editing.name !== listOf(m.editing.id)?.name));
-    if (!isWeb) { return () => { m.closed = true; clearTimeout(m.armedTimer); offUnsent(); }; }
+    if (!isWeb) { return () => { m.closed = true; clearTimeout(m.armedTimer); }; }
     const page = document.querySelector<HTMLElement>('#content .page');
     page?.setAttribute('inert', '');
     const measure = () => {
@@ -189,7 +223,7 @@ export function ListManager({ close }: { close: () => void }) {
     el.addEventListener('focusout', out);
     el.addEventListener('mousedown', down);
     return () => {
-      m.closed = true; clearTimeout(m.armedTimer); offUnsent();
+      m.closed = true; clearTimeout(m.armedTimer);
       window.removeEventListener('resize', measure);
       el.removeEventListener('keydown', key); el.removeEventListener('focusout', out); el.removeEventListener('mousedown', down);
       page?.removeAttribute('inert');

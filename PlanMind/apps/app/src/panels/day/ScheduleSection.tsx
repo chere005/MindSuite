@@ -16,7 +16,7 @@ import { T } from '../../theme';
 import { ui, useUi } from '../../ui-state';
 import { Box, Btn, Txt, focusFree, isWeb } from '../../ui';
 import { edits, NONE } from './edits';
-import { told } from '../../inplace/session';
+import { told, untouched } from '../../inplace/session';
 import { RESTORED, cancel, commit, idle, takeBack, type DaySession, type Host, type Plan } from './entryEdit';
 import { AllDayStrip, CalCard } from './ScheduleCalmind';
 import { DeleteButton, EditBlock, EntryBlock, HiddenDelete, laneCls, placeOf, type Frame, type GripState } from './ScheduleBlocks';
@@ -218,9 +218,9 @@ export function ScheduleSection() {
         const e = byId(l.id);
         return e && (e.start !== l.start || e.length !== l.length) ? [{ id: e.id, revision: s.stale ? e.revision : l.revision, date: e.date, owners: e.owners, text: e.text, start: l.start, length: l.length }] : [];
       });
-      if (!moved.length && text === now.text && s.draft.start === now.start && s.draft.length === now.length && owners().join() === now.owners.join()) { return { kind: 'none' }; }
+      if (!moved.length && ((text === now.text && s.draft.start === now.start && s.draft.length === now.length) || (stored && untouched(s, now))) && owners().join() === now.owners.join()) { return { kind: 'none' }; }
       // Text, owners, start and length go in one write, so the handles and the words cannot disagree.
-      const self = { id, revision: s.stale ? now.revision : s.meta.revision, date: now.date, owners: owners(), text, start: s.draft.start, length: s.draft.length };
+      const self = { id, revision: s.stale ? now.revision : stored ? s.meta.revision : 1, date: now.date, owners: owners(), text, start: s.draft.start, length: s.draft.length };
       // With the entries of a shared boundary, all of them in one write that is taken or refused whole.
       if (moved.length) { return { kind: 'send', said: 'Saved.', mutation: { action: 'editEvents', edits: [self, ...moved] } }; }
       return { kind: 'send', said: 'Saved.', mutation: { action: 'edit', kind: 'event', ...self } };

@@ -5,13 +5,14 @@ import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { TextInput } from '../../Typography';
 import {
   counter, dayLabel, monthView, newOwners, periodBlankLines, periodStart, textLimit, todoBefore, todoBucket, todoStep, weekView,
-  type BlankAim, type ColorKey, type ListId, type Owners, type Task, type TodoRow,
+  type BlankAim, type ColorKey, type Owners, type Task, type TodoRow,
 } from '@planmind/core';
 import { tone, onLine } from '../../colors';
 import { InCount, InDelete, InError, InField, RESTORED, cancel, commit, fieldName, press, redraw, unpress, useLiveHost, usePaint, useRow, type Host, type Plan } from '../../inplace/Inline';
 import { createCarry } from '../../inplace/carry';
-import { createEdits, unsentRest, type Session } from '../../inplace/session';
+import { unsentRest, untouched, type Session } from '../../inplace/session';
 import { useCtx, type PanelContext } from '../../store';
+import { adds, edits, type AddState, type EditFields, type EditMeta, type TodoScope } from './edits';
 import { T, themed } from '../../theme';
 import { Box, Btn, Dom, FONT, Txt, focusFree, isWeb } from '../../ui';
 import { cls, data } from '../../web';
@@ -29,11 +30,6 @@ import { todoWords, useTodoMark } from '../todoMark';
  * banner says so. A click on a blank line starts a to-do there for whoever its third is for (BlankSlots); a row is edited where it stands (its
  * words, its week or month, the two-press Delete, Alt+Up and Alt+Down) and dragged by its words to another place (RowDrag).
  */
-export type TodoScope = 'week' | 'month';
-
-// Unsent text survives a redraw, and a failed add retries with the same id, so a lost reply cannot add twice.
-type AddState = { title: string; id: string; refocus: boolean };
-const adds = new Map<string, AddState>();
 const addState = (scope: TodoScope, date: string): AddState => {
   const key = `${scope}:${date}`;
   let state = adds.get(key);
@@ -50,12 +46,6 @@ function addFor(ctx: PanelContext, scope: TodoScope) {
   return { owners, carried: carry.active };
 }
 
-type EditFields = { text: string; date: string };
-/** A new to-do (`stored` false) is written over the blank line `line`; it has no record yet and its owners come from the third it was started in. */
-type EditMeta = { id: string; scope: TodoScope; owners: Owners; revision: number; listId: ListId; stored: boolean; line: number; viaAdd?: boolean };
-const edits = createEdits<EditFields, EditMeta>();
-/** Whether words of a week or a month are unsent that the page may not show: an add box of another one, a put-away to-do whose save did not go through. */
-export const unsent = () => edits.unsent || [...adds.values()].some(add => add.title.trim() !== '');
 type EditSession = Session<EditFields, EditMeta>;
 const keyOf = (id: string) => `wm:todo:${id}`;
 const ADD_KEY = 'wm:add';
@@ -136,7 +126,8 @@ export function PeriodTodos({ scope, open, done, rerender, style }: { scope: Tod
     if (!text) { return; }
     if (counter(text, max).over) { ctx.report(`Use at most ${max} characters.`); return; }
     const result = await ctx.send({ action: 'add', kind: 'todo', id: add.id, scope, date: ctx.date, owners, title: text });
-    if (!result.ok) { return; }
+    // An earlier add of this box went through without its answer: what the box holds now is another to-do.
+    if (!result.ok) { if (!result.skipped && result.code === 'id_in_use') { add.id = randomUUID(); } return; }
     // Only what was sent is cleared; text typed while the write ran stays.
     add.title = unsentRest(add.title, text);
     add.id = randomUUID();
@@ -281,7 +272,7 @@ function EditRow({ scope, row, s, drag, rerender }: { scope: TodoScope; row: Tod
     const text = s.draft.text.trim(), v = verdict(), date = dateOf();
     if (text === '') { return { kind: 'empty' }; }
     if (!v.ok) { return { kind: 'invalid', message: v.message }; }
-    if (text === t.title && date === t.date) { return { kind: 'none' }; }
+    if ((text === t.title && date === t.date) || untouched(s, t)) { return { kind: 'none' }; }
     // The date is any day of the week or month wanted: the to-do belongs to the Monday or the 1st it falls in.
     const said = date === t.date ? 'Saved.' : `Saved. Moved to ${scope === 'week' ? `the week of ${dayLabel(date, { month: 'short', day: 'numeric' })}` : dayLabel(date, { month: 'long', year: 'numeric' })}.`;
     return { kind: 'send', said, mutation: { action: 'edit', kind: 'todo', id: t.id, revision: s.stale ? t.revision : s.meta.revision, date, owners: t.owners, title: text } };
@@ -340,7 +331,7 @@ function NewRow({ scope, s, line, rerender }: { scope: TodoScope; s: EditSession
   const paint = usePaint();
   const root = useRef<any>(null);
   const { id, owners } = s.meta;
-  const stored = () => ctx.session.tasks.some(t => t.id === id);
+  const stored = () => ctx.session.tasks.find(t => t.id === id);
   const verdict = () => {
     const text = s.draft.text.trim(), size = counter(text, textLimit('todo', scope, owners.length > 1));
     const message = size.over ? `Keep it to ${size.max} characters.` : '';
@@ -348,10 +339,12 @@ function NewRow({ scope, s, line, rerender }: { scope: TodoScope; s: EditSession
   };
   const plan = (how: 'enter' | 'leave'): Plan => {
     const text = s.draft.text.trim(), v = verdict();
-    // The add went through and only its reply was lost: it is there, there is nothing more to write.
-    if (stored()) { return { kind: 'none' }; }
+    // The add went through and only its reply was lost: it is there, and what was typed since is an edit of it.
+    const there = stored();
+    if (there && (text === '' || text === there.title)) { return { kind: 'none' }; }
     if (text === '') { return { kind: 'empty' }; }
     if (!v.ok) { return { kind: 'invalid', message: v.message }; }
+    if (there) { return { kind: 'send', said: 'Saved.', focusKey: keyOf(id), mutation: { action: 'edit', kind: 'todo', id, revision: s.stale ? there.revision : 1, date: there.date, owners: there.owners, title: text } }; }
     // Written over the add field's line: the keyboard goes back to the add field to type the next one, for the SAME people as this to-do.
     const toAdd = how === 'enter' && !!s.meta.viaAdd;
     if (toAdd) { carry.set(owners, ...carryAt(ctx, scope)); } else { carry.drop(); }

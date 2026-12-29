@@ -251,6 +251,10 @@ try {
     check(!isset($data['headers']['set-cookie']), 'no PHP session cookie from the API either');
     $sam = sl_json(sl_http($scratch, 'GET', '/PlanMind/api.php', sl_cookie($web('sam'))));
     check(($sam['user'] ?? '') === 'sam' && $sam['csrf'] === $session['sam']['csrf'] && $sam['csrf'] !== $j['csrf'], 'sam is sam, with a token of her own');
+    // The key a browser seals its unsent words with (app: unsent/vault.ts): 32 bytes, each account's own, the same at every sign-in, sent with the whole answer only.
+    $key = $j['draftKey'] ?? '';
+    check(preg_match('/^[A-Za-z0-9_-]{43}$/', $key) === 1 && ($sam['draftKey'] ?? $key) !== $key && ($solo['draftKey'] ?? $key) !== $key && preg_match('/^[A-Za-z0-9_-]{43}$/', $solo['draftKey'] ?? '') === 1, 'each account has a key of its own for its unsent words');
+    check((sl_json(sl_http($scratch, 'GET', '/PlanMind/api.php', sl_cookie($web('alex'))))['draftKey'] ?? '') === $key, 'and the same one in another session');
     check((sl_json(sl_http($scratch, 'GET', '/PlanMind/api.php?since=' . $j['revision'], sl_cookie($alex)))['unchanged'] ?? false) === true, 'the poll is answered "unchanged" as before');
     // Writes: the session's token, from this origin, never from another.
     $origin = "http://127.0.0.1:$scratch";

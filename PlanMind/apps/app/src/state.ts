@@ -4,7 +4,7 @@ import { ApiFailure, type Loaded } from './api';
 import type { Place } from './place';
 import type { ReleaseWatch } from './release';
 
-/** An unsent text a panel keeps in memory (never in browser storage), keyed by note key. */
+/** An unsent text a panel holds, keyed by note key (kept across a restart by unsent/keeper.ts). */
 export type Draft = { text: string; revision: number };
 /** What changed, so the shell redraws only what it must. */
 export type Change = 'data' | 'selection' | 'chores' | 'sidebar' | 'theme' | 'nav' | 'busy' | 'status' | 'closed';
@@ -48,7 +48,7 @@ const sameSelection = (a: Selection, b: Selection) => a.base === b.base && a.ove
 
 /**
  * The one holder of what the page knows: the latest snapshot, the picker selection, whether the Chores view is on, whether the
- * desktop sidebar is shown, which period is open, unsent drafts and the status of writes. Nothing here is written to browser storage.
+ * desktop sidebar is shown, which period is open, unsent drafts and the status of writes. Nothing here writes to storage; the keeper (unsent/) reads the drafts.
  * - A response older than the revision held is ignored, and a failed read never replaces state.
  * - The snapshot's `prefs` are read once, at load. Later responses only heal the selection against the lists.
  * - Writes go out one at a time, in the order they were made; a poll waits for them. A write the screen can answer at once (`send(..., { optimistic: true })`:
@@ -496,6 +496,8 @@ export function createState(initial: Session, io: StateIo, place?: Omit<Place, '
     /** Shows a message in the shell's banner (a panel's own validation, for instance). */
     report(message: string) { setError(message, 'panel'); },
     dismissError() { error = null; emit('status'); },
+    /** Unsent words came back from an earlier run (panels/unsent.ts): the page is drawn again with them. */
+    wordsBack() { if (alive) { changed(); } },
     /** Starts the poll (every POLL_MS), and polls again when the page returns or the network does. Returns stop. */
     start(): () => void {
       stopTimers?.();

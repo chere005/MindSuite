@@ -9,7 +9,7 @@ import { useCtx, type PanelContext } from '../store';
 import { T, themed } from '../theme';
 import { Box, Btn, FONT, Txt, isWeb } from '../ui';
 import { cls } from '../web';
-import { editDraft, noteState, orphanDrafts, rebaseDraft, settleDraft } from './week/noteDraft';
+import { editDraft, noteState, rebaseDraft, settleDraft } from './week/noteDraft';
 
 /**
  * The per-lane text blocks of the Week and Month panels (spec 7.6; the DOM app's panels/NoteSection.ts): one block for each lane, in lane
@@ -40,15 +40,9 @@ export type NoteSpec = {
 };
 export type NoteLook = 'tall' | 'phone' | 'fit' | 'cue';
 
-/** Drafts of lists that no longer exist cannot be saved or seen; dropping them keeps the leave-page warning honest. */
-export function dropOrphanDrafts(ctx: PanelContext): void {
-  for (const key of orphanDrafts(ctx.drafts.keys(), new Set(ctx.lists.map(list => list.id)))) { ctx.drafts.delete(key); }
-}
-
 /** One block per lane of `lanes` (the view model's NoteLane list). */
 export function NoteBlocks({ spec, lanes, look, style }: { spec: NoteSpec; lanes: NoteLane[]; look: NoteLook; style?: object }) {
   const ctx = useCtx();
-  useEffect(() => { dropOrphanDrafts(ctx); });
   const strip = useRef<any>(null);
   const blocks = lanes.map(nl => <NoteBlock key={nl.key} ctx={ctx} spec={spec} nl={nl} look={look} strip={strip} />);
   if (look === 'cue') {

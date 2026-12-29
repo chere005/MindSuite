@@ -177,7 +177,9 @@ test.describe('Week', () => {
     await expect(page.getByLabel(`${second.name} priorities`, { exact: true })).toHaveValue('second draft');
     await expect(lane(page, `${second.name} priorities`)).toContainText('Unsaved');
     await expect(saveOf(lane(page, `${second.name} priorities`))).toBeEnabled();
-    await expect(page.getByLabel(`${OWNER_NAME} priorities`, { exact: true })).toHaveValue('');
+    // What was typed for the deleted list is in the person's own block now, unsaved.
+    await expect(page.getByLabel(`${OWNER_NAME} priorities`, { exact: true })).toHaveValue('first draft');
+    await expect(lane(page, `${OWNER_NAME} priorities`)).toContainText('Unsaved');
     await expect(page.getByLabel(`${PARTNER_NAME} priorities`, { exact: true })).toHaveValue('');
   });
 
@@ -1286,7 +1288,7 @@ test.describe('Week and Month: a to-do edited in its row', () => {
     await page.getByRole('button', { name: 'Previous week', exact: true }).click();
     await page.getByRole('button', edit(`${title} by ${PARTNER_NAME}`)).click();
     await expect(field(page, `Edit to-do: ${title} by ${PARTNER_NAME}`)).toHaveValue(`${title} again`);
-    await expect(page.locator('.wm-todo.wm-editing .ip-error')).toHaveText('Your unsaved changes are back.');
+    await expect(page.locator('.wm-todo.wm-editing .ip-error')).toHaveText('This changed on another device after you typed. Enter saves yours over it, Escape keeps theirs.');
     // Another week for it: the row leaves this list, the screen reader hears where it went, the keyboard is on the add field.
     await page.locator('.wm-todo.wm-editing .ip-date').fill(later);
     await expect(page.locator('.wm-todo.wm-editing .ip-error')).toHaveText('');

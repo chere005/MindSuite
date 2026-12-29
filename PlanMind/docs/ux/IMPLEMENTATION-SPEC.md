@@ -39,7 +39,7 @@ Reasons: the AGENTS rules (one store, lock, revisions, add ids) already hold in 
 - Edit-mode start and end handles on a schedule entry (the owner, 2026-10-30), saved with the text in one write; keyboard path through Alt+Arrow (move) and Alt+Shift+Arrow (resize); no start or length control (the owner, 2026-10-31).
 - Week and Month text and notes per list; week and month to-do scopes.
 - Phone caps for Day (constants in `CAPS`), enforced by the server.
-- Fail-closed storage, revisions, locking, idempotent adds, per-request authorization, no browser storage of private data.
+- Fail-closed storage, revisions, locking, idempotent adds, per-request authorization, no browser storage of private data (words not saved yet are kept sealed: docs/GUIDE.md, Privacy).
 
 ### SHOULD (unapproved draft interactions; build after MUST, behind the interactions module)
 - Desktop drag of schedule blocks (vertical, 15-minute snap, nearest free quarter-hour), drag to reorder priorities and to-dos (editing in place is built: one click, spec 9.1).
@@ -224,7 +224,7 @@ POST {"action":"savePrefs","selection":{"base":"both","overlays":["<camping uuid
 - `toggleOverlay(sel, id, lists)`: only custom rows have a box. Not visible: add to overlays (works over Both, the partner, the owner or a custom base); at `maxOverlays` return the same selection and `rejected:'overlay_limit'` (UI hint "Up to 2 extra lists"). Visible as an overlay: remove. It is the base: base becomes `both`, overlays kept.
 - The partner, the owner and Both rows have no boxes, so Both never gains a custom list implicitly.
 - `resolveSelection` runs on every snapshot, so a list deleted elsewhere heals the view without breaking a request.
-- Persistence: `savePrefs`, debounced 400 ms, best effort and silent on failure (the in-memory selection still applies). No `localStorage`, `sessionStorage`, IndexedDB or cache holds anything private; an e2e test asserts all four are empty after use.
+- Persistence: `savePrefs`, debounced 400 ms, best effort and silent on failure (the in-memory selection still applies). No `localStorage`, `sessionStorage`, IndexedDB or cache holds anything private but sealed unsaved words; an e2e test asserts all four are empty after use.
 - Picker UI: round button beside the account (`pickerColors`: one color, or a pie when overlays are on, as CalMind's PieDot; under Both it is the single Both color, not an the partner + the owner pie); menu rows Both, the partner, the owner, divider, custom lists by order, "Manage lists…". Manage dialog: add (name, swatch tray), rename and recolor custom, recolor the partner and the owner, set Both color, delete with two presses and the item count.
 
 ### 7.2 Lanes (`resolveLanes`)

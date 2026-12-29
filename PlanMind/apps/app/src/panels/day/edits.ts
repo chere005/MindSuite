@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import type { ListId, Owners } from '@planmind/core';
 import { createEdits } from '../../inplace/session';
 
@@ -43,8 +44,16 @@ export const edits = {
   close: (...args: Parameters<typeof base.close>) => { base.close(...args); changed(); },
   page: after(base.page),
   prune: after(base.prune),
+  clear: after(base.clear),
+  gone: (...args: Parameters<typeof base.gone>) => { const out = base.gone(...args); changed(); return out; },
+  sweep: after(base.sweep.bind(base)),
   /** Something of the open edit changed that the screen draws (its draft, its error): the subscribed sections draw again. */
   changed,
   subscribe(fn: () => void): () => void { watchers.add(fn); return () => { watchers.delete(fn); }; },
 };
 export const NONE = { text: '', date: '', start: 0, length: 0 } satisfies DayFields;
+
+/** The add field (one for every day): its words and the id its add is made with, so a retry after a lost reply is the same add. */
+export const dayAdd = { title: '', id: randomUUID(), refocus: false, error: '' };
+/** Whether it holds words that were not sent (it may not be on the page). */
+export const unsentAdd = () => dayAdd.title.trim() !== '';

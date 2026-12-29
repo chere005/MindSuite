@@ -8,7 +8,8 @@ import { T, themed } from '../theme';
 import { Box, Btn, FONT, Txt, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { cls, data } from '../web';
-import { told, type Edits, type Fields, type Session } from './session';
+import { anew } from './anew';
+import { goneMessage, told, type Edits, type Fields, type Session } from './session';
 
 /**
  * Editing where the item is (the DOM app's inplace/Inline.ts). The pieces every section shares: the small controls that join a row while
@@ -124,6 +125,16 @@ export function cancel<D extends Fields, M>(h: Host<D, M>) {
   finish(h, h.button);
 }
 
+/** The item of the row was deleted elsewhere: words typed into it are a new item now, and the page says so. False when there were none. */
+function keepWords<D extends Fields, M>({ ctx, edits, s, root, rerender }: Host<D, M>): boolean {
+  const next = edits.gone(s, h => anew(ctx, h));
+  if (!next) { return false; }
+  release(root());
+  ctx.report(goneMessage(String((next.draft as Fields).text)));
+  rerender();
+  return true;
+}
+
 /** The result of a write, for the row that made it. */
 function settle<D extends Fields, M>(h0: Host<D, M>, result: SendResult, plan: Extract<Plan, { kind: 'send' }>, refocus: boolean) {
   const h = (liveHosts.get(h0.s) as Host<D, M> | undefined) ?? h0;
@@ -131,13 +142,15 @@ function settle<D extends Fields, M>(h0: Host<D, M>, result: SendResult, plan: E
   s.saving = false;
   if (result.ok) {
     ctx.announce(plan.said);
-    if (edits.current === s) { finish(h, refocus ? plan.focusKey ?? h.button : undefined); } else { edits.forget(s.key); h.rerender(); }
+    if (edits.current === s) { finish(h, refocus ? plan.focusKey ?? h.button : undefined); } else { edits.forget(s); h.rerender(); }
     return;
   }
-  if (result.skipped) { s.error = ''; h.paint(); return; }
+  if (result.skipped) { edits.keep(s); s.error = ''; h.paint(); return; }
   if (result.code === 'gone') {
+    // Deleted elsewhere: a delete got what it wanted, words typed into it wait as a new item.
     ctx.announce(result.message);
-    if (edits.current === s) { finish(h); } else { edits.forget(s.key); h.rerender(); }
+    if (!('action' in plan.mutation && plan.mutation.action === 'delete') && keepWords(h)) { return; }
+    if (edits.current === s) { finish(h); } else { edits.forget(s); h.rerender(); }
     return;
   }
   edits.keep(s);
@@ -156,11 +169,11 @@ export async function commit<D extends Fields, M>(h: Host<D, M>, how: 'enter' | 
   if (s.stale && ctx.state.behind) { s.saving = true; s.error = ''; h.paint(); await ctx.state.caughtUp(); s.saving = false; }
   const plan = h.plan(how);
   // Left while it waited: only a write is still of use, and words that cannot be written wait for the next opening.
-  if (edits.current !== s && plan.kind !== 'send') { if (plan.kind === 'invalid') { edits.keep(s); } return; }
+  if (edits.current !== s && plan.kind !== 'send') { if (plan.kind === 'invalid') { edits.keep(s); } else if (plan.kind !== 'gone' || !keepWords(h)) { edits.forget(s); } return; }
   s.error = ''; s.refused = false;
   switch (plan.kind) {
     case 'none': finish(h, how === 'enter' ? h.button : undefined); return;
-    case 'gone': ctx.report('That item is gone.'); finish(h); return;
+    case 'gone': if (!keepWords(h)) { ctx.report('That item is gone.'); finish(h); } return;
     case 'empty':
       // Leaving a new item with nothing in it drops it; Enter on a stored item that was emptied asks for text or Delete.
       if (how === 'leave' || s.key.includes(':new')) { finish(h, how === 'enter' ? h.button : undefined); } else { s.error = h.emptyMessage ?? 'Type something, or use Delete.'; h.paint(); }

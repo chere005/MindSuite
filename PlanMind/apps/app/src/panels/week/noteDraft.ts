@@ -44,7 +44,7 @@ export function rebaseDraft(drafts: Map<string, Draft>, lane: NoteLane): void {
   if (draft) { draft.revision = lane.revision; }
 }
 
-/** Drafts of any scope (day, week, month) whose list no longer exists: they cannot be saved or seen, so they are dropped. */
+/** Drafts of any scope (day, week, month) whose list no longer exists: they cannot be saved or seen there, so their words move (panels/unsent.ts). */
 export function orphanDrafts(keys: Iterable<string>, listIds: ReadonlySet<string>): string[] {
   return [...keys].filter(key => !listIds.has(key.split(':')[2]));
 }

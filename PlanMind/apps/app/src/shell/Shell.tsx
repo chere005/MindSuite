@@ -20,7 +20,7 @@ import { DayPanel } from '../panels/DayPanel';
 import { WeekPanel } from '../panels/WeekPanel';
 import { MonthPanel } from '../panels/MonthPanel';
 import { ChoresView } from '../panels/chores/ChoresView';
-import { heldWords } from '../panels/unsent';
+import { heldWords, rescueMessage, rescueWords } from '../panels/unsent';
 
 /** The small line and the heading above the panel: the desktop page header, and screen-reader text on a phone. */
 export function headings(view: PlanView, date: string, today: string): { eyebrow: string; title: string } {
@@ -56,6 +56,12 @@ export function Shell() {
   useEffect(() => { if (!phone && drawer) { setDrawer(false); } }, [phone, drawer]);
   // On a phone a finger pulls the drawer out from the left edge and pushes it back.
   const swipe = useDrawerSwipe({ enabled: phone, open: drawer, setOpen: setDrawer, width: drawerWidth(width) });
+  // Words whose item or list someone deleted are moved to where they can be saved, before the panels draw the change (panels/unsent.ts).
+  useEffect(() => {
+    const rescue = () => { const message = rescueMessage(rescueWords(ctx)); if (message) { ctx.report(message); } };
+    rescue();
+    return ctx.state.subscribe(change => { if (change === 'data') { rescue(); } });
+  }, [ctx]);
   useEffect(() => { const stop = ctx.state.start(); return stop; }, [ctx]);
   useReleaseReload(ctx);
   useLeaveWarning(ctx);

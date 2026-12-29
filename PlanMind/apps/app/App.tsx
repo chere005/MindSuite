@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { setPeople, type Session } from '@planmind/core';
@@ -17,6 +17,7 @@ import { SignIn } from './src/shell/SignIn';
 import { cookieHeader, forgetCredential, loadCredential, whenSignedOut } from './src/session';
 import { isWeb } from './src/config';
 import { ui } from './src/ui-state';
+import { keepUnsent, type Unsent } from './src/panels/unsent';
 
 type Phase = { kind: 'loading' } | { kind: 'signin'; message?: string } | { kind: 'open'; ctx: PanelContext } | { kind: 'closed' } | { kind: 'unavailable' };
 
@@ -35,15 +36,18 @@ export default function App() {
   // The sizes of a phone's text go with the phone layout: the same width decision the shell makes.
   const phone = useWindowDimensions().width <= PHONE_MAX;
 
+  const stopUnsent = useRef<() => void>(() => {});
   const open = useCallback(async () => {
     setPhase({ kind: 'loading' });
     if (!isWeb && !(await loadCredential())) { setPhase({ kind: 'signin' }); return; }
-    let csrf = '', state: AppState | undefined, closed = false;
+    let csrf = '', state: AppState | undefined, unsent: Unsent | undefined, closed = false;
     const release = createReleaseWatch();
     const api = createApi({
       csrf: () => csrf, release: release.see, cookie: cookieHeader,
       signedOut: () => {
         closed = true;
+        // What was typed is kept for the next sign-in before the view is emptied.
+        unsent?.stop();
         if (state) { state.close(); }
         if (isWeb) { setPhase({ kind: 'closed' }); } else { void forgetCredential().then(() => setPhase({ kind: 'signin', message: 'Sign in again: your session ended.' })); }
       },
@@ -64,12 +68,16 @@ export default function App() {
         if (change === 'theme') { setTheme(st.theme); }
         if (change === 'closed' && isWeb) { setPhase({ kind: 'closed' }); }
       });
-      setPhase({ kind: 'open', ctx: makeContext(st, announce) });
+      const ctx = makeContext(st, announce);
+      unsent = await keepUnsent(ctx, first.draftKey);
+      if (closed) { unsent.stop(); return; }
+      stopUnsent.current = unsent.stop;
+      setPhase({ kind: 'open', ctx });
     } catch {
       if (!closed) { setPhase({ kind: 'unavailable' }); }
     }
   }, []);
-  useEffect(() => { whenSignedOut(() => setPhase({ kind: 'signin' })); void open(); }, [open]);
+  useEffect(() => { whenSignedOut(() => { stopUnsent.current(); setPhase({ kind: 'signin' }); }); void open(); }, [open]);
 
   let body: React.ReactNode;
   if (phase.kind === 'loading') { body = <View style={s.center}><ActivityIndicator color={T.accent} /></View>; }

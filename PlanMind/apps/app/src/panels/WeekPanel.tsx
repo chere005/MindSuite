@@ -8,7 +8,7 @@ import { T, themed } from '../theme';
 import { useUi } from '../ui-state';
 import { Box, Txt, isWeb } from '../ui';
 import { PeriodTabBar } from './chores/ChoresTabBar';
-import { NoteBlocks, dropOrphanDrafts, type NoteSpec } from './NoteSection';
+import { NoteBlocks, type NoteSpec } from './NoteSection';
 import { RightColGrip } from './RightColGrip';
 import { useRightColWidth, weekRight } from './right-col-width';
 import { PeriodTodos } from './week/PeriodTodos';
@@ -29,7 +29,6 @@ export function WeekPanel() {
   const rerender = () => { forced.current = true; bump(); };
   const view = useHeld(ctx, weekView(ctx.input, ctx.date), forced.current);
   forced.current = false;
-  dropOrphanDrafts(ctx);
   const phone = ctx.phone;
   const [tab, select] = usePhoneTab(ctx, 'week');
   const [bodyWidth, setBodyWidth] = useState(0);

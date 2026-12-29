@@ -283,19 +283,23 @@ test.describe('editing in place: the rules', () => {
     } finally { await clearDay(owner, date); await owner.dispose(); await partner.dispose(); }
   });
 
-  test('a record deleted by the other person while it is being edited: the row goes, with a message, and nothing is written', async ({ page, baseURL }) => {
+  test('a record deleted by the other person while it is being edited: the row goes, the words typed wait as a new to-do, and nothing is written until Enter', async ({ page, baseURL }) => {
     const owner = await apiLogin(baseURL!, OWNER), partner = await apiLogin(baseURL!, PARTNER), date = farDate(708), title = unique('Gone');
     const id = await add(owner, { action: 'add', kind: 'todo', scope: 'day', date, owners: [OWNER], title });
     const posts = recordPosts(page);
     try {
       await login(page); await openDay(page, date);
       await page.getByRole('button', edit(title)).click();
-      await field(page, `Edit task: ${title}`).fill('Typed for nothing');
+      await field(page, `Edit task: ${title}`).fill('Typed all the same');
       expect((await partner.post({ action: 'delete', id, revision: 1, confirm: true })).status()).toBe(200);
       await field(page, `Edit task: ${title}`).press('Enter');
+      await expect(page.getByRole('alert')).toContainText('was deleted on another device');
+      await expect(page.locator('.day-task:not([data-editing])')).toHaveCount(0);
+      await expect(editing(page)).toHaveCount(1);
+      await expect(editing(page).locator('[data-ip=text]')).toHaveValue('Typed all the same');
+      expect(posts.map(p => p.action)).toEqual(['edit']);
+      await editing(page).locator('[data-ip=text]').press('Escape');
       await expect(editing(page)).toHaveCount(0);
-      await expect(page.getByRole('alert')).toBeVisible();
-      await expect(page.locator('.day-task')).toHaveCount(0);
       expect(posts.map(p => p.action)).toEqual(['edit']);
     } finally { await clearDay(owner, date); await owner.dispose(); await partner.dispose(); }
   });
@@ -451,7 +455,7 @@ test.describe('editing in place: leaving for a text field, restored drafts, wher
     } finally { await clearDay(owner, date); await owner.dispose(); }
   });
 
-  test('a draft that comes back after a refused save says so in the row, for a to-do and a priority too, and typing takes the notice away', async ({ page, baseURL }) => {
+  test('a draft that comes back over a newer version says so in the row, for a to-do and a priority too, and typing takes the notice away', async ({ page, baseURL }) => {
     const owner = await apiLogin(baseURL!, OWNER), partner = await apiLogin(baseURL!, PARTNER), date = farDate(717), title = unique('Back');
     const todoId = await add(owner, { action: 'add', kind: 'todo', scope: 'day', date, owners: [OWNER], title });
     const priorityId = await add(owner, { action: 'add', kind: 'priority', date, owners: [OWNER], slots: { [OWNER]: 1 }, text: 'First thing' });
@@ -467,7 +471,7 @@ test.describe('editing in place: leaving for a text field, restored drafts, wher
       await page.getByRole('button', { name: 'Previous day', exact: true }).click();
       await page.getByRole('button', edit(`${PARTNER_NAME} changed the to-do`)).click();
       await expect(field(page, `Edit task: ${PARTNER_NAME} changed the to-do`)).toHaveValue('My changed title');
-      await expect(page.locator('.day-task.day-editing .ip-error')).toHaveText('Your unsaved changes are back.');
+      await expect(page.locator('.day-task.day-editing .ip-error')).toHaveText('This changed on another device after you typed. Enter saves yours over it, Escape keeps theirs.');
       await page.keyboard.type('!');
       await expect(page.locator('.day-task.day-editing .ip-error')).toHaveText('');
       await field(page, `Edit task: ${PARTNER_NAME} changed the to-do`).press('Escape');
@@ -480,7 +484,7 @@ test.describe('editing in place: leaving for a text field, restored drafts, wher
       await page.getByRole('button', { name: 'Previous day', exact: true }).click();
       await page.getByRole('button', { name: `Priority 1: ${PARTNER_NAME} again, ${OWNER_NAME}`, exact: true }).click();
       await expect(field(page, `Edit priority 1: ${PARTNER_NAME} again`)).toHaveValue(`${PARTNER_NAME} line mine`);
-      await expect(page.locator('.day-cell.day-editing .ip-error')).toHaveText('Your unsaved changes are back.');
+      await expect(page.locator('.day-cell.day-editing .ip-error')).toHaveText('This changed on another device after you typed. Enter saves yours over it, Escape keeps theirs.');
     } finally { await clearDay(owner, date); await owner.dispose(); await partner.dispose(); }
   });
 

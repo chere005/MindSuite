@@ -10,7 +10,7 @@ import {
 import { tone, onLine } from '../../colors';
 import { InCount, InDelete, InError, InField, RESTORED, badColor, cancel, commit, fieldName, press, redraw, unpress, useLiveHost, usePaint, useRow, type Host, type Plan } from '../../inplace/Inline';
 import { createCarry } from '../../inplace/carry';
-import { unsentRest, type Session } from '../../inplace/session';
+import { unsentRest, untouched, type Session } from '../../inplace/session';
 import { useCtx, type PanelContext } from '../../store';
 import { T, themed } from '../../theme';
 import { Icon } from '../../icons';
@@ -19,7 +19,7 @@ import { cls, data } from '../../web';
 import { shellStyles } from '../../shell/Shell';
 import { BlankLine, BothButton, newName, ownerColor, useBlanks } from '../BlankSlots';
 import { moveTask, placeSaid, stillSaving, titleOf, useRowDrag, useRowDragItem, type RowDrag } from '../RowDrag';
-import { edits, NONE, type DayFields, type DayMeta } from './edits';
+import { dayAdd as todoAdd, edits, NONE, type DayFields, type DayMeta } from './edits';
 import { Count, ellipsis, ks, type Kit } from './kit';
 import { todoAway, type TodoAway } from './todoDrop';
 import { todoHeading, todoWords, useTodoMark } from '../todoMark';
@@ -39,10 +39,6 @@ type DaySession = Session<DayFields, DayMeta>;
 
 // ---- the add field: the first empty slot ----------------------------------------------------------------------
 
-// Unsent text survives a re-render, and the retry of a failed add reuses its id, so a lost reply cannot add twice.
-const todoAdd = { title: '', id: randomUUID(), refocus: false, error: '' };
-/** Whether the add field holds words that were not sent (it is one for every day, so it may not be on the page). */
-export const unsentAdd = () => todoAdd.title.trim() !== '';
 const fullMessage = (kit: Kit, id: string) => `${kit.nameOf(id)} already has ${CAPS.dayTodosPerList} things to do that day.`;
 
 /** Who the add field is for after an Enter that added a to-do over a blank line aimed at one person (or both): the same people, until the person stops writing (inplace/carry.ts). */
@@ -162,7 +158,11 @@ export function TodoSection({ kit }: { kit: Kit }) {
       todoAdd.refocus = true;
       todoAdd.error = '';
       kit.rerender();
-    } else if (!result.skipped) { todoAdd.error = result.message; paint(); }
+    } else if (!result.skipped) {
+      // An earlier add of this box went through without its answer: what the box holds now is another to-do.
+      if (result.code === 'id_in_use') { todoAdd.id = randomUUID(); }
+      todoAdd.error = result.message; paint();
+    }
   }
   // The people carried end when the person stops writing: Escape, or the focus leaving the line. A press on Add is not leaving.
   const pressing = useRef(false);
@@ -387,7 +387,7 @@ function EditRow({ kit, row, s, drag, nearEnd }: { kit: Kit; row: TodoRow; s: Da
     const text = s.draft.text.trim(), v = verdict();
     if (text === '') { return { kind: 'empty' }; }
     if (!v.ok) { return { kind: 'invalid', message: v.message }; }
-    if (text === t.title && s.draft.date === t.date) { return { kind: 'none' }; }
+    if ((text === t.title && s.draft.date === t.date) || untouched(s, t)) { return { kind: 'none' }; }
     // A to-do given another day leaves this list: say where it went, since the item the keyboard was on is gone.
     const said = s.draft.date === t.date ? 'Saved.' : `Saved. Moved to ${dayLabel(s.draft.date, { weekday: 'short', month: 'short', day: 'numeric' })}.`;
     return { kind: 'send', said, mutation: { action: 'edit', kind: 'todo', id: t.id, revision: s.stale ? t.revision : s.meta.revision, date: s.draft.date, owners: t.owners, title: text } };
@@ -458,22 +458,28 @@ function NewRow({ kit, s, line, nearEnd }: { kit: Kit; s: DaySession; line: numb
   const paint = usePaint();
   const root = useRef<any>(null);
   const { id, owners } = s.meta;
-  const stored = () => ctx.session.tasks.some(t => t.id === id);
+  const stored = () => ctx.session.tasks.find(t => t.id === id);
+  const size = (text: string) => counter(text, textLimit('todo', 'day', owners.length > 1));
   const verdict = () => {
     const text = s.draft.text.trim();
-    const size = counter(text, textLimit('todo', 'day', owners.length > 1));
+    const count = size(text);
     // Carried-over to-dos count on today, as the server counts them.
     const full = owners.find(o => todoCounter(ctx.session.tasks, ctx.date, o, undefined, ctx.today).over);
-    const message = full ? fullMessage(kit, full) : size.over ? `Keep it to ${size.max} characters.` : '';
-    return { size, message, ok: text !== '' && message === '' };
+    const message = full ? fullMessage(kit, full) : count.over ? `Keep it to ${count.max} characters.` : '';
+    return { size: count, message, ok: text !== '' && message === '' };
   };
   // Whether the add field is still drawn once this to-do is in: it is not when these people's list has no room left.
   const roomAfter = () => owners.every(o => todoCounter(ctx.session.tasks, ctx.date, o, undefined, ctx.today).used + 1 < CAPS.dayTodosPerList);
   const plan = (how: 'enter' | 'leave'): Plan => {
     const text = s.draft.text.trim(), v = verdict();
-    // The add went through and only its reply was lost: it is there, there is nothing more to write.
-    if (stored()) { return { kind: 'none' }; }
+    // The add went through and only its reply was lost: it is there, and what was typed since is an edit of it.
+    const there = stored();
+    if (there && (text === '' || text === there.title)) { return { kind: 'none' }; }
     if (text === '') { return { kind: 'empty' }; }
+    if (there) {
+      return size(text).over ? { kind: 'invalid', message: v.message }
+        : { kind: 'send', said: 'Saved.', focusKey: keyOf(id), mutation: { action: 'edit', kind: 'todo', id, revision: s.stale ? there.revision : 1, date: there.date, owners: there.owners, title: text } };
+    }
     if (!v.ok) { return { kind: 'invalid', message: v.message }; }
     // Written over the add field's line: the keyboard goes back to the add field to type the next one, unless this to-do fills the list; written
     // over another blank line, it goes to the new to-do. After Enter the add field is for the SAME people as this to-do, so a run of Enters keeps writing their list.

@@ -558,8 +558,7 @@ test.describe('Day panel, desktop', () => {
       await same;
       await expect(block.locator('.day-note-status')).toHaveText('Saved');
       expect(await warns()).toBe(false);
-      // Text typed in a list's notes, and then the list is deleted by the other person: that text can no longer be saved or
-      // seen, so it must not keep the warning on for good.
+      // Text typed in a list's notes, and then the list is deleted by the other person: it moves to the person's own note, unsaved, after what is there.
       await page.getByRole('button', { name: /^Lists: / }).click();
       await page.getByRole('group', { name: 'Lists', exact: true }).getByRole('button', { name, exact: true }).click();
       const camp = page.getByLabel(`Notes for ${name}`, { exact: true });
@@ -572,6 +571,11 @@ test.describe('Day panel, desktop', () => {
       await page.clock.runFor(13000);
       await answered;
       await expect(page.getByLabel(`Notes for ${name}`, { exact: true })).toHaveCount(0);
+      await expect(page.locator('#error-message')).toContainText('“Lost with the list” is in your own note now');
+      await expect(mine).toHaveValue('Same words\nLost with the list');
+      expect(await warns()).toBe(true);
+      await block.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(block.locator('.day-note-status')).toHaveText('Saved');
       expect(await warns()).toBe(false);
     } finally {
       await owner.post({ action: 'savePrefs', selection: { base: 'both', overlays: [] } });

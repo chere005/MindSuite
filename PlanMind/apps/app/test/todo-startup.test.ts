@@ -17,7 +17,8 @@ afterEach(() => vi.unstubAllGlobals());
 it('initializes the Day to-do draft without a browser crypto global', async () => {
   vi.stubGlobal('crypto', undefined);
 
-  const { unsentAdd } = await import('../src/panels/day/TodoSection');
+  const { unsentAdd } = await import('../src/panels/day/edits');
+  await import('../src/panels/day/TodoSection');
 
   expect(unsentAdd()).toBe(false);
   expect(randomUUID).toHaveBeenCalledOnce();

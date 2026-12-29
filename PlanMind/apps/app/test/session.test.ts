@@ -73,7 +73,7 @@ describe('edits in place', () => {
     expect(edits.open('todo:a', fields('Milk'), { id: 'a' }).draft.text).toBe('Milk and eggs');
     // It went through instead: nothing to keep.
     edits.open('todo:b', fields('Bread'), { id: 'b' });
-    edits.forget('todo:a');
+    edits.forget(s);
     expect(edits.open('todo:a', fields('Milk'), { id: 'a' }).restored).toBe(false);
   });
 
@@ -93,21 +93,22 @@ describe('edits in place', () => {
     const edits = make();
     expect(edits.unsent).toBe(false);
     const s = edits.open('todo:a', fields('Milk'), { id: 'a' });
-    // An open edit is on the page, in its field: it is not the put-away kind.
+    // Unsent from the first letter: an open edit is lost with the page as a put-away one is.
     s.draft.text = 'Milk and eggs';
-    expect(edits.unsent).toBe(false);
+    expect(edits.unsent).toBe(true);
     // Left with its save refused (a stale row): the words wait in the put-away drafts, off the page.
     edits.open('todo:b', fields('Bread'), { id: 'b' });
     expect(edits.unsent).toBe(true);
-    // Nothing typed, nothing to lose; a new item's words are never kept.
+    // Nothing typed, nothing to lose.
     const quiet = make();
     quiet.open('todo:a', fields('Milk'), { id: 'a' });
     quiet.open('todo:b', fields('Bread'), { id: 'b' });
     expect(quiet.unsent).toBe(false);
+    // A new item's words are kept too, until it is saved or cancelled.
     const fresh = quiet.open('todo:new:1', fields(''), { id: 'n' });
     fresh.draft.text = 'Half a thought';
     quiet.open('todo:b', fields('Bread'), { id: 'b' });
-    expect(quiet.unsent).toBe(false);
+    expect(quiet.unsent).toBe(true);
     // Saved, cancelled or deleted: the draft goes with the item.
     edits.close('todo:a');
     expect(edits.unsent).toBe(false);
@@ -115,10 +116,10 @@ describe('edits in place', () => {
     const late = make(), l = late.open('todo:a', fields('Milk'), { id: 'a' });
     l.draft.text = 'Milk and eggs'; l.saving = true;
     late.open('todo:b', fields('Bread'), { id: 'b' });
-    expect(late.unsent).toBe(false);
+    expect(late.unsent).toBe(true); // its write is not answered yet
     l.saving = false; late.keep(l);
     expect(late.unsent).toBe(true);
-    late.forget('todo:a');
+    late.forget(l);
     expect(late.unsent).toBe(false);
   });
 
