@@ -21,6 +21,7 @@ import {
   type AmountMode, type AssignMode, type CategoryChoice, type CategoryRule, type Draft, type SheetLine, type Store, type SyncInfo, type Txn,
 } from '@acctmind/core';
 import { SidebarItem, SidebarLabel, SidebarTitle, WideFrame } from '../components/WideFrame';
+import { SIDEBAR_TEXT } from '../components/sidebartext';
 import { Dot } from '../Dot';
 import { SectionPick } from '../SectionPick';
 import { TopBar } from '../TopBar';
@@ -289,6 +290,6 @@ export function WideApp({
 
 const styles = StyleSheet.create({
   main: { flex: 1, minHeight: 0 },
-  sync: { color: T.dim, fontSize: 12, paddingHorizontal: 8, lineHeight: 16, marginTop: -6 },
+  sync: { color: T.dim, fontSize: SIDEBAR_TEXT.small, paddingHorizontal: 8, lineHeight: 18, marginTop: -6 },
   gap: { height: 10 },
 });

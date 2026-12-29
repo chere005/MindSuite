@@ -10,6 +10,7 @@ import { ui, useUi } from '../ui-state';
 import { Box, Btn, FONT, Txt, focusSoon, isWeb } from '../ui';
 import { Icon } from '../icons';
 import { announce } from './Shell';
+import { SIDEBAR_TEXT } from '../components/sidebartext';
 import { SidebarGrip } from './SidebarGrip';
 import { useSidebarWidth } from './sidebar-width';
 
@@ -75,8 +76,8 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
       <Btn key={d} className={selected ? 'date-row selected' : 'date-row'} data={{ date: d }} label={label} aria={{ current: selected ? 'date' : 'false' }}
         style={[s.row, phone && s.rowPhone, selected && s.rowSelected]} onLayout={e => { rowY.current[d] = e.nativeEvent.layout.y; }}
         onPress={() => { ctx.go(d); close(); }}>
-        <Txt className="date-number" style={s.num}>{number}</Txt>
-        <Txt className="date-label" style={s.rowLabel} numberOfLines={1}>{name}</Txt>
+        <Txt className="date-number" style={[s.num, phone && p.num]}>{number}</Txt>
+        <Txt className="date-label" style={[s.rowLabel, phone && p.row]} numberOfLines={1}>{name}</Txt>
       </Btn>
     );
   });
@@ -86,23 +87,23 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
       style={[s.side, phone ? [s.drawer, { paddingTop: insets.top }] : s.fixed, !phone && { width: sideWidth }, !phone && collapsed && s.closed]}>
       <Box className="sidebar-brand" style={s.brand}>
         <Image source={LOGO} style={s.logo} accessibilityIgnoresInvertColors />
-        <Txt style={s.brandText}>PlanMind</Txt>
+        <Txt style={[s.brandText, phone && p.brandText]}>PlanMind</Txt>
         {phone && <Btn id="drawer-close" className="icon-button mobile-only" label="Close menu" style={[s.icon44, { marginLeft: 'auto' }]} onPress={close}><Icon name="close" color={T.dim} /></Btn>}
       </Box>
       <Box className="view-switch" role="group" aria-label="Planner view" style={s.switch}>
         {VIEWS.map(v => (
           <Btn key={v} data={{ view: v }} aria={{ pressed: String(view === v) }} style={[s.switchBtn, phone && { minHeight: 44 }, view === v && s.switchOn]} onPress={() => ctx.setView(v)}>
-            <Txt style={[s.switchText, view === v && { color: T.text }]}>{v === 'month' ? 'Month' : v === 'week' ? 'Week' : 'Day'}</Txt>
+            <Txt style={[s.switchText, phone && p.small, view === v && { color: T.text }]}>{v === 'month' ? 'Month' : v === 'week' ? 'Week' : 'Day'}</Txt>
           </Btn>
         ))}
       </Box>
       <View style={s.heading}>
-        <Txt id="month-label" style={s.headingText}>{dayLabel(center, { month: 'long', year: 'numeric' })}</Txt>
-        <Btn id="today" className="quiet-button" style={[s.quiet, phone && { minHeight: 44 }]} onPress={() => { ctx.go(ctx.today, true); setTimeout(scrollToSelected, 0); }}><Txt style={s.quietText}>Today</Txt></Btn>
+        <Txt id="month-label" style={[s.headingText, phone && p.row]}>{dayLabel(center, { month: 'long', year: 'numeric' })}</Txt>
+        <Btn id="today" className="quiet-button" style={[s.quiet, phone && { minHeight: 44 }]} onPress={() => { ctx.go(ctx.today, true); setTimeout(scrollToSelected, 0); }}><Txt style={[s.quietText, phone && p.small]}>Today</Txt></Btn>
       </View>
       <View style={s.weekNav}>
         <Btn id="earlier" className="icon-button" label="Earlier dates" style={phone ? s.icon44 : s.icon32} onPress={() => ctx.state.shiftCenter(-7)}><Icon name="left" color={T.dim} /></Btn>
-        <Txt id="dates-heading" style={s.datesHeading}>{HEADINGS[view]}</Txt>
+        <Txt id="dates-heading" style={[s.datesHeading, phone && p.small]}>{HEADINGS[view]}</Txt>
         <Btn id="later" className="icon-button" label="Later dates" style={phone ? s.icon44 : s.icon32} onPress={() => ctx.state.shiftCenter(7)}><Icon name="right" color={T.dim} /></Btn>
       </View>
       <ScrollView ref={list} style={s.dates} contentContainerStyle={{ paddingVertical: 2 }} {...(isWeb ? { id: 'dates', role: 'navigation', 'aria-label': 'Choose a day' } as object : {})}>
@@ -112,13 +113,13 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
         <Btn id="calmind-switch" className="drawer-switch" role="switch" aria={{ checked: String(!ctx.state.calmindHidden) }} style={s.drawerSwitch}
           onPress={() => { const next = ctx.state.calmindHidden; close(); void ctx.state.setCalmindHidden(!ctx.state.calmindHidden); announce(`CalMind events ${next ? 'shown' : 'hidden'}.`); }}>
           <Icon name="calmind" color={T.dim} />
-          <Txt className="drawer-switch-label" style={[s.quietText, { flex: 1, fontSize: 13 }]}>CalMind events</Txt>
+          <Txt className="drawer-switch-label" style={[s.quietText, p.row, { flex: 1 }]}>CalMind events</Txt>
           <View style={[s.toggle, !ctx.state.calmindHidden && s.toggleOn]}><View style={[s.knob, !ctx.state.calmindHidden && s.knobOn]} /></View>
         </Btn>
       </Box>}
       <Box className="sidebar-footer" style={[s.footer, { paddingBottom: Math.max(14, insets.bottom) }]}>
         <Box className="private-dot" style={s.privateDot} />
-        <Txt style={s.footerText}>{footer}</Txt>
+        <Txt style={[s.footerText, phone && p.small]}>{footer}</Txt>
       </Box>
       {!phone && isWeb && <SidebarGrip width={sideWidth} windowWidth={width} />}
     </Box>
@@ -138,6 +139,11 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
   );
 }
 
+/** The phone drawer's own text. */
+const p = StyleSheet.create({
+  brandText: { fontSize: 19 }, row: { fontSize: 13 }, small: { fontSize: 12 }, num: { fontSize: 13, width: 22 },
+});
+
 const s = themed(() => StyleSheet.create({
   side: { backgroundColor: T.surface, flexDirection: 'column', paddingHorizontal: 16 },
   fixed: { position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 10, borderRightWidth: 1, borderRightColor: T.lineSoft },
@@ -145,25 +151,25 @@ const s = themed(() => StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 9 },
   brand: { height: 64, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10 },
   logo: { width: 30, height: 30, borderRadius: 8 },
-  brandText: { fontSize: 19, letterSpacing: -0.5, fontWeight: '600', color: T.text, fontFamily: FONT },
+  brandText: { fontSize: SIDEBAR_TEXT.title, letterSpacing: -0.5, fontWeight: '600', color: T.text, fontFamily: FONT },
   switch: { flexDirection: 'row', gap: 3, backgroundColor: T.bg, borderWidth: RING, borderColor: T.lineSoft, borderRadius: 999, padding: ringPad(3), marginHorizontal: 7, marginBottom: 14 },
   switchBtn: { flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 999, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
   switchOn: { backgroundColor: T.surface2 },
-  switchText: { fontSize: 12, color: T.dim },
+  switchText: { fontSize: SIDEBAR_TEXT.small, color: T.dim },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4, paddingHorizontal: 9, paddingBottom: 8, gap: 8 },
-  headingText: { fontSize: 13, fontWeight: '500', color: T.text },
+  headingText: { flexShrink: 1, fontSize: SIDEBAR_TEXT.row, fontWeight: '500', color: T.text },
   quiet: { borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingVertical: ringPad(7), paddingHorizontal: ringPad(14), justifyContent: 'center' },
-  quietText: { fontSize: 12, color: T.text },
+  quietText: { fontSize: SIDEBAR_TEXT.small, color: T.text },
   weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 4 },
-  datesHeading: { fontSize: 12, fontWeight: '500', color: T.dim },
+  datesHeading: { fontSize: SIDEBAR_TEXT.small, fontWeight: '500', color: T.dim },
   icon32: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   icon44: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   dates: { flex: 1, minHeight: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 30, borderRadius: 16, paddingHorizontal: 12, marginBottom: 2, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, borderRadius: 17, paddingHorizontal: 12, marginBottom: 2, overflow: 'hidden' },
   rowPhone: { height: undefined, minHeight: 48 },
   rowSelected: { backgroundColor: T.accentSoft },
-  num: { fontWeight: '500', width: 22, fontSize: 13, color: T.text },
-  rowLabel: { flex: 1, minWidth: 0, fontSize: 13, color: T.text },
+  num: { fontWeight: '500', width: 24, fontSize: SIDEBAR_TEXT.row, color: T.text },
+  rowLabel: { flex: 1, minWidth: 0, fontSize: SIDEBAR_TEXT.row, color: T.text },
   tools: { flexDirection: 'column', gap: 6, paddingTop: 10, paddingBottom: 4, borderTopWidth: 1, borderTopColor: T.lineSoft },
   drawerSwitch: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginHorizontal: 7, paddingHorizontal: 10, borderRadius: 999 },
   toggle: { width: 34, height: 20, borderRadius: 10, borderWidth: RING, borderColor: T.line, backgroundColor: T.bg, justifyContent: 'center', paddingHorizontal: ringPad(2) },
@@ -173,5 +179,5 @@ const s = themed(() => StyleSheet.create({
   closed: { display: 'none' } as object,
   footer: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, borderTopWidth: 1, borderTopColor: T.lineSoft, paddingTop: 14, paddingHorizontal: 12 },
   privateDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: T.accent },
-  footerText: { fontSize: 12, color: T.text },
+  footerText: { fontSize: SIDEBAR_TEXT.small, color: T.text },
 }));

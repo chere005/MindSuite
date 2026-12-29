@@ -35,6 +35,7 @@ import { themed, T } from '../theme';
 import { Field, Scroll } from '../ui';
 import { Chevron } from '../components/Chevron';
 import { SidebarItem, SidebarLabel, SidebarTitle, WideDetailPane, WideFrame, useWide } from '../components/WideFrame';
+import { SIDEBAR_TEXT } from '../components/sidebartext';
 import { AccountMenu, type AccountMenuItem } from '../components/SuiteTopBar';
 import { PieDot } from '../components/PieDot';
 import { RecipeFolderManager } from '../components/RecipeFolderManager';
@@ -378,6 +379,7 @@ export function ChefWide({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) 
           {sections.map((x) => (
             <SidebarItem
               key={x.section.id}
+              under
               testID={`side-section-${f.payload.name}-${x.section.payload.name}`}
               label={x.section.payload.name}
               count={x.notes.length}
@@ -431,7 +433,7 @@ const s = themed(() => StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   cookRoot: { flex: 1 },
   backdrop: { backgroundColor: 'rgba(0,0,0,0.25)' },
-  search: { marginHorizontal: 4, marginBottom: 10, fontSize: 14, paddingVertical: 8 },
+  search: { marginHorizontal: 4, marginBottom: 10, fontSize: SIDEBAR_TEXT.small, paddingVertical: 8 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   // A section sits in from its folder's name.
   indent: { width: 22 },

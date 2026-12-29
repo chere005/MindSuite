@@ -17,6 +17,7 @@ import { Chevron } from './Chevron';
 import { navScroll, type Navigator } from './navpane';
 import { rowOffset } from './panecards';
 import { placeIn } from './scrollplace';
+import { SIDEBAR_TEXT } from './sidebartext';
 
 type Fold = { open: boolean; onPress: () => void };
 
@@ -143,8 +144,8 @@ export function NavRow({ testID, label, edge, lead, level = 1, on, fold, onPress
 const s = themed(() => StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'center', minHeight: 34 },
   headingMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34, paddingLeft: 20, paddingRight: 10, borderRadius: 17, outlineOffset: -2, userSelect: 'none' },
-  headingText: { color: T.text, fontSize: 17, lineHeight: 24, fontWeight: '600', flexShrink: 1, minWidth: 0 },
-  from: { color: T.dim, fontSize: 14, lineHeight: 24, flexShrink: 0, maxWidth: '40%' },
+  headingText: { color: T.text, fontSize: SIDEBAR_TEXT.row, lineHeight: SIDEBAR_TEXT.line, fontWeight: '600', flexShrink: 1, minWidth: 0 },
+  from: { color: T.dim, fontSize: SIDEBAR_TEXT.small, lineHeight: SIDEBAR_TEXT.line, flexShrink: 0, maxWidth: '40%' },
   space: { flexGrow: 1, marginLeft: -8 },
   square: { width: 12, height: 12, borderRadius: 3 },
   // The drawn arrow is centred in the last 20 of its box; the rest is reach into the margin.
@@ -165,9 +166,9 @@ const s = themed(() => StyleSheet.create({
   lead0: { paddingLeft: 0, gap: 6 },
   lead1: { paddingLeft: 16, gap: 10 },
   lead2: { paddingLeft: 24 },
-  rowText: { color: T.text, fontSize: 16, lineHeight: 24, flex: 1, minWidth: 0 },
+  rowText: { color: T.text, fontSize: SIDEBAR_TEXT.under, lineHeight: SIDEBAR_TEXT.line, flex: 1, minWidth: 0 },
   rowTextOn: { fontWeight: '600' },
   textOn: { color: T.text },
-  edge: { color: T.dim, fontSize: 14, lineHeight: 24, fontVariant: ['tabular-nums'] },
+  edge: { color: T.dim, fontSize: SIDEBAR_TEXT.small, lineHeight: SIDEBAR_TEXT.line, fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.7 },
 }));

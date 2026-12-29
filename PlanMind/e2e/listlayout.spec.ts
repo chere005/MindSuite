@@ -23,6 +23,25 @@ const measure = (page: Page, row: string, mark: string, label: string) => page.l
     return { size: c.width, off: c.top + c.height / 2 - (base - cap / 2), gap: words.getBoundingClientRect().left - (c.left + c.width / 2), font: style.fontSize };
   }, [mark, label]);
 
+test("the sidebar has the text sizes of every MindSuite sidebar, and the phone's drawer its own", async ({ page }, info) => {
+  const phone = isPhone(info.project.name);
+  await login(page);
+  if (phone) await page.locator('#menu').click();
+  const side = page.locator('#sidebar');
+  const row = side.locator('.date-row.selected');
+  await expect(row).toBeVisible();
+  for (const text of [row.locator('.date-number'), row.locator('.date-label'), side.locator('#month-label')]) await expect(text).toHaveCSS('font-size', phone ? '15px' : '17px');
+  for (const text of [side.locator('#dates-heading'), side.getByText('Week', { exact: true }), side.getByText('Today', { exact: true }).first()]) {
+    if (!phone) await expect(text).toHaveCSS('font-size', '14px');
+  }
+  if (phone) return;
+  // No date is cut, in any view, at the narrowest window that has the sidebar beside the page.
+  for (const view of ['Month', 'Week', 'Day']) {
+    await side.getByRole('button', { name: view, exact: true }).click();
+    expect(await side.locator('.date-label').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent)), view).toEqual([]);
+  }
+});
+
 test('a to-do circle is centred on its capitals in Day, Week and Month', async ({ page, baseURL }, info) => {
   const phone = isPhone(info.project.name);
   const api = await apiLogin(baseURL!, OWNER);

@@ -44,6 +44,7 @@ import { PaneCard, PaneCardsProvider, PaneWell } from './PaneCard';
 import { paneColors } from './panecolors';
 import { ADD_ESTIMATE, DAY_MIN, PANE_GAP, PANE_PAD, planPane } from './panecards';
 import { SidebarItem, SidebarTitle, WideFrame, useWide, type WideColors } from './WideFrame';
+import { SIDEBAR_TEXT } from './sidebartext';
 
 /** The sidebar's search field, so the account menu's Search can focus it. */
 const searchField: { current: TextInput | null } = { current: null };
@@ -248,7 +249,7 @@ function Sidebar({ tab, onTab, query, setQuery, colors }: {
         style={s.search}
       />
       {SECTIONS.map(({ key, label }) => (
-        <SidebarItem key={key} large testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
+        <SidebarItem key={key} testID={`tab-${key}`} label={label} count={count(key)} active={tab === key && query.trim() === ''}
           onPress={() => onTab(key)} colors={colors} />
       ))}
     </>
@@ -389,5 +390,5 @@ const s = themed(() => StyleSheet.create({
   kindBtnOn: { backgroundColor: T.accentSoft },
   destWrap: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 80, maxWidth: 220 },
   err: { color: T.danger, fontSize: 12 },
-  search: { fontSize: 14, paddingVertical: ringPad(7), marginBottom: 8, backgroundColor: T.bg },
+  search: { fontSize: SIDEBAR_TEXT.small, paddingVertical: ringPad(7), marginBottom: 8, backgroundColor: T.bg },
 }));

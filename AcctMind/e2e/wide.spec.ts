@@ -122,6 +122,19 @@ const noOverflow = async (page: Page) => {
   expect(over.main).toBeLessThanOrEqual(0);
 };
 
+test('the sidebar has the text sizes of every MindSuite sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await withStore(page, wideLedger());
+  const drawn = (id: string) => page.getByTestId(id).evaluate((el) => [...el.querySelectorAll('div[dir]')].map((t) => getComputedStyle(t).fontSize));
+  for (const id of ['wide-nav-budget', 'wide-nav-transactions', 'wide-nav-reports', 'wide-more-export']) expect(await drawn(id), id).toEqual(['17px']);
+  for (const id of ['wide-account-all', 'wide-account-a-cc']) {
+    expect(await drawn(id), id).toEqual(['17px', '14px']);
+    // The name is whole beside its balance.
+    expect(await page.getByTestId(id).locator('div[dir]').first().evaluate((el) => el.scrollWidth <= el.clientWidth), `${id} is not cut`).toBe(true);
+  }
+  await expect(page.getByTestId('wide-sync')).toHaveCSS('font-size', '14px');
+});
+
 test('editable tables resize with the pane and fit beside their editors', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 820 });
   await withStore(page, wideLedger());

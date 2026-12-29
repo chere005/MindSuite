@@ -260,6 +260,12 @@ async function widePages(page, scale, stop) {
   await open(page, 'side-recipes', 'recipe-row', scale);
   await stop('recipes');
   if (!LOOK) {
+    // The sidebar's sizes, the same in every MindSuite app (Sean, 2026-12-29): a row 17, a section under its folder 16, a count 14.
+    for (const [what, sel, size] of [['section', '[data-testid="side-recipes"], [data-testid="side-shopping"], [data-testid^="side-folder-"]', 17], ['folder section', '[data-testid^="side-section-"]', 16]]) {
+      const texts = `:is(${sel}) > div[dir]`;
+      for (const t of await all(page, `${texts}:first-of-type, :is(${sel}) > div:not([dir]) + div[dir]`)) near(t.size, size * scale, `sidebar ${what}'s size`, 0.05);
+      for (const t of await all(page, `${texts} + div[dir]`)) near(t.size, 14 * scale, `sidebar ${what}'s count`, 0.05);
+    }
     const F = await table(false);
     await words(page, '[data-testid="recipe-col-name"] > div[dir]', F - 6, 13 * scale, 'the column label', 0.5);
   }

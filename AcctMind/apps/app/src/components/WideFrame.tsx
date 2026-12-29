@@ -12,6 +12,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../Typography';
+import { SIDEBAR_TEXT } from './sidebartext';
 
 export type WideColors = {
   background: string; sidebar: string; surface: string; line: string;
@@ -214,17 +215,17 @@ export function SidebarLabel({ label, colors }: { label: string; colors: WideCol
   return <Text style={[s.label, { color: colors.dim }]}>{label}</Text>;
 }
 
-/** One sidebar row: a section, a folder, an account. `large` draws the name at 17 and the count at 14. */
-export function SidebarItem({ label, count, large = false, active = false, onPress, colors, testID, leading, trailing }: {
-  label: string; count?: string | number | null; large?: boolean; active?: boolean; onPress?: () => void; colors: WideColors;
+/** One sidebar row: a section, a folder, an account. `under` is a row under another one (a section under its folder). */
+export function SidebarItem({ label, count, under = false, active = false, onPress, colors, testID, leading, trailing }: {
+  label: string; count?: string | number | null; under?: boolean; active?: boolean; onPress?: () => void; colors: WideColors;
   testID?: string; leading?: React.ReactNode; trailing?: React.ReactNode;
 }) {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}
-      style={({ pressed }) => [s.item, large && s.itemLarge, active && { backgroundColor: colors.selected }, pressed && !active && { opacity: 0.7 }]}>
+      style={({ pressed }) => [s.item, active && { backgroundColor: colors.selected }, pressed && !active && { opacity: 0.7 }]}>
       {leading}
-      <Text style={[s.itemText, large && s.itemTextLarge, { color: active ? colors.selectedText : colors.text }, active && s.itemActive]} numberOfLines={1}>{label}</Text>
-      {count != null && count !== '' && <Text style={[s.count, large && s.countLarge, { color: active ? colors.selectedText : colors.dim }]}>{count}</Text>}
+      <Text style={[s.itemText, under && s.itemUnder, { color: active ? colors.selectedText : colors.text }, active && s.itemActive]} numberOfLines={1}>{label}</Text>
+      {count != null && count !== '' && <Text style={[s.count, { color: active ? colors.selectedText : colors.dim }]}>{count}</Text>}
       {trailing}
     </Pressable>
   );
@@ -248,14 +249,12 @@ const s = StyleSheet.create({
   detailOver: { position: 'absolute', top: 0, right: 0, bottom: 0 },
   backdrop: { backgroundColor: 'rgba(0,0,0,0.25)' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingTop: 2, paddingBottom: 10 },
-  title: { flex: 1, fontSize: 18, fontWeight: '600' },
-  label: { fontSize: 12, fontWeight: '500', paddingHorizontal: 8, paddingTop: 14, paddingBottom: 4 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16 },
+  title: { flex: 1, fontSize: SIDEBAR_TEXT.title, fontWeight: '600' },
+  label: { fontSize: SIDEBAR_TEXT.small, fontWeight: '500', paddingHorizontal: 8, paddingTop: 14, paddingBottom: 4 },
   // The focus ring goes inside: rows stand 2 apart, so outside it the row below would cover part of it.
-  itemLarge: { minHeight: 34, paddingVertical: 5, borderRadius: 999, outlineOffset: -2 },
-  itemText: { flex: 1, fontSize: 14 },
-  itemTextLarge: { fontSize: 17, lineHeight: 24 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, outlineOffset: -2 },
+  itemText: { flex: 1, minWidth: 0, fontSize: SIDEBAR_TEXT.row, lineHeight: SIDEBAR_TEXT.line },
+  itemUnder: { fontSize: SIDEBAR_TEXT.under },
   itemActive: { fontWeight: '600' },
-  count: { fontSize: 13, fontVariant: ['tabular-nums'] },
-  countLarge: { fontSize: 14, lineHeight: 24 },
+  count: { fontSize: SIDEBAR_TEXT.small, lineHeight: SIDEBAR_TEXT.line, fontVariant: ['tabular-nums'] },
 });
