@@ -47,10 +47,19 @@ case "$*" in
     printf '%s\n' "const space = 'chef';" > app/dist/_expo/static/js/web/index-fixture.js ;;
 esac
 STUB
+# The two-device check passes unless CHEF_TARGET_TWO says otherwise.
 # The rounded-corner check answers for the scales it was asked for, unless CHEF_TARGET_ROUND says otherwise. Every other node call passes.
 cat > "$TMP/bin/node" <<'STUB'
 #!/bin/sh
 printf 'node %s\n' "$*" >> "$CHEF_TARGET_LOG"
+if [ "${1:-}" = tools/two-devices.mjs ]; then
+  case "${CHEF_TARGET_TWO:-pass}" in
+    fail)    echo 'FAILED: 13 two-device checks, 1 off.'; exit 1 ;;
+    nothing) exit 0 ;;
+    empty)   echo 'ok: 0 two-device checks, 0 off.'; exit 0 ;;
+    *)       echo 'ok: 13 two-device checks, 0 off.'; exit 0 ;;
+  esac
+fi
 [ "${1:-}" = tools/round-check.mjs ] || exit 0
 case "${CHEF_TARGET_ROUND:-pass}" in
   fail)    echo 'FAILED: 1 of 14 scales passed; 900 corners measured.'; exit 1 ;;
@@ -139,6 +148,15 @@ corners 'two of the three quick scales are not enough'          stops short   ' 
 corners 'the three quick scales are not enough for a full run'  stops three   ''         --yes-prod
 corners 'smooth corners at every scale let it go on'            'goes on' pass ''         --yes-prod
 corners 'smooth corners at three scales let --quick go on'      'goes on' pass ' --quick' --yes-prod --quick
+# TWO DEVICES. A build that loses what was written on one of them goes nowhere.
+for says in fail nothing empty; do
+  for mode in --yes-prod '--yes-prod --quick' --test; do
+    if ( CHEF_TARGET_TWO=$says; export CHEF_TARGET_TWO; run $mode ); then bad "a two-device check that says '$says' stops $mode"
+    elif grep -Eq '^(rsync|ssh|push) ' "$CHEF_TARGET_LOG"; then bad "a two-device check that says '$says' stops $mode before the upload"
+    elif grep -q 'refusing: the two-device check did not pass' "$TMP/output"; then ok "a two-device check that says '$says' stops $mode"
+    else bad "a two-device check that says '$says' stops $mode: it stopped, but not there"; fi
+  done
+done
 # dtp hands over to the quick deploy and tdtp to the full one, and set -e keeps the tag behind a deploy that passed.
 if [ "$(grep -E '^ *\./deploy\.sh' tools/dtp.sh | sed 's/^ *//' | tr '\n' '|')" = './deploy.sh --yes-prod|./deploy.sh --yes-prod --quick|' ] &&
    grep -q '^set -e$' tools/dtp.sh && grep -q 'dtp\.sh" --full' tools/tdtp.sh; then ok 'dtp and tdtp go through deploy.sh, tdtp through all of it'; else : > "$TMP/output"; bad 'dtp and tdtp go through deploy.sh, tdtp through all of it'; fi

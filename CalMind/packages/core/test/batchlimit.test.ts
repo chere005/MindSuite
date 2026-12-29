@@ -55,20 +55,23 @@ describe('a backlog larger than the server will take', () => {
 
     expect(eng.hasPending(), 'everything reached the server in one sync call').toBe(false);
     expect(sv.held(), 'and every record is actually there').toBe(SYNC_MAX_BATCH + 100);
-    // Two round trips, and no request over the limit — the deadlock was one
-    // oversized request repeated, so the sizes are the evidence.
-    expect(sv.rounds.length).toBe(2);
+    // The pull and two pushes, and no request over the limit — the deadlock was
+    // one oversized request repeated, so the sizes are the evidence.
+    expect(sv.rounds).toEqual([0, SYNC_MAX_BATCH, 100]);
     expect(Math.max(...sv.rounds), 'no request exceeds what the server takes').toBeLessThanOrEqual(SYNC_MAX_BATCH);
   });
 
-  it('an ordinary sync is still ONE round trip', async () => {
-    // The loop must not cost a second, empty request every time. Anything
-    // short of a full batch is the end of the drain.
+  it('an ordinary sync is one pull, and one push only when something is owed', async () => {
+    // The pull goes first so that no push replaces a version this device never
+    // saw (conflict.ts). The loop must not cost another, empty request after
+    // the push: anything short of a full batch is the end of the drain.
     const eng = new SyncEngine();
     for (let i = 0; i < 12; i++) eng.put(rem(i));
     const sv = serverWithLimit();
     await eng.sync(sv.transport);
-    expect(sv.rounds).toEqual([12]);
+    expect(sv.rounds).toEqual([0, 12]);
+    await eng.sync(sv.transport);
+    expect(sv.rounds, 'nothing owed: one request').toEqual([0, 12, 0]);
   });
 
   it('a full batch of REFUSED records does not loop for ever', async () => {
@@ -83,7 +86,7 @@ describe('a backlog larger than the server will take', () => {
       if (rounds > 5) throw new Error('looped');
       return { cursor: 1, changes: [], rejected: req.changes.map((c) => c.id) };
     });
-    expect(rounds, 'one round, not a spin').toBe(1);
+    expect(rounds, 'the pull and one push, not a spin').toBe(2);
     expect(eng.hasPending(), 'and the refused work is still owed').toBe(true);
   });
 

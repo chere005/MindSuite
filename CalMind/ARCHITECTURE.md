@@ -115,8 +115,10 @@ README and its own script.
 Local-first. Every client keeps the full store and renders from it instantly;
 the server reconciles. One endpoint, one request shape — a bearer-authed
 `POST` of `{ action: "sync", cursor, changes }` that returns the tail past the
-cursor — with per-record last-write-wins merging on `updated`, tombstone
-deletes, and a fractional `payload.ord` for order. The `payload` is opaque to
+cursor — which keeps, per record, the later `updated`, with tombstone
+deletes. Two devices' changes to one record are merged on the device
+(`packages/mind-core/src/conflict.ts`): it pulls before it pushes, and text
+that clashes is kept twice. There is a fractional `payload.ord` for order. The `payload` is opaque to
 the server and stored encrypted at rest (`ENC1:` AES).
 
 **The full reference is [`docs/api.md`](docs/api.md)** — every action, the

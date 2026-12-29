@@ -423,10 +423,10 @@ export function ownPushField(): { push?: string } {
 export const syncTransport = (s: Session, space = ''): Transport => async (req: SyncRequest) => {
   const r = await apiPost<SyncResponse>(
     s.serverUrl,
-    { action: 'sync', ...(space ? { space } : {}), ...(space === '' ? ownPushField() : {}), cursor: req.cursor, changes: req.changes },
+    { action: 'sync', ...(space ? { space } : {}), ...(space === '' ? ownPushField() : {}), merges: 1, cursor: req.cursor, changes: req.changes },
     s.token,
   );
-  return { cursor: r.cursor, changes: r.changes, rejected: r.rejected };
+  return { cursor: r.cursor, changes: r.changes, rejected: r.rejected, unseen: r.unseen };
 };
 
 /** A probe that hangs is a failed one: the next is due in seconds. */

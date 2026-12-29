@@ -401,7 +401,10 @@ describe('review fixes', () => {
 });
 
 describe('two devices with documents', () => {
-  test('editing the same note on both converges on the later edit, with nothing refused', async () => {
+  const texts = (engine: SyncEngine, id: string) => engine.all()
+    .filter((r): r is Rec<'note'> => r.type === 'note' && (r.id === id || r.payload.title.startsWith(`${id} (`))).map((r) => r.payload.body).sort();
+
+  test('editing the same note on both keeps both texts, with nothing refused', async () => {
     const a = new SyncEngine();
     a.put(note('both', 'start ✓'));
     await a.sync(nd.documentSyncTransport('scope-both-a', alice), nd.checkDocumentNote);
@@ -415,8 +418,26 @@ describe('two devices with documents', () => {
     await b.sync(nd.documentSyncTransport('scope-both-b', alice), nd.checkDocumentNote);
     await a.sync(nd.documentSyncTransport('scope-both-a', alice), nd.checkDocumentNote);
     expect([a.refusals(), b.refusals()]).toEqual([[], []]);
-    const body = (engine: SyncEngine) => (engine.all().find((r) => r.id === 'both') as Rec<'note'>).payload.body;
-    expect([body(a), body(b)]).toEqual(['edited on B — 乙', 'edited on B — 乙']);
+    for (const engine of [a, b]) expect(texts(engine, 'both')).toEqual(['edited on A — 甲', 'edited on B — 乙']);
+  });
+
+  test('pushing at the same moment loses neither text: the server hands back what the second had not seen', async () => {
+    const a = new SyncEngine(), b = new SyncEngine();
+    const via = { a: nd.documentSyncTransport('scope-race-a', alice), b: nd.documentSyncTransport('scope-race-b', alice) };
+    a.put(note('race', 'start'));
+    await a.sync(via.a, nd.checkDocumentNote);
+    await b.sync(via.b, nd.checkDocumentNote);
+    const on = (e: SyncEngine) => e.all().find((r) => r.id === 'race') as Rec<'note'>;
+    a.put({ ...on(a), payload: { ...on(a).payload, body: 'from A 甲' } }, on(a).updated + 10);
+    b.put({ ...on(b), payload: { ...on(b).payload, body: 'from B 乙' } }, on(b).updated + 20);
+    let raced = false;
+    await b.sync(async (req) => {
+      if (req.changes.length && !raced) { raced = true; await a.sync(via.a, nd.checkDocumentNote); }
+      return via.b(req);
+    }, nd.checkDocumentNote);
+    expect([raced, b.hasPending()]).toEqual([true, false]);
+    await a.sync(via.a, nd.checkDocumentNote);
+    for (const e of [a, b]) expect(texts(e, 'race')).toEqual(['from A 甲', 'from B 乙']);
   });
 });
 

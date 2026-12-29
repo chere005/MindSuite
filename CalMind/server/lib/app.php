@@ -928,12 +928,14 @@ function handle_sync(array $cfg, array $in): never
     }
     $space = sync_space($in);
     $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
+    // A client that merges (spec/protocol.json mergesRequest) is not let write over a version it has not pulled.
+    $merges = ($in['merges'] ?? null) === 1;
     // The LOCK is per space as well as per user, and has to be: two apps
     // writing one lock name would serialise for no reason, and — worse — a
     // lock named for the wrong file protects nothing at all.
     // The note part lock is taken FIRST and held through the commit (lock order: parts, then records): part GC runs only
     // under it, so it can never collect a part between note_document_ready's check and the record that names it.
-    $tx = fn() => rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents) {
+    $tx = fn() => rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents, $merges) {
         $seqBefore = $rs->seq();
         if (pa_is_owner($user)) {
             pa_require_active(pa_owner_state($cfg, $user));
@@ -944,6 +946,7 @@ function handle_sync(array $cfg, array $in): never
         $docWrites = false;
         $why      = [];   // id => one of spec/protocol.json rejectReasons
         $dropped  = 0;    // rows with no string id to name them by
+        $unseen   = [];   // ids another device changed since this client's cursor
         foreach ($changes as $c) {
             $id = is_array($c) && is_string($c['id'] ?? null) ? $c['id'] : '';
             if ($id === '') {
@@ -976,6 +979,11 @@ function handle_sync(array $cfg, array $in): never
                 continue;
             }
             $cur = $rs->get($id);
+            if ($merges && $cur !== null && (int) ($cur['seq'] ?? 0) > $cursor && !rec_same($cur, $c)) {
+                // The stored version goes back in the tail below; the client merges it and sends the result.
+                $unseen[] = $id;
+                continue;
+            }
             if ($space === '' && ($type === 'note' || ($cur['type'] ?? null) === 'note')) {
                 $nextDoc = $type === 'note' ? ($c['payload']['document'] ?? null) : null;
                 $hasDoc = ($cur['payload']['document'] ?? null) !== null;
@@ -1041,7 +1049,7 @@ function handle_sync(array $cfg, array $in): never
         // Only the rows past the client's cursor: in the database that is an
         // index range, not a walk of the whole store.
         $tail = $rs->since($cursor);
-        return ['cursor' => $rs->seq(), 'moved' => $rs->seq() > $seqBefore, 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped, 'docWrites' => $docWrites,
+        return ['cursor' => $rs->seq(), 'moved' => $rs->seq() > $seqBefore, 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped, 'unseen' => $unseen, 'docWrites' => $docWrites,
             'changes' => array_map(function ($r) use ($cfg, $user, $space, $documents) {
                 unset($r['seq']);
                 return $space === '' ? note_wire_record($cfg, $user, $r, $documents) : $r;
@@ -1057,7 +1065,8 @@ function handle_sync(array $cfg, array $in): never
     // `rejectedWhy` is an OBJECT even when empty: json_encode([]) is `[]`, and
     // a client indexing it by id should never meet an array.
     reply(200, ['ok' => true, 'cursor' => $out['cursor'], 'rejected' => $out['rejected'],
-        'rejectedWhy' => (object) $out['why'], 'dropped' => $out['dropped'], 'changes' => $out['changes']]);
+        'rejectedWhy' => (object) $out['why'], 'dropped' => $out['dropped'], 'changes' => $out['changes']]
+        + ($merges ? ['unseen' => $out['unseen']] : []));
 }
 
 /**

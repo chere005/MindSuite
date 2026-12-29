@@ -200,6 +200,9 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
   // sentence. Reading stale text for as long as you are typing is the same
   // bargain every editor makes; losing the sentence is not.
   const [draft, setDraft] = useNoteScoped<string | null>(openId, null);
+  // The record that copy was taken from. A version that arrives meanwhile is
+  // merged with what is typed next, never written over (SyncEngine.edit).
+  const seen = useRef<Rec<'note'> | null>(null);
   // The title has no edit mode — it is always a live field — so it needs the
   // same shelter, scoped to having focus rather than to a mode.
   const [titleDraft, setTitleDraft] = useNoteScoped<string | null>(openId, null);
@@ -259,6 +262,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
   const partBlur = () => {
     partsBlurTimer.current = setTimeout(() => {
       partsBlurTimer.current = null;
+      seen.current = null;
       setBodyEditing(false);
       setDraft(null);
       setBeforeDraft(null);
@@ -756,7 +760,34 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
       .then(() => toast('Copied as Markdown'))
       .catch(() => toast('Could not copy'));
   };
+  /** A change typed into the open note's own fields. */
+  const saveOpen = (change: Partial<Rec<'note'>['payload']>) => {
+    if (!open) return;
+    const from = seen.current?.id === open.id ? seen.current : open;
+    mutate((e) => { seen.current = e.edit({ ...from, payload: { ...from.payload, ...change } }, from) as Rec<'note'>; });
+  };
+  /** A mark put in by a button, with or without the field open. */
+  const splitOpen = bodyEditing && editAsRecipe.current;
+  /** What a button works on: the plain field's own text, or the note's. The two banks save each keystroke, and never into `draft`. */
+  const bodyNow = () => (draft === null || splitOpen ? open!.payload.body : draft);
+  const saveBody = (body: string) => {
+    if (!open) return;
+    if (draft === null || splitOpen) {
+      const from = open;
+      mutate((e) => {
+        const saved = e.put({ ...from, payload: { ...from.payload, body } }) as Rec<'note'>;
+        if (splitOpen) seen.current = saved;
+      });
+      // The banks show the note again, mark and all: typing on from their old text would take the mark back out.
+      setBeforeDraft(null);
+      setAfterDraft(null);
+      return;
+    }
+    setDraft(body);
+    saveOpen({ body });
+  };
   const leaveEditing = () => {
+    seen.current = null;
     cancelFreshFocus();
     setBodyEditing(false);
     setDraft(null);
@@ -829,17 +860,17 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
 
   const wrapSel = (before: string, after = before) => {
     if (!open) return;
-    const b = open.payload.body;
+    const b = bodyNow();
     const { start, end } = sel;
     const next = b.slice(0, start) + before + b.slice(start, end) + after + b.slice(end);
-    mutate((e) => e.put({ ...open, payload: { ...open.payload, body: next } }));
+    saveBody(next);
   };
   const linePrefix = (marker: string) => {
     if (!open) return;
-    const b = open.payload.body;
+    const b = bodyNow();
     const at = b.lastIndexOf('\n', Math.max(0, sel.start - 1)) + 1;
     const next = b.slice(0, at) + marker + b.slice(at);
-    mutate((e) => e.put({ ...open, payload: { ...open.payload, body: next } }));
+    saveBody(next);
   };
 
   if (wide && (!openId || gone)) return null;
@@ -982,6 +1013,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
               placeholder={generatedTitle ? open.payload.title : 'Title'}
               placeholderTextColor={T.muted}
               onFocus={() => {
+                seen.current = open;
                 setTitleDraft(generatedTitle ? '' : open.payload.title);
                 // The owner's rule (2026-08-18): the title tap wins. Whichever
                 // side of the 50ms the tap landed on, the state converges —
@@ -999,6 +1031,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                 // the title's job now, so 'Dentist 8/3' still puts the note on
                 // the calendar — and now it works when renaming too.
                 setTitleDraft(null);
+                seen.current = null;
                 const raw = open.payload.title.trim();
                 // The default title is itself a date; parsing it would put
                 // every note nobody renamed onto the calendar.
@@ -1008,7 +1041,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
               }}
               onChangeText={(t) => {
                 setTitleDraft(t);
-                mutate((e) => e.put({ ...open, payload: { ...open.payload, title: t } }));
+                saveOpen({ title: t });
               }}
             />
             {open.payload.date ? (
@@ -1139,9 +1172,9 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
           )}
           {bodyEditing && editAsRecipe.current ? (
             (() => {
-              const es = splitRecipeBody(open.payload.body)!;
-              const put = (before: string, after: string) =>
-                mutate((e) => e.put({ ...open, payload: { ...open.payload, body: joinRecipeBody(before, es.recipe, after) } }));
+              // The marker can go while this is open: another device's version of the text may have none.
+              const es = splitRecipeBody(open.payload.body) ?? { before: open.payload.body, recipe: '', after: '' };
+              const put = (before: string, after: string) => saveOpen({ body: joinRecipeBody(before, es.recipe, after) });
               return (
                 <View style={s.body}>
                   <TextInput
@@ -1201,13 +1234,14 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
               // deliberately by whoever opened it (tap-to-edit, just below)
               // rather than by racing.
               onBlur={() => {
+                seen.current = null;
                 setBodyEditing(false);
                 setDraft(null);
               }}
               onSelectionChange={(ev) => setSel(ev.nativeEvent.selection)}
               onChangeText={(t) => {
                 setDraft(t);
-                mutate((e) => e.put({ ...open, payload: { ...open.payload, body: t } }));
+                saveOpen({ body: t });
               }}
             />
           ) : (
@@ -1222,6 +1256,7 @@ export function Notes({ openNoteId, onOpenConsumed, wide, planning = false }: { 
                 if (scale !== 1) return;
                 editAsRecipe.current = isRecipeNote(open.payload);
                 setDraft(open.payload.body);
+                seen.current = open;
                 setBodyEditing(true);
                 // The field does not exist until this has rendered — and the
                 // deferred focus rides the SAME ref as the fresh-note one, so

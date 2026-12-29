@@ -26,7 +26,9 @@ CalMind's recipes + shopping list + pantry, on CalMind's server and accounts. It
 - **Server suite gates deploy when it can**: `deploy.sh` runs CalMind's PHP suite from `$CALMIND_REPO` (default `../CalMind`), says so OUT LOUD if absent (live API `spaces` gate is then the only server check). `e2e-router.php` uses the same checkout.
 - **`packages/core` is platform-free, ONE barrel (`src/index.ts`).** Import `from '@calmind/core'` only, no deep paths; a new core file is unreachable until the barrel names it.
 - **Records = clear `id`/`type`/`updated`/`deleted` + opaque `payload`** (`core/types.ts`); folders/sections/calendars are records, items point at them BY ID.
-- **`core/sync.ts` is the one engine**: per-record last-write-wins on `updated`, a TIE KEEPS THE INCUMBENT (echo of our push = no-op), `cursor` = "have everything up to seq N". Transport-agnostic.
+- **`core/sync.ts` is the one engine**; `cursor` = "have everything up to seq N". Transport-agnostic. The server keeps the later stamp and replaces the WHOLE record, so a device with something to send pulls first and merges field by field (`core/conflict.ts`); two texts that clash are both kept, the other one as a second record ("… (other version)"). A field that holds its own copy while open saves through `engine.edit(rec, seen)`, never `put`.
+- **The Recipe page writes only what was changed on it.** It reads a typed note with `recipeFromNote`, which cleans nothing; `recipeFromPages`/`recipeFromText` are for photos and pasted pages.
+- **A new record kind, field or conversion** gets its line in `packages/mind-core/test/roundtrip.test.ts` and, if people write in it, in `WRITTEN` (`conflict.ts`).
 - **`app/src/store.tsx` persists the snapshot to AsyncStorage IMMEDIATELY; only the network round-trip is debounced (800 ms)** — debouncing the persist lost an edit to a reload.
 - **Recipes screen is `screens/Notes.tsx`** (record type still `note`); `screens/Shopping.tsx` exports `Shopping()` and `Pantry()` as `<FlagList kind>` reading `folder.payload[kind]`. Storage keys prefixed `mealmind.` and tagged by instance (shared origin with CalMind).
 - **Snapshot is the device's only copy between syncs**: a store that will not parse is moved aside and reported, never treated as an empty account; ask what happens when a write fails.
@@ -41,6 +43,7 @@ npm run typecheck       # tsc --noEmit over packages/core and app
 npm run test:deploy     # breaks copies of deploy.sh; no network/SSH/deploy.conf, needs npm install
 npm run test:round      # after export:web: every screen at every display scale, no pixelated rounded corner (-- --quick; needs Playwright, -- --playwright <dir>; AGENTSUITE_DIR; port 8800)
 npm run test:phone      # after export:web: every phone screen at 320/390/430 has no text under 13, cut or overlapping, and 1280 keeps its sizes (-- --shots <dir>; port 8800)
+npm run test:devices    # after export:web: two devices on one account lose nothing, and the Recipe page leaves a note alone; deploy.sh runs it (port 8800)
 npm run test:dblclick   # after export:web: a real, held double click on a section's name opens it for renaming (-- --playwright <dir>; port 8800)
 npm -w @calmind/core run test -- --run test/shopping.test.ts
 npm -w @calmind/core run test -- --run -t 'pantry'

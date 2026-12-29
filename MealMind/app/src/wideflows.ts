@@ -298,7 +298,7 @@ export function hitSection(recs: readonly AnyRec[], id: string): 'shopping' | 'p
  * What saving the shopping row's pane does. `typed` is null until the person
  * changes the text, and then nothing is written: a stale field must never
  * overwrite a row another device just changed. An emptied field deletes the
- * row, as on the phone. The put is built on the LIVE record.
+ * row, as on the phone. `live` is the row as it was when the typing began (SyncEngine.edit merges the rest).
  */
 export type RowSave = { kind: 'none' } | { kind: 'del' } | { kind: 'put'; rec: Rec<'reminder'> };
 export function rowSave(live: Rec<'reminder'>, typed: string | null): RowSave {

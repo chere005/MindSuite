@@ -12,7 +12,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, View, type ViewStyle } from 'react-native';
 import { Text } from '../Typography';
 import { CheckMark } from '../components/CheckMark';
-import { newId, ordBetween, pantryHas, pantryItemsFromPages } from '@calmind/core';
+import { newId, ordBetween, pantryHas, pantryItemsFromPages, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { Field, Pill, Scroll } from '../ui';
@@ -129,16 +129,18 @@ export function ShoppingRowDetail({ rowId, onClose }: { rowId: string; onClose: 
   // `typed` stays null until the person changes the text: blurring an
   // untouched field writes nothing, and the field shows the LIVE record.
   const [typed, setTyped] = useState<string | null>(null);
+  const from = useRef<Rec<'reminder'> | null>(null); // the row as it was when that began (SyncEngine.edit)
   const [armed, setArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   if (!row) return (
     <View style={s.root}><DetailTop label="Shopping" onClose={onClose} /><Text style={s.detailNote}>That item is gone.</Text></View>
   );
   const save = () => {
-    const w = rowSave(row, typed);
+    const was = from.current?.id === row.id ? from.current : row;
+    const w = rowSave(was, typed);
     setTyped(null);
     if (w.kind === 'del') { mutate((e) => e.del(row.id)); onClose(); }
-    else if (w.kind === 'put') mutate((e) => e.put(w.rec));
+    else if (w.kind === 'put') mutate((e) => e.edit(w.rec, was));
   };
   const del = () => {
     if (!armed) { setArmed(true); clearTimeout(timer.current); timer.current = setTimeout(() => setArmed(false), 2500); return; }
@@ -149,7 +151,7 @@ export function ShoppingRowDetail({ rowId, onClose }: { rowId: string; onClose: 
     <View style={s.root} testID="shopping-row-detail">
       <DetailTop label={aisleOfRow(row.payload.text)} onClose={onClose} />
       <View style={s.detailBody}>
-        <Field testID="shopping-row-name" value={typed ?? row.payload.text} onChangeText={setTyped} onBlur={save} onSubmitEditing={save} style={s.detailField} />
+        <Field testID="shopping-row-name" value={typed ?? row.payload.text} onChangeText={(t) => { if (typed === null) from.current = row; setTyped(t); }} onBlur={save} onSubmitEditing={save} style={s.detailField} />
         <Text style={s.detailNote}>{row.payload.done ? 'In your cart.' : 'Not in your cart yet.'} The aisle comes from the name.</Text>
         <View style={s.detailBar}>
           <Pill testID="shopping-row-delete" label={armed ? 'Delete?' : 'Delete'} onPress={del} />

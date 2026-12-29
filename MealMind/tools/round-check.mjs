@@ -250,8 +250,8 @@ export async function useTheme(page, theme) {
 export async function walkWide(page, stop) {
   const tid = (id) => page.getByTestId(id);
   const recipes = async () => { await tid('side-recipes').click(); await tid('recipe-row').first().waitFor(); };
-  const open = async () => { await recipes(); await tid('recipe-row').filter({ hasText: 'Banana Bread' }).first().click(); await tid('recipe-detail').waitFor(); };
-  const edit = async () => { await open(); await tid('detail-more').click(); await tid('detail-edit').click(); await tid('recipe-import').waitFor(); };
+  const open = async (name = 'Banana Bread') => { await recipes(); await tid('recipe-row').filter({ hasText: name }).first().click(); await tid('recipe-detail').waitFor(); };
+  const edit = async (name) => { await open(name); await tid('detail-more').click(); await tid('detail-edit').click(); await tid('recipe-import').waitFor(); };
   const form = async () => { await edit(); await tid('recipe-import').click(); await tid('ing-row').first().waitFor(); };
   const pick = async () => { await tid('side-planning').click(); await tid('wide-pick-Banana Bread').click(); await tid('tray-shop').waitFor(); };
   const shopping = async () => { await tid('side-shopping').click(); await tid('wide-shopping').waitFor(); };
@@ -263,6 +263,7 @@ export async function walkWide(page, stop) {
   await stop('recipes, its menu', async () => { await open(); await tid('detail-more').click(); await tid('detail-more-menu').waitFor(); });
   await stop('recipes, being edited', edit);
   await stop('recipes, the recipe form', form);
+  await stop('recipes, a note that is no recipe yet', async () => { await edit('Weeknight soup'); await tid('recipe-import').click(); await tid('recipe-make').waitFor(); });
   await stop('recipes, an ingredient being edited', async () => { await form(); await tid('ing-row').first().click(); await tid('ing-edit').waitFor(); });
   await stop('recipes, a link being imported', async () => { await form(); await tid('recipe-link').click(); await tid('recipe-url').fill('https://example.com/recipe'); });
   await stop('recipes, text being pasted', async () => { await form(); await tid('recipe-paste').click(); await tid('recipe-paste-text').fill('Toast\n1 slice bread'); });
@@ -295,8 +296,8 @@ export async function walkWide(page, stop) {
 export async function walkPhone(page, stop) {
   const tid = (id) => page.getByTestId(id);
   const recipes = async () => { await tid('tab-notes').click(); await tid('note-row').first().waitFor(); };
-  const open = async () => { await recipes(); await tid('note-row').filter({ hasText: 'Banana Bread' }).first().click(); await tid('note-title-read').waitFor(); };
-  const edit = async () => { await open(); await tid('note-more').click(); await tid('note-edit').click(); await tid('recipe-import').waitFor(); };
+  const open = async (name = 'Banana Bread') => { await recipes(); await tid('note-row').filter({ hasText: name }).first().click(); await tid('note-title-read').waitFor(); };
+  const edit = async (name) => { await open(name); await tid('note-more').click(); await tid('note-edit').click(); await tid('recipe-import').waitFor(); };
   const form = async () => { await edit(); await tid('recipe-import').click(); await tid('ing-row').first().waitFor(); };
   const pick = async () => { await tid('tab-planning').click(); await tid('recipe-pick-Banana Bread').click(); await tid('recipes-to-shopping').waitFor(); };
   const shopping = async () => { await tid('tab-shopping').click(); await tid('shopping-row').first().waitFor(); };
@@ -308,6 +309,7 @@ export async function walkPhone(page, stop) {
   await stop('recipes, its menu', async () => { await open(); await tid('note-more').click(); await tid('note-more-menu').waitFor(); });
   await stop('recipes, being edited', edit);
   await stop('recipes, the recipe form', form);
+  await stop('recipes, a note that is no recipe yet', async () => { await edit('Weeknight soup'); await tid('recipe-import').click(); await tid('recipe-make').waitFor(); });
   await stop('recipes, an ingredient being edited', async () => { await form(); await tid('ing-row').first().click(); await tid('ing-edit').waitFor(); });
   await stop('recipes, a link being imported', async () => { await form(); await tid('recipe-link').click(); await tid('recipe-url').fill('https://example.com/recipe'); });
   await stop('recipes, text being pasted', async () => { await form(); await tid('recipe-paste').click(); await tid('recipe-paste-text').fill('Toast\n1 slice bread'); });

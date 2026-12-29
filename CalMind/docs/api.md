@@ -277,6 +277,10 @@ POST <base>/api/index.php    Authorization: Bearer <token>
   are everyone-else's edits since your cursor (including your own from another
   device). At most **`MAX_BATCH`** ([`spec/protocol.json`](../spec/protocol.json))
   records per push.
+- **`merges: 1`** in the request says this client merges what it pulls. A change to a record whose stored version is
+  past the request's `cursor` and says something else is then not written: its id comes back in `unseen` (not a
+  refusal), the stored version is in `changes`, and the client sends the merge. Without the field the later `updated`
+  replaces the whole record.
 - **`rejected`** lists the ids the server refused, and **`rejectedWhy`** (an
   object, `{}` when empty) gives each one's reason from
   [`spec/protocol.json`](../spec/protocol.json) `rejectReasons`: `bad_id`,

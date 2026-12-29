@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetMealStorage, readMealStorage } from './storage';
 import { openAccountCache, persistAccount, writeAccountSnapshot, type AccountHold } from './snaphold';
 import { watchForUpdate } from './update';
-import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, shareOf, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
+import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, salvageSnapshot, shareOf, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
 import { apiPost, SYNC_SPACE, type Session, syncTransport, ApiError, restoreWebSession } from './api';
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
@@ -349,7 +349,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         && await AsyncStorage.setItem(damagedKey(key, Date.now()), raw).then(() => true, () => false);
       if (!moved) holdLocalRef.current = true;
     }
-    engineRef.current = SyncEngine.fromSnapshot(parsed.kind === 'ok' ? parsed.snap : null);
+    engineRef.current = SyncEngine.fromSnapshot(parsed.kind === 'ok' ? parsed.snap : raw === null ? null : salvageSnapshot(raw));
     hydratedRef.current = true; // nothing to pull: starters are safe to seed now
     localRef.current = true;
     setLocalMode(true);

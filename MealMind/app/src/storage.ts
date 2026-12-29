@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { parseSnapshot, salvageSnapshot, type Snapshot } from '@calmind/core';
+import { damagedKey } from './accountmode';
 
 /** The rename changed the first word of the app's storage prefix. */
 export const formerMealStorageKey = (key: string): string => key.replace(/^meal(?=mind\.)/, 'chef');
@@ -33,28 +35,31 @@ export async function readMealStorage(key: string): Promise<string | null> {
 
 /**
  * An account's cached snapshot, migrated like readMealStorage. Bytes that
- * will not parse are a damaged cache: dropped, at the cost of a resync, never
- * a login and never the app. A read storage REFUSED is not that. The bytes
+ * will not parse are a damaged cache, never a login and never the app: they
+ * are moved aside whole and what can still be read of them opens, unsent
+ * edits first of all. A read storage REFUSED is not that. The bytes
  * may be fine and may hold edits the server never received, so it comes back
  * `unreadable` and the caller holds every write to that key (snaphold.ts)
- * rather than save the engine it started empty over them. Copied down from
- * CalMind's readCachedSnapshot.
+ * rather than save the engine it started empty over them; so do damaged bytes
+ * that could not be moved.
  */
-export async function readCachedSnapshot(key: string): Promise<{ snap: unknown; unreadable: boolean }> {
+export async function readCachedSnapshot(key: string): Promise<{ snap: Snapshot | null; unreadable: boolean }> {
   let raw: string | null;
   try {
     raw = await readMealStorageOrThrow(key);
   } catch {
     return { snap: null, unreadable: true };
   }
-  try {
-    return { snap: raw ? JSON.parse(raw) : null, unreadable: false };
-  } catch {
-    return { snap: null, unreadable: false };
-  }
+  if (!raw || raw === 'null') return { snap: null, unreadable: false }; // 'null' is what forgetMealStorage leaves
+  const parsed = parseSnapshot(raw);
+  if (parsed.kind === 'ok') return { snap: parsed.snap, unreadable: false };
+  const moved = await AsyncStorage.setItem(damagedKey(key, Date.now()), raw).then(() => true, () => false);
+  return moved ? { snap: salvageSnapshot(raw), unreadable: false } : { snap: null, unreadable: true };
 }
 
 export async function forgetMealStorage(key: string): Promise<void> {
+  const aside = (await AsyncStorage.getAllKeys().catch(() => [])).filter((k) => k.startsWith(damagedKey(key, 0).slice(0, -1)));
+  for (const k of aside) await AsyncStorage.removeItem(k).catch(() => {});
   // Clear both keys so a failed migration cannot restore a signed-out session
   // or a deleted account's snapshot on the next launch.
   for (const storedKey of [formerMealStorageKey(key), key]) {

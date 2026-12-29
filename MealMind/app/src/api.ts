@@ -415,8 +415,8 @@ export const SYNC_SPACE = 'chef';
 export const syncTransport = (s: Session): Transport => async (req: SyncRequest) => {
   const r = await apiPost<SyncResponse>(
     s.serverUrl,
-    { action: 'sync', space: SYNC_SPACE, cursor: req.cursor, changes: req.changes },
+    { action: 'sync', space: SYNC_SPACE, merges: 1, cursor: req.cursor, changes: req.changes },
     s.token,
   );
-  return { cursor: r.cursor, changes: r.changes, rejected: r.rejected };
+  return { cursor: r.cursor, changes: r.changes, rejected: r.rejected, unseen: r.unseen };
 };

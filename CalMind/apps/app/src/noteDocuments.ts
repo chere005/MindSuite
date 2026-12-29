@@ -177,6 +177,8 @@ function remember(scope: string, id: string, body: string, content: NoteContent,
   while (recentBytes.size > 4) recentBytes.delete(recentBytes.keys().next().value!);
 }
 
+const BASE_BODY_LIMIT = 64 * 1024;
+
 /** Write the body parts before publishing a snapshot containing their references. */
 export async function encodeNoteSnapshot(scope: string, snapshot: Snapshot): Promise<string> {
   const recs: AnyRec[] = [];
@@ -194,7 +196,10 @@ export async function encodeNoteSnapshot(scope: string, snapshot: Snapshot): Pro
     const attachments = record.payload.document?.attachments ?? [];
     recs.push({ ...record, payload: { ...record.payload, body: '', document: { version: 1, text, attachments } } });
   }
-  return JSON.stringify({ ...snapshot, recs, noteDocuments: 1 });
+  // The version an unsent edit began from is kept whole, unless it is long: this storage is small, and without it a
+  // clash only keeps both versions where it might have merged them.
+  const base = snapshot.base?.filter((record) => record.type !== 'note' || record.payload.body.length <= BASE_BODY_LIMIT);
+  return JSON.stringify({ ...snapshot, recs, base, noteDocuments: 1 });
 }
 
 /**
@@ -276,7 +281,7 @@ export async function decodeNoteSnapshot(scope: string, raw: string, session?: S
     recs.push({ ...record, payload: { ...record.payload, body } });
   }
   if (held.length) throw new NoteSnapshotHeld(held);
-  return { cursor, recs, dirty: snapshot.dirty };
+  return { cursor, recs, dirty: snapshot.dirty, base: snapshot.base, sent: snapshot.sent };
 }
 
 export function checkDocumentNote(record: AnyRec) {
@@ -440,7 +445,7 @@ export function documentSyncTransport(scope: string, session: Session): (req: { 
       return out;
     };
     const post = async (cursor: number, changes: AnyRec[]) => apiPost<SyncResponse>(session.serverUrl, {
-      action: 'sync', note_documents: 1, ...ownPushField(), cursor, changes,
+      action: 'sync', note_documents: 1, ...ownPushField(), merges: 1, cursor, changes,
     }, session.token);
     const sent = await prepare(req.changes, false);
     let response = await post(req.cursor, sent);
@@ -460,6 +465,7 @@ export function documentSyncTransport(scope: string, session: Session): (req: { 
         rejected: [...(response.rejected ?? []).filter((id) => !ids.has(id)), ...(again.rejected ?? [])],
         rejectedWhy: { ...why, ...(again.rejectedWhy ?? {}) },
         dropped: (response.dropped ?? 0) + (again.dropped ?? 0),
+        unseen: [...(response.unseen ?? []), ...(again.unseen ?? [])],
         changes: [...response.changes.filter((r) => !again.changes.some((a) => a.id === r.id)), ...again.changes],
       };
     }

@@ -249,6 +249,18 @@ fi
 sed -n 's/^ok: /    /p' "$ROUND_LOG"
 rm -f "$ROUND_LOG"
 
+# NOTHING WRITTEN IS LOST (tools/two-devices.mjs): the export just made, on two devices at once and on the Recipe page.
+echo "==> two devices"
+TWO_LOG=$(mktemp "${TMPDIR:-/tmp}/mealmind-two.XXXXXX")
+if ! node tools/two-devices.mjs >"$TWO_LOG" 2>&1 || ! grep -qE '^ok: [1-9][0-9]* two-device checks, 0 off' "$TWO_LOG"; then
+  echo "refusing: the two-device check did not pass — not deploying" >&2
+  tail -40 "$TWO_LOG" >&2 || true
+  echo "  full output: $TWO_LOG" >&2
+  exit 1
+fi
+sed -n 's/^ok: /    /p' "$TWO_LOG"
+rm -f "$TWO_LOG"
+
 # A machine with no login to the host deploys through its deploy lock, which scans what is sent. Used when the lock is on
 # and there is no deploy.conf: the same transfers fill a local folder ($STAGE), which is then handed over whole. Where the
 # lock is comes from the untracked machine env (DEPLOY_LOCK_ON, DEPLOY_LOCK_PUSH; tools/machine.env.sample); without them

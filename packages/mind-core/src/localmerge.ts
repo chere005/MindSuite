@@ -88,6 +88,64 @@ export function parseSnapshot(raw: string | null): ParsedSnapshot {
 }
 
 /**
+ * What can still be read of a damaged snapshot. Its bytes may hold edits no server ever received, so a caller moves
+ * them aside and opens THIS, not an empty store. Which records are unsent is taken from it where it can still be read;
+ * where it cannot, all of them are, and the sync sorts out the ones the server already has. The cursor is 0: a whole
+ * pull brings back what is missing.
+ */
+export function salvageSnapshot(raw: string): Snapshot {
+  const v = ((): Record<string, unknown> | null => {
+    try {
+      return JSON.parse(raw) as Record<string, unknown> | null;
+    } catch {
+      return null; // cut short, or worse: read row by row below
+    }
+  })();
+  const rows = (key: 'recs' | 'base') => {
+    const whole = v?.[key];
+    const found = (Array.isArray(whole) ? whole : v ? [] : rowsIn(raw, key)) as (Partial<AnyRec> | null)[];
+    return found.filter((r) => !!r && typeof r === 'object' && typeof r.id === 'string' && typeof r.type === 'string'
+      && typeof r.updated === 'number' && !!r.payload && typeof r.payload === 'object') as AnyRec[];
+  };
+  const recs = rows('recs');
+  let dirty = v?.dirty;
+  if (!v) {
+    try {
+      dirty = JSON.parse(/"dirty":(\[[^\]]*\])/.exec(raw)?.[1] ?? 'null');
+    } catch { /* unknown, as below */ }
+  }
+  const live = new Set(recs.map((r) => r.id));
+  return {
+    cursor: 0,
+    recs,
+    dirty: Array.isArray(dirty) ? dirty.filter((id): id is string => typeof id === 'string' && live.has(id)) : [...live],
+    base: rows('base'),
+  };
+}
+
+/** The whole objects in the array `key` of JSON that does not parse. */
+function rowsIn(raw: string, key: string): unknown[] {
+  const out: unknown[] = [];
+  const at = raw.indexOf(`"${key}":[`);
+  if (at < 0) return out;
+  let depth = 0, start = 0, quoted = false;
+  for (let i = at + key.length + 4; i < raw.length; i++) {
+    const c = raw[i];
+    if (quoted) {
+      if (c === '\\') i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === '{' && depth++ === 0) start = i;
+    else if (c === '}' && --depth === 0) {
+      try {
+        out.push(JSON.parse(raw.slice(start, i + 1)));
+      } catch { /* this one is beyond reading */ }
+    } else if (c === ']' && depth === 0) break;
+  }
+  return out;
+}
+
+/**
  * The local store as something to merge INTO an account: its live records
  * (a local tombstone deletes nothing the account holds — local ids are its
  * own), minus the account-only types, prefs demoted to ADOPTED_PREF_STAMP,

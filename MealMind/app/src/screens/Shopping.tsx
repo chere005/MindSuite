@@ -108,6 +108,7 @@ function FlagList({ kind }: { kind: Kind }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
+  const editFrom = useRef<Row | null>(null); // the row as it was when its field opened (SyncEngine.edit)
   const swipe = useSwipeLeft();
   const nav = useNav();
   /** Done shopping's sheet (shopping) and the open pantry item (pantry). */
@@ -267,11 +268,12 @@ function FlagList({ kind }: { kind: Kind }) {
 
   const commitEdit = (r: Row) => {
     const text = editText.trim();
+    const from = editFrom.current?.id === r.id ? editFrom.current : r;
     setEditing(null);
     // An emptied line deletes it, the way an empty add adds nothing.
     if (text === '') mutate((e) => e.del(r.id));
     else if (kind === 'pantry' && pantryHas(rows.map((x) => x.payload.text), text, rows.findIndex((x) => x.id === r.id))) toast('Already in the pantry.');
-    else if (text !== r.payload.text) mutate((e) => e.put({ ...r, payload: { ...r.payload, text } }));
+    else if (text !== from.payload.text) mutate((e) => e.edit({ ...from, payload: { ...from.payload, text } }, from));
   };
 
   /* Edit mode and the selection are separate things now, exactly as they are
@@ -333,7 +335,7 @@ function FlagList({ kind }: { kind: Kind }) {
   const live = useRef<LiveRow>(null as unknown as LiveRow);
   live.current = {
     drag, swipe, justHeld, toggleSelected, setPageEdit, setEditText, commitEdit,
-    startEdit: (r) => { setEditing(r.id); setEditText(r.payload.text); },
+    startEdit: (r) => { editFrom.current = r; setEditing(r.id); setEditText(r.payload.text); },
     dup: (id) => {
       const res = duplicateItem(recs, id, newId);
       if (!('error' in res)) mutate((e) => res.put.forEach((x) => e.put(x)));

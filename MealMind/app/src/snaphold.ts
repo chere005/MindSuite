@@ -46,7 +46,7 @@ export async function openAccountCache(
   } else {
     await AsyncStorage.removeItem(refusedKey).catch(() => {});
   }
-  return SyncEngine.fromSnapshot(read.snap as never);
+  return SyncEngine.fromSnapshot(read.snap);
 }
 
 /** Read a held key again; true when it read and was merged into `engine`. */
@@ -54,8 +54,7 @@ export async function retryHeld(key: string, refusedKey: string, hold: AccountHo
   if (!hold.held) return false;
   const read = await readCachedSnapshot(key);
   if (read.unreadable) return false;
-  const snap = read.snap as { recs?: unknown } | null;
-  if (snap && Array.isArray(snap.recs)) engine.mergeSnapshot(snap as never);
+  if (read.snap) engine.recover(read.snap);
   hold.held = false;
   await AsyncStorage.removeItem(refusedKey).catch(() => {});
   return true;

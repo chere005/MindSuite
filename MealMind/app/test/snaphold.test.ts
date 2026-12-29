@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { SyncEngine, type AnyRec } from '@calmind/core';
+import { SyncEngine, parseSnapshot, type AnyRec, type Rec } from '@calmind/core';
 
+import { forgetMealStorage } from '../src/storage';
 import { HELD_ERROR, openAccountCache, persistAccount, writeAccountSnapshot, type AccountHold } from '../src/snaphold';
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() },
+  default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn(), getAllKeys: vi.fn() },
 }));
 
 const values = new Map<string, string>();
@@ -29,7 +30,10 @@ beforeEach(() => {
   });
   vi.mocked(AsyncStorage.setItem).mockImplementation(async (k, v) => { values.set(k, v); });
   vi.mocked(AsyncStorage.removeItem).mockImplementation(async (k) => { values.delete(k); });
+  vi.mocked(AsyncStorage.getAllKeys).mockImplementation(async () => [...values.keys()]);
 });
+
+const aside = () => [...values.keys()].filter((k) => k.startsWith(`${key}.damaged.`));
 
 test('a refused read is held: the empty engine never saves over the unread bytes, and the edit comes back', async () => {
   values.set(key, unsent);
@@ -101,7 +105,60 @@ test('a save queued while held stays held when sign-out swaps the refs mid-read'
   expect(refs.engine.all()).toEqual([]);
 });
 
-test('bytes that will not parse are a dropped damaged cache, not a hold', async () => {
+test('a cache cut short opens with every record still whole, the unsent one still owed, and its bytes are kept', async () => {
+  const before = new SyncEngine();
+  before.mergeSnapshot({ cursor: 5, recs: [rec('synced', 'a "quoted" {brace} \\', 50), rec('unsent', 'buy safron', 60)], dirty: [] });
+  before.put(rec('unsent', 'buy saffron', 0), 100);
+  before.mergeSnapshot({ cursor: 5, recs: [rec('last', 'cut off here', 70)], dirty: [] });
+  const raw = JSON.stringify(before.toSnapshot());
+  const cut = raw.slice(0, raw.indexOf('cut off'));
+  expect(parseSnapshot(cut).kind).toBe('damaged');
+  values.set(key, cut);
+
+  const hold: AccountHold = { held: false };
+  const engine = await openAccountCache(key, refusedKey, hold, vi.fn());
+  expect(hold.held).toBe(false);
+  expect(aside().map((k) => values.get(k))).toEqual([cut]);
+  expect(engine.all().map((r) => [r.id, (r as Rec<'reminder'>).payload.text])).toEqual([['synced', 'a "quoted" {brace} \\'], ['unsent', 'buy saffron']]);
+  expect(engine.toSnapshot().dirty).toEqual(['unsent']);
+  // The next pull is a whole one, so the record that was cut off comes back.
+  expect(engine.toSnapshot().cursor).toBe(0);
+  expect((engine.toSnapshot().base![0] as Rec<'reminder'>).payload.text).toBe('buy safron');
+});
+
+test('one bad row does not cost the others, and with no list of what was unsent all are offered', async () => {
+  values.set(key, JSON.stringify({ cursor: 5, recs: [rec('a', 'x', 1), { id: 7 }, null, rec('b', 'y', 2)] }));
+  const engine = await openAccountCache(key, refusedKey, { held: false }, vi.fn());
+  expect(engine.toSnapshot().dirty).toEqual(['a', 'b']);
+  expect(aside()).toHaveLength(1);
+});
+
+test('damaged bytes that cannot be moved aside are held, and recovered once they can be', async () => {
+  const cut = unsent.slice(0, unsent.lastIndexOf('],"dirty"'));
+  values.set(key, cut);
+  vi.mocked(AsyncStorage.setItem).mockImplementation(async (k, v) => {
+    if (k.includes('.damaged.')) throw new Error('quota');
+    values.set(k, v);
+  });
+  const hold: AccountHold = { held: false };
+  const engine = await openAccountCache(key, refusedKey, hold, vi.fn());
+  expect(hold.held).toBe(true);
+  await expect(persistAccount(key, refusedKey, hold, engine, '{}')).rejects.toThrow(HELD_ERROR);
+  expect(values.get(key)).toBe(cut);
+  vi.mocked(AsyncStorage.setItem).mockImplementation(async (k, v) => { values.set(k, v); });
+  expect(await persistAccount(key, refusedKey, hold, engine, '{}')).toEqual({ merged: true });
+  expect(engine.get('unsent')).toBeDefined();
+});
+
+test('forgetting the account forgets what was moved aside', async () => {
+  values.set(key, '{not json');
+  await openAccountCache(key, refusedKey, { held: false }, vi.fn());
+  expect(aside()).toHaveLength(1);
+  await forgetMealStorage(key);
+  expect(aside()).toEqual([]);
+});
+
+test('bytes past any reading are moved aside, not a hold', async () => {
   values.set(key, '{not json');
   values.set(refusedKey, '3');
   const hold: AccountHold = { held: false };
@@ -111,6 +168,7 @@ test('bytes that will not parse are a dropped damaged cache, not a hold', async 
   expect(values.has(refusedKey)).toBe(false);
   await writeAccountSnapshot(key, JSON.stringify(engine.toSnapshot()), hold);
   expect(values.get(key)).not.toBe('{not json');
+  expect(aside().map((k) => values.get(k))).toEqual(['{not json']);
 });
 
 test('a readable snapshot opens with its edits and saves normally', async () => {

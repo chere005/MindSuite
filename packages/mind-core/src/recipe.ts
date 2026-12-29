@@ -544,9 +544,15 @@ const TIMES_TAIL = /(?:\s*\(\s*[x×]\s?(\d{1,2})\s*\)|\s+[x×]\s?(\d{1,2}))\s*$/
  *  '2-3 cloves garlic' keeps its range and finds its unit; '1 Tbsp olive
  *  oil ($0.16)' → '1 tbsp olive oil'. */
 export function parseIngredient(text: string): string {
-  let t = stripIngredientNoise(text.replace(/\s+/g, ' ').trim());
-  if (t === '') return '';
-  t = normalizeAmounts(t);
+  return measured(stripIngredientNoise(text.replace(/\s+/g, ' ').trim()));
+}
+
+/** An ingredient somebody TYPED: its measures written the same way, and nothing taken off as noise (a price, a mark). */
+export const typedIngredient = (text: string): string => measured(text.replace(/\s+/g, ' ').trim());
+
+function measured(text: string): string {
+  if (text === '') return '';
+  let t = normalizeAmounts(text);
   // A multiplier at the end multiplies a plain quantity, or becomes one.
   const times = TIMES_TAIL.exec(t);
   const timesN = times ? Number(times[1] ?? times[2]) : 0;
@@ -651,7 +657,7 @@ export function recipeBody(ingredients: string[], steps: string[]): string {
     let n = 0;
     for (const st of steps) {
       if (isSubheader(st)) out.push('**' + st + '**');
-      else out.push(`${++n}. ${st.replace(/^\s*\d+[.)]\s*/, '')}`);
+      else out.push(`${++n}. ${st.replace(STEP, '')}`);
     }
   }
   return out.join('\n');
@@ -946,6 +952,152 @@ function fromMarkers(text: string): RecipeParts {
     extra.push(l);
   }
   return { title: null, ingredients, steps, extra };
+}
+
+/** A note as the Recipe page edits it: the two lists, and everything else exactly as typed, above and below them. */
+export type NoteRecipe = { title: string | null; before: string; ingredients: string[]; steps: string[]; after: string };
+
+/**
+ * A NOTE somebody typed, read into the Recipe page. Nothing here is a photograph: no character is cleaned away, and a
+ * line that is neither an ingredient nor a step stays as it was typed, in its order. Of the rest only the marks the
+ * lists wear themselves go (a bullet, a step's number, an "Ingredients" line over ingredients): noteFromRecipe puts
+ * them back.
+ *
+ * The lines are told apart as formatRecipe tells them. `untitled` lifts a first line that reads as a name out as the
+ * title; a note that has a title keeps that line.
+ */
+export function recipeFromNote(body: string, untitled = false): NoteRecipe {
+  const ingredients: string[] = [];
+  const steps: string[] = [];
+  const texts = { before: [] as string[], after: [] as string[] };
+  const lines = body.split('\n');
+  // Our own marks count as such only with our rows under them; a heading somebody made bold is just a heading.
+  const ours = lines.some((l, i) => {
+    const next = OURS.test(l.trim()) ? lines.slice(i + 1).find((x) => x.trim() !== '')?.trim() ?? '' : '';
+    return next.startsWith('- ') || STEP.test(next) || SUBHEAD_MARKER.test(next);
+  });
+  let title: string | null = null;
+  let block: 'none' | 'ing' | 'steps' = 'none';
+  const seen = { ing: false, steps: false }; // the headings met
+  let numbered = false; // do the steps wear numbers?
+  let closed = false; // past the end of the first recipe: all the rest is text
+  let started = false;
+  let run = false; // among ingredients that have no heading over them
+  let heading: string | null = null; // a typed heading, until its first row replaces it
+  let lastKept = false; // was the last line with words on it kept as text?
+  let gap = false; // is there a blank line right above?
+
+  const keepOne = (raw: string) => {
+    const to = started ? texts.after : texts.before;
+    if (!lastKept && to.length && to[to.length - 1] !== '') to.push(''); // what stood between was lifted out
+    to.push(raw);
+    lastKept = true;
+  };
+  const keep = (raw: string) => {
+    if (heading !== null) keepOne(heading);
+    heading = null;
+    keepOne(raw);
+  };
+  const lift = (to: string[], row: string) => {
+    to.push(row);
+    heading = null;
+    started = true;
+    lastKept = false;
+  };
+
+  for (const raw of lines) {
+    const l = raw.trim();
+    if (l === '') {
+      if (heading !== null) heading += '\n';
+      else if (lastKept) (started ? texts.after : texts.before).push('');
+      if (!ours) run = false;
+      gap = true;
+      continue;
+    }
+    const spaced = gap;
+    gap = false;
+    if (closed) {
+      keep(raw);
+      continue;
+    }
+    const list = block === 'steps' ? steps : ingredients;
+    if (ours) {
+      const head = OURS.exec(l);
+      const sub = SUBHEAD_MARKER.exec(l);
+      if (head) {
+        const kind = /ingredients/i.test(head[1]!) ? 'ing' : 'steps';
+        closed = seen[kind];
+        if (closed) {
+          keep(raw);
+          continue;
+        }
+        if (heading !== null) keepOne(heading);
+        heading = raw;
+        seen[kind] = true;
+        block = kind;
+      } else if (sub && block !== 'none') lift(list, sub[1]!.trim());
+      else if (block === 'ing' && l.startsWith('- ')) lift(ingredients, l.slice(2).trim());
+      // Past a blank line only the next number is the next step: any other starts a list of somebody's own.
+      else if (block === 'steps' && STEP.test(l) && (!spaced || parseInt(l, 10) === steps.filter((x) => !isSubheader(x)).length + 1)) lift(steps, l.replace(STEP, ''));
+      else {
+        block = 'none';
+        keep(raw);
+      }
+      continue;
+    }
+    const bare = l.replace(/^[-*\u2022\u25aa\u25e6\u2023\u00b7]\s+/, '');
+    const name = l.replace(/^#{1,6}\s+/, '').replace(/^(\*\*|__)(.+)\1$/, '$2').trim();
+    if (untitled && title === null && !started && !lastKept && name.length >= 4 && name.length <= 60 && /\p{L}/u.test(name) &&
+        !QTY.test(name) && !HEADING.test(name) && !STEP.test(name) && !/[.:;]$/.test(name) && !/https?:|www\./i.test(name)) {
+      title = name;
+    } else if (HEADING.test(name)) {
+      if (/^for the /i.test(name)) {
+        if (block === 'none') block = 'ing';
+        lift(block === 'steps' ? steps : ingredients, name.replace(/\s*:?$/, ':'));
+      } else {
+        const kind = /^ingredients?/i.test(name) ? 'ing' : 'steps';
+        if (kind === 'ing' && steps.length && ingredients.length) {
+          closed = true; // a second recipe in the same note
+          keep(raw);
+        } else if (kind === block && list.length) lift(list, name.replace(/\s*:?$/, ':')); // "Prep", then "Method"
+        else {
+          if (heading !== null) keepOne(heading);
+          heading = raw;
+          block = kind;
+        }
+      }
+    } else if (l.startsWith('|')) { // a table's row
+      block = 'none';
+      run = false;
+      keep(raw);
+    } else if (block !== 'none' && isSubheader(name)) lift(list, name);
+    else if (STEP.test(bare)) {
+      lift(steps, bare.replace(STEP, ''));
+      if (block === 'ing') block = 'none';
+      numbered = true;
+      run = false;
+    } else if (block === 'steps' && numbered && spaced) { // below a numbered list, and not of it
+      block = 'none';
+      keep(raw);
+    } else if (block === 'steps') lift(steps, bare);
+    else if (QTY.test(bare)) {
+      lift(ingredients, bare);
+      run = true;
+    } else if (/[.!?]$/.test(bare)) {
+      block = 'none'; // a sentence ends the list
+      run = false;
+      keep(raw);
+    } else if (block === 'ing' || (run && bare.length <= 40)) lift(ingredients, bare);
+    else keep(raw);
+  }
+  if (heading !== null) keepOne(heading);
+  const text = (rows: string[]) => rows.join('\n').replace(/^(?:[^\S\n]*\n)+/, '').trimEnd();
+  return { title, before: text(texts.before), ingredients, steps, after: text(texts.after) };
+}
+
+/** The note's text again: what stood above the recipe, the recipe, what stood below. */
+export function noteFromRecipe(r: Pick<NoteRecipe, 'before' | 'ingredients' | 'steps' | 'after'>): string {
+  return [r.before, recipeBody(r.ingredients, r.steps), r.after].filter(Boolean).join('\n\n');
 }
 
 /** OCR pages into the structured parts the Add-Recipe page edits. */

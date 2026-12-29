@@ -212,6 +212,24 @@ t('LWW: the later write wins, the earlier is refused', function () use ($tokenA,
     $texts = array_column(array_column($r['body']['changes'], 'payload'), 'text');
     eq(['newer'], $texts, 'stale write lost');
 });
+t('a client that merges cannot write over a version it has not pulled; one that does not say so is served as ever', function () use ($tokenA, $rec) {
+    $push = fn(array $c, int $cursor, array $more = []) => api(['action' => 'sync', 'cursor' => $cursor, 'changes' => [$c]] + $more, $tokenA)['body'];
+    $text = fn(array $body) => array_column($body['changes'], null, 'id')['race1']['payload']['text'] ?? null;
+    $start = $push($rec('race1', 6000, 'start'), 0)['cursor'];
+    // Both devices pulled at $start. The first push lands; the second, later by its stamp, is handed the first.
+    $a = $push($rec('race1', 6100, 'from A'), $start, ['merges' => 1]);
+    eq([], $a['unseen'], 'the version it had seen is replaced');
+    $b = $push($rec('race1', 6200, 'from B'), $start, ['merges' => 1]);
+    eq([['race1'], []], [$b['unseen'], $b['rejected']], 'an unseen version is named, and is no refusal');
+    eq('from A', $text($b), 'and comes back in the same reply');
+    eq($a['cursor'], $b['cursor'], 'nothing was written');
+    $c = $push($rec('race1', 6200, 'A and B'), $b['cursor'], ['merges' => 1]);
+    eq([[], 'A and B'], [$c['unseen'], $text($c)], 'the merge, sent from the new cursor, is taken');
+    eq([], $push($rec('race1', 6200, 'A and B'), 0, ['merges' => 1])['unseen'], 'the same content again is no clash');
+    $old = $push($rec('race1', 6300, 'old client'), 0);
+    eq(['old client', false], [$text($old), array_key_exists('unseen', $old)], 'a client that does not merge gets the old rule and the old reply');
+});
+
 t('an EQUAL stamp with different content is accepted — the server breaks the tie', function () use ($tokenA, $rec) {
     // "Two devices can disagree forever": strictly-newer on both sides meant a
     // tie left every party holding its own copy, silently and permanently,
