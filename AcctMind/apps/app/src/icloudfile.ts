@@ -13,7 +13,7 @@
 import { AppState } from 'react-native';
 import * as native from '../modules/icloud-file';
 
-import type { LedgerAccess, SyncInfo } from '@acctmind/core';
+import type { LedgerAccess, SharedWrite, SyncInfo } from '@acctmind/core';
 import { fileTimes, markRead, markSaved, onSyncChange } from './syncinfo';
 
 export const available = native.available;
@@ -24,11 +24,12 @@ export const read: typeof native.read = async () => {
 };
 /** The CloudKit copy is a browser's only. */
 export async function pull(): Promise<string | null> { return null; }
-export const push = async (value: string, _replace: boolean): Promise<boolean> => {
-  const ok = await native.push(value);
-  if (ok) markSaved();
-  return ok;
+export const push = async (value: string, base: string | null, _replace: boolean): Promise<SharedWrite> => {
+  const wrote = await native.push(value, base);
+  if (wrote === 'ok') markSaved();
+  return wrote;
 };
+export const settle = native.settle;
 /**
  * When the file changes, AND whenever the app comes back to the foreground.
  *

@@ -1,7 +1,7 @@
 /** The one path to the shared file, against a fake file that can be slow, damaged, newer or unreadable. */
 import { describe, expect, it } from 'vitest';
 import { STORE_VERSION, parseStore, serialize, sharedFile, sharedNotice, tombstone, addTxn } from '../src/index';
-import type { SharedProblem, SharedRead, Store, Txn } from '../src/index';
+import type { SharedCopy, SharedProblem, SharedRead, Store, Txn } from '../src/index';
 
 const NOW = 2_000_000_000_000;
 const ACCT = { id: 'a1', name: 'Account', color: '#4c8bf0', order: 0, created: 0, updated: 0 };
@@ -17,10 +17,10 @@ const ids = (text: string | null): string[] => {
 };
 
 /** A device: its ledger, and how it reaches `disk`. */
-function device(disk: { text: string | null }, local: Store | null) {
+function device(disk: { text: string | null; copies?: SharedCopy[] }, local: Store | null) {
   const d = {
     local, fails: false, full: false, on: true, writes: [] as { text: string; replace: boolean }[],
-    reads: 0, problem: null as SharedProblem | null, during: null as (() => void) | null,
+    reads: 0, problem: null as SharedProblem | null, during: null as (() => void) | null, duringWrite: null as (() => void) | null,
     edit(id: string) { d.local = addTxn(d.local!, txn(id)); return file.sync(); },
   };
   const tick = () => new Promise<void>((r) => { setTimeout(r, 1); });
@@ -34,15 +34,20 @@ function device(disk: { text: string | null }, local: Store | null) {
       d.during = null;
       during?.();
       if (d.fails) return { kind: 'failed' };
-      return text === null ? { kind: 'none' } : { kind: 'text', text };
+      return text === null ? { kind: 'none' } : { kind: 'text', text, copies: disk.copies ?? [] };
     },
-    write: async (text, replace) => {
+    write: async (text, base, replace) => {
       await tick();
-      if (d.full) return false;
+      if (d.full) return 'failed';
+      const during = d.duringWrite;
+      d.duringWrite = null;
+      during?.();
+      if (disk.text !== base) return 'moved';
       disk.text = text;
       d.writes.push({ text, replace });
-      return true;
+      return 'ok';
     },
+    settle: async (ids) => { disk.copies = (disk.copies ?? []).filter((c) => !ids.includes(c.id)); },
     current: () => d.local,
     merged: (s) => { d.local = s; },
     report: (p) => { d.problem = p; },
@@ -113,6 +118,108 @@ describe('an edit goes through the file, never over it', () => {
     expect([a.writes.length, b.writes.length]).toEqual([wa, wb]);
     expect(ids(disk.text)).toEqual(['m', 'p']);
     expect(ids(serialize(a.local!))).toEqual(['m', 'p']);
+  });
+});
+
+describe('the file moves while this device writes', () => {
+  it('is merged again, never written over', async () => {
+    const disk = { text: serialize(store('a')) as string | null };
+    const mac = device(disk, store('a'));
+    mac.duringWrite = () => { disk.text = serialize(store('a', 'phone')); };
+    await mac.edit('mac');
+    expect(ids(disk.text)).toEqual(['a', 'mac', 'phone']);
+    expect(ids(serialize(mac.local!))).toEqual(['a', 'mac', 'phone']);
+    expect(mac.problem).toBeNull();
+  });
+
+  it('to a newer one: left alone, and said', async () => {
+    const newer = JSON.stringify({ v: STORE_VERSION + 1, txns: [] });
+    const disk = { text: serialize(store('a')) as string | null };
+    const mac = device(disk, store('a'));
+    mac.duringWrite = () => { disk.text = newer; };
+    await mac.edit('mac');
+    expect(disk.text).toBe(newer);
+    expect(mac.problem).toEqual({ kind: 'newer' });
+  });
+
+  it('is read back: one replaced straight after the write is merged too', async () => {
+    const disk = { text: serialize(store('a')) as string | null };
+    const mac = device(disk, store('a'));
+    const theirs = serialize(store('a', 'phone'));
+    let put = false;
+    const push = mac.writes.push.bind(mac.writes);
+    mac.writes.push = (w) => { if (!put) { put = true; disk.text = theirs; } return push(w); };
+    await mac.edit('mac');
+    expect(ids(disk.text)).toEqual(['a', 'mac', 'phone']);
+  });
+
+  it('every time: it gives up and says so, and the next sync tries again', async () => {
+    const disk = { text: null as string | null };
+    const mac = device(disk, store('mine'));
+    let n = 0;
+    const move = () => { disk.text = serialize(store('a', `x${++n}`)); if (n < 100) mac.duringWrite = move; };
+    mac.duringWrite = move;
+    await mac.file.sync();
+    expect(mac.problem).toEqual({ kind: 'unwritten' });
+    expect(n).toBeLessThan(20);
+    mac.duringWrite = null;
+    await mac.file.sync();
+    expect(mac.problem).toBeNull();
+    expect(ids(disk.text)).toEqual(ids(serialize(mac.local!)));
+    expect(ids(disk.text)).toHaveLength(n + 2);
+  });
+});
+
+describe("iCloud's second copy of the file", () => {
+  const copy = (text: string): SharedCopy => ({ id: `c${text.length}`, text });
+
+  it('is merged into the file and then let go, and twice the same makes nothing twice', async () => {
+    const disk = { text: serialize(store('a', 'mac')) as string | null, copies: [copy(serialize(store('a', 'phone'))), copy(serialize(store('a', 'mac', 'ipad')))] };
+    const mac = device(disk, store('a', 'mac'));
+    await mac.file.sync();
+    expect(ids(disk.text)).toEqual(['a', 'ipad', 'mac', 'phone']);
+    expect(ids(serialize(mac.local!))).toEqual(['a', 'ipad', 'mac', 'phone']);
+    expect(disk.copies).toEqual([]);
+    expect(mac.writes).toHaveLength(1);
+  });
+
+  it('that holds nothing the file does not: let go without a write', async () => {
+    const disk = { text: serialize(store('a', 'b')) as string | null, copies: [copy(serialize(store('a')))] };
+    const mac = device(disk, store('a', 'b'));
+    await mac.file.sync();
+    expect([mac.writes.length, disk.copies.length]).toEqual([0, 0]);
+  });
+
+  it('is kept while the file could not be written', async () => {
+    const disk = { text: serialize(store('a')) as string | null, copies: [copy(serialize(store('phone')))] };
+    const mac = device(disk, store('a'));
+    mac.full = true;
+    await mac.file.sync();
+    expect(disk.copies).toHaveLength(1);
+    expect(ids(serialize(mac.local!))).toEqual(['a', 'phone']);
+  });
+
+  it('from a newer AcctMind: copy and file are both left alone', async () => {
+    const newer = JSON.stringify({ ...store('phone'), tags: [] });
+    const text = serialize(store('a'));
+    const disk = { text: text as string | null, copies: [copy(newer)] };
+    const mac = device(disk, store('a'));
+    await mac.edit('b');
+    await mac.file.replace();
+    expect([disk.text, disk.copies]).toEqual([text, [copy(newer)]]);
+    expect(mac.problem).toEqual({ kind: 'newer' });
+  });
+
+  it('that is damaged: kept until a person says so', async () => {
+    const disk = { text: serialize(store('a')) as string | null, copies: [copy('{"v":4,"txns":[')] };
+    const mac = device(disk, store('a'));
+    await mac.edit('b');
+    expect(mac.problem).toEqual({ kind: 'damaged' });
+    expect(disk.copies).toHaveLength(1);
+    await mac.file.replace();
+    expect(ids(disk.text)).toEqual(['a', 'b']);
+    expect(disk.copies).toEqual([]);
+    expect(mac.problem).toBeNull();
   });
 });
 

@@ -9,6 +9,14 @@
  * so. Edits made during a run share one more run after it, so all of them land;
  * saving on this device never waits for any of it.
  *
+ * Another device can write between that read and that write. So a write names
+ * the text it was planned from and is refused when the file has moved on, what
+ * was written is read back, and either way a file that moved is read and merged
+ * again. Two devices that cannot see each other still both write; iCloud then
+ * keeps one file and sets the other aside as a second copy, which is merged like
+ * the file itself and only then let go (test/twodevices.test.ts takes two
+ * devices through every order of these steps).
+ *
  * The app supplies the reading, the writing and the ledger; nothing here
  * touches a disk (test/sharedfile.test.ts drives it with a fake one).
  */
@@ -17,8 +25,14 @@ import { serialize } from './store';
 import { planSync, type SyncPlan } from './sync';
 import type { Store } from './types';
 
+/** A second copy iCloud kept when two devices wrote at once. `id` names it to `settle`. */
+export type SharedCopy = { id: string; text: string };
+
 /** What a read found. A read that FAILED is never "no file": only the latter may be written. */
-export type SharedRead = { kind: 'none' } | { kind: 'text'; text: string } | { kind: 'failed' };
+export type SharedRead = { kind: 'none' } | { kind: 'text'; text: string; copies?: readonly SharedCopy[] } | { kind: 'failed' };
+
+/** `moved`: the file no longer held what the write was planned from, and was left alone. */
+export type SharedWrite = 'ok' | 'moved' | 'failed';
 
 export type SharedProblem =
   | { kind: 'newer' }
@@ -30,8 +44,13 @@ export type SharedProblem =
 export type SharedIO = {
   available: () => Promise<boolean>;
   read: () => Promise<SharedRead>;
-  /** `replace`: a person confirmed writing over a file that could not be read. */
-  write: (text: string, replace: boolean) => Promise<boolean>;
+  /**
+   * Write `text` only while the file still holds `base` (null: while there is none).
+   * `replace`: a person confirmed writing over a file that could not be read.
+   */
+  write: (text: string, base: string | null, replace: boolean) => Promise<SharedWrite>;
+  /** The file now holds all of these copies: iCloud may let them go. */
+  settle?: (ids: readonly string[]) => Promise<void>;
   /** The ledger as it stands this instant, or null while it is loading or unreadable. */
   current: () => Store | null;
   /** The file held something this device did not: hold and save exactly this store. */
@@ -40,6 +59,9 @@ export type SharedIO = {
   report: (problem: SharedProblem | null) => void;
   now: () => number;
 };
+
+/** How often in a row a write may find the file moved on before the person is told. */
+const MOVES = 8;
 
 function problemOf(plan: SyncPlan): SharedProblem | null {
   switch (plan.reason) {
@@ -60,10 +82,11 @@ export function sharedFile(io: SharedIO): { sync: () => Promise<void>; replace: 
    * merged for every edit.
    */
   let agreed: { text: string; store: Store } | null = null;
-  /** The damaged text the person was told about, and the one they agreed to lose. */
+  /** What the person was told is damaged (the file and any copies), and what they agreed to lose. */
   let shown: string | null = null;
   let confirmed: string | null = null;
   let said = 'null';
+  let moves = 0;
 
   const report = (problem: SharedProblem | null) => {
     const key = JSON.stringify(problem);
@@ -72,10 +95,26 @@ export function sharedFile(io: SharedIO): { sync: () => Promise<void>; replace: 
     io.report(problem);
   };
 
-  const write = async (text: string, store: Store, replace: boolean) => {
-    const ok = await io.write(text, replace);
-    agreed = ok ? { text, store } : null;
-    report(ok ? null : { kind: 'unwritten' });
+  /** The file moved on: read and merge again, not for ever. */
+  const moved = (): false => {
+    agreed = null;
+    if (++moves < MOVES) again = true;
+    else report({ kind: 'unwritten' });
+    return false;
+  };
+
+  /** True once the file has been read back and holds `text`. */
+  const write = async (text: string, store: Store, base: string | null, replace: boolean): Promise<boolean> => {
+    agreed = null;
+    const wrote = await io.write(text, base, replace);
+    if (wrote === 'moved') return moved();
+    if (wrote === 'failed') { report({ kind: 'unwritten' }); return false; }
+    const back = await io.read();
+    if (back.kind === 'failed') { report({ kind: 'unread' }); return false; }
+    if (back.kind === 'none' || back.text !== text) return moved();
+    agreed = { text, store };
+    report(null);
+    return true;
   };
 
   const once = async () => {
@@ -89,34 +128,48 @@ export function sharedFile(io: SharedIO): { sync: () => Promise<void>; replace: 
     if (local === null) return;
     if (found.kind === 'failed') { report({ kind: 'unread' }); return; }
     const text = found.kind === 'text' ? found.text : null;
+    const copies = found.kind === 'text' ? found.copies ?? [] : [];
 
-    if (agreed !== null && agreed.text === text) {
+    if (copies.length === 0 && agreed !== null && agreed.text === text) {
       if (agreed.store === local) report(null);
-      else await write(serialize(prune(local, io.now())), local, false);
+      else await write(serialize(prune(local, io.now())), local, text, false);
       return;
     }
 
-    const plan = planSync(local, text, io.now());
-    if (plan.save) io.merged(plan.store);
-    const held = plan.save ? plan.store : local;
-    const problem = problemOf(plan);
-    if (problem !== null) {
+    // The copies first and the file last, so its plan says whether it holds all of them.
+    let held = local;
+    let publish: string | null = null;
+    const problems: SharedProblem[] = [];
+    for (const raw of [...copies.map((c) => c.text), text]) {
+      const plan = planSync(held, raw, io.now());
+      if (plan.save) held = plan.store;
+      publish = plan.publish;
+      const problem = problemOf(plan);
+      if (problem !== null) problems.push(problem);
+    }
+    if (held !== local) io.merged(held);
+    const problem = problems.find((p) => p.kind === 'newer') ?? problems.at(-1);
+    if (problem !== undefined) {
       // Only the very text the person was told about, and never a newer one.
-      if (problem.kind !== 'newer' && text !== null && accepted === text) {
-        await write(serialize(held), held, true);
+      const all = [text, ...copies.map((c) => c.text)].join('\0');
+      if (problem.kind === 'newer' || accepted !== all) {
+        shown = all;
+        report(problem);
         return;
       }
-      shown = text;
-      report(problem);
-      return;
+      if (!(await write(serialize(held), held, text, true))) return;
+    } else if (publish !== null) {
+      if (!(await write(publish, held, text, false))) return;
+    } else {
+      agreed = text === null ? null : { text, store: held };
+      report(null);
     }
-    if (plan.publish !== null) { await write(plan.publish, held, false); return; }
-    agreed = text === null ? null : { text, store: held };
-    report(null);
+    if (copies.length > 0) await io.settle?.(copies.map((c) => c.id));
   };
 
   const sync = (): Promise<void> => {
     again = true;
+    moves = 0;
     running ??= (async () => {
       while (again) {
         again = false;

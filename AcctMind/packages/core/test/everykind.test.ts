@@ -61,13 +61,24 @@ const PATHS: Record<string, (s: Store) => Store | Promise<Store>> = {
       let local = mine;
       await sharedFile({
         available: async () => true, read: async (): Promise<SharedRead> => (disk === null ? { kind: 'none' } : { kind: 'text', text: disk }),
-        write: async (text) => { disk = text; return true; }, current: () => local, merged: (x) => { local = x; },
+        write: async (text, base) => { if (disk !== base) return 'moved'; disk = text; return 'ok'; }, current: () => local, merged: (x) => { local = x; },
         report: (p) => expect(p).toBeNull(), now: () => NOW,
       }).sync();
       return local;
     };
     await on(s);
     return on(none());
+  },
+  "from iCloud's second copy of the shared file": async (s) => {
+    let local = none();
+    let disk = serialize(none());
+    let copies = [{ id: 'c', text: serialize(s) }];
+    await sharedFile({
+      available: async () => true, read: async () => ({ kind: 'text', text: disk, copies }), write: async (text) => { disk = text; return 'ok'; },
+      settle: async () => { copies = []; }, current: () => local, merged: (x) => { local = x; }, report: (p) => expect(p).toBeNull(), now: () => NOW,
+    }).sync();
+    expect(copies).toEqual([]);
+    return read(disk);
   },
   'over the wifi to another device': (s) => {
     let there = none();

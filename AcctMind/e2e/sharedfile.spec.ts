@@ -21,6 +21,8 @@ type Shared = {
   /** How long a read and a write take, ms. */
   slow: number;
   writes: number;
+  /** What another device puts there just before this page's next write. */
+  race: string | null;
 };
 
 async function open(page: Page, text: string | null, more: Partial<Shared> = {}): Promise<void> {
@@ -28,7 +30,7 @@ async function open(page: Page, text: string | null, more: Partial<Shared> = {})
     const w = window as unknown as Record<string, unknown>;
     w.__shared = shared;
     const wait = () => new Promise((r) => setTimeout(r, shared.slow));
-    const commands: Record<string, (args?: { value?: string }) => Promise<unknown>> = {
+    const commands: Record<string, (args?: { value?: string; base?: string | null }) => Promise<unknown>> = {
       icloud_available: async () => true,
       icloud_status: async () => `container readable; file ${shared.text === null ? 'absent' : 'present'}`,
       icloud_read: async () => {
@@ -38,13 +40,15 @@ async function open(page: Page, text: string | null, more: Partial<Shared> = {})
       },
       icloud_write: async (args) => {
         await wait();
+        if (shared.race !== null) { shared.text = shared.race; shared.race = null; }
+        if (args!.base !== undefined && args!.base !== shared.text) return 'moved';
         shared.text = args!.value!;
         shared.writes++;
         return true;
       },
     };
     w.__TAURI__ = { core: { invoke: (cmd: string, args?: { value?: string }) => commands[cmd]!(args) } };
-  }, { text, fail: null, slow: 0, writes: 0, ...more } as Shared);
+  }, { text, fail: null, slow: 0, writes: 0, race: null, ...more } as Shared);
   await withStore(page, ledger(txn('here', 'Here')));
 }
 
@@ -151,6 +155,17 @@ test("an edit keeps what another device has written since the last read", async 
   await addTransaction(page, { name: 'Mine', amount: '2' });
   await expect.poll(() => fileNames(page)).toEqual(['Here', 'Mine', 'Phone']);
   await expect.poll(async () => (await rows(page)).map((r) => r.name).sort()).toEqual(['Here', 'Mine', 'Phone']);
+});
+
+test('nor does one that lands on top of what another device writes at that moment', async ({ page }) => {
+  await open(page, ledger(txn('here', 'Here')));
+  await expect(page.getByTestId('txn-row')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await setShared(page, { race: ledger(txn('here', 'Here'), txn('phone', 'Phone')) });
+  await addTransaction(page, { name: 'Mine', amount: '2' });
+  await expect.poll(() => fileNames(page)).toEqual(['Here', 'Mine', 'Phone']);
+  await expect.poll(() => savedNames(page)).toEqual(['Here', 'Mine', 'Phone']);
+  await expect(page.getByTestId('shared-banner')).toBeHidden();
 });
 
 test('two quick edits over a slow disk both land, and saving here waits for neither', async ({ page }) => {

@@ -29,8 +29,11 @@
 //   · A file in the container may be a PLACEHOLDER that has not been
 //     downloaded. Reading it raw returns nothing useful; the coordinated
 //     read below is what triggers the download and waits for it.
-//   · Two devices may write at once. Every read and write goes through
-//     NSFileCoordinator, which is the only thing that makes that safe.
+//   · Two devices may write at once. On one device NSFileCoordinator keeps
+//     this app and iCloud apart, and a write is refused when the file is no
+//     longer the one it was planned from. Two devices apart both write; iCloud
+//     keeps one file and the other as a conflict version, which `get` hands to
+//     core beside the file (SharedDocument.swift).
 //
 //  AND A COPY FOR THE BROWSER. The owner, 2026-11-09: "lets go with CloudKit".
 //  A web page cannot reach iCloud Drive, but CloudKit JS can read the
@@ -57,6 +60,9 @@ public class ICloudFileModule: Module {
   private var patience: TimeInterval = 30
   private var observers: [NSObjectProtocol] = []
   private let listing = Listing()
+  /// The conflict versions the last `get` handed over, by the id it gave them.
+  private var offered: [String: NSFileVersion] = [:]
+  private let offeredLock = NSLock()
 
   /// The last mirror's outcome, in words, for the cog's sync note.
   private static var mirrorNote = "CloudKit copy: not written this launch"
@@ -177,12 +183,6 @@ public class ICloudFileModule: Module {
     documents()?.appendingPathComponent(fileName, isDirectory: false)
   }
 
-  /// The file is there, or may be, and could not be read. Thrown, never nil.
-  private struct Unread: LocalizedError {
-    let why: String
-    var errorDescription: String? { "The shared file could not be read: \(why)" }
-  }
-
   /// What iCloud's own listing of the container says about the file: nil until
   /// its first gathering is done, then whether the file is in it. Told on the
   /// main queue, asked from the one `get` runs on.
@@ -207,7 +207,7 @@ public class ICloudFileModule: Module {
     }
   }
 
-  /// `readShared`, with nil only once iCloud has said there is no such file.
+  /// `SharedDocument.read`, with nil only once iCloud has said there is no such file.
   ///
   /// On a new phone the container is empty until its metadata arrives: no file
   /// and no placeholder, exactly like an account that never had one. Taken for
@@ -215,11 +215,11 @@ public class ICloudFileModule: Module {
   /// The listing is waited for briefly and then this throws; the query's event
   /// makes JS ask again when it comes, file or no file, so it is not stuck.
   private static func readListed(_ url: URL, _ listing: Listing, wait: TimeInterval = 3) throws -> String? {
-    if let text = try readShared(url) { return text }
-    guard let listed = listing.ask(wait: wait) else { throw Unread(why: "iCloud has not listed its files yet") }
+    if let text = try SharedDocument.read(url) { return text }
+    guard let listed = listing.ask(wait: wait) else { throw SharedDocument.Unread(why: "iCloud has not listed its files yet") }
     // Again, since it may have come while this waited.
-    if let text = try readShared(url) { return text }
-    if listed { throw Unread(why: "not downloaded") }
+    if let text = try SharedDocument.read(url) { return text }
+    if listed { throw SharedDocument.Unread(why: "not downloaded") }
     return nil
   }
 
@@ -265,35 +265,6 @@ public class ICloudFileModule: Module {
     listing.tell(nil)
   }
 
-  /// The file's text, or nil when there is neither a file nor its placeholder
-  /// (`readListed` decides what that means).
-  ///
-  /// Everything else that goes wrong is thrown (not downloaded, no
-  /// coordination, the disk): core writes this device's ledger only over a
-  /// file it has read or one that does not exist.
-  private static func readShared(_ url: URL) throws -> String? {
-    var result: Result<Data, Error>?
-    var failure: NSError?
-    NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { ready in
-      result = Result { try Data(contentsOf: ready) }
-    }
-    if let failure { throw Unread(why: failure.localizedDescription) }
-    switch result {
-    case .success(let data):
-      // Bytes that are not text: no ledger, so core calls the file damaged.
-      return String(data: data, encoding: .utf8) ?? "\u{FFFD}"
-    case .failure(let error as CocoaError)
-      where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile:
-      let waiting = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
-      if FileManager.default.fileExists(atPath: waiting.path) { throw Unread(why: "not downloaded") }
-      return nil
-    case .failure(let error):
-      throw Unread(why: error.localizedDescription)
-    case nil:
-      throw Unread(why: "no answer")
-    }
-  }
-
   public func definition() -> ModuleDefinition {
     Name("ICloudFile")
 
@@ -309,15 +280,16 @@ public class ICloudFileModule: Module {
       Self.documents() != nil
     }
 
-    /// The shared file's contents, or nil when there is not one yet.
+    /// The shared file's contents, or nil when there is not one yet, and
+    /// iCloud's unresolved conflict versions of it.
     ///
     /// nil is "nothing up there", NOT an empty ledger — `planSync`'s first
     /// rule depends on being able to tell those apart, and merging an
     /// absent remote into a present local one is the mistake it exists to
     /// prevent. A read that fails, or that iCloud cannot answer yet, is
     /// neither, and throws (`readListed`).
-    AsyncFunction("get") { () throws -> String? in
-      guard let url = Self.fileURL() else { throw Unread(why: "no iCloud container") }
+    AsyncFunction("get") { () throws -> [String: Any] in
+      guard let url = Self.fileURL() else { throw SharedDocument.Unread(why: "no iCloud container") }
       // A placeholder has no bytes until this is asked for. Harmless when
       // the file is already local, and the difference between a working
       // first sync and an empty one when it is not.
@@ -327,26 +299,42 @@ public class ICloudFileModule: Module {
       let text = try Self.readListed(url, self.listing)
       // What another device wrote reaches the browser too, the moment this
       // phone sees it — not only what this phone wrote itself.
-      if let text, text != "\u{FFFD}" { Self.mirror(text) }
-      return text
+      if let text, text != SharedDocument.notText { Self.mirror(text) }
+      guard let text else { return [:] }
+      let conflicts = SharedDocument.conflicts(url)
+      self.offeredLock.lock()
+      defer { self.offeredLock.unlock() }
+      var copies: [[String: String]] = []
+      var versions: [String: NSFileVersion] = [:]
+      for (version, held) in conflicts {
+        // The same id every time: core reads the file back before it settles any.
+        let id = self.offered.first { $0.value == version }?.key ?? UUID().uuidString
+        versions[id] = version
+        copies.append(["id": id, "text": held])
+      }
+      self.offered = versions
+      return ["text": text, "copies": copies]
     }
 
-    /// Write the ledger out, coordinated.
+    /// The file now holds what these conflict versions held: let them go.
+    AsyncFunction("settle") { (ids: [String]) in
+      guard let url = Self.fileURL() else { return }
+      self.offeredLock.lock()
+      let versions = ids.compactMap { self.offered.removeValue(forKey: $0) }
+      self.offeredLock.unlock()
+      SharedDocument.settle(url, versions)
+    }
+
+    /// Write the ledger out over `base`, the text it was planned from (nil: no
+    /// file), and nothing else.
     ///
-    /// `.forReplacing` because this is a whole-document write every time:
-    /// the store is one JSON object and there is no partial update to make.
-    /// Returns false rather than throwing — a failed publish is not a
+    /// "ok", "moved" or "failed" rather than throwing: a failed publish is not a
     /// failed save, and the app says so in a quieter banner.
-    AsyncFunction("set") { (value: String) -> Bool in
-      guard let url = Self.fileURL() else { return false }
-      var wrote = false
-      var failure: NSError?
-      NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing,
-                                     error: &failure) { target in
-        wrote = (try? value.write(to: target, atomically: true, encoding: .utf8)) != nil
-      }
-      if wrote && failure == nil { Self.mirror(value) }
-      return wrote && failure == nil
+    AsyncFunction("set") { (value: String, base: String?) -> String in
+      guard let url = Self.fileURL() else { return "failed" }
+      let wrote = SharedDocument.write(url, value, over: base)
+      if wrote == .ok { Self.mirror(value) }
+      return wrote.rawValue
     }
 
     /// How the CloudKit copy last went, for the cog's sync note.

@@ -241,6 +241,7 @@ export default function App() {
     available: async () => shared.access().source === 'file' && await shared.available(),
     read: shared.read,
     write: shared.push,
+    settle: shared.settle,
     current: () => storeRef.current,
     merged: (store) => {
       storeRef.current = store;

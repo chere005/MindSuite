@@ -26,7 +26,7 @@
  * single-window app that is open while you use it actually needs; the phone,
  * which is the device that goes away and comes back, has the metadata query.
  */
-import { ledgerAccess, isLocalHost, shellHasICloud, type LedgerAccess, type SharedRead, type SyncInfo } from '@acctmind/core';
+import { ledgerAccess, isLocalHost, shellHasICloud, type LedgerAccess, type SharedRead, type SharedWrite, type SyncInfo } from '@acctmind/core';
 import * as ck from './cloudkitweb';
 import { fileTimes, markRead, markSaved, onSyncChange } from './syncinfo';
 // This page's version (held equal to the release by tools/check-version.mjs),
@@ -102,20 +102,27 @@ export async function read(): Promise<SharedRead> {
 }
 
 /**
- * Write the ledger out. `false` means it did not go. Never throws. `replace`
- * says a person confirmed writing over a file that is not readable text.
+ * Write the ledger out, over `base` and nothing else (null: no file). Never
+ * throws. `replace` says a person confirmed writing over a file that is not
+ * readable text. A shell from before `base` writes without comparing; what it
+ * writes over is still in the other device's own ledger, and is merged again
+ * when that device next syncs.
  */
-export async function push(value: string, replace: boolean): Promise<boolean> {
+export async function push(value: string, base: string | null, replace: boolean): Promise<SharedWrite> {
   const invoke = bridge();
-  if (invoke === null) return ck.push(value);
+  if (invoke === null) return await ck.push(value) ? 'ok' : 'failed';
   try {
-    const ok = await invoke<boolean>('icloud_write', { value, replace });
-    if (ok) markSaved();
-    return ok;
+    const wrote = await invoke<boolean | 'moved'>('icloud_write', { value, base, replace });
+    if (wrote === 'moved') return 'moved';
+    if (wrote) markSaved();
+    return wrote ? 'ok' : 'failed';
   } catch {
-    return false;
+    return 'failed';
   }
 }
+
+/** iCloud's second copies can only be asked for through Apple's own API: the iPhone takes them in (icloud-file). */
+export async function settle(): Promise<void> {}
 
 /**
  * What the container looks like from in here, in one line, for the Devices

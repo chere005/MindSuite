@@ -18,6 +18,7 @@ and nobody is looking at it.
 | `npm run test:version` | one version across the THREE source files, plus a build number that exists. `--sources-only`: it does NOT read the plist, and says so | no — only under `npm test` |
 | `npm run test:version:device` | the same, plus the generated `Info.plist` — version AND build number. Run by this repo's `tools/build-platforms.sh --ios` around the prebuild, the one moment the plist is both fresh and about to be installed | no — see below |
 | `npm run test:peer` | the Bonjour service type and usage string in Info.plist, against core's `PEER_SERVICE` | no — only under `npm test` |
+| `npm run test:document` | the iPhone's reading and writing of the shared file (`SharedDocument.swift`), compiled and run on a Mac in a folder of its own; skipped without `swiftc`. iCloud's conflict versions cannot be made there | no — only under `npm test` |
 
 **The deploy gate is `deploy.sh`'s own four** — typechecks, core, server, and
 the browser run (a spot subset on `--quick`). Under `tdtp` the full browser

@@ -13,7 +13,7 @@
  * whole point of choosing a document (see the Swift module's header).
  */
 import { NativeModule, requireOptionalNativeModule } from 'expo';
-import type { SharedRead } from '@acctmind/core';
+import type { SharedCopy, SharedRead, SharedWrite } from '@acctmind/core';
 
 type Events = {
   /** The file changed underneath us. Carries nothing — ask `read`. */
@@ -22,8 +22,10 @@ type Events = {
 
 declare class ICloudFileNative extends NativeModule<Events> {
   isAvailable(): Promise<boolean>;
-  get(): Promise<string | null>;
-  set(value: string): Promise<boolean>;
+  /** Nothing in it when there is no file. */
+  get(): Promise<{ text?: string; copies?: SharedCopy[] }>;
+  set(value: string, base: string | null): Promise<SharedWrite>;
+  settle(ids: readonly string[]): Promise<void>;
   watch(): Promise<void>;
   mirrorStatus(): Promise<string>;
 }
@@ -56,21 +58,26 @@ export async function available(): Promise<boolean> {
 export async function read(): Promise<SharedRead> {
   if (native === null) return { kind: 'failed' };
   try {
-    const text = await native.get();
-    return text === null ? { kind: 'none' } : { kind: 'text', text };
+    const { text, copies } = await native.get();
+    return text === undefined ? { kind: 'none' } : { kind: 'text', text, copies: copies ?? [] };
   } catch {
     return { kind: 'failed' };
   }
 }
 
-/** Write the ledger out. `false` means it did not go. Never throws. */
-export async function push(value: string): Promise<boolean> {
-  if (native === null) return false;
+/** Write the ledger out, over `base` and nothing else (null: no file). Never throws. */
+export async function push(value: string, base: string | null): Promise<SharedWrite> {
+  if (native === null) return 'failed';
   try {
-    return await native.set(value);
+    return await native.set(value, base);
   } catch {
-    return false;
+    return 'failed';
   }
+}
+
+/** The file holds what these copies held. One that will not go is only offered again. Never throws. */
+export async function settle(ids: readonly string[]): Promise<void> {
+  try { await native?.settle(ids); } catch { /* offered again by the next read */ }
 }
 
 /**

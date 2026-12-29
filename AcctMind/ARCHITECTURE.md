@@ -215,6 +215,17 @@ so, and only a confirmed press replaces a damaged one. A newer AcctMind's file i
 known by its version or by any field this build has not heard of (`unknownFields`
 in core's `store.ts`), since a new field does not raise the version.
 
+Two devices can write at the same moment. A write names the text it was planned
+from and is refused if the file has moved on; what was written is read back; in
+both cases the file is read and merged again. Devices that cannot see each other
+both write, and iCloud keeps one file and the other as a conflict version. The
+iPhone hands those to `sharedFile`, which merges them like the file and lets them
+go only once the file is read back holding them. MindSuite Desktop reaches the
+file by path and cannot see conflict versions, nor close the instant between its
+comparison and its rename; every device keeps its own ledger, so whatever was
+written over is merged again when that device next syncs
+(`packages/core/test/twodevices.test.ts`).
+
 - **iPhone**: the `icloud-file` Expo module (FileManager + NSFileCoordinator),
   with a metadata query that wakes it when the file changes.
 - **Mac**: MindSuite Desktop (`../Desktop/`) hosts this web build and reads and
