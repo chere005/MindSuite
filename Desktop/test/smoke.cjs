@@ -67,7 +67,7 @@ async function evaluate(target, expression) {
 async function launch(root) {
   const args = [...appArgs, '--remote-debugging-port=0', '--user-data-dir=' + join(root, 'profile')];
   const child = spawn(electron, args, {
-    env: { ...process.env, MINDSUITE_SMOKE_ROOT: root, ...(calmind && { MINDSUITE_SMOKE_CALMIND: calmind }) }, stdio: ['ignore', 'ignore', 'pipe'],
+    env: { ...process.env, MINDSUITE_SMOKE_ROOT: root, MINDSUITE_CLOSE_ANSWERS: '0,1', ...(calmind && { MINDSUITE_SMOKE_CALMIND: calmind }) }, stdio: ['ignore', 'ignore', 'pipe'],
   });
   let log = '';
   child.stderr.on('data', chunk => { log += chunk; });
@@ -86,14 +86,22 @@ async function launch(root) {
         throw new Error(`${error.message}\ntargets: ${open.map(target => target.url).join(', ')}\npanes: ${panes}\nstderr: ${log.slice(-3000)}`);
       }
     };
-    return { child, page, log: () => log };
+    // Quit the way the menu does. The shell's own window.close() is no substitute: Electron then destroys the window with no `close` event,
+    // so nothing main.cjs does before closing would run.
+    const quit = async () => {
+      const ws = new WebSocket(log.match(/DevTools listening on (ws:\S+)/)[1]);
+      await once(ws, 'open', { signal: AbortSignal.timeout(5000) });
+      ws.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+      ws.addEventListener('error', () => {});
+    };
+    return { child, page, quit, log: () => log };
   } catch (error) { child.kill(); throw error; }
 }
 
-/** Close the window the way a person does (the shell's own window.close()) and wait for the app to flush and exit. */
-async function closeAndCheck(running, shell) {
+/** Quit and wait for the app to flush and exit. */
+async function closeAndCheck(running) {
   const exited = once(running.child, 'exit', { signal: AbortSignal.timeout(15000) });
-  const [, result] = await Promise.all([evaluate(shell, 'setTimeout(() => window.close(), 150); true'), exited]);
+  const [, result] = await Promise.all([running.quit(), exited]);
   assert.equal(result[0], 0, 'the app closed cleanly');
 }
 
@@ -194,8 +202,16 @@ async function main() {
     await waitFor(async () => (await evaluate(shell, 'window.suite.state()')).menu?.some(([, labels]) => labels.includes('Check for Updates…')), 'the suite menu with its update item');
     assert.ok((await evaluate(shell, 'window.suite.state()')).menu.some(([, items]) => items.includes('Sign In to MindSuite…') && items.includes('Sign Out of MindSuite')),
       'the MindSuite account items');
-    await closeAndCheck(running, shell);
-    console.log('The first window saved and closed.');
+    // Words that are not saved: the person is asked before anything closes, and Keep Writing leaves every page as it was (closing.cjs).
+    const meal = await running.page('/MealMind/');
+    await evaluate(meal, 'window.words = "half a recipe"; window.addEventListener("beforeunload", event => { if (window.words) event.preventDefault(); }); true');
+    await running.quit();
+    await waitFor(() => /asked before closing: MealMind has words/.test(running.log()), 'the question before closing');
+    assert.equal(running.child.exitCode, null, 'Keep Writing keeps MindSuite open');
+    assert.equal(await evaluate(await running.page('/MealMind/'), 'window.words'), 'half a recipe', 'the page and its words are still there');
+    assert.ok((await evaluate(shell, 'window.suite.state()')).bounds.mealmind, 'the pane is still shown');
+    await closeAndCheck(running); // Close Anyway, the second answer
+    console.log('Unsaved words were asked about; the first window saved and closed.');
     running = await launch(root);
     const restored = await running.page('/shell.html');
     await waitFor(async () => {
@@ -205,7 +221,7 @@ async function main() {
     await running.page('/calmind/');
     await running.page('/MealMind/');
     console.log('The second window restored the saved split proportions.');
-    await closeAndCheck(running, restored);
+    await closeAndCheck(running);
     console.log(`Hidden ${process.platform} smoke passed: the installed CalMind, MealMind, AcctMind, split layout and restart.`);
   } catch (error) {
     if (running) console.error(running.log());

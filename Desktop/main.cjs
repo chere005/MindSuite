@@ -19,6 +19,7 @@ const { createSuiteSignin, redeemAtApi, revokeAtApi } = require('./suite-signin.
 const { apps, restore, select, toggle, paneBounds, ratioFor } = require('./workspace.cjs');
 const picker = require('./picker.js');
 const updater = require('./updater.cjs');
+const closingWords = require('./closing.cjs');
 const platform = require('./platform.cjs');
 const { createSisterUpdates, netFetch, programsFolder, system } = require('./sister-updates.cjs');
 
@@ -90,6 +91,8 @@ function start() {
   let updates = null, updatesOffReason = 'Updates are not available.', installing = false;
   let saveTimer, queuedLayout, editingPicker = false;
   const views = new Map(), pending = new Map(), errors = new Map(), localSessions = new Map(), nativeSessions = new Map(), nativeSignins = new Map();
+  // Tests answer the question before closing (0 keeps everything open).
+  const closeAnswers = testing ? (process.env.MINDSUITE_CLOSE_ANSWERS || '').split(',').filter(Boolean) : [];
   let suiteSignin = null, following = false, updatingOthers = false;
   // PlanMind and TaskMind sign in through the system browser and keep only their app credential (native-signin.cjs), each in a
   // session of its own (NATIVE_APP_PARTITIONS). Their panes open the paths in NATIVE_PANE_PATHS.
@@ -313,12 +316,35 @@ function start() {
     if (calmind.state().offer === 'open') await shell.openPath(calmindPlace.app); else await openBrowser(GET_URL);
   }
 
+  const writeDown = () => closingWords.writeDown([...views.values()].map(view => view.webContents));
+
+  /** Unsaved words in any open app: the person is asked before anything closes (closing.cjs). */
+  async function mayClose() {
+    const held = await closingWords.unsaved([...views].map(([key, view]) => [key, view.webContents]));
+    if (!held.length) return true;
+    const options = closingWords.question(held.map(key => appFor(key).label), { updating: installing });
+    if (testing) {
+      console.error(`asked before closing: ${options.message}`);
+      return Number(closeAnswers.shift() ?? closingWords.CLOSE) === closingWords.CLOSE;
+    }
+    return (await dialog.showMessageBox(window, options)).response === closingWords.CLOSE;
+  }
+
   async function finishClose() {
     if (closing) return;
     closing = true;
     try {
       await Promise.allSettled(pending.values());
+      if (!(await mayClose())) {
+        quitting = false;
+        installing = false;
+        closing = false;
+        update(state);
+        return;
+      }
       saveState();
+      // What the pages wrote down in their own storage (PlanMind's unsent words) is on the disk before they go.
+      writeDown();
       for (const view of views.values()) {
         window.contentView.removeChildView(view);
         if (!view.webContents.isDestroyed()) view.webContents.close();
@@ -459,6 +485,10 @@ function start() {
     keyboard(window.webContents);
     window.on('resize', queueLayout);
     window.on('focus', () => { void followCalMind(); });
+    // What the pages keep of unsaved words is on the disk within seconds, and before Windows ends the session (closing.cjs).
+    const writing = setInterval(() => { if (window?.isFocused()) writeDown(); }, closingWords.FLUSH_MS);
+    window.once('closed', () => clearInterval(writing));
+    for (const event of ['blur', 'query-session-end', 'session-end']) window.on(event, writeDown);
     // The content view changes size without a resize when the menu bar shows or hides (entering and leaving full screen).
     window.contentView.on('bounds-changed', queueLayout);
     for (const event of ['enter-full-screen', 'leave-full-screen']) window.on(event, queueLayout);
