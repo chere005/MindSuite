@@ -60,6 +60,24 @@ test('bytes that are not text are handed over as unreadable, and replaced only w
   assert.equal(run.icloud_read(), '{"v":4}');
 });
 
+test('a write replaces only the text the page read; a page that sends none writes as before', t => {
+  const { path, run } = shared(t);
+  assert.equal(run.icloud_write('mine', false, null), true, 'there was no file, and there still is none');
+  writeFileSync(path, 'theirs');
+  assert.equal(run.icloud_write('mine 2', false, 'mine'), 'moved');
+  assert.equal(run.icloud_write('mine 2', false, null), 'moved', 'a file has come since');
+  assert.equal(run.icloud_write('mine 2', true, 'mine'), 'moved', 'nor by a confirmed replacement: that was of another text');
+  assert.equal(run.icloud_read(), 'theirs');
+  assert.deepEqual(readdirSync(dirname(path)), ['store.json'], 'nothing half-written is left beside it');
+  assert.equal(run.icloud_write('both', false, 'theirs'), true);
+  writeFileSync(path, Buffer.from([0xff]));
+  assert.equal(run.icloud_write('mine 3', false, 'both'), 'moved');
+  rmSync(path);
+  assert.equal(run.icloud_write('mine 3', false, 'both'), 'moved', 'nor is one that has gone put back unread');
+  assert.equal(run.icloud_write('old page'), true);
+  assert.equal(run.icloud_read(), 'old page');
+});
+
 test('the bridge passes a confirmed replacement on, and only a real true', async t => {
   const { home, path } = shared(t);
   writeFileSync(path, Buffer.from([0xff]));
@@ -71,5 +89,6 @@ test('the bridge passes a confirmed replacement on, and only a real true', async
   assert.equal(await handlers['acctmind:icloud_write'](event, '{"v":4}'), false);
   assert.equal(await handlers['acctmind:icloud_write'](event, '{"v":4}', 'yes'), false);
   assert.equal(await handlers['acctmind:icloud_write'](event, '{"v":4}', true), true);
+  assert.equal(await handlers['acctmind:icloud_write'](event, '{"v":5}', false, 'other'), 'moved');
   assert.throws(() => handlers['acctmind:icloud_write']({ sender: {}, senderFrame: null }, '{}', true), /unavailable/);
 });

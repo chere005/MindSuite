@@ -19,7 +19,7 @@ try {
 function invoke(command, args) {
   if (!COMMANDS.has(command)) return Promise.reject(new Error(`${command} is not available`));
   if (command !== 'icloud_write') return ipcRenderer.invoke('acctmind:' + command);
-  return ipcRenderer.invoke('acctmind:' + command, args?.value, args?.replace === true);
+  return ipcRenderer.invoke('acctmind:' + command, args?.value, args?.replace === true, args?.base);
 }
 
 contextBridge.exposeInMainWorld('__TAURI__', Object.freeze({ core: Object.freeze({ invoke }) }));

@@ -7,9 +7,10 @@
 //    which the phone app shares. No path ever comes from the page. Off macOS there is no such file (every command answers
 //    "none", as the Tauri shell did). The container is never created here: the system registers it when the phone app
 //    first runs, and a folder of that name made by anything else is never synced. `Documents` inside it is ours to make.
-//    Writes go to a neighbour and are renamed, so a reader never sees half a ledger. A file that is there but cannot be
-//    read is an error, never "no file", and is never written over: a page from before December 2026 takes the error for
-//    "no file" and publishes, so the refusal is here as well as in the page.
+//    Writes go to a neighbour and are renamed, so a reader never sees half a ledger, and only over the text the page
+//    read (`base`): when another device's has arrived since, the answer is 'moved' and the page merges again. A file
+//    that is there but cannot be read is an error, never "no file", and is never written over: a page from before
+//    December 2026 takes the error for "no file" and publishes, so the refusal is here as well as in the page.
 // 2. The one-time handoff from the standalone app: its final release writes its ledger to <userData>/handoff/acctmind.json
 //    (the same folder on every platform: ~/Library/Application Support/MindSuite, %APPDATA%\MindSuite, ~/.config/MindSuite).
 //    MindSuite's AcctMind takes it only while it has no ledger of its own, then renames it *.imported (kept, never deleted).
@@ -52,17 +53,23 @@ function commands(path) {
     icloud_read() {
       return path ? readShared(path) : null;
     },
-    /** `replace`: the person confirmed writing over a file that is not text. */
-    icloud_write(value, replace) {
+    /**
+     * `replace`: the person confirmed writing over a file that is not text. `base`: what the page read, null for no
+     * file; a page from before December 2026 sends none, and nothing is compared.
+     */
+    icloud_write(value, replace, base) {
       if (!path || typeof value !== 'string') return false;
       try { if (!statSync(container).isDirectory()) return false; } catch { return false; }
-      try { if (readShared(path) === NOT_TEXT && replace !== true) return false; } catch { return false; }
       const temp = join(dirname(path), 'store.json.writing');
       try {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(temp, value);
-        renameSync(temp, path);
-        return true;
+        // Last, with nothing but the rename after it: iCloud can put another device's file here at any moment.
+        const now = readShared(path);
+        const refused = base !== undefined && now !== base ? 'moved' : now === NOT_TEXT && replace !== true ? false : null;
+        if (refused === null) { renameSync(temp, path); return true; }
+        rmSync(temp, { force: true });
+        return refused;
       } catch {
         try { rmSync(temp, { force: true }); } catch { /* nothing left to tidy */ }
         return false;
@@ -110,9 +117,9 @@ function installAcctMind(ipcMain, { view, home, userData, platform = process.pla
   const run = commands(storePath({ platform, home }));
   const waiting = handoff(userData);
   for (const name of Object.keys(run)) {
-    ipcMain.handle('acctmind:' + name, (event, value, replace) => {
+    ipcMain.handle('acctmind:' + name, (event, value, replace, base) => {
       if (!isAcctMindPage(event, view())) throw new Error('This action is unavailable.');
-      return run[name](value, replace);
+      return run[name](value, replace, base);
     });
   }
   ipcMain.on('acctmind:handoff', event => {
