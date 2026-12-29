@@ -50,12 +50,28 @@ function store_key(array $cfg): string
     return hash('sha256', $raw, true);
 }
 
+/** A store that is there and does not hold what it should: trying again changes nothing. A fault that may pass (a file or database that will not answer) is never this. */
+final class StoreDamaged extends RuntimeException {}
+
+/**
+ * What $file holds. Only a MISSING file means "nothing stored". A file that is there but cannot be read, is empty, is
+ * not JSON, or decrypts to something other than an array is damage and throws: answered as [], the next store_write
+ * would make the loss the truth. store_write never writes such a file ([] is written as "[]").
+ */
 function store_read(array $cfg, string $file): array
 {
     if (!is_file($file)) {
         return [];
     }
-    $raw = (string) file_get_contents($file);
+    $raw = @file_get_contents($file);
+    if ($raw === false) {
+        // Deleted since the check above (an account being removed): that is a missing file after all.
+        clearstatcache(true, $file);
+        if (!file_exists($file)) {
+            return [];
+        }
+        throw new RuntimeException('store: ' . basename($file) . ' cannot be read');
+    }
     if (str_starts_with($raw, 'ENC1:')) {
         $bin = base64_decode(substr($raw, 5), true);
         // A file that exists, announces itself as ENC1: and then will not
@@ -64,16 +80,35 @@ function store_read(array $cfg, string $file): array
         // turning a damaged file into a deleted one. Refuse loudly instead:
         // a 500 is recoverable, a silent wipe is not.
         if ($bin === false || strlen($bin) <= 16) {
-            throw new RuntimeException('store: ' . basename($file) . ' is unreadable (truncated?)');
+            throw new StoreDamaged('store: ' . basename($file) . ' is unreadable (truncated?)');
         }
         $out = openssl_decrypt(substr($bin, 16), 'aes-256-cbc', store_key($cfg), OPENSSL_RAW_DATA, substr($bin, 0, 16));
         if ($out === false) {
-            throw new RuntimeException('store: ' . basename($file) . ' will not decrypt (wrong key, or damaged)');
+            throw new StoreDamaged('store: ' . basename($file) . ' will not decrypt (wrong key, or damaged)');
         }
         $raw = $out;
     }
     $data = json_decode($raw, true);
-    return is_array($data) ? $data : [];
+    if (!is_array($data)) {
+        throw new StoreDamaged('store: ' . basename($file) . ' does not hold a store (empty or damaged)');
+    }
+    return $data;
+}
+
+/**
+ * A file this server can make again by itself (a rate limit's counts, a cache, a token): damaged, it is logged and read as
+ * empty, and the next write replaces it. NEVER for anything a person or an app wrote. A broken data key still throws: that
+ * is every file, not this one.
+ */
+function store_read_rebuildable(array $cfg, string $file): array
+{
+    store_key($cfg);
+    try {
+        return store_read($cfg, $file);
+    } catch (RuntimeException $e) {
+        error_log('calmind ' . $e->getMessage() . '; starting it over');
+        return [];
+    }
 }
 
 /**
@@ -93,14 +128,12 @@ function store_write(array $cfg, string $file, array $data): void
     // nesting past 512, and on INF/NAN. Passing that straight to
     // openssl_encrypt encrypts the empty string, and the result is a file
     // that is structurally PERFECT: it announces ENC1, it base64-decodes, it
-    // decrypts, and json_decode('') gives null, which store_read reads as an
-    // account with no records. Proven on 2026-08-12 with a deliberately
+    // decrypts, and json_decode('') gives null, which store_read then read as
+    // an account with no records. Proven on 2026-08-12 with a deliberately
     // invalid byte: one write, no error anywhere, and the whole store gone.
     //
-    // That is precisely the "damaged file becomes a deleted one" that the
-    // guard in store_read exists to refuse, arriving from the write side
-    // where nothing was looking — and store_read cannot catch it, because
-    // there is nothing wrong with the file.
+    // store_read refuses such a file now, but the records it replaced are gone
+    // by then: the refusal that saves them is this one, before the write.
     //
     // Not reachable through the API today, and worth being exact about why:
     // the request body goes through json_decode first, which rejects invalid

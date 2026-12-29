@@ -191,6 +191,17 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
     await check('notes, the destination menu');
     await page.keyboard.press('Escape');
   }
+  // The Recipe page over a note that is not a recipe yet: its "Make it a recipe" button.
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('note-title').fill('Soup');
+  await page.getByTestId('note-body-view').click();
+  await page.getByTestId('note-body-edit').fill('2 cups stock');
+  await page.getByTestId('note-type').click();
+  await page.getByText('Recipe', { exact: true }).last().click();
+  await expect(page.getByTestId('recipe-make')).toBeVisible();
+  await check('the Recipe page, a note that is no recipe yet');
+  await page.getByTestId('recipe-back').click();
+  await page.getByTestId('note-back').click();
   await page.getByTestId('tab-habits').click();
   await check('habits');
   if (wide) {

@@ -1101,6 +1101,7 @@ test("sharing: a calendar shows under the partner's day-panel group; notes read 
   await pageA.getByTestId('note-type').click();
   await pageA.getByText('Recipe', { exact: true }).last().click();
   await expect(pageA.getByTestId('recipe-back')).toBeVisible({ timeout: 10_000 });
+  await pageA.getByTestId('recipe-make').click(); // looking alone changes nothing
   await pageA.getByTestId('recipe-back').click();
   await pushed(pageA);
   await pageB.reload();

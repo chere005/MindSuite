@@ -76,6 +76,17 @@ export type Reminder = {
   sectionId: string;
   indent: 0 | 1; // 1 = subtask of the nearest indent-0 row above (stored order)
   ord: string; // fractional order key within its section — see order.ts
+  /**
+   * An event's end, kept for it while it is a reminder (rules.ts keepEnd). No
+   * reminder shows or uses these: the day, the tick and the feeds read none of
+   * them. A tick, an edit or a repeat's roll leaves them exactly as they are,
+   * and `endFrom` is the start they were set against, so reminderEnd can move
+   * them with the start when this becomes an event again. Absent on every
+   * reminder that never had an end.
+   */
+  end?: string | null;
+  endDate?: string | null;
+  endFrom?: { date: string; time: string | null };
 };
 
 export type CalendarPayload = { name: string; color: string; ord: string };

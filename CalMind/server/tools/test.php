@@ -549,6 +549,14 @@ else t_quiet('a burst of edits is paced: one push at once, one trailing push for
     ok($got[1]['at'] - $got[0]['at'] >= 1.9, 'the second waits out the gap');
     ok($got[1]['at'] > $t0 + 0.9, 'and comes after the last edit, so the last edit is covered');
 });
+t('a damaged push file is made again when a phone registers', function () use ($rec, $scratch) {
+    $tok = signup('outsider', 'outsider@example.com', 'outsiderpass')['body']['token'];
+    file_put_contents($scratch . '/push-outsider.json', 'garbage-not-json');
+    eq(200, api(['action' => 'push_register', 'token' => push_tok('e')], $tok)['status'], 'registered');
+    $n0 = count(pushes());
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('mn1', 1000, 'x')]], $tok);
+    ok(in_array(push_tok('e'), array_column(array_slice(pushes($n0 + 1), $n0), 'token'), true), 'and woken');
+});
 t('a phone that signs out is not woken again', function () use ($rec) {
     $tok = signup('leaver', 'leaver@example.com', 'leaverpass')['body']['token'];
     api(['action' => 'push_register', 'token' => push_tok('d')], $tok);
@@ -743,6 +751,55 @@ t('…but an equal stamp with the SAME content still changes nothing', function 
     api(['action' => 'shared_put', 'partner' => 'val', 'record' => $same], $tokQ);
     $after = api(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tokP)['body']['cursor'];
     eq($before, $after, 'an identical re-push does not advance their sequence');
+});
+t("a write made on a version the partner has since changed is not written: theirs comes back, and the merge lands", function () use (&$tokP, &$tokQ) {
+    $row = fn(int $u, array $more = []) => ['id' => 'rb', 'type' => 'reminder', 'updated' => $u,
+        'payload' => $more + ['text' => 'buy bread', 'due' => null, 'time' => null, 'done' => false,
+                      'repeat' => null, 'folderId' => 'fs', 'sectionId' => 'ss', 'indent' => 0, 'ord' => 'b']];
+    $own = fn(array $r) => api(['action' => 'sync', 'cursor' => 0, 'changes' => [$r]], $tokP);
+    $there = fn() => array_column(api(['action' => 'sync', 'cursor' => 0, 'changes' => []], $tokP)['body']['changes'], null, 'id')['rb'];
+    $put = fn(array $r, ?int $base) => api(['action' => 'shared_put', 'partner' => 'val', 'record' => $r] + ($base === null ? [] : ['base' => $base]), $tokQ);
+    $own($row(100));
+    $own($row(200, ['text' => 'buy rye bread']));
+    $r = $put($row(300, ['done' => true]), 100);
+    eq([200, ['rb'], 'buy rye bread', 200], [$r['status'], $r['body']['unseen'] ?? null, $r['body']['changes'][0]['payload']['text'] ?? null, $r['body']['changes'][0]['updated'] ?? null], 'theirs comes back');
+    ok(!isset($r['body']['changes'][0]['seq']), 'without the store\'s own numbering');
+    eq(['buy rye bread', 200], [$there()['payload']['text'], $there()['updated']], 'and nothing was written');
+    $r = $put($row(300, ['text' => 'buy rye bread', 'done' => true]), 200);
+    eq([200, false], [$r['status'], isset($r['body']['unseen'])], 'the merge, made on theirs');
+    eq(['buy rye bread', true], [$there()['payload']['text'], $there()['payload']['done']], 'lands');
+    eq(false, isset($put($row(310, ['text' => 'buy rye bread', 'done' => true]), 200)['body']['unseen']), 'the same thing said twice is no clash');
+    // Made as new, over a record that is there.
+    eq(['rb'], $put($row(400, ['text' => 'something else']), 0)['body']['unseen'] ?? null, 'a new record never replaces one');
+    // Deleted meanwhile: said, with nothing of what it held.
+    $own(['deleted' => true] + $row(500, ['text' => 'a last private word']));
+    $r = $put($row(600), 310);
+    eq([true, null], [$r['body']['changes'][0]['deleted'] ?? null, $r['body']['changes'][0]['payload'] ?? null], 'a deleted one is only said to be gone');
+    // An app from before `base`: the later stamp stands.
+    eq(['ok' => true], $put($row(700, ['text' => 'from an old app']), null)['body'], 'no base, as ever');
+    eq('from an old app', $there()['payload']['text'], 'written');
+});
+t("every kind a partner may write is in their store as it was sent, every field of it, and pulled the same", function () use ($mkUser, $shareRec) {
+    $text = "He said \"{[\\n]}\" — \$5 & €3, 50% <b>#tag</b> @me 👩‍🍳 | a\\b\ttab\r\n\n  two  spaces ";
+    $repeat = ['n' => 2, 'unit' => 'week', 'until' => '2027-06-01'];
+    $kinds = [
+        'reminder' => ['text' => $text, 'due' => '2027-01-02', 'time' => '08:30', 'done' => true, 'repeat' => $repeat, 'folderId' => 'kf', 'sectionId' => 'ks', 'indent' => 1, 'ord' => 'V',
+            'end' => '09:30', 'endDate' => '2027-01-03', 'endFrom' => ['date' => '2027-01-02', 'time' => '08:30']],
+        'event' => ['text' => $text, 'date' => '2027-01-02', 'time' => '08:30', 'end' => '09:30', 'endDate' => '2027-01-03', 'repeat' => $repeat, 'calendarId' => 'kc', 'ord' => 'V'],
+        'note' => ['title' => $text, 'body' => "$text\n**Ingredients**\n- $text", 'date' => '2027-01-02', 'folderId' => 'kn', 'sectionId' => 'ks', 'ord' => 'V', 'recipe' => true, 'noteType' => 'recipe',
+            'logCards' => [['id' => 'c', 'date' => '2027-01-02', 'food' => $text, 'exercise' => $text, 'mood' => $text, 'graffirmations' => $text]],
+            'variants' => [['id' => 'v', 'name' => $text, 'sections' => [$text]]]],
+    ];
+    $own = $mkUser('cee'); $mate = $mkUser('buddy');
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$shareRec(['partners' => ['buddy'], 'calendars' => ['kc'], 'folders' => ['kf'], 'notefolders' => ['kn']])]], $own);
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$shareRec(['partners' => ['cee'], 'calendars' => [], 'folders' => [], 'notefolders' => []])]], $mate);
+    foreach ($kinds as $type => $payload) {
+        eq(200, api(['action' => 'shared_put', 'partner' => 'cee', 'base' => 0, 'record' => ['id' => "k-$type", 'type' => $type, 'updated' => 100, 'payload' => $payload]], $mate)['status'], $type);
+    }
+    foreach ([['sync', $own, 'changes'], ['shared_pull', $mate, 'records']] as [$action, $tok, $in]) {
+        $got = array_column(api(['action' => $action, 'cursor' => 0, 'changes' => []], $tok)['body'][$in], null, 'id');
+        foreach ($kinds as $type => $payload) { eq($payload, $got["k-$type"]['payload'] ?? null, "$type through $action"); }
+    }
 });
 t('removal on either side ends sharing instantly, both ways', function () use ($shareRec, &$tokP, &$tokQ) {
     api(['action' => 'sync', 'cursor' => 0, 'changes' => [
@@ -1060,6 +1117,75 @@ t('a store write that cannot be encoded REFUSES, instead of wiping the account',
     // write is a temp file plus a rename and we never reached the rename.
     eq($goodBytes, file_get_contents($file), 'the last good file is still on disk, byte for byte');
     eq(1, count(store_read($cfg, $file)['records']), 'and still reads back as one record');
+});
+
+require_once $root . '/lib/app.php';
+t('a damaged file the server can make again is logged and started over; a damaged data key still stops it', function () use ($scratch) {
+    $dir = $scratch . '/rebuildable';
+    @mkdir($dir, 0700, true);
+    $cfg = ['data_dir' => $dir, 'storage' => 'json'];
+    $f   = $dir . '/abuse-pa-login.json';
+    $log = ini_set('error_log', $dir . '/log');
+    try {
+        file_put_contents($f, 'garbage-not-json');
+        eq(true, abuse_peek($cfg, 'pa-login', [['key' => 'k', 'max' => 1]]), 'a look');
+        eq('garbage-not-json', file_get_contents($f), 'which writes nothing');
+        eq(true, abuse_take($cfg, 'pa-login', [['key' => 'k', 'max' => 1]]), 'a count');
+        eq(false, abuse_take($cfg, 'pa-login', [['key' => 'k', 'max' => 1]]), 'which counts from here on');
+        file_put_contents($dir . '/abuse-recipe-receipts.json', '"a"');
+        eq(false, recipe_import_receipt($cfg, 'u', 'https://example.com/', true), 'receipts');
+        ok(str_contains((string) file_get_contents($dir . '/log'), 'starting it over'), 'said in the log');
+    } finally { ini_set('error_log', (string) $log); }
+    file_put_contents(records_file($cfg, 'sample'), 'garbage-not-json');
+    $threw = false;
+    try { rs_view($cfg, 'sample', '')->all(); } catch (RuntimeException) { $threw = true; }
+    ok($threw, 'records still refuse');
+});
+
+t('a store file that is there but does not hold a store REFUSES, instead of reading as an empty account', function () use ($scratch) {
+    // A truncated ENC1 file already threw. Everything else that is not a store answered [], which reads as "no records",
+    // and the next write made that the truth. Only a MISSING file means no records.
+    $dir = $scratch . '/notastore';
+    @mkdir($dir, 0700, true);
+    $cfg  = ['data_dir' => $dir, 'storage' => 'json'];
+    $file = records_file($cfg, 'sample');
+    eq([], store_read($cfg, $file), 'no file: no records');
+    store_write($cfg, $file, []);
+    eq([], store_read($cfg, $file), 'an empty store that was written is an empty store');
+    file_put_contents($file, '{"seq":1,"recs":{"r1":{"id":"r1","type":"note","updated":1,"deleted":false,"payload":{"title":"t"},"seq":1}}}');
+    eq(1, count(store_read($cfg, $file)['recs']), 'legacy plaintext still reads');
+
+    $sealed = function (string $plain) use ($cfg): string {
+        $iv = random_bytes(16);
+        return 'ENC1:' . base64_encode($iv . openssl_encrypt($plain, 'aes-256-cbc', store_key($cfg), OPENSSL_RAW_DATA, $iv));
+    };
+    $refuses = function (callable $fn): bool { try { $fn(); } catch (RuntimeException) { return true; } return false; };
+    $row = ['id' => 'r2', 'type' => 'note', 'updated' => 2, 'deleted' => false, 'payload' => ['title' => 'new']];
+    $lenient = [];
+    foreach ([
+        'an empty file' => '', 'half of a plaintext store' => '{"seq":4,"recs":{"r1":{"id":"r1"', 'text that is not JSON' => 'garbage-not-json',
+        'JSON null' => 'null', 'a JSON string' => '"a"', 'an encrypted empty string' => $sealed(''), 'an encrypted null' => $sealed('null'),
+        'encrypted text that is not JSON' => $sealed('not json'),
+    ] as $what => $bytes) {
+        file_put_contents($file, $bytes);
+        if (!$refuses(fn() => store_read($cfg, $file))) { $lenient[] = "store_read: $what"; }
+        // What it costs: one more edit used to save a store holding that edit alone.
+        if (!$refuses(fn() => rs_tx($cfg, 'sample', '', fn($rs) => $rs->put($row)))) { $lenient[] = "a write over $what"; }
+        if ($bytes !== file_get_contents($file)) { $lenient[] = "$what was written over"; }
+    }
+    // An array, but not a record store: `recs` is what every reader and the next write take for all there is.
+    foreach (['{}', '{"seq":7}', '{"seq":7,"recs":null}', '[1,2]'] as $plain) {
+        file_put_contents($file, $sealed($plain));
+        if (!$refuses(fn() => rs_view($cfg, 'sample', ''))) { $lenient[] = "a record store holding $plain"; }
+    }
+    if (PHP_OS_FAMILY !== 'Windows' && function_exists('posix_geteuid') && posix_geteuid() !== 0) {
+        store_write($cfg, $file, ['seq' => 1, 'recs' => []]);
+        chmod($file, 0000);
+        if (!$refuses(fn() => store_read($cfg, $file))) { $lenient[] = 'a file that may not be read'; }
+        chmod($file, 0600);
+    }
+    unlink($file);
+    eq([], $lenient, 'read as an empty store');
 });
 
 t('with_lock actually serialises writers', function () use ($scratch, $root) {

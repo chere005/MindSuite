@@ -229,7 +229,7 @@ function abuse_take(array $cfg, string $name, array $rules): bool
     return with_lock($cfg, 'abuse-' . $name, function () use ($cfg, $name, $rules) {
         $f   = $cfg['data_dir'] . '/abuse-' . $name . '.json';
         $now = time();
-        $all = store_read($cfg, $f);
+        $all = store_read_rebuildable($cfg, $f);
         foreach ($all as $k => $ts) {
             $ts = array_values(array_filter((array) $ts, fn($t) => $t > $now - 3600));
             if ($ts === []) { unset($all[$k]); } else { $all[$k] = $ts; }
@@ -727,7 +727,17 @@ function purge_account_data(array $cfg, string $user, string $email): void
     // the account's name is not in it, and the only map from account to
     // cache is the account's own calsub records. A secret iCal link's cache
     // is that person's calendar; it goes with them (#81).
-    foreach (calsub_cache_files($cfg, $user) as $file) {
+    //
+    // A damaged store names no subscriptions. It is dropped below all the same: refused here, the deletion could never
+    // finish, with sign-in already refused. A broken data key still stops it, for that is every store.
+    store_key($cfg);
+    try {
+        $caches = calsub_cache_files($cfg, $user);
+    } catch (StoreDamaged $e) {
+        error_log('calmind ' . $e->getMessage() . '; deleted without its calendar cache list');
+        $caches = [];
+    }
+    foreach ($caches as $file) {
         if (is_file($file) && !unlink($file)) { throw new RuntimeException('could not delete calendar cache'); }
     }
 
@@ -1220,6 +1230,13 @@ function handle_shared_pull(array $cfg, array $in): never
  * and adds. Structure stays theirs: container types are refused outright,
  * and a row must sit inside the shared buckets BOTH as stored and as sent,
  * so a write can neither reach a private row nor drag one into view.
+ *
+ * `base` is the `updated` of the version the write was made on (0: the writer had none). When the stored one is newer and
+ * says something else, nothing is written: it goes back as sync's `unseen` and `changes`, and the writer merges and sends
+ * again (spec/protocol.json sharedPutBase). An app from before `base` sends none, and the later stamp stands as ever.
+ *
+ * `copy_of` names the note a new one was copied from (its "(other version)"), so the copy can be sent before that note is
+ * written over: it may name the parts that note names, and only when the writer may read that note.
  */
 function handle_shared_put(array $cfg, array $in): never
 {
@@ -1248,10 +1265,12 @@ function handle_shared_put(array $cfg, array $in): never
     $share   = share_sel(share_of($cfg, $partner, $space), $me);
     $payload = is_array($c['payload'] ?? null) ? $c['payload'] : null;
     $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
+    $base = is_int($in['base'] ?? null) ? $in['base'] : null;
+    $copyOf = is_string($in['copy_of'] ?? null) ? $in['copy_of'] : '';
     // The lock name carries the space for the same reason handle_sync's does:
     // a lock named for the wrong file protects nothing.
     // Lock order as in sync: the owner's note part lock, then their records.
-    $tx = fn() => rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload, $documents, $space) {
+    $tx = fn() => rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload, $documents, $space, $base, $copyOf) {
         if (!account_exists($cfg, $me) || !account_exists($cfg, $partner)) { fail(401, 'account no longer exists'); }
         $cur  = $rs->get($id);
         $curPayload = is_array($cur['payload'] ?? null) ? $cur['payload'] : null;
@@ -1264,11 +1283,21 @@ function handle_shared_put(array $cfg, array $in): never
         if ($cur === null && $payload === null) {
             fail(400, 'nothing to write');
         }
+        if ($base !== null && $cur !== null && (int) $cur['updated'] > $base && !rec_same($cur, $c)) {
+            unset($cur['seq']);
+            // What they deleted is only said to be gone.
+            if (!empty($cur['deleted'])) { $cur['payload'] = null; }
+            return [false, $space === '' ? note_wire_record($cfg, $partner, $cur, $documents) : $cur];
+        }
         $docWrite = false;
         if ($space === '' && $type === 'note') {
             $doc = $payload['document'] ?? null;
             if (($curPayload['document'] ?? null) !== null || $doc !== null) {
-                $ready = $documents && $doc !== null ? note_copy_parts_locked($cfg, $me, $partner, $doc, $cur) : null;
+                $source = $copyOf === '' ? null : $rs->get($copyOf);
+                if ($source !== null && ($source['type'] !== 'note' || !share_in_scope($share, 'note', $copyOf, is_array($source['payload'] ?? null) ? $source['payload'] : null))) {
+                    $source = null;
+                }
+                $ready = $documents && $doc !== null ? note_copy_parts_locked($cfg, $me, $partner, $doc, $cur, $source) : null;
                 // An old build's inline edit of a document note, as in sync.
                 if ($ready === null && $doc === null && $cur !== null && empty($c['deleted']) && is_array($payload)) {
                     $ready = note_inline_document($cfg, $partner, $cur, $payload['body'] ?? null);
@@ -1306,13 +1335,13 @@ function handle_shared_put(array $cfg, array $in): never
             $rs->put(['id' => $id, 'type' => $type, 'updated' => $updated,
                       'deleted' => !empty($c['deleted']), 'payload' => $payload]);
         }
-        return $docWrite;
+        return [$docWrite, null];
     });
-    $docWrite = $space === '' ? note_parts_lock($cfg, $partner, $tx) : $tx();
+    [$docWrite, $unseen] = $space === '' ? note_parts_lock($cfg, $partner, $tx) : $tx();
     // A partner's revisions are collected like the owner's own.
     if ($docWrite) { note_parts_gc($cfg, $partner); }
     usage_log($cfg, 'shared_put', $me);
-    reply(200, ['ok' => true]);
+    reply(200, ['ok' => true] + ($unseen === null ? [] : ['unseen' => [$id], 'changes' => [$unseen]]));
 }
 
 // ---------------------------------------------------------------- passkeys
@@ -1567,7 +1596,7 @@ function recipe_import_receipt(array $cfg, string $user, string $url, bool $spen
     return with_lock($cfg, 'abuse-recipe-receipts', function () use ($cfg, $user, $url, $spend) {
         $f   = $cfg['data_dir'] . '/abuse-recipe-receipts.json';
         $now = time();
-        $all = array_filter(store_read($cfg, $f), fn($t) => is_int($t) && $t > $now - RECIPE_RECEIPT_SECONDS);
+        $all = array_filter(store_read_rebuildable($cfg, $f), fn($t) => is_int($t) && $t > $now - RECIPE_RECEIPT_SECONDS);
         $k   = hash('sha256', $user . "\n" . $url);
         $had = isset($all[$k]);
         if ($spend) { unset($all[$k]); } else { $all[$k] = $now; }
@@ -1953,7 +1982,7 @@ function handle_meetreq_create(array $cfg, array $in): never
     $now = time();
     $granted = with_lock($cfg, 'meetreq-ips', function () use ($cfg, $ip, $now) {
         $f = $cfg['data_dir'] . '/meetreq-ips.json';
-        $all = store_read($cfg, $f);
+        $all = array_filter(store_read_rebuildable($cfg, $f), 'is_array');
         $mine = array_values(array_filter($all[$ip] ?? [], fn($t) => $t > $now - 3600));
         if (count($mine) >= MEETREQ_IP_MAX) { return false; }
         $mine[] = $now;

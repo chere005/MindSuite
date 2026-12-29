@@ -54,7 +54,9 @@ test('a newer edit from another device does not eat the sentence being typed', a
   await field.fill('a sentence I am halfway through');
   await expect(field).toHaveValue('a sentence I am halfway through');
 
-  // Now the other device saves — newer than anything typed here.
+  // Now the other device, which has that sentence, saves — newer than anything typed here. (Saving before it had the
+  // sentence, it would keep a copy of its own: two copies then, and nothing gone. Core's conflict tests cross them.)
+  await expect(p2.getByTestId('note-body-view')).toContainText('a sentence I am halfway through', { timeout: 40_000 });
   await p2.getByTestId('note-body-view').click();
   await p2.getByTestId('note-body-edit').fill('REPLACED BY THE OTHER DEVICE');
   await p2.getByTestId('note-title').fill('renamed elsewhere');
@@ -63,8 +65,7 @@ test('a newer edit from another device does not eat the sentence being typed', a
   // Sit out a real poll with the cursor still in the field.
   await page.waitForTimeout(35_000);
 
-  // The record may well be theirs — that is LWW and fine. The FIELD must not
-  // have had the words pulled out from under the cursor.
+  // The FIELD must not have had the words pulled out from under the cursor.
   const value = await field.inputValue();
   expect(value, 'the half-typed sentence survived the poll').toContain('a sentence I am halfway through');
 
@@ -76,6 +77,15 @@ test('a newer edit from another device does not eat the sentence being typed', a
   // The shelter is scoped to the field with the cursor in it — the rest of the
   // editor still tracks the other device, which is the point of syncing.
   await expect(page.getByTestId('note-title')).toHaveValue('renamed elsewhere');
+
+  // Neither text is gone: what the other device wrote stands in a second note, on both devices.
+  await page.getByTestId('note-back').click();
+  const theirs = page.getByTestId('note-row').filter({ hasText: '(other version)' });
+  await expect(theirs).toHaveCount(1);
+  await theirs.click();
+  await expect(page.getByTestId('note-body-view')).toContainText('REPLACED BY THE OTHER DEVICE');
+  await p2.getByTestId('note-back').click();
+  await expect(p2.getByTestId('note-row').filter({ hasText: '(other version)' })).toHaveCount(1, { timeout: 40_000 });
 
   await other.close();
 });
@@ -110,5 +120,40 @@ test('the same holds for the title, which has no edit mode to hide behind', asyn
   await page.waitForTimeout(35_000);
   await expect(title, 'the half-typed name survived the poll').toHaveValue('the name I am still choosing');
 
+  await other.close();
+});
+
+test('a daily log field two devices write in at once keeps both', async ({ page, context }) => {
+  test.setTimeout(150_000);
+  const user = await signup(page);
+  const url = page.url().split('?')[0]!;
+  await page.getByTestId('tab-notes').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('note-title').fill('shared log');
+  await page.getByTestId('note-type').click();
+  await page.getByText('Daily log', { exact: true }).click();
+  await page.getByTestId('daily-food').fill('Soup');
+  await page.waitForTimeout(2_000);
+
+  const other = await context.browser()!.newContext();
+  const p2 = await other.newPage();
+  await signIn(p2, user, { at: url });
+  await expect(p2.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+  await p2.getByTestId('tab-notes').click();
+  await p2.getByTestId('note-row').filter({ hasText: 'shared log' }).click();
+
+  // The cursor stays in the field here while the other device writes in the same one.
+  const food = page.getByTestId('daily-food');
+  await food.click();
+  await p2.getByTestId('daily-food').fill('Soup and THEIR BREAD');
+  await p2.getByTestId('daily-mood').fill('THEIR MOOD');
+  await page.waitForTimeout(35_000);
+  await expect(page.getByTestId('daily-mood')).toHaveValue('THEIR MOOD'); // it has arrived
+  await food.fill('Soup, then my rice');
+  await expect(food).toHaveValue('Soup, then my rice');
+  await page.getByTestId('note-back').click();
+  await expect(page.getByTestId('note-row').filter({ hasText: '(other version)' })).toHaveCount(1);
+  await page.getByTestId('note-row').filter({ hasText: '(other version)' }).click();
+  await expect(page.getByTestId('daily-food')).toHaveValue('Soup and THEIR BREAD');
   await other.close();
 });

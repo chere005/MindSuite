@@ -33,11 +33,16 @@
  *    acknowledged or reset() (onRecovered). A pull, even one showing another
  *    partner, never clears it. It is not the own-list offline state, and no
  *    timer clears it.
+ *  - Every write says which version it was made on. When the partner has changed the record since, the server writes
+ *    nothing and answers with theirs: the two are merged (`merge`) and sent again, a few times at most, then taken back.
+ *    An older server has no such answer, and the later write stands there as it always did.
  *  - A lost reply or HTTP 5xx is unconfirmed, never a refusal. Keep its overlay and pause the queue, then re-pull.
- *    Only a pull sent after the loss can settle it: a record at its stamp or a newer one (or an absent deleted row)
- *    confirms it and releases the queue; an older or absent record takes the write and its dependent queue back.
+ *    Only a pull sent after the loss can settle it: a record at its stamp (or an absent deleted row) confirms it and
+ *    releases the queue; an older or absent record takes the write and its dependent queue back. A newer one may never
+ *    have taken it in, so the write is merged into that one as above.
  *    If the pull fails or sharing ends, the outcome stays unconfirmed. An acknowledgement for a different partner
- *    cannot settle it; after that partner becomes unreadable the warning lasts until sign-out/reset. No write is automatically retried.
+ *    cannot settle it; after that partner becomes unreadable the warning lasts until sign-out/reset. No write is sent
+ *    again as it was.
  *
  * Nothing here is stored: a write that has not reached the server when the app
  * closes is gone, exactly as it was when the POST was awaited. No outbox.
@@ -52,8 +57,14 @@ export type SharedTrouble = boolean | 'unconfirmed';
 export type PullReply<R extends SharedRec, P> = { partners: P[]; partner: string | null; records: R[] };
 
 export type SharedApi<R extends SharedRec, P> = {
-  /** HTTP refusals reject with a numeric 4xx `status`; every other rejection leaves the outcome unknown. */
-  put(partner: string, record: R): Promise<void>;
+  /**
+   * `base` is the stamp of the version the write was made on (0: none). Answers with the partner's version when that one
+   * was newer and nothing was written. HTTP refusals reject with a numeric 4xx `status`; every other rejection leaves
+   * the outcome unknown.
+   */
+  put(partner: string, record: R, base: number): Promise<R | void>;
+  /** `rec`, made on `seen`, as the records to send now that the partner's is `theirs`; none when theirs says it already. */
+  merge(rec: R, seen: R | undefined, theirs: R): R[];
   pull(): Promise<PullReply<R, P>>;
 };
 
@@ -70,15 +81,22 @@ export type SharedHooks<R extends SharedRec, P> = {
   onUnconfirmed?(): void;
 };
 
+/** How often one write is merged and sent again before it is taken back. */
+export const MERGE_SENDS = 5;
+
 type State = 'queued' | 'sent' | 'acked' | 'uncertain';
 
 type Write<R extends SharedRec> = {
   partner: string;
   rec: R;
+  /** The version `rec` was made on, and its stamp as the server is told it. */
+  from: R | undefined;
+  base: number;
+  merges: number;
   state: State;
   /** The clock value when the server acknowledged it. */
   ackedAt: number;
-  settle: () => void;
+  settle: (landed: boolean) => void;
 };
 
 export class SharedWrites<R extends SharedRec, P = unknown> {
@@ -135,19 +153,28 @@ export class SharedWrites<R extends SharedRec, P = unknown> {
   }
 
   /**
-   * Make a write: it is drawn before this returns. The promise settles when the
-   * server has answered, a lost reply has been reconciled, or the write was taken back; callers fire and forget.
+   * Make a write: it is drawn before this returns. `made` is the version it was made on (left out: the one drawn now).
+   * The promise settles when the server has answered, a lost reply has been reconciled, or the write was taken back:
+   * whether it landed.
    */
-  put(partner: string, rec: R): Promise<void> {
-    // Strictly increasing, so two taps in one millisecond still go out as an
-    // older and a newer write: the server keeps the larger stamp.
-    this.lastStamp = Math.max(this.now(), this.lastStamp + 1);
+  put(partner: string, rec: R, made?: R): Promise<boolean> {
+    const from = made?.id === rec.id ? made : this.view().find((r) => r.id === rec.id);
     if (this.partner === null) this.partner = partner;
-    return new Promise<void>((settle) => {
-      this.writes.push({ partner, rec: { ...rec, updated: this.lastStamp }, state: 'queued', ackedAt: 0, settle });
+    return new Promise<boolean>((settle) => {
+      this.writes.push({ partner, rec: this.stamped(rec, from), from, base: from?.updated ?? 0, merges: 0, state: 'queued', ackedAt: 0, settle });
       this.emit();
       void this.pump();
     });
+  }
+
+  /**
+   * Strictly increasing, so two taps in one millisecond still go out as an older and a newer write, and later than any
+   * version of the record there is, whatever the partner's clock said: the server keeps the larger stamp.
+   */
+  private stamped(rec: R, from: R | undefined): R {
+    this.lastStamp = Math.max(this.now(), this.lastStamp + 1);
+    const versions = [rec, ...(from ? [from] : []), ...this.writes.filter((w) => w.rec.id === rec.id).map((w) => w.rec)];
+    return { ...rec, updated: Math.max(this.lastStamp, ...versions.map((r) => (r.updated ?? 0) + 1)) };
   }
 
   /**
@@ -169,7 +196,7 @@ export class SharedWrites<R extends SharedRec, P = unknown> {
     if (r.partner !== this.partner) {
       // The partner changed: writes into the old one are not this list's.
       if (this.writes.some(w => w.partner !== r.partner && w.state === 'uncertain')) this.detachedUnconfirmed = true;
-      this.dropWhere((w) => w.partner !== r.partner);
+      this.dropWhere((w) => w.partner !== r.partner, false);
       this.partner = r.partner;
       // The trouble is NOT cleared here. A partner going to null is how
       // sharing ending looks to the re-read the failed write itself caused
@@ -182,11 +209,13 @@ export class SharedWrites<R extends SharedRec, P = unknown> {
     const uncertain = this.writes.find(w => w.state === 'uncertain' && w.partner === r.partner && w.ackedAt < sent);
     if (uncertain) {
       const current = r.records.find(record => record.id === uncertain.rec.id);
-      const confirmed = (uncertain.rec.deleted && !current)
-        || (current !== undefined && (current.updated ?? 0) >= (uncertain.rec.updated ?? Infinity));
-      if (confirmed) {
+      const past = current === undefined ? -1 : (current.updated ?? 0) - (uncertain.rec.updated ?? Infinity);
+      if ((uncertain.rec.deleted && !current) || past === 0) {
         this.dropWhere(w => w === uncertain);
         this.recover();
+      } else if (past > 0) {
+        this.recover();
+        this.mergeInto(uncertain, current!);
       } else {
         this.takeBack(uncertain);
         this.unconfirmed = this.detachedUnconfirmed;
@@ -211,7 +240,7 @@ export class SharedWrites<R extends SharedRec, P = unknown> {
     this.recover();
     const gone = this.writes;
     this.writes = [];
-    for (const w of gone) w.settle();
+    for (const w of gone) w.settle(false);
     this.emit();
   }
 
@@ -219,10 +248,10 @@ export class SharedWrites<R extends SharedRec, P = unknown> {
     this.hooks.onView(this.view());
   }
 
-  private dropWhere(test: (w: Write<R>) => boolean): void {
+  private dropWhere(test: (w: Write<R>) => boolean, landed = true): void {
     const keep: Write<R>[] = [];
     for (const w of this.writes) {
-      if (test(w)) w.settle();
+      if (test(w)) w.settle(landed);
       else keep.push(w);
     }
     this.writes = keep;
@@ -240,19 +269,24 @@ export class SharedWrites<R extends SharedRec, P = unknown> {
         w.state = 'sent';
         let wrote = true;
         let failure: unknown;
+        let theirs: R | void = undefined;
         try {
-          await this.api.put(w.partner, w.rec);
+          theirs = await this.api.put(w.partner, w.rec, w.base);
         } catch (error) {
           wrote = false;
           failure = error;
         }
         if (epoch !== this.epoch) continue; // reset() already settled it
-        if (wrote) {
+        if (theirs) {
+          this.reconcileDue = true;
+          this.mergeInto(w, theirs);
+          this.emit();
+        } else if (wrote) {
           w.state = 'acked';
           w.ackedAt = ++this.clock;
           // Two acknowledged writes on one record: the older is covered.
           this.dropWhere((x) => x !== w && x.state === 'acked' && x.rec.id === w.rec.id && x.partner === w.partner);
-          w.settle();
+          w.settle(true);
           this.reconcileDue = true;
           this.recover();
         } else {
@@ -296,9 +330,45 @@ export class SharedWrites<R extends SharedRec, P = unknown> {
     this.hooks.onRecovered();
   }
 
+  /**
+   * The partner's version is newer than the one `w` was made on, and `w` is not in it: what `w` says is merged into theirs
+   * and goes to the head of the queue, behind the records that keep what only theirs said.
+   */
+  private mergeInto(w: Write<R>, theirs: R): void {
+    if (!this.writes.includes(w)) return; // dropped with its partner while it was out
+    if (w.partner === this.partner) {
+      const drawn = this.base.find((r) => r.id === theirs.id);
+      if (!drawn || (drawn.updated ?? 0) <= (theirs.updated ?? 0)) {
+        this.base = [...this.base.filter((r) => r !== drawn), ...(theirs.deleted ? [] : [theirs])];
+      }
+    }
+    if (++w.merges > MERGE_SENDS) {
+      this.takeBack(w);
+      this.reportTrouble();
+      return;
+    }
+    this.dropWhere((x) => x.state === 'acked' && x.rec.id === w.rec.id && x.partner === w.partner); // theirs is newer than those
+    // What was written on top of `w` has not seen theirs either: it is to be answered the same way.
+    for (const x of this.writes) if (x.state === 'queued' && x.rec.id === w.rec.id && x.partner === w.partner) x.base = Math.min(x.base, w.base);
+    const send = this.api.merge(w.rec, w.from, theirs);
+    const own = send.find((r) => r.id === w.rec.id);
+    const beside = send.filter((r) => r !== own).map((r): Write<R> => (
+      { partner: w.partner, rec: this.stamped(r, undefined), from: undefined, base: 0, merges: 0, state: 'queued', ackedAt: 0, settle: () => {} }));
+    this.writes.splice(this.writes.indexOf(w), 0, ...beside);
+    if (own) {
+      w.rec = this.stamped(own, theirs);
+      w.from = theirs;
+      w.base = theirs.updated ?? 0;
+      w.state = 'queued';
+    } else {
+      this.dropWhere((x) => x === w);
+      this.recover();
+    }
+  }
+
   /** The write failed: its change, and every write still queued for that partner, goes. */
   private takeBack(failed: Write<R>): void {
-    this.dropWhere((w) => w === failed || (w.state === 'queued' && w.partner === failed.partner));
+    this.dropWhere((w) => w === failed || (w.state === 'queued' && w.partner === failed.partner), false);
     this.emit();
   }
 }

@@ -9,7 +9,9 @@
  * Where a thing sits or how it looks (its place, order, colour, tick, a setting) is not writing: there the later
  * change wins and no copy is made.
  */
-import type { AnyRec, Rec, RecType } from './types';
+import { isRecipeNote, joinRecipeBody, splitRecipeBody } from './recipe';
+import { repeatDates, repeatNext, repeatStep } from './repeats';
+import type { AnyRec, Rec, RecType, Repeat } from './types';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -60,14 +62,14 @@ export const versionKey = (r: AnyRec): string => digest(`${r.updated}|${!!r.dele
 /** The fields people WRITE, by type. A clash in one of these keeps both versions. */
 const WRITTEN: Partial<Record<RecType, readonly string[]>> = {
   note: ['title', 'body', 'date', 'document', 'variants', 'logCards'],
-  reminder: ['text', 'due', 'time', 'repeat'],
+  reminder: ['text', 'due', 'time', 'repeat', 'end', 'endDate', 'endFrom'],
   event: ['text', 'date', 'time', 'end', 'endDate', 'repeat'],
 };
 
 /** Fields that mean something only together: taken whole, from one side. */
 const TOGETHER: Partial<Record<RecType, readonly (readonly string[])[]>> = {
   note: [['folderId', 'sectionId']],
-  reminder: [['folderId', 'sectionId'], ['due', 'time', 'repeat']],
+  reminder: [['folderId', 'sectionId'], ['due', 'time', 'repeat', 'end', 'endDate', 'endFrom']],
   event: [['date', 'time', 'end', 'endDate', 'repeat']],
 };
 
@@ -86,6 +88,7 @@ function merge3(base: unknown, mine: unknown, theirs: unknown, mineWins: boolean
   if ((Array.isArray(mine) || empty(mine)) && (Array.isArray(theirs) || empty(theirs))) {
     return mergeList(Array.isArray(base) ? base : [], Array.isArray(mine) ? mine : [], Array.isArray(theirs) ? theirs : [], mineWins);
   }
+  if (mineWins && goesOn(base, mine, theirs)) return { value: theirs, clash: false };
   return { value: mineWins ? mine : theirs, clash: true };
 }
 
@@ -152,9 +155,12 @@ export function mergeRecords(base: AnyRec | undefined, mine: AnyRec, theirs: Any
     const [gb, gm, gt] = [pick(b), pick(m), pick(t)];
     const writing = group.some((k) => written?.includes(k));
     const clash = !same(gm, gt) && !same(gb, gm) && !same(gb, gt);
-    // Ticking a repeating reminder moves its day on: done on both devices, that is no clash of writing, and the later day stands.
-    const ticked = clash && mine.type === 'reminder' && group.includes('due') && movedOn(b, m) && movedOn(b, t);
-    const theirsWins = clash && (ticked ? String(t.due) > String(m.due) : !writing && !mineLater);
+    // Ticking a repeating reminder moves its day on: done on both devices, that is no clash of writing, and the later day
+    // stands. A day somebody chose stands before a tick's.
+    const days = clash && mine.type === 'reminder' && group.includes('due');
+    const [mineOn, theirsOn] = [days && movedOn(b, m, mine.updated), days && movedOn(b, t, theirs.updated)];
+    const ticked = (mineOn && (theirsOn || !same(b.due, t.due))) || (theirsOn && !same(b.due, m.due));
+    const theirsWins = clash && (ticked ? mineOn && (!theirsOn || String(t.due) > String(m.due)) : !writing && !mineLater);
     const from = same(gb, gm) || theirsWins ? t : m;
     if (clash && writing && !ticked) clashed = true;
     for (const k of group) {
@@ -165,7 +171,7 @@ export function mergeRecords(base: AnyRec | undefined, mine: AnyRec, theirs: Any
   for (const k of new Set([...Object.keys(m), ...Object.keys(t)])) {
     if (done.has(k)) continue;
     const writing = !!written?.includes(k);
-    const one = writing && goesOn(b[k], m[k], t[k]) ? { value: t[k], clash: false } : merge3(b[k], m[k], t[k], writing || mineLater);
+    const one = (mine.type === 'note' && k === 'body' && recipeParts(b, m, t)) || merge3(b[k], m[k], t[k], writing || mineLater);
     // The document's text hash follows `body`; on its own it is no clash.
     if (one.clash && writing && !(k === 'document' && same(attachments(m), attachments(t)))) clashed = true;
     if (one.value !== NOTHING) payload[k] = one.value;
@@ -192,16 +198,50 @@ function goesOn(base: unknown, mine: unknown, theirs: unknown): boolean {
   return !same(base, mine) && !same(base, theirs) && contains(mine, base) && contains(theirs, mine);
 }
 
-/** A repeating reminder with nothing changed but its day, to a later one. */
-function movedOn(base: Obj, now: Obj): boolean {
-  return !!base.repeat && same(base.repeat, now.repeat) && same(base.time, now.time)
-    && typeof base.due === 'string' && typeof now.due === 'string' && now.due > base.due;
+/** A recipe note's body: what is written above the recipe, the recipe, and what is below it are three writings, not one. */
+function recipeParts(base: Obj, mine: Obj, theirs: Obj): Merged | null {
+  if (![mine, theirs].every((p) => isRecipeNote(p as unknown as Rec<'note'>['payload']))) return null;
+  const [b, m, t] = [base, mine, theirs].map((p) => (typeof p.body === 'string' ? splitRecipeBody(p.body) : null));
+  if (!b || !m || !t || [mine, theirs].some((p) => same(base.body, p.body)) || same(mine.body, theirs.body)) return null;
+  const [above, recipe, below] = (['before', 'recipe', 'after'] as const).map((k) => merge3(b[k], m[k], t[k], true)) as [Merged, Merged, Merged];
+  return { value: joinRecipeBody(above.value as string, recipe.value as string, below.value as string), clash: above.clash || recipe.clash || below.clash };
+}
+
+/**
+ * A repeating reminder with nothing else of its day changed, moved on by its own steps: ticked, not given another day. A
+ * tick goes to the first step after its old day or the day it was ticked on (`at`), whichever is later (reminderToggle);
+ * a day beyond that was chosen, though it falls on a step.
+ */
+function movedOn(base: Obj, now: Obj, at: number): boolean {
+  if (!isObj(base.repeat) || !['repeat', 'time', 'end', 'endDate', 'endFrom'].every((k) => same(base[k], now[k]))) return false;
+  const { due: from, repeat } = base, to = now.due, every = repeat as unknown as Repeat;
+  if (typeof from !== 'string' || typeof to !== 'string' || to <= from) return false;
+  // The stamp is UTC; the day where it was ticked can be one later.
+  const ticked = at > 0 && at < 4e12 ? new Date(at + 86_400_000).toISOString().slice(0, 10) : from; // a stamp no clock gives says nothing
+  if (to > repeatNext(from, every, ticked > from ? ticked : from)) return false;
+  if (repeatDates(from, every, to, to).length > 0) return true;
+  // Ticked one step at a time from a month's last day, it no longer keeps to the days counted from the first.
+  let day = from;
+  for (let i = 0; i < 60 && day < to; i++) {
+    const next = repeatStep(day, every, 1);
+    if (next <= day) return false;
+    day = next;
+  }
+  return day === to;
 }
 
 /** Does `a` say everything written in `b`? Then `b` need not be kept beside it. */
 export function covers(a: AnyRec, b: AnyRec): boolean {
   return a.type === b.type && !a.deleted && (WRITTEN[a.type] ?? []).every((k) =>
-    same(field(a, k), field(b, k)) || ((k === 'body' || k === 'text') && contains(field(a, k), field(b, k))));
+    same(field(a, k), field(b, k)) || ((k === 'body' || k === 'text') && contains(field(a, k), field(b, k)))
+      || (k === 'logCards' && coversCards(field(a, k), field(b, k))));
+}
+
+/** The same of a daily log's days: each day of `some` is in `all`, with everything written on it. */
+function coversCards(all: unknown, some: unknown): boolean {
+  if (!Array.isArray(all) || !Array.isArray(some)) return false;
+  return (some as unknown[]).every((card) => isObj(card) && (all as unknown[]).some((one) => isObj(one) && one.id === card.id
+    && Object.keys(card).every((k) => same(one[k], card[k]) || (k !== 'id' && k !== 'date' && contains(one[k], card[k])))));
 }
 
 /** Added to the title of a note kept beside the one it clashed with. */
@@ -209,6 +249,9 @@ export const OTHER_VERSION = '(other version)';
 
 /** How the ids of the copies of record `id` begin. */
 export const copyPrefix = (id: string): string => `c_${digest(id)}_`;
+
+/** Is `r` the version kept beside a record by conflictCopy? */
+export const isCopy = (r: AnyRec): boolean => /^c_[0-9a-f]{16}_/.test(r.id);
 
 /**
  * The version that lost a clash, as a record of its own right after the one it came from. The id is made from what it
@@ -222,4 +265,16 @@ export function conflictCopy(lost: AnyRec): AnyRec {
     payload.title = title.endsWith(OTHER_VERSION) ? title : `${title} ${OTHER_VERSION}`.trim();
   }
   return { id: copyPrefix(lost.id) + digest(canon(comparable(lost))), type: lost.type, updated: 0, payload } as unknown as AnyRec;
+}
+
+/**
+ * An edit of a record in a partner's list, which no engine of this device holds: SyncEngine.edit's rules, answered as the
+ * records to send, in order. `seen` is the record as the field showed it (none: it was new), `live` as the list has it
+ * now (none: gone, or new). The other version goes first: once the record is written over, only the copy holds it.
+ */
+export function sharedEdit(rec: AnyRec, seen: AnyRec | undefined, live: AnyRec | undefined): AnyRec[] {
+  if (!live || (seen && sameRecord(live, seen))) return [rec];
+  if (!seen && isCopy(rec)) return []; // that same version was kept beside it before: written on since, or deleted there
+  const { rec: merged, lost } = mergeRecords(seen, { ...rec, updated: Math.max(rec.updated, live.updated) }, live);
+  return [...(lost && !covers(merged, lost) ? [conflictCopy(lost)] : []), ...(sameRecord(merged, live) ? [] : [merged])];
 }

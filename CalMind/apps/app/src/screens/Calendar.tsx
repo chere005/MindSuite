@@ -40,6 +40,8 @@ import {
   timeLabel,
   timeRangeLabel,
   eventChip,
+  eventDetail,
+  reminderDetail,
   todayStr,
   twoWeeksFrom,
   type Rec,
@@ -1172,9 +1174,14 @@ export function Calendar({ onNoteCreated }: { onNoteCreated?: (id: string) => vo
         title="Calendar"
         titleAfter={wide && !beside ? <Text step="heading" testID="cal-day-title" style={s.panelTitle}>{dayLabel}</Text> : undefined}
         copyMarkdown={() => viewMarkdown(dayLabel, [
-          { name: 'Events', lines: items.events.map((e) => ({ text: e.payload.text, chip: eventChip(e.payload, day, clock24) })) },
-          { name: 'Reminders', lines: myReminders.map(({ rec: r }) => ({ text: r.payload.text, chip: r.payload.time ? timeLabel(r.payload.time, clock24) : null })) },
-          { name: sharedPartner ? `Shared — ${sharedPartner}` : 'Shared', lines: theirReminders.map(({ rec: r }) => ({ text: r.payload.text, chip: r.payload.time ? timeLabel(r.payload.time, clock24) : null })) },
+          // Every group the day panel draws, in its order.
+          { name: 'Events', lines: items.events.map((e) => ({ text: e.payload.text, chip: eventDetail(e.payload, day, clock24) })) },
+          { name: `${sharedPartnerLabel}'s events`, lines: sharedItems.events.map((e) => ({ text: e.payload.text, chip: eventDetail(e.payload, day, clock24) })) },
+          { name: 'Subscribed', lines: subDay.map((o) => ({ text: o.occ.title, chip: o.occ.time ? timeRangeLabel(o.occ.time, o.occ.endTime, clock24) : null })) },
+          { name: 'Reminders', lines: myReminders.map(({ rec: r }) => ({ text: r.payload.text, chip: reminderDetail(r.payload, !!r.payload.due && r.payload.due < day, clock24) })) },
+          { name: sharedPartner ? `Shared — ${sharedPartner}` : 'Shared', lines: theirReminders.map(({ rec: r }) => ({ text: r.payload.text, chip: reminderDetail(r.payload, !!r.payload.due && r.payload.due < day, clock24) })) },
+          { name: 'Notes', lines: items.notes.map((n) => ({ text: n.payload.title, chip: null })) },
+          { name: `${sharedPartnerLabel}'s notes`, lines: sharedItems.notes.map((n) => ({ text: n.payload.title, chip: null })) },
           { name: 'Recipes', lines: chefDay.map((n) => ({ text: n.payload.title, chip: null })) },
         ])}
         showCompleted={showDone}

@@ -18,6 +18,7 @@ export * from './recipe';
 export * from './rules';
 export * from './manage';
 export * from './sync';
+export * from './conflict';
 export * from './localmerge';
 export * from './notesplit';
 export * from './notedocument';

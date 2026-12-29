@@ -26,7 +26,7 @@ import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-n
 import { Text, usePhoneText } from '../Typography';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import { LONG_PRESS_MS, byRecOrd, listedFolders, navFolders, ordGap, deleteSection, duplicateItem, editReminderLine, moveReminderBlock, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, reminderLine, reminderToggle, remindersMarkdown, renameSection, repeatLabel, sectionNameTaken, sortByDate, timeLabel, todayStr, type Rec } from '@calmind/core';
+import { LONG_PRESS_MS, byRecOrd, listedFolders, navFolders, ordGap, deleteSection, duplicateItem, editReminderLine, keepEnd, moveReminderBlock, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, reminderLine, reminderToggle, remindersMarkdown, renameSection, repeatLabel, sectionNameTaken, sortByDate, timeLabel, todayStr, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { inlineCarry } from '../carry';
 import { useClock24 } from '../useClock24';
@@ -348,14 +348,15 @@ export function Reminders() {
       return;
     }
     // The parser is an instruction, never part of the title — "Vet 8/3 2pm" files itself.
-    const [text, due, time] = parseWhenFromText(raw, todayStr(), nowStr());
+    const [text, due, time, end, endDate] = parseWhenFromText(raw, todayStr(), nowStr());
     mutate((e) => {
       const first = remindersOf(section.id)[0];
       e.put({
         id: newId(),
         type: 'reminder',
         updated: 0,
-        payload: {
+        // A typed range ("2-3pm") has an end no reminder shows: kept, for when it is made an event.
+        payload: keepEnd({
           text: text || raw,
           due,
           time,
@@ -366,7 +367,7 @@ export function Reminders() {
           indent: 0,
           // Prepended, as on the web: new rows land at the top of their section.
           ord: ordBetween(null, first?.payload.ord ?? null),
-        },
+        }, end, endDate),
       });
     });
     setAddText('');
@@ -511,21 +512,37 @@ export function Reminders() {
   const copyMarkdown = (): string => {
     // The shaping lives in core so it can be tested; this only says WHICH
     // folders, sections and rows are on screen.
+    const row = (r: ReminderRec) => ({
+      text: r.payload.text,
+      due: r.payload.due,
+      time: r.payload.time,
+      repeat: repeatLabel(r.payload.repeat),
+      done: r.payload.done,
+      indent: r.payload.indent,
+    });
     const md = remindersMarkdown(
-      folders.map((f) => ({
-        name: f.payload.name,
-        sections: sectionsOf(f.id).map((sec) => ({
-          name: sec.payload.name,
-          rows: remindersOf(sec.id).map((r) => ({
-            text: r.payload.text,
-            due: r.payload.due,
-            time: r.payload.time,
-            repeat: repeatLabel(r.payload.repeat),
-            done: r.payload.done,
-            indent: r.payload.indent,
-          })),
+      [
+        ...folders.map((f) => ({
+          name: f.payload.name,
+          sections: sectionsOf(f.id).map((sec) => ({ name: sec.payload.name, rows: remindersOf(sec.id).map(row) })),
         })),
-      })),
+        // The partner's folders, when All draws them under mine.
+        ...(view === 'all' && sharedPartner ? visibleShared : []).slice().sort(byRecOrd).map((f) => ({
+          name: `@${sharedPartnerLabel ?? sharedPartner}: ${f.payload.name}`,
+          sections: sharedRecs
+            .filter((r): r is SectionRec => r.type === 'section' && r.payload.folderId === f.id)
+            .sort(byRecOrd)
+            .map((sec) => ({
+              name: sec.payload.name,
+              rows: sortByDate(
+                sharedRecs
+                  .filter((r): r is ReminderRec => r.type === 'reminder' && r.payload.sectionId === sec.id && shTick.shows(r))
+                  .sort(byRecOrd)
+                  .map((x) => ({ due: x.payload.due, indent: x.payload.indent, rec: x })),
+              ).map(({ rec }) => row(rec)),
+            })),
+        })),
+      ],
       showDone,
     );
     return md;
@@ -1175,10 +1192,10 @@ function SharedReminders({ viewKey, partner, nav }: { viewKey: string; partner: 
                   const text = addText.trim();
                   setAdding(null);
                   if (!text) return;
-                  const [title, due, time] = parseWhenFromText(text, today, nowStr());
+                  const [title, due, time, end, endDate] = parseWhenFromText(text, today, nowStr());
                   void sharedPut({
                     id: newId(), type: 'reminder', updated: 0,
-                    payload: { text: title, due, time, done: false, repeat: null, folderId, sectionId: sec.id, indent: 0, ord: ordBetween(null, rowsOf(sec.id)[0]?.payload.ord ?? null) },
+                    payload: keepEnd({ text: title || text, due, time, done: false, repeat: null, folderId, sectionId: sec.id, indent: 0, ord: ordBetween(null, rowsOf(sec.id)[0]?.payload.ord ?? null) }, end, endDate),
                   } as Rec<'reminder'>);
                 }}
               />

@@ -27,8 +27,15 @@ import {
   eventSeries,
   carryEnd,
   carrySpan,
+  keepEnd,
+  kindChangeNote,
+  reminderEnd,
+  sameRecord,
+  sharedEdit,
+  whenWords,
   timeLabel,
   timePlus,
+  type AnyRec,
   type Rec,
   type Repeat,
 } from '@calmind/core';
@@ -77,7 +84,7 @@ export type ItemEditorProps = {
 export type ItemDraft = {
   kind: ItemKind; text: string; date: string | null; time: string | null; timeField: string;
   dateTouched: boolean; timeTouched: boolean; showTime: boolean; end: string | null; endField: string;
-  showEnd: boolean; endDate: string | null; repeat: Repeat | null; showRepeat: boolean; dest: string | null;
+  showEnd: boolean; endDate: string | null; repeat: Repeat | null; showRepeat: boolean; dest: string | null; shared: boolean;
 };
 export type DraftRef = { current: ItemDraft | null };
 
@@ -132,18 +139,19 @@ export function ItemEditor({
         text: p.text ?? p.title ?? '',
         date: (rec.type === 'reminder' ? p.due : p.date) ?? null,
         time: p.time ?? null,
-        end: (rec.type === 'event' ? p.end : null) ?? null,
+        // A reminder may be keeping an event's end (core's keepEnd). It is not shown on one, only carried by this form,
+        // so it is there when the kind is switched back.
         // An event opens in the shape it is READ in (core's eventSeries): an
         // end day as far out as the repeat's step was meant as the day the
         // series ends, so it shows — and saves — as the repeat's "until".
         ...(rec.type === 'event'
-          ? eventSeries({ date: p.date ?? '', endDate: p.endDate ?? null, repeat: p.repeat ?? null })
-          : { endDate: null, repeat: p.repeat ?? null }),
+          ? { end: p.end ?? null, ...eventSeries({ date: p.date ?? '', endDate: p.endDate ?? null, repeat: p.repeat ?? null }) }
+          : { ...(rec.type === 'reminder' ? reminderEnd(rec.payload, rec.payload.due ?? today) : { end: null, endDate: null }), repeat: p.repeat ?? null }),
         dest: rec.type === 'event' ? (rec.payload as Rec<'event'>['payload']).calendarId : (rec.payload as Rec<'reminder'>['payload']).sectionId,
       };
     }
     return { text: text0 ?? '', date: date0 ?? null, time: null, end: null, endDate: null, repeat: null, dest: dest0 ?? null };
-  }, [mode, rec, date0, text0, dest0]);
+  }, [mode, rec, date0, text0, dest0, today]);
 
   /**
    * THE PARTNER'S, not mine — and every write below follows this one bit.
@@ -156,7 +164,8 @@ export function ItemEditor({
    * two stores), and it moves only among THEIR containers — moving it into
    * mine would be a copy and a delete, not a move.
    */
-  const sharedRec = mode === 'edit' && !!rec && !recs.some((r) => r.id === rec.id) && sharedRecs.some((r) => r.id === rec.id);
+  // Settled when the form opens: a record deleted under it is in neither list, and still theirs.
+  const [sharedRec] = useState(d0?.shared ?? (mode === 'edit' && !!rec && !recs.some((r) => r.id === rec.id) && sharedRecs.some((r) => r.id === rec.id)));
 
   const [text, setText] = useState(d0?.text ?? init.text);
   const [date, setDate] = useState<string | null>(d0 ? d0.date : init.date);
@@ -180,8 +189,13 @@ export function ItemEditor({
   const [repeat, setRepeat] = useState<Repeat | null>(d0 ? d0.repeat : init.repeat);
   const [showRepeat, setShowRepeat] = useState(d0 ? d0.showRepeat : init.repeat !== null);
   const [dest, setDest] = useState<string | null>(d0 ? d0.dest : init.dest);
-  if (draft) draft.current = { kind, text, date, time, timeField, dateTouched, timeTouched, showTime, end, endField, showEnd, endDate, repeat, showRepeat, dest };
+  if (draft) draft.current = { kind, text, date, time, timeField, dateTouched, timeTouched, showTime, end, endField, showEnd, endDate, repeat, showRepeat, dest, shared: sharedRec };
   const [err, setErr] = useState('');
+  /** Does the form hold anything the record does not? A new item counts once it has words: without them it cannot be saved. */
+  const changed = (mode === 'edit' || text.trim() !== '') && (
+    kind !== (mode === 'edit' && rec ? rec.type : kind0) || text !== init.text || date !== init.date || endDate !== init.endDate
+    || timeField.trim() !== '' || endField.trim() !== '' || showTime !== (init.time !== null) || showEnd !== (init.end !== null)
+    || showRepeat !== (init.repeat !== null) || JSON.stringify(repeat) !== JSON.stringify(init.repeat) || (dest !== null && dest !== init.dest));
   // A reminder whose day has passed rides forward to today; the detail pane
   // says so, as the wireframe's header does.
   const carried = mode === 'edit' && rec?.type === 'reminder' && !rec.payload.done && rec.payload.due && rec.payload.due < today
@@ -252,11 +266,23 @@ export function ItemEditor({
   // silently undone on every device. The note editor already answers this by
   // looking its record up on each render and falling back to the list; this
   // leaves the same way rather than resurrecting what someone deleted.
+  // Unless something was changed in it: that is nowhere else, so it stays, says
+  // the item is gone, and Save files it again.
   const gone =
     mode === 'edit' && !!rec && !recs.some((r) => r.id === rec.id) && !sharedRecs.some((r) => r.id === rec.id);
   useEffect(() => {
-    if (gone) onClose();
-  }, [gone, onClose]);
+    if (gone && !changed) onClose();
+  }, [gone, changed, onClose]);
+
+  // MindSuite's window asks before it closes (Desktop/closing.cjs). Not beforeunload: a browser tab has its own rules.
+  const changedRef = useRef(changed);
+  changedRef.current = changed;
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    const ask = (ev: Event) => { if (changedRef.current) ev.preventDefault(); };
+    window.addEventListener('mindunsaved', ask);
+    return () => window.removeEventListener('mindunsaved', ask);
+  }, []);
 
   /** The picked destination, falling back to the app default, then the first. */
   const resolvedDest = useMemo(() => {
@@ -277,6 +303,69 @@ export function ItemEditor({
   /** Does the save land in the partner's store? Theirs to begin with, or filed into one of their containers. */
   const toShared = sharedRec || (!!resolvedDest && sharedIds.has(resolvedDest.id));
 
+  /** What the form says right now, whatever the kind shows of it: the save files it, the line under the kinds reads it. */
+  const read = () => {
+    const raw = text.trim();
+    // The date is PICKED now, never typed into a box (the owner, 2026-08-20) —
+    // dateTouched is the whole story of "the hand chose in this sheet".
+    // Typing a date still works where the typing hand already is: the line.
+    const ft = parseClockField(timeField);
+    const manualDate = dateTouched;
+    const manualTime = timeTouched || ft !== null;
+    // A category the hand settled is not lifted: the token stays in the
+    // title, unused. A category left to the line is lifted and wins over
+    // the incumbent — which is what makes editing parse like adding.
+    // …but only a line the hand RETYPED. Re-reading a stored title on every
+    // save lifted tokens the item had deliberately kept: "Flight 2pm" filed
+    // with the Time field at 3pm moved to 2pm the next time anything else
+    // (its calendar, its repeat) was edited, and an escaped "\2pm" — stored
+    // as plain "2pm" — was lifted on the second edit.
+    // A note that is already written has nowhere to put a time, so its title keeps one typed into it.
+    const retyped = mode !== 'edit' || raw !== init.text.trim();
+    const liftTime = retyped && !manualTime && !(mode === 'edit' && rec?.type === 'note');
+    const [clean, pd, pt, pe, pEndDate] = parseWhenFromText(raw, today, nowStr(), { date: retyped && !manualDate, time: liftTime });
+    // …but only an EXPLICIT date token outranks the sheet's own date. A bare
+    // "2pm" IMPLIES a day (today, or tomorrow once 2pm has gone) and that
+    // implication is a fallback, not an instruction — letting it beat the
+    // selected day sent a day-panel event to tomorrow. The time-less parse
+    // cannot imply, so its date is the explicit token alone.
+    const [, pdExplicit] = parseWhenFromText(raw, today, nowStr(), { date: retyped && !manualDate, time: false });
+    const finalDate = manualDate ? date : pdExplicit ?? date ?? pd;
+    const finalTime = manualTime ? (showTime ? ft ?? time : null) : pt ?? (showTime ? time : null);
+    // An end only means something after a start; an empty field keeps the
+    // presumed one (+1 hour, set when the row was revealed).
+    // A typed range carries its end, as on the Add screen; only an end typed
+    // into its own field outranks it.
+    // Moving the start carries an untouched end along (core's carryEnd), and
+    // an End revealed before any start existed presumes the hour after it —
+    // the placeholder it showed — rather than saving no end at all.
+    const fe = showEnd ? parseClockField(endField) : null;
+    const heldEnd = showEnd ? (end === init.end && init.time && finalTime !== null && finalTime !== init.time ? carryEnd(init.time, init.end, finalTime) : end) : null;
+    const finalEnd = finalTime !== null ? fe ?? pe ?? heldEnd ?? (showEnd ? timePlus(finalTime, 60) : null) : null;
+    // The end DAY, kept only when it is after the start day. A span the hand
+    // set outranks one written in the line ("conference mon-wed"), as every
+    // other pair in this sheet does.
+    // A start day moved by the line (the picker carries it as it picks)
+    // takes an untouched span along — core's carrySpan.
+    const start = finalDate ?? (kind === 'event' ? today : init.date ?? today);
+    const spanEnd = endDate !== init.endDate ? endDate
+      : pEndDate ?? (mode === 'edit' && init.date && finalDate && finalDate !== init.date ? carrySpan(init.date, init.endDate, finalDate) : endDate);
+    return {
+      text: clean || raw, date: finalDate, time: finalTime, end: finalEnd, endDate: normalizeEndDate(start, spanEnd), start,
+      repeat: showRepeat ? repeat : null,
+      // Was an end set here, by hand or in the line? A reminder's kept end is left exactly as stored until one is.
+      endSet: mode === 'create' || !!pe || !!pEndDate || endField.trim() !== '' || end !== init.end || showEnd !== (init.end !== null) || endDate !== init.endDate,
+    };
+  };
+
+  /** What this kind has no place for, said while Cancel is still there: core's words. */
+  const told = (() => {
+    if (sharedRec || (mode === 'edit' && kind === rec?.type)) return null;
+    const f = read();
+    const done = rec?.type === 'reminder' && recs.some((r) => r.id === rec.id && r.type === 'reminder' && r.payload.done);
+    return kindChangeNote(kind, { ...f, date: kind === 'note' ? f.date : f.start, done }, clock24);
+  })();
+
   const save = () => {
     const raw = text.trim();
     if (!raw) {
@@ -295,101 +384,15 @@ export function ItemEditor({
       if (lastFiled.current && lastFiled.current.text === raw && now - lastFiled.current.at < 1500) return;
       lastFiled.current = { text: raw, at: now };
     }
-    // The date is PICKED now, never typed into a box (the owner, 2026-08-20) —
-    // dateTouched is the whole story of "the hand chose in this sheet".
-    // Typing a date still works where the typing hand already is: the line.
-    const ft = parseClockField(timeField);
-    const manualDate = dateTouched;
-    const manualTime = timeTouched || ft !== null;
-    // A category the hand settled is not lifted: the token stays in the
-    // title, unused. A category left to the line is lifted and wins over
-    // the incumbent — which is what makes editing parse like adding.
-    // …but only a line the hand RETYPED. Re-reading a stored title on every
-    // save lifted tokens the item had deliberately kept: "Flight 2pm" filed
-    // with the Time field at 3pm moved to 2pm the next time anything else
-    // (its calendar, its repeat) was edited, and an escaped "\2pm" — stored
-    // as plain "2pm" — was lifted on the second edit.
-    const retyped = mode !== 'edit' || raw !== init.text.trim();
-    const [clean, pd, pt, pe, pEndDate] = parseWhenFromText(raw, today, nowStr(), { date: retyped && !manualDate, time: retyped && !manualTime });
-    // …but only an EXPLICIT date token outranks the sheet's own date. A bare
-    // "2pm" IMPLIES a day (today, or tomorrow once 2pm has gone) and that
-    // implication is a fallback, not an instruction — letting it beat the
-    // selected day sent a day-panel event to tomorrow. The time-less parse
-    // cannot imply, so its date is the explicit token alone.
-    const [, pdExplicit] = parseWhenFromText(raw, today, nowStr(), { date: retyped && !manualDate, time: false });
-    const finalDate = manualDate ? date : pdExplicit ?? date ?? pd;
-    const finalTime = manualTime ? (showTime ? ft ?? time : null) : pt ?? (showTime ? time : null);
-    // An end only means something after a start; an empty field keeps the
-    // presumed one (+1 hour, set when the row was revealed).
-    const fe = parseClockField(endField);
-    // A typed range carries its end, as on the Add screen; a hand-set end
-    // still outranks it.
-    // Moving the start carries an untouched end along (core's carryEnd), and
-    // an End revealed before any start existed presumes the hour after it —
-    // the placeholder it showed — rather than saving no end at all.
-    const handEnd = showEnd ? fe ?? (end === init.end && init.time && finalTime !== null && finalTime !== init.time ? carryEnd(init.time, init.end, finalTime) : end) : null;
-    const finalEnd = kind === 'event' && finalTime !== null ? handEnd ?? pe ?? (showEnd ? timePlus(finalTime, 60) : null) : null;
-    // The end DAY (events only), kept only when it is after the start day.
-    // A span the hand set outranks one written in the line ("conference
-    // mon-wed"), as every other pair in this sheet does.
-    // A start day moved by the line (the picker carries it as it picks)
-    // takes an untouched span along — core's carrySpan.
-    const spanEnd = mode === 'edit' && init.date && endDate === init.endDate && finalDate && finalDate !== init.date
-      ? carrySpan(init.date, init.endDate, finalDate) : endDate;
-    const rawEndDate = kind === 'event' ? normalizeEndDate(finalDate ?? today, spanEnd ?? pEndDate) : null;
-    const rawRepeat = kind === 'note' ? null : showRepeat ? repeat : null;
+    const f = read();
+    const { text: title, date: finalDate, time: finalTime } = f;
     // Never file a repeating event that overlaps its own next occurrence —
     // core reads that end day as the series' until, and so does the save.
-    const shaped = kind === 'event' ? eventSeries({ date: finalDate ?? today, endDate: rawEndDate, repeat: rawRepeat }) : null;
-    const finalEndDate = shaped ? shaped.endDate : rawEndDate;
-    const finalRepeat = shaped ? shaped.repeat : rawRepeat;
-    const title = clean || raw;
+    const { endDate: finalEndDate, repeat: finalRepeat } = kind === 'event' ? eventSeries({ date: f.start, endDate: f.endDate, repeat: f.repeat }) : f;
     if (!resolvedDest) {
       setErr('nowhere to put it');
       return;
     }
-    // A changed kind on an existing item is a conversion — core's rules:
-    // one-way into notes, reminder⇄event, subtasks keep the reminder home.
-    // Never for a partner's record: the kind pills are not drawn for one.
-    if (mode === 'edit' && rec && kind !== rec.type && !sharedRec) {
-      const freshId = newId();
-      const res =
-        kind === 'note'
-          ? convertToNote(recs, rec.id, (resolvedDest as Rec<'section'>).id, freshId)
-          : kind === 'event'
-            ? convertReminderToEvent(recs, rec.id, (resolvedDest as Rec<'calendar'>).id, today, freshId)
-            : convertEventToReminder(recs, rec.id, (resolvedDest as Rec<'section'>).id, freshId);
-      if ('error' in res) {
-        setErr(res.error);
-        return;
-      }
-      // The conversion works from the STORED record, so anything retyped in
-      // this sheet before the kind was changed was thrown away with it —
-      // change a reminder's text and make it a note in one visit, and the note
-      // arrived with the words you had replaced. The fields below are the same
-      // ones the ordinary save applies a few lines down; the new record gets
-      // them too rather than only the ones core carried across.
-      const edited = res.put.map((r) => {
-        if (r.id !== freshId) return r;
-        if (r.type === 'note') {
-          return { ...r, payload: { ...r.payload, title, date: finalDate } };
-        }
-        if (r.type === 'event') {
-          return { ...r, payload: { ...r.payload, text: title, date: finalDate ?? today, time: finalTime, end: finalEnd, endDate: finalEndDate, repeat: finalRepeat } };
-        }
-        if (r.type === 'reminder') {
-          return { ...r, payload: { ...r.payload, text: title, due: finalDate, time: finalTime, repeat: finalRepeat } };
-        }
-        // Anything else core produced (the tombstone, a re-homed sibling) is
-        // not the converted record and is passed through untouched.
-        return r;
-      });
-      mutate((e) => edited.forEach((r) => e.put(r)));
-      onSaved?.(freshId, kind);
-      onClose();
-      return;
-    }
-    const id = mode === 'edit' && rec ? rec.id : newId();
     // WHAT THE FORM CHANGED, onto what the record is NOW. `rec` is the copy
     // taken when this form opened; the list beside the wide layout's pane (or a
     // sync pull) may have ticked it, re-ordered it, indented it or rolled a
@@ -399,6 +402,75 @@ export function ItemEditor({
     const live = mode === 'edit' && rec ? (sharedRec ? sharedRecs : recs).find((r) => r.id === rec.id && r.type === rec.type) : undefined;
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
     const keep = <V,>(fin: V, ini: V, lv: V): V => (live && same(fin, ini) ? lv : fin);
+    // The live record with what THIS form changes put back to how the form opened: where another device changed the same
+    // field since, the save sees a clash and keeps the other version beside this one (SyncEngine.edit).
+    const began = (made: AnyRec, from: AnyRec): AnyRec => {
+      const [mine, now, was] = [made, from, rec!].map((r) => r.payload as unknown as Record<string, unknown>) as [Record<string, unknown>, Record<string, unknown>, Record<string, unknown>];
+      return { ...from, payload: Object.fromEntries(Object.keys({ ...now, ...mine }).map((k) => [k, (same(mine[k], now[k]) ? now : was)[k]])) } as unknown as AnyRec;
+    };
+    // A changed kind on an existing item is a conversion — core's rules:
+    // one-way into notes, reminder⇄event, subtasks keep the reminder home.
+    // Never for a partner's record: the kind pills are not drawn for one.
+    if (mode === 'edit' && rec && kind !== rec.type && !sharedRec) {
+      const freshId = newId();
+      // Core converts a record, so it is handed the live one with the form's
+      // fields on it: words, day or time changed here before the kind was
+      // would otherwise be lost, and core could not say or keep the end this
+      // form shows. Only the new record sees them; the old one goes as it was.
+      const base: AnyRec = live ?? rec; // deleted under the form: what it held then
+      let from = base;
+      if (base.type === 'event') {
+        const lp = base.payload, was = eventSeries(lp);
+        from = {
+          ...base,
+          payload: {
+            ...lp, text: keep(title, init.text, lp.text), date: finalDate ? keep(finalDate, init.date ?? finalDate, lp.date) : lp.date,
+            time: keep(finalTime, init.time, lp.time), end: keep(f.end, init.end, lp.end ?? null),
+            endDate: kind === 'note' && !finalDate ? null : keep(f.endDate, init.endDate, was.endDate),
+            repeat: keep(f.repeat, init.repeat, was.repeat),
+          },
+        };
+      } else if (base.type === 'reminder') {
+        const lp = base.payload;
+        const p = {
+          ...lp, text: keep(title, init.text, lp.text), due: keep(finalDate, init.date, lp.due) ?? (kind === 'event' ? today : null),
+          time: keep(finalTime, init.time, lp.time), repeat: keep(f.repeat, init.repeat, lp.repeat),
+        };
+        from = { ...base, payload: f.endSet ? keepEnd(p, f.end, f.endDate) : p };
+      }
+      const held = [...recs.filter((r) => r.id !== rec.id), from];
+      const res =
+        kind === 'note'
+          ? convertToNote(held, rec.id, (resolvedDest as Rec<'section'>).id, freshId)
+          : kind === 'event'
+            ? convertReminderToEvent(held, rec.id, (resolvedDest as Rec<'calendar'>).id, today, freshId)
+            : convertEventToReminder(held, rec.id, (resolvedDest as Rec<'section'>).id, freshId);
+      if ('error' in res) {
+        setErr(res.error);
+        return;
+      }
+      const put = res.put.map((r): AnyRec => {
+        if (r.id === rec.id && live) return { ...r, payload: live.payload } as AnyRec;
+        if (r.id !== freshId) return r;
+        // No date, chosen here: an event always has one, so core could not know.
+        if (!finalDate && r.type === 'note') return { ...r, payload: { ...r.payload, date: null } };
+        if (!finalDate && r.type === 'reminder') return { ...r, payload: { ...r.payload, due: null } };
+        // Never one that overlaps its own next occurrence, as below.
+        if (r.type === 'event') return { ...r, payload: { ...r.payload, ...eventSeries(r.payload) } };
+        return r;
+      });
+      mutate((e) => {
+        if (live) {
+          const seen = began(from, live);
+          if (!sameRecord(seen, live)) e.edit(from, seen);
+        }
+        put.forEach((r) => e.put(r));
+      });
+      onSaved?.(freshId, kind);
+      onClose();
+      return;
+    }
+    const id = mode === 'edit' && rec ? rec.id : newId();
     // Un-hiding the destination is a preference of MINE; a partner's list
     // has no show/hide box of that kind here.
     if (mode === 'create' && resolvedDest && !toShared) {
@@ -415,10 +487,11 @@ export function ItemEditor({
     if (kind === 'event') {
       const lp = live?.type === 'event' ? live.payload : null;
       const payload: Rec<'event'>['payload'] = {
+        ...lp, // a field this form does not know stays
         text: lp ? keep(title, init.text, lp.text) : title,
         date: lp ? keep(finalDate ?? today, init.date ?? today, lp.date) : finalDate ?? today,
         time: lp ? keep(finalTime, init.time, lp.time ?? null) : finalTime,
-        end: lp ? keep(finalEnd, init.end, lp.end ?? null) : finalEnd,
+        end: lp ? keep(f.end, init.end, lp.end ?? null) : f.end,
         // The live record read in its meant shape too, so saving an old
         // overlapping event untouched writes the repaired one.
         endDate: lp ? keep(finalEndDate, init.endDate, eventSeries(lp).endDate) : finalEndDate,
@@ -433,19 +506,18 @@ export function ItemEditor({
         const lp = live?.type === 'reminder' ? live.payload : null;
         const prev = lp ?? (mode === 'edit' && rec?.type === 'reminder' ? rec.payload : null);
         const homeKept = !!lp && same(sec.id, init.dest);
-        out = {
-          id, type: 'reminder', updated: 0,
-          payload: {
-            text: lp ? keep(title, init.text, lp.text) : title,
-            due: lp ? keep(finalDate, init.date, lp.due) : finalDate,
-            time: lp ? keep(finalTime, init.time, lp.time ?? null) : finalTime,
-            done: prev?.done ?? false,
-            repeat: lp ? keep(finalRepeat, init.repeat, lp.repeat ?? null) : finalRepeat,
-            folderId: homeKept ? lp!.folderId : sec.payload.folderId,
-            sectionId: homeKept ? lp!.sectionId : sec.id,
-            indent: prev?.indent ?? 0, ord: prev?.ord ?? ordBetween(null, null),
-          },
+        const payload: Rec<'reminder'>['payload'] = {
+          ...prev, // a kept end, and any field this form does not know
+          text: lp ? keep(title, init.text, lp.text) : title,
+          due: lp ? keep(finalDate, init.date, lp.due) : finalDate,
+          time: lp ? keep(finalTime, init.time, lp.time ?? null) : finalTime,
+          done: prev?.done ?? false,
+          repeat: lp ? keep(finalRepeat, init.repeat, lp.repeat ?? null) : finalRepeat,
+          folderId: homeKept ? lp!.folderId : sec.payload.folderId,
+          sectionId: homeKept ? lp!.sectionId : sec.id,
+          indent: prev?.indent ?? 0, ord: prev?.ord ?? ordBetween(null, null),
         };
+        out = { id, type: 'reminder', updated: 0, payload: f.endSet ? keepEnd(payload, f.end, f.endDate) : payload };
       } else {
         const lp = live?.type === 'note' ? live.payload : null;
         const prev = lp ?? (mode === 'edit' && rec?.type === 'note' ? rec.payload : null);
@@ -453,8 +525,9 @@ export function ItemEditor({
         out = {
           id, type: 'note', updated: 0,
           payload: {
+            ...prev, // its attachments, recipe, log days, variants: this form shows none of them
             title: lp ? keep(title, init.text, lp.title) : title,
-            body: prev?.body ?? '',
+            body: prev?.body ?? whenWords(f, clock24),
             date: lp ? keep(finalDate, init.date, lp.date ?? null) : finalDate,
             folderId: homeKept ? lp!.folderId : sec.payload.folderId,
             sectionId: homeKept ? lp!.sectionId : sec.id, ord: prev?.ord ?? ordBetween(null, null),
@@ -462,8 +535,8 @@ export function ItemEditor({
         };
       }
     }
-    if (toShared) void sharedPut(out);
-    else mutate((e) => e.put(out));
+    if (toShared) sharedEdit(out, live ? began(out, live) : out, sharedRec ? live : undefined).forEach((r) => void sharedPut(r, live));
+    else mutate((e) => { if (live) e.edit(out, began(out, live)); else e.put(out); });
     onSaved?.(id, kind);
     onClose();
   };
@@ -490,6 +563,8 @@ export function ItemEditor({
                 ))}
               </View>
             )}
+            {told && <Text testID="item-kind-note" style={s.told}>{told}</Text>}
+            {gone && <Text testID="item-gone" style={s.err}>Deleted on another device. Save keeps it.</Text>}
             <Field value={text} onChangeText={setText} placeholder="What? — “Vet 8/3 2pm”" autoFocus={mode === 'create'} onSubmitEditing={save} />
 
             {/* One line for the whole span, and a picker that always NAMES
@@ -522,13 +597,14 @@ export function ItemEditor({
               <Pill label="Today" primary={date === today} onPress={() => { setDate(today); setDateTouched(true); }} />
             </View>
 
-            {!showTime ? (
+            {/* A note has a day and no time; one set before the kind was switched goes into its text (told, above). */}
+            {kind === 'note' ? null : !showTime ? (
               <Reveal inline={inline}><Pill label="+ Time" onPress={() => setShowTime(true)} /></Reveal>
             ) : (
               <View style={s.rowWrap}>
                 <Text style={s.label}>Time</Text>
                 <Field value={timeField} onChangeText={(v) => { setTimeField(v); if (v.trim() !== '') setTimeTouched(true); }} placeholder={time ? timeLabel(time, clock24) : '2:30pm'} style={s.miniField} />
-                <CircleBtn glyph="×" label="Remove" size={22} onPress={() => { setShowTime(false); setTime(null); setTimeField(''); setShowEnd(false); setEnd(null); setEndField(''); }} />
+                <CircleBtn glyph="×" label="Remove" size={22} onPress={() => { setShowTime(false); setTime(null); setTimeField(''); if (kind === 'event') { setShowEnd(false); setEnd(null); setEndField(''); } }} />
               </View>
             )}
             {/* An end is an event's thing — reminders have none (the owner,
@@ -619,7 +695,7 @@ export function ItemEditor({
                   shared scope exactly as it accepts an edit. */}
               {mode === 'edit' && rec ? (
                 <DeletePill onDelete={() => {
-                  if (sharedRec) void sharedPut({ ...rec, deleted: true });
+                  if (sharedRec) void sharedPut({ ...rec, deleted: true }, rec);
                   else mutate((e) => e.del(rec.id));
                   onClose();
                 }} />
@@ -639,7 +715,7 @@ export function ItemEditor({
             else {
               // The span comes with its start (core's carrySpan): moving a
               // Mon–Wed event a week keeps it Mon–Wed.
-              if (kind === 'event' && d && startDay) setEndDate(carrySpan(startDay, endDate, d));
+              if (d && startDay) setEndDate(carrySpan(startDay, endDate, d));
               setDate(d); setDateTouched(true);
             }
           }}
@@ -670,6 +746,7 @@ const s = themed(() => StyleSheet.create({
   miniField: { flex: 0, flexGrow: 0, flexBasis: 'auto', width: 92, minWidth: 0, paddingVertical: ringPad(6), paddingHorizontal: ringPad(10) },
   repN: { color: T.text, fontSize: 14, minWidth: 20, textAlign: 'center' },
   err: { color: T.danger, fontSize: 13 },
+  told: { color: T.dim, fontSize: 13 },
   sharedNote: { color: T.accent, fontSize: 12, fontWeight: '600' },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
   actRight: { flexDirection: 'row', gap: 8 },

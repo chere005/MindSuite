@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adoptedInto,
   ADOPTED_PREF_STAMP,
   LOCAL_USER,
   USERNAME_PATTERN,
@@ -12,7 +13,7 @@ import {
 } from '../src/localmerge';
 import { normalize, SUITE_SEEDS, type SeedProfile } from '../src/normalize';
 import { SyncEngine, type Snapshot, type SyncRequest, type SyncResponse } from '../src/sync';
-import { prefsId, type AnyRec, type Rec } from '../src/types';
+import { folderApp, prefsId, type AnyRec, type Rec } from '../src/types';
 
 /**
  * No-account local mode: the local store folded into an account at sign-in.
@@ -301,6 +302,22 @@ describe('mergeLocalInto', () => {
     const again = mergeLocalInto(account, local.toSnapshot());
     expect(again.folded).toBe(0);
     expect(JSON.stringify(account.toSnapshot())).toBe(once);
+  });
+});
+
+describe('adoptedInto', () => {
+  it('counts everything a merge took, folded or its own by design, and never a record that is not there', () => {
+    const local = seeded(SUITE_SEEDS), account = seeded(SUITE_SEEDS, 50);
+    const f = folderBy(local, (x) => folderApp(x.payload) === 'reminders');
+    for (const id of ['kept', 'gone']) local.put(reminder(id, f, firstSection(local, f.id), id), 2_000);
+    local.del('gone', 2_001);
+    local.put({ id: prefsId('suite'), type: 'pref', updated: 0, payload: { theme: 'dawn' } } as AnyRec, 9_000);
+    account.put({ id: prefsId('suite'), type: 'pref', updated: 0, payload: { theme: 'noon' } } as AnyRec, 100);
+    const were = local.toSnapshot().recs;
+    mergeLocalInto(account, local.toSnapshot());
+    expect([...adoptedInto(were, account.toSnapshot().recs)].sort()).toEqual(were.map((r) => r.id).sort());
+    const newer = were.map((r) => (r.id === 'kept' ? { ...r, updated: r.updated + 1e13 } : r));
+    expect(adoptedInto([...newer, { ...were[0]!, id: 'elsewhere' }], account.toSnapshot().recs)).toEqual(new Set(were.filter((r) => r.id !== 'kept').map((r) => r.id)));
   });
 });
 

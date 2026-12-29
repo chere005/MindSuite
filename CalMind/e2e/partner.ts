@@ -18,7 +18,16 @@ export async function sync(page: Page, token: string, changes: Rec[]) {
   return body.changes ?? [];
 }
 
-/** A partner whose reminders folder is shared with `page`'s account: the handshake the app makes. With `events`, their calendar too, holding those. */
+/** Another device's change to a record this account has, made on its latest version: `more` over its payload, or a delete. */
+export async function elsewhere(page: Page, token: string, id: string, more: Record<string, unknown> | null) {
+  const post = async (data: Record<string, unknown>) => (await (await page.request.post(API, { headers: { Authorization: `Bearer ${token}` }, data: { action: 'sync', ...data } })).json()) as { cursor: number; changes: Rec[]; unseen?: string[] };
+  const { cursor, changes } = await post({ cursor: 0, changes: [] });
+  const r = changes.find((c) => c.id === id)!;
+  const res = await post({ cursor, changes: [{ ...r, updated: Date.now(), deleted: more === null, payload: { ...r.payload, ...more } }] });
+  expect(res.unseen ?? []).toEqual([]);
+}
+
+/** A partner whose reminders folder is shared with `page`'s account: the handshake the app makes. With `events`, their calendar too, holding those. Their token and shared notes section, for a spec that writes there. */
 export async function partnerOf(browser: Browser, page: Page, user: string, events: Record<string, unknown>[] = []) {
   const context = await browser.newContext();
   const other = await context.newPage();
@@ -58,4 +67,5 @@ export async function partnerOf(browser: Browser, page: Page, user: string, even
   await sync(other, token, [noted, ...theirEvents, { ...record, updated: Date.now(), payload: { ...record.payload, ...more,
     sel: Object.fromEntries(Object.entries(sel).map(([who, one]) => [who, { ...one, ...more }])) } }]);
   await context.close();
+  return { token, notes: { folderId: theirs.id, sectionId: noted.id, folder: String(theirs.payload.name) } };
 }

@@ -250,7 +250,7 @@ function pa_login(array $cfg, array $in): never
 /** Would abuse_take() pass these rules now, without counting this look? */
 function abuse_peek(array $cfg, string $name, array $rules): bool
 {
-    $all = store_read($cfg, $cfg['data_dir'] . '/abuse-' . $name . '.json');
+    $all = store_read_rebuildable($cfg, $cfg['data_dir'] . '/abuse-' . $name . '.json');
     foreach ($rules as $r) {
         $recent = array_filter((array) ($all[$r['key']] ?? []), fn($t) => $t > time() - 3600);
         if (count($recent) >= $r['max']) { return false; }

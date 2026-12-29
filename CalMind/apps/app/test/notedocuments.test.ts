@@ -5,7 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { exportStore, notePartHash, SyncEngine, type AnyRec, type Rec, type Snapshot } from '@calmind/core';
+import { exportStore, notePartHash, salvageSnapshot, SyncEngine, type AnyRec, type Rec, type Snapshot } from '@calmind/core';
 
 // Note documents end to end on the device side (src/noteDocuments.ts, src/notePartCache.ts) against the REAL PHP API
 // on a scratch data dir and the shared sign-in fixture: a long Unicode note with a photo through save, offline
@@ -298,6 +298,28 @@ describe('review fixes', () => {
     const latest = (engine.all().find((r) => r.id === 'growing') as Rec<'note'>).payload.body;
     expect(latest.startsWith('59 58 57 ')).toBe(true);
     expect((back.recs.find((r) => r.id === 'growing') as Rec<'note'>).payload.body, 'the latest revision reloads whole').toBe(latest);
+  });
+
+  test('collection spares the parts a damaged copy names, and waits when what is stored cannot be read', async () => {
+    const big = Array.from({ length: 300_000 }, (_, i) => `${i}`).join(' '); // over 32 parts: enough to collect
+    const lost = `unsent ✓ ${'words '.repeat(3000)}`;
+    for (const [scope, others] of Object.entries({
+      'scope-damaged': (cut: string) => ({ read: async () => null, kept: async () => [cut] }),
+      'scope-refused': () => ({ read: async () => { throw new Error('refused'); } }),
+    })) {
+      let raw = '';
+      const write = async (text: string) => { raw = text; };
+      const before = new SyncEngine();
+      before.put(note('unsent', lost));
+      await nd.saveNoteSnapshot(scope, before.toSnapshot(), { write });
+      const cut = raw.slice(0, -3); // damaged, moved aside; the app went on with another store
+      const after = new SyncEngine();
+      after.put(note('other', big));
+      await nd.saveNoteSnapshot(scope, after.toSnapshot(), { write, ...others(cut) });
+      const rec = salvageSnapshot(cut).recs[0]!;
+      const back = await nd.decodeNoteSnapshot(scope, JSON.stringify({ cursor: 0, recs: [rec], dirty: ['unsent'], noteDocuments: 1 }));
+      expect((back.recs[0] as Rec<'note'>).payload.body, scope).toBe(lost);
+    }
   });
 
   test('typing at the end of a long note re-hashes only the last part, and a title edit none', async () => {

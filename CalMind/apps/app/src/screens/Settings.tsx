@@ -144,6 +144,14 @@ export function Settings({ onClose }: { onClose: () => void }) {
   // core's; this is only the hand-off to the platform.
   // Notes' attachments go in with their bytes, where this app's store holds them (MealMind's has none): a photo
   // named only by hash is not a copy of anything. A part that cannot be read fails the export rather than drop it.
+  const { damagedNote, beforeSignOut } = store as typeof store & { damagedNote?: string | null; beforeSignOut?: () => Promise<string | null> };
+  const [signOutLoss, setSignOutLoss] = useState('');
+  // Gone when the store would say it again rather than sign out (signoutwarn.ts).
+  useEffect(() => {
+    if (!signOutLoss) return;
+    const over = setTimeout(() => setSignOutLoss(''), 30_000);
+    return () => clearTimeout(over);
+  }, [signOutLoss]);
   const exportAttachments = (store as typeof store & { exportAttachments?: () => Promise<ExportAttachment[]> }).exportAttachments;
   const exportData = () => {
     setErr('');
@@ -202,6 +210,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <View style={[s.statusDot, { backgroundColor: look.color }]} />
             <Text style={s.statusText}>{look.text}</Text>
           </View>
+          {!!damagedNote && <Text testID="damaged-note" style={s.statusText}>{damagedNote}</Text>}
           {sharedTrouble === true && <Pill testID="dismiss-shared-trouble" label="Dismiss" onPress={dismissSharedTrouble} />}
           {refusedNotes[0] && (
             <Pressable
@@ -368,10 +377,14 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <Pill
               label={SIGN_OUT}
               onPress={async () => {
+                // Edits only this window holds are named first; pressed again soon after, it leaves without them.
+                const lost = await beforeSignOut?.();
+                if (lost) { setSignOutLoss(lost); return; }
                 if (session) void logout(session);
                 await signOut();
               }}
             />
+            {signOutLoss !== '' && <Text testID="signout-loss" style={s.statusText}>{signOutLoss}</Text>}
           </View>
           )}
           {shared || localMode ? null : !deleteConfirm ? (

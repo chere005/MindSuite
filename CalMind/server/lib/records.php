@@ -182,7 +182,9 @@ function rs_seq_note(string $file, int $seq): void
 /**
  * Run $fn(RecordSet) as a read-modify-write over every OTHER user's store
  * (any space) that holds a record of $type. Account deletion uses it to take
- * the deleted name out of everyone's share record.
+ * the deleted name out of everyone's share record. A store that is damaged is
+ * left as it is, logged, and passed over: one account's bad file must not stop
+ * another account's deletion halfway.
  */
 function rs_each_with_type(array $cfg, string $type, string $exceptUser, callable $fn): void
 {
@@ -190,7 +192,9 @@ function rs_each_with_type(array $cfg, string $type, string $exceptUser, callabl
         $q = rs_pdo($cfg)->prepare('SELECT DISTINCT space, owner FROM rs_records WHERE type = ? AND owner <> ?');
         $q->execute([$type, $exceptUser]);
         foreach ($q->fetchAll(PDO::FETCH_NUM) as [$space, $owner]) {
-            rs_sql_tx($cfg, (string) $space, (string) $owner, $fn);
+            rs_sql_tx($cfg, (string) $space, (string) $owner, function (RecordSet $rs) use ($fn, $type) {
+                if (rs_readable($rs, $type)) { $fn($rs); }
+            });
         }
         return;
     }
@@ -199,12 +203,32 @@ function rs_each_with_type(array $cfg, string $type, string $exceptUser, callabl
     // chef-x), and the walk never needs it. The lock is the file's own name,
     // which is exactly the name handle_sync locks it under.
     $mine = array_map(fn($s) => records_file($cfg, $exceptUser, $s), array_merge([''], SYNC_SPACES));
+    store_key($cfg); // a broken data key is every store, never one bad file
     foreach (glob($cfg['data_dir'] . '/records-*.json') ?: [] as $file) {
         if (in_array($file, $mine, true)) { continue; }
-        rs_json_tx($cfg, $file, basename($file, '.json'), function (JsonRecordSet $rs) use ($fn, $type) {
+        with_lock($cfg, basename($file, '.json'), function () use ($cfg, $file, $fn, $type) {
+            try {
+                $rs = JsonRecordSet::open($cfg, $file);
+            } catch (StoreDamaged $e) {
+                error_log('calmind ' . $e->getMessage() . '; passed over');
+                return;
+            }
             if ($rs->missing() || $rs->all($type) === []) { return; }
             $fn($rs);
+            $rs->commit();
         });
+    }
+}
+
+/** Can every row of $type be read? Says in the log when not. */
+function rs_readable(RecordSet $rs, string $type): bool
+{
+    try {
+        $rs->all($type);
+        return true;
+    } catch (StoreDamaged $e) {
+        error_log('calmind ' . $e->getMessage() . '; passed over');
+        return false;
     }
 }
 
@@ -271,8 +295,11 @@ final class JsonRecordSet implements RecordSet
         // it always has: on its first sync.
         $plain  = $exists && (string) @file_get_contents($file, false, null, 0, 5) !== 'ENC1:';
         $db     = store_read($cfg, $file);
-        return new self($cfg, $file, (int) ($db['seq'] ?? 0),
-            is_array($db['recs'] ?? null) ? $db['recs'] : [], $exists, $plain);
+        // A file with no `recs` is damage, not an account with no records: every write puts one there, even an empty one.
+        if ($exists && !is_array($db['recs'] ?? null) && is_file($file)) {
+            throw new StoreDamaged('records: ' . basename($file) . ' holds no records (damaged)');
+        }
+        return new self($cfg, $file, (int) ($db['seq'] ?? 0), $db['recs'] ?? [], $exists, $plain);
     }
 
     public function missing(): bool { return !$this->exists; }
@@ -544,7 +571,7 @@ final class SqlRecordSet implements RecordSet
         $json = $bin === false || strlen($bin) < 28 ? false
             : openssl_decrypt(substr($bin, 28), 'aes-256-gcm', $this->key, OPENSSL_RAW_DATA,
                 substr($bin, 0, 12), substr($bin, 12, 16), $this->aad($id));
-        if ($json === false) { throw new RuntimeException('records: a stored payload will not decrypt (wrong key, moved or damaged)'); }
+        if ($json === false) { throw new StoreDamaged('records: a stored payload will not decrypt (wrong key, moved or damaged)'); }
         return json_decode($json, true);
     }
 }

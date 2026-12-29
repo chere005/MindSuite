@@ -9,7 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, widgetOwed, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, recLabel, refusalSummary, remoteTick, shareOf, sharedRecolored, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Shared, type Snapshot } from '@calmind/core';
+import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, widgetOwed, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, adoptedInto, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, copyPrefix, recLabel, refusalSummary, remoteTick, shareOf, sharedEdit, sharedRecolored, salvageSnapshot, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Shared, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads, setOwnPushToken } from './api';
 import { useOnDayChange } from './today';
 import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold, setFeedState, shareSessionWithWidget } from './watch';
@@ -19,9 +19,11 @@ setOwnPushToken(() => pushToken()?.token);
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
 import { SharedWrites, type SharedTrouble } from './sharedwrites';
-import { accountOptional, damagedKey, localSnapshotKey, snapshotKey, snapshotOwner } from './accountmode';
+import { accountOptional, localSnapshotKey, snapshotKey, snapshotOwner } from './accountmode';
 import { checkDocumentNote, checkInlineNote, copyNoteAttachments, decodeNoteSnapshot, documentNoteForSync, documentSyncTransport, exportNoteAttachments, hydrateDocumentNote, NoteSnapshotHeld, noteDocumentsAvailable, repairRestoredNote, saveNoteSnapshot, type ExportedAttachment } from './noteDocuments';
 import { deleteNoteParts } from './notePartCache';
+import { DAMAGED_OVER, damagedCopies, damagedLine, dropDamaged, dropSpent, isSpent, makeRoom, owedIn, setAside } from './damagedcache';
+import { owedName, wasWarned } from './signoutwarn';
 
 /**
  * Storage is per-INSTANCE, because on the web it is per-ORIGIN and prod, test
@@ -66,7 +68,11 @@ async function storedNoteSnapshot(key: string, raw: string | null): Promise<Snap
 
 /** Write a snapshot with its note parts, then collect the parts nothing names any more (noteDocuments.ts). */
 async function writeNoteSnapshot(key: string, snapshot: Snapshot): Promise<void> {
-  await saveNoteSnapshot(key, snapshot, { write: (raw) => AsyncStorage.setItem(key, raw), read: () => AsyncStorage.getItem(key) });
+  await saveNoteSnapshot(key, snapshot, {
+    write: (raw) => AsyncStorage.setItem(key, raw),
+    read: () => AsyncStorage.getItem(key),
+    kept: async () => Promise.all((await damagedCopies(key, AsyncStorage)).map(async (k) => await AsyncStorage.getItem(k) ?? '')),
+  });
 }
 
 /**
@@ -130,8 +136,12 @@ async function adoptLegacySession(): Promise<void> {
   if (s.serverUrl !== defaultServerUrl()) return;
   await AsyncStorage.setItem(SESSION_KEY, raw).catch(() => {});
   // Not gated by holdAccountRef (that is per session and set later, by
-  // openAccountCache). It cannot write over unread bytes anyway: a refused
-  // read of the legacy key writes nothing.
+  // openAccountCache). Only where this instance has no snapshot yet: the legacy
+  // key is never removed, so after a sign-out this runs again, and it used to
+  // put the old copy over a newer one holding edits not yet sent. A read
+  // storage refused is not "none".
+  const have = await AsyncStorage.getItem(snapKey(s.username)).catch(() => undefined);
+  if (have !== null) return;
   const snap = await AsyncStorage.getItem(legacySnapKey(s.username)).catch(() => null);
   if (snap !== null) await AsyncStorage.setItem(snapKey(s.username), snap).catch(() => {});
 }
@@ -165,29 +175,65 @@ async function forgetSession(): Promise<void> {
   }
 }
 
+/** `damaged`: the line to show for damaged bytes (damagedcache.ts). `raw`: those bytes, `snap` being what was read out of them. */
+type CachedSnapshot = { snap: Snapshot | null; unreadable: boolean; damaged: string | null; raw?: string };
+
 /**
- * A cached account snapshot (mine or MealMind's space). Bytes that will not
- * parse are a damaged cache: dropped, at the cost of a resync, never a login
- * and never the app (see the boot effect). A read storage REFUSED is not that.
- * The bytes may be fine and may hold edits the server never received, so it
- * comes back `unreadable` and the caller holds every write to that key rather
- * than save the engine it started empty over them (e2e/snapfirst.spec.ts).
+ * A cached account snapshot (mine or MealMind's space). A read storage REFUSED
+ * is not an empty one: the bytes may be fine and may hold edits the server
+ * never received, so it comes back `unreadable` and the caller holds every
+ * write to that key rather than save the engine it started empty over them
+ * (e2e/snapfirst.spec.ts).
+ *
+ * Bytes that will not parse, or are not a snapshot, never cost a login and
+ * never the app (see the boot effect) — but they may hold unsent edits too, so
+ * they are moved aside whole and what can still be read of them opens. When
+ * they cannot be moved they are held just the same, and it still opens
+ * (e2e/corruptboot.spec.ts).
  */
-async function readCachedSnapshot(key: string, notes = true): Promise<{ snap: unknown; unreadable: boolean }> {
+async function readCachedSnapshot(key: string, notes = true): Promise<CachedSnapshot> {
   let raw: string | null;
   try {
     raw = await AsyncStorage.getItem(key);
   } catch {
-    return { snap: null, unreadable: true };
+    return { snap: null, unreadable: true, damaged: null };
   }
-  try {
-    return { snap: !raw ? null : notes ? await decodeNoteSnapshot(key, raw) : JSON.parse(raw), unreadable: false };
-  } catch (e) {
-    // An unsent note whose text part this device cannot read: the snapshot is the only copy of that edit, so it is
-    // held exactly like a read storage refused (noteDocuments.ts decodeNoteSnapshot), never dropped as damage.
-    return { snap: null, unreadable: e instanceof NoteSnapshotHeld };
+  if (!raw) return { snap: null, unreadable: false, damaged: null };
+  const parsed = parseSnapshot(raw);
+  if (parsed.kind === 'ok') {
+    try {
+      return { snap: notes ? await decodeNoteSnapshot(key, raw) : parsed.snap, unreadable: false, damaged: null };
+    } catch (e) {
+      // An unsent note whose text part this device cannot read: the snapshot is the only copy of that edit, so it is
+      // held exactly like a read storage refused (noteDocuments.ts decodeNoteSnapshot), never dropped as damage.
+      if (e instanceof NoteSnapshotHeld) return { snap: null, unreadable: true, damaged: null };
+    }
   }
+  const copied = await setAside(key, raw, AsyncStorage, Date.now()) !== null;
+  const held = { unreadable: !copied, raw };
+  const snap = await salvaged(key, raw);
+  // MealMind's space is never written from here, so nothing in it is unsent.
+  if (!notes) return { ...held, snap: { ...snap, dirty: [] }, damaged: damagedLine(0, copied) };
+  return { ...held, snap, damaged: damagedLine(owedIn(raw) ? snap.dirty.length : 0, copied) };
 }
+
+/** What can be read of damaged bytes (core), with the notes' texts. A note whose text is gone stays in the copy only. */
+async function salvaged(key: string, raw: string): Promise<Snapshot> {
+  const snap = salvageSnapshot(raw);
+  const recs: AnyRec[] = [];
+  for (const rec of snap.recs) {
+    const one = JSON.stringify({ cursor: 0, recs: [rec], dirty: [rec.id], noteDocuments: 1 });
+    recs.push(...await decodeNoteSnapshot(key, one).then((s) => s.recs, () => []));
+  }
+  const live = new Set(recs.map((r) => r.id));
+  return { ...snap, recs, dirty: snap.dirty.filter((id) => live.has(id)) };
+}
+
+/** The records read out of damaged bytes of `key` that `engine` holds, as new or newer. */
+const savedFrom = (key: string, engine: SyncEngine) => async (raw: string): Promise<Set<string>> => {
+  const here = new Map(engine.toSnapshot().recs.map((r) => [r.id, r.updated]));
+  return new Set((await salvaged(key, raw)).recs.filter((r) => (here.get(r.id) ?? -1) >= r.updated).map((r) => r.id));
+};
 
 // 'refused' is not a kind of offline: the connection is fine and the server
 // answered. One record is simply too big to store, and it is still sitting
@@ -205,6 +251,10 @@ type Store = {
   syncState: SyncState;
   /** This device could not write its local copy — a reload would lose work. */
   persistFailed: boolean;
+  /** Saved lists on this device were damaged and moved aside: the line saying so, for this launch. */
+  damagedNote: string | null;
+  /** Edits a sign-out would lose, in one line (null: none, or just said: go ahead). Tries to save and send them first. */
+  beforeSignOut: () => Promise<string | null>;
   /** Names of records the server refused, so a warning can name them. */
   refusedLabels: string[];
   /** Refused notes can be opened directly from Settings so the user can fix them. */
@@ -237,7 +287,7 @@ type Store = {
   sharedRecs: AnyRec[];
   /** Those two, for core: `pulled` once the server has answered, until when a shared folder may only be late. */
   shared: Shared;
-  sharedPut: (rec: AnyRec) => Promise<void>;
+  sharedPut: (rec: AnyRec, made?: AnyRec) => Promise<boolean>;
   /** MealMind's records — the same account's `chef` space, see CHEF_SPACE.
    *  Drawn by Notes under the chef's hat, READ-ONLY: there is no write path
    *  into that space from here (the owner, 2026-09-15: "disable editing MealMind
@@ -270,6 +320,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [chefRecs, setChefRecs] = useState<AnyRec[]>([]);
   const [syncState, setSyncState] = useState<SyncState>('idle');
   const [persistFailed, setPersistFailed] = useState(false);
+  const [damagedNote, setDamagedNote] = useState<string | null>(null);
+  /** The last save of my own snapshot failed (or its key is held): edits still unsent are in memory only. */
+  const mineUnsavedRef = useRef(false);
+  /** Whose records engineRef holds. A save for anybody else would write one account's store, or an empty one, over another's. */
+  const ownerRef = useRef<string | null>(null);
+  /** This account may still have damaged copies: looked at after a sync, until those left hold something nobody read. */
+  const damagedLeftRef = useRef(false);
+  const signOutToldRef = useRef<{ owed: string; at: number } | null>(null);
   /** The names of records the server refused, for a message that can point. */
   const [refusedLabels, setRefusedLabels] = useState<string[]>([]);
   const [refusedNotes, setRefusedNotes] = useState<{ id: string; label: string }[]>([]);
@@ -308,8 +366,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    *  retries) and, once one reads, merges it in and lifts the hold; failing
    *  that, the next launch reads them again. The one other writer of the
    *  account key, adoptLegacySession, runs before this is set and only writes
-   *  bytes it did read. */
-  const holdAccountRef = useRef({ mine: false, chef: false });
+   *  bytes it did read. `opened`: held damaged bytes whose readable part this
+   *  engine started from, so it is not merged in a second time. */
+  const holdAccountRef = useRef<{ mine: boolean; chef: boolean; opened?: string; chefOpened?: string }>({ mine: false, chef: false });
   /** syncSoon, for persistNow (declared before it): held edits merged back in
    *  are dirty and owed to the server now, not at the next 30 s poll. */
   const syncSoonRef = useRef<() => void>(() => {});
@@ -367,7 +426,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // encodes and hashes its text, and one queued per keystroke fell further
   // and further behind the typing.
   const queuedPersist = useRef<{ user: string; engine: SyncEngine; chef: SyncEngine; hold: unknown } | null>(null);
+  /** Damaged copies with nothing left in them but what `engine` holds: gone, for the room or because the server has it all. */
+  const dropSpentCopies = useCallback((key: string, engine: SyncEngine) => dropSpent(key, AsyncStorage, savedFrom(key, engine)), []);
+  /**
+   * Damaged lists there was no room to copy, held at their own key: once a sync has left nothing to send and every record
+   * they owed came out of them, they are spent like a copy (dropSpent), and the next save goes over them. MealMind's are
+   * never written here, so they owe nothing once its records are pulled.
+   */
+  const releaseHeld = useCallback(async (user: string, engine: SyncEngine) => {
+    const hold = holdAccountRef.current;
+    const still = async (key: string, raw: string | undefined) => raw !== undefined && await AsyncStorage.getItem(key).catch(() => null) === raw;
+    const mine = hold.mine && !(await still(snapKey(user), hold.opened) && await isSpent(hold.opened!, savedFrom(snapKey(user), engine)));
+    const chef = hold.chef && !(lastChefOk.current && await still(chefSnapKey(user), hold.chefOpened));
+    if (holdAccountRef.current !== hold || (mine === hold.mine && chef === hold.chef)) return;
+    holdAccountRef.current = { ...hold, mine, chef };
+    if (!mine && !chef) await AsyncStorage.removeItem(snapRefusedKey(user)).catch(() => {});
+  }, []);
   const persistNow = useCallback((user: string) => {
+    if (ownerRef.current !== user) return persistQueue.current;
     // A failure here used to be swallowed whole. It is the quietest kind of
     // loss there is: everything keeps working, and then a reload comes back
     // to yesterday. Storage refuses for ordinary reasons — a full quota, a
@@ -387,7 +463,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       persistQueue.current = persistQueue.current.then(async () => {
         started();
         if (holdLocalRef.current) { setPersistFailed(true); return; }
-        const ok = await writeNoteSnapshot(localKey(), engine.toSnapshot()).then(() => true, () => false);
+        const save = () => writeNoteSnapshot(localKey(), engine.toSnapshot()).then(() => true, () => false);
+        const ok = await save() || await makeRoom(async () => (await dropSpentCopies(localKey(), engine)).gone, save, AsyncStorage);
         setPersistFailed(!ok);
       });
       return persistQueue.current;
@@ -414,15 +491,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ]);
         let merged = false;
         if (mine && !mine.unreadable) {
-          if (mine.snap) engine.mergeSnapshot(mine.snap as never);
+          // Not a plain merge: this engine has synced and been edited meanwhile (core's recover).
+          if (mine.snap && !(mine.raw !== undefined && mine.raw === queuedHold.opened)) engine.recover(mine.snap);
+          damagedLeftRef.current ||= !!mine.damaged;
+          if (mine.damaged && holdAccountRef.current === queuedHold) setDamagedNote(mine.damaged);
           merged = true;
         }
         if (chef && !chef.unreadable) {
-          if (chef.snap) chefEngine.mergeSnapshot(chef.snap as never);
+          if (chef.snap) chefEngine.mergeSnapshot(chef.snap);
+          if (chef.damaged && holdAccountRef.current === queuedHold) setDamagedNote((was) => was ?? chef.damaged);
           merged = true;
         }
         if (merged) {
-          held = { mine: !!mine?.unreadable, chef: !!chef?.unreadable };
+          held = { mine: !!mine?.unreadable, chef: !!chef?.unreadable, opened: queuedHold.opened, chefOpened: queuedHold.chefOpened };
           const current = holdAccountRef.current === queuedHold;
           if (current) holdAccountRef.current = held;
           if (!held.mine && !held.chef) {
@@ -434,11 +515,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
       const now = held;
-      const results = await Promise.allSettled([
+      const save = () => Promise.allSettled([
         now.mine ? Promise.reject(new Error('held: unread snapshot')) : writeNoteSnapshot(snapKey(user), snapshot),
         now.chef ? Promise.reject(new Error('held: unread snapshot')) : AsyncStorage.setItem(chefSnapKey(user), chefSnapshot),
       ]);
+      let results = await save();
+      // Refused for want of room, perhaps: the damaged copies are the first thing to spare it.
+      if ((!now.mine && results[0].status === 'rejected') || (!now.chef && results[1].status === 'rejected')) {
+        await makeRoom(
+          async () => (await Promise.all([dropSpentCopies(snapKey(user), engine), dropSpentCopies(chefSnapKey(user), chefEngine)])).flatMap((f) => f.gone),
+          async () => { results = await save(); return now.mine || results[0].status === 'fulfilled'; }, AsyncStorage);
+      }
       setPersistFailed(results.some((result) => result.status === 'rejected'));
+      if (engineRef.current === engine) mineUnsavedRef.current = results[0]?.status === 'rejected';
       // Signed in from local mode and the merged snapshot did not reach disk
       // then: this one holds the merge, so the local copy may go now.
       if (pendingLocalClearRef.current && results[0]?.status === 'fulfilled') {
@@ -448,7 +537,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // MealMind's snapshot under its own key, on the same terms: a failure
     // here is the same silent loss and is said the same way.
     return persistQueue.current;
-  }, [refresh]);
+  }, [refresh, dropSpentCopies]);
 
   // The partner's lists: the pulled copy with my unsettled writes laid over it
   // (see sharedwrites.ts). The transport reads the session at call time.
@@ -456,14 +545,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   if (!sharedWrites.current) {
     sharedWrites.current = new SharedWrites<AnyRec, PartnerBadge>(
       {
-        put: async (partner, record) => {
+        put: async (partner, record, base) => {
           const s = sessionRef.current;
           if (!s) throw new Error('signed out');
           const documents = await noteDocumentsAvailable(s);
           if (!documents && checkInlineNote(record) === 'bad_document') throw new Error('The server does not support note attachments yet.');
           const next = documents ? await documentNoteForSync(snapKey(snapshotOwner(s)), s, record) : record;
-          await apiPost(s.serverUrl, { action: 'shared_put', partner, record: next, ...(documents ? { note_documents: 1 } : {}) }, s.token);
+          // The note this one is the other version of: its parts are only there.
+          const of = record.type === 'note' && sharedWrites.current!.view().find((r) => record.id.startsWith(copyPrefix(r.id)));
+          const reply = await apiPost<{ unseen?: string[]; changes?: AnyRec[] }>(s.serverUrl,
+            { action: 'shared_put', partner, record: next, base, ...(of ? { copy_of: of.id } : {}), ...(documents ? { note_documents: 1 } : {}) }, s.token);
+          const theirs = reply.unseen?.includes(record.id) ? reply.changes?.find((r) => r.id === record.id) : undefined;
+          return theirs && documents && !theirs.deleted ? hydrateDocumentNote(snapKey(snapshotOwner(s)), s, theirs, partner) : theirs;
         },
+        merge: sharedEdit,
         pull: async () => {
           const s = sessionRef.current;
           if (!s) throw new Error('signed out');
@@ -505,8 +600,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     sessionRef.current = null;
     engineRef.current = new SyncEngine();
     chefRef.current = new SyncEngine();
+    ownerRef.current = null;
+    damagedLeftRef.current = false;
+    signOutToldRef.current = null;
     setHydratedBoth(false);
     holdAccountRef.current = { mine: false, chef: false };
+    mineUnsavedRef.current = false;
+    setDamagedNote(null);
     setSessionState(null);
     setRecs([]);
     setChefRecs([]);
@@ -530,7 +630,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    *
    * Bytes that will not parse are the only copy there is, so they are moved
    * aside before an empty store is saved over the key; if they cannot be read
-   * or moved, local writes are HELD and the device says it cannot save.
+   * or moved, local writes are HELD and the device says it cannot save. Every
+   * record that can still be read out of them is opened: nothing else has it.
    */
   const enterLocal = useCallback(async () => {
     const key = localKey();
@@ -549,12 +650,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return { kind: 'damaged' } as const;
       });
     holdLocalRef.current = false;
+    let snap = parsed.kind === 'ok' ? parsed.snap : null;
     if (parsed.kind === 'damaged') {
-      const moved = !unreadable && raw !== null
-        && await AsyncStorage.setItem(damagedKey(key, Date.now()), raw).then(() => true, () => false);
-      if (!moved) holdLocalRef.current = true;
+      if (unreadable || raw === null || !(await setAside(key, raw, AsyncStorage, Date.now()))) holdLocalRef.current = true;
+      if (!unreadable && raw !== null) {
+        snap = await salvaged(key, raw);
+        setDamagedNote(damagedLine(0, !holdLocalRef.current));
+      }
     }
-    engineRef.current = SyncEngine.fromSnapshot(parsed.kind === 'ok' ? parsed.snap : null);
+    engineRef.current = SyncEngine.fromSnapshot(snap);
+    ownerRef.current = LOCAL_USER;
     // TODO(local mode): CalMind reads MealMind's recipes from the account's
     // `chef` space; with no account there is none. A later build can read
     // MealMind's LOCAL store on the device through a shared App Group instead.
@@ -686,6 +791,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // deliberately quiet — see above
         lastChefOk.current = false;
       }
+      if (sessionRef.current === s && (holdAccountRef.current.mine || holdAccountRef.current.chef) && !engine.hasPending()) await releaseHeld(snapshotOwner(s), engine);
+      // All of it is on the server: a damaged copy with nothing more in it has done its work.
+      if (sessionRef.current === s && damagedLeftRef.current && !holdAccountRef.current.mine && !engine.hasPending()) {
+        damagedLeftRef.current = false;
+        const left = await Promise.all([dropSpentCopies(snapKey(snapshotOwner(s)), engine), dropSpentCopies(chefSnapKey(snapshotOwner(s)), recipes)]);
+        // Local mode's own damaged copies, on the same terms: its lists were taken into this account at sign-in.
+        if (OPTIONAL) await dropSpent(localKey(), AsyncStorage, async (raw) => adoptedInto((await salvaged(localKey(), raw)).recs, engine.toSnapshot().recs));
+        if (sessionRef.current === s && left.every((l) => l.left === 0)) setDamagedNote((was) => (was ? DAMAGED_OVER : was));
+      }
     } catch (e) {
       if (sessionRef.current !== s) return;
       lastSyncOk.current = false;
@@ -699,6 +813,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // syncNow()`) AND left the dead session on disk to be restored on the
         // next launch. Clearing memory is what actually signs you out; the
         // disk copy is a cache.
+        // Edits storage refused so far exist in this engine alone: one more try to save them for the next sign-in.
+        if (mineUnsavedRef.current && engine.toSnapshot().dirty.length > 0) await persistNow(snapshotOwner(s));
         await forgetSession();
         clearSession();
         setSessionEnded(true);
@@ -722,7 +838,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         syncAgain.current = false;
       }
     }
-  }, [refresh, persistNow, pullShared, afterAccount]);
+  }, [refresh, persistNow, pullShared, afterAccount, dropSpentCopies, releaseHeld]);
 
   // Every caller fires this and forgets it (`void sharedPut(...)`). The write
   // is drawn at once and sent in order; a refusal (sharing ending a moment
@@ -730,9 +846,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // still queued for the partner and says it was not saved. A lost reply pauses the queue and re-pulls before deciding.
   // The re-read also drops rows that are no longer
   // ours to touch. No retry and nothing stored: see sharedwrites.ts.
-  const sharedPut = useCallback(async (rec: AnyRec) => {
-    if (!sessionRef.current || !sharedPartner) return;
-    await sharedWrites.current!.put(sharedPartner, rec);
+  // `made`: the version it was made on, where that is not the one drawn now. Answers whether it landed.
+  const sharedPut = useCallback(async (rec: AnyRec, made?: AnyRec) => {
+    if (!sessionRef.current || !sharedPartner) return false;
+    return sharedWrites.current!.put(sharedPartner, rec, made);
   }, [sharedPartner]);
 
   const syncSoon = useCallback(() => {
@@ -886,11 +1003,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!target) return;
       let snap: Snapshot | null = null;
       try {
-        snap = ev.key === chefSnapKey(user) ? JSON.parse(ev.newValue) as Snapshot : await storedNoteSnapshot(ev.key!, ev.newValue);
+        const parsed = parseSnapshot(ev.newValue);
+        if (parsed.kind !== 'ok') return;
+        snap = ev.key === chefSnapKey(user) ? parsed.snap : await storedNoteSnapshot(ev.key!, ev.newValue);
       } catch {
-        return; // a corrupt snapshot is a cache problem, not a merge input
+        return; // damaged bytes are not a merge input; this tab's next save writes its own whole copy
       }
-      if (sessionRef.current !== s || (!s && !localRef.current) || !snap || !Array.isArray(snap.recs)) return;
+      if (sessionRef.current !== s || (!s && !localRef.current) || !snap) return;
       if (target.mergeSnapshot(snap)) {
         refresh();
         persistNow(user); // the union, so a reload right now loses neither tab
@@ -909,7 +1028,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    */
   const openAccountCache = useCallback(async (owner: string) => {
     const [mine, chef] = await Promise.all([readCachedSnapshot(snapKey(owner)), readCachedSnapshot(chefSnapKey(owner), false)]);
-    holdAccountRef.current = { mine: mine.unreadable, chef: chef.unreadable };
+    holdAccountRef.current = { mine: mine.unreadable, chef: chef.unreadable, opened: mine.unreadable ? mine.raw : undefined, chefOpened: chef.unreadable ? chef.raw : undefined };
     if (mine.unreadable || chef.unreadable) {
       setPersistFailed(true);
       // Counted across launches, so a refusal that never clears can be told
@@ -921,8 +1040,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } else {
       await AsyncStorage.removeItem(snapRefusedKey(owner)).catch(() => {});
     }
-    engineRef.current = SyncEngine.fromSnapshot(mine.snap as never);
-    chefRef.current = SyncEngine.fromSnapshot(chef.snap as never);
+    engineRef.current = SyncEngine.fromSnapshot(mine.snap);
+    chefRef.current = SyncEngine.fromSnapshot(chef.snap);
+    ownerRef.current = owner;
+    damagedLeftRef.current = true;
+    mineUnsavedRef.current = mine.unreadable;
+    setDamagedNote(mine.damaged ?? chef.damaged);
     // The cache is as fresh as the sync that last landed for this account, in any earlier launch.
     syncedAtRef.current = Number(await AsyncStorage.getItem(syncedAtKey(owner)).catch(() => null)) || null;
   }, []);
@@ -989,8 +1112,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // read was this same bug one layer in. A corrupt snapshot threw here,
       // signIn threw, and Login showed 'something went wrong' every single
       // time, forever, because the bad bytes are still on disk. You could
-      // never sign in on that device again. It is a cache; drop it
-      // (openAccountCache; a REFUSED read is held, not dropped).
+      // never sign in on that device again. They are moved aside instead
+      // (openAccountCache; a REFUSED read is held).
       await openAccountCache(owner);
       if (OPTIONAL) await adoptLocal(owner, localSnap, keepLocal);
       setHydratedBoth(engineRef.current.toSnapshot().cursor > 0);
@@ -1000,6 +1123,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           // above, the local records are never left in limbo.
           await forgetSession();
           engineRef.current = localEngine;
+          ownerRef.current = LOCAL_USER;
           chefRef.current = new SyncEngine();
           setHydratedBoth(true);
           localRef.current = true;
@@ -1042,7 +1166,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [recs]);
 
 
+  /**
+   * Unsent edits survive a sign-out in the saved snapshot and are sent at the
+   * next sign-in. When this device could not save it they are in memory only,
+   * and the sign-out ends them: save and send them if that works now, and say
+   * how many are left if not. Asked BEFORE the token is revoked. Pressed again
+   * soon after being told, with nothing changed, it goes ahead (signoutwarn.ts).
+   */
+  const beforeSignOut = useCallback(async (): Promise<string | null> => {
+    const s = sessionRef.current;
+    const owed = () => engineRef.current.toSnapshot().dirty.length;
+    const told = () => wasWarned(signOutToldRef.current, owedName(engineRef.current.toSnapshot()), Date.now());
+    if (!s || !mineUnsavedRef.current || owed() === 0 || told()) return null;
+    const until = Date.now() + 8_000;
+    void syncNow(); // or one already on its way, which this asks to run once more
+    while (syncing.current && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    // The server ended the session meanwhile: what could be saved was, and the engine here now is an empty one.
+    if (sessionRef.current !== s) return null;
+    await persistNow(snapshotOwner(s));
+    const n = owed();
+    if (sessionRef.current !== s || !mineUnsavedRef.current || n === 0) return null;
+    signOutToldRef.current = { owed: owedName(engineRef.current.toSnapshot()), at: Date.now() };
+    return `${n} change${n === 1 ? ' is' : 's are'} not saved or sent. Sign out again to lose ${n === 1 ? 'it' : 'them'}.`;
+  }, [syncNow, persistNow]);
+
   const signOut = useCallback(async () => {
+    if (!sessionRef.current) return; // already ended, by the server
     setSessionEnded(false);
     // This phone stops being woken for the account it is leaving. Best effort and not awaited past a moment: the
     // server also drops a device it has not heard from in 60 days, and a dead token on its first push.
@@ -1080,6 +1229,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         AsyncStorage.removeItem(snapKey(user)).catch(() => {}),
         deleteNoteParts(snapKey(user)).catch(() => {}),
         AsyncStorage.removeItem(chefSnapKey(user)).catch(() => {}),
+        dropDamaged(snapKey(user), AsyncStorage),
+        dropDamaged(chefSnapKey(user), AsyncStorage),
         AsyncStorage.removeItem(snapRefusedKey(user)).catch(() => {}),
       ]);
     }
@@ -1114,7 +1265,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       //
       // So each step is allowed to fail on its own terms: an unreadable
       // session means signed out, an unreadable snapshot means a fresh
-      // engine. Damaged data costs you a login, never the app.
+      // engine beside the bytes, kept. Damaged data costs you a login, never the app.
       try {
         await adoptLegacySession();
         const raw = await AsyncStorage.getItem(SESSION_KEY).catch(() => null);
@@ -1134,9 +1285,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         if (s) {
           const owner = snapshotOwner(s);
-          // The snapshot is a CACHE of what the server holds. Losing it
-          // costs a resync, which the sync below does anyway; one storage
-          // refused to read is held instead (openAccountCache).
+          // The snapshot is what the server holds plus whatever it has not
+          // been sent: one that is damaged is moved aside, one storage
+          // refused to read is held (openAccountCache).
           await openAccountCache(owner);
           // A local store still on disk beside a session: a sign-in from
           // local mode that did not finish. Finish it (a no-op if it had).
@@ -1373,7 +1524,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [sharedRecs, sharedPartner, sharedPartnerLabel]);
 
   return (
-    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
+    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed, damagedNote, beforeSignOut, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
       {children}
     </Ctx.Provider>
   );

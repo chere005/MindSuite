@@ -173,7 +173,7 @@ Public account deletion suspends sync and keeps the name reserved until cleanup 
 | `sync` | Bearer | The record round-trip — see below. |
 | `probe` | Bearer | `{ cursor, spaces: {space: head} }`: the sequence heads only, for an open client's "anything new?" check — see Probe below. |
 | `widget_pull` | Bearer | The iPhone widget's own records, read-only — see Widget pull below. |
-| `shared_pull` / `shared_put` | Bearer | Read/write the caller's share record. |
+| `shared_pull` / `shared_put` | Bearer | Read/write the caller's share record. `shared_put` takes `base` and `copy_of` — see Shared writes below. |
 | `spaces` | — | `{ spaces: [...] }` — the sync spaces this server knows. |
 | `health` | — | `{ mailWorker: "ok"\|"missing" }` — `missing` only when mail is enabled and no usable worker binary exists (set `php_bin` with `tools/server-config.sh`); no paths or config values. |
 | `recipe_fetch` | Bearer | Server-side fetch of a recipe URL (address-guarded). |
@@ -219,6 +219,8 @@ are unchanged; only their site-wide part was missing.
   last until the operator restores the file or deletes `caps-<endpoint>.json`, which resets the counters.
 - **Not `abuse_take()`.** That limiter is a sliding hour that keeps a row for every key it is asked about, refused ones
   included (`always`), and has no day window or site-wide key; widening it would change the 1.61.0 rules it serves.
+  A damaged `abuse-*.json` or `meetreq-ips.json` is logged and started over (`store_read_rebuildable()`): refusing would keep
+  everyone from signing in.
   `cap_take()` is fixed-window and all-or-nothing, and takes its own lock (`c+`; `with_file_lock()` opens `c`).
 - **Same answer.** A capped `meetreq_create` is
   the per-address 429 and words; a capped `meetreq_mail` is the per-account 429 and words. Whether a username exists changes
@@ -281,6 +283,11 @@ POST <base>/api/index.php    Authorization: Bearer <token>
   past the request's `cursor` and says something else is then not written: its id comes back in `unseen` (not a
   refusal), the stored version is in `changes`, and the client sends the merge. Without the field the later `updated`
   replaces the whole record.
+- **Shared writes**: `base` in a `shared_put` is the `updated` of the version the write was made on (`0`: none). When the
+  partner's stored version is newer and says something else, nothing is written: the reply is `200` with the id in
+  `unseen` and that version in `changes` (a deleted one with a null `payload`), and the client merges and sends again.
+  Without the field the later `updated` replaces the whole record. `copy_of` names the note a new note was copied from:
+  the copy may name the document parts that note names, if the partner shares that note with the caller.
 - **`rejected`** lists the ids the server refused, and **`rejectedWhy`** (an
   object, `{}` when empty) gives each one's reason from
   [`spec/protocol.json`](../spec/protocol.json) `rejectReasons`: `bad_id`,

@@ -84,8 +84,12 @@ export function sectionNameTaken(recs: AnyRec[], folderId: string, name: string,
 export function editReminderLine(p: Reminder, raw: string, today: string, now: string): Reminder {
   const line = raw.trim();
   if (!line) return p;
-  const [text, due, time] = parseWhenFromText(line, today, now);
-  return { ...p, text: text || line, due: due ?? p.due, time: time ?? p.time };
+  const [text, due, time, end, endDate] = parseWhenFromText(line, today, now);
+  const next = { ...p, text: text || line, due: due ?? p.due, time: time ?? p.time };
+  // A typed range ("2-3pm") left the words with its end: a reminder has nowhere to show one, so it is kept.
+  if (!end && !endDate) return next;
+  const was = reminderEnd(next, next.due ?? today);
+  return keepEnd(next, end ?? was.end, endDate ?? was.endDate);
 }
 
 /**
@@ -203,4 +207,35 @@ export function carryEnd(prevTime: string | null, prevEnd: string | null | undef
 export function carrySpan(prevDate: string, prevEndDate: string | null | undefined, newDate: string): string | null {
   const span = normalizeEndDate(prevDate, prevEndDate);
   return span ? shiftDate(newDate, dayDiff(prevDate, span), 'day') : null;
+}
+
+/** An event's two end fields. */
+export type EventEnd = { end: string | null; endDate: string | null };
+
+/**
+ * A reminder holding an end it cannot show (types.ts, Reminder.end), so the end
+ * is there again if this becomes an event. No end: no fields at all, the
+ * payload every reminder has always had.
+ */
+export function keepEnd(p: Reminder, end: string | null | undefined, endDate: string | null | undefined): Reminder {
+  const { end: _e, endDate: _d, endFrom: _f, ...rest } = p;
+  const span = p.due ? normalizeEndDate(p.due, endDate) : null;
+  if (!end && !span) return rest;
+  return { ...rest, ...(end ? { end } : {}), ...(span ? { endDate: span } : {}), endFrom: { date: p.due ?? '', time: p.time } };
+}
+
+/**
+ * The end a reminder kept, for an event starting on `date` at the reminder's
+ * time: as it was, or moved with the start (carryEnd, carrySpan) when that has
+ * moved since. A time taken away takes the end time with it, as in the editor.
+ */
+export function reminderEnd(p: Reminder, date: string): EventEnd {
+  if (!p.end && !p.endDate) return { end: null, endDate: null };
+  const from = p.endFrom ?? { date, time: p.time };
+  const end = from.time && !p.time ? null : carryEnd(from.time, p.end, p.time);
+  const endDate = carrySpan(from.date, p.endDate, date);
+  if (!end || !endDate || !from.time || !p.time) return { end, endDate };
+  // Both: the length in minutes, or 10pm to 1am the next day moved to 9am would end at noon a day late.
+  const at = mins(p.time) + dayDiff(date, endDate) * 1440 + mins(p.end!) - mins(from.time);
+  return { end, endDate: normalizeEndDate(date, shiftDate(date, Math.floor(at / 1440), 'day')) };
 }

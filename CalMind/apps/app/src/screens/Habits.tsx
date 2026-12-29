@@ -16,6 +16,7 @@ import {
   byRecOrd,
   dayShares,
   frequencyOf,
+  habitDetail,
   habitOnScheduleOn,
   monthGrid,
   moveHabit,
@@ -424,7 +425,7 @@ export function Habits() {
         title="Habits"
         copyMarkdown={() => viewMarkdown(pagerLabel, sections.map((sec) => ({
           name: sec.payload.name,
-          lines: habitsOf(sec.id).map((h) => ({ text: h.payload.name, chip: frequencyOf(h) === 'always' ? null : frequencyOf(h) })),
+          lines: habitsOf(sec.id).map((h) => ({ text: h.payload.name, chip: habitDetail(frequencyOf(h), days.filter((d) => ticked(h.id, d))) })),
         })))}
         picker={<SectionPick />}
       />

@@ -162,6 +162,17 @@ export function adoptionSnapshot(local: Snapshot): Snapshot {
 }
 
 /**
+ * Of a local store's records, the ids that need no keeping once it was merged into an account (`account`, its records,
+ * deleted ones too): each is there as new or newer, or is one adoptionSnapshot never takes, or a setting, where the
+ * account's own stands.
+ */
+export function adoptedInto(local: readonly AnyRec[], account: readonly AnyRec[]): Set<string> {
+  const there = new Map(account.map((r) => [r.id, r.updated]));
+  return new Set(local.filter((r) => r.deleted || ACCOUNT_ONLY.has(r.type)
+    || (r.type === 'pref' ? there.has(r.id) : (there.get(r.id) ?? -1) >= r.updated)).map((r) => r.id));
+}
+
+/**
  * What makes a container a STARTER, for matching one store's against the
  * other's: the flag where the flag is the identity (shopping, pantry, the
  * ride-along folder), otherwise the starter's own name in the right app. A

@@ -22,7 +22,7 @@
  * project keeps finding are the ones nothing announces.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { SESSION_KEY } from './port';
+import { SESSION_KEY, snapshotKey } from './port';
 import { enroll, expectSignedOut } from './account';
 
 /**
@@ -86,4 +86,74 @@ test('offline, a refused delete must still not sign you back in', async ({ page 
   // Before the fix this showed the account: tab bar visible, snapshot loaded.
   await expectSignedOut(page);
   await expect(page.getByTestId('tab-reminders')).toBeHidden();
+});
+
+test('Sign out names the edits it would lose, and goes on the second press', async ({ page }) => {
+  test.setTimeout(90_000);
+  const user = await signup(page);
+  // The account's own lists first; after that nothing can be sent, and this device cannot save them.
+  await expect.poll(() => page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k) ?? '{}'); return v.cursor > 0 && v.dirty.length === 0; }, snapshotKey(user)), { timeout: 20_000 }).toBe(true);
+  await page.route('**/api/index.php', (route) => ((route.request().postDataJSON() as { action?: string } | null)?.action === 'sync' ? route.abort() : route.fallback()));
+  await page.evaluate((key) => {
+    const real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, k: string, v: string) {
+      if (k === key) throw new Error('e2e: storage is full');
+      return real.call(this, k, v);
+    };
+  }, snapshotKey(user));
+  await page.getByTestId('tab-reminders').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('rem-add-field').fill('only in this window');
+  await page.getByTestId('rem-add-field').press('Enter');
+
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Sign out', { exact: true }).click();
+  await expect(page.getByTestId('toast')).toHaveText(/not saved or sent\. Sign out again to lose/, { timeout: 20_000 });
+  await expect(page.getByTestId('rem-row').filter({ hasText: 'only in this window' }), 'still signed in, the edit still here').toBeVisible();
+
+  // Another edit since: the second press would lose one nobody was told of, so it says so again.
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('rem-add-field').fill('and this one');
+  await page.getByTestId('rem-add-field').press('Enter');
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Sign out', { exact: true }).click();
+  await expect(page.getByTestId('toast').filter({ hasText: /^2 changes are not saved or sent/ })).toBeVisible({ timeout: 20_000 });
+  await logOut(page, user);
+});
+
+test('a session the server ends during Sign out leaves the saved edits as they are', async ({ page }) => {
+  test.setTimeout(90_000);
+  const user = await signup(page);
+  const key = snapshotKey(user);
+  await expect.poll(() => page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k) ?? '{}'); return v.cursor > 0 && v.dirty.length === 0; }, key), { timeout: 20_000 }).toBe(true);
+  let ended = false;
+  await page.route('**/api/index.php', async (route) => {
+    if ((route.request().postDataJSON() as { action?: string } | null)?.action !== 'sync') return route.fallback();
+    if (!ended) return route.abort();
+    // Storage takes writes again as the server says no: the rescue save lands, and nothing may be written after it.
+    await page.evaluate(() => { (window as unknown as { full: boolean }).full = false; });
+    return route.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false,"error":"not signed in"}' });
+  });
+  await page.evaluate((k0) => {
+    const w = window as unknown as { full: boolean };
+    w.full = true;
+    const real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (this: Storage, k: string, v: string) {
+      if (k === k0 && w.full) throw new Error('e2e: storage is full');
+      return real.call(this, k, v);
+    };
+  }, key);
+  await page.getByTestId('tab-reminders').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('rem-add-field').fill('rescued');
+  await page.getByTestId('rem-add-field').press('Enter');
+  await expect(page.getByTestId('topbar-sync')).toHaveAccessibleName(/cannot save its copy/, { timeout: 10_000 });
+  ended = true;
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Sign out', { exact: true }).click();
+  await expectSignedOut(page);
+  await page.waitForTimeout(1_000);
+  const left = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}') as { dirty?: string[]; recs?: unknown[] }, key);
+  expect(JSON.stringify(left.recs ?? []), 'the edit is in the saved copy').toContain('rescued');
+  expect(left.dirty?.length).toBe(1);
 });

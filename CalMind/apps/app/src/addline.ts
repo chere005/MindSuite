@@ -13,16 +13,19 @@ import {
   nowStr,
   normalizeEndDate,
   eventSeries,
+  keepEnd,
   ordBetween,
   parseClockField,
   parseWhenFromText,
   showAgain,
   storedDefault,
   todayStr,
+  whenWords,
   type Rec,
   type Repeat,
 } from '@calmind/core';
 import { useStore } from './store';
+import { useClock24 } from './useClock24';
 import { openManage, useDefaultPicks } from './components/managestore';
 
 export type AddKind = 'reminder' | 'event' | 'note';
@@ -82,6 +85,7 @@ export function useDefaultChosen(drop: (kind: AddKind) => void) {
 
 export function useAddLine(kind: AddKind) {
   const { hydrated, recs, mutate, shared, sharedRecs, sharedPut, sharedPartner, sharedPartnerLabel } = useStore();
+  const clock24 = useClock24();
   const lastFiled = useRef<{ text: string; at: number } | null>(null);
 
   /**
@@ -152,17 +156,18 @@ export function useAddLine(kind: AddKind) {
     const [, pdExplicit] = parseWhenFromText(raw, today, nowStr(), { date: fd === null, time: false });
     const date = fd ?? pdExplicit ?? date0 ?? pd;
     const time = ft ?? pt;
-    // Only events carry an end, and only after a start (the owner, 2026-08-18). The
+    // Only an event SHOWS an end, and only after a start (the owner, 2026-08-18); a
+    // reminder keeps it unseen (core's keepEnd) and a note gets it in words. The
     // end-time field is always in view now (no +End reveal), so an empty field
     // means no end; a typed RANGE ("lunch 12-1pm") still fills it via pe, and
     // an end put in BY HAND wins, like every other manual-beats-parsed pair.
     const fe = parseClockField(endField);
-    const end = kind === 'event' && time !== null ? fe ?? pe : null;
-    // The end DAY (events only), kept only when it is after the start day —
+    const end = time !== null ? fe ?? pe : null;
+    // The end DAY, kept only when it is after the start day —
     // core drops an equal-or-earlier one back to same-day. A day picked by
     // hand outranks one written in the line ("conference mon-wed"), the same
     // order every other pair here follows.
-    const endDate = kind === 'event' ? normalizeEndDate(date ?? today, endDatePicked ?? pEndDate) : null;
+    const endDate = normalizeEndDate(date ?? today, endDatePicked ?? pEndDate);
     const title = clean || raw;
     let createdNoteId: string | null = null;
     // The record is built once and handed to the store it belongs to — mine
@@ -202,10 +207,10 @@ export function useAddLine(kind: AddKind) {
         // A reminder filed from here with no date landed undated, which puts
         // it in the all-view and on no day — the owner asked for today, which is
         // also the only day this button can mean.
-        out = { id: newId(), type: 'reminder', updated: 0, payload: { text: title, due: date ?? today, time, done: false, repeat, folderId, sectionId: pick.sec.id, indent: 0, ord: ordBetween(null, null) } };
+        out = { id: newId(), type: 'reminder', updated: 0, payload: keepEnd({ text: title, due: date ?? today, time, done: false, repeat, folderId, sectionId: pick.sec.id, indent: 0, ord: ordBetween(null, null) }, end, endDate) };
       } else {
         const noteId = newId();
-        out = { id: noteId, type: 'note', updated: 0, payload: { title, body: '', date, folderId, sectionId: pick.sec.id, ord: ordBetween(null, null) } };
+        out = { id: noteId, type: 'note', updated: 0, payload: { title, body: whenWords({ date, time, end, endDate, repeat }, clock24), date, folderId, sectionId: pick.sec.id, ord: ordBetween(null, null) } };
         // A note of MINE opens in the editor; one filed into the partner's
         // folder stays where it landed — the editor is for my store.
         if (!toShared) createdNoteId = noteId;

@@ -494,6 +494,12 @@
       "note": "@calmind/core: MealMind/packages/core is a twin of CalMind's. Differ on purpose (not listed): src/appconfig.ts (the app's seed profile) and src/index.ts (the app's own exports)."
     },
     {
+      "id": "calmind-core-src-conflict-ts",
+      "origin": "CalMind/packages/core/src/conflict.ts",
+      "copies": ["MealMind/packages/core/src/conflict.ts"],
+      "note": "@calmind/core shim; see calmind-core-src-sync-ts."
+    },
+    {
       "id": "calmind-core-src-sync-ts",
       "origin": "CalMind/packages/core/src/sync.ts",
       "copies": ["MealMind/packages/core/src/sync.ts"],

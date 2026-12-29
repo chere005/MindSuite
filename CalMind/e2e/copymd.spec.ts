@@ -140,3 +140,18 @@ test('the toast stays on top of a sheet (the owner: "just make the toast always 
 // button's removal is covered by the tests above actually using the menu
 // instead, and by the guard itself, which would flag the testID if it came
 // back unused.
+
+test('a note with an attachment copies its text and says the file stays', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await signup(page);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByTestId('tab-notes').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('note-title').fill('Trip');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('note-attach-photo').click()]);
+  await chooser.setFiles({ name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+  await expect(page.getByText('dot.png', { exact: true })).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('note-copymd').click();
+  await expect(page.getByTestId('toast')).toHaveText('Copied. 1 attachment stays in the note.', { timeout: 10_000 });
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Attachments (not in this copy):\n- dot.png');
+});

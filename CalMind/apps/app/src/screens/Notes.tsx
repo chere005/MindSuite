@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { Dimensions, Keyboard, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput, usePhoneText } from '../Typography';
 import { dayLabelFor } from '../daylabel';
-import { listedFolders, navFolders, noteType, setNoteType, addDailyLogCard, updateDailyLogCard, removeDailyLogCard, noteBodyText, noteBulletDots, type Note, type NoteType, chefDateOf, setChefDate, dayHeading, LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, sectionNameTaken, byRecOrd, ingredientParts, isRecipeNote, joinRecipeBody, richLines, scaleRecipeBody, splitRecipeBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, insertTimestamp, nowStr, ordBetween, parseWhenFromText, stampParts, todayStr, type Rec, splitNote, noteTooLong, phpJsonBytes, MAX_PAYLOAD_BYTES } from '@calmind/core';
+import { listedFolders, navFolders, noteType, setNoteType, addDailyLogCard, updateDailyLogCard, removeDailyLogCard, noteMarkdown, noteBulletDots, type Note, type NoteType, chefDateOf, setChefDate, dayHeading, LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, sectionNameTaken, byRecOrd, ingredientParts, isRecipeNote, joinRecipeBody, richLines, scaleRecipeBody, splitRecipeBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, insertTimestamp, nowStr, ordBetween, parseWhenFromText, stampParts, todayStr, type Rec, sharedEdit, splitNote, noteTooLong, phpJsonBytes, MAX_PAYLOAD_BYTES } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
 import { UnitBadge } from '../components/IngredientBadge';
@@ -184,8 +184,9 @@ function DoneBar() {
   );
 }
 
-function DailyLogField({ label, value, onChange, onEnsureVisible = () => {} }: { label: string; value: string; onChange: (text: string) => void; onEnsureVisible?: NoteInputReveal }) {
+function DailyLogField({ label, value, onChange, onEnsureVisible = () => {} }: { label: string; value: string; /** `was`: what the field held before, which another device may have changed since. */ onChange: (text: string, was: string) => void; onEnsureVisible?: NoteInputReveal }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const was = useRef(value);
   return (
     <View style={s.logFieldWrap}>
       <Text style={s.logLabel}>{label}</Text>
@@ -199,15 +200,15 @@ function DailyLogField({ label, value, onChange, onEnsureVisible = () => {} }: {
         value={draft ?? value}
         placeholder={`${label}…`}
         placeholderTextColor={T.muted}
-        onFocus={() => setDraft(noteBulletDots(value))}
+        onFocus={() => { was.current = value; setDraft(noteBulletDots(value)); }}
         onBlur={() => setDraft(null)}
-        onChangeText={(text) => { setDraft(text); onChange(text); }}
+        onChangeText={(text) => { setDraft(text); onChange(text, was.current); was.current = text; }}
       />
     </View>
   );
 }
 
-function DailyLogCards({ note, onChange, onEnsureVisible = () => {} }: { note: Note; onChange: (next: Note) => void; onEnsureVisible?: NoteInputReveal }) {
+function DailyLogCards({ note, onChange, onType, onEnsureVisible = () => {} }: { note: Note; onChange: (next: Note) => void; onType: (typed: (n: Note) => Note, seen: (n: Note) => Note) => void; onEnsureVisible?: NoteInputReveal }) {
   const phone = usePhoneText();
   const today = useToday();
   const [dateFor, setDateFor] = useState<string | null>(null);
@@ -234,7 +235,7 @@ function DailyLogCards({ note, onChange, onEnsureVisible = () => {} }: { note: N
           {(['food', 'exercise', 'mood', 'graffirmations'] as const).map((field) => (
             <DailyLogField key={field} label={field[0]!.toUpperCase() + field.slice(1)} value={card[field] ?? ''}
               onEnsureVisible={onEnsureVisible}
-              onChange={(value) => onChange(updateDailyLogCard(note, card.id, { [field]: value }))} />
+              onChange={(value, was) => onType((n) => updateDailyLogCard(n, card.id, { [field]: value }), (n) => updateDailyLogCard(n, card.id, { [field]: was }))} />
           ))}
         </View>
       ))}
@@ -304,6 +305,9 @@ function NoteBody({ body, recipe, onLine }: { body: string; recipe: boolean; onL
   );
 }
 
+/** A recipe note's parts. Its marks can go while it is open: another device's version of the text may have none. */
+const recipeSplit = (body: string) => splitRecipeBody(body) ?? { before: body, recipe: '', after: '' };
+
 export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | null; onOpenConsumed?: () => void }) {
   const list = useListText();
   const today = useToday();
@@ -335,6 +339,11 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   // sentence. Reading stale text for as long as you are typing is the same
   // bargain every editor makes; losing the sentence is not.
   const [draft, setDraft] = useNoteScoped<string | null>(openId, null);
+  // The record that copy was taken from, and what has been saved of it since.
+  // A version that arrives meanwhile is merged with what is typed next, never
+  // written over (SyncEngine.edit).
+  const seen = React.useRef<Rec<'note'> | null>(null);
+  const titleOpen = React.useRef(false);
   // The title has no edit mode — it is always a live field. TitleInput keeps
   // its own text while it is open (titleFieldState.ts, #167), so no draft here.
   // Doubling a recipe is a way of READING it, not an edit — nothing is
@@ -349,10 +358,13 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   // trimmed away by the canonical join the STORE receives.
   const [beforeDraft, setBeforeDraft] = useNoteScoped<string | null>(openId, null);
   const [afterDraft, setAfterDraft] = useNoteScoped<string | null>(openId, null);
+  /** The bank typed in last and where its caret is: `sel` is the plain body's, and stale here. */
+  const bank = React.useRef<{ at: 'before' | 'after'; start: number; end: number } | null>(null);
   // A hop between the two banks must not read as leaving the editor: each
   // blur arms a short fuse, the other's focus defuses it.
   const partsBlurTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const partFocus = () => {
+    cancelBodyFocus(); // the focus owed to the bank above since the editor opened: this one was picked by hand
     collapseBodyAfterHide.current = false;
     if (titleFocusFrame.current !== null) {
       cancelAnimationFrame(titleFocusFrame.current);
@@ -928,36 +940,53 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
   // field reads `draft`, not the record — so a pill that edited the record
   // alone changed nothing on screen, and the next keystroke wrote the draft
   // back over it. Both halves move together now.
-  const bodyNow = () => draft ?? open?.payload.body ?? '';
+  // A recipe note's two banks save each keystroke and never into `draft`, which
+  // is then the text from before they were typed in.
+  const inBanks = () => bodyEditing && editAsRecipe.current;
+  const bodyNow = () => (inBanks() ? null : draft) ?? open?.payload.body ?? '';
+  /** A change typed into the open note's own fields. */
+  const saveOpen = (change: Partial<Rec<'note'>['payload']>) => {
+    if (!open) return;
+    const from = (bodyEditing || titleOpen.current) && seen.current?.id === open.id ? seen.current : open;
+    mutate((e) => { seen.current = e.edit({ ...from, payload: { ...from.payload, ...change } }, from) as Rec<'note'>; });
+  };
   const putBody = (next: string, caret?: number) => {
     if (!open) return;
     if (draft !== null) setDraft(next);
-    mutate((e) => e.put({ ...open, payload: { ...open.payload, body: next } }));
+    saveOpen({ body: next });
     if (caret === undefined) return;
     setSel({ start: caret, end: caret });
     if (bodyEditing) pendingCaret.current = caret;
   };
-  const wrapSel = (before: string, after = before) => {
-    const b = bodyNow();
-    const { start, end } = sel;
-    putBody(b.slice(0, start) + before + b.slice(start, end) + after + b.slice(end));
+  /** A format pill's change, at the caret: of the bank typed in last for a recipe note (the one above, at its end, if none), never inside the recipe. */
+  const format = (change: (b: string, start: number, end: number) => string) => {
+    if (!open || !inBanks()) {
+      putBody(change(bodyNow(), sel.start, sel.end));
+      return;
+    }
+    const es = recipeSplit(open.payload.body);
+    const text = { before: beforeDraft ?? es.before, after: afterDraft ?? es.after };
+    const { at, start, end } = bank.current ?? { at: 'before' as const, start: Infinity, end: Infinity };
+    text[at] = change(text[at], Math.min(start, text[at].length), Math.min(end, text[at].length));
+    (at === 'before' ? setBeforeDraft : setAfterDraft)(text[at]);
+    saveOpen({ body: joinRecipeBody(text.before, es.recipe, text.after) });
   };
-  const linePrefix = (marker: string) => {
-    const b = bodyNow();
-    const at = b.lastIndexOf('\n', Math.max(0, sel.start - 1)) + 1;
-    putBody(b.slice(0, at) + marker + b.slice(at));
-  };
+  const wrapSel = (before: string, after = before) => format((b, start, end) => b.slice(0, start) + before + b.slice(start, end) + after + b.slice(end));
+  const linePrefix = (marker: string) => format((b, start) => {
+    const at = b.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    return b.slice(0, at) + marker + b.slice(at);
+  });
   // The clock pill (the owner, 2026-10-26): now, at the caret while typing; at the
   // END of the note when it is only being read, since there is no caret then.
   const stampNow = () => {
     if (!open) return;
-    if (bodyEditing && editAsRecipe.current) {
+    if (inBanks()) {
       // A recipe note types in two banks; the stamp goes at the end of the one above.
-      const es = splitRecipeBody(open.payload.body)!;
+      const es = recipeSplit(open.payload.body);
       const b = beforeDraft ?? es.before;
       const { body: next } = insertTimestamp(b, b.length, b.length, new Date(), clock24);
       setBeforeDraft(next);
-      mutate((e) => e.put({ ...open, payload: { ...open.payload, body: joinRecipeBody(next, es.recipe, afterDraft ?? es.after) } }));
+      saveOpen({ body: joinRecipeBody(next, es.recipe, afterDraft ?? es.after) });
       return;
     }
     const b = bodyNow();
@@ -1190,6 +1219,8 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               placeholderTextColor={T.muted}
               onFocus={() => {
                 cancelBodyFocus();
+                seen.current = open;
+                titleOpen.current = true;
                 if (bodyEditing) {
                   collapseBodyAfterHide.current = false;
                   if (titleFocusFrame.current !== null) cancelAnimationFrame(titleFocusFrame.current);
@@ -1206,15 +1237,17 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                 // The inline add field used to do this on the way in. It is
                 // the title's job now, so 'Dentist 8/3' still puts the note on
                 // the calendar — and now it works when renaming too.
+                titleOpen.current = false;
                 const raw = open.payload.title.trim();
                 // The default title is itself a date; parsing it would put
                 // every note nobody renamed onto the calendar.
                 if (!raw || open.payload.date || looksLikeDefaultNoteTitle(raw)) return;
-                const [title, date] = parseWhenFromText(raw, todayStr(), nowStr());
+                // A time typed with it stays in the title: a note has no field for one.
+                const [title, date] = parseWhenFromText(raw, todayStr(), nowStr(), { date: true, time: false });
                 if (date) mutate((e) => e.put({ ...open, payload: { ...open.payload, title: title || raw, date } }));
               }}
               onChangeText={(t) => {
-                mutate((e) => e.put({ ...open, payload: { ...open.payload, title: t } }));
+                saveOpen({ title: t });
               }}
             />
             {open.payload.date ? (
@@ -1288,12 +1321,16 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
             </View>
           )}
           {noteType(open.payload) === 'daily-log' ? (
-            <DailyLogCards note={open.payload} onChange={(payload) => mutate((e) => e.put({ ...open, payload }))} onEnsureVisible={revealEditorField} />
+            <DailyLogCards note={open.payload} onChange={(payload) => mutate((e) => e.put({ ...open, payload }))}
+              onType={(typed, was) => mutate((e) => {
+                const now = e.get(open.id) as Rec<'note'> | undefined;
+                if (now) e.edit({ ...now, payload: typed(now.payload) }, { ...now, payload: was(now.payload) });
+              })}
+              onEnsureVisible={revealEditorField} />
           ) : bodyEditing && editAsRecipe.current ? (
             (() => {
-              const es = splitRecipeBody(open.payload.body)!;
-              const put = (before: string, after: string) =>
-                mutate((e) => e.put({ ...open, payload: { ...open.payload, body: joinRecipeBody(before, es.recipe, after) } }));
+              const es = recipeSplit(open.payload.body);
+              const put = (before: string, after: string) => saveOpen({ body: joinRecipeBody(before, es.recipe, after) });
               return (
                 <View style={s.body}>
                   <NoteBodyInput
@@ -1306,6 +1343,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                     multiline
                     onFocus={partFocus}
                     onBlur={partBlur}
+                    onSelectionChange={(ev) => { bank.current = { at: 'before', ...ev.nativeEvent.selection }; }}
                     onChangeText={(t) => {
                       setBeforeDraft(t);
                       put(t, afterDraft ?? es.after);
@@ -1329,6 +1367,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                     multiline
                     onFocus={partFocus}
                     onBlur={partBlur}
+                    onSelectionChange={(ev) => { bank.current = { at: 'after', ...ev.nativeEvent.selection }; }}
                     onChangeText={(t) => {
                       setAfterDraft(t);
                       put(beforeDraft ?? es.before, t);
@@ -1372,7 +1411,7 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
               onSelectionChange={(ev) => setSel(ev.nativeEvent.selection)}
               onChangeText={(t) => {
                 setDraft(t);
-                mutate((e) => e.put({ ...open, payload: { ...open.payload, body: t } }));
+                saveOpen({ body: t });
               }}
             />
             </>
@@ -1386,8 +1425,10 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                 // else. 1× is right there.
                 if (scale !== 1) return;
                 editAsRecipe.current = isRecipeNote(open.payload);
+                bank.current = null;
                 collapseBodyAfterHide.current = false;
                 setDraft(open.payload.body);
+                seen.current = open;
                 setBodyEditing(true);
                 // Wait for the tapped field to mount before focusing it.
                 cancelBodyFocus();
@@ -1487,9 +1528,10 @@ export function Notes({ openNoteId, onOpenConsumed }: { openNoteId?: string | nu
                 accessibilityRole="button"
                 accessibilityLabel="Copy as Markdown"
                 onPress={() => {
-                  const md = `# ${open.payload.title}\n\n${noteBodyText(open.payload)}`;
-                  Clipboard.setStringAsync(md)
-                    .then(() => toast('Copied as Markdown'))
+                  // Text cannot hold a file: core lists those by name and words what stays.
+                  const { text, stays } = noteMarkdown(open.payload);
+                  Clipboard.setStringAsync(text)
+                    .then(() => (stays ? toast(`Copied. ${stays}`, 2600) : toast('Copied as Markdown')))
                     .catch(() => toast('Could not copy'));
                 }}
               >
@@ -2039,23 +2081,41 @@ function SharedNotes({ viewKey, partner, openShared, setOpenShared, nav }: {
     setOpenShared(rec);
   };
 
+  // The open note is what its fields show. It follows the partner's list except while something is typed in it, and a
+  // version older than it is my own write taken back: the words stay here, to be saved again.
+  // Until they are saved the list is not followed, whatever the partner writes: `unsent` is the version they were typed into.
+  const unsent = useRef<Rec<'note'> | null>(null);
+  // Only while it is open: opened again, it starts from the version its list shows. An answer that comes after it was left is not this visit's.
+  const visit = useRef(0), opened = useRef<string | null>(null);
+  if (opened.current !== (openShared?.id ?? null)) { opened.current = openShared?.id ?? null; unsent.current = null; visit.current++; }
+  const live = openShared ? sharedRecs.find((r): r is Rec<'note'> => r.type === 'note' && r.id === openShared.id) : undefined;
+  const typing = sharedBodyEdit || titleDraft !== null;
+  useEffect(() => {
+    if (openShared && live && live !== openShared && !typing && unsent.current?.id !== openShared.id && live.updated >= openShared.updated) setOpenShared(live);
+  }, [openShared, live, typing, setOpenShared]);
+
   if (openShared) {
+    /** What the partner changed since `seen` is merged with `next`, never written over; a version both wrote stands beside it. */
+    const held = () => (unsent.current?.id === openShared.id ? unsent.current : null);
+    const put = (next: Rec<'note'>, seen: Rec<'note'>) => {
+      setOpenShared(next);
+      // Older in the list than here: what shows is my own write, taken back since. It is still to save, over what the list has.
+      const from = held() ?? (live && live.updated < openShared.updated ? live : seen), at = visit.current;
+      void Promise.all(sharedEdit(next, from, live).map((r) => sharedPut(r, live))).then((landed) => {
+        if (at !== visit.current) return;
+        if (!landed.every(Boolean)) unsent.current = held() ?? from;
+        else if (held()) unsent.current = null;
+      });
+    };
     const commitBody = () => {
       setSharedBodyEdit(false);
-      if (draft !== openShared.payload.body) {
-        const next = { ...openShared, payload: { ...openShared.payload, body: draft } };
-        setOpenShared(next);
-        void sharedPut(next);
-      }
+      if (draft !== openShared.payload.body) put({ ...openShared, payload: { ...openShared.payload, body: draft } }, openShared);
     };
+    const saveCards = (payload: Note) => put({ ...openShared, payload }, openShared);
     const commitTitle = () => {
       const t = (titleDraft ?? openShared.payload.title).trim();
       setTitleDraft(null);
-      if (t !== '' && t !== openShared.payload.title) {
-        const next = { ...openShared, payload: { ...openShared.payload, title: t } };
-        setOpenShared(next);
-        void sharedPut(next);
-      }
+      if (t !== '' && t !== openShared.payload.title) put({ ...openShared, payload: { ...openShared.payload, title: t } }, openShared);
     };
     return (
       <View style={s.page}>
@@ -2094,10 +2154,9 @@ function SharedNotes({ viewKey, partner, openShared, setOpenShared, nav }: {
             </View>
           )}
           {noteType(openShared.payload) === 'daily-log' ? (
-            <DailyLogCards note={openShared.payload} onChange={(payload) => {
-              const next = { ...openShared, payload };
-              setOpenShared(next);
-              void sharedPut(next);
+            <DailyLogCards note={openShared.payload} onChange={saveCards} onType={(typed, was) => {
+              const now = !held() && live && live.updated >= openShared.updated ? live : openShared;
+              put({ ...now, payload: typed(now.payload) }, { ...now, payload: was(now.payload) });
             }} />
           ) : sharedBodyEdit ? (
             <NoteBodyInput
@@ -2138,7 +2197,7 @@ function SharedNotes({ viewKey, partner, openShared, setOpenShared, nav }: {
             <DeletePill
               key={openShared.id}
               onDelete={() => {
-                void sharedPut({ ...openShared, deleted: true });
+                void sharedPut({ ...openShared, deleted: true }, held() ?? openShared);
                 setOpenShared(null);
               }}
             />

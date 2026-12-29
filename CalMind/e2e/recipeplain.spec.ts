@@ -5,10 +5,16 @@ import { enroll } from './account';
  * The Recipe button pressed on a note that is not a recipe.
  *
  * It sits in the note editor's toolbar next to B / I / U, so it is one
- * mis-tap away at all times. The page parses whatever it finds, and Save
- * writes the parse back over the note — so on an ordinary note, the question
- * is whether the words come back unharmed or quietly rearranged.
+ * mis-tap away at all times. Opening the page and leaving it writes nothing;
+ * a change made there, or "Make it a recipe", is what makes the recipe, and
+ * the note's other words stay as typed.
  */
+/** What people type that a rewrite spoils: marks, prices, odd spaces, a list of their own, two recipes in one note. */
+const TYPED: Record<string, string> = {
+  prose: 'Called about the boiler ($45!) — ref #4471.\n\n\n  They said Thursday, 9 - 1.\n* ring back  \n\n| a | b |\n|---|---|',
+  recipe: 'Soup   #dinner\n2 cups  stock ($3.20)\n1 tablespoon oil ▢\n\nMethod:\n1) Heat it.\n3) Eat.\n\n\nFrom my aunt 😀',
+  two: '**Ingredients**\n- 2 cups flour\n\n**Directions**\n1. Mix.\n\nNotes in between\n\n**Ingredients**\n- 3 eggs\n',
+};
 const PROSE = [
   'Called the letting agent about the boiler.',
   '',
@@ -117,4 +123,64 @@ test('editing a recipe twice does not eat it', async ({ page }) => {
   expect(body).toContain('a pinch of salt');
   expect(body, 'the personal line is still prose, not a step').toContain('Grandma doubled the butter.');
   expect(body).not.toContain('3. Grandma');
+});
+
+async function typedNote(page: Page, title: string, body: string) {
+  await page.getByTestId('tab-notes').click();
+  await page.getByTestId('secadd-General').first().click();
+  await page.getByTestId('note-title').fill(title);
+  await page.getByTestId('note-body-view').click();
+  await page.getByTestId('note-body-edit').fill(body);
+  await page.getByTestId('note-back').click();
+  await page.getByTestId('note-row').filter({ hasText: title }).click();
+}
+const openRecipe = async (page: Page) => {
+  await page.getByTestId('note-type').click();
+  await page.getByText('Recipe', { exact: true }).last().click();
+  await expect(page.getByTestId('recipe-back')).toBeVisible({ timeout: 10_000 });
+};
+/** The note's text as stored, character for character. */
+const rawBody = async (page: Page) => {
+  await page.getByTestId('note-body-view').click();
+  const raw = await page.getByTestId('note-body-edit').inputValue();
+  await page.getByTestId('note-title').click();
+  return raw;
+};
+
+for (const [name, body] of Object.entries(TYPED)) {
+  test(`opening the Recipe page on a note and leaving changes not one character (${name})`, async ({ page }) => {
+    await signup(page);
+    await typedNote(page, 'Untouched', body);
+    await openRecipe(page);
+    await page.getByTestId('recipe-back').click();
+    await expect(page.getByTestId('note-type'), 'and it is still a note').toContainText('Note');
+    expect(await rawBody(page)).toBe(body);
+  });
+}
+
+test('"Make it a recipe" turns the note into one, and its other words stay as typed', async ({ page }) => {
+  await signup(page);
+  await typedNote(page, 'Aunt', TYPED.recipe!);
+  await openRecipe(page);
+  await page.getByTestId('recipe-make').click();
+  await expect(page.getByTestId('recipe-make')).toHaveCount(0);
+  await page.getByTestId('recipe-back').click();
+  await expect(page.getByTestId('recipe-card')).toBeVisible();
+  const view = page.getByTestId('note-body-view');
+  for (const words of ['#dinner', 'Heat it.', 'From my aunt 😀']) await expect(view, words).toContainText(words);
+  // The card leaves prices out (core's ingredientParts); the note keeps them.
+  await openRecipe(page);
+  await page.getByTestId('ing-row').first().click();
+  await expect(page.getByTestId('ing-edit')).toHaveValue('2 cups  stock ($3.20)');
+});
+
+test('a line typed on the Recipe page and not yet added is not lost by leaving', async ({ page }) => {
+  await signup(page);
+  await typedNote(page, 'Half', '2 cups flour\n1. Mix it');
+  await openRecipe(page);
+  await page.getByTestId('ing-field').fill('1 cup milk');
+  await page.getByTestId('step-field').fill('Fry it');
+  await page.getByTestId('recipe-back').click();
+  const view = page.getByTestId('note-body-view');
+  for (const words of ['milk', 'flour', 'Mix it', 'Fry it']) await expect(view, words).toContainText(words);
 });

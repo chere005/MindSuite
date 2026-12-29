@@ -15,7 +15,7 @@ import React, { memo, useEffect, useMemo, useState, useRef } from 'react';
 import { Modal, Pressable, StyleSheet, View, type PanResponderInstance, useWindowDimensions } from 'react-native';
 import { Text, TextInput, usePhoneText } from '../Typography';
 import { CheckMark } from '../components/CheckMark';
-import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant, recipeStillToBuy } from '@calmind/core';
+import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant, recipeStillToBuy, sharedEdit } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { useStore } from '../store';
 import { UnitBadge } from '../components/IngredientBadge';
@@ -1854,6 +1854,11 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
   const [draft, setDraft] = useNoteScoped(openShared?.id ?? null, '');
   // A recipe someone shares with you is still a recipe to cook from.
   const [sharedScale, setSharedScale] = useNoteScoped(openShared?.id ?? null, 1);
+  /** The version the words here were typed into, while the last save of them was refused. */
+  const unsent = useRef<Rec<'note'> | null>(null);
+  // Only while it is open: opened again, it starts from the version its list shows. An answer that comes after it was left is not this visit's.
+  const visit = useRef(0), opened = useRef<string | null>(null);
+  if (opened.current !== (openShared?.id ?? null)) { opened.current = openShared?.id ?? null; unsent.current = null; visit.current++; }
 
   if (openShared) {
     const commitBody = () => {
@@ -1861,7 +1866,16 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
       if (draft !== openShared.payload.body) {
         const next = { ...openShared, payload: { ...openShared.payload, body: draft } };
         setOpenShared(next);
-        void sharedPut(next);
+        // What the partner changed since it was opened is merged with it, never written over; a version both wrote stands beside it.
+        const live = sharedRecs.find((r): r is Rec<'note'> => r.type === 'note' && r.id === next.id);
+        const held = () => (unsent.current?.id === next.id ? unsent.current : null);
+        // Older in the list than here: what shows is my own write, taken back since. It is still to save, over what the list has.
+        const from = held() ?? (live && live.updated < openShared.updated ? live : openShared), at = visit.current;
+        void Promise.all(sharedEdit(next, from, live).map((r) => sharedPut(r, live))).then((landed) => {
+          if (at !== visit.current) return;
+          if (!landed.every(Boolean)) unsent.current = held() ?? from;
+          else if (held()) unsent.current = null;
+        });
       }
     };
     return (

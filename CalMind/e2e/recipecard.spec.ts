@@ -32,6 +32,7 @@ async function makeRecipeNote(page: Page, title: string, body: string) {
   await page.getByTestId('note-type').click();
   await page.getByText('Recipe', { exact: true }).last().click();
   await expect(page.getByTestId('recipe-back')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('recipe-make').click(); // looking alone changes nothing
   await page.getByTestId('recipe-back').click();
   await expect(page.getByTestId('note-body-view')).toBeVisible();
 }
@@ -92,6 +93,40 @@ test('editing a recipe note: two banks and one blob nothing can delete', async (
   await expect(view.getByText('Serve with the good plates.')).toBeVisible();
   await expect(view.getByTestId('ing-unit')).toHaveText(['2 cups']);
   await expect(view.getByTestId('recipe-card').getByText('Serve with the good plates.')).toHaveCount(0);
+});
+
+test('a format button after typing above the recipe keeps what was typed', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signup(page);
+  await makeRecipeNote(page, 'marks', `Tonight.\n\n${RECIPE}`);
+  await page.getByTestId('note-body-view').click({ position: { x: 10, y: 10 } });
+  const above = page.getByTestId('note-body-before');
+  await above.fill('Tonight, with Sam.');
+  await page.getByText('B', { exact: true }).click();
+  await expect(above).toHaveValue(/with Sam\./);
+  await expect(above).toHaveValue(/\*\*/);
+  // And typing on keeps the mark.
+  await above.press('End');
+  await above.pressSequentially(' Later.');
+  await page.getByPlaceholder('Title').click();
+  await expect(page.getByTestId('note-body-view')).toContainText('with Sam.');
+  await expect(page.getByTestId('note-body-view')).toContainText('Later.');
+  await expect(page.getByTestId('recipe-card')).toContainText('flour');
+});
+
+test('a format button marks the words picked in the bank under the recipe, not the recipe', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signup(page);
+  await makeRecipeNote(page, 'marks', `Tonight.\n\n${RECIPE}\n\nServe warm.`);
+  await page.getByTestId('note-body-view').click({ position: { x: 10, y: 10 } });
+  const under = page.getByTestId('note-body-after');
+  await expect(under).toHaveValue('Serve warm.');
+  await under.click();
+  await under.press('Home');
+  for (let i = 0; i < 5; i++) await under.press('Shift+ArrowRight');
+  await page.getByText('B', { exact: true }).click();
+  await expect(under).toHaveValue('**Serve** warm.');
+  await expect(page.getByTestId('note-body-before')).toHaveValue('Tonight.');
 });
 
 test('the blob opens the Recipe page — its content is edited there, not here', async ({ page }) => {

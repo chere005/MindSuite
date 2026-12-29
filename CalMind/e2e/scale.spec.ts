@@ -37,6 +37,7 @@ test('scaling reads the recipe differently and writes nothing', async ({ page })
   await page.getByTestId('note-type').click();
   await page.getByText('Recipe', { exact: true }).last().click();
   await expect(page.getByTestId('recipe-back')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('recipe-make').click(); // looking alone changes nothing
   await page.getByTestId('recipe-back').click();
 
   const body = page.getByTestId('note-body-view');
@@ -88,6 +89,7 @@ test('scaling never reaches the stored recipe, even through the Recipe editor', 
   await page.getByTestId('note-type').click();
   await page.getByText('Recipe', { exact: true }).last().click();
   await expect(page.getByTestId('recipe-back')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('recipe-make').click(); // looking alone changes nothing
   await page.getByTestId('recipe-back').click();
 
   // Double it, then open the structured editor and save from there. This is

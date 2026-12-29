@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { SharedWrites } from '../src/sharedwrites';
+import { newId, sharedEdit, type AnyRec, type Rec } from '@calmind/core';
+import { MERGE_SENDS, SharedWrites } from '../src/sharedwrites';
 
 // A partner's shared lists with a fake API that decides, per request, WHEN it
 // answers and WHETHER it fails: every reply is held until the test releases it,
@@ -24,6 +25,7 @@ function setup(serverRows: R[] = []) {
         putCalls.push({ arg: rec, rec, ok: () => { apply(); ok(); }, fail: () => fail(Object.assign(new Error('refused'), { status: 403 })),
           lose: (applied, status = 0) => { if (applied) apply(); fail(Object.assign(new Error('reply lost'), { status })); } });
       }),
+      merge: () => { throw new Error('nothing here was changed by the partner'); },
       pull: () => new Promise((ok, fail) => {
         // The server's state AT THE MOMENT THE PULL IS SENT is what it will answer with.
         const snapshot = Array.from(server.values());
@@ -77,7 +79,7 @@ describe('(b) writes go out in order, each from the latest picture', () => {
   test('two writes in one millisecond still go out with increasing stamps', async () => {
     const sent: number[] = [];
     const w = new SharedWrites<R, string>(
-      { put: async (_p, rec) => { sent.push(rec.updated!); }, pull: () => new Promise(() => {}) },
+      { put: async (_p, rec) => { sent.push(rec.updated!); }, merge: () => [], pull: () => new Promise(() => {}) },
       { onView: () => {}, onPulled: () => {}, onTrouble: () => {}, onRecovered: () => {} }, () => 1000);
     void w.put('p', row('a'));
     void w.put('p', row('b'));
@@ -422,5 +424,202 @@ describe('reset', () => {
     t.w.reset();
     t.pullCalls[0].ok(); await p;
     expect(t.w.view()).toEqual([]);
+  });
+});
+
+/** The partner's store as shared_put keeps it: `base` older than what is there, and nothing is written. `old`: a server from before that. */
+function partnerStore(old = false) {
+  const rows = new Map<string, AnyRec>();
+  const says = (r: AnyRec) => JSON.stringify([!!r.deleted, r.payload]);
+  const state = { rows, sends: 0, lose: 0, refuse: 0, before: [] as (() => void)[], troubles: 0, unconfirmed: 0, view: [] as AnyRec[] };
+  const theirs = (r: AnyRec) => rows.set(r.id, structuredClone(r));
+  const w = new SharedWrites<AnyRec, string>({
+    put: async (_p, rec, base) => {
+      state.sends++;
+      state.before.shift()?.();
+      if (state.refuse > 0) { state.refuse--; throw Object.assign(new Error('refused'), { status: 403 }); }
+      const lost = state.lose > 0 && !!state.lose--;
+      const cur = rows.get(rec.id);
+      const unseen = !old && cur && cur.updated > base && says(cur) !== says(rec);
+      if (!unseen && (!cur || rec.updated > cur.updated)) theirs(rec);
+      if (lost) throw new Error('reply lost');
+      return unseen ? structuredClone(cur) : undefined;
+    },
+    merge: sharedEdit,
+    pull: async () => ({ partners: ['p'], partner: 'p', records: [...rows.values()].filter((r) => !r.deleted).map((r) => structuredClone(r)) }),
+  }, {
+    onView: (v) => { state.view = v; }, onPulled: () => {}, onTrouble: () => { state.troubles++; }, onRecovered: () => {}, onUnconfirmed: () => { state.unconfirmed++; },
+  }, () => 1000);
+  return { ...state, state, w, theirs, bodies: () => [...rows.values()].filter((r) => !r.deleted).map((r) => (r as Rec<'note'>).payload.body).sort() };
+}
+const note = (body: string, updated: number, more: Partial<Rec<'note'>['payload']> = {}): Rec<'note'> => ({ id: 'n', type: 'note', updated, payload: { title: 'T', body, date: null, folderId: 'f', sectionId: 's', ord: 'V', ...more } });
+const tick = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
+
+describe('(f) the partner changed the record and this device has not pulled it', () => {
+  test('what they changed elsewhere in it stays, and what I wrote is in it', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    t.theirs(note('first', 200, { title: 'Their title', date: '2027-01-02' }));
+    const landed = t.w.put('p', note('mine', 0));
+    await tick();
+    expect(await landed).toBe(true);
+    expect(t.rows.get('n')!.payload).toMatchObject({ title: 'Their title', date: '2027-01-02', body: 'mine' });
+    expect(t.state.view.map((r) => r.payload)).toEqual([t.rows.get('n')!.payload]);
+    expect(t.state.troubles).toBe(0);
+  });
+
+  test('where both wrote, their words are kept beside mine, before mine go over them', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    t.theirs(note('theirs', 200));
+    t.state.before = [() => {}, () => { t.state.refuse = 1; }]; // the first record of the merge does not get through
+    void t.w.put('p', note('mine', 0));
+    await tick();
+    expect(t.bodies(), 'nothing of theirs is gone').toEqual(['theirs']);
+    expect(t.state.troubles).toBe(1);
+    void t.w.put('p', note('mine', 0), note('first', 100));
+    await tick();
+    expect(t.bodies()).toEqual(['mine', 'theirs']);
+  });
+
+  test('two writes in a row, the second made on the first: neither goes over theirs', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    t.theirs(note('first', 200, { title: 'Their title' }));
+    void t.w.put('p', note('mine', 0));
+    void t.w.put('p', note('mine and more', 0));
+    await tick();
+    expect(t.rows.get('n')!.payload).toMatchObject({ title: 'Their title', body: 'mine and more' });
+    expect(t.rows.size).toBe(1);
+    expect(t.w.unsettled()).toBe(0);
+  });
+
+  test('…and when theirs already said the first of them', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    t.theirs(note('mine', 200, { title: 'Their title' }));
+    void t.w.put('p', note('mine', 0));
+    void t.w.put('p', note('mine and more', 0));
+    await tick();
+    expect(t.rows.get('n')!.payload).toMatchObject({ title: 'Their title', body: 'mine and more' });
+  });
+
+  test('a delete does not take what they have since written; one only ticked goes', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    t.theirs(note('rewritten', 200));
+    void t.w.put('p', { ...note('first', 100), deleted: true });
+    await tick();
+    expect(t.bodies()).toEqual(['rewritten']);
+    expect(t.state.view.length).toBe(1);
+    t.theirs(note('rewritten', 9000, { ord: 'X' }));
+    void t.w.put('p', { ...t.state.view[0]!, deleted: true });
+    await tick();
+    expect(t.bodies()).toEqual([]);
+  });
+
+  test('what I write into a note they deleted meanwhile is there', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    t.theirs({ ...note('first', 200), deleted: true, payload: null } as unknown as AnyRec);
+    void t.w.put('p', note('mine', 0));
+    await tick();
+    expect(t.bodies()).toEqual(['mine']);
+  });
+
+  test('a reply that was lost while theirs was the newer: merged once a pull shows it, not taken for sent', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    t.theirs(note('first', 5000, { title: 'Their title' })); // their clock is ahead of mine
+    t.state.lose = 1;
+    void t.w.put('p', note('mine', 0));
+    await tick();
+    expect(t.state.unconfirmed).toBe(1);
+    expect(t.rows.get('n')!.payload).toMatchObject({ title: 'Their title', body: 'mine' });
+    expect(t.state.troubles).toBe(0);
+  });
+
+  test('a clock ahead of mine does not make my write the older one, and is not caught by later writes', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 90_000));
+    await t.w.pull();
+    void t.w.put('p', note('mine', 0));
+    void t.w.put('p', { ...note('another', 0), id: 'n2' });
+    await tick();
+    expect(t.rows.get('n')).toMatchObject({ updated: 90_001, payload: { body: 'mine' } });
+    expect(t.rows.get('n2')!.updated).toBeLessThan(2000);
+  });
+
+  test('a partner who writes without end is not chased without end: it is taken back and said', async () => {
+    const t = partnerStore();
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    let n = 0;
+    t.state.before = Array.from({ length: 50 }, () => () => { t.theirs(note('first', 10_000 + ++n, { title: `T${n}` })); });
+    const landed = t.w.put('p', note('mine', 0));
+    await tick();
+    expect(await landed).toBe(false);
+    expect(t.state.sends).toBe(MERGE_SENDS + 1);
+    expect(t.state.troubles).toBe(1);
+  });
+
+  test('an answer for a partner no longer shown sends nothing more', async () => {
+    let answer!: (theirs: AnyRec) => void;
+    const sent: string[] = [];
+    let partner = 'p';
+    const w = new SharedWrites<AnyRec, string>({
+      put: (_p, rec) => { sent.push(rec.id); return new Promise((ok) => { answer = ok; }); },
+      merge: sharedEdit,
+      pull: async () => ({ partners: [partner], partner, records: partner === 'p' ? [note('first', 100)] : [] }),
+    }, { onView: () => {}, onPulled: () => {}, onTrouble: () => {}, onRecovered: () => {} }, () => 1000);
+    await w.pull();
+    const landed = w.put('p', note('mine', 0));
+    partner = 'q';
+    await w.pull();
+    void w.put('q', { ...note('for q', 0), id: 'q1' });
+    answer(note('theirs', 200));
+    await tick();
+    expect(await landed).toBe(false);
+    expect(sent).toEqual(['n', 'q1']);
+  });
+
+  test('a server from before `base` takes the later write, as ever', async () => {
+    const t = partnerStore(true);
+    t.theirs(note('first', 100));
+    await t.w.pull();
+    t.theirs(note('theirs', 200));
+    expect(await t.w.put('p', note('mine', 0))).toBe(true);
+    await tick();
+    expect(t.bodies()).toEqual(['mine']);
+  });
+
+  test('every kind a partner may write keeps every field, whichever of the two wrote it', async () => {
+    const text = 'He said "{[\\n]}" — $5 👩‍🍳\n  two  spaces ';
+    const repeat = { n: 2, unit: 'week', until: '2027-06-01' } as const;
+    const kinds: { [K in 'reminder' | 'event' | 'note']: [mine: Partial<Rec<K>['payload']>, theirs: Partial<Rec<K>['payload']>] } = {
+      reminder: [{ text, due: '2027-01-02', time: '08:30', repeat, end: '09:30', endDate: '2027-01-03', endFrom: { date: '2027-01-02', time: '08:30' } },
+        { done: true, folderId: 'f', sectionId: 's', indent: 1, ord: 'V' }],
+      event: [{ text, date: '2027-01-02', time: '08:30', end: '09:30', endDate: '2027-01-03', repeat }, { calendarId: 'c', ord: 'V' }],
+      note: [{ title: text, body: text, logCards: [{ id: 'c', date: '2027-01-02', food: text, exercise: text, mood: text, graffirmations: text }] },
+        { date: '2027-01-02', folderId: 'f', sectionId: 's', ord: 'V', recipe: true, noteType: 'recipe', variants: [{ id: 'v', name: text, sections: [text] }] }],
+    };
+    for (const [type, [mine, theirs]] of Object.entries(kinds)) {
+      const t = partnerStore();
+      const rec = (updated: number, payload: object) => ({ id: newId(), type, updated, payload }) as unknown as AnyRec;
+      const was = rec(100, {});
+      t.theirs(was);
+      await t.w.pull();
+      t.theirs({ ...was, updated: 200, payload: theirs } as unknown as AnyRec);
+      void t.w.put('p', { ...was, payload: mine } as unknown as AnyRec);
+      await tick();
+      expect([...t.rows.values()].map((r) => r.payload), type).toEqual([{ ...mine, ...theirs }]);
+    }
   });
 });

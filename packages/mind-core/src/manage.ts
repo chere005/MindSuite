@@ -5,10 +5,13 @@
  * payloads already updated); the caller stamps and persists them. An error is
  * a string the UI can show verbatim.
  */
-import type { AnyRec, Prefs, Rec } from './types';
+import type { AnyRec, Prefs, Rec, Repeat } from './types';
 import { folderApp, prefsId, type PrefsApp } from './types';
 import { byRecOrd, ordBetween, ordGap } from './order';
-import { sectionNameTaken } from './rules';
+import { keepEnd, reminderEnd, sectionNameTaken } from './rules';
+import { eventSeries } from './day';
+import { normalizeEndDate, timeLabel } from './parse';
+import { repeatUntil } from './repeats';
 
 const live = (r: { deleted?: boolean }) => !r.deleted;
 const of = <T extends AnyRec['type']>(recs: AnyRec[], t: T) =>
@@ -437,14 +440,8 @@ export function moveSectionEmptyingFolder(
   return { put: [...moved.put, { ...srcFolder, deleted: true }, ...neverBlank(recs, app, srcFolder.id, shared)] };
 }
 
-// ---------------------------------------------------------------- kind conversions
+// ---------------------------------------------------------------- shown again, copied
 
-/**
- * The suite's conversion rules, one place: a reminder or event can become the
- * title of a NEW note (one-way — a note never converts out); reminder⇄event
- * convert both ways. Converting removes the source — unless a reminder has
- * subtasks, which can't ride along, so it stays behind as their home.
- */
 /**
  * The suite's $showAgain(): whatever you just added has to be visible
  * afterwards, or the add reads as having failed. When the current filter
@@ -514,6 +511,57 @@ export function duplicateItem(recs: AnyRec[], id: string, mkId: () => string): M
   return { put };
 }
 
+// ---------------------------------------------------------------- kind conversions
+
+/**
+ * The suite's conversion rules, one place: a reminder or event can become a
+ * NEW note (one-way — a note never converts out); reminder⇄event convert both
+ * ways. Converting removes the source — unless a reminder has subtasks, which
+ * can't ride along, so it stays behind as their home.
+ *
+ * Nothing goes with the source unsaid. A note takes the date and gets the rest
+ * as words in its text (whenWords); a reminder keeps an event's end for the day
+ * it is an event again (rules.ts keepEnd); the editor says so first, with
+ * kindChangeNote.
+ */
+export type When = {
+  date: string | null; time?: string | null; end?: string | null; endDate?: string | null;
+  repeat?: Repeat | null; done?: boolean;
+};
+
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 'Dec 30, 2026': with its year, since these words outlive the year they were written in. */
+const fullDay = (ymd: string) => {
+  const [y, m, d] = ymd.split('-').map(Number) as [number, number, number];
+  return `${MONTH[m - 1]} ${d}, ${y}`;
+};
+
+/** Everything but the start day, in plain words: "2pm to 3pm, every week". '' when there is nothing to say. */
+export function whenWords(w: When, clock24 = false): string {
+  const start = timeLabel(w.time, clock24), end = timeLabel(w.end, clock24);
+  const span = w.date ? normalizeEndDate(w.date, w.endDate) : null;
+  const to = [span && fullDay(span), end].filter(Boolean).join(' ');
+  const rep = w.repeat, until = repeatUntil(rep ?? null);
+  return [
+    to ? [start || (span ? fullDay(w.date!) : ''), 'to', to].filter(Boolean).join(' ') : start,
+    rep ? `every ${rep.n === 1 ? rep.unit : `${rep.n} ${rep.unit}s`}${until ? ` until ${fullDay(until)}` : ''}` : '',
+    w.done ? 'done' : '',
+  ].filter(Boolean).join(', ');
+}
+
+/** What saving as `to` does with the parts that kind does not show, in one line; null when it shows them all. */
+export function kindChangeNote(to: 'reminder' | 'event' | 'note', w: When, clock24 = false): string | null {
+  if (to === 'note') {
+    const words = whenWords(w, clock24);
+    return words ? `Notes keep only the date. “${words}” goes into the text.` : null;
+  }
+  if (to === 'event') return w.done ? 'Events have no tick. This one will no longer be marked done.' : null;
+  const span = w.date ? normalizeEndDate(w.date, w.endDate) : null;
+  const end = w.time ? timeLabel(w.end, clock24) : '';
+  if (!span && !end) return null;
+  return `Reminders have no end ${span ? 'day' : 'time'}. ${[span && fullDay(span), end].filter(Boolean).join(' ')} is kept and comes back if this becomes an event again.`;
+}
+
 export function convertToNote(recs: AnyRec[], sourceId: string, destSectionId: string, newNoteId: string): ManageResult {
   const src = of(recs, 'reminder').find((r) => r.id === sourceId) ?? of(recs, 'event').find((r) => r.id === sourceId);
   if (!src) return { error: 'no such item' };
@@ -522,11 +570,15 @@ export function convertToNote(recs: AnyRec[], sourceId: string, destSectionId: s
   const first = of(recs, 'note')
     .filter((n) => n.payload.sectionId === destSectionId)
     .sort(byRecOrd)[0];
-  const title = src.type === 'reminder' ? src.payload.text : src.payload.text;
+  const p = src.payload;
+  const when: When = 'due' in p
+    ? { date: p.due, time: p.time, ...reminderEnd(p, p.due ?? p.endFrom?.date ?? ''), repeat: p.repeat, done: p.done }
+    : { date: p.date, time: p.time, end: p.end, ...eventSeries(p) };
+  const body = whenWords(when, prefsOf(recs, 'suite').clock24 === true);
   const put: AnyRec[] = [
     {
       id: newNoteId, type: 'note', updated: 0,
-      payload: { title, body: '', date: null, folderId: dest.payload.folderId, sectionId: destSectionId, ord: ordBetween(null, first?.payload.ord ?? null) },
+      payload: { title: p.text, body, date: when.date, folderId: dest.payload.folderId, sectionId: destSectionId, ord: ordBetween(null, first?.payload.ord ?? null) },
     },
   ];
   const keepHome = src.type === 'reminder' && reminderBlock(recs, sourceId).length > 1;
@@ -539,13 +591,17 @@ export function convertReminderToEvent(recs: AnyRec[], reminderId: string, calen
   const r = of(recs, 'reminder').find((x) => x.id === reminderId);
   if (!r) return { error: 'no such reminder' };
   if (!of(recs, 'calendar').some((c) => c.id === calendarId)) return { error: 'no such calendar' };
+  const date = r.payload.due ?? today; // an undated reminder converts onto today
+  const { end, endDate } = reminderEnd(r.payload, date);
   const put: AnyRec[] = [
     {
       id: newEventId, type: 'event', updated: 0,
       payload: {
         text: r.payload.text,
-        date: r.payload.due ?? today, // an undated reminder converts onto today
+        date,
         time: r.payload.time,
+        ...(end ? { end } : {}),
+        ...(endDate ? { endDate } : {}),
         repeat: r.payload.repeat,
         calendarId,
         ord: ordBetween(null, null),
@@ -566,15 +622,16 @@ export function convertEventToReminder(recs: AnyRec[], eventId: string, destSect
   const first = of(recs, 'reminder')
     .filter((x) => x.payload.sectionId === destSectionId)
     .sort(byRecOrd)[0];
+  const { endDate, repeat } = eventSeries(ev.payload);
   return {
     put: [
       {
         id: newReminderId, type: 'reminder', updated: 0,
-        payload: {
+        payload: keepEnd({
           text: ev.payload.text, due: ev.payload.date, time: ev.payload.time, done: false,
-          repeat: ev.payload.repeat, folderId: dest.payload.folderId, sectionId: destSectionId,
+          repeat, folderId: dest.payload.folderId, sectionId: destSectionId,
           indent: 0, ord: ordBetween(null, first?.payload.ord ?? null),
-        },
+        }, ev.payload.end, endDate),
       },
       // superseded: a conversion, not a deletion — see Rec.superseded.
       { ...ev, deleted: true, superseded: true },

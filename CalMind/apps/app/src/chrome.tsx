@@ -8,6 +8,7 @@ import { signInFacts } from './appsignin';
 import { openAccountPage } from './appsignin-browser';
 import { meetreqBadgeCount, SIGN_OUT } from '@calmind/core';
 import { AccountMenu, TopBarFrame, TopBarIconButton, type AccountMenuItem } from './components/SuiteTopBar';
+import { DAMAGED_OVER } from './damagedcache';
 import { useStore } from './store';
 import { themed, T } from './theme';
 import { DrawnGlyph } from './ui';
@@ -29,6 +30,9 @@ const BAR_TABS = [
   { title: 'Notes', controls: 1 }, { title: 'Habits', controls: 1 },
 ];
 
+/** The damaged-lists line already shown: every tab has its own top bar. */
+let damagedTold: string | null = null;
+
 export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, showCompleted, onToggleCompleted }: {
   title: string;
   titleAfter?: React.ReactNode;
@@ -41,7 +45,7 @@ export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, show
   const nav = useNav();
   const { wide } = useWide();
   const below = React.useContext(BelowTopBar);
-  const { recs, session, signOut, undoLastDelete, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, localMode, openSignIn } = useStore();
+  const { recs, session, signOut, beforeSignOut, damagedNote, undoLastDelete, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, localMode, openSignIn } = useStore();
   const publicAccount = session?.publicAccount === true;
   const requests = useMemo(() => publicAccount ? 0 : meetreqBadgeCount(recs), [recs, publicAccount]);
   const [sharedSeen, setSharedSeen] = useState(false);
@@ -55,6 +59,13 @@ export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, show
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [requestsOpen, setRequestsOpen] = useState(false);
   const toast = useToast();
+  // Said once when it happens or grows; Settings keeps it on screen, and says there when it is over.
+  useEffect(() => {
+    if (!damagedNote) damagedTold = null;
+    if (!damagedNote || damagedNote === damagedTold || damagedNote === DAMAGED_OVER) return;
+    damagedTold = damagedNote;
+    toast(damagedNote, 6_000);
+  }, [damagedNote, toast]);
   const look = syncLook(syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, localMode);
   const colors = { background: T.bg, surface: T.surface, line: T.line, text: T.text, dim: T.dim, accent: T.accent };
   const accountItems: AccountMenuItem[] = [
@@ -72,7 +83,13 @@ export function TopBar({ title, titleAfter, controls, picker, copyMarkdown, show
       void Clipboard.setStringAsync(copyMarkdown()).then(() => toast('Copied as Markdown')).catch(() => toast('Could not copy'));
     } }] : []),
     ...(onToggleCompleted ? [{ key: 'completed', label: 'Show completed', testID: 'menu-completed', checked: !!showCompleted, onPress: onToggleCompleted }] : []),
-    { key: 'signout', label: SIGN_OUT, onPress: async () => { if (session) void logout(session); await signOut(); } },
+    { key: 'signout', label: SIGN_OUT, onPress: async () => {
+      // Edits only this window holds are named first; pressed again soon after, it leaves without them.
+      const lost = await beforeSignOut();
+      if (lost) { toast(lost, 6_000); return; }
+      if (session) void logout(session);
+      await signOut();
+    } },
   ];
   // Local mode (account-optional builds, no account): no account page, no
   // meeting requests (the server writes those), no sign-out; Sign in instead.

@@ -300,5 +300,73 @@ t('the JSON driver isolates public records by lifetime too', function () use ($r
     }
 });
 
+t('a damaged failure count stops nobody signing in', function () {
+    [$port, $dir] = boot(['CALMIND_PUBLIC_ACCOUNTS' => '1', 'CALMIND_STORAGE' => 'json']);
+    $who = ['username' => 'val', 'email' => 'val@example.com', 'password' => 'valpassword'];
+    eq(200, call($port, ['action' => 'public_signup'] + $who)['status'], 'signed up');
+    file_put_contents($dir . '/abuse-pa-login.json', 'garbage-not-json');
+    eq(200, call($port, ['action' => 'public_login'] + $who)['status'], 'the right password');
+    eq(401, call($port, ['action' => 'public_login', 'password' => 'wrongpassword'] + $who)['status'], 'the wrong one');
+});
+
+foreach (['json', 'sql'] as $driver) {
+    t("another account's damaged store does not stop a deletion halfway ($driver)", function () use ($driver, $rec) {
+        [$port, $dir] = boot(['CALMIND_PUBLIC_ACCOUNTS' => '1', 'CALMIND_STORAGE' => $driver]);
+        $cfg = ['data_dir' => $dir, 'storage' => $driver];
+        $by = [];
+        foreach (['bea', 'cal', 'dov'] as $name) {
+            $by[$name] = call($port, ['action' => 'public_signup', 'username' => $name, 'email' => "$name@example.com", 'password' => $name . 'password'])['body'];
+        }
+        $gone = $by['bea']['account_id'];
+        foreach (['cal', 'dov'] as $name) {
+            eq(200, call($port, ['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('share', ['partners' => [$gone], 'folders' => []], 'share')]], $by[$name]['token'])['status'], 'shares');
+        }
+        $bad = $by['cal']['account_id'];
+        if ($driver === 'json') { file_put_contents(records_file($cfg, $bad), 'garbage-not-json'); }
+        else { rs_pdo($cfg)->prepare("UPDATE rs_records SET payload = 'ENC2:garbage' WHERE owner = ?")->execute([$bad]); }
+        eq(200, call($port, ['action' => 'delete_account'], $by['bea']['token'])['status'], 'deleted');
+        eq(401, call($port, ['action' => 'whoami'], $by['bea']['token'])['status'], 'and gone');
+        eq([], rs_view($cfg, $by['dov']['account_id'], '')->get('share')['payload']['partners'], 'the others are still cleaned');
+        if ($driver === 'json') { eq('garbage-not-json', file_get_contents(records_file($cfg, $bad)), 'the damaged one is as it was'); }
+    });
+}
+
+foreach (['json', 'sql'] as $driver) {
+    t("an account whose own store is damaged can still be deleted, whole ($driver)", function () use ($driver, $rec) {
+        [$port, $dir] = boot(['CALMIND_PUBLIC_ACCOUNTS' => '1', 'CALMIND_STORAGE' => $driver]);
+        $cfg = ['data_dir' => $dir, 'storage' => $driver];
+        $who = ['username' => 'deleteme', 'email' => 'deleteme@example.com', 'password' => 'deletemepassword'];
+        $me = call($port, ['action' => 'public_signup'] + $who)['body'];
+        eq(200, call($port, ['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('a'), $rec('sub', ['url' => 'https://example.com/a.ics', 'name' => 'x'], 'calsub')]], $me['token'])['status'], 'records');
+        $id = $me['account_id'];
+        if ($driver === 'json') { file_put_contents(records_file($cfg, $id), 'garbage-not-json'); }
+        else { rs_pdo($cfg)->prepare("UPDATE rs_records SET payload = 'ENC2:garbage' WHERE owner = ?")->execute([$id]); }
+        eq(200, call($port, ['action' => 'delete_account'], $me['token'])['status'], 'deleted');
+        eq(null, rs_export($cfg, $id, ''), 'the store is gone');
+        ok(str_contains((string) file_get_contents($dir . '/server.log'), 'without its calendar cache list'), 'said in the log');
+        eq(200, call($port, ['action' => 'public_signup'] + $who)['status'], 'and the name is free again');
+    });
+}
+
+t('a store that only cannot be read just now stops the deletion, and trying again finishes it, calendar cache too', function () use ($rec) {
+    if (function_exists('posix_geteuid') && posix_geteuid() === 0) { return; } // root reads everything
+    [$port, $dir] = boot(['CALMIND_PUBLIC_ACCOUNTS' => '1', 'CALMIND_STORAGE' => 'json']);
+    $cfg = ['data_dir' => $dir, 'storage' => 'json'];
+    $me = call($port, ['action' => 'public_signup', 'username' => 'deleteme', 'email' => 'deleteme@example.com', 'password' => 'deletemepassword'])['body'];
+    eq(200, call($port, ['action' => 'sync', 'cursor' => 0, 'changes' => [$rec('sub', ['url' => 'https://example.com/a.ics', 'name' => 'x'], 'calsub')]], $me['token'])['status'], 'records');
+    $file = records_file($cfg, $me['account_id']);
+    // The name of the subscription's cache, from the server's own code in a process of its own.
+    $ask = 'require $argv[1]; echo calsub_cache_files(json_decode($argv[2], true), $argv[3])[0];';
+    $cache = (string) shell_exec(implode(' ', array_map('escapeshellarg', [PHP_BINARY, '-r', $ask, dirname(__DIR__) . '/lib/app.php', json_encode($cfg), $me['account_id']])));
+    ok(str_contains($cache, 'icscache'), 'it has a cache');
+    @mkdir(dirname($cache), 0700, true); file_put_contents($cache, 'x');
+    chmod($file, 0);
+    eq(503, call($port, ['action' => 'delete_account'], $me['token'])['status'], 'not now');
+    ok(is_file($file) && is_file($cache), 'nothing is gone');
+    chmod($file, 0600);
+    eq(200, call($port, ['action' => 'delete_account'], $me['token'])['status'], 'deleted');
+    ok(!is_file($file) && !is_file($cache), 'the store and its calendar cache are gone');
+});
+
 echo "\n────────────────────────────────\n$pass passed, $fail failed\n";
 exit($fail === 0 ? 0 : 1);

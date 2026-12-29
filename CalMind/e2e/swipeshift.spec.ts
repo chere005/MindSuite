@@ -87,6 +87,9 @@ test('adding an ingredient dismisses a parked delete instead of moving it', asyn
   await expect(page.getByTestId('ing-del'), 'the parked × is gone, not sitting on a new line')
     .toHaveCount(0);
 
+  // The first change makes the note a recipe and the line saying it is not one goes, so milk is back where it was: a
+  // press there at once is the second half of a double-click (components/doublepress.ts), which no hand is after typing.
+  await pageWait(page, 600);
   // …and the line it used to be on is still deletable the ordinary way, so
   // the fix has not simply broken swiping.
   await swipeOpen(page, page.getByTestId('ing-row').nth(2));   // milk again

@@ -368,15 +368,19 @@ function note_inline_document(array $cfg, string $owner, array $current, mixed $
 /**
  * A partner's document edit, made publishable in the note owner's ($to) store. Called only after the write has passed
  * the note's sharing checks, with $to's part lock held. A part is accepted only when it is in the writer's own store
- * (and is copied over) or the note as stored already names it: a part the owner holds for some OTHER note is never
- * granted to a partner who names its hash (then reads it through note_part_get on this note). Null when refused.
+ * (and is copied over) or is already named by the note as stored, or by $source, the note this one was copied from, which
+ * the caller has checked the writer may read: a part the owner holds for some OTHER note is never granted to a partner who
+ * names its hash (then reads it through note_part_get on this note). Null when refused.
  */
-function note_copy_parts_locked(array $cfg, string $from, string $to, mixed $document, ?array $current): ?array
+function note_copy_parts_locked(array $cfg, string $from, string $to, mixed $document, ?array $current, ?array $source = null): ?array
 {
     $document = note_document_canonical($document);
     if ($document === null || !account_exists($cfg, $to)) { return null; }
-    $named = note_document_parts($current['payload']['document'] ?? null) ?? [];
-    if (!empty($current['deleted'])) { $named = []; }
+    $named = [];
+    foreach ([$current, $source] as $note) {
+        if ($note === null || !empty($note['deleted'])) { continue; }
+        array_push($named, ...(note_document_parts($note['payload']['document'] ?? null) ?? []));
+    }
     foreach (note_document_parts($document) as [$hash, $size]) {
         $data = note_part_read($cfg, $from, $hash, $size);
         if ($data !== null) {

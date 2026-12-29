@@ -212,24 +212,22 @@ export async function encodeNoteSnapshot(scope: string, snapshot: Snapshot): Pro
 export async function saveNoteSnapshot(scope: string, snapshot: Snapshot, storage: {
   write: (raw: string) => Promise<void>;
   read?: () => Promise<string | null>;
+  /** Damaged copies of this snapshot, moved aside: a note in them may be the only thing naming a part. */
+  kept?: () => Promise<string[]>;
 }): Promise<void> {
   const raw = await encodeNoteSnapshot(scope, snapshot);
   await storage.write(raw);
   if (collectedOnce.has(scope) && notePartsWrittenSince(scope) < COLLECT_AFTER) return;
+  let others: (string | null)[];
+  try {
+    others = [await storage.read?.() ?? null, ...await storage.kept?.() ?? []];
+  } catch {
+    return; // what they name cannot be told: nothing is collected this time
+  }
   collectedOnce.add(scope);
   const keep = new Set<string>();
-  const name = (text: string | null) => {
-    if (!text) return;
-    try {
-      for (const record of (JSON.parse(text) as Snapshot).recs ?? []) {
-        if (record.type !== 'note' || !record.payload?.document) continue;
-        const { text: body, attachments } = record.payload.document;
-        for (const content of [body, ...(attachments ?? [])]) for (const hash of content?.parts ?? []) keep.add(hash);
-      }
-    } catch { /* not a snapshot: names nothing */ }
-  };
-  name(raw);
-  name(await storage.read?.().catch(() => null) ?? null);
+  // Read as text, not parsed: a damaged snapshot still names its parts. Anything else that looks like a hash only keeps more.
+  for (const text of [raw, ...others]) for (const m of (text ?? '').matchAll(/"([0-9a-f]{64})"/g)) keep.add(m[1]!);
   const now = Date.now();
   for (const [key, at] of touched) {
     if (now - at > TOUCH_TTL) touched.delete(key);

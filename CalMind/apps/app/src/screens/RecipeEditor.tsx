@@ -1,12 +1,13 @@
 /**
  * The Recipe page — the partner's bookshelf add-quote shape, for notes. Opens from
  * the Notes editor's Recipe button, prefilled by PARSING the note's current
- * body, so an old free-text recipe converts the moment it's opened and
- * saved. Ingredients' + parses units (grams, cups, tsp, tbsp…) and formats
- * them nicely, new ones landing at the TOP; Instructions' + appends the next
- * numbered step at the BOTTOM; the 📷 picks photos and OCR fills the entries
- * themselves. Saving writes the fixed nice-looking recipe block back to the
- * note (any non-recipe text rides along after it, still editable there).
+ * body. Looking changes nothing: the note becomes a recipe with the first
+ * change made here, or with "Make it a recipe". Ingredients' + parses units
+ * (grams, cups, tsp, tbsp…) and formats them nicely, new ones landing at the
+ * TOP; Instructions' + appends the next numbered step at the BOTTOM; the 📷
+ * picks photos and OCR fills the entries themselves. Saving writes the fixed
+ * nice-looking recipe block back to the note; its other text stays above and
+ * below, as typed (recipeFromNote).
  */
 import { ringPad } from '../ring';
 import { useEffect, useRef, useState } from 'react';
@@ -17,7 +18,7 @@ import { Text } from '../Typography';
 // phone that put "← Note" beneath the time and left the 📷 unreachable behind
 // the status bar: not cosmetic, the photo import could not be tapped at all.
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { importedRecipeTitle, ingredientParts, isSubheader, orderIngredients, parseIngredient, recipeBody, recipeFromHtml, recipeFromPages, type Rec } from '@calmind/core';
+import { importedRecipeTitle, ingredientParts, isRecipeNote, isSubheader, noteFromRecipe, orderIngredients, recipeFromHtml, recipeFromNote, recipeFromPages, typedIngredient, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { CheckMark } from '../components/CheckMark';
@@ -40,34 +41,19 @@ function moveAt(rows: string[], from: number, to: number): string[] {
   return out;
 }
 
-export function RecipeEditor({ note, onClose, put }: {
-  note: Rec<'note'>;
-  onClose: () => void;
-  /**
-   * Where the saved note goes. Absent, it is MY store, as it always was.
-   * Notes passes MealMind's engine here for a recipe that lives in MealMind's
-   * space (store.tsx, CHEF_SPACE), so saving the Recipe page over one of
-   * those writes it back where it came from rather than minting a copy of a
-   * MealMind record in my own store.
-   */
-  put?: (rec: Rec<'note'>) => void;
-}) {
+export function RecipeEditor({ note, onClose }: { note: Rec<'note'>; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const { mutate, session } = useStore();
-  const putNote = put ?? ((rec: Rec<'note'>) => mutate((e) => e.put(rec)));
-  const parsed = recipeFromPages([note.payload.body]);
-  // recipeFromPages CONSUMES the line it read as a title. When the note
-  // already has a title of its own, that line has no home to go to — and
-  // since Save writes this parse back over the note, it would simply be
-  // deleted. The Recipe button lives beside B/I/U in the note's toolbar, so
-  // this is one mis-tap from any note in the app, not an exotic path.
-  const strayTitle = note.payload.title && parsed.title ? [parsed.title] : [];
+  const [parsed] = useState(() => recipeFromNote(note.payload.body, !note.payload.title));
   const [title, setTitle] = useState(note.payload.title || parsed.title || '');
   const [ingredients, setIngredients] = useState<string[]>(parsed.ingredients);
   const [steps, setSteps] = useState<string[]>(parsed.steps);
-  // Extra grows when a photo brings prose with it — a source line, a method
-  // with no heading — so it can no longer be read-only.
-  const [extra, setExtra] = useState<string[]>([...strayTitle, ...parsed.extra]);
+  // The note's other text, exactly as typed. A photo that brings prose with it
+  // — a source line, a method with no heading — adds to what stands below.
+  const { before } = parsed;
+  const [after, setAfter] = useState(parsed.after);
+  const addExtra = (lines: string[]) => setAfter((cur) => [cur, ...lines].filter(Boolean).join('\n'));
+  const extra = [before, after].join('\n').split('\n').filter((l) => l.trim() !== '');
   // The free text that isn't recipe: kept by default, dropped on request —
   // the checkbox is the deliberate way to shed it (the owner's ask).
   const [includeNotes, setIncludeNotes] = useState(true);
@@ -88,15 +74,17 @@ export function RecipeEditor({ note, onClose, put }: {
     setEditing({ list, at });
     setEditText(value);
   };
+  /** The rows with the line being edited put in. A line left as it was is not touched. */
+  const withEdit = (list: 'ing' | 'step', rows: string[]): string[] => {
+    if (editing?.list !== list) return rows;
+    const raw = editText.trim(), { at } = editing;
+    if (raw === rows[at]?.trim()) return rows;
+    return raw === '' ? rows.filter((_x, j) => j !== at) : rows.map((x, j) => (j === at ? (list === 'ing' ? typedIngredient(raw) : raw) : x));
+  };
   const commitEdit = () => {
-    if (!editing) return;
-    const { list, at } = editing;
+    setIngredients(withEdit('ing', ingredients));
+    setSteps(withEdit('step', steps));
     setEditing(null);
-    const raw = editText.trim();
-    const apply = (rows: string[]) =>
-      raw === '' ? rows.filter((_x, j) => j !== at) : rows.map((x, j) => (j === at ? (list === 'ing' ? parseIngredient(raw) : raw) : x));
-    if (list === 'ing') setIngredients(apply);
-    else setSteps(apply);
   };
 
   // A subheader row ("For the béchamel:") wears no number; the steps count
@@ -132,7 +120,7 @@ export function RecipeEditor({ note, onClose, put }: {
   // delete handlers already clear it for the same reason.
   const addIngredient = () => {
     swipe.clear();
-    const t = parseIngredient(ingField);
+    const t = typedIngredient(ingField);
     if (t) setIngredients([t, ...ingredients]); // new ones land at the TOP
     setIngField('');
   };
@@ -242,7 +230,7 @@ export function RecipeEditor({ note, onClose, put }: {
         setEditing((e) => (e && e.list === 'ing' ? { ...e, at: e.at + r.ingredients.length } : e));
       }
       if (r.steps.length) setSteps((cur) => [...cur, ...r.steps]);
-      if (r.extra.length) setExtra((cur) => [...cur, ...r.extra]);
+      addExtra(r.extra);
       // A photo it could not read used to end in silence: the spinner cleared,
       // nothing appeared, and there was no way to tell a blank result from a
       // slow one. Say so, and say what usually fixes it.
@@ -271,36 +259,37 @@ export function RecipeEditor({ note, onClose, put }: {
    * the way out and there is nothing to cancel.
    *
    * The FIRST change is what turns a note into a recipe — `recipe: true` is
-   * written here and nowhere else. Merely opening this page and leaving
-   * writes nothing: the owner's hand-written notes carry the marker shape and
-   * stay plain (isRecipeNote, 2026-08-19), and a page that converted them on
-   * sight would undo that rule one glance at a time. `touched` is that gate;
-   * the effect below runs on every state change and skips the mount.
+   * written here and nowhere else. Merely opening this page and leaving writes
+   * nothing, whatever the note is: this parse decides which lines are
+   * ingredients, and a note nobody asked it about is not its to rearrange.
+   * `saved` is that gate, what the page said when it opened and at every write
+   * since. "Make it a recipe" writes the same thing with nothing changed.
+   *
+   * `seen` is the note as this page last knew it. The page holds its own copy
+   * of the text while it is open, so a change another device made meanwhile is
+   * merged, never written over (SyncEngine.edit).
    */
-  const touched = useRef(false);
-  const latest = useRef({ note, putNote });
-  latest.current = { note, putNote };
-  const write = () => {
-    const { note: cur, putNote: put } = latest.current;
-    const body = [recipeBody(ingredients, steps), includeNotes ? extra.join('\n') : ''].filter(Boolean).join('\n\n');
-    put({ ...cur, payload: { ...cur.payload, title: title || cur.payload.title, body, recipe: true, noteType: 'recipe' } });
+  const seen = useRef(note);
+  const says = (ings: string[], sts: string[]) => JSON.stringify([title, ings, sts, after, includeNotes]);
+  const saved = useRef(says(ingredients, steps));
+  const write = (ings: string[], sts: string[]) => {
+    saved.current = says(ings, sts);
+    const { payload } = seen.current;
+    const body = noteFromRecipe({ ingredients: ings, steps: sts, before: includeNotes ? before : '', after: includeNotes ? after : '' });
+    const next: Rec<'note'> = { ...seen.current, payload: { ...payload, title: title || payload.title, body, recipe: true, noteType: 'recipe' } };
+    mutate((e) => { seen.current = e.edit(next, seen.current) as Rec<'note'>; });
+  };
+  const save = (ings: string[], sts: string[]) => {
+    if (says(ings, sts) !== saved.current) write(ings, sts);
   };
   useEffect(() => {
-    if (!touched.current) {
-      touched.current = true; // the mount — the parse of what was already there
-      return;
-    }
-    write();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `write` reads these five and the refs
-  }, [title, ingredients, steps, extra, includeNotes]);
-  /**
-   * Leaving writes once more — the old Save, exactly, so the visit itself is
-   * still the deliberate act that turns a typed note into a recipe (open the
-   * page, look, go back: it is a recipe now), and nothing typed in the last
-   * moment before the chevron is lost to the debounce of a render.
-   */
+    save(ingredients, steps);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `save` reads these and the refs
+  }, [title, ingredients, steps, after, includeNotes]);
+  /** Leaving takes what is still in a field along: a line being mended, one typed and not yet added. */
   const finish = () => {
-    write();
+    const ing = typedIngredient(ingField), step = stepField.trim();
+    save([...(ing ? [ing] : []), ...withEdit('ing', ingredients)], [...withEdit('step', steps), ...(step ? [step] : [])]);
     onClose();
   };
 
@@ -333,6 +322,14 @@ export function RecipeEditor({ note, onClose, put }: {
           </View>
         )}
         {busy !== '' && <Text style={s.busy}>{busy}</Text>}
+        {!isRecipeNote(note.payload) && ingredients.length > 0 && (
+          <View style={s.makeRow}>
+            <Text style={s.makeText}>This note is not a recipe yet.</Text>
+            <Pressable testID="recipe-make" role="button" onPress={() => write(ingredients, steps)} style={s.urlGo}>
+              <Text style={s.urlGoText}>Make it a recipe</Text>
+            </Pressable>
+          </View>
+        )}
         <Field testID="recipe-title" value={title} onChangeText={setTitle} placeholder="Title" style={s.title} />
 
         <View style={s.secHead}>
@@ -496,6 +493,8 @@ const s = themed(() => StyleSheet.create({
   urlField: { flex: 1 },
   urlGo: { backgroundColor: T.surface2, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 },
   urlGoText: { color: T.text, fontWeight: '600' },
+  makeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  makeText: { color: T.dim, fontSize: 14, flexGrow: 1 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   h1: { color: T.text, fontSize: 26, fontWeight: '500' },
   busy: { color: T.dim, fontSize: 14 },

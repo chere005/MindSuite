@@ -126,7 +126,9 @@ export function useSharedTick() {
       // floor, not a path — hold() below always stores a payload — and it
       // unticks, which is what a row drawn ticked should do when tapped.
       const back = grace.release(r.id) ?? { ...r.payload, done: false };
-      void sharedPut({ ...r, payload: back });
+      // Only the tick: the rest of the row may be the partner's, written meanwhile.
+      // It is made on the ticked row, whichever of the two this tap still held.
+      void sharedPut({ ...r, payload: { ...r.payload, done: back.done } }, { ...r, payload: { ...r.payload, done: !back.done } });
       return;
     }
     const next = reminderToggle(r.payload, todayStr(), on);
@@ -134,7 +136,7 @@ export function useSharedTick() {
     // never leaves the list and there is nothing to hold — same rule as the
     // owned lists.
     if (next.done) grace.hold(r.id, r.payload);
-    void sharedPut({ ...r, payload: next });
+    void sharedPut({ ...r, payload: next }, r);
   }, [sharedPut, grace]);
 
   /** Drawn state: ticked the moment it is tapped, not when the server agrees. */

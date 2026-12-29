@@ -1,3 +1,9 @@
+import type { Event, Note, Reminder } from './types';
+import { eventChip, eventSeries } from './day';
+import { noteBodyText, noteType } from './dailylog';
+import { timeLabel } from './parse';
+import { repeatLabel } from './repeats';
+
 /**
  * The reminders list, as markdown — the ⧉ button on the Reminders toolbar.
  *
@@ -71,4 +77,47 @@ export function viewMarkdown(title: string, groups: MarkdownGroup[]): string {
     for (const l of g.lines) out.push(`- ${l.text}${l.chip ? ` (${l.chip})` : ''}`);
   }
   return out.join('\n');
+}
+
+/** What the calendar's copy says after an event: the chip its row shows on `day`, then how it repeats. */
+export function eventDetail(p: Event, day: string, clock24 = false): string {
+  return [eventChip(p, day, clock24), repeatLabel(eventSeries(p).repeat)].filter(Boolean).join(' · ');
+}
+
+/** …and after a reminder: its time, how it repeats, the day it was due when that has passed, and whether it is done. */
+export function reminderDetail(p: Reminder, overdue = false, clock24 = false): string {
+  return [timeLabel(p.time, clock24), repeatLabel(p.repeat), overdue && p.due ? `due ${p.due}` : '', p.done ? 'done' : '']
+    .filter(Boolean).join(' · ');
+}
+
+/** …and the habits' copy after a habit: how often, then the days of the page on screen it was ticked. */
+export function habitDetail(frequency: string, ticked: string[]): string {
+  return [frequency === 'always' ? '' : frequency, ticked.length ? `ticked ${ticked.map((d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`).join(', ')}` : '']
+    .filter(Boolean).join(' · ');
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/**
+ * ONE NOTE as markdown: its title, date, text (a daily log's days with it) and
+ * variants. A clipboard of text cannot hold a file, so attachments are listed
+ * by name, and `stays` is the sentence for what is not in the copy: null when
+ * everything is.
+ */
+export function noteMarkdown(note: Note): { text: string; stays: string | null } {
+  const files = note.document?.attachments ?? [];
+  // Days of a daily log that was given another type: the note no longer shows them, so neither does its copy.
+  const days = noteType(note) === 'daily-log' ? 0
+    : (note.logCards ?? []).filter((c) => [c.food, c.exercise, c.mood, c.graffirmations].some((x) => x?.trim())).length;
+  const text = [
+    `# ${note.title}`,
+    note.date ? `Date: ${note.date}` : '',
+    noteBodyText(note),
+    note.variants?.length
+      ? ['Variants:', ...note.variants.map((v) => `- ${v.name}${v.sections.length ? `: ${v.sections.map((x) => x.replace(/:$/, '')).join(', ')}` : ''}`)].join('\n')
+      : '',
+    files.length ? ['Attachments (not in this copy):', ...files.map((f) => `- ${f.name}`)].join('\n') : '',
+  ].filter(Boolean).join('\n\n');
+  const left = [files.length ? count(files.length, 'attachment') : '', days ? count(days, 'log day') : ''].filter(Boolean);
+  return { text, stays: left.length ? `${left.join(' and ')} ${files.length + days === 1 ? 'stays' : 'stay'} in the note.` : null };
 }

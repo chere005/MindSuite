@@ -257,6 +257,29 @@ check_doc(base64_decode(call_doc('note_part_get', ['hash' => $newText['parts'][0
     === 'Changed by a partner', 'a permitted shared edit copies immutable content to the note owner');
 $stored = array_values(array_filter(call_doc('sync', $sync, 200, $alice)['changes'], fn($r) => $r['id'] === 'doc-note'))[0]['payload'];
 check_doc($stored['body'] === '', 'a shared edit is stored without its inline body');
+// The note's other version, sent before the note is written over, names an image only that note's owner holds.
+$copy = ['id' => 'doc-copy', 'updated' => $edit['updated'] + 1] + $edit;
+$copy['payload']['title'] = 'Kept beside it';
+$put = fn(array $r, array $more, int $status) => call_doc('shared_put', ['partner' => 'alice', 'record' => $r, 'note_documents' => 1, 'base' => 0] + $more, $status, $bob);
+$put($copy, [], 409);
+$put($copy, ['copy_of' => 'private-note'], 409);
+$stolen = $copy;
+$stolen['payload']['document']['attachments'] = [$image, $secret];
+$put($stolen, ['copy_of' => 'private-note'], 409);
+$put($stolen, ['copy_of' => 'doc-note'], 409);
+check_doc(true, 'a copy may not name parts of a note its writer cannot read, nor any without saying which note it is of');
+$put($copy, ['copy_of' => 'doc-note'], 200);
+check_doc(base64_decode(call_doc('note_part_get', $imageRequest + ['partner' => 'alice', 'note' => 'doc-copy'], 200, $bob)['data'], true)
+    === str_repeat("\x00\x01\x02", 100), 'a copy of a shared note keeps its attachment');
+// A write made on a version the owner has changed since: what is stored comes back, as a document or, to an old app, as text.
+$reply = $put(['updated' => $edit['updated'] + 5] + $note, ['base' => $note['updated']], 200);
+check_doc(($reply['unseen'] ?? null) === ['doc-note'] && $reply['changes'][0]['payload']['document']['text'] === $newText, 'an unseen document note comes back with its manifest');
+$plain = $note;
+$plain['updated'] += 9;
+$plain['payload']['body'] = 'typed in an old app';
+unset($plain['payload']['document']);
+$reply = call_doc('shared_put', ['partner' => 'alice', 'record' => $plain, 'base' => $note['updated']], 200, $bob);
+check_doc(str_starts_with($reply['changes'][0]['payload']['body'], 'Changed by a partner') && !isset($reply['changes'][0]['payload']['document']), 'and as text without note_documents');
 $sharedGone = $edit;
 $sharedGone['updated']++;
 $sharedGone['deleted'] = true;

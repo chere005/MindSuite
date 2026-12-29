@@ -75,12 +75,15 @@ function push_gap(): int
     return preg_match('/\A\d{1,4}\z/', $g) ? (int) $g : PUSH_GAP;
 }
 
-/** Read-modify-write of one account's push file under its lock. $fn gets and returns the state. */
+/**
+ * Read-modify-write of one account's push file under its lock. $fn gets and returns the state. A damaged one starts over:
+ * every phone registers again at each launch.
+ */
 function push_tx(array $cfg, string $user, callable $fn): mixed
 {
     return with_lock($cfg, 'push-' . $user, function () use ($cfg, $user, $fn) {
         $file = push_file($cfg, $user);
-        $st = store_read($cfg, $file);
+        $st = store_read_rebuildable($cfg, $file);
         $st['devices'] = is_array($st['devices'] ?? null) ? array_values($st['devices']) : [];
         $before = $st;
         $out = $fn($st);
@@ -259,7 +262,7 @@ function apns_provider_token(array $cfg, array $apns, int $now): string
 {
     $cache = $cfg['data_dir'] . '/apns-jwt.json';
     return with_lock($cfg, 'apns-jwt', function () use ($cfg, $apns, $now, $cache) {
-        $c = store_read($cfg, $cache);
+        $c = store_read_rebuildable($cfg, $cache);
         if (($c['kid'] ?? '') === $apns['key_id'] && (int) ($c['iat'] ?? 0) > $now - 40 * 60 && is_string($c['jwt'] ?? null)) {
             return $c['jwt'];
         }

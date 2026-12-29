@@ -7,7 +7,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SyncEngine, type Snapshot, type Transport } from '../src/sync';
-import { OTHER_VERSION, conflictCopy, mergeRecords, sameRecord } from '../src/conflict';
+import { OTHER_VERSION, conflictCopy, covers, mergeRecords, sameRecord, sharedEdit } from '../src/conflict';
+import { noteFromRecipe, recipeFromNote } from '../src/recipe';
 import type { AnyRec, Rec, RecType } from '../src/index';
 
 function server(merges = true) {
@@ -640,5 +641,152 @@ describe('nothing written is ever lost', () => {
       const all = notes(devices[0]!).map((o) => o.payload.body).join('\n');
       for (const w of written) expect(all.includes(w), `walk ${walk}: ${w} is on no device`).toBe(true);
     }
+  });
+});
+
+it("an event's end kept on a reminder stays whole when two devices change it", () => {
+  const was = row('r', { due: '2027-01-02', time: '08:30' });
+  const mine = { ...row('r', { due: '2027-01-02', time: '08:30', end: '09:30', endFrom: { date: '2027-01-02', time: '08:30' } }), updated: 5 };
+  const theirs = { ...row('r', { due: '2027-01-02', time: '08:30', end: '11:00', endDate: '2027-01-04', endFrom: { date: '2027-01-02', time: '10:00' } }), updated: 9 };
+  const { rec, lost } = mergeRecords(was, mine, theirs);
+  const got = rec.payload as Rec<'reminder'>['payload'];
+  expect([got.end, got.endDate, got.endFrom]).toEqual(['09:30', undefined, { date: '2027-01-02', time: '08:30' }]);
+  expect(lost?.payload).toEqual(theirs.payload); // an end is writing too: the other one is kept
+});
+
+describe("a reminder's kept end goes with its day", () => {
+  const ends = { end: '09:30', endDate: '2027-01-03', endFrom: { date: '2027-01-02', time: '08:30' } };
+  const was = row('r', { due: '2027-01-02', time: '08:30', repeat: { n: 1, unit: 'week' }, ...ends });
+  const with_ = (more: Partial<Rec<'reminder'>['payload']>, updated: number) => ({ ...was, updated, payload: { ...was.payload, ...more } }) as AnyRec;
+
+  it('the day moved on one device and the end on the other: both are kept, neither mixed', () => {
+    const mine = with_({ due: '2027-02-02', time: '10:00' }, 5), theirs = with_({ end: '11:00' }, 9);
+    const { rec, lost } = mergeRecords(was, mine, theirs);
+    expect([rec.payload, lost?.payload]).toEqual([mine.payload, theirs.payload]);
+  });
+
+  it('a repeat ticked on both devices makes no copy', () => {
+    const { rec, lost } = mergeRecords(was, with_({ due: '2027-01-09' }, 5), with_({ due: '2027-01-16' }, 9));
+    expect([(rec.payload as Rec<'reminder'>['payload']).due, lost]).toEqual(['2027-01-16', null]);
+    expect(rec.payload).toMatchObject(ends);
+  });
+  it('a day somebody chose is not a tick: it stands, whichever device it came from and however late the tick', () => {
+    const chosen = with_({ due: '2027-01-05' }, 5), ticked = with_({ due: '2027-01-09' }, 9);
+    for (const [mine, theirs] of [[chosen, ticked], [ticked, chosen]] as const) {
+      const { rec, lost } = mergeRecords(was, mine, theirs);
+      expect([(rec.payload as Rec<'reminder'>['payload']).due, lost]).toEqual(['2027-01-05', null]);
+    }
+  });
+  it('two days chosen are both kept', () => {
+    const { rec, lost } = mergeRecords(was, with_({ due: '2027-01-05' }, 5), with_({ due: '2027-01-20' }, 9));
+    expect([rec, lost].map((r) => (r!.payload as Rec<'reminder'>['payload']).due)).toEqual(['2027-01-05', '2027-01-20']);
+  });
+  it('two days chosen that fall on the repeat\'s own steps are both kept too; ticks made that day, or a day late, are ticks', () => {
+    const daily = { ...was, payload: { ...was.payload, due: '2027-03-01', repeat: { n: 1, unit: 'day' } } } as AnyRec;
+    const on = (due: string, when: string) => ({ ...daily, updated: Date.parse(when), payload: { ...daily.payload, due } }) as AnyRec;
+    const due = (r: AnyRec | null) => (r?.payload as Rec<'reminder'>['payload'] | undefined)?.due;
+    const both = mergeRecords(daily, on('2027-03-05', '2027-03-01T10:00:00Z'), on('2027-03-20', '2027-03-01T12:00:00Z'));
+    expect([due(both.rec), due(both.lost)].sort()).toEqual(['2027-03-05', '2027-03-20']);
+    const late = mergeRecords(daily, on('2027-03-02', '2027-03-01T10:00:00Z'), on('2027-03-09', '2027-03-08T12:00:00Z'));
+    expect([due(late.rec), late.lost]).toEqual(['2027-03-09', null]);
+    for (const updated of [0, 8.64e15, Number.MAX_SAFE_INTEGER]) expect(due(mergeRecords(daily, { ...on('2027-03-02', '2027-03-01T10:00:00Z'), updated }, on('2027-03-02', '2027-03-01T12:00:00Z')).rec)).toBe('2027-03-02');
+    for (const updated of [0, 8.64e15, Number.MAX_SAFE_INTEGER]) expect(due(mergeRecords(daily, { ...on('2027-03-02', '2027-03-01T10:00:00Z'), updated }, on('2027-03-03', '2027-03-01T12:00:00Z')).rec)).toBe('2027-03-03');
+  });
+  it("a month's last day ticked twice, a step at a time, is still a tick", () => {
+    const month = { ...was, payload: { ...was.payload, due: '2027-01-31', repeat: { n: 1, unit: 'month' } } } as AnyRec;
+    const on = (due: string, updated: number) => ({ ...month, updated, payload: { ...month.payload, due } }) as AnyRec;
+    const { rec, lost } = mergeRecords(month, on('2027-02-28', 5), on('2027-03-28', 9));
+    expect([(rec.payload as Rec<'reminder'>['payload']).due, lost]).toEqual(['2027-03-28', null]);
+  });
+});
+
+it("two writes from the open Recipe page keep another device's line (RecipeEditor.write)", async () => {
+  const { sv, a, b } = await pair(note('n', { body: noteFromRecipe({ before: '', ingredients: ['2 eggs', '1 cup flour'], steps: ['Mix.'], after: '' }), recipe: true, noteType: 'recipe' }));
+  let seen = a.get('n') as Rec<'note'>;
+  const page = recipeFromNote(seen.payload.body); // the page's own copy, read once as it opened
+  const write = (steps: string[], now: number) => {
+    const body = noteFromRecipe({ ...page, steps });
+    seen = a.edit({ ...seen, payload: { ...seen.payload, title: 'Pasta', body, recipe: true, noteType: 'recipe' } }, seen, now) as Rec<'note'>;
+  };
+  const theirs = noteFromRecipe({ ...page, ingredients: [...page.ingredients, 'a pinch of THEIR SALT'] });
+  change<'note'>(b, 'n', { body: theirs, date: '2027-01-02' }, 2000);
+  await b.sync(sv.sync);
+  await a.sync(sv.sync);
+  write(['Mix.', 'Rest.'], 3000);
+  write(['Mix.', 'Rest.', 'Fry.'], 3001);
+  await settle(sv, a, b);
+  const all = notes(b).map((n) => n.payload.body);
+  expect(all.some((t) => t.includes('THEIR SALT'))).toBe(true);
+  expect(all.some((t) => t.includes('Fry.'))).toBe(true);
+  expect(notes(b).every((n) => n.payload.date === '2027-01-02')).toBe(true);
+});
+
+describe('a daily log written on two devices', () => {
+  const day = (food: string, mood = '') => note('n', { noteType: 'daily-log', logCards: [{ id: 'c', date: '2027-01-02', food, exercise: '', mood, graffirmations: '' }] });
+  it('typing in one field of a day in turns makes no copy at every sync', async () => {
+    const { sv, a, b } = await pair(day(''));
+    let [seenA, seenB] = [a.get('n')!, b.get('n')!];
+    let [textA, textB] = ['', ''];
+    const type = (e: SyncEngine, seen: AnyRec, text: string, now: number) => e.edit({ ...seen, payload: { ...seen.payload, logCards: day(text).payload.logCards } } as AnyRec, seen, now);
+    for (let i = 0; i < 6; i++) {
+      seenA = type(a, seenA, textA += ` a${i}`, 2000 + i);
+      seenB = type(b, seenB, textB += ` b${i}`, 2000 + i);
+      await a.sync(sv.sync);
+      await b.sync(sv.sync);
+    }
+    await settle(sv, a, b);
+    const all = JSON.stringify(notes(a));
+    expect([all.includes(textA), all.includes(textB)]).toEqual([true, true]);
+    expect(notes(a).length).toBeLessThanOrEqual(3);
+  });
+  it('no copy of a day the other one holds whole, and one where a word is missing', () => {
+    expect(covers(day('peasoup'), day('soup'))).toBe(false);
+    expect(covers(day('soup and bread', 'fine'), day('soup', 'fine'))).toBe(true);
+    expect(covers(day('soup and bread'), day('soup', 'fine'))).toBe(false);
+    expect(covers(day('soup'), note('n', { noteType: 'daily-log', logCards: [...day('soup').payload.logCards!, { ...day('eggs').payload.logCards![0]!, id: 'd' }] }))).toBe(false);
+  });
+});
+
+describe('a recipe note: above the recipe, the recipe and below it are separate writings', () => {
+  const body = (before: string, ingredient: string, after: string) => noteFromRecipe({ before, ingredients: [ingredient], steps: ['Mix.'], after });
+  const made = (text: string) => note('n', { body: text, recipe: true, noteType: 'recipe' });
+  it('one device writes above it, another below it and in it: one note with all three', async () => {
+    const { sv, a, b } = await pair(made(body('Sunday', '2 eggs', 'Serve warm')));
+    change<'note'>(a, 'n', { body: body('Sunday lunch', '2 eggs', 'Serve warm') }, 2000);
+    change<'note'>(b, 'n', { body: body('Sunday', '3 eggs', 'Serve cold') }, 3000);
+    await b.sync(sv.sync);
+    await settle(sv, a, b);
+    expect(notes(a).map((n) => n.payload.body)).toEqual([body('Sunday lunch', '3 eggs', 'Serve cold')]);
+  });
+  it('both write above it: mine stays there, with their recipe, and their note is kept beside it', () => {
+    const { rec, lost } = mergeRecords(made(body('', '2 eggs', '')), { ...made(body('mine', '2 eggs', '')), updated: 5 }, { ...made(body('theirs', '3 eggs', '')), updated: 9 });
+    expect([rec, lost].map((r) => (r as Rec<'note'>).payload.body)).toEqual([body('mine', '3 eggs', ''), body('theirs', '3 eggs', '')]);
+  });
+});
+
+describe("an edit in a partner's list (sharedEdit)", () => {
+  const seen = { ...note('n'), updated: 100 };
+  const to = (more: Partial<Rec<'note'>['payload']>, updated = seen.updated) => ({ ...seen, updated, payload: { ...seen.payload, ...more } }) as AnyRec;
+  const says = (recs: AnyRec[]) => recs.map((r) => [(r as Rec<'note'>).payload.title, (r as Rec<'note'>).payload.body]);
+
+  it('is sent as it is when nothing moved, and when the record is not there', () => {
+    expect(sharedEdit(to({ body: 'x' }), seen, { ...seen, updated: 200 })).toEqual([to({ body: 'x' })]);
+    expect(sharedEdit(to({ body: 'x' }), seen, undefined)).toEqual([to({ body: 'x' })]);
+  });
+  it('takes along what the partner changed elsewhere in it', () => {
+    expect(says(sharedEdit(to({ title: 'Mine' }), seen, to({ body: 'theirs' }, 200)))).toEqual([['Mine', 'theirs']]);
+  });
+  it("keeps the partner's words beside mine where both wrote, and sends theirs first", () => {
+    const sent = sharedEdit(to({ body: 'mine' }), seen, to({ body: 'theirs' }, 200));
+    expect(says(sent)).toEqual([[`Pasta ${OTHER_VERSION}`, 'theirs'], ['Pasta', 'mine']]);
+    expect(sent.map((r) => r.id === 'n')).toEqual([false, true]);
+  });
+  it('sends nothing when the list already says it', () => {
+    expect(sharedEdit(to({ body: 'x' }), seen, to({ body: 'x' }, 200))).toEqual([]);
+  });
+  it('a copy of the other version that was deleted there is not made again, and a rewritten note is', () => {
+    const copy = conflictCopy(to({ body: 'theirs' }, 200));
+    expect(sharedEdit(copy, undefined, { ...copy, updated: 300, deleted: true } as AnyRec)).toEqual([]);
+    expect(says(sharedEdit(to({ body: 'mine' }), seen, { ...seen, updated: 300, deleted: true }))).toEqual([['Pasta', 'mine']]);
   });
 });

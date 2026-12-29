@@ -36,6 +36,7 @@ test('an ingredient bullet wears the measure as a badge, name-only text', async 
   await page.getByTestId('note-type').click();
   await page.getByText('Recipe', { exact: true }).last().click();
   await expect(page.getByTestId('recipe-back')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('recipe-make').click(); // looking alone changes nothing
   await page.getByTestId('recipe-back').click();
   const view = page.getByTestId('note-body-view');
   await expect(view).toBeVisible();

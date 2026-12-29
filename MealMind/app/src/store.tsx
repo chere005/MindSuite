@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetMealStorage, readMealStorage } from './storage';
 import { openAccountCache, persistAccount, writeAccountSnapshot, type AccountHold } from './snaphold';
 import { watchForUpdate } from './update';
-import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, salvageSnapshot, shareOf, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
+import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, salvageSnapshot, shareOf, sharedEdit, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
 import { apiPost, SYNC_SPACE, type Session, syncTransport, ApiError, restoreWebSession } from './api';
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
@@ -136,7 +136,7 @@ type Store = {
   sharedRecs: AnyRec[];
   /** Those two, for core: `pulled` once the server has answered, until when a shared folder may only be late. */
   shared: Shared;
-  sharedPut: (rec: AnyRec) => Promise<void>;
+  sharedPut: (rec: AnyRec, made?: AnyRec) => Promise<boolean>;
   /** No-account local mode (account-optional builds only, always false
    *  otherwise): the records live on this device alone, `session` is null so
    *  nothing that needs a server runs, and there is no sync. */
@@ -270,11 +270,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   if (!sharedWrites.current) {
     sharedWrites.current = new SharedWrites<AnyRec, PartnerBadge>(
       {
-        put: async (partner, record) => {
+        put: async (partner, record, base) => {
           const s = sessionRef.current;
           if (!s) throw new Error('signed out');
-          await apiPost(s.serverUrl, { action: 'shared_put', space: SYNC_SPACE, partner, record }, s.token);
+          const reply = await apiPost<{ unseen?: string[]; changes?: AnyRec[] }>(s.serverUrl, { action: 'shared_put', space: SYNC_SPACE, partner, record, base }, s.token);
+          return reply.unseen?.includes(record.id) ? reply.changes?.find((r) => r.id === record.id) : undefined;
         },
+        merge: sharedEdit,
         pull: async () => {
           const s = sessionRef.current;
           if (!s) throw new Error('signed out');
@@ -469,9 +471,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // earlier is a 403, a dead token a 401) takes back that change and every write
   // still queued for the partner and says it was not saved. A lost reply pauses and re-pulls before deciding; the re-read drops rows that are no longer
   // ours to touch. No retry and nothing stored: see sharedwrites.ts.
-  const sharedPut = useCallback(async (rec: AnyRec) => {
-    if (!sessionRef.current || !sharedPartner) return;
-    await sharedWrites.current!.put(sharedPartner, rec);
+  // `made`: the version it was made on, where that is not the one drawn now. Answers whether it landed.
+  const sharedPut = useCallback(async (rec: AnyRec, made?: AnyRec) => {
+    if (!sessionRef.current || !sharedPartner) return false;
+    return sharedWrites.current!.put(sharedPartner, rec, made);
   }, [sharedPartner]);
 
   const syncSoon = useCallback(() => {

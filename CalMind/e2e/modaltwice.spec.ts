@@ -30,6 +30,7 @@ async function aRecipeCard(page: Page) {
   await page.getByTestId('note-type').click();
   await page.getByText('Recipe', { exact: true }).last().click();
   await expect(page.getByTestId('recipe-back')).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('recipe-make').click(); // looking alone changes nothing
   await page.getByTestId('recipe-back').click();
   await expect(page.getByTestId('recipe-line').first()).toBeVisible({ timeout: 10_000 });
 }
