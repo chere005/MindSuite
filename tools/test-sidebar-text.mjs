@@ -12,7 +12,7 @@ const SIDEBARS = {
   mealmind: { whole: ['MealMind/app/src/components/WideFrame.tsx'], styles: [['MealMind/app/src/wide/ChefWide.tsx', 'search']] },
   acctmind: { whole: ['AcctMind/apps/app/src/components/WideFrame.tsx'], styles: [['AcctMind/apps/app/src/wide/WideApp.tsx', 'sync']] },
   // The phone's drawer is the same component; its own sizes are the `p` styles.
-  planmind: { whole: ['PlanMind/apps/app/src/shell/Sidebar.tsx'], but: /\/\*\* The phone drawer's own text\. \*\/\nconst p = [\s\S]*?\n}\);\n/ },
+  planmind: { whole: ['PlanMind/apps/app/src/shell/Sidebar.tsx'], but: /\/\*\* The phone drawer's own text .*\*\/\nconst p = [\s\S]*?\n}\);\n/ },
   // A board over the whole window: no sidebar. One added here is listed above.
   taskmind: null,
 };

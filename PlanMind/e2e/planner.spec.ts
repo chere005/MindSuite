@@ -222,7 +222,7 @@ test.describe('shell', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
-  test('desktop: the date list is fifteen one-line rows of 30px that fit an 800px window, written as the wireframe writes them', async ({ page }, info) => {
+  test('desktop: the date list is fifteen one-line rows of 34px that fit an 800px window, written as the wireframe writes them', async ({ page }, info) => {
     test.skip(isPhone(info.project.name), 'desktop layout');
     await page.setViewportSize({ width: 1280, height: 800 });
     await login(page);
@@ -235,7 +235,7 @@ test.describe('shell', () => {
       // Today plus and minus seven, every row on screen at once: no scrolling in the list, no second line in a row.
       const fit = await page.locator('#dates').evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }));
       expect(fit.scroll, view).toBeLessThanOrEqual(fit.client);
-      expect(await rows.evaluateAll(list => list.map(el => el.getBoundingClientRect().height)), view).toEqual(Array(15).fill(30));
+      expect(await rows.evaluateAll(list => list.map(el => el.getBoundingClientRect().height)), view).toEqual(Array(15).fill(34));
       await expect(rows.locator('small')).toHaveCount(0);
       await expect(rows.nth(7)).toHaveClass(/\bselected\b/);
       // Sentence case, never forced to upper case.

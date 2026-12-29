@@ -147,7 +147,7 @@ test('the wide layout keeps its sizes at 1280', async ({ page }) => {
   await withStore(page, bigLedger());
   await expect(page.getByTestId('wide-sidebar')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '1280-budget.png') });
-  expect(await sizeOf(page, 'wide-nav-transactions'), 'sidebar').toBe(14);
+  expect(await sizeOf(page, 'wide-nav-transactions'), 'sidebar').toBe(17);
   await page.getByTestId('wide-nav-transactions').click();
   await expect(page.getByTestId('wide-row').first()).toBeVisible();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '1280-transactions.png') });

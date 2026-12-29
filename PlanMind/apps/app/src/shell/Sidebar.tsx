@@ -90,14 +90,14 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
         <Txt style={[s.brandText, phone && p.brandText]}>PlanMind</Txt>
         {phone && <Btn id="drawer-close" className="icon-button mobile-only" label="Close menu" style={[s.icon44, { marginLeft: 'auto' }]} onPress={close}><Icon name="close" color={T.dim} /></Btn>}
       </Box>
-      <Box className="view-switch" role="group" aria-label="Planner view" style={s.switch}>
+      <Box className="view-switch" role="group" aria-label="Planner view" style={[s.switch, phone && p.switch]}>
         {VIEWS.map(v => (
           <Btn key={v} data={{ view: v }} aria={{ pressed: String(view === v) }} style={[s.switchBtn, phone && { minHeight: 44 }, view === v && s.switchOn]} onPress={() => ctx.setView(v)}>
             <Txt style={[s.switchText, phone && p.small, view === v && { color: T.text }]}>{v === 'month' ? 'Month' : v === 'week' ? 'Week' : 'Day'}</Txt>
           </Btn>
         ))}
       </Box>
-      <View style={s.heading}>
+      <View style={[s.heading, phone && p.heading]}>
         <Txt id="month-label" style={[s.headingText, phone && p.row]}>{dayLabel(center, { month: 'long', year: 'numeric' })}</Txt>
         <Btn id="today" className="quiet-button" style={[s.quiet, phone && { minHeight: 44 }]} onPress={() => { ctx.go(ctx.today, true); setTimeout(scrollToSelected, 0); }}><Txt style={[s.quietText, phone && p.small]}>Today</Txt></Btn>
       </View>
@@ -139,9 +139,10 @@ export function Sidebar({ phone, open, close, collapsed = false, slide, shown: d
   );
 }
 
-/** The phone drawer's own text. */
+/** The phone drawer's own text and the room around it. On a desktop the fifteen dates fit an 800 px window. */
 const p = StyleSheet.create({
   brandText: { fontSize: 19 }, row: { fontSize: 13 }, small: { fontSize: 12 }, num: { fontSize: 13, width: 22 },
+  switch: { marginBottom: 14 }, heading: { paddingBottom: 8 },
 });
 
 const s = themed(() => StyleSheet.create({
@@ -152,11 +153,11 @@ const s = themed(() => StyleSheet.create({
   brand: { height: 64, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10 },
   logo: { width: 30, height: 30, borderRadius: 8 },
   brandText: { fontSize: SIDEBAR_TEXT.title, letterSpacing: -0.5, fontWeight: '600', color: T.text, fontFamily: FONT },
-  switch: { flexDirection: 'row', gap: 3, backgroundColor: T.bg, borderWidth: RING, borderColor: T.lineSoft, borderRadius: 999, padding: ringPad(3), marginHorizontal: 7, marginBottom: 14 },
+  switch: { flexDirection: 'row', gap: 3, backgroundColor: T.bg, borderWidth: RING, borderColor: T.lineSoft, borderRadius: 999, padding: ringPad(3), marginHorizontal: 7, marginBottom: 8 },
   switchBtn: { flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 999, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
   switchOn: { backgroundColor: T.surface2 },
   switchText: { fontSize: SIDEBAR_TEXT.small, color: T.dim },
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4, paddingHorizontal: 9, paddingBottom: 8, gap: 8 },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 4, paddingHorizontal: 9, paddingBottom: 3, gap: 8 },
   headingText: { flexShrink: 1, fontSize: SIDEBAR_TEXT.row, fontWeight: '500', color: T.text },
   quiet: { borderWidth: RING, borderColor: T.line, borderRadius: 999, paddingVertical: ringPad(7), paddingHorizontal: ringPad(14), justifyContent: 'center' },
   quietText: { fontSize: SIDEBAR_TEXT.small, color: T.text },
