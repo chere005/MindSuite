@@ -53,7 +53,10 @@ public class ICloudFileModule: Module {
   private static let fileName = "store.json"
 
   private var query: NSMetadataQuery?
+  private var queryStarted = Date.distantPast
+  private var patience: TimeInterval = 30
   private var observers: [NSObjectProtocol] = []
+  private let listing = Listing()
 
   /// The last mirror's outcome, in words, for the cog's sync note.
   private static var mirrorNote = "CloudKit copy: not written this launch"
@@ -174,6 +177,123 @@ public class ICloudFileModule: Module {
     documents()?.appendingPathComponent(fileName, isDirectory: false)
   }
 
+  /// The file is there, or may be, and could not be read. Thrown, never nil.
+  private struct Unread: LocalizedError {
+    let why: String
+    var errorDescription: String? { "The shared file could not be read: \(why)" }
+  }
+
+  /// What iCloud's own listing of the container says about the file: nil until
+  /// its first gathering is done, then whether the file is in it. Told on the
+  /// main queue, asked from the one `get` runs on.
+  private final class Listing {
+    private let changed = NSCondition()
+    private var listed: Bool?
+
+    func tell(_ now: Bool?) {
+      changed.lock()
+      listed = now
+      changed.broadcast()
+      changed.unlock()
+    }
+
+    /// The answer, waiting this long for the first one.
+    func ask(wait seconds: TimeInterval) -> Bool? {
+      let end = Date(timeIntervalSinceNow: seconds)
+      changed.lock()
+      defer { changed.unlock() }
+      while listed == nil, changed.wait(until: end) {}
+      return listed
+    }
+  }
+
+  /// `readShared`, with nil only once iCloud has said there is no such file.
+  ///
+  /// On a new phone the container is empty until its metadata arrives: no file
+  /// and no placeholder, exactly like an account that never had one. Taken for
+  /// "no file", this phone's near-empty ledger was published over the real one.
+  /// The listing is waited for briefly and then this throws; the query's event
+  /// makes JS ask again when it comes, file or no file, so it is not stuck.
+  private static func readListed(_ url: URL, _ listing: Listing, wait: TimeInterval = 3) throws -> String? {
+    if let text = try readShared(url) { return text }
+    guard let listed = listing.ask(wait: wait) else { throw Unread(why: "iCloud has not listed its files yet") }
+    // Again, since it may have come while this waited.
+    if let text = try readShared(url) { return text }
+    if listed { throw Unread(why: "not downloaded") }
+    return nil
+  }
+
+  /// Watch the container, once. An NSMetadataQuery must be started on the main queue.
+  private func watch() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      if self.query != nil {
+        // One that has listed nothing for this long is started afresh, so
+        // Try again (or coming back to the app) is a new try. Each gets twice
+        // as long, or a slow one would never be let finish.
+        guard self.listing.ask(wait: 0) == nil, Date().timeIntervalSince(self.queryStarted) > self.patience else { return }
+        self.patience *= 2
+        self.stopWatching()
+      }
+      let q = NSMetadataQuery()
+      q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+      q.predicate = NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, Self.fileName)
+      for name in [NSNotification.Name.NSMetadataQueryDidFinishGathering,
+                   NSNotification.Name.NSMetadataQueryDidUpdate] {
+        let token = NotificationCenter.default.addObserver(
+          forName: name, object: q, queue: .main
+        ) { [weak self, weak q] _ in
+          // The listing first: the event makes JS call `get`, which asks it.
+          if let q { self?.listing.tell(q.resultCount > 0) }
+          self?.sendEvent("onRemoteChange", [:])
+        }
+        self.observers.append(token)
+      }
+      self.query = q
+      self.queryStarted = Date()
+      // Refused: forgotten, so the next `get` tries again.
+      if !q.start() { self.stopWatching() }
+    }
+  }
+
+  /// On the main queue. What the listing said is no longer kept up to date, so it is forgotten.
+  private func stopWatching() {
+    query?.stop()
+    query = nil
+    observers.forEach { NotificationCenter.default.removeObserver($0) }
+    observers.removeAll()
+    listing.tell(nil)
+  }
+
+  /// The file's text, or nil when there is neither a file nor its placeholder
+  /// (`readListed` decides what that means).
+  ///
+  /// Everything else that goes wrong is thrown (not downloaded, no
+  /// coordination, the disk): core writes this device's ledger only over a
+  /// file it has read or one that does not exist.
+  private static func readShared(_ url: URL) throws -> String? {
+    var result: Result<Data, Error>?
+    var failure: NSError?
+    NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { ready in
+      result = Result { try Data(contentsOf: ready) }
+    }
+    if let failure { throw Unread(why: failure.localizedDescription) }
+    switch result {
+    case .success(let data):
+      // Bytes that are not text: no ledger, so core calls the file damaged.
+      return String(data: data, encoding: .utf8) ?? "\u{FFFD}"
+    case .failure(let error as CocoaError)
+      where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile:
+      let waiting = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+      if FileManager.default.fileExists(atPath: waiting.path) { throw Unread(why: "not downloaded") }
+      return nil
+    case .failure(let error):
+      throw Unread(why: error.localizedDescription)
+    case nil:
+      throw Unread(why: "no answer")
+    }
+  }
+
   public func definition() -> ModuleDefinition {
     Name("ICloudFile")
 
@@ -194,22 +314,20 @@ public class ICloudFileModule: Module {
     /// nil is "nothing up there", NOT an empty ledger — `planSync`'s first
     /// rule depends on being able to tell those apart, and merging an
     /// absent remote into a present local one is the mistake it exists to
-    /// prevent.
-    AsyncFunction("get") { () -> String? in
-      guard let url = Self.fileURL() else { return nil }
+    /// prevent. A read that fails, or that iCloud cannot answer yet, is
+    /// neither, and throws (`readListed`).
+    AsyncFunction("get") { () throws -> String? in
+      guard let url = Self.fileURL() else { throw Unread(why: "no iCloud container") }
       // A placeholder has no bytes until this is asked for. Harmless when
       // the file is already local, and the difference between a working
       // first sync and an empty one when it is not.
       try? FileManager.default.startDownloadingUbiquitousItem(at: url)
 
-      var text: String?
-      var failure: NSError?
-      NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { ready in
-        text = try? String(contentsOf: ready, encoding: .utf8)
-      }
+      self.watch()
+      let text = try Self.readListed(url, self.listing)
       // What another device wrote reaches the browser too, the moment this
       // phone sees it — not only what this phone wrote itself.
-      if let text { Self.mirror(text) }
+      if let text, text != "\u{FFFD}" { Self.mirror(text) }
       return text
     }
 
@@ -240,40 +358,18 @@ public class ICloudFileModule: Module {
     ///
     /// An NSMetadataQuery, which is how iCloud reports a document another
     /// device wrote — there is no notification like the key-value store's.
-    /// It must run on the main queue and must be started there.
     ///
     /// The event carries NOTHING. A change notification that shipped the
     /// new contents would be a second way to read the file, and two ways to
     /// read one thing is two answers the day they disagree; JS asks `get`.
     AsyncFunction("watch") { () in
-      DispatchQueue.main.async { [weak self] in
-        guard let self, self.query == nil else { return }
-        let q = NSMetadataQuery()
-        q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
-        q.predicate = NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, Self.fileName)
-        for name in [NSNotification.Name.NSMetadataQueryDidFinishGathering,
-                     NSNotification.Name.NSMetadataQueryDidUpdate] {
-          let token = NotificationCenter.default.addObserver(
-            forName: name, object: q, queue: .main
-          ) { [weak self] _ in
-            self?.sendEvent("onRemoteChange", [:])
-          }
-          self.observers.append(token)
-        }
-        self.query = q
-        q.start()
-      }
+      self.watch()
     }
 
     OnDestroy {
       // A query that outlives the module keeps a callback pointed at a
       // module that is gone, and iCloud keeps feeding it.
-      DispatchQueue.main.async { [weak self] in
-        self?.query?.stop()
-        self?.query = nil
-        self?.observers.forEach { NotificationCenter.default.removeObserver($0) }
-        self?.observers.removeAll()
-      }
+      DispatchQueue.main.async { [weak self] in self?.stopWatching() }
     }
   }
 }

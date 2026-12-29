@@ -105,3 +105,52 @@ test('adding after a partial load keeps the rows that survived', async ({ page }
   const store = await stored(page) as { txns: { name: string }[] };
   expect(store.txns.map((t) => t.name).sort()).toEqual(['Kept', 'New']);
 });
+
+test('the first save over a partly read store keeps the original, once', async ({ page }) => {
+  const original = JSON.stringify({
+    v: STORE_VERSION,
+    txns: [
+      { id: 'ok', name: 'Kept', description: '', amount: 100, date: '2026-08-20', created: 1 },
+      { id: 'floaty', name: 'Odd', amount: 4.5, date: '2026-08-20' },
+    ],
+  });
+  await withStore(page, original);
+  await expect(page.getByTestId('dropped-banner')).toContainText('original is kept');
+  await addTransaction(page, { name: 'New', amount: '2' });
+  await addTransaction(page, { name: 'Newer', amount: '3' });
+  const kept = await page.evaluate((k) => Object.entries(window.localStorage)
+    .filter(([name]) => name.startsWith('acctmind.store.') && name !== k).map(([, text]) => text), KEY);
+  expect(kept).toEqual([original]);
+  expect((await stored(page) as { txns: { name: string }[] }).txns.map((t) => t.name).sort()).toEqual(['Kept', 'New', 'Newer']);
+});
+
+test('so does the first save over a store holding a field this build does not know', async ({ page }) => {
+  const original = JSON.stringify({
+    v: STORE_VERSION, tags: [{ id: 'x' }],
+    txns: [{ id: 'ok', name: 'Kept', description: '', amount: 100, date: '2026-08-20', created: 1, payee: 'A shop' }],
+  });
+  await withStore(page, original);
+  await expect(page.getByTestId('dropped-banner')).toContainText('from a newer AcctMind');
+  await addTransaction(page, { name: 'New', amount: '2' });
+  const kept = await page.evaluate((k) => Object.entries(window.localStorage)
+    .filter(([name]) => name.startsWith('acctmind.store.') && name !== k).map(([, text]) => text), KEY);
+  expect(kept).toEqual([original]);
+});
+
+test('a partly read store whose original cannot be kept is not saved over', async ({ page }) => {
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('acctmind.store.unread')) throw new Error('full');
+      set.call(this, key, value);
+    };
+  });
+  const original = JSON.stringify({
+    v: STORE_VERSION,
+    txns: [{ id: 'ok', name: 'Kept', description: '', amount: 100, date: '2026-08-20', created: 1 }, 'rubbish'],
+  });
+  await withStore(page, original);
+  await addTransaction(page, { name: 'New', amount: '2' });
+  await expect(page.getByTestId('save-error')).toContainText('Not saved');
+  expect(await page.evaluate((k) => window.localStorage.getItem(k), KEY)).toBe(original);
+});

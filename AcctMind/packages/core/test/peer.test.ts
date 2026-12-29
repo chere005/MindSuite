@@ -172,14 +172,15 @@ describe('the exchange over a socket', () => {
     expect(mac.txns.map((t) => t.id).sort()).toEqual(['m', 'p']);
   });
 
-  it('answers a peer talking nonsense with the truth, and keeps its own', () => {
+  it('keeps its own when a peer talks nonsense, and does not answer', () => {
     // Anything can connect to a socket on a wifi network. A frame that will
-    // not parse must not touch this device's ledger.
+    // not parse must not touch this device's ledger. Nothing is owed back:
+    // the peer was handed our whole ledger when it connected.
     const mine = store([txn('a', 100)]);
     const plan = planSync(mine, '{"v":2,"txns":[', NOW);
     expect(plan.store).toEqual(mine);
     expect(plan.save).toBe(false);
-    expect(plan.publish).toBe(serialize(mine));
+    expect(plan.publish).toBeNull();
   });
 
   it('caps a frame well below anything that hurts, and above anything real', () => {

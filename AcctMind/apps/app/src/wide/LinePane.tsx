@@ -13,6 +13,7 @@ import { Text, TextInput } from '../Typography';
 import { formatAmount, formatDay, parseAmount, amountInput, type Category, type SheetLine, type Txn } from '@acctmind/core';
 import { OpAmount } from '../OpAmount';
 import { T } from '../theme';
+import { useUnsaved } from '../unsaved';
 import { Btn, Fact, PaneHead } from './shared';
 
 export type LineEdit = { name: string; category: string; target: number; allocated: number; snoozed: boolean };
@@ -55,6 +56,10 @@ export function LinePane({
     </View>
   );
 
+  const targetCents = parseAmount(target);
+  useUnsaved(!readOnly && (name !== row.line.name || category !== row.line.category
+    || targetCents !== row.target || allocated !== row.allocated));
+
   if (readOnly) {
     return (
       <View style={styles.fill} testID="line-detail-readonly">
@@ -73,7 +78,6 @@ export function LinePane({
     );
   }
 
-  const targetCents = parseAmount(target);
   // Refuse, don't clamp: a negative target is an error the person sees.
   const targetError = targetCents === null ? 'That is not an amount' : targetCents < 0 ? 'A target cannot be negative' : null;
   const save = () => {

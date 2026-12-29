@@ -15,6 +15,10 @@
  * Drive is the one thing it and the phone can both reach, which is why the owner
  * chose a document over CloudKit (2026-09-21).
  *
+ * THE SHELL MAY BE OLDER THAN THIS BUNDLE. One from before 2026-12-28 answers
+ * null both for no file and for one it could not read; its `icloud_status`
+ * tells them apart (`read`, below).
+ *
  * NO POLLING AND NO EVENTS. macOS gives the shell no notification when
  * iCloud replaces the file underneath it, and a timer in here would be a
  * second answer to "when do we sync" living on one surface only. The
@@ -22,7 +26,7 @@
  * single-window app that is open while you use it actually needs; the phone,
  * which is the device that goes away and comes back, has the metadata query.
  */
-import { ledgerAccess, isLocalHost, shellHasICloud, type LedgerAccess, type SyncInfo } from '@acctmind/core';
+import { ledgerAccess, isLocalHost, shellHasICloud, type LedgerAccess, type SharedRead, type SyncInfo } from '@acctmind/core';
 import * as ck from './cloudkitweb';
 import { fileTimes, markRead, markSaved, onSyncChange } from './syncinfo';
 // This page's version (held equal to the release by tools/check-version.mjs),
@@ -78,25 +82,34 @@ export async function available(): Promise<boolean> {
   }
 }
 
-/** The file's contents, or null when there is not one yet. Never throws. */
+/** The CloudKit copy, for a plain browser; null when there is none to show. Never throws. */
 export async function pull(): Promise<string | null> {
+  return bridge() === null ? ck.pull() : null;
+}
+
+/** The shared file, telling no file apart from one that could not be read. Never throws. */
+export async function read(): Promise<SharedRead> {
   const invoke = bridge();
-  if (invoke === null) return ck.pull();
+  if (invoke === null) return { kind: 'failed' };
   try {
     const text = await invoke<string | null>('icloud_read');
+    if (typeof text !== 'string' && !/file absent$/.test(await invoke<string>('icloud_status'))) return { kind: 'failed' };
     markRead();
-    return text;
+    return typeof text === 'string' ? { kind: 'text', text } : { kind: 'none' };
   } catch {
-    return null;
+    return { kind: 'failed' };
   }
 }
 
-/** Write the ledger out. `false` means it did not go. Never throws. */
-export async function push(value: string): Promise<boolean> {
+/**
+ * Write the ledger out. `false` means it did not go. Never throws. `replace`
+ * says a person confirmed writing over a file that is not readable text.
+ */
+export async function push(value: string, replace: boolean): Promise<boolean> {
   const invoke = bridge();
   if (invoke === null) return ck.push(value);
   try {
-    const ok = await invoke<boolean>('icloud_write', { value });
+    const ok = await invoke<boolean>('icloud_write', { value, replace });
     if (ok) markSaved();
     return ok;
   } catch {

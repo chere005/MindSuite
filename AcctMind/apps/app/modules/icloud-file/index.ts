@@ -13,9 +13,10 @@
  * whole point of choosing a document (see the Swift module's header).
  */
 import { NativeModule, requireOptionalNativeModule } from 'expo';
+import type { SharedRead } from '@acctmind/core';
 
 type Events = {
-  /** The file changed underneath us. Carries nothing — ask `pull`. */
+  /** The file changed underneath us. Carries nothing — ask `read`. */
   onRemoteChange: () => void;
 };
 
@@ -48,15 +49,17 @@ export async function available(): Promise<boolean> {
 /**
  * The shared file's contents.
  *
- * `null` means there is not one yet — NOT an empty ledger. `planSync`'s
- * first rule turns on being able to tell those apart.
+ * `none` means there is not one yet: not an empty ledger, and not a read that
+ * went wrong, which the native side throws. Only `none` may be written over
+ * without having been read.
  */
-export async function pull(): Promise<string | null> {
-  if (native === null) return null;
+export async function read(): Promise<SharedRead> {
+  if (native === null) return { kind: 'failed' };
   try {
-    return await native.get();
+    const text = await native.get();
+    return text === null ? { kind: 'none' } : { kind: 'text', text };
   } catch {
-    return null;
+    return { kind: 'failed' };
   }
 }
 

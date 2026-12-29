@@ -56,6 +56,7 @@ import { Tip, TipBubble, useTip } from './Tip';
 import { BarRow, CircleBtn, TopBar } from './TopBar';
 import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
+import { useUnsaved } from './unsaved';
 import { TOP_BAR_HEIGHT } from './components/SuiteTopBar';
 
 export type LinePick = {
@@ -1391,6 +1392,7 @@ function NameField({ value, style, step = 'body', onDone, testID }: {
   testID: string;
 }) {
   const [text, setText] = useState(value);
+  useUnsaved(text !== value);
   const field = useRef<TextInput>(null);
   /*
    * The blur that arrives with the tap that OPENED this field is not a person

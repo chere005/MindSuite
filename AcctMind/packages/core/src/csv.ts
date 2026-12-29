@@ -30,20 +30,34 @@ import type { Store, Txn } from './types';
  * Hand-rolled because the format is small and a dependency here would have to
  * be bundled onto five surfaces. It handles what a bank actually emits:
  * quoted fields, commas and newlines inside quotes, `""` as an escaped quote,
- * and CRLF.
+ * and CRLF. A quote opens a quoted field only at its start: inside `5" PIPE`
+ * it is a letter, and read as an opening it would swallow the rows after it.
  *
  * A trailing newline does NOT produce a final empty row — that would be an
  * extra transaction with no date, which is exactly the kind of thing that
  * imports silently and is then hunted for.
  */
 export function parseDelimited(text: string): string[][] {
+  return readRowsOf(text).rows;
+}
+
+/**
+ * The rows, and which of them (by index) hold a quote that was never closed
+ * and so swallowed the lines after it: the file ended inside it, or it ran on
+ * to the next line's opening quote, which leaves text after the "closing" one.
+ * The third way, a later line's closing quote, shows only in what the field
+ * then holds: see `swallowedDate`.
+ */
+function readRowsOf(text: string): { rows: string[][]; broken: Set<number> } {
+  const broken = new Set<number>();
+  let closed = false;
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
   let quoted = false;
   let started = false;
 
-  const endField = () => { row.push(field); field = ''; started = true; };
+  const endField = () => { row.push(field); field = ''; started = true; closed = false; };
   const endRow = () => {
     endField();
     // A row that is a single empty field is a blank line, not a record.
@@ -56,18 +70,20 @@ export function parseDelimited(text: string): string[][] {
     const ch = text[i];
     if (quoted) {
       if (ch === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
+        if (text[i + 1] === '"') { field += '"'; i++; } else { quoted = false; closed = true; }
       } else field += ch;
       continue;
     }
-    if (ch === '"') { quoted = true; started = true; continue; }
+    if (ch === '"' && field.trim() === '') { quoted = true; started = true; continue; }
     if (ch === ',') { endField(); continue; }
     if (ch === '\r') continue;
     if (ch === '\n') { endRow(); continue; }
+    if (closed && field.includes('\n')) broken.add(rows.length);
     field += ch;
   }
+  if (quoted) broken.add(rows.length);
   if (field !== '' || row.length > 0 || started) endRow();
-  return rows;
+  return { rows, broken };
 }
 
 /** A line of the file, already understood. `amount` is integer cents. */
@@ -158,6 +174,17 @@ export function usDate(text: string): string | null {
 }
 
 /**
+ * Does a field of several lines hold a date where a row of this file has one?
+ * Then it is not a long description but the lines after an unclosed quote. A
+ * date on a line by itself, or among its words, is a description's own.
+ */
+const swallowedDate = (row: readonly string[], iDate: number): boolean =>
+  row.some((field, column) => field.includes('\n') && field.split('\n').some((text, n) => {
+    const cells = text.split(',');
+    return cells.length > 1 && usDate((cells[n === 0 ? iDate - column : iDate] ?? '').replace(/"/g, '')) !== null;
+  }));
+
+/**
  * Read a whole export.
  *
  * Every line that cannot be read comes back in `problems` with its line
@@ -166,7 +193,7 @@ export function usDate(text: string): string | null {
  * something is missing.
  */
 export function readCsv(text: string): CsvRead {
-  const table = parseDelimited(text);
+  const { rows: table, broken } = readRowsOf(text);
   const rows: CsvRow[] = [];
   const problems: CsvProblem[] = [];
   const skipped: CsvProblem[] = [];
@@ -194,6 +221,11 @@ export function readCsv(text: string): CsvRead {
   for (let i = 1; i < table.length; i++) {
     const r = table[i] as string[];
     const line = i + 1;
+    // It would look like one good transaction, with the lines after it gone.
+    if (broken.has(i) || swallowedDate(r, iDate)) {
+      problems.push({ line, reason: 'a quote that never closes, so the lines after it were not read either', text: r.join(',') });
+      continue;
+    }
     const raw = (r[iDate] ?? '').trim();
     const day = usDate(raw);
     if (day === null) {

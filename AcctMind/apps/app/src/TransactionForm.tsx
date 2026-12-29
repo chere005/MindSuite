@@ -22,6 +22,7 @@ import { DayPicker } from './DayPicker';
 import { Toggle } from './Toggle';
 import { Arrow, MinusMark } from './Icons';
 import { SPACE, T, TAP } from './theme';
+import { useUnsaved } from './unsaved';
 
 export type TxnFormProps = {
   /** Is the form on screen? A false-to-true change reseeds it. */
@@ -124,6 +125,8 @@ export function useTxnForm({
       setSplitGen((g) => g + 1);
     }
   }
+
+  useUnsaved(active && (cleared !== baseline.cleared || JSON.stringify(draft) !== JSON.stringify(baseline.draft)));
 
   const set = (field: keyof Draft) => (text: string) => {
     setDraft((d) => ({ ...d, [field]: text }));

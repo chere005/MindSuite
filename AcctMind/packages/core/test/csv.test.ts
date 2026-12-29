@@ -25,6 +25,46 @@ const row = (over: Partial<CsvRow> = {}): CsvRow =>
 describe('reading a file', () => {
   const HEAD = '"DATE","DESCRIPTION","AMOUNT","CHECK #","STATUS"';
 
+  it('reports a quote that never closes instead of one row that swallowed the rest', () => {
+    const first = `${HEAD}\n"09/15/2026","A","-1.00","",""\n"09/14/2026","B","-2.00","","Posted\n`;
+    // To the end of the file, and to the next line's own opening quote.
+    for (const rest of ['09/13/2026,C,-3.00,,\n', '"09/13/2026","C","-3.00","",""\n']) {
+      const r = readCsv(first + rest);
+      expect(r.rows.map((x) => x.description), rest).toEqual(['A']);
+      expect(r.problems.map((p) => p.line), rest).toEqual([3]);
+      expect(r.problems[0]?.reason).toContain('never closes');
+    }
+  });
+
+  it('reports it too when a later quote happens to close it', () => {
+    const file = (head: string, ...lines: string[]) => readCsv([head, ...lines, ''].join('\n'));
+    // The field holds the next line's own date, wherever the bank puts that column.
+    for (const r of [
+      file('Date,Memo,Amount', '01/01/2026,OK,-4.00', '01/02/2026,"FOO,-5.00', '01/03/2026,BAR",-6.00'),
+      file('Date,Memo,Amount', '01/01/2026,OK,-4.00', '01/02/2026,"FOO,-5.00', '01/03/2026,MID,-7.00', '01/04/2026,BAR",-6.00'),
+      file('Amount,Date,Memo,Status', '-4.00,01/01/2026,OK,', '-5.00,01/02/2026,"FOO,', '-6.00,01/03/2026,BAR",'),
+      file('Memo,Amount,Date', 'OK,-4.00,01/01/2026', '"FOO,-5.00,01/02/2026', 'BAR",-6.00,01/03/2026'),
+    ]) {
+      expect(r.rows.map((x) => [x.description, x.amount])).toEqual([['OK', -400]]);
+      expect(r.problems.map((p) => p.line)).toEqual([3]);
+      expect(r.problems[0]?.reason).toContain('never closes');
+    }
+  });
+
+  it('a description of several lines is read, a date among its words too', () => {
+    const r = readCsv('Date,Memo,Amount\n01/02/2026,"RENT, JANUARY\npaid 01/01/2026, by card\n01/03/2026\n2 of 12, thanks",-5.00\n01/03/2026,BAR,-6.00\n');
+    expect(r.problems).toEqual([]);
+    expect(r.rows.map((x) => [x.description, x.amount])).toEqual([
+      ['RENT, JANUARY paid 01/01/2026, by card 01/03/2026 2 of 12, thanks', -500], ['BAR', -600],
+    ]);
+  });
+
+  it('a quote inside a plain field is a letter, and the rows after it are still read', () => {
+    const r = readCsv('DATE,DESCRIPTION,AMOUNT\n09/15/2026,5" PIPE,-1.00\n09/14/2026,ELBOW,-2.00\n09/13/2026,3" PIPE,-3.00\n');
+    expect(r.rows.map((x) => x.description)).toEqual(['5" PIPE', 'ELBOW', '3" PIPE']);
+    expect(r.problems).toEqual([]);
+  });
+
   it('reads the real export shape', () => {
     const r = readCsv(`${HEAD}\n"09/15/2026","PURCHASE APPLE.COM/US","-8.93","","Pending"\n`);
     expect(r.problems).toEqual([]);

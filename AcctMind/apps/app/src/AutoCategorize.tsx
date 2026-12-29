@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { canSaveCategoryRule, DESC_MAX, type Category, type CategoryChoice, type CategoryRule } from '@acctmind/core';
 import { CategoryPick } from './CategoryPick';
 import { SPACE, T, TAP } from './theme';
+import { useUnsaved } from './unsaved';
 import { WideCategoryRules } from './wide/WideCategoryRules';
 
 export type CategoryRulesProps = {
@@ -26,6 +27,9 @@ function PhoneCategoryRules({ categories, lines, rules, onSave, onRemove, onClos
   const insets = useSafeAreaInsets();
   const [match, setMatch] = useState(() => initialDraft?.match.slice(0, DESC_MAX) ?? '');
   const [category, setCategory] = useState(() => initialDraft?.category ?? null);
+  // What it opened with, or emptied to by a save, is not the person's.
+  useUnsaved((match !== '' || category !== null)
+    && (match !== (initialDraft?.match.slice(0, DESC_MAX) ?? '') || category !== (initialDraft?.category ?? null)));
   const target = lines.find((line) => line.id === category)?.id ?? null;
   const ready = canSaveCategoryRule(match, target);
 

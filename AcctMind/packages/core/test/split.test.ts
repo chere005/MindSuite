@@ -109,6 +109,7 @@ describe('the store', () => {
       const r = parseStore(JSON.stringify({ ...store([]), txns: [{ ...txn(), splits: Array.isArray(bad) ? parts(bad as Part[]) : bad }] }));
       if (!r.ok) throw new Error(r.error);
       expect(r.dropped, JSON.stringify(bad)).toBe(0);
+      expect(r.altered, JSON.stringify(bad)).toBe(1);
       expect(r.store.txns[0]!.amount).toBe(-10000);
       expect('splits' in r.store.txns[0]!).toBe(false);
       expect(r.store.txns[0]!.category).toBeNull();

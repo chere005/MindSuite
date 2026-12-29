@@ -6,6 +6,7 @@ import { nextColor, PALETTE } from '@acctmind/core';
 import { Dot } from '../Dot';
 import type { ManageDraft, ManageProps } from '../Manage';
 import { SPACE, T, TAP } from '../theme';
+import { useUnsaved } from '../unsaved';
 import { Btn } from './shared';
 import { WideDialog } from './WideDialog';
 
@@ -107,6 +108,7 @@ function ItemForm({ id, noun, item, onSave, onCancel, onDelete }: {
   const [colorDraft, setColor] = useState<string>();
   const name = nameDraft ?? item.name;
   const color = colorDraft ?? item.color;
+  useUnsaved(name !== item.name || (colorDraft !== undefined && colorDraft !== item.color));
   const submit = () => { if (name.trim() !== '') onSave({ name: name.trim(), color }); };
 
   return (

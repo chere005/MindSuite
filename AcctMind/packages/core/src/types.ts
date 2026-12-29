@@ -163,11 +163,10 @@ export type Txn = Record_ & {
    * that same reader count the whole amount against one line: a Spent figure
    * that is wrong, plausible, and silent.
    *
-   * The cost, stated: an older build rebuilds records from named fields
-   * (`normalizeTxn`), so it DROPS this key on load, and if it then writes the
-   * row — an edit, or a category rule filing "unfiled" rows — its copy wins
-   * the merge and the split is gone. All five surfaces ship together from this
-   * repo, so that window is a downgrade, the same one `Line.needs` named.
+   * A build from before this field DROPS it on load (`normalizeTxn` builds the
+   * record from named fields), and a row it then writes wins the merge without
+   * the split. Builds since 2026-12-28 see a field they do not know and leave
+   * the shared file alone instead (`unknownFields`, store.ts).
    */
   splits?: SplitPart[] | undefined;
 };

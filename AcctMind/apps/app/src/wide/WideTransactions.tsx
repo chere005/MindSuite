@@ -15,6 +15,7 @@ import {
 } from '@acctmind/core';
 import { Arrow } from '../Icons';
 import { T } from '../theme';
+import { useUnsaved } from '../unsaved';
 import { OFFSCREEN_ROW, useProgressive } from '../progressive';
 import { AcceptCategory } from '../AcceptCategory';
 import { CategoryMenu } from '../CategoryPick';
@@ -313,6 +314,8 @@ function QuickRow({ account, accounts, choices, rules, mode, showAccount, showBa
   const [pick, setPick] = useState<string | null>(null);
   const nameRef = useRef<TextInput>(null);
   const acct = showAccount ? pick ?? account : account;
+  // Not the date or the account: they stay for the next entry.
+  useUnsaved([name, category, amount].some((text) => text.trim() !== ''));
 
   const focus = useCallback(() => { nameRef.current?.focus(); }, []);
   useEffect(() => {

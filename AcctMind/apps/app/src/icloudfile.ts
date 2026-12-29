@@ -17,12 +17,14 @@ import type { LedgerAccess, SyncInfo } from '@acctmind/core';
 import { fileTimes, markRead, markSaved, onSyncChange } from './syncinfo';
 
 export const available = native.available;
-export const pull: typeof native.pull = async () => {
-  const text = await native.pull();
-  markRead();
-  return text;
+export const read: typeof native.read = async () => {
+  const found = await native.read();
+  if (found.kind !== 'failed') markRead();
+  return found;
 };
-export const push: typeof native.push = async (value) => {
+/** The CloudKit copy is a browser's only. */
+export async function pull(): Promise<string | null> { return null; }
+export const push = async (value: string, _replace: boolean): Promise<boolean> => {
   const ok = await native.push(value);
   if (ok) markSaved();
   return ok;

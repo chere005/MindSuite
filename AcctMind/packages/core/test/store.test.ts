@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STORE_VERSION, addTxn, budgetCategories, budgetIn, emptyStore, live, mergeStores, normalizeTxn, parseStore,
   INCOME, budgetStart, newId, putBudgetStart,
-  editLine, editTxn, serialize, tombstone, touch, tombstoneMany, undoTo, updateTxn,
+  editLine, editTxn, serialize, tombstone, touch, tombstoneMany, undoTo, unreadNotice, updateTxn,
 } from '../src/index';
 import type { Category, Line, Store, Txn } from '../src/index';
 
@@ -118,6 +118,16 @@ describe('a store with some bad rows', () => {
     if (!r.ok) return;
     expect(r.store.txns.map((t) => t.id)).toEqual(['good1', 'good2']);
     expect(r.dropped).toBe(6);
+  });
+
+  it('counts a list that is not a list, and says in words what was left out', () => {
+    const r = parseStore(JSON.stringify({ v: STORE_VERSION, txns: [], budgets: { m: 1 } }));
+    expect(r.ok && r.dropped).toBe(1);
+    const said = (dropped: number, altered: number, unknown: string[], original: boolean) => unreadNotice({ dropped, altered, unknown }, original);
+    expect(said(0, 0, [], true)).toBeNull();
+    expect(said(1, 0, [], true)).toBe('1 saved row could not be read and was skipped. The original is kept on this device.');
+    expect(said(3, 1, [], false)).toBe('3 saved rows could not be read and were skipped. 1 split could not be read.');
+    expect(said(0, 0, ['tags'], true)).toBe('Some saved details are from a newer AcctMind and are not shown. The original is kept on this device.');
   });
 
   it('keeps the first of a duplicated id, so a delete stays unambiguous', () => {
@@ -478,6 +488,59 @@ describe('tombstoneMany — the pick bar\'s Delete', () => {
     const before = store();
     tombstoneMany(before, ['a'], 5000);
     expect(live(before.txns).map((t) => t.id)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('fields this build does not know', () => {
+  const at = { created: 1, updated: 2 };
+  const unknown = (file: object): string[] => {
+    const r = parseStore(JSON.stringify(file));
+    if (!r.ok) throw new Error(r.error);
+    return r.unknown;
+  };
+
+  /*
+   * Every field any released build wrote, by format version. Read out of
+   * types.ts and store.ts in every commit and release tag since the first
+   * (2026-08-20), not remembered: `views` (named views) and a category's
+   * `budget` are the only two that this build no longer has.
+   */
+  const v1 = { id: 't', name: 'n', description: 'd', amount: 1, date: '2026-08-20', created: 1 };
+  const v2 = { ...v1, updated: 2, deleted: true };
+  const v3 = { ...v2, account: 'a', order: 0, category: 'c' };
+  const color = '#4c8bf0';
+  const account = { id: 'a', name: 'n', color, order: 0, ...at, deleted: true };
+  const RELEASED: Record<string, object> = {
+    'v1': { v: 1, txns: [v1] },
+    'v2': { v: 2, txns: [v2] },
+    'v3': { v: 3, txns: [v3], accounts: [account], categories: [{ ...account, id: 'c', budget: 5 }] },
+    'v4': {
+      v: 4, accounts: [account], categories: [{ ...account, id: 'c', budget: 5 }],
+      lines: [{ id: 'l', name: 'n', category: 'c', budget: 1, needs: 1, snoozed: true, order: 0, ...at, deleted: true }],
+      views: [{ id: 'v7', name: 'What if', order: 0, ...at }],
+      budgets: [{ id: 'v:v7|l', set: 'v:v7', line: 'l', amount: 1, ...at, deleted: true }],
+      settings: [{ id: 's', value: '1', ...at, deleted: true }],
+      txns: [
+        { ...v3, categoryNeedsReview: true, cleared: true },
+        { ...v3, id: 't2', category: null, amount: 3, splits: [{ category: 'l', amount: 1 }, { category: null, amount: 2 }] },
+      ],
+    },
+  };
+  for (const [name, file] of Object.entries(RELEASED)) {
+    it(`knows every field a ${name} file ever had`, () => { expect(unknown(file)).toEqual([]); });
+  }
+
+  it('names the ones it does not, wherever they are, each once', () => {
+    const full = RELEASED['v4'] as Record<string, Record<string, unknown>[]>;
+    for (const list of ['txns', 'accounts', 'categories', 'lines', 'budgets', 'settings']) {
+      expect(unknown({ ...full, [list]: full[list]!.map((r) => ({ ...r, extra: 1 })) }), list).toEqual([`${list}.extra`]);
+    }
+    expect(unknown({ ...full, tags: [{ id: 'x' }] })).toEqual(['tags']);
+    const split = full['txns']![1]!;
+    const parts = (split['splits'] as object[]).map((p) => ({ ...p, note: 'x' }));
+    expect(unknown({ ...full, txns: [{ ...split, splits: parts }] })).toEqual(['txns.splits.note']);
+    // In a row that cannot be read either: a newer build may have changed what a row must have.
+    expect(unknown({ ...full, txns: [{ id: 'odd', legs: [] }, null, 'x'] })).toEqual(['txns.legs']);
   });
 });
 

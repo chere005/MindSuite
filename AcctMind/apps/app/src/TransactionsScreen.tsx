@@ -34,6 +34,7 @@ import { TipBubble, useTip } from './Tip';
 import { BarRow, CircleBtn, TopBar } from './TopBar';
 import { Arrow } from './Icons';
 import { SPACE, T, TAP } from './theme';
+import { useUnsaved } from './unsaved';
 import { useIsReadOnly } from './readonly';
 
 export type RowAction = 'edit' | 'split' | 'accept-category' | 'duplicate' | 'copy' | 'delete';
@@ -1533,6 +1534,7 @@ function ReconcileField({ value, onDone, style, testID }: {
   // A web field's own width is wider than a phone's head has to give.
   const narrow = useNarrowPhone();
   const [text, setText] = useState(() => amountInput(value));
+  useUnsaved(parseAmount(text) !== value);
   const field = useRef<TextInput>(null);
   // The same opening-blur guard the budget's rename needs: the tap that
   // mounts this field finishes on the document and takes focus with it.
@@ -1578,6 +1580,7 @@ function InlineText({ value, style, onDone, testID }: {
   testID: string;
 }) {
   const [text, setText] = useState(value);
+  useUnsaved(text !== value);
   return (
     <TextInput
       value={text}
@@ -1676,6 +1679,8 @@ function InlineAmount({ value, mode, onDone, testID }: {
    */
   const flipping = useRef(false);
   const done = () => onDone(signedCents(digits, negative, openMode));
+  const [opened] = useState(digits);
+  useUnsaved(digits !== opened || negative !== (value < 0));
 
   return (
     <View style={styles.inlineAmountRow}>

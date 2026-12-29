@@ -9,7 +9,8 @@
  * as a state machine rather than a `useState<Store>`:
  *
  *   loading  — nothing on screen yet
- *   ready    — a store, possibly with some rows dropped as unreadable
+ *   ready    — a store, possibly with some rows dropped as unreadable (their
+ *              original is kept before the first save: src/persist.ts)
  *   blocked  — the saved data is DAMAGED
  *
  * In `blocked` the app renders an explanation and **never writes**. There is
@@ -28,11 +29,11 @@ import {
   live, makeTxn, moveLineTo, moveTxnTo,
   applyImport, budgetCategories, clearedTotal, copyProblem, parseStore, newId, nextColor, planImport, RECONCILE_NAME,
   reconcileAdjustment, total, putAccount, putBudget, putCategory, editLine, putLine, removeCategoryDeep,
-  REORDER_GAP, assignMany, budgetCsv, budgetStart, putBudgetStart, suggestedStart, planSync, serialize, undoTo, linesIn, monthlyBudgetAmounts,
+  REORDER_GAP, assignMany, budgetCsv, budgetStart, putBudgetStart, suggestedStart, undoTo, linesIn, monthlyBudgetAmounts, sharedFile, sharedNotice, unreadNotice,
   budgetMonthForView, monthOf, monthSet, setMonth, today, tombstone, tombstoneMany, touch,
   txnText, editTxn, updateTxn, setCleared, patchTxn,
   acceptCategory, autoCategory, categoryChoices, categoryRules, putSnooze, removeCategoryRule, saveCategoryRule, suggestCategoryMatch,
-  type AssignMode, type CsvRow, type Draft, type ImportMode, type Line, type Store, type Txn, type TxnPatch,
+  type SharedProblem, type AssignMode, type CsvRow, type Draft, type ImportMode, type Line, type Store, type Txn, type TxnPatch,
 } from '@acctmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { AppMenu } from './src/AppMenu';
@@ -54,6 +55,7 @@ import { TransactionsScreen, type RowAction } from './src/TransactionsScreen';
 import { clearCopyCache, load, loadCopyCache, save, saveCopyCache } from './src/persist';
 import { DEFAULTS, loadPrefs, savePrefs, type Prefs } from './src/prefs';
 import { SPACE, T, TAP } from './src/theme';
+import { useUnsaved } from './src/unsaved';
 import './src/focusring';
 import { useWide } from './src/components/WideFrame';
 import { PhoneText } from './src/Typography';
@@ -66,7 +68,7 @@ import { ReadOnlyBadge, ReadOnlyProvider } from './src/readonly';
 /** What the line editor's bar says: the category the line lives in. */
 type Phase =
   | { k: 'loading' }
-  | { k: 'ready'; store: Store; dropped: number }
+  | { k: 'ready'; store: Store; /** What the load could not read, in words. */ unread: string | null }
   | { k: 'blocked'; error: string };
 
 export default function App() {
@@ -148,7 +150,10 @@ export default function App() {
   >(null);
   /** A write that did not land. Shown, never swallowed. */
   const [saveError, setSaveError] = useState<string | null>(null);
-  /** The ledger outgrew iCloud's megabyte. Also shown, for the same reason. */
+  // An amount in the pad, and a ledger that would not save, exist only in this window.
+  useUnsaved(pad?.changed === true || saveError !== null);
+  /** Why the shared iCloud file is not being written. Also shown, for the same reason. */
+  const [sharedProblem, setSharedProblem] = useState<SharedProblem | null>(null);
   const [showDevices, setShowDevices] = useState(false);
   /** Devices connected over the local network right now. */
   const [peers, setPeers] = useState(0);
@@ -223,16 +228,29 @@ export default function App() {
    * reach (the owner, 2026-09-21: "store file in an iCloud Drive container both
    * read").
    *
-   * It is `planSync` and nothing else, which is the whole reason this is
-   * six lines rather than a module: that function already took the remote
-   * as a STRING, so a third transport needed no new rule about merging,
-   * pruning or when to publish. What differs between the three is only
-   * where the bytes come from.
+   * Core's `sharedFile` is the one path to it, for a reconcile and an edit
+   * alike: it reads before it writes, and leaves alone what it cannot read.
    *
    * `storeRef`, not `phase`: a reconcile can land while a peer frame is
    * being merged, and the ref is the ledger as it stands at that instant —
    * see the note on storeRef for the data loss reading state would cause.
    */
+  const file = useMemo(() => sharedFile({
+    available: async () => shared.access().source === 'file' && await shared.available(),
+    read: shared.read,
+    write: shared.push,
+    current: () => storeRef.current,
+    merged: (store) => {
+      storeRef.current = store;
+      // Their change landed on top of ours; ours is no longer the last
+      // thing that happened here. See `undo`.
+      setUndo(null);
+      setPhase((p) => (p.k === 'ready' ? { ...p, store } : p));
+      save(store).catch((e: unknown) => setSaveError(String(e)));
+    },
+    report: setSharedProblem,
+    now: () => Date.now(),
+  }), []);
   /**
    * THE READ-ONLY COPY: what a plain browser on a real host shows. It is the
    * CloudKit copy and nothing else: never merged with the browser's own saved
@@ -244,10 +262,10 @@ export default function App() {
   );
   /** The text of the copy on screen, so a re-read that found it unchanged redraws nothing. */
   const shownCopy = useRef<string | null>(null);
-  const showCopy = useCallback((store: Store, dropped = 0) => {
+  const showCopy = useCallback((store: Store, unread: string | null = null) => {
     storeRef.current = store;
     setUndo(null);
-    setPhase({ k: 'ready', store, dropped });
+    setPhase({ k: 'ready', store, unread });
   }, []);
   const readCopy = useCallback(async () => {
     const text = await shared.pull();
@@ -288,26 +306,14 @@ export default function App() {
     shared.confirmRead();
     const written = shared.syncInfo().writtenAt;
     setCopyMeta({ unreadable: null, cachedAt: written ?? Date.now() });
-    showCopy(parsed.store, parsed.dropped);
+    showCopy(parsed.store, unreadNotice(parsed, false));
     void saveCopyCache({ text, writtenAt: written, cachedAt: Date.now() });
   }, [showCopy]);
 
   const reconcileShared = useCallback(async () => {
     if (shared.access().source === 'copy') { await readCopy(); return; }
-    const local = storeRef.current;
-    if (local === null) return;
-    if (!(await shared.available())) return;
-    const plan = planSync(local, await shared.pull(), Date.now());
-    if (plan.save) {
-      storeRef.current = plan.store;
-      // Their change landed on top of ours; ours is no longer the last
-      // thing that happened here. See `undo`.
-      setUndo(null);
-      setPhase((p) => (p.k === 'ready' ? { ...p, store: plan.store } : p));
-      save(plan.store).catch((e: unknown) => setSaveError(String(e)));
-    }
-    if (plan.publish !== null) void shared.push(plan.publish);
-  }, [readCopy]);
+    await file.sync();
+  }, [readCopy, file]);
 
   /**
    * And when another device writes it.
@@ -332,7 +338,8 @@ export default function App() {
         const parsed = cached === null ? null : parseStore(cached.text);
         shownCopy.current = cached !== null && parsed !== null && parsed.ok ? cached.text : null;
         setCopyMeta({ unreadable: null, cachedAt: shownCopy.current === null || cached === null ? null : cached.writtenAt ?? cached.cachedAt });
-        showCopy(parsed !== null && parsed.ok ? parsed.store : emptyStore(), parsed !== null && parsed.ok ? parsed.dropped : 0);
+        showCopy(parsed !== null && parsed.ok ? parsed.store : emptyStore(),
+          parsed !== null && parsed.ok ? unreadNotice(parsed, false) : null);
         await readCopy();
         return;
       }
@@ -358,14 +365,14 @@ export default function App() {
        */
       const now = Date.now();
       const seeded = ensureAccount(r.store, `acct-${newId()}`, now);
-      if (seeded !== r.store) save(seeded).catch(() => {});
+      if (seeded !== r.store) save(seeded).catch((e: unknown) => setSaveError(String(e)));
       r = { ...r, store: seeded };
       storeRef.current = r.store;
 
       // Show the device's own ledger FIRST, then reconcile. iCloud is
       // eventually consistent and may take a while to answer; waiting on it
       // before drawing would make a local-first app feel like a networked one.
-      setPhase({ k: 'ready', store: r.store, dropped: r.dropped });
+      setPhase({ k: 'ready', store: r.store, unread: unreadNotice(r, true) });
 
       // Any peer that connected WHILE this was loading. Its opening
       // frame arrived with `current()` still null and was dropped — rightly,
@@ -472,12 +479,11 @@ export default function App() {
     // And any device on this wifi. Four transports now, none of which is
     // allowed to break when another is unavailable.
     peer.publish(next);
-    // The shared file. Written straight rather than through `planSync`: we
-    // have just decided what this device holds, so there is nothing to
-    // merge — and a read-merge-write here would race the very next commit.
-    // Anything another device put there arrives through `reconcileShared`.
-    void shared.push(serialize(next));
-  }, [readOnly]);
+    // The shared file, through the one path that reads it first: written
+    // straight, this ledger would land on top of whatever another device put
+    // there since the last read, or of a file this one cannot read.
+    void file.sync();
+  }, [readOnly, file]);
 
   /**
    * Every edit a control makes: `edit` gets the ledger as it stands this
@@ -722,15 +728,17 @@ export default function App() {
 
         {phase.k === 'ready' && (
           <>
-            {phase.dropped > 0 && (
-              <Banner
-                testID="dropped-banner"
-                tone="warn"
-                text={`${phase.dropped} saved ${phase.dropped === 1 ? 'row' : 'rows'} could not be read and ${phase.dropped === 1 ? 'was' : 'were'} skipped.`}
-              />
-            )}
+            {phase.unread !== null && <Banner testID="dropped-banner" tone="warn" text={phase.unread} />}
             {saveError !== null && (
               <Banner testID="save-error" tone="bad" text={`Not saved — ${saveError}`} />
+            )}
+            {sharedProblem !== null && (
+              <SharedBanner
+                key={JSON.stringify(sharedProblem)}
+                problem={sharedProblem}
+                onRetry={() => { void file.sync(); }}
+                onReplace={() => { void file.replace(); }}
+              />
             )}
             {/* Export's receipt — the file was handed over or copied, and on
                 both paths the only evidence is that something left the app. */}
@@ -1209,6 +1217,38 @@ function Banner({ text, tone, testID }: { text: string; tone: 'warn' | 'bad'; te
   );
 }
 
+/**
+ * The shared iCloud file cannot be used as it is: why, and the one thing to do
+ * about it. Replacing loses what is in it, so the first press says what and
+ * only the second does it.
+ */
+function SharedBanner({ problem, onRetry, onReplace }: {
+  problem: SharedProblem; onRetry: () => void; onReplace: () => void;
+}) {
+  const [sure, setSure] = useState(false);
+  const { text, action, confirm } = sharedNotice(problem);
+  return (
+    <View style={[styles.banner, styles.bannerRow]} testID="shared-banner">
+      <Text style={[styles.bannerText, styles.bannerFill]}>{sure ? confirm : text}</Text>
+      {action === 'retry' && (
+        <Pressable style={styles.bannerBtn} accessibilityRole="button" onPress={onRetry} testID="shared-retry">
+          <Text style={styles.bannerBtnText}>Try again</Text>
+        </Pressable>
+      )}
+      {action === 'replace' && (
+        <Pressable
+          style={styles.bannerBtn}
+          accessibilityRole="button"
+          onPress={() => { setSure(!sure); if (sure) onReplace(); }}
+          testID="shared-replace"
+        >
+          <Text style={[styles.bannerBtnText, sure && styles.bannerBtnSure]}>{sure ? 'Press again to replace' : 'Replace it…'}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: T.bg },
   centre: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: SPACE.md },
@@ -1224,4 +1264,9 @@ const styles = StyleSheet.create({
   banner: { backgroundColor: T.card, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm },
   bannerBad: { backgroundColor: T.danger },
   bannerText: { color: T.text, fontSize: 13 },
+  bannerRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg },
+  bannerFill: { flex: 1 },
+  bannerBtn: { minHeight: TAP, justifyContent: 'center' },
+  bannerBtnText: { color: T.accent, fontSize: 14, fontWeight: '600' },
+  bannerBtnSure: { color: T.danger },
 });

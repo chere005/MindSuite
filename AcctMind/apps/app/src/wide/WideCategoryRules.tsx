@@ -9,6 +9,7 @@ import type { CategoryRulesProps } from '../AutoCategorize';
 import { Dot } from '../Dot';
 import { Arrow } from '../Icons';
 import { SPACE, T, TAP } from '../theme';
+import { useUnsaved } from '../unsaved';
 import { Btn, SELECTED_ROW } from './shared';
 import { WideDialog } from './WideDialog';
 
@@ -36,6 +37,10 @@ export function WideCategoryRules({
   const chosen = destinations.find(({ id }) => id === category);
   const ready = canSaveCategoryRule(match, chosen?.id ?? null);
   const existing = rules.find((rule) => rule.match === normalizeCategoryMatch(match));
+  // What it opened with, or emptied to by a save, is not the person's.
+  const start = editing === null ? initialDraft : rules.find((rule) => rule.match === editing);
+  useUnsaved((match !== '' || category !== null)
+    && (match !== (start?.match.slice(0, DESC_MAX) ?? '') || category !== (start?.category ?? null)));
 
   const closePicker = () => {
     setPickerOpen(false);

@@ -22,14 +22,73 @@ import { patchTxn, splitProblem } from './txn';
 
 /** A load either produced a store, or failed and must not be written over. */
 export type LoadResult =
-  | { ok: true; store: Store; dropped: number; migrated: boolean }
-  | { ok: false; error: string };
+  | {
+      ok: true; store: Store;
+      /** Records left out: malformed, or a second one with the same id. */
+      dropped: number;
+      /** Transactions kept without their split, which could not be read. */
+      altered: number;
+      /** Fields and lists this build does not know (`tags`, `txns.payee`), so they are not in `store`. */
+      unknown: string[];
+      migrated: boolean;
+    }
+  | {
+      ok: false; error: string;
+      /** A newer AcctMind wrote it: nothing is damaged, this build is too old to read it. */
+      newer?: true;
+    };
 
 /** Versions this build can READ. It writes STORE_VERSION and nothing else. */
 export const READABLE_VERSIONS = [1, 2, 3, STORE_VERSION] as const;
 
 export function emptyStore(): Store {
   return { v: STORE_VERSION, txns: [], accounts: [], categories: [], lines: [], budgets: [], settings: [] };
+}
+
+/**
+ * Every field of every kind of record. What is not here does not come along
+ * (the normalizers build a record from named fields), so a file that holds
+ * something else was written by a newer AcctMind and must be known for one.
+ * Typed so that a new field does not compile until it is listed.
+ */
+const RECORD: Record<keyof Record_, true> = { id: true, created: true, updated: true, deleted: true };
+const FIELDS: { [K in Exclude<keyof Store, 'v'>]-?: Record<keyof NonNullable<Store[K]>[number], true> } = {
+  txns: {
+    ...RECORD, name: true, description: true, amount: true, date: true, account: true, order: true,
+    category: true, categoryNeedsReview: true, cleared: true, splits: true,
+  },
+  accounts: { ...RECORD, name: true, color: true, order: true },
+  categories: { ...RECORD, name: true, color: true, order: true },
+  lines: { ...RECORD, name: true, category: true, budget: true, needs: true, snoozed: true, order: true },
+  budgets: { ...RECORD, set: true, line: true, amount: true },
+  settings: { ...RECORD, value: true },
+};
+const PART: Record<keyof SplitPart, true> = { category: true, amount: true };
+/**
+ * What released builds wrote and this one no longer has: named views, and the
+ * money a category held before v4. No other field was ever retired (checked
+ * 2026-12-28 against every version of types.ts since the first).
+ */
+const RETIRED = new Set(['views', 'categories.budget']);
+
+/** The fields of `file` this build does not know, each once. */
+function unknownFields(file: Record<string, unknown>): string[] {
+  const found = new Set<string>();
+  const look = (row: unknown, known: object, where: string) => {
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) return;
+    for (const k of Object.keys(row)) if (!Object.hasOwn(known, k) && !RETIRED.has(where + k)) found.add(where + k);
+  };
+  look(file, { v: true, ...FIELDS }, '');
+  for (const [kind, known] of Object.entries(FIELDS)) {
+    const rows = file[kind];
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows) {
+      look(row, known, `${kind}.`);
+      const parts = kind === 'txns' ? (row as Partial<Txn> | null)?.splits : undefined;
+      if (Array.isArray(parts)) for (const part of parts) look(part, PART, 'txns.splits.');
+    }
+  }
+  return [...found];
 }
 
 /** Serialize for the device. Compact — nothing reads this by eye but us. */
@@ -46,11 +105,20 @@ export function serialize(store: Store): string {
  *
  * Individual records that are malformed are DROPPED rather than failing the
  * whole load, and the count comes back so the caller can say so. One bad row
- * should not cost someone the other four hundred.
+ * should not cost someone the other four hundred. Fields this build does not
+ * know are left out too, and named in `unknown`. A caller that then WRITES
+ * is writing over all of that: persist.ts keeps the original first, and
+ * `planSync` refuses.
  */
 export function parseStore(raw: string | null | undefined): LoadResult {
+  const read = readRows(raw);
+  return read.ok ? { ...read, store: mendRefs(read.store) } : read;
+}
+
+/** `parseStore` without the mending: the records exactly as the text has them. */
+export function readRows(raw: string | null | undefined): LoadResult {
   if (raw === null || raw === undefined || raw.trim() === '') {
-    return { ok: true, store: emptyStore(), dropped: 0, migrated: false };
+    return { ok: true, store: emptyStore(), dropped: 0, altered: 0, unknown: [], migrated: false };
   }
 
   let data: unknown;
@@ -71,7 +139,11 @@ export function parseStore(raw: string | null | undefined): LoadResult {
   // while a v3 store is one this build cannot understand, and the only thing
   // worse than not showing it is overwriting it with a downgrade.
   if (!READABLE_VERSIONS.includes(version as 1 | 2 | 3 | typeof STORE_VERSION)) {
-    return { ok: false, error: `the saved data is version ${String(version)}, and this app reads ${READABLE_VERSIONS.join(' and ')}` };
+    return {
+      ok: false,
+      error: `the saved data is version ${String(version)}, and this app reads ${READABLE_VERSIONS.join(' and ')}`,
+      ...(typeof version === 'number' && version > STORE_VERSION ? { newer: true as const } : {}),
+    };
   }
   const migrated = version !== STORE_VERSION;
   if (!Array.isArray(obj['txns'])) {
@@ -79,11 +151,14 @@ export function parseStore(raw: string | null | undefined): LoadResult {
   }
 
   let dropped = 0;
+  let altered = 0;
   /** Read a list of records, dropping the unreadable and the duplicated. */
   const readAll = <R extends { id: string }>(
     raw: unknown, one: (row: unknown) => R | null,
   ): R[] => {
-    if (!Array.isArray(raw)) return [];
+    if (raw === undefined) return [];
+    // There, and not a list: whatever it holds is not coming along.
+    if (!Array.isArray(raw)) { dropped++; return []; }
     const out: R[] = [];
     const seen = new Set<string>();
     for (const row of raw) {
@@ -111,25 +186,11 @@ export function parseStore(raw: string | null | undefined): LoadResult {
   const budgets = readAll(obj['budgets'], normalizeBudgetAmount);
   // Additive in the same way, and later: most files on disk have none.
   const settings = readAll(obj['settings'], normalizeSetting);
-  const txns = readAll(obj['txns'], normalizeTxn);
-
-  /*
-   * Every transaction must have an account that exists.
-   *
-   * Three ways it might not: an older store that predates accounts, a row
-   * whose account was dropped as damaged just now, or a merge that delivered
-   * transactions before the account record caught up. All three end the same
-   * way — rows with nowhere to be drawn — so a home is made for them rather
-   * than dropping the rows, which would lose real money over a bookkeeping
-   * detail.
-   */
-  const known = new Set(accounts.map((a) => a.id));
-  const homeless = txns.filter((t) => !known.has(t.account));
-  if (homeless.length > 0) {
-    const fallback = accounts.find((a) => a.deleted !== true) ?? adoptAccount(txns);
-    if (!known.has(fallback.id)) accounts.push(fallback);
-    for (const t of homeless) t.account = fallback.id;
-  }
+  const txns = readAll(obj['txns'], (row) => {
+    const t = normalizeTxn(row);
+    if (t !== null && t.splits === undefined && hasSplits(row)) altered++;
+    return t;
+  });
 
   /*
    * v4: the money moved off the category and onto a line underneath it.
@@ -143,32 +204,80 @@ export function parseStore(raw: string | null | undefined): LoadResult {
     lines.push(...migrateLines(obj['categories'], categories, txns));
   }
 
-  // A category that has gone is forgotten rather than fabricated: unlike an
-  // account, "no category" is a state the model already has.
-  const cats = new Set(categories.map((c) => c.id));
-  for (const l of lines) if (!cats.has(l.category)) l.deleted = true;
-  // The same for a transaction pointing at a line that is not there. `null`
-  // is a state the model already has, so there is nothing to fabricate.
-  // INCOME is there without a record — see its note in types.ts.
-  const knownLines = new Set([INCOME, ...lines.map((l) => l.id)]);
-  for (const t of txns) {
-    if (t.category !== null && !knownLines.has(t.category)) {
-      t.category = null;
-      delete t.categoryNeedsReview;
-    }
-  }
-  // And for each PART of a split, the same rule one level down: the part
-  // goes unfiled, its money and the other parts' filing stay where they are.
-  for (const t of txns) {
-    for (const p of t.splits ?? []) if (p.category !== null && !knownLines.has(p.category)) p.category = null;
-  }
-
   return {
     ok: true,
     store: { v: STORE_VERSION, txns, accounts, categories, lines, budgets, settings },
     dropped,
+    altered,
+    unknown: unknownFields(obj),
     migrated,
   };
+}
+
+/**
+ * Give every record that points at one that is not there somewhere to be.
+ *
+ * Every transaction must have an account that exists. Three ways it might not:
+ * an older store that predates accounts, a row whose account was dropped as
+ * damaged just now, or a merge that delivered transactions before the account
+ * record caught up. All three end the same way — rows with nowhere to be
+ * drawn — so a home is made for them rather than dropping the rows, which
+ * would lose real money over a bookkeeping detail.
+ *
+ * Separate from `readRows`, and it changes nothing it is given, because a
+ * partly damaged SHARED file has to be merged before it is mended (sync.ts): a
+ * line whose category did not parse THERE would come out deleted, tie with the
+ * live line here, and win.
+ */
+export function mendRefs(store: Store): Store {
+  const known = new Set(store.accounts.map((a) => a.id));
+  let accounts = store.accounts;
+  let home = '';
+  if (store.txns.some((t) => !known.has(t.account))) {
+    const fallback = accounts.find((a) => a.deleted !== true) ?? adoptAccount(store.txns);
+    if (!known.has(fallback.id)) accounts = [...accounts, fallback];
+    home = fallback.id;
+  }
+
+  // A category that has gone is forgotten rather than fabricated: unlike an
+  // account, "no category" is a state the model already has.
+  const cats = new Set(store.categories.map((c) => c.id));
+  const lines = store.lines.map((l) => (cats.has(l.category) ? l : { ...l, deleted: true as const }));
+  // The same for a transaction pointing at a line that is not there. `null`
+  // is a state the model already has, so there is nothing to fabricate.
+  // INCOME is there without a record — see its note in types.ts.
+  const knownLines = new Set([INCOME, ...lines.map((l) => l.id)]);
+  const gone = (category: string | null) => category !== null && !knownLines.has(category);
+  const txns = store.txns.map((txn) => {
+    let t = known.has(txn.account) ? txn : { ...txn, account: home };
+    if (gone(t.category)) {
+      const { categoryNeedsReview: _review, ...rest } = t;
+      t = { ...rest, category: null };
+    }
+    // And for each PART of a split, the same rule one level down: the part
+    // goes unfiled, its money and the other parts' filing stay where they are.
+    if (t.splits?.some((p) => gone(p.category)) === true) {
+      t = { ...t, splits: t.splits.map((p) => (gone(p.category) ? { ...p, category: null } : p)) };
+    }
+    return t;
+  });
+  return { ...store, txns, accounts, lines };
+}
+
+/** What a load left out: rows, splits, and fields only a newer build knows. */
+export type Unread = Pick<Extract<LoadResult, { ok: true }>, 'dropped' | 'altered' | 'unknown'>;
+
+/** Did the load bring everything along? If not, a save writes over what it left out. */
+export const readWhole = (r: Unread): boolean => r.dropped + r.altered + r.unknown.length === 0;
+
+/** What a load could not read, in words for the banner; null when it read everything. */
+export function unreadNotice({ dropped, altered, unknown }: Unread, original: boolean): string | null {
+  const said: string[] = [];
+  if (dropped > 0) said.push(`${dropped} saved ${dropped === 1 ? 'row' : 'rows'} could not be read and ${dropped === 1 ? 'was' : 'were'} skipped.`);
+  if (altered > 0) said.push(`${altered} ${altered === 1 ? 'split' : 'splits'} could not be read.`);
+  if (unknown.length > 0) said.push('Some saved details are from a newer AcctMind and are not shown.');
+  if (said.length === 0) return null;
+  return [...said, ...(original ? ['The original is kept on this device.'] : [])].join(' ');
 }
 
 /**
@@ -385,10 +494,10 @@ export function normalizeLine(row: unknown): Line | null {
    * the old build would stop loading the whole ledger over two optional
    * fields rather than ignoring them.
    *
-   * The cost, stated: an old build that loads and re-saves a store DROPS
-   * both, because this function rebuilds the record from named fields. All
-   * five surfaces ship from this one repo and move together, so that window
-   * is a downgrade rather than an ordinary state.
+   * This function rebuilds the record from named fields, so an old build that
+   * re-saves a store drops a field it does not know. Since 2026-12-28 it is
+   * told so first (`unknownFields`): it keeps its original and leaves the
+   * shared file alone.
    */
   const needs = r['needs'];
   const snoozed = r['snoozed'];
@@ -498,6 +607,12 @@ function normalizeSplits(raw: unknown, amount: number): SplitPart[] | null {
     parts.push({ category: typeof category === 'string' && category !== '' ? category : null, amount: cents });
   }
   return splitProblem(amount, parts) === null ? parts : null;
+}
+
+/** Does a stored row say it is split, readably or not? An empty list says nothing. */
+function hasSplits(row: unknown): boolean {
+  const raw = (row as Record<string, unknown>)['splits'];
+  return raw !== undefined && raw !== null && !(Array.isArray(raw) && raw.length === 0);
 }
 
 /** Add one, returning a new store. Nothing here mutates what it is given. */
@@ -653,6 +768,13 @@ export function ensureAccount(store: Store, id: string, now: number): Store {
       updated: now,
     }],
   };
+}
+
+/** A ledger nothing was ever put into: at most the account `ensureAccount` made, as it made it. */
+export function untouched(store: Store): boolean {
+  const { v: _v, accounts, ...rest } = store;
+  return Object.values(rest).every((list) => !Array.isArray(list) || list.length === 0)
+    && (accounts.length === 0 || (accounts.length === 1 && accounts.every((a) => a.name === DEFAULT_ACCOUNT_NAME && a.color === PALETTE[0] && a.created === a.updated && a.deleted !== true)));
 }
 
 /** Show live budget categories, hiding the old starter until it has a line. */

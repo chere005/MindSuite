@@ -5,7 +5,7 @@
  * `planSync` in core rather than in the app.
  */
 import { describe, expect, it } from 'vitest';
-import { INCOME, STORE_VERSION, parseStore, planSync, serialize } from '../src/index';
+import { INCOME, STORE_VERSION, emptyStore, ensureAccount, parseStore, planSync, serialize } from '../src/index';
 import type { Store, Txn } from '../src/index';
 
 const txn = (id: string, updated: number, name = id, dead = false): Txn => ({
@@ -31,9 +31,18 @@ describe('rule 1 — an absent remote is not an empty ledger', () => {
     expect(plan.publish).toBe(serialize(local));
   });
 
-  it('and does the same from an empty device — the remote still gets seeded', () => {
-    const plan = planSync(store([]), null, NOW);
+  it('and does the same from a device with no transactions — the remote still gets seeded', () => {
+    const plan = planSync({ ...store([]), accounts: [{ ...ACCT, name: 'Joint' }] }, null, NOW);
     expect(plan.publish).not.toBeNull();
+  });
+
+  it('but a new device with nothing at all publishes nothing: the file may be one iCloud has not listed yet', () => {
+    // As the app starts: it makes the one account a ledger always has before it first asks.
+    const started = ensureAccount(emptyStore(), 'acct-x', NOW);
+    for (const local of [emptyStore(), started]) expect(planSync(local, null, NOW)).toMatchObject({ publish: null, save: false, reason: 'no-remote' });
+    // Anything the person did is worth sharing.
+    expect(planSync({ ...started, accounts: [{ ...started.accounts[0]!, name: 'Joint', updated: NOW + 1 }] }, null, NOW).publish).not.toBeNull();
+    expect(planSync({ ...started, txns: [txn('a', 100)] }, null, NOW).publish).not.toBeNull();
   });
 });
 
@@ -121,18 +130,91 @@ describe('a copy that lost a field at the same stamp catches up', () => {
   });
 });
 
-describe('rule 3 — an unreadable remote is not authority', () => {
-  for (const bad of ['{"v":2,"txns":[', 'null', '[]', '{"v":9,"txns":[]}', 'not json at all']) {
-    it(`leaves the local ledger alone for ${JSON.stringify(bad.slice(0, 20))}`, () => {
-      const local = store([txn('a', 100)]);
+describe('rule 3 — a remote we cannot read in full is left alone', () => {
+  const local = store([txn('a', 100)]);
+
+  // The same version number, and a field or a list this build has never heard of.
+  const theirs = { ...store([txn('b', 200)]), lines: [], settings: [] };
+  const part = { category: null, amount: 50 };
+  for (const [what, file] of Object.entries({
+    'a list': { ...theirs, tags: [{ id: 'x' }] },
+    'a field of a transaction': { ...theirs, txns: [{ ...txn('b', 200), payee: 'x' }] },
+    'a field of a deleted one': { ...theirs, txns: [{ ...txn('b', 200, 'b', true), payee: 'x' }] },
+    'a field of an account': { ...theirs, accounts: [{ ...ACCT, bank: 'x' }] },
+    'a field of a split part': { ...theirs, txns: [{ ...txn('b', 200), splits: [part, { ...part, note: 'x' }] }] },
+    'a field, beside a row that is damaged': { ...theirs, txns: [{ ...txn('b', 200), payee: 'x' }, null] },
+  })) {
+    it(`a newer AcctMind's file holding ${what} is not merged or written over`, () => {
+      const plan = planSync(local, JSON.stringify(file), NOW);
+      expect(plan.reason).toBe('newer-remote');
+      expect(plan.store).toBe(local);
+      expect(plan.save).toBe(false);
+      expect(plan.publish).toBeNull();
+    });
+  }
+
+  it('in an older format an unknown field is damage: no newer AcctMind writes that format', () => {
+    const plan = planSync(local, JSON.stringify({ v: 3, txns: [], accounts: [ACCT], categories: [], extra: 1 }), NOW);
+    expect([plan.reason, plan.save, plan.publish]).toEqual(['unreadable-remote', false, null]);
+  });
+
+  for (const bad of ['{"v":2,"txns":[', 'null', '[]', 'not json at all', '', ' \n', '{"txns":[]}', '\uFFFD']) {
+    it(`never publishes over ${JSON.stringify(bad.slice(0, 20))}`, () => {
       const plan = planSync(local, bad, NOW);
       expect(plan.reason).toBe('unreadable-remote');
       expect(plan.store).toEqual(local);
       expect(plan.save).toBe(false);
-      // Ours goes up: that is how a corrupt remote heals.
-      expect(plan.publish).toBe(serialize(local));
+      expect(plan.publish).toBeNull();
     });
   }
+
+  // A newer AcctMind wrote it: the rows are fine, this device is what is old.
+  for (const newer of [
+    `{"v":${STORE_VERSION + 1},"txns":[]}`,
+    `{"txns":[],"v":${STORE_VERSION + 5}}`,
+    `{"v":${STORE_VERSION + 1},"ledger":{}}`,
+    `{"v":${STORE_VERSION + 1},"txns":[`,
+  ]) {
+    it(`never publishes over a newer file: ${newer}`, () => {
+      const plan = planSync(local, newer, NOW);
+      expect(plan.reason).toBe('newer-remote');
+      expect(plan.store).toEqual(local);
+      expect(plan.save).toBe(false);
+      expect(plan.publish).toBeNull();
+    });
+  }
+
+  it('takes in the readable rows of a partly damaged file, and never publishes over the rest', () => {
+    const remote = { ...store([txn('theirs', 300)]), txns: [txn('theirs', 300), { id: 'odd', name: 'Odd', amount: 4.5 }] };
+    const plan = planSync(local, JSON.stringify(remote), NOW);
+    expect(plan.reason).toBe('partial-remote');
+    expect(plan.unread).toBe(1);
+    expect(plan.store.txns.map((t) => t.id)).toEqual(['a', 'theirs']);
+    expect(plan.save).toBe(true);
+    expect(plan.publish).toBeNull();
+    // Taken in once: the same file again changes nothing.
+    const again = planSync(plan.store, JSON.stringify(remote), NOW);
+    expect(again.save).toBe(false);
+    expect(again.publish).toBeNull();
+  });
+
+  it('a split it cannot read, and a list that is not one, also make the file partly read', () => {
+    const odd = { ...txn('s', 300), splits: [{ category: null, amount: 1 }] };
+    expect(planSync(local, JSON.stringify(store([odd])), NOW).reason).toBe('partial-remote');
+    expect(planSync(local, JSON.stringify({ ...store([]), budgets: { x: 1 } }), NOW).reason).toBe('partial-remote');
+  });
+
+  it('a damaged account, category or line row in the file never touches what hangs from it here', () => {
+    const line = { id: 'l1', name: 'Food', category: 'c1', budget: 0, needs: 0, snoozed: false, order: 0, created: 1, updated: 1 };
+    const cat = { id: 'c1', name: 'Home', color: '#4c8bf0', order: 0, created: 1, updated: 1 };
+    const mine: Store = { ...store([{ ...txn('a', 100), category: 'l1' }]), categories: [cat], lines: [line] };
+    for (const key of ['accounts', 'categories', 'lines'] as const) {
+      const damaged = { ...mine, [key]: mine[key].map(({ id }) => ({ id })) };
+      const plan = planSync(mine, JSON.stringify(damaged), NOW);
+      expect(plan.reason, key).toBe('partial-remote');
+      expect(plan.store, key).toEqual({ ...mine, settings: [] });
+    }
+  });
 });
 
 describe('the loop settles', () => {

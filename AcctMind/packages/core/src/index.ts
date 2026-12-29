@@ -19,6 +19,7 @@ export * from './csv';
 export * from './store';
 export * from './merge';
 export * from './sync';
+export * from './sharedfile';
 export * from './peer';
 export * from './folds';
 // The drop rule, byte-identical with suite canon — see rowslots.ts.

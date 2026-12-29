@@ -11,7 +11,7 @@
  * `useStore` in App.tsx, which holds the refusal.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { parseStore, serialize, type LoadResult, type Store } from '@acctmind/core';
+import { parseStore, readWhole, serialize, type LoadResult, type Store } from '@acctmind/core';
 
 /**
  * The key carries the store version. A future v2 writes a different key and
@@ -19,6 +19,23 @@ import { parseStore, serialize, type LoadResult, type Store } from '@acctmind/co
  * it cannot read.
  */
 export const KEY = 'acctmind.store.v1';
+
+/**
+ * The original of a ledger this build could only partly read, one key each.
+ * A save writes over the rows and fields left out, so the text they are in is
+ * kept here first, and nothing in the app ever deletes it.
+ */
+export const UNREAD_KEY = 'acctmind.store.unread.';
+/** The original still to be kept before the next save, and the keeping of it. */
+let owed: string | null = null;
+let keeping: Promise<void> | null = null;
+
+async function keepOriginal(raw: string): Promise<void> {
+  const kept = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(UNREAD_KEY));
+  for (const k of kept) if (await AsyncStorage.getItem(k) === raw) { owed = null; return; }
+  await AsyncStorage.setItem(`${UNREAD_KEY}${Date.now()}`, raw);
+  owed = null;
+}
 
 export async function load(): Promise<LoadResult> {
   let raw: string | null;
@@ -29,7 +46,9 @@ export async function load(): Promise<LoadResult> {
     // device that cannot answer. Saying so stops the caller writing.
     return { ok: false, error: `this device could not read its saved data (${String(e)})` };
   }
-  return parseStore(raw);
+  const read = parseStore(raw);
+  owed = raw !== null && read.ok && !readWhole(read) ? raw : null;
+  return read;
 }
 
 /**
@@ -40,6 +59,8 @@ export async function load(): Promise<LoadResult> {
  * nothing, and the data is gone at the next launch.
  */
 export async function save(store: Store): Promise<void> {
+  // Shared by every save that arrives meanwhile, so they still write in order.
+  if (owed !== null) await (keeping ??= keepOriginal(owed).finally(() => { keeping = null; }));
   await AsyncStorage.setItem(KEY, serialize(store));
 }
 

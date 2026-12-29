@@ -202,7 +202,13 @@ suspends a backgrounded app, and a suspended app holds no listener.
 iCloud Drive. A file rather than the key-value store, which caps at 1 MB when
 the ledger was 1.26 MB (the key-value path was removed 2026-09-22).
 `planSync` in core decides what to read, merge and write; the surfaces only move
-the string.
+the string. Every write, an edit's too, goes through core's `sharedFile`: read,
+plan against the ledger as it stands then, write only if the plan says so. A
+file this device cannot read in full (damaged, partly damaged, from a newer
+AcctMind, or a read that failed) is never written over by itself: a banner says
+so, and only a confirmed press replaces a damaged one. A newer AcctMind's file is
+known by its version or by any field this build has not heard of (`unknownFields`
+in core's `store.ts`), since a new field does not raise the version.
 
 - **iPhone**: the `icloud-file` Expo module (FileManager + NSFileCoordinator),
   with a metadata query that wakes it when the file changes.
