@@ -29,11 +29,11 @@ import {
   live, makeTxn, moveLineTo, moveTxnTo,
   applyImport, budgetCategories, clearedTotal, copyProblem, parseStore, newId, nextColor, planImport, RECONCILE_NAME,
   reconcileAdjustment, total, putAccount, putBudget, putCategory, editLine, putLine, removeCategoryDeep,
-  REORDER_GAP, assignMany, budgetCsv, budgetStart, putBudgetStart, suggestedStart, undoTo, linesIn, monthlyBudgetAmounts, sharedFile, sharedNotice, unreadNotice,
+  REORDER_GAP, assignMany, budgetCsv, budgetStart, putBudgetStart, suggestedStart, undoTo, linesIn, monthlyBudgetAmounts, sharedFile, sharedNotice, peerNotice, unreadNotice,
   budgetMonthForView, monthOf, monthSet, setMonth, today, tombstone, tombstoneMany, touch,
   txnText, editTxn, updateTxn, setCleared, patchTxn,
   acceptCategory, autoCategory, categoryChoices, categoryRules, putSnooze, removeCategoryRule, saveCategoryRule, suggestCategoryMatch,
-  type SharedProblem, type AssignMode, type CsvRow, type Draft, type ImportMode, type Line, type Store, type Txn, type TxnPatch,
+  type PeerProblem, type SharedProblem, type AssignMode, type CsvRow, type Draft, type ImportMode, type Line, type Store, type Txn, type TxnPatch,
 } from '@acctmind/core';
 import * as Clipboard from 'expo-clipboard';
 import { AppMenu } from './src/AppMenu';
@@ -157,6 +157,8 @@ export default function App() {
   const [showDevices, setShowDevices] = useState(false);
   /** Devices connected over the local network right now. */
   const [peers, setPeers] = useState(0);
+  /** A device on this network whose AcctMind is newer or older than its ledger allows. */
+  const [peerProblem, setPeerProblem] = useState<PeerProblem | null>(null);
   /**
    * Settings, which are this device's and are NOT part of the ledger.
    *
@@ -374,13 +376,10 @@ export default function App() {
       // before drawing would make a local-first app feel like a networked one.
       setPhase({ k: 'ready', store: r.store, unread: unreadNotice(r, true) });
 
-      // Any peer that connected WHILE this was loading. Its opening
-      // frame arrived with `current()` still null and was dropped — rightly,
-      // since there was nothing to merge into yet — and nothing would have
-      // asked again until the connection was rebuilt. Publishing here is what
-      // restarts that exchange; the per-peer memo in src/peer.ts keeps it
-      // from duplicating a frame already sent.
-      peer.publish(r.store);
+      // Any peer that connected WHILE this was loading. Its opening frame
+      // arrived with `current()` still null, so core kept it (`peerLink`):
+      // this takes it in now and hands over the ledger, once.
+      peer.publish();
 
       // …and the shared FILE. After the first paint, deliberately: a
       // local-first app must not wait on a disk it does not own before
@@ -433,6 +432,7 @@ export default function App() {
       save(store).catch((e: unknown) => setSaveError(String(e)));
     },
     status: setPeers,
+    problem: setPeerProblem,
   }), []);
 
   /**
@@ -478,7 +478,7 @@ export default function App() {
     // And the wrist, which is a separate link on a separate transport: the
     // And any device on this wifi. Four transports now, none of which is
     // allowed to break when another is unavailable.
-    peer.publish(next);
+    peer.publish();
     // The shared file, through the one path that reads it first: written
     // straight, this ledger would land on top of whatever another device put
     // there since the last read, or of a file this one cannot read.
@@ -740,6 +740,7 @@ export default function App() {
                 onReplace={() => { void file.replace(); }}
               />
             )}
+            {peerProblem !== null && <Banner testID="peer-banner" tone="warn" text={peerNotice(peerProblem)} />}
             {/* Export's receipt — the file was handed over or copied, and on
                 both paths the only evidence is that something left the app. */}
             {note !== null && <Banner testID="note" tone="warn" text={note} />}
@@ -1150,6 +1151,7 @@ export default function App() {
             <Devices
               visible={showDevices}
               peers={peers}
+              problem={peerProblem}
               onClose={() => setShowDevices(false)}
             />
             {!wide && <AddTransaction

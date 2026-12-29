@@ -16,6 +16,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
+import { peerNotice, type PeerProblem } from '@acctmind/core';
 import * as peer from './peer';
 import * as shared from './icloudfile';
 import { SPACE, T, TAP } from './theme';
@@ -23,10 +24,12 @@ import { SPACE, T, TAP } from './theme';
 type Props = {
   visible: boolean;
   peers: number;
+  /** Why a device on this network cannot be synced with, or null. */
+  problem: PeerProblem | null;
   onClose: () => void;
 };
 
-export function Devices({ visible, peers, onClose }: Props) {
+export function Devices({ visible, peers, problem, onClose }: Props) {
   // A React Native Modal is its own window and sits OUTSIDE the app's safe
   // area, so the insets are re-applied here. Nothing in a browser catches
   // this: a browser has no status bar for the content to hide under.
@@ -92,7 +95,7 @@ export function Devices({ visible, peers, onClose }: Props) {
         </View>
 
         <ScrollView contentContainerStyle={styles.body}>
-          <Status paired={paired} peers={peers} />
+          <Status paired={paired} peers={peers} problem={problem} />
 
           {/* THE SHARED FILE, said out loud.
               
@@ -185,22 +188,22 @@ export function Devices({ visible, peers, onClose }: Props) {
 }
 
 /** What is true right now, in words rather than a tick. */
-function Status({ paired, peers }: { paired: boolean; peers: number }) {
+function Status({ paired, peers, problem }: { paired: boolean; peers: number; problem: PeerProblem | null }) {
   const [line, detail] = !paired
     ? ['Not paired', 'This device keeps its own ledger and shares it with nothing.']
     : peers > 0
       ? [
           `Connected to ${peers} ${peers === 1 ? 'device' : 'devices'}`,
-          'Changes on either device reach the other within a second.',
+          problem === null ? 'Changes on either device reach the other within a second.' : peerNotice(problem),
         ]
       : [
           'Paired, nothing connected',
-          'Both devices have to be awake, on this network, with AcctMind open.',
+          problem === null ? 'Both devices have to be awake, on this network, with AcctMind open.' : peerNotice(problem),
         ];
 
   return (
     <View style={styles.status} testID="devices-status">
-      <Text style={[styles.statusLine, peers > 0 && styles.statusLive]} testID="devices-status-line">
+      <Text style={[styles.statusLine, peers > 0 && problem === null && styles.statusLive]} testID="devices-status-line">
         {line}
       </Text>
       <Text style={styles.hint}>{detail}</Text>

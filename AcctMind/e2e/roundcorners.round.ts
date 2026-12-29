@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { yieldToQuiet } from '../../tools/quiet-time.cjs';
 import { withStore } from './helpers';
-import { chooseFile, walkPhone, type Stop } from './walk';
+import { chooseFile, meetNewer, walkPhone, type Stop } from './walk';
 import { wideLedger } from './wide-data';
 
 /**
@@ -19,9 +19,9 @@ import { wideLedger } from './wide-data';
  * playwright.round.config.ts runs it (it is no *.spec.ts, so the gesture suite
  * leaves it alone) once per display scale and window size; the scale comes
  * from the project, so nothing here sets a viewport. The app has one theme
- * (theme.ts), so there is one pass. The Devices sheet is not walked: the web
- * build has no pairing (devices.spec.ts). A new kind of control or state gets
- * a stop in the walk in the same change.
+ * (theme.ts), so there is one pass. The Devices sheet is walked with a fake
+ * device on the wifi (nearby.ts), since the web build has no pairing. A new
+ * kind of control or state gets a stop in the walk in the same change.
  */
 const TOOL = join(process.env.AGENTSUITE_DIR || join(homedir(), 'GIT/AgentSuite'), 'tools/round-check/web.mjs');
 const OUT = process.env.ACCTMIND_ROUND_OUT || '';
@@ -215,4 +215,5 @@ async function walkWide(page: Page, stop: Stop) {
   for (const tabs of [1, 2, 3, 4]) await stop(`the page, ${tabs} along by keyboard`, async () => { for (let i = 0; i < tabs; i++) await page.keyboard.press('Tab'); });
   await stop('the cog menu, whole dollars on', async () => { await tid('app-menu-button').click(); await tid('menu-whole').click(); });
   await stop('software licenses', async () => { await tid('app-menu-button').click(); await page.getByText('Software licenses', { exact: true }).click(); });
+  await stop('a newer device nearby', () => meetNewer(page));
 }

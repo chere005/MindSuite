@@ -21,6 +21,7 @@ export * from './merge';
 export * from './sync';
 export * from './sharedfile';
 export * from './peer';
+export * from './peerlink';
 export * from './folds';
 // The drop rule, byte-identical with suite canon — see rowslots.ts.
 export * from './rowslots';

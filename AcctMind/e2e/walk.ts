@@ -3,6 +3,7 @@
  * (roundcorners.round.ts) and by the phone text check (phonetext.spec.ts).
  */
 import { expect, type Page } from '@playwright/test';
+import { NEWER_LEDGER, connects, says, withNearby } from './nearby';
 
 export type Stop = (label: string, open?: () => Promise<void>) => Promise<void>;
 
@@ -13,6 +14,16 @@ export async function chooseFile(page: Page) {
     buffer: Buffer.from('"Date","Description","Amount","Status"\n"09/16/2026","PURCHASE DINNER","-41.20","Posted"\n"09/15/2026","PURCHASE APPLE.COM","-8.93","Posted"\n'),
   });
   await expect(page.getByTestId('import-count')).toBeVisible();
+}
+
+/** A newer device on the wifi. Last in a walk: the page has the fake from here on. */
+export async function meetNewer(page: Page) {
+  await withNearby(page);
+  await page.goto('./');
+  await expect(page.getByTestId(/^(tab-budget|wide-sidebar)$/)).toBeVisible({ timeout: 20_000 });
+  await connects(page);
+  await says(page, NEWER_LEDGER);
+  await expect(page.getByTestId('peer-banner')).toBeVisible();
 }
 
 /** The phone layout: three tabs, sheets over them. */
@@ -100,4 +111,13 @@ export async function walkPhone(page: Page, stop: Stop) {
     await chooseFile(page);
   });
   await stop('software licenses', async () => { await tid('app-menu-button').click(); await page.getByText('Software licenses', { exact: true }).click(); });
+
+  await stop('a newer device nearby', () => meetNewer(page));
+  await stop('devices, a newer one nearby', async () => {
+    await meetNewer(page);
+    await txns();
+    await tid('devices-button').click();
+    await tid('devices-show-code').click();
+    await expect(tid('devices-code')).toBeVisible();
+  });
 }

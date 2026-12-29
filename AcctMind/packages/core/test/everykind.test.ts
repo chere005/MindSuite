@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  applyDraft, applyImport, budgetCsv, csvCell, draftOf, duplicateTxn, mergeStores, parseDelimited, parseStore, planImport, planSync, prune, readCsv, serialize,
+  applyDraft, applyImport, budgetCsv, csvCell, draftOf, duplicateTxn, mergeStores, parseDelimited, parseStore, peerLink, planImport, planSync, prune, readCsv, serialize,
   setCleared, sharedFile, toCsv, tombstone, touch, txnText, undoTo, withAmount,
 } from '../src/index';
 import type { Account, BudgetAmount, Category, Line, Setting, SharedRead, SplitPart, Store, Txn } from '../src/index';
@@ -68,6 +68,12 @@ const PATHS: Record<string, (s: Store) => Store | Promise<Store>> = {
     };
     await on(s);
     return on(none());
+  },
+  'over the wifi to another device': (s) => {
+    let there = none();
+    const other = peerLink({ current: () => there, merged: (x) => { there = x; }, send: () => true, report: (p) => expect(p).toBeNull(), now: () => NOW });
+    peerLink({ current: () => s, merged: () => {}, send: (_, f) => { other.frame('a', f); return true; }, report: () => {}, now: () => NOW }).ready('b');
+    return there;
   },
   'pruned': (s) => prune(s, NOW),
   'taken back by Undo': (s) => {

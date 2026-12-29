@@ -1,12 +1,10 @@
 /**
  * The local-network link, wired to the ledger.
  *
- * The native module moves opaque strings between two devices. This file is
- * the only place that knows those strings are ledgers, and even here the
- * decisions are not made: `planSync` in core answers all three questions —
- * what to hold, whether to save it, what to send back — and it is the same
- * function iCloud sync uses, tested in `packages/core/test/peer.test.ts`
- * against the peer path specifically.
+ * The native module moves opaque strings between two devices. This file
+ * carries them to core's `peerLink`, which decides everything about them: what
+ * to hold, whether to save it, what to send back, and what to tell the person
+ * (`packages/core/test/peerlink.test.ts`).
  *
  * THE SECRET IS THE NETWORK. One secret is shared by every device the person
  * has paired, the way a wifi password is: showing the code on one device and
@@ -16,15 +14,15 @@
  * minting on every view would silently evict the devices already paired.
  *
  * WHAT STOPS TWO DEVICES TALKING FOR EVER. Two things, deliberately at
- * different levels. Here: never hand a peer bytes it was just handed, which
+ * different levels. In core: never hand a peer bytes it was just handed, which
  * combined with `planSync`'s "publish only when it is news" settles a real
  * exchange in two frames. In the native layer: a token bucket on what
  * ARRIVES, which is not about our own logic being right but about a peer on
  * an open wifi network that is not running our logic at all.
  */
 import {
-  PEER_MAX_BYTES, PEER_SERVICE, formatPairCode, parsePairCode, planSync, serialize,
-  type Store,
+  PEER_MAX_BYTES, PEER_SERVICE, formatPairCode, parsePairCode, peerLink,
+  type PeerProblem, type Store,
 } from '@acctmind/core';
 import * as native from '../modules/peer-sync';
 
@@ -40,12 +38,19 @@ export type Wiring = {
   merged: (store: Store) => void;
   /** How many devices are connected right now. */
   status: (peers: number) => void;
+  /** A connected device this ledger cannot be shared with, or null once one can. */
+  problem: (problem: PeerProblem | null) => void;
 };
 
 let wiring: Wiring | null = null;
 const connected = new Set<string>();
-/** Per peer, the last bytes we handed it. See the header. */
-const lastSent = new Map<string, string>();
+const link = peerLink({
+  current: () => wiring?.current() ?? null,
+  merged: (store) => wiring?.merged(store),
+  send: native.send,
+  report: (problem) => wiring?.problem(problem),
+  now: () => Date.now(),
+});
 
 export function supported(): boolean {
   return native.supported();
@@ -96,7 +101,7 @@ export function acceptCode(typed: string): { ok: true } | { ok: false; error: st
 export function unpair(): void {
   native.forgetSecret();
   connected.clear();
-  lastSent.clear();
+  link.reset();
   wiring?.status(0);
 }
 
@@ -114,24 +119,14 @@ export function attach(w: Wiring): () => void {
     native.onPeerReady(({ peer }) => {
       connected.add(peer);
       w.status(connected.size);
-      // Open with our whole ledger. The peer answers only if it has news.
-      const store = w.current();
-      if (store !== null) handTo(peer, serialize(store));
+      link.ready(peer);
     }),
     native.onPeerGone(({ peer }) => {
       connected.delete(peer);
-      lastSent.delete(peer);
+      link.gone(peer);
       w.status(connected.size);
     }),
-    native.onFrame(({ peer, json }) => {
-      const local = w.current();
-      // Never merge into a store this device could not read. The local copy
-      // is the thing in doubt; merging would launder the damage into it.
-      if (local === null) return;
-      const plan = planSync(local, json, Date.now());
-      if (plan.save) w.merged(plan.store);
-      if (plan.publish !== null) handTo(peer, plan.publish);
-    }),
+    native.onFrame(({ peer, json }) => link.frame(peer, json)),
   ];
 
   restart();
@@ -140,28 +135,21 @@ export function attach(w: Wiring): () => void {
     for (const off of subs) off();
     native.stop();
     connected.clear();
-    lastSent.clear();
+    link.reset();
     wiring = null;
   };
 }
 
-/** Push a local edit to whoever is connected. */
-export function publish(store: Store): void {
-  if (connected.size === 0) return;
-  const bytes = serialize(store);
-  for (const peer of connected) handTo(peer, bytes);
-}
-
-function handTo(peer: string, bytes: string): void {
-  // The same ledger twice is the echo that starts a conversation nobody
-  // needs. Rule 2 in core stops it in the general case; this stops it even
-  // when the two devices are already agreed and something re-triggers a push.
-  if (lastSent.get(peer) === bytes) return;
-  lastSent.set(peer, bytes);
-  native.send(peer, bytes);
+/** The ledger was opened or edited here: hand it to whoever is connected. */
+export function publish(): void {
+  link.publish();
 }
 
 function restart(): void {
+  // The native side drops every connection without a word; each device that comes back says so.
+  connected.clear();
+  link.reset();
+  wiring?.status(0);
   const hex = native.savedSecret();
   if (hex === null) {
     native.stop();

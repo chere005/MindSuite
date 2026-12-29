@@ -196,6 +196,11 @@ session and later gets the code could read it, and the code lives in the
 Keychain, so that means having the device (`PeerLink.swift` has the full note).
 **Both devices must be awake, on the same network, with AcctMind open** — iOS
 suspends a backgrounded app, and a suspended app holds no listener.
+Core's `peerLink` decides the exchange. A ledger from a newer AcctMind is not
+taken in and this one is not sent to that device; a banner and the Devices
+screen say so until a ledger reads again. A `refused` note, a frame of its own
+that older builds ignore, tells the newer device. Builds up to 3.6.0 send none,
+so a device that runs one cannot be seen to refuse.
 
 **iCloud Drive file** is one document, `store.json`, in the container
 `iCloud.com.seancheren.acctmind`, shown to the user as an **AcctMind** folder in
