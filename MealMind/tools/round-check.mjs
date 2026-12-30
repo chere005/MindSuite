@@ -344,7 +344,25 @@ async function common(page, stop) {
   await stop('settings', settings);
   await stop('settings, a field focused', async () => { await settings(); await page.getByPlaceholder('Current password').focus(); });
   await stop('settings, software licenses', async () => { await settings(); await page.getByText('Software licenses', { exact: true }).click(); });
+  // What is kept on this device, planted for these stops: an edit a partner's list did not take, and a damaged copy.
+  const kept = async () => { await plantKept(page); await page.goto(APP); await signedIn(page).waitFor({ timeout: 30_000 }); await settings(); await tid('open-kept-here').click(); await tid('kept-copy').waitFor(); };
+  await stop('kept on this device', kept);
+  await stop('kept on this device, a delete pressed once', async () => { await kept(); await tid('kept-delete').first().click(); });
+  await stop('kept on this device, the damaged copy', async () => { await kept(); await tid('kept-all').first().click(); await tid('kept-copy').scrollIntoViewIfNeeded(); });
+  await stop('settings, with the line about it', async () => { await kept(); await tid('kept-done').click(); });
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (/#plantkept/.test(k) || k.endsWith('.damaged.1798400000000')) localStorage.removeItem(k); });
 }
+
+/** The words of CalMind's e2e/plantkept.ts, under MealMind's keys. */
+const plantKept = (page) => page.evaluate(() => {
+  const own = Object.keys(localStorage).map((k) => /^mealmind\.snapshot\.([^.~]+)@(.+)$/.exec(k)).find((m) => m && !m[2].includes('.damaged.'));
+  const long = 'A line somebody wrote for both of them, about the stock, the lentils and who brings what on the day itself. ';
+  const note = (id, title, body) => ({ id, type: 'note', updated: 1, payload: { title, body, date: null, folderId: 'pf', sectionId: 'ps', ord: 'a' } });
+  localStorage.setItem(`mealmind.kept.${own[1]}@${own[2]}#plantkeptone`, JSON.stringify({ v: 1, id: 'plantkeptone', partner: 'sam', at: 1_798_500_000_000,
+    rec: note('pn1', 'Soups and stews we keep meaning to finish writing down together before the holidays', `${long.repeat(3)}\n`.repeat(12)), list: 'Recipes, Everything for the long table' }));
+  localStorage.setItem(`mealmind.snapshot.${own[1]}@${own[2]}.damaged.1798400000000`,
+    `{"cursor":4,"dirty":["pd1","lost1"],"recs":[${JSON.stringify(note('pd1', 'A recipe not sent when the lists were damaged', long.repeat(8)))},{"id":"lost1","type":"no`);
+});
 
 /* ---------- one project ---------- */
 

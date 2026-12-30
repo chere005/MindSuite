@@ -6,6 +6,7 @@ import { pageWait } from './clock';
 import { enterQuick, LONG_TITLES, mdIn, seedDays } from './panehelpers';
 import { BASE } from './port';
 import { inspectText, inspectSizes } from './phonetext-check';
+import { openPlantedKept, unplantKept } from './plantkept';
 
 /**
  * Text on a phone (the owner, 2026-12-23): 13 at the smallest, and at 320, 390 and 430 wide no text on the main screens is cut or
@@ -109,6 +110,10 @@ async function walk(page: Page, stop: Stop, broke: string[]) {
   await at('settings', 'reminders', async () => { await page.getByTestId('topbar-sync').click(); await page.getByText('Settings', { exact: true }).click(); });
   await at('licences', 'reminders', async () => { await page.getByTestId('topbar-sync').click(); await page.getByText('Settings', { exact: true }).click(); await page.getByText('Software licenses').click(); });
   await at('requests', 'reminders', async () => { await menu(page, 'menu-requests'); });
+  await at('kept', 'reminders', () => openPlantedKept(page));
+  await at('kept-copy', 'reminders', async () => { await unplantKept(page); await openPlantedKept(page, false); await page.getByTestId('kept-all').first().click(); });
+  await at('settings-kept', 'reminders', async () => { await openPlantedKept(page); await page.getByTestId('kept-done').click(); });
+  await unplantKept(page);
 }
 
 async function setTheme(page: Page, theme: 'midnight' | 'sage') {

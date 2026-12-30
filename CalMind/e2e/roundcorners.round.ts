@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { yieldToQuiet } from '../tools/quiet-time.cjs';
 import { enterQuick, seedDays, signup } from './panehelpers';
+import { openPlantedKept, unplantKept } from './plantkept';
 
 /**
  * No rounded corner may look pixelated, at any display scale or window size.
@@ -227,6 +228,15 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
   await check('the account menu, the last row focused');
   await page.getByText('Settings', { exact: true }).click();
   await check('settings');
+  await openPlantedKept(page);
+  await check('kept on this device');
+  await page.getByTestId('kept-delete').first().click();
+  await check('kept on this device, a delete pressed once');
+  await page.getByTestId('kept-copy').scrollIntoViewIfNeeded();
+  await check('kept on this device, a damaged copy');
+  await page.getByTestId('kept-done').click();
+  await check('settings, with the line about it');
+  await unplantKept(page);
   await page.reload(); // Settings covers the tabs
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
 }
