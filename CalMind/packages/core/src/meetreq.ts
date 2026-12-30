@@ -14,7 +14,8 @@
  * carries it, server/tools/test.php pins it. What belongs to the CLIENT is
  * here: what accepting a request builds, and what the list shows.
  */
-import type { AnyRec, Event, MeetAvail, Rec } from './types';
+import type { AnyRec, Event, MeetAvail, Rec, RequestBusy } from './types';
+import { pageView, prefsOf, prefsPut, type Shared } from './manage';
 import { timePlus } from './parse';
 
 // The requestable hours themselves live in app.php's meetreq_window() — per
@@ -151,6 +152,59 @@ export function dayAnyOpen(av: MeetAvail, slots: { time: string; busy: boolean }
 export function dayToggleAll(av: MeetAvail, slots: { time: string; busy: boolean }[]): MeetAvail {
   const want = !dayAnyOpen(av, slots);
   return slots.reduce((acc, s) => slotSet(acc, s.time, s.busy, want), av);
+}
+
+// ------------------------------------------------- which calendars close hours
+//
+// The owner, 2026-12-30: only the calendars he names close hours, not every
+// one he has. The ticks live in the calendar prefs
+// (`requestBusy`); app.php's meetreq_choice reads them and must agree with
+// `busyChoice` here on what an absent or a dead choice means.
+
+export type BusyKind = keyof RequestBusy;
+/** The calendars there are to tick, in the rainbow menu's order. */
+export type BusyCalendars = { mine: Rec<'calendar'>[]; shared: Rec<'calendar'>[]; subs: Rec<'calsub'>[] };
+
+export function busyCalendars(recs: AnyRec[], shared?: Shared): BusyCalendars {
+  const { mine, theirs, subs } = pageView<Rec<'calendar'>>(recs, 'calendar', shared);
+  return { mine, shared: theirs, subs };
+}
+
+/**
+ * The ticks in force. Nothing chosen yet means every calendar of mine and no
+ * other, as it was before there was a choice; so does a choice none of whose
+ * calendars is left, or deleting the one calendar he ticked would offer
+ * strangers every hour he has. None ticked, on purpose, is none.
+ */
+export function busyChoice(recs: AnyRec[], shared?: Shared): RequestBusy {
+  const there = busyCalendars(recs, shared);
+  const said = prefsOf(recs, 'calendar').requestBusy;
+  const all: RequestBusy = { mine: there.mine.map((c) => c.id), shared: [], subs: [] };
+  if (!said) return all;
+  const live = (kind: BusyKind) => (said[kind] ?? []).filter((id) => there[kind].some((c) => c.id === id));
+  // Until the partner's list has come, theirs is not known to be gone.
+  const now: RequestBusy = { mine: live('mine'), shared: shared && !shared.pulled ? [...(said.shared ?? [])] : live('shared'), subs: live('subs') };
+  const count = (c: Partial<RequestBusy>) => (c.mine?.length ?? 0) + (c.shared?.length ?? 0) + (c.subs?.length ?? 0);
+  return count(now) === 0 && count(said) > 0 ? all : now;
+}
+
+/** One calendar ticked or unticked. */
+export function busyToggle(recs: AnyRec[], kind: BusyKind, id: string, shared?: Shared): Rec<'pref'> {
+  const now = busyChoice(recs, shared);
+  const next = now[kind].includes(id) ? now[kind].filter((x) => x !== id) : [...now[kind], id];
+  return prefsPut(recs, 'calendar', { requestBusy: { ...now, [kind]: next } });
+}
+
+/**
+ * Where an accepted request lands: the default calendar, unless that one is
+ * not ticked and another of mine is. An accepted meeting that closed no hour
+ * would be offered to the next stranger.
+ */
+export function acceptCalendarId(recs: AnyRec[]): string | null {
+  const { mine } = busyCalendars(recs);
+  const usual = prefsOf(recs, 'calendar').defaultCalendarId ?? mine[0]?.id ?? null;
+  const ticked = busyChoice(recs).mine;
+  return ticked.length === 0 || (usual !== null && ticked.includes(usual)) ? usual : mine.find((c) => ticked.includes(c.id))!.id;
 }
 
 /**

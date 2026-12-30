@@ -2449,6 +2449,20 @@ and site-wide limits, and a new public request queues a slot-only notice to
 the configured owner's account address (no other account) under the create caps; mail off logs only.
 meetreqBadgeCount is drawn by chrome.tsx (account button and Requests row).
 
+### Which calendars close the request page's hours, 2026-12-30
+
+The owner wants two of his calendars to close hours, not all. Until now every
+calendar of his own did and no other could. Requests,
+under Availability, now lists his calendars, his partner's and the imported
+ones with a tick each (`requestBusy` in the calendar prefs; core's
+busyChoice, the server's meetreq_choice). Nothing chosen is as before, and so
+is a choice none of whose calendars is left. An imported calendar's text is
+read by the server (`lib/calbusy.php`), held to what the Calendar draws by
+`spec/calbusy.json`; one marked free or cancelled closes nothing. Accept puts
+the meeting on a calendar that closes its hour. Fixed with it: a repeating
+event with a time closed only the first day it was on, and one over several
+days only its first.
+
 ### An event leaves the wrist when it is over, 2026-08-19 night
 
 "if no end time is specified for an event, take it out of my widget/watch

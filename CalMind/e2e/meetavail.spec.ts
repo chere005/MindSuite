@@ -263,3 +263,45 @@ test('a failed read of a day is retried by tapping the day again or the note, ho
   await expect(page.getByTestId('av-slot').first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByLabel(new RegExp(`^${nextDay} \\d\\d:\\d\\d (open|closed)$`)).first()).toBeVisible();
 });
+
+test('only the ticked calendars close hours, and a tick shows on the day at once', async ({ page }) => {
+  test.setTimeout(180_000);
+  const day = nextMonday();
+  await ownerSession(page);
+  const { token } = await api<{ token: string }>({ action: 'login', username: 'alex', password: 'e2epassword' });
+  const now = Date.now();
+  await api({ action: 'sync', cursor: 0, changes: [
+    { id: `meetavail_${day}`, type: 'meetavail', updated: now, deleted: true, payload: { on: [] } },
+    { id: 'rbwork', type: 'calendar', updated: now, payload: { name: 'Busy work', color: '#4f8cff', ord: 'x' } },
+    { id: 'rbfun', type: 'calendar', updated: now, payload: { name: 'Not that busy', color: '#ff8c4f', ord: 'y' } },
+    // Weekly, from three weeks before: the day asked about is not the one it is stored on.
+    { id: 'rbev1', type: 'event', updated: now, payload: { text: 'Lesson', date: iso(new Date(new Date(`${day}T12:00:00`).getTime() - 21 * 86_400_000)), time: '11:00', repeat: { unit: 'week', n: 1 }, calendarId: 'rbwork', ord: 'x' } },
+    { id: 'rbev2', type: 'event', updated: now, payload: { text: 'Chess', date: day, time: '13:00', repeat: null, calendarId: 'rbfun', ord: 'y' } },
+  ] }, token);
+  await page.reload();
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+  await openAvailability(page, day);
+
+  const slot = (hm: string, state: 'open' | 'closed') => page.getByLabel(`${day} ${hm} ${state}`, { exact: true });
+  const box = (name: string) => page.getByTestId(`busycal-${name}`);
+  await expect(box('Busy work')).toHaveAttribute('aria-checked', 'true');
+  await expect(box('Not that busy'), 'every calendar of his until he chooses').toHaveAttribute('aria-checked', 'true');
+  await expect(slot('11:00', 'closed'), 'a weekly event closes this week too').toBeVisible();
+  await expect(slot('13:00', 'closed')).toBeVisible();
+
+  // The name ticks as its box does, and the hour follows without a wait for the sync.
+  await page.getByTestId('busycal-row-Not that busy').click();
+  await expect(box('Not that busy')).toHaveAttribute('aria-checked', 'false');
+  await expect(slot('13:00', 'open')).toBeVisible();
+  await expect(slot('11:00', 'closed')).toBeVisible();
+  await expect.poll(() => publicSlots(day), { timeout: 25_000 }).toContain('13:00');
+  expect(await publicSlots(day)).not.toContain('11:00');
+
+  await box('Not that busy').click();
+  await expect(slot('13:00', 'closed')).toBeVisible();
+  await expect.poll(() => publicSlots(day), { timeout: 25_000 }).not.toContain('13:00');
+
+  // The account outlives this case.
+  await api({ action: 'sync', cursor: 0, changes: ['rbwork', 'rbfun', 'rbev1', 'rbev2'].map((id) => (
+    { id, type: id.startsWith('rbev') ? 'event' : 'calendar', updated: Date.now() + 1000, deleted: true, payload: null })) }, token);
+});

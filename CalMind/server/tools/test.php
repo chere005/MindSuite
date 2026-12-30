@@ -27,6 +27,7 @@ echo "records driver: $driver\n";
 // Pure functions, no state: the SSRF guard is worth testing directly rather
 // than through an endpoint that does not exist yet.
 require_once $root . '/lib/fetchurl.php';
+require_once $root . '/lib/calbusy.php';
 
 $scratch = sys_get_temp_dir() . '/calmind-api-test-' . getmypid();
 @mkdir($scratch, 0700, true);
@@ -1891,6 +1892,150 @@ t('all-day events block whole dates, including spans and repeated occurrences', 
     ]], $tok);
     $open = api(['action' => 'meetreq_slots', 'from' => $day(2), 'days' => 1]);
     ok(in_array('10:00', $open['body']['days'][$day(2)], true), 'deleting the event reopens its date');
+});
+
+t('an imported calendar closes the hours spec/calbusy.json says', function () {
+    $spec = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/spec/calbusy.json'), true);
+    ok(count($spec['cases'] ?? []) > 10, 'the cases are there');
+    foreach ($spec['cases'] as $c) {
+        foreach (["\r\n", "\n"] as $eol) {
+            $ics = "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nBEGIN:DAYLIGHT\r\nDTSTART:19700308T020000\r\nRRULE:FREQ=YEARLY\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n";
+            foreach ($c['events'] as $lines) {
+                // An alarm's own lines are not the event's.
+                $ics .= "BEGIN:VEVENT\r\n" . implode("\r\n", $lines) . "\r\nBEGIN:VALARM\r\nDURATION:PT9H\r\nEND:VALARM\r\nEND:VEVENT\r\n";
+            }
+            $got = calbusy_days(str_replace("\r\n", $eol, $ics . "END:VCALENDAR\r\n"), $c['from'], $c['to'], new DateTimeZone($spec['zone']));
+            ksort($got);
+            eq($c['busy'], $got, $c['name']);
+        }
+    }
+});
+
+t('an imported calendar is read without holding all of it', function () {
+    $one = "BEGIN:VEVENT\r\nDTSTART:20200107T180000Z\r\nDESCRIPTION:" . str_repeat('x', 900) . "\r\nEND:VEVENT\r\n";
+    $ics = "BEGIN:VCALENDAR\r\n" . str_repeat($one, 8000) . "BEGIN:VEVENT\r\nDTSTART:20270105T180000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    $before = memory_get_usage();
+    memory_reset_peak_usage();
+    eq(['2027-01-05' => [[720, 780]]], calbusy_days($ics, '2027-01-01', '2027-01-31', new DateTimeZone('America/Chicago')));
+    ok(memory_get_peak_usage() - $before < 2_000_000, 'under 2 MB beside the text itself');
+});
+
+/** The hours one day offers strangers. */
+function meetreq_open(string $day): array
+{
+    return api(['action' => 'meetreq_slots', 'from' => $day, 'days' => 1])['body']['days'][$day];
+}
+
+t('timed events block every day they repeat on and every day they run on', function () {
+    $tok = meetreq_owner_token();
+    $mon = strtotime('next monday');
+    $day = fn(int $i) => date('Y-m-d', strtotime("+$i days", $mon));
+    $event = fn(string $id, int $i, array $extra) => ['id' => $id, 'type' => 'event', 'updated' => 1,
+        'payload' => $extra + ['text' => 'x', 'date' => $day($i), 'repeat' => null, 'calendarId' => 'c', 'ord' => $id]];
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [
+        $event('weekly', -28, ['time' => '14:00', 'end' => '15:30', 'repeat' => ['unit' => 'week', 'n' => 1, 'until' => $day(7)]]),
+        $event('away', 1, ['time' => '16:00', 'end' => '11:00', 'endDate' => $day(3)]),
+        $event('daily', -400, ['time' => '10:00', 'repeat' => ['unit' => 'day', 'n' => 14]]),
+    ]], $tok);
+    $all = array_map(fn($h) => "$h:00", range(10, 18));
+    $but = fn(array $gone) => array_values(array_diff($all, $gone));
+    $every14 = fn(int $i) => ($i + 400) % 14 === 0 ? ['10:00'] : [];
+    eq($but(['14:00', '15:00', ...$every14(0)]), meetreq_open($day(0)), 'a series weeks old closes this Monday');
+    eq($but(['14:00', '15:00', ...$every14(7)]), meetreq_open($day(7)), 'and the last one it has');
+    eq($but($every14(14)), meetreq_open($day(14)), 'and not the Monday after it ended');
+    eq($but(['16:00', '17:00', '18:00', ...$every14(1)]), meetreq_open($day(1)), 'a trip closes its first day from when it starts');
+    eq([], meetreq_open($day(2)), 'all of the day between');
+    eq($but(['10:00']), meetreq_open($day(3)), 'and its last day until it ends');
+    $hit = 14 - (400 % 14);
+    eq(true, !in_array('10:00', meetreq_open($day($hit)), true), 'every fourteenth day, over a year on');
+});
+
+t('only the calendars he ticked close hours: his own, a partner\'s and imported ones', function () use ($scratch) {
+    global $fx;
+    $tok = meetreq_owner_token();
+    $d = date('Y-m-d', strtotime('next monday'));
+    $cfg = ['data_dir' => $scratch];
+    $event = fn(string $id, string $cal, string $time) => ['id' => $id, 'type' => 'event', 'updated' => 1,
+        'payload' => ['text' => 'SECRET', 'date' => $d, 'time' => $time, 'repeat' => null, 'calendarId' => $cal, 'ord' => $id]];
+    $cal = fn(string $id) => ['id' => $id, 'type' => 'calendar', 'updated' => 1, 'payload' => ['name' => $id, 'color' => '#fff', 'ord' => $id]];
+
+    fx_account($fx['acfg'], 'partner', 'meetreq-pw-2', 'partner@x.com');
+    rs_drop($cfg, 'partner', '');
+    $theirs = api(['action' => 'login', 'username' => 'partner', 'password' => 'meetreq-pw-2'])['body']['token'];
+    $share = fn(string $with, array $cals, int $at) => ['id' => 'share', 'type' => 'share', 'updated' => $at,
+        'payload' => ['partners' => [$with], 'calendars' => $cals, 'folders' => [], 'notefolders' => []]];
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [
+        $cal('both'), $cal('private'), $event('p1', 'both', '12:00'), $event('p2', 'private', '13:00'), $share('mrowner', ['both'], 1),
+    ]], $theirs);
+
+    $url = 'https://127.0.0.1/mr-imported.ics';
+    $file = $scratch . '/icscache/' . sha1($url) . '.json';
+    $ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:SECRET\r\nDTSTART;TZID=America/Chicago:" . str_replace('-', '', $d) . "T170000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    store_write($cfg, $file, ['at' => time(), 'ics' => $ics]);
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [
+        $cal('work'), $cal('fun'), $event('e1', 'work', '10:00'), $event('e2', 'fun', '11:00'), $share('partner', [], 1),
+        ['id' => 'feed', 'type' => 'calsub', 'updated' => 1, 'payload' => ['url' => $url, 'name' => 'Feed', 'color' => '#fff', 'ord' => 'a']],
+    ]], $tok);
+
+    $at = 1;
+    $tick = function (mixed $busy) use ($tok, &$at): void {
+        api(['action' => 'sync', 'cursor' => 0, 'changes' => [['id' => 'prefs_calendar', 'type' => 'pref', 'updated' => ++$at,
+            'payload' => ['lastView' => 'all', 'hidden' => ['work']] + ($busy === null ? [] : ['requestBusy' => $busy])]]], $tok);
+    };
+    $all = array_map(fn($h) => "$h:00", range(10, 18));
+    $shut = fn() => array_values(array_diff($all, meetreq_open($d)));
+
+    $tick(null);
+    eq(['10:00', '11:00'], $shut(), 'nothing chosen: every calendar of his, hidden or not, and no other');
+    $tick(['mine' => ['work'], 'shared' => [], 'subs' => []]);
+    eq(['10:00'], $shut(), 'only the ticked one');
+    @unlink($scratch . '/meetreq-ips.json'); @unlink($scratch . '/caps-meetreq.json');
+    $ask = fn(string $time) => api(['action' => 'meetreq_create', 'name' => 'G', 'email' => 'g@example.test', 'date' => $d, 'time' => $time])['status'];
+    eq([409, 200], [$ask('10:00'), $ask('11:00')], 'and a request is held to the same ticks');
+    $tick(['mine' => [], 'shared' => ['both', 'private'], 'subs' => []]);
+    eq(['12:00'], $shut(), 'a partner\'s, when they share it');
+    $tick(['mine' => ['fun'], 'shared' => ['both'], 'subs' => ['feed']]);
+    eq(['11:00', '12:00', '17:00'], $shut(), 'one of each');
+    $tick(['mine' => [], 'shared' => [], 'subs' => []]);
+    eq([], $shut(), 'none ticked closes nothing');
+
+    // A choice with nothing left of it is no choice, or one deleted calendar would offer the whole page.
+    $tick(['mine' => ['gone'], 'shared' => ['private'], 'subs' => ['gone']]);
+    eq(['10:00', '11:00'], $shut(), 'all of it gone: every calendar of his again');
+    $tick(['mine' => 'work', 'shared' => null, 'subs' => [['x']]]);
+    eq([], $shut(), 'a damaged list is an empty one');
+    $tick('work');
+    eq(['10:00', '11:00'], $shut(), 'and a damaged choice is no choice');
+
+    // His own screen: the ticks it has now answer before they are stored, and change nothing for a stranger.
+    $tick(['mine' => ['work'], 'shared' => [], 'subs' => []]);
+    $mine = api(['action' => 'meetreq_day', 'date' => $d, 'busy' => ['mine' => ['fun'], 'shared' => [], 'subs' => ['feed']]], $tok)['body'];
+    eq(['11:00', '17:00'], array_keys(array_filter(array_column($mine['slots'], 'busy', 'time'))), 'the day as he has just ticked it');
+    eq([], $mine['unread']);
+    eq(['10:00'], $shut(), 'the public page waits for what is stored');
+    $pry = api(['action' => 'meetreq_slots', 'from' => $d, 'days' => 1, 'busy' => ['mine' => [], 'shared' => [], 'subs' => []]])['body'];
+    ok(!in_array('10:00', $pry['days'][$d], true), 'and nobody else may choose');
+
+    // The host cannot be reached: the old copy still closes its hours, asked for once and not again at each visit.
+    $tick(['mine' => [], 'shared' => [], 'subs' => ['feed']]);
+    store_write($cfg, $file, ['at' => time() - 5000, 'ics' => $ics]);
+    eq(['17:00'], $shut(), 'an old copy is used');
+    $tried = store_read($cfg, $file);
+    ok($tried['ics'] === $ics && $tried['at'] < time() - 4000 && ($tried['tried'] ?? 0) > time() - 100, 'it is kept, and says when it was last asked for');
+    store_write($cfg, $file, ['tried' => time() - 100] + $tried);
+    $shut();
+    ok(store_read($cfg, $file)['tried'] < time() - 50, 'no second try so soon');
+    // No copy at all: it closes nothing, a stranger's page still answers, and his says which one.
+    unlink($file);
+    eq([], $shut(), 'never read');
+    eq(['feed'], api(['action' => 'meetreq_day', 'date' => $d], $tok)['body']['unread'], 'his screen can name it');
+    ok(!str_contains(json_encode(api(['action' => 'meetreq_slots', 'from' => $d, 'days' => 1])['body']), 'feed'), 'a stranger is told nothing of it');
+
+    // The partner stops sharing.
+    $tick(['mine' => ['work'], 'shared' => ['both'], 'subs' => []]);
+    eq(['10:00', '12:00'], $shut());
+    api(['action' => 'sync', 'cursor' => 0, 'changes' => [$share('mrowner', [], 2)]], $theirs);
+    eq(['10:00'], $shut(), 'what is no longer shared closes nothing');
 });
 
 t('all-day monthly repeats clamp to month end and keep their original anchor', function () {

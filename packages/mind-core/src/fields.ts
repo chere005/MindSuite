@@ -22,7 +22,7 @@ const FIELDS: { [K in Kind]: { [F in keyof Required<PayloadOf[K]>]: 1 } } = {
   tick: { habitId: 1, date: 1 },
   pref: {
     lastView: 1, hidden: 1, hiddenShared: 1, hiddenSubs: 1, sharedColors: 1, defaultSectionId: 1, defaultCalendarId: 1, folderModes: 1, view: 1,
-    theme: 1, clock24: 1, searchKinds: 1, chefDates: 1,
+    theme: 1, clock24: 1, searchKinds: 1, chefDates: 1, requestBusy: 1,
   },
   calsub: { url: 1, name: 1, color: 1, ord: 1, source: 1, username: 1, password: 1 },
   meetreq: { name: 1, email: 1, date: 1, time: 1, status: 1 },

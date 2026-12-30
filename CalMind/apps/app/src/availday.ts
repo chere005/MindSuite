@@ -18,7 +18,8 @@
  */
 
 export type AvSlot = { time: string; busy: boolean };
-export type AvDayReply = { owner: boolean; slots: AvSlot[] };
+/** `unread`: the ticked imported calendars the server has no copy of, by id. A server from before the ticks says nothing. */
+export type AvDayReply = { owner: boolean; slots: AvSlot[]; unread?: string[] };
 
 export type AvDay = {
   /** The date the hours below belong to. */
@@ -27,6 +28,8 @@ export type AvDay = {
   slots: AvSlot[] | null;
   /** The read for this date failed; the hours are not known. */
   failed: boolean;
+  /** Imported calendars that block nothing because they could not be read. Absent when there are none. */
+  unread?: string[];
 };
 
 export type AvOwner = boolean | null;
@@ -66,7 +69,7 @@ export class DayReader {
       (r) => {
         if (this.stop || this.wanted !== date || this.seq !== mine) return;
         this.onOwner(r.owner);
-        this.onDay({ date, slots: Array.isArray(r.slots) ? r.slots : [], failed: false });
+        this.onDay({ date, slots: Array.isArray(r.slots) ? r.slots : [], failed: false, ...(r.unread?.length ? { unread: r.unread } : {}) });
       },
       () => {
         if (this.stop || this.wanted !== date || this.seq !== mine) return;

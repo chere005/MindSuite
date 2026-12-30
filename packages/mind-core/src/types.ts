@@ -220,7 +220,12 @@ export type Prefs = {
    * known to CalMind" is the requirement, not a side effect.
    */
   chefDates?: Record<string, string>;
+  /** calendar: which calendars close hours on the public request page. Absent: every one of mine and no other. */
+  requestBusy?: RequestBusy;
 };
+
+/** Calendar ids, mine, my partner's and the imported ones apart, as `hidden` and its two neighbours keep them. */
+export type RequestBusy = { mine: string[]; shared: string[]; subs: string[] };
 
 export type FolderMode = 'all' | 'dated' | 'none';
 

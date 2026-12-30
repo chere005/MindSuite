@@ -116,6 +116,28 @@ async function manageWindow(page: Page, check: (label: string) => Promise<void>)
   await expect(page.getByTestId('manage-window')).toHaveCount(0);
 }
 
+/** Requests from the open account menu and back to it, as the request page's owner sees it: open and closed hours, and the calendars that close them. */
+async function requestsScreen(page: Page, check: (label: string) => Promise<void>) {
+  const owners = '**/api/index.php*';
+  await page.route(owners, (route) => ((route.request().postData() ?? '').includes('"meetreq_day"')
+    ? route.fulfill({ json: { ok: true, owner: true, slots: [{ time: '10:00', busy: false }, { time: '11:00', busy: true }], unread: [] } })
+    : route.fallback()));
+  await page.getByTestId('menu-requests').click();
+  await expect(page.getByTestId('av-slot')).toHaveCount(2);
+  await check('requests, the hours of a day');
+  await page.getByTestId('busycals').scrollIntoViewIfNeeded();
+  await check('requests, the calendars that block');
+  await page.getByTestId('busycal-Personal').focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('busycal-Personal')).toHaveAttribute('aria-checked', 'false');
+  await check('requests, a calendar unticked by key');
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('busycal-Personal')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('requests-back').click();
+  await page.unroute(owners);
+  await page.getByTestId('topbar-sync').click();
+}
+
 async function walk(page: Page, wide: boolean, check: (label: string) => Promise<void>) {
   // Calendar: the grid, the quick-add line with its kind buttons and destination pill.
   await page.getByTestId('tab-calendar').click();
@@ -226,6 +248,7 @@ async function walk(page: Page, wide: boolean, check: (label: string) => Promise
   await check('the account menu, a row focused');
   await page.keyboard.press('End');
   await check('the account menu, the last row focused');
+  await requestsScreen(page, check);
   await page.getByText('Settings', { exact: true }).click();
   await check('settings');
   await openPlantedKept(page);

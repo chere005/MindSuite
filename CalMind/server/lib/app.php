@@ -23,6 +23,7 @@ require_once __DIR__ . '/mail.php';
 // fetched at all.
 require_once __DIR__ . '/fetchurl.php';
 require_once __DIR__ . '/caldav.php';
+require_once __DIR__ . '/calbusy.php';
 require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/widgetpull.php';
 
@@ -1577,18 +1578,36 @@ const CALSUB_CACHE_TTL = 900;
 function handle_calsub_fetch(array $cfg, array $in): never
 {
     $user = require_auth($cfg);
+    $r = calsub_ics($cfg, $user, $in);
+    if (!$r['ok']) { fail(400, $r['error']); }
+    reply(200, ['ok' => true, 'ics' => $r['ics'], 'cached' => $r['cached']] + ($r['stale'] ? ['stale' => true] : []));
+}
+
+/**
+ * The text of one imported calendar: the cached copy while it is fresh, else a new one, else the old one.
+ *
+ * `$spare` is for the public request page, where anyone may ask and nobody waits twice for a host that is down: a read
+ * is tried once per CALSUB_CACHE_TTL whatever comes of it, and in between the copy there is answers.
+ *
+ * @return array{ok:bool,ics:string,cached:bool,stale:bool,error:string}
+ */
+function calsub_ics(array $cfg, string $user, array $in, bool $spare = false): array
+{
+    $no  = fn(string $why): array => ['ok' => false, 'ics' => '', 'cached' => false, 'stale' => false, 'error' => $why];
+    $yes = fn(string $ics, bool $cached, bool $stale = false): array =>
+        ['ok' => true, 'ics' => $ics, 'cached' => $cached, 'stale' => $stale, 'error' => ''];
     $source = is_string($in['source'] ?? null) ? $in['source'] : '';
     if (!in_array($source, ['', 'ical', 'ics', 'google', 'caldav'], true)) {
-        fail(400, 'unknown calendar source');
+        return $no('unknown calendar source');
     }
     if ($source === 'caldav') {
         try { [$url, $username, $password] = caldav_credentials($in); }
-        catch (InvalidArgumentException $e) { fail(400, $e->getMessage()); }
+        catch (InvalidArgumentException $e) { return $no($e->getMessage()); }
         $file = caldav_cache_file($cfg, $user, $url, $username, $password);
     } else {
-        $url = trim((string) ($in['url'] ?? ''));
+        $url = trim(is_string($in['url'] ?? null) ? $in['url'] : '');
         if ($url === '') {
-            fail(400, 'no url');
+            return $no('no url');
         }
         // webcal:// is how calendar apps hand these links out; it MEANS https.
         if (stripos($url, 'webcal://') === 0) {
@@ -1604,18 +1623,28 @@ function handle_calsub_fetch(array $cfg, array $in): never
         $cached = [];
     }
     $ics = (string) ($cached['ics'] ?? '');
-    if ($ics !== '' && (int) ($cached['at'] ?? 0) > time() - CALSUB_CACHE_TTL) {
-        reply(200, ['ok' => true, 'ics' => $ics, 'cached' => true]);
+    $now = time();
+    // A cache that cannot be written costs the next caller a fetch. The request page goes on without it.
+    $keep = function (array $copy) use ($cfg, $file, $spare): void {
+        try { store_write($cfg, $file, $copy); }
+        catch (Throwable $e) { if (!$spare) { throw $e; } error_log('calmind ' . $e->getMessage()); }
+    };
+    if ($ics !== '' && (int) ($cached['at'] ?? 0) > $now - CALSUB_CACHE_TTL) {
+        return $yes($ics, true);
     }
-    if ($source === 'caldav') {
-        try { $res = ['ok' => true, 'body' => caldav_fetch($url, $username, $password)]; }
-        catch (RuntimeException | InvalidArgumentException $e) { $res = ['ok' => false, 'error' => $e->getMessage()]; }
-    } else {
-        $res = fetch_url($url);
+    if ($spare) {
+        if ((int) ($cached['tried'] ?? 0) > $now - CALSUB_CACHE_TTL) {
+            return $ics !== '' ? $yes($ics, true, true) : $no('could not reach that calendar');
+        }
+        // Said before the read, not after: whoever asks while it runs takes the copy there is.
+        $keep(['at' => (int) ($cached['at'] ?? 0), 'ics' => $ics, 'tried' => $now]);
     }
+    try {
+        $res = $source === 'caldav' ? ['ok' => true, 'body' => caldav_fetch($url, $username, $password)] : fetch_url($url);
+    } catch (RuntimeException | InvalidArgumentException $e) { $res = ['ok' => false, 'error' => $e->getMessage()]; }
     if (!$res['ok']) {
         if ($ics !== '') {
-            reply(200, ['ok' => true, 'ics' => $ics, 'cached' => true, 'stale' => true]);
+            return $yes($ics, true, true);
         }
         // The reason travels, recipe_fetch's lesson: 'not a public address'
         // and 'took too long' are different problems for whoever pasted it.
@@ -1624,14 +1653,15 @@ function handle_calsub_fetch(array $cfg, array $in): never
             $code = (int) ($res['status'] ?? 0);
             $why = $code > 0 ? "that calendar's host answered $code" : 'could not reach that calendar';
         }
-        fail(400, $why);
+        return $no($why);
     }
     $body = (string) $res['body'];
     if (stripos($body, 'BEGIN:VCALENDAR') === false) {
-        fail(400, 'that link is not a calendar (.ics) feed');
+        // The request page keeps the last good copy; the app is told, as ever.
+        return $spare && $ics !== '' ? $yes($ics, true, true) : $no('that link is not a calendar (.ics) feed');
     }
-    store_write($cfg, $file, ['at' => time(), 'ics' => $body]);
-    reply(200, ['ok' => true, 'ics' => $body, 'cached' => false]);
+    $keep(['at' => time(), 'ics' => $body]);
+    return $yes($body, false);
 }
 
 function handle_calsub_discover(array $cfg, array $in): never
@@ -1836,25 +1866,30 @@ function meetreq_valid_day(mixed $value): bool
 }
 
 /**
- * Does an all-day occurrence cover this date? Match core's eventSeries and
- * repeatStep. Find the latest start directly, even for a years-old series.
+ * Which day of an event's occurrence this date is: [0, 0] for a one-day event, [1, 2] for the middle of three days, null
+ * when none covers it. Match core's eventSeries and repeatStep. Find the latest start directly, even for a years-old series.
+ *
+ * @return array{0:int,1:int}|null
  */
-function meetreq_all_day_on(array $p, string $date): bool
+function meetreq_event_day(array $p, string $date): ?array
 {
     $start = $p['date'] ?? '';
-    if (!meetreq_valid_day($start) || $start > $date) { return false; }
+    if (!meetreq_valid_day($start) || $start > $date) { return null; }
     $end = $p['endDate'] ?? '';
     if (!meetreq_valid_day($end) || $end < $start) { $end = $start; }
     $rep = $p['repeat'] ?? null;
     $n = $rep['n'] ?? 0;
     $unit = $rep['unit'] ?? '';
     $minimum = ['day' => 1, 'week' => 7, 'month' => 28, 'year' => 365];
-    if (!is_int($n) || $n < 1 || $n > 3660000 || !is_string($unit) || !isset($minimum[$unit])) {
-        return $date <= $end;
-    }
-
+    $repeats = is_int($n) && $n >= 1 && $n <= 3660000 && is_string($unit) && isset($minimum[$unit]);
+    // Nearly every event is over: said before any date is worked out, for each day of a page and each event there is.
+    if (!$repeats && $date > $end) { return null; }
     $first = new DateTimeImmutable($start);
+    $asked = new DateTimeImmutable($date);
     $span = $first->diff(new DateTimeImmutable($end))->days;
+    $within = fn(int $day): ?array => $day <= $span ? [$day, $span] : null;
+    if (!$repeats) { return $within($first->diff($asked)->days); }
+
     $until = $rep['until'] ?? '';
     $limit = meetreq_valid_day($until) ? min($date, $until) : $date;
     // A span reaching the next repeat is the legacy series cutoff.
@@ -1862,12 +1897,13 @@ function meetreq_all_day_on(array $p, string $date): bool
         $limit = min($limit, $end);
         $span = 0;
     }
-    if ($limit < $start) { return false; }
+    // A series said to end before it starts still has its first occurrence, as in core's repeatDates.
+    if ($limit < $start) { $limit = $start; }
     $last = new DateTimeImmutable($limit);
     if ($unit === 'day' || $unit === 'week') {
         $step = $minimum[$unit] * $n;
         $offset = $first->diff($last)->days % $step;
-        return $offset + $last->diff(new DateTimeImmutable($date))->days <= $span;
+        return $within($offset + $last->diff($asked)->days);
     }
 
     // Anchor to the original day, clamping e.g. January 31 to February's end.
@@ -1879,36 +1915,125 @@ function meetreq_all_day_on(array $p, string $date): bool
         $day = min((int) $first->format('j'), (int) $candidate->format('t'));
         $occurrence = $candidate->modify('+' . ($day - 1) . ' days');
         if ($occurrence <= $last) {
-            return $occurrence->diff(new DateTimeImmutable($date))->days <= $span;
+            return $within($occurrence->diff($asked)->days);
         }
     }
-    return false;
+    return null;
 }
 
-/** Busy minutes from calendar events. Pending requests only block once accepted. */
-function meetreq_busy(array $cfg, string $user, string $date): array
+/** The minutes one event takes of this date, or null. @return array{0:int,1:int}|null */
+function meetreq_event_minutes(array $p, string $date): ?array
+{
+    $clock = static function (mixed $v): ?int {
+        return is_string($v) && preg_match('/^(\d{2}):(\d{2})$/', $v, $m) ? (int) $m[1] * 60 + (int) $m[2] : null;
+    };
+    $allDay = ($p['time'] ?? '') === '';
+    $s = $allDay ? 0 : $clock($p['time']);
+    if ($s === null) { return null; }
+    $on = meetreq_event_day($p, $date);
+    if ($on === null) { return null; }
+    if ($allDay) { return [0, 24 * 60]; }
+    [$day, $span] = $on;
+    $end = $clock($p['end'] ?? null);
+    if ($span === 0) {
+        // An end past midnight reads as the small hours (the event model's
+        // own rule); for blocking purposes that is "until the day ends".
+        return [$s, $end === null ? $s + 60 : ($end > $s ? $end : 24 * 60)];
+    }
+    // Over several days the end is the last day's.
+    return [$day === 0 ? $s : 0, $day === $span ? $end ?? 24 * 60 : 24 * 60];
+}
+
+/**
+ * Which calendars close hours on the request page: the owner's ticks under Requests (core's requestCalendars), kept in
+ * his calendar prefs as `requestBusy`. Null means every calendar of his own and no other, which is also what a choice
+ * none of whose calendars is left reads as: a calendar deleted or no longer shared must not open the whole page.
+ *
+ * @return array{mine:string[],shared:string[],subs:string[]}|null
+ */
+function meetreq_choice(array $cfg, string $user, mixed $said): ?array
+{
+    if (!is_array($said)) {
+        foreach (meetreq_recs($cfg, $user) as $r) {
+            if (($r['id'] ?? '') === 'prefs_calendar' && empty($r['deleted'])) { $said = $r['payload']['requestBusy'] ?? null; }
+        }
+    }
+    if (!is_array($said)) { return null; }
+    $ids = static fn(string $k): array => array_values(array_filter(is_array($said[$k] ?? null) ? $said[$k] : [], 'is_string'));
+    $choice = ['mine' => $ids('mine'), 'shared' => $ids('shared'), 'subs' => $ids('subs')];
+    if (!$choice['mine'] && !$choice['shared'] && !$choice['subs']) { return $choice; }   // none, on purpose
+    $live = static function (array $recs, string $type, array $ids): bool {
+        foreach ($recs as $r) {
+            if (($r['type'] ?? '') === $type && empty($r['deleted']) && in_array($r['id'] ?? '', $ids, true)) { return true; }
+        }
+        return false;
+    };
+    return $live(meetreq_recs($cfg, $user), 'calendar', $choice['mine'])
+        || $live(meetreq_recs($cfg, $user), 'calsub', $choice['subs'])
+        || ($choice['shared'] && $live(meetreq_shared($cfg, $user), 'calendar', $choice['shared']))
+        ? $choice : null;
+}
+
+/** What the partner shares with him, read once per request: the first mutual one, as handle_shared_pull answers. */
+function meetreq_shared(array $cfg, string $user): array
+{
+    static $cache = [];
+    if (!array_key_exists($user, $cache)) {
+        $cache[$user] = [];
+        foreach (share_of($cfg, $user)['partners'] as $partner) {
+            if (!share_mutual($cfg, $user, $partner)) { continue; }
+            $cache[$user] = shared_records($cfg, $partner, '', $user);
+            break;
+        }
+    }
+    return $cache[$user];
+}
+
+/** The longest run of days one request asks about (handle_meetreq_slots). */
+const MEETREQ_DAYS_MAX = 45;
+
+/**
+ * An imported calendar's busy minutes by day, from $date on for as long as one request may ask. Null when there is no
+ * copy of it to read. Worked out once per calendar and stretch, not once a day.
+ */
+function meetreq_sub_days(array $cfg, string $user, array $sub, string $date): ?array
+{
+    static $cache = [];
+    $key = $user . ' ' . $sub['id'];
+    $have = $cache[$key] ?? null;
+    if ($have === null || $date < $have['from'] || $date > $have['to']) {
+        $r = calsub_ics($cfg, $user, is_array($sub['payload'] ?? null) ? $sub['payload'] : [], true);
+        $to = date('Y-m-d', strtotime("$date +" . MEETREQ_DAYS_MAX . ' day'));
+        $have = $cache[$key] = ['from' => $date, 'to' => $to,
+            'days' => $r['ok'] ? calbusy_days($r['ics'], $date, $to, new DateTimeZone(date_default_timezone_get())) : null];
+    }
+    return $have['days'];
+}
+
+/**
+ * Busy minutes from the calendars he chose. Pending requests only block once accepted. `$unread` collects the ids of the
+ * imported calendars there is no copy of: they block nothing, and his own screen says so.
+ */
+function meetreq_busy(array $cfg, string $user, string $date, mixed $said = null, array &$unread = []): array
 {
     $busy = [];
-    foreach (meetreq_recs($cfg, $user) as $r) {
-        if (($r['type'] ?? '') !== 'event' || !empty($r['deleted'])) { continue; }
-        $p = $r['payload'] ?? [];
-        if (($p['time'] ?? '') === '') {
-            if (meetreq_all_day_on($p, $date)) { return [[0, 24 * 60]]; }
-            continue;
+    $choice = meetreq_choice($cfg, $user, $said);
+    $take = static function (array $recs, ?array $ids) use (&$busy, $date): void {
+        foreach ($recs as $r) {
+            if (($r['type'] ?? '') !== 'event' || !empty($r['deleted']) || !is_array($r['payload'] ?? null)) { continue; }
+            $p = $r['payload'];
+            if ($ids !== null && !in_array($p['calendarId'] ?? '', $ids, true)) { continue; }
+            $one = meetreq_event_minutes($p, $date);
+            if ($one !== null) { $busy[] = $one; }
         }
-        if (($p['date'] ?? '') !== $date) { continue; }
-        $t = (string) ($p['time'] ?? '');
-        if (!preg_match('/^(\d{2}):(\d{2})$/', $t, $m)) { continue; }
-        $s = (int) $m[1] * 60 + (int) $m[2];
-        $e = $s + 60;
-        $endRaw = (string) ($p['end'] ?? '');
-        if (preg_match('/^(\d{2}):(\d{2})$/', $endRaw, $me)) {
-            $em = (int) $me[1] * 60 + (int) $me[2];
-            // An end past midnight reads as the small hours (the event model's
-            // own rule); for blocking purposes that is "until the day ends".
-            $e = $em > $s ? $em : 24 * 60;
-        }
-        $busy[] = [$s, $e];
+    };
+    $take(meetreq_recs($cfg, $user), $choice['mine'] ?? null);
+    if (!empty($choice['shared'])) { $take(meetreq_shared($cfg, $user), $choice['shared']); }
+    foreach (empty($choice['subs']) ? [] : meetreq_recs($cfg, $user) as $r) {
+        if (($r['type'] ?? '') !== 'calsub' || !empty($r['deleted']) || !in_array($r['id'] ?? '', $choice['subs'], true)) { continue; }
+        $days = meetreq_sub_days($cfg, $user, $r, $date);
+        if ($days === null) { $unread[] = $r['id']; continue; }
+        array_push($busy, ...($days[$date] ?? []));
     }
     return $busy;
 }
@@ -1926,12 +2051,12 @@ function meetreq_busy(array $cfg, string $user, string $date): array
  * the caller: a day already past, and an hour already gone today. No setting
  * makes yesterday requestable.
  */
-function meetreq_day_slots(array $cfg, string $user, string $date): array
+function meetreq_day_slots(array $cfg, string $user, string $date, mixed $said = null, array &$unread = []): array
 {
     $today = date('Y-m-d');
     if ($date < $today) { return []; }
     $nowMin = $date === $today ? ((int) date('G')) * 60 + (int) date('i') : -1;
-    $busy = meetreq_busy($cfg, $user, $date);
+    $busy = meetreq_busy($cfg, $user, $date, $said, $unread);
     [$open, $close] = meetreq_window($date);
     $out = [];
     for ($h = $open; $h < $close; $h++) {
@@ -1969,7 +2094,7 @@ function handle_meetreq_slots(array $cfg, array $in): never
     $user = meetreq_public_user($cfg, $in);
     $from = (string) ($in['from'] ?? date('Y-m-d'));
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) { fail(400, 'bad from'); }
-    $days = min(45, max(1, (int) ($in['days'] ?? 31)));
+    $days = min(MEETREQ_DAYS_MAX, max(1, (int) ($in['days'] ?? 31)));
     $out = [];
     for ($i = 0; $i < $days; $i++) {
         $d = date('Y-m-d', strtotime("$from +$i day"));
@@ -1995,6 +2120,11 @@ function handle_meetreq_slots(array $cfg, array $in): never
  * availability the public page actually serves is a fact only this instance
  * holds, and an editor drawn for anyone else would write records that
  * nothing on the internet would ever read.
+ *
+ * `busy` is the ticks as his screen has them now, so an hour answers for a
+ * calendar the moment it is ticked, before the sync that stores the choice.
+ * It changes this one answer and nothing the public pair says. `unread`
+ * names the imported calendars that could not be read and so block nothing.
  */
 function handle_meetreq_day(array $cfg, array $in): never
 {
@@ -2006,7 +2136,9 @@ function handle_meetreq_day(array $cfg, array $in): never
         reply(200, ['ok' => true, 'owner' => false, 'slots' => []]);
     }
     usage_log($cfg, 'meetreq_day', $user);
-    reply(200, ['ok' => true, 'owner' => true, 'slots' => meetreq_day_slots($cfg, $user, $date)]);
+    $unread = [];
+    $slots = meetreq_day_slots($cfg, $user, $date, $in['busy'] ?? null, $unread);
+    reply(200, ['ok' => true, 'owner' => true, 'slots' => $slots, 'unread' => $unread]);
 }
 
 /** PUBLIC: create a request. Validated against the same slot rule the page
