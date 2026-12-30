@@ -43,7 +43,7 @@ const FULL: { [K in RecType]: Required<PayloadOf[K]> } = {
   tick: { habitId: 'habit1', date: '2027-01-02' },
   pref: {
     lastView: 'x', hidden: ['a'], hiddenShared: ['b'], hiddenSubs: ['c'], sharedColors: { '@p:x': '#fff' }, defaultSectionId: 's', defaultCalendarId: 'c',
-    folderModes: { f: 'none' }, view: 'month', theme: 'dawn', clock24: true, searchKinds: ['note'], chefDates: { n: '2027-01-02' },
+    folderModes: { f: 'none' }, view: 'month', theme: 'dawn', clock24: true, searchKinds: ['note'], chefDates: { n: '2027-01-02' }, requestBusy: { mine: ['c'], shared: [], subs: ['s'] },
   },
   share: { partners: ['p'], calendars: ['c'], folders: ['f'], notefolders: ['n'], labels: { p: TEXT }, sel: { p: { calendars: ['c'], folders: [], notefolders: ['n'] } } },
   calsub: { url: 'https://example.com/a.ics', name: TEXT, color: '#fff', ord: 'V', source: 'caldav', username: 'u', password: 'not a real one' },

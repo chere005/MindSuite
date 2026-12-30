@@ -13,19 +13,20 @@
  * (core's meetreqBadgeCount).
  */
 import { RING, ringPad } from '../ring';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  byRecOrd, dayAnyOpen, dayToggleAll, meetAvailId, meetAvailOf, meetreqEvent, monthGridFilled,
-  newId, ordBetween, parseClockField, pendingRequests, prefsOf, slotOpen, slotToggle, timeLabel,
-  todayStr, type MeetAvail, type Rec,
+  acceptCalendarId, busyCalendars, busyChoice, busyToggle, byRecOrd, dayAnyOpen, dayToggleAll, meetAvailId, meetAvailOf,
+  meetreqEvent, monthGridFilled, newId, ordBetween, parseClockField, pendingRequests, prefsOf, slotOpen, slotToggle,
+  subSourceLabel, timeLabel, todayStr, type BusyKind, type MeetAvail, type Rec,
 } from '@calmind/core';
 import { apiPost } from '../api';
 import { DayReader, slotsFor, type AvDay, type AvDayReply } from '../availday';
 import { useStore } from '../store';
 import { DayPick } from '../components/DayPick';
+import { PartnerChip, PickBox, PickGroup, PickRow, SourceChip } from '../components/PickMenu';
 import { CircleBtn, Field, Pill, Scroll } from '../ui';
 import { useToday } from '../today';
 import { themed, T } from '../theme';
@@ -34,7 +35,7 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function Requests({ onClose }: { onClose: () => void }) {
   const insets = useSafeAreaInsets();
-  const { recs, mutate, session } = useStore();
+  const { recs, mutate, session, shared, sharedPartnerLabel } = useStore();
   const reqs = pendingRequests(recs);
   const clock24 = prefsOf(recs, 'suite').clock24 === true;
   const [msg, setMsg] = useState('');
@@ -68,11 +69,27 @@ export function Requests({ onClose }: { onClose: () => void }) {
   // none to draw or tap (see availday.ts).
   const avSlots = slotsFor(avDay, avDate);
 
+  // Which calendars close hours (core's busyChoice). The stored choice goes
+  // with the read, so the hours follow a tick at once, not after the next sync.
+  const calendars = busyCalendars(recs, shared);
+  const busy = busyChoice(recs, shared);
+  const busySaid = JSON.stringify(prefsOf(recs, 'calendar').requestBusy ?? null);
+  const unread = avDay.date === avDate ? calendars.subs.filter((c) => avDay.unread?.includes(c.id)) : [];
+  const calRow = (kind: BusyKind, c: Rec<'calendar'> | Rec<'calsub'>, chip?: ReactNode) => {
+    const flip = () => mutate((e) => e.put(busyToggle(recs, kind, c.id, shared)));
+    return (
+      <PickRow
+        key={c.id} testID={`busycal-row-${c.payload.name}`} name={c.payload.name} only={false} mark={c.payload.color} chip={chip} onPress={flip}
+        box={<PickBox testID={`busycal-${c.payload.name}`} label={`${c.payload.name} blocks requests`} on={busy[kind].includes(c.id)} onPress={flip} />}
+      />
+    );
+  };
+
   const readerRef = useRef<DayReader | null>(null);
   useEffect(() => {
     if (!session) return;
     const reader = new DayReader(
-      (date) => apiPost<AvDayReply>(session.serverUrl, { action: 'meetreq_day', date }, session.token),
+      (date) => apiPost<AvDayReply>(session.serverUrl, { action: 'meetreq_day', date, busy: JSON.parse(busySaid) }, session.token),
       (day) => {
         setAvDay(day);
         // The section is left as it was rather than torn down: a dropped
@@ -84,7 +101,7 @@ export function Requests({ onClose }: { onClose: () => void }) {
     readerRef.current = reader;
     reader.select(avDate);
     return () => { reader.dispose(); readerRef.current = null; };
-  }, [avDate, session]);
+  }, [avDate, session, busySaid]);
 
   // Tapping the selected day (or the note) after a failed read asks again;
   // while a read is in flight, or after one that worked, it does nothing.
@@ -113,10 +130,9 @@ export function Requests({ onClose }: { onClose: () => void }) {
   };
 
   const accept = (r: Rec<'meetreq'>) => {
-    // The event lands on the default calendar, at the end of its order —
-    // the same landing an Add-screen event gets.
-    const cals = recs.filter((x): x is Rec<'calendar'> => x.type === 'calendar' && !x.deleted).sort(byRecOrd);
-    const calId = prefsOf(recs, 'calendar').defaultCalendarId ?? cals[0]?.id;
+    // The event lands at the end of the order, the same landing an Add-screen
+    // event gets, on a calendar that closes its hour.
+    const calId = acceptCalendarId(recs);
     if (!calId) {
       setMsg('No calendar to put it on.');
       return;
@@ -283,6 +299,21 @@ export function Requests({ onClose }: { onClose: () => void }) {
                   <Text testID="av-note" style={s.avErr}>{avNote}</Text>
                 </Pressable>
               )}
+
+              <Text style={[s.avHead, s.calHead]}>Calendars that block requests</Text>
+              <Text style={s.avSub}>An event on a ticked calendar closes its hours on your request page.</Text>
+              <View testID="busycals" style={s.calList}>
+                {calendars.mine.map((c) => calRow('mine', c))}
+                {calendars.shared.length > 0 && <PickGroup name="Shared with me" />}
+                {calendars.shared.map((c) => calRow('shared', c, <PartnerChip name={sharedPartnerLabel} />))}
+                {calendars.subs.length > 0 && <PickGroup name="Subscribed" />}
+                {calendars.subs.map((c) => calRow('subs', c, <SourceChip name={subSourceLabel(c.payload)} />))}
+              </View>
+              {unread.length > 0 && (
+                <Text testID="busycals-unread" style={s.avErr}>
+                  Could not read {unread.map((c) => c.payload.name).join(', ')}, so nothing on it blocks requests right now.
+                </Text>
+              )}
             </View>
           )}
         </Scroll>
@@ -351,6 +382,8 @@ const s = themed(() => StyleSheet.create({
   busyDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: T.text, opacity: 0.55 },
   avEmpty: { color: T.dim, fontSize: 13 },
   avErr: { color: T.gold, fontSize: 13 },
+  calHead: { marginTop: 16 },
+  calList: { borderWidth: RING, borderColor: T.line, borderRadius: 12, backgroundColor: T.surface, paddingVertical: ringPad(6) },
   dateBtn: {
     borderWidth: RING, borderColor: T.line, borderRadius: 10, backgroundColor: T.surface2,
     paddingHorizontal: ringPad(12), paddingVertical: ringPad(10),

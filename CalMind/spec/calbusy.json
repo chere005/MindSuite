@@ -1,0 +1,118 @@
+{
+  "_": [
+    "What an imported calendar's text says of a stretch of days, for the two sides that read it.",
+    "`drawn`: the days and times the Calendar draws (core's subOccurrences; null is a whole day).",
+    "`busy`: the minutes of each day the request page closes (server/lib/calbusy.php), days with none left out.",
+    "Both read the clock in `zone`. Amend a case here first; both tests replay it."
+  ],
+  "zone": "America/Chicago",
+  "cases": [
+    {
+      "name": "a UTC time is read on the clock here, before and after the clocks change",
+      "from": "2027-03-01", "to": "2027-03-31",
+      "events": [
+        ["DTSTART:20270312T200000Z", "DTEND:20270312T213000Z"],
+        ["DTSTART:20270315T200000Z", "DTEND:20270315T213000Z"]
+      ],
+      "drawn": [["2027-03-12", "14:00"], ["2027-03-15", "15:00"]],
+      "busy": { "2027-03-12": [[840, 930]], "2027-03-15": [[900, 990]] }
+    },
+    {
+      "name": "a time in another zone, its name in quotes",
+      "from": "2027-01-01", "to": "2027-01-31",
+      "events": [["DTSTART;TZID=\"America/New_York\":20270105T120000", "DTEND;TZID=\"America/New_York\":20270105T130000"]],
+      "drawn": [["2027-01-05", "11:00"]],
+      "busy": { "2027-01-05": [[660, 720]] }
+    },
+    {
+      "name": "a zone nobody knows is read as written",
+      "from": "2027-01-01", "to": "2027-01-31",
+      "events": [["DTSTART;TZID=Nowhere/Town:20270105T120000", "DTEND;TZID=Nowhere/Town:20270105T130000"]],
+      "drawn": [["2027-01-05", "12:00"]],
+      "busy": { "2027-01-05": [[720, 780]] }
+    },
+    {
+      "name": "every week on two days, one of them skipped, until a day",
+      "from": "2027-01-10", "to": "2027-01-31",
+      "events": [["DTSTART;TZID=America/Chicago:20270104T100000", "DTEND;TZID=America/Chicago:20270104T110000", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270125T235959Z", "EXDATE;TZID=America/Chicago:20270113T100000"]],
+      "drawn": [["2027-01-11", "10:00"], ["2027-01-18", "10:00"], ["2027-01-20", "10:00"], ["2027-01-25", "10:00"]],
+      "busy": { "2027-01-11": [[600, 660]], "2027-01-18": [[600, 660]], "2027-01-20": [[600, 660]], "2027-01-25": [[600, 660]] }
+    },
+    {
+      "name": "every second week, begun years before",
+      "from": "2027-01-01", "to": "2027-01-31",
+      "events": [["DTSTART:20200107T180000Z", "DTEND:20200107T190000Z", "RRULE:FREQ=WEEKLY;INTERVAL=2"]],
+      "drawn": [["2027-01-12", "12:00"], ["2027-01-26", "12:00"]],
+      "busy": { "2027-01-12": [[720, 780]], "2027-01-26": [[720, 780]] }
+    },
+    {
+      "name": "a count runs out, counting the days before the stretch",
+      "from": "2027-01-06", "to": "2027-01-31",
+      "events": [["DTSTART:20270104T180000Z", "DTEND:20270104T190000Z", "RRULE:FREQ=DAILY;COUNT=4"]],
+      "drawn": [["2027-01-06", "12:00"], ["2027-01-07", "12:00"]],
+      "busy": { "2027-01-06": [[720, 780]], "2027-01-07": [[720, 780]] }
+    },
+    {
+      "name": "the last Friday of the month, and the 31st only where there is one",
+      "from": "2027-01-01", "to": "2027-04-30",
+      "events": [
+        ["DTSTART:20261225T180000Z", "DTEND:20261225T190000Z", "RRULE:FREQ=MONTHLY;BYDAY=-1FR"],
+        ["DTSTART;VALUE=DATE:20261231", "DTEND;VALUE=DATE:20270101", "RRULE:FREQ=MONTHLY"]
+      ],
+      "drawn": [["2027-01-29", "12:00"], ["2027-01-31", null], ["2027-02-26", "12:00"], ["2027-03-26", "12:00"], ["2027-03-31", null], ["2027-04-30", "12:00"]],
+      "busy": { "2027-01-29": [[720, 780]], "2027-01-31": [[0, 1440]], "2027-02-26": [[720, 780]], "2027-03-26": [[720, 780]], "2027-03-31": [[0, 1440]], "2027-04-30": [[720, 780]] }
+    },
+    {
+      "name": "whole days: the end is the day after, and a year's day comes back",
+      "from": "2027-01-01", "to": "2027-01-31",
+      "events": [
+        ["DTSTART;VALUE=DATE:20270108", "DTEND;VALUE=DATE:20270111"],
+        ["DTSTART;VALUE=DATE:20190120", "RRULE:FREQ=YEARLY"]
+      ],
+      "drawn": [["2027-01-08", null], ["2027-01-09", null], ["2027-01-10", null], ["2027-01-20", null]],
+      "busy": { "2027-01-08": [[0, 1440]], "2027-01-09": [[0, 1440]], "2027-01-10": [[0, 1440]], "2027-01-20": [[0, 1440]] }
+    },
+    {
+      "name": "a whole-day span that began before the stretch reaches into it",
+      "from": "2027-01-10", "to": "2027-01-31",
+      "events": [["DTSTART;VALUE=DATE:20270108", "DTEND;VALUE=DATE:20270112"]],
+      "drawn": [["2027-01-10", null], ["2027-01-11", null]],
+      "busy": { "2027-01-10": [[0, 1440]], "2027-01-11": [[0, 1440]] }
+    },
+    {
+      "name": "a timed event over several days is drawn on its first and closes them all",
+      "from": "2027-01-01", "to": "2027-01-31",
+      "events": [["DTSTART;TZID=America/Chicago:20270105T150000", "DTEND;TZID=America/Chicago:20270107T113000"]],
+      "drawn": [["2027-01-05", "15:00"]],
+      "busy": { "2027-01-05": [[900, 1440]], "2027-01-06": [[0, 1440]], "2027-01-07": [[0, 690]] }
+    },
+    {
+      "name": "no end is an hour, and a duration is what it says",
+      "from": "2027-01-01", "to": "2027-01-31",
+      "events": [
+        ["DTSTART;TZID=America/Chicago:20270105T150000"],
+        ["DTSTART;TZID=America/Chicago:20270106T150000", "DURATION:PT2H30M"]
+      ],
+      "drawn": [["2027-01-05", "15:00"], ["2027-01-06", "15:00"]],
+      "busy": { "2027-01-05": [[900, 960]], "2027-01-06": [[900, 1050]] }
+    },
+    {
+      "name": "free and cancelled events are drawn and close nothing",
+      "from": "2027-01-01", "to": "2027-01-31",
+      "events": [
+        ["DTSTART;VALUE=DATE:20270105", "TRANSP:TRANSPARENT"],
+        ["DTSTART;TZID=America/Chicago:20270106T150000", "STATUS:CANCELLED"],
+        ["DTSTART;TZID=America/Chicago:20270107T150000", "STATUS:CONFIRMED", "TRANSP:OPAQUE"]
+      ],
+      "drawn": [["2027-01-05", null], ["2027-01-06", "15:00"], ["2027-01-07", "15:00"]],
+      "busy": { "2027-01-07": [[900, 960]] }
+    },
+    {
+      "name": "a folded line is one line, and words that look like properties are words",
+      "from": "2027-01-01", "to": "2027-01-31",
+      "events": [["DTSTART;TZID=America/Chica\r\n go:20270105T150000", "DESCRIPTION:bring\\nTRANSP:TRANSPARENT\r\n DTSTART:20270109T150000", "DTEND;TZID=America/Chicago:20270105T160000"]],
+      "drawn": [["2027-01-05", "15:00"]],
+      "busy": { "2027-01-05": [[900, 960]] }
+    }
+  ]
+}
