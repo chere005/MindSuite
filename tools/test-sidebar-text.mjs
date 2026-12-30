@@ -13,7 +13,8 @@ const SIDEBARS = {
   acctmind: { whole: ['AcctMind/apps/app/src/components/WideFrame.tsx'], styles: [['AcctMind/apps/app/src/wide/WideApp.tsx', 'sync']] },
   // The phone's drawer is the same component; its own sizes are the `p` styles.
   planmind: { whole: ['PlanMind/apps/app/src/shell/Sidebar.tsx'], but: /\/\*\* The phone drawer's own text .*\*\/\nconst p = [\s\S]*?\n}\);\n/ },
-  // A board over the whole window: no sidebar. One added here is listed above.
+  // TaskMind's tab opens seancheren-site's /taskmind/, whose sidebar is that repository's CSS:
+  // its tools/taskmind-ui-tests/text-sizes.js holds it to these same sizes. A size changed here is changed there too.
   taskmind: null,
 };
 const typed = (text) => [...text.matchAll(/fontSize:\s*\d+/g)].map((m) => m[0]);

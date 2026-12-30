@@ -12,20 +12,15 @@ nav { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overf
 button { font: inherit; color: inherit; cursor: pointer; background: transparent; border: 0; }
 button:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 nav button { flex: none; cursor: pointer; }
+/* The open app's tab is filled with that app's colour, as MindSuite on the web draws it (the owner, 2026-12-30). */
 nav[role="tablist"] button {
-  position: relative; display: grid; place-items: center; height: 44px; padding: 0 14px;
+  display: grid; place-items: center; height: 32px; padding: 0 14px;
   border-radius: 16px; line-height: 1; font-weight: 600; color: light-dark(color-mix(in srgb, var(--app) 50%, var(--fg)), color-mix(in srgb, var(--app) 78%, var(--fg)));
 }
 nav[role="tablist"] button span { text-box: trim-both cap alphabetic; }
-nav[role="tablist"] button:hover, nav[role="tablist"] button[aria-selected="true"] { color: var(--fg); }
-nav[role="tablist"] button::after {
-  content: ""; position: absolute; bottom: 0; left: 50%; width: 22px; height: 2px;
-  border-radius: 1px; background: var(--app); transform: translateX(-50%) scaleX(0);
-}
-nav[role="tablist"] button[aria-selected="true"]::after { transform: translateX(-50%); }
-@media (prefers-reduced-motion: no-preference) {
-  nav[role="tablist"] button::after { transition: transform .16s ease-out; }
-}
+nav[role="tablist"] button:hover { background: color-mix(in srgb, var(--app) 24%, var(--bar)); color: var(--fg); }
+nav[role="tablist"] button[aria-selected="true"] { background: var(--app); color: #111; }
+nav[role="tablist"] button[aria-selected="true"]:focus-visible { outline-color: #111; outline-offset: -4px; }
 .secondary-tools > button { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; opacity: .7; padding: 0; }
 .secondary-tools > button:hover, .secondary-tools > button[aria-pressed="true"] { background: var(--line); opacity: 1; }
 header svg { width: 16px; height: 16px; }
