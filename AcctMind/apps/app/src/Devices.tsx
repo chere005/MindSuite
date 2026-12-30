@@ -16,7 +16,6 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import { peerNotice, type PeerProblem } from '@acctmind/core';
 import * as peer from './peer';
 import * as shared from './icloudfile';
 import { SPACE, T, TAP } from './theme';
@@ -24,8 +23,8 @@ import { SPACE, T, TAP } from './theme';
 type Props = {
   visible: boolean;
   peers: number;
-  /** Why a device on this network cannot be synced with, or null. */
-  problem: PeerProblem | null;
+  /** What does not get across (core's `peerNotice`), or null. */
+  problem: string | null;
   onClose: () => void;
 };
 
@@ -188,17 +187,17 @@ export function Devices({ visible, peers, problem, onClose }: Props) {
 }
 
 /** What is true right now, in words rather than a tick. */
-function Status({ paired, peers, problem }: { paired: boolean; peers: number; problem: PeerProblem | null }) {
+function Status({ paired, peers, problem }: { paired: boolean; peers: number; problem: string | null }) {
   const [line, detail] = !paired
     ? ['Not paired', 'This device keeps its own ledger and shares it with nothing.']
     : peers > 0
       ? [
           `Connected to ${peers} ${peers === 1 ? 'device' : 'devices'}`,
-          problem === null ? 'Changes on either device reach the other within a second.' : peerNotice(problem),
+          problem ?? 'Changes on either device reach the other within a second.',
         ]
       : [
           'Paired, nothing connected',
-          problem === null ? 'Both devices have to be awake, on this network, with AcctMind open.' : peerNotice(problem),
+          problem ?? 'Both devices have to be awake, on this network, with AcctMind open.',
         ];
 
   return (

@@ -158,7 +158,8 @@ export default function App() {
   /** Devices connected over the local network right now. */
   const [peers, setPeers] = useState(0);
   /** A device on this network whose AcctMind is newer or older than its ledger allows. */
-  const [peerProblem, setPeerProblem] = useState<PeerProblem | null>(null);
+  const [peerProblems, setPeerProblems] = useState<PeerProblem[]>([]);
+  const peerSaid = peerNotice(peerProblems);
   /**
    * Settings, which are this device's and are NOT part of the ledger.
    *
@@ -250,6 +251,7 @@ export default function App() {
       setUndo(null);
       setPhase((p) => (p.k === 'ready' ? { ...p, store } : p));
       save(store).catch((e: unknown) => setSaveError(String(e)));
+      peer.publish(); // a device on this wifi may not see the file
     },
     report: setSharedProblem,
     now: () => Date.now(),
@@ -433,7 +435,7 @@ export default function App() {
       save(store).catch((e: unknown) => setSaveError(String(e)));
     },
     status: setPeers,
-    problem: setPeerProblem,
+    problem: setPeerProblems,
   }), []);
 
   /**
@@ -741,7 +743,7 @@ export default function App() {
                 onReplace={() => { void file.replace(); }}
               />
             )}
-            {peerProblem !== null && <Banner testID="peer-banner" tone="warn" text={peerNotice(peerProblem)} />}
+            {peerSaid !== null && <Banner testID="peer-banner" tone="warn" text={peerSaid} />}
             {/* Export's receipt — the file was handed over or copied, and on
                 both paths the only evidence is that something left the app. */}
             {note !== null && <Banner testID="note" tone="warn" text={note} />}
@@ -1152,7 +1154,7 @@ export default function App() {
             <Devices
               visible={showDevices}
               peers={peers}
-              problem={peerProblem}
+              problem={peerSaid}
               onClose={() => setShowDevices(false)}
             />
             {!wide && <AddTransaction

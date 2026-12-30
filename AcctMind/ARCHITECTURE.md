@@ -200,7 +200,10 @@ Core's `peerLink` decides the exchange. A ledger from a newer AcctMind is not
 taken in and this one is not sent to that device; a banner and the Devices
 screen say so until a ledger reads again. A `refused` note, a frame of its own
 that older builds ignore, tells the newer device. Builds up to 3.6.0 send none,
-so a device that runs one cannot be seen to refuse.
+so a device that runs one cannot be seen to refuse. Two more things are said the
+same way: a ledger past `PEER_MAX_BYTES` (4 MB), which does not go, on both
+devices (a `too-large` note tells the other), and rows, or a whole ledger, that
+could not be read here. Builds up to 3.7.0 say neither and send no `too-large`.
 
 **iCloud Drive file** is one document, `store.json`, in the container
 `iCloud.com.seancheren.acctmind`, shown to the user as an **AcctMind** folder in

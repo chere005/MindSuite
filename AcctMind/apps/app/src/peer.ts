@@ -38,8 +38,8 @@ export type Wiring = {
   merged: (store: Store) => void;
   /** How many devices are connected right now. */
   status: (peers: number) => void;
-  /** A connected device this ledger cannot be shared with, or null once one can. */
-  problem: (problem: PeerProblem | null) => void;
+  /** What does not get from one device to the other; empty when all is well. */
+  problem: (problems: PeerProblem[]) => void;
 };
 
 let wiring: Wiring | null = null;
@@ -48,7 +48,7 @@ const link = peerLink({
   current: () => wiring?.current() ?? null,
   merged: (store) => wiring?.merged(store),
   send: native.send,
-  report: (problem) => wiring?.problem(problem),
+  report: (problems) => wiring?.problem(problems),
   now: () => Date.now(),
 });
 
@@ -140,7 +140,7 @@ export function attach(w: Wiring): () => void {
   };
 }
 
-/** The ledger was opened or edited here: hand it to whoever is connected. */
+/** The ledger was opened, edited or merged into from elsewhere: hand it to whoever is connected. */
 export function publish(): void {
   link.publish();
 }

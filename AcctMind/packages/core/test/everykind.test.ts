@@ -82,7 +82,7 @@ const PATHS: Record<string, (s: Store) => Store | Promise<Store>> = {
   },
   'over the wifi to another device': (s) => {
     let there = none();
-    const other = peerLink({ current: () => there, merged: (x) => { there = x; }, send: () => true, report: (p) => expect(p).toBeNull(), now: () => NOW });
+    const other = peerLink({ current: () => there, merged: (x) => { there = x; }, send: () => true, report: (p) => expect(p).toEqual([]), now: () => NOW });
     peerLink({ current: () => s, merged: () => {}, send: (_, f) => { other.frame('a', f); return true; }, report: () => {}, now: () => NOW }).ready('b');
     return there;
   },
