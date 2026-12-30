@@ -2220,5 +2220,7 @@ t('widget_pull: an own write, a partner write, a partner un-share and a forged o
     }
 });
 
+require __DIR__ . '/keep-tests.php';
+
 echo "\n────────────────────────────────\n$pass passed, $fail failed" . (($skipped ?? 0) > 0 ? ", $skipped skipped" : '') . (($unjudged ?? 0) > 0 ? ", $unjudged of them for load" : '') . "\n";
 exit($fail === 0 ? 0 : 1);

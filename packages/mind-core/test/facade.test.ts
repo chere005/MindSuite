@@ -87,7 +87,7 @@ const APPS: { app: string; stubs: string[]; owns: string[] }[] = [
   {
     app: 'CalMind',
     stubs: [
-      'b64u', 'backup', 'chefdate', 'conflict', 'dailylog', 'day', 'folds', 'habit', 'ical', 'layout', 'localmerge',
+      'b64u', 'backup', 'chefdate', 'conflict', 'dailylog', 'day', 'fields', 'folds', 'habit', 'ical', 'layout', 'localmerge',
       'manage', 'markdown', 'notedocument', 'notesplit', 'order', 'parse', 'pkce', 'recipe', 'repeats', 'richtext',
       'rrule', 'signin', 'rules', 'search', 'sort', 'sync', 'types', 'undo', 'update', 'watch',
     ],
@@ -96,7 +96,7 @@ const APPS: { app: string; stubs: string[]; owns: string[] }[] = [
   {
     app: 'MealMind',
     stubs: [
-      'b64u', 'backup', 'conflict', 'dailylog', 'day', 'folds', 'localmerge', 'manage', 'notesplit', 'ocr', 'order', 'parse',
+      'b64u', 'backup', 'conflict', 'dailylog', 'day', 'fields', 'folds', 'localmerge', 'manage', 'notesplit', 'ocr', 'order', 'parse',
       'pkce', 'recipe', 'repeats', 'richtext', 'rules', 'search', 'signin', 'sort', 'sync', 'types', 'undo', 'update',
     ],
     owns: ['normalize'],

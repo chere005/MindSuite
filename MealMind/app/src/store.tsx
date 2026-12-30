@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetMealStorage, readMealStorage } from './storage';
 import { openAccountCache, persistAccount, writeAccountSnapshot, type AccountHold } from './snaphold';
 import { watchForUpdate } from './update';
-import { SyncEngine, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, salvageSnapshot, shareOf, sharedEdit, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
+import { SyncEngine, KNOWS, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, salvageSnapshot, shareOf, sharedEdit, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
 import { apiPost, SYNC_SPACE, type Session, syncTransport, ApiError, restoreWebSession } from './api';
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
@@ -273,7 +273,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         put: async (partner, record, base) => {
           const s = sessionRef.current;
           if (!s) throw new Error('signed out');
-          const reply = await apiPost<{ unseen?: string[]; changes?: AnyRec[] }>(s.serverUrl, { action: 'shared_put', space: SYNC_SPACE, partner, record, base }, s.token);
+          const reply = await apiPost<{ unseen?: string[]; changes?: AnyRec[] }>(s.serverUrl, { action: 'shared_put', space: SYNC_SPACE, partner, record, base, knows: KNOWS }, s.token);
           return reply.unseen?.includes(record.id) ? reply.changes?.find((r) => r.id === record.id) : undefined;
         },
         merge: sharedEdit,
@@ -281,7 +281,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const s = sessionRef.current;
           if (!s) throw new Error('signed out');
           return apiPost<{ partners: PartnerBadge[]; partner: string | null; records: AnyRec[] }>(
-            s.serverUrl, { action: 'shared_pull', space: SYNC_SPACE }, s.token,
+            s.serverUrl, { action: 'shared_pull', space: SYNC_SPACE, merges: 1 }, s.token,
           );
         },
       },

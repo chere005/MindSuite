@@ -1,5 +1,5 @@
 import {
-  b64uToBytes, bytesToB64u, NOTE_ATTACHMENT_BYTES, NOTE_ATTACHMENT_LIMIT, NOTE_DOCUMENT_BYTES, NOTE_PART_BYTES,
+  KNOWS, b64uToBytes, bytesToB64u, NOTE_ATTACHMENT_BYTES, NOTE_ATTACHMENT_LIMIT, NOTE_DOCUMENT_BYTES, NOTE_PART_BYTES,
   notePartHash, protocolFault, readNoteContent,
   type AnyRec, type NoteAttachment, type NoteContent, type RejectReason, type Snapshot, type SyncResponse,
 } from '@calmind/core';
@@ -279,7 +279,7 @@ export async function decodeNoteSnapshot(scope: string, raw: string, session?: S
     recs.push({ ...record, payload: { ...record.payload, body } });
   }
   if (held.length) throw new NoteSnapshotHeld(held);
-  return { cursor, recs, dirty: snapshot.dirty, base: snapshot.base, sent: snapshot.sent };
+  return { cursor, recs, dirty: snapshot.dirty, base: snapshot.base, sent: snapshot.sent, knows: snapshot.knows, bare: snapshot.bare };
 }
 
 export function checkDocumentNote(record: AnyRec) {
@@ -443,7 +443,7 @@ export function documentSyncTransport(scope: string, session: Session): (req: { 
       return out;
     };
     const post = async (cursor: number, changes: AnyRec[]) => apiPost<SyncResponse>(session.serverUrl, {
-      action: 'sync', note_documents: 1, ...ownPushField(), merges: 1, cursor, changes,
+      action: 'sync', note_documents: 1, ...ownPushField(), merges: 1, ...(changes.length ? { knows: KNOWS } : {}), cursor, changes,
     }, session.token);
     const sent = await prepare(req.changes, false);
     let response = await post(req.cursor, sent);

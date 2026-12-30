@@ -9,6 +9,7 @@
  * desktop shell sign in through the suite's page /account/app/ (appsignin.ts) when the
  * API says it takes that, and keep the bearer login otherwise. See "Shared sign-in" below.
  */
+import { KNOWS } from '@calmind/core';
 import type { ProbeResult, SyncRequest, SyncResponse, Transport } from '@calmind/core';
 import { isPublicAccountId } from './accountmode';
 
@@ -423,7 +424,7 @@ export function ownPushField(): { push?: string } {
 export const syncTransport = (s: Session, space = ''): Transport => async (req: SyncRequest) => {
   const r = await apiPost<SyncResponse>(
     s.serverUrl,
-    { action: 'sync', ...(space ? { space } : {}), ...(space === '' ? ownPushField() : {}), merges: 1, cursor: req.cursor, changes: req.changes },
+    { action: 'sync', ...(space ? { space } : {}), ...(space === '' ? ownPushField() : {}), merges: 1, ...(req.changes.length ? { knows: KNOWS } : {}), cursor: req.cursor, changes: req.changes },
     s.token,
   );
   return { cursor: r.cursor, changes: r.changes, rejected: r.rejected, unseen: r.unseen };

@@ -250,7 +250,7 @@ $edit = $note;
 $edit['updated']++;
 $edit['payload']['body'] = 'inline copy from a partner';
 $edit['payload']['document']['text'] = upload_doc('Changed by a partner', $bob);
-call_doc('shared_put', ['partner' => 'alice', 'record' => $edit, 'note_documents' => 1], 200, $bob);
+call_doc('shared_put', ['partner' => 'alice', 'record' => ['seen' => array_column($pulled, 'seen', 'id')['doc-note']] + $edit, 'note_documents' => 1], 200, $bob);
 call_doc('shared_put', ['partner' => 'alice', 'record' => $edit], 409, $bob);
 $newText = $edit['payload']['document']['text'];
 check_doc(base64_decode(call_doc('note_part_get', ['hash' => $newText['parts'][0], 'size' => $newText['bytes']], 200, $alice)['data'], true)
@@ -287,6 +287,31 @@ $sharedGone['payload']['document']['text'] = ['bytes' => 3, 'parts' => [str_repe
 call_doc('shared_put', ['partner' => 'alice', 'record' => $sharedGone, 'note_documents' => 1], 200, $bob);
 $stored = array_values(array_filter(call_doc('sync', $sync, 200, $alice)['changes'], fn($r) => $r['id'] === 'doc-note'))[0];
 check_doc(!empty($stored['deleted']) && !isset($stored['payload']['document']), "a partner's delete naming missing parts is accepted, without a manifest");
+
+// An app from before `merges` writes over a revision it has not pulled (lib/keep.php): that one is kept beside it with its
+// text and its image, and collection leaves both. As a document, and as the inline text of a still older build.
+$old = ['type' => 'note', 'id' => 'old-doc', 'updated' => 3000, 'payload' => ['title' => 'Trip', 'body' => '', 'folderId' => 'work',
+    'document' => ['version' => 1, 'text' => upload_doc('Pack.', $alice), 'attachments' => [$image]]]];
+$rev = function (int $by, string $text) use ($old, $alice) {
+    $r = $old; $r['updated'] += $by; $r['payload']['document']['text'] = upload_doc($text, $alice);
+    return $r;
+};
+$typed = $old; $typed['updated'] += 30; $typed['payload']['body'] = 'Typed inline.'; unset($typed['payload']['document']);
+$same = fn() => array_replace_recursive($rev(2, 'Pack the tent.'), ['payload' => ['ord' => 'W']]);
+// Each write's text is uploaded only when it goes: a part nothing names yet is collected at once here.
+foreach ([[fn() => $rev(20, 'Buy tickets.'), ['note_documents' => 1], ['Buy tickets.', 'Pack the tent.']], [fn() => $typed, [], ['Pack the tent.', 'Typed inline.']], [$same, ['note_documents' => 1], ['Pack the tent.']]] as $n => [$write, $as, $want]) {
+    $id = "old-doc-$n";
+    $at = call_doc('sync', $sync + ['changes' => [['id' => $id] + $old]], 200, $alice)['cursor'];
+    call_doc('sync', ['note_documents' => 1, 'merges' => 1, 'cursor' => $at, 'changes' => [['id' => $id] + $rev(1, 'Pack the tent.')]], 200, $alice);
+    call_doc('sync', $as + ['cursor' => $at, 'changes' => [['id' => $id] + $write()]], 200, $alice);
+    $kept = array_values(array_filter(call_doc('sync', $sync, 200, $alice)['changes'], fn($r) => empty($r['deleted']) && str_starts_with($r['payload']['title'] ?? '', 'Trip')));
+    $said = array_map(fn($r) => implode('', array_map(fn($p) => base64_decode(call_doc('note_part_get', ['hash' => $p, 'size' => $r['payload']['document']['text']['bytes']], 200, $alice)['data']),
+        $r['payload']['document']['text']['parts'])), $kept);
+    sort($said);
+    check_doc($said === $want, "an older app over an unseen revision: " . json_encode($said));
+    foreach ($kept as $r) { check_doc(($r['payload']['document']['attachments'][0]['parts'] ?? null) === $image['parts'], 'with the image'); }
+    call_doc('sync', $sync + ['changes' => array_map(fn($r) => ['updated' => $r['updated'] + 1, 'deleted' => true] + $r, $kept)], 200, $alice);
+}
 
 // A partner's revisions are collected on the owner's account too (GC after a shared edit), not left to fill the cap.
 $sharedRev = ['type' => 'note', 'id' => 'shared-rev', 'updated' => 2000, 'payload' => ['title' => 'Shared revisions', 'body' => '', 'folderId' => 'work',

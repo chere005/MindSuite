@@ -15,6 +15,7 @@ require_once __DIR__ . '/records.php';
 // Public accounts (App Store strangers), off unless the instance turns them on: lib/public-accounts.php.
 require_once __DIR__ . '/public-accounts.php';
 require_once __DIR__ . '/note-documents.php';
+require_once __DIR__ . '/keep.php';
 // Mail is log-only unless the instance explicitly enables SMTP.
 require_once __DIR__ . '/mail.php';
 // Built for .ics and wired to nothing for months; recipe_fetch is its first
@@ -30,6 +31,7 @@ const REC_ID_RE     = '/^[A-Za-z0-9_-]{1,64}$/';
 const REC_TYPE_RE   = '/^[a-z]{1,20}$/';   // folder|section|reminder today; events, notes, habits later without a server change
 const MAX_BATCH     = 500;
 const MAX_PAYLOAD   = 65536;               // bytes of JSON per record
+const MAX_STAMP     = 9007199254740991;    // the last whole number JavaScript counts to
 
 /**
  * Do a stored record and an incoming change say the same thing?
@@ -749,6 +751,10 @@ function purge_account_data(array $cfg, string $user, string $email): void
         $f = push_file($cfg, $user);
         if (is_file($f) && !unlink($f)) { throw new RuntimeException('could not delete push devices'); }
     });
+    with_lock($cfg, 'older-' . $user, function () use ($cfg, $user) {
+        $f = keep_older_file($cfg, $user);
+        if (is_file($f) && !unlink($f)) { throw new RuntimeException('could not delete the older apps\' notes'); }
+    });
 
     // Remove the deleted username from the other account's share settings.
     rs_each_with_type($cfg, 'share', $user, function (RecordSet $rs) use ($user) {
@@ -940,12 +946,15 @@ function handle_sync(array $cfg, array $in): never
     $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
     // A client that merges (spec/protocol.json mergesRequest) is not let write over a version it has not pulled.
     $merges = ($in['merges'] ?? null) === 1;
+    $known = keep_known($in);
+    $by = $merges ? '' : keep_device();
+    $older = $merges || $changes === [] ? [] : keep_older($cfg, $user);
     // The LOCK is per space as well as per user, and has to be: two apps
     // writing one lock name would serialise for no reason, and — worse — a
     // lock named for the wrong file protects nothing at all.
     // The note part lock is taken FIRST and held through the commit (lock order: parts, then records): part GC runs only
     // under it, so it can never collect a part between note_document_ready's check and the record that names it.
-    $tx = fn() => rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents, $merges) {
+    $tx = fn() => rs_tx($cfg, $user, $space, function (RecordSet $rs) use ($cfg, $user, $space, $cursor, $changes, $documents, $merges, $known, $by, $older) {
         $seqBefore = $rs->seq();
         if (pa_is_owner($user)) {
             pa_require_active(pa_owner_state($cfg, $user));
@@ -957,6 +966,8 @@ function handle_sync(array $cfg, array $in): never
         $why      = [];   // id => one of spec/protocol.json rejectReasons
         $dropped  = 0;    // rows with no string id to name them by
         $unseen   = [];   // ids another device changed since this client's cursor
+        $hidden   = [];   // id => names of the fields kept for a client that does not know them
+        $owed     = [];   // for keep_older_set: how far a client that does not merge had read when a record of its was refused
         foreach ($changes as $c) {
             $id = is_array($c) && is_string($c['id'] ?? null) ? $c['id'] : '';
             if ($id === '') {
@@ -970,7 +981,7 @@ function handle_sync(array $cfg, array $in): never
             $updated = $c['updated'] ?? null;
             $bad = !preg_match(REC_ID_RE, $id) ? 'bad_id'
                 : (!preg_match(REC_TYPE_RE, $type) ? 'bad_type'
-                : (!is_int($updated) || $updated <= 0 ? 'bad_updated' : ''));
+                : (!is_int($updated) || $updated <= 0 || $updated > MAX_STAMP ? 'bad_updated' : ''));
             if ($bad !== '') {
                 // The client keeps a rejected id dirty and surfaces it to the
                 // user, and the reason lets it say the right thing: "too long"
@@ -989,6 +1000,19 @@ function handle_sync(array $cfg, array $in): never
                 continue;
             }
             $cur = $rs->get($id);
+            $kept = keep_fields($cur, $c, $known);
+            if ($kept !== []) {
+                $c['payload'] += $kept;
+                if (strlen(json_encode($c['payload'])) > MAX_PAYLOAD) {
+                    $rejected[] = $id;
+                    $why[$id] = 'too_large';
+                    continue;
+                }
+                $hidden[$id] = array_keys($kept);
+            }
+            // How far a client that does not merge had read when it wrote this (keep.php).
+            $olderKey = $merges ? '' : keep_older_key('sync', $space, $id);
+            $read = min($cursor, (int) ($older[$olderKey] ?? $cursor));
             if ($merges && $cur !== null && (int) ($cur['seq'] ?? 0) > $cursor && !rec_same($cur, $c)) {
                 // The stored version goes back in the tail below; the client merges it and sends the result.
                 $unseen[] = $id;
@@ -1033,41 +1057,52 @@ function handle_sync(array $cfg, array $in): never
             // it does not, which is what stops an echo of a record we already
             // hold from bumping the sequence and re-broadcasting itself to
             // every device on every sync.
-            $tie = $cur !== null
-                && $updated === (int) $cur['updated']
-                && !rec_same($cur, $c);
-            if ($cur === null || $updated > (int) $cur['updated'] || $tie) {
-                $row = ['id' => $id, 'type' => $type, 'updated' => $updated,
-                        'deleted' => !empty($c['deleted']), 'payload' => $c['payload'] ?? null];
-                // A record is REBUILT from this fixed list of keys, so anything
-                // else a client sends is dropped here without a word. That is
-                // the right default — it is what keeps a malformed row from
-                // becoming stored state — but it means a new record-level
-                // field has to be named here or it will work on one device and
-                // vanish on the round trip.
-                //
-                // `superseded` marks a tombstone left by a CONVERSION rather
-                // than a deletion, so "undo last delete" does not offer to
-                // resurrect something the user never deleted. Written only
-                // when true, so records that predate it are untouched byte for
-                // byte, and left out of rec_same() above because it says why a
-                // record went, not what it holds.
-                if (!empty($c['superseded'])) { $row['superseded'] = true; }
-                $rs->put($row);
+            $row = ['id' => $id, 'type' => $type, 'updated' => $updated,
+                    'deleted' => !empty($c['deleted']), 'payload' => $c['payload'] ?? null];
+            // A record is REBUILT from this fixed list of keys, so anything
+            // else a client sends is dropped here without a word. That is
+            // the right default — it is what keeps a malformed row from
+            // becoming stored state — but it means a new record-level
+            // field has to be named here or it will work on one device and
+            // vanish on the round trip.
+            //
+            // `superseded` marks a tombstone left by a CONVERSION rather
+            // than a deletion, so "undo last delete" does not offer to
+            // resurrect something the user never deleted. Written only
+            // when true, so records that predate it are untouched byte for
+            // byte, and left out of rec_same() above because it says why a
+            // record went, not what it holds.
+            if (!empty($c['superseded'])) { $row['superseded'] = true; }
+            if ($merges) {
+                $tie = $cur !== null && $updated === (int) $cur['updated'] && !rec_same($cur, $c);
+                if ($cur === null || $updated > (int) $cur['updated'] || $tie) { keep_put($rs, $cur, $row, ''); }
+            } else {
+                keep_write($rs, $cur, $row, $by, $cur === null || keep_words($rs, $cur)['seq'] <= $read,
+                    $cur === null || (int) ($cur['seq'] ?? 0) <= $read, keep_text($cfg, $user, $space), $kept);
+                if (isset($older[$olderKey])) { $owed[$olderKey] = null; }
             }
+        }
+        // Refused, and the reply moves its cursor past what it had not read: remembered for its next try.
+        foreach ($merges ? [] : $rejected as $id) {
+            $key = keep_older_key('sync', $space, (string) $id);
+            $cur = $rs->get((string) $id);
+            if ($cur !== null && !isset($older[$key]) && (int) ($cur['seq'] ?? 0) > $cursor) { $owed[$key] = $cursor; }
         }
         // Only the rows past the client's cursor: in the database that is an
         // index range, not a walk of the whole store.
         $tail = $rs->since($cursor);
-        return ['cursor' => $rs->seq(), 'moved' => $rs->seq() > $seqBefore, 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped, 'unseen' => $unseen, 'docWrites' => $docWrites,
-            'changes' => array_map(function ($r) use ($cfg, $user, $space, $documents) {
+        return ['cursor' => $rs->seq(), 'moved' => $rs->seq() > $seqBefore, 'rejected' => $rejected, 'why' => $why, 'dropped' => $dropped, 'unseen' => $unseen, 'owed' => $owed, 'docWrites' => $docWrites,
+            'changes' => array_map(function ($r) use ($cfg, $user, $space, $documents, $merges, $hidden) {
                 unset($r['seq']);
+                // Its own write comes back as it sent it: a field it cannot know would read as another device's change.
+                if ($merges && isset($hidden[$r['id']]) && is_array($r['payload'])) { $r['payload'] = array_diff_key($r['payload'], array_flip($hidden[$r['id']])); }
                 return $space === '' ? note_wire_record($cfg, $user, $r, $documents) : $r;
             }, $tail)];
     });
     $out = $space === '' ? note_parts_lock($cfg, $user, $tx) : $tx();
     if ($out['docWrites'] ?? false) { note_parts_gc($cfg, $user); }
     unset($out['docWrites']);
+    if (($out['owed'] ?? []) !== []) { keep_older_set($cfg, $user, $out['owed']); }
     // A change to the own store wakes this account's other phones (lib/push.php), so their widget and watch follow.
     // MealMind's space feeds neither, so it pushes nothing. `push`: the writer's own device token, which has it already.
     if ($space === '' && $out['moved']) { push_after_commit($cfg, $user, push_token_of($in['push'] ?? null)); }
@@ -1187,11 +1222,13 @@ function share_in_scope(array $share, string $type, string $id, ?array $payload)
 
 /** A partner's records filtered to what they share — nothing is ever copied;
  *  this reads the owner's store directly, like the suite reading their file. */
-function shared_records(array $cfg, string $owner, string $space, string $viewer): array
+function shared_records(array $cfg, string $owner, string $space, string $viewer, ?int &$head = null): array
 {
     $share = share_sel(share_of($cfg, $owner, $space), $viewer);
     $out   = [];
-    foreach (rs_view($cfg, $owner, $space)->all() as $r) {
+    $rs    = rs_view($cfg, $owner, $space);
+    $head  = $rs->seq();   // read first: a write landing between the two is then only taken for unread
+    foreach ($rs->all() as $r) {
         if (!is_array($r) || !empty($r['deleted'])) { continue; }
         $p = is_array($r['payload'] ?? null) ? $r['payload'] : null;
         if (share_in_scope($share, (string) $r['type'], (string) $r['id'], $p)) {
@@ -1216,11 +1253,16 @@ function handle_shared_pull(array $cfg, array $in): never
         $partners[] = ['name' => $p, 'mutual' => $mutual];
         if ($mutual && $from === null) {
             $from    = $p;
-            $records = shared_records($cfg, $p, $space, $me);
+            $records = shared_records($cfg, $p, $space, $me, $head);
         }
     }
     if ($space === '' && $from !== null && ($in['note_documents'] ?? null) !== 1) {
         $records = array_map(fn($r) => note_wire_record($cfg, $from, $r, false), $records);
+    }
+    // For an app that will write them back without saying which version it had read (keep.php).
+    if (($in['merges'] ?? null) !== 1) {
+        $records = array_map(fn($r) => ['seen' => (int) $r['updated']] + $r, $records);
+        if ($from !== null) { keep_pulled($cfg, $me, $space, $from, $head); }
     }
     reply(200, ['ok' => true, 'partners' => $partners, 'partner' => $from, 'records' => $records]);
 }
@@ -1233,7 +1275,8 @@ function handle_shared_pull(array $cfg, array $in): never
  *
  * `base` is the `updated` of the version the write was made on (0: the writer had none). When the stored one is newer and
  * says something else, nothing is written: it goes back as sync's `unseen` and `changes`, and the writer merges and sends
- * again (spec/protocol.json sharedPutBase). An app from before `base` sends none, and the later stamp stands as ever.
+ * again (spec/protocol.json sharedPutBase). An app from before `base` cannot merge: the version it had not seen is kept
+ * beside its own (keep_unseen), and where even `seen` is missing the later stamp stands as ever.
  *
  * `copy_of` names the note a new one was copied from (its "(other version)"), so the copy can be sent before that note is
  * written over: it may name the parts that note names, and only when the writer may read that note.
@@ -1253,7 +1296,8 @@ function handle_shared_put(array $cfg, array $in): never
     $id      = (string) ($c['id'] ?? '');
     $type    = (string) ($c['type'] ?? '');
     $updated = (int) ($c['updated'] ?? 0);
-    if (!preg_match(REC_ID_RE, $id) || !preg_match(REC_TYPE_RE, $type) || $updated <= 0) {
+    // Half of what the owner's own may reach, so nobody can stamp a record beyond its owner's next edit.
+    if (!preg_match(REC_ID_RE, $id) || !preg_match(REC_TYPE_RE, $type) || $updated <= 0 || $updated > intdiv(MAX_STAMP, 2)) {
         fail(400, 'malformed record');
     }
     if (!in_array($type, ['reminder', 'note', 'event'], true)) {
@@ -1266,11 +1310,16 @@ function handle_shared_put(array $cfg, array $in): never
     $payload = is_array($c['payload'] ?? null) ? $c['payload'] : null;
     $documents = $space === '' && ($in['note_documents'] ?? null) === 1;
     $base = is_int($in['base'] ?? null) ? $in['base'] : null;
+    $known = keep_known($in);
+    // What an app from before `base` had seen: the version it was given with the record, or its last pull (keep.php).
+    $by = $base === null ? keep_device() : '';
+    $seen = $base === null && is_int($c['seen'] ?? null) ? $c['seen'] : null;
+    $pulled = $base === null && $seen === null ? keep_read($cfg, $me, $space, $partner, $updated) : null;
     $copyOf = is_string($in['copy_of'] ?? null) ? $in['copy_of'] : '';
     // The lock name carries the space for the same reason handle_sync's does:
     // a lock named for the wrong file protects nothing.
     // Lock order as in sync: the owner's note part lock, then their records.
-    $tx = fn() => rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload, $documents, $space, $base, $copyOf) {
+    $tx = fn() => rs_tx($cfg, $partner, $space, function (RecordSet $rs) use ($cfg, $me, $partner, $share, $c, $id, $type, $updated, $payload, $documents, $space, $base, $copyOf, $known, $by, $seen, $pulled) {
         if (!account_exists($cfg, $me) || !account_exists($cfg, $partner)) { fail(401, 'account no longer exists'); }
         $cur  = $rs->get($id);
         $curPayload = is_array($cur['payload'] ?? null) ? $cur['payload'] : null;
@@ -1282,6 +1331,11 @@ function handle_shared_put(array $cfg, array $in): never
         }
         if ($cur === null && $payload === null) {
             fail(400, 'nothing to write');
+        }
+        $kept = keep_fields($cur, $c, $known);
+        if ($kept !== []) {
+            $payload = $c['payload'] += $kept;
+            if (strlen(json_encode($payload)) > MAX_PAYLOAD) { fail(400, 'payload too large'); }
         }
         if ($base !== null && $cur !== null && (int) $cur['updated'] > $base && !rec_same($cur, $c)) {
             unset($cur['seq']);
@@ -1331,9 +1385,18 @@ function handle_shared_put(array $cfg, array $in): never
         $tie = $cur !== null
             && $updated === (int) $cur['updated']
             && !rec_same($cur, ['deleted' => !empty($c['deleted']), 'payload' => $payload]);
-        if ($cur === null || $updated > (int) $cur['updated'] || $tie) {
-            $rs->put(['id' => $id, 'type' => $type, 'updated' => $updated,
-                      'deleted' => !empty($c['deleted']), 'payload' => $payload]);
+        $row = ['id' => $id, 'type' => $type, 'updated' => $updated, 'deleted' => !empty($c['deleted']), 'payload' => $payload];
+        if ($base !== null) {
+            if ($cur === null || $updated > (int) $cur['updated'] || $tie) { keep_put($rs, $cur, $row, ''); }
+        } else {
+            $words = $cur === null ? null : keep_words($rs, $cur);
+            [$readWords, $readAll] = match (true) {
+                $cur === null     => [true, true],
+                $seen !== null    => [$words['updated'] <= $seen, (int) $cur['updated'] <= $seen],
+                $pulled !== null  => [$words['seq'] <= $pulled, (int) ($cur['seq'] ?? 0) <= $pulled],
+                default           => [false, false],   // no pull known (a lost file, the first minute after an update): one copy too many at worst
+            };
+            keep_write($rs, $cur, $row, $by, $readWords, $readAll, keep_text($cfg, $partner, $space), $kept, true);
         }
         return [$docWrite, null];
     });

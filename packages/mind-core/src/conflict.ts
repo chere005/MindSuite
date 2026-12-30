@@ -124,6 +124,9 @@ function mergeList(base: unknown[], mine: unknown[], theirs: unknown[], mineWins
   return { value, clash };
 }
 
+/** Where a record lies, which is also what says who may see it. */
+const IN = ['folderId', 'calendarId'];
+
 export type MergedRecord = { rec: AnyRec; lost: AnyRec | null };
 
 /**
@@ -144,6 +147,8 @@ export function mergeRecords(base: AnyRec | undefined, mine: AnyRec, theirs: Any
     return { rec: rewritten ? kept : gone, lost: null };
   }
   if (!base && !written) return { rec: later, lost: null };
+  // With nothing to compare them to, what one says beyond the other stays in its own folder: others may see this one's.
+  if (!base && IN.some((k) => !same(field(mine, k), field(theirs, k)))) return { rec: later, lost: later === mine ? theirs : mine };
 
   const b = (base?.payload ?? {}) as unknown as Obj, m = mine.payload as unknown as Obj, t = theirs.payload as unknown as Obj;
   const mineLater = later === mine;

@@ -16,6 +16,7 @@ export * from './recipe';
 export * from './rules';
 export * from './manage';
 export * from './sync';
+export * from './fields';
 export * from './conflict';
 export * from './notesplit';
 export * from './update';

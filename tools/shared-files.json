@@ -505,6 +505,12 @@
       "note": "@calmind/core shim; see calmind-core-src-sync-ts."
     },
     {
+      "id": "calmind-core-src-fields-ts",
+      "origin": "CalMind/packages/core/src/fields.ts",
+      "copies": ["MealMind/packages/core/src/fields.ts"],
+      "note": "@calmind/core shim; see calmind-core-src-sync-ts."
+    },
+    {
       "id": "calmind-core-src-sync-ts",
       "origin": "CalMind/packages/core/src/sync.ts",
       "copies": ["MealMind/packages/core/src/sync.ts"],

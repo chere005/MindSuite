@@ -13,6 +13,7 @@ import { parseSnapshot, salvageSnapshot } from '../src/localmerge';
 import { noteMarkdown } from '../src/markdown';
 import * as manage from '../src/manage';
 import { splitNote } from '../src/notesplit';
+import { KNOWS } from '../src/fields';
 import { noteFromRecipe, recipeFromNote } from '../src/recipe';
 import { SyncEngine, type Transport } from '../src/sync';
 import type { AnyRec, PayloadOf, RecType } from '../src/types';
@@ -50,7 +51,9 @@ const FULL: { [K in RecType]: Required<PayloadOf[K]> } = {
   meetavail: { date: '2027-01-02', off: ['09:00'], on: ['10:00'] },
 };
 const TYPES = Object.keys(FULL) as RecType[];
-const store = () => TYPES.map((type) => ({ id: `${type}1`, type, updated: 100, payload: structuredClone(FULL[type]) }) as unknown as AnyRec);
+/** `later` is a field a newer build made, which this one has never heard of: it has to come through like the rest. */
+let later: Record<string, unknown> = {};
+const store = () => TYPES.map((type) => ({ id: `${type}1`, type, updated: 100, payload: { ...structuredClone(FULL[type]), ...later } }) as unknown as AnyRec);
 
 const filled = () => {
   const e = new SyncEngine();
@@ -121,7 +124,22 @@ describe('every kind of record comes out as it went in', () => {
       const out = new Map((await path(store())).map((r) => [r.id, r]));
       for (const r of store()) expect(out.get(r.id)?.payload, r.type).toEqual(r.payload);
     });
+    it(`${name}, with a field from a newer build`, async () => {
+      later = { later: { said: TEXT } };
+      try {
+        const out = new Map((await path(store())).map((r) => [r.id, r]));
+        for (const r of store()) expect(out.get(r.id)?.payload, r.type).toEqual(r.payload);
+      } finally {
+        later = {};
+      }
+    });
   }
+
+  it('a build says it knows every field there is, and nothing about sharing', () => {
+    const { share: _s, ...kinds } = FULL;
+    expect(Object.keys(KNOWS).sort()).toEqual(Object.keys(kinds).sort());
+    for (const [type, payload] of Object.entries(kinds)) expect([...KNOWS[type]!].sort(), type).toEqual(Object.keys(payload).sort());
+  });
 
   it('the other version of a clash holds everything written in it', () => {
     for (const r of store()) {

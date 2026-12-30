@@ -9,7 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { watchForUpdate } from './update';
-import { SyncEngine, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, widgetOwed, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, adoptedInto, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, copyPrefix, recLabel, refusalSummary, remoteTick, shareOf, sharedEdit, sharedRecolored, salvageSnapshot, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Shared, type Snapshot } from '@calmind/core';
+import { SyncEngine, KNOWS, freshnessLoop, owedLocally, presenceOf, pushRegistrationDue, widgetOwed, type FreshnessLoop, type PushRegistration, type Presence, LOCAL_USER, adoptLocalStore, adoptedInto, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, copyPrefix, recLabel, refusalSummary, remoteTick, shareOf, sharedEdit, sharedRecolored, salvageSnapshot, todayStr, undeleted, type AnyRec, type Rec, type RefusalKind, type Shared, type Snapshot } from '@calmind/core';
 import { apiPost, type Session, syncTransport, ApiError, restoreWebSession, probeHeads, setOwnPushToken } from './api';
 import { useOnDayChange } from './today';
 import { drainWatchTicks, drainWidgetTicks, holdAwake, onPushToken, onWantFresh, onWatchTick, pushToken, pushWatchIfWidgetMoved, pushWatchList, releaseHold, setFeedState, shareSessionWithWidget } from './watch';
@@ -554,7 +554,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           // The note this one is the other version of: its parts are only there.
           const of = record.type === 'note' && sharedWrites.current!.view().find((r) => record.id.startsWith(copyPrefix(r.id)));
           const reply = await apiPost<{ unseen?: string[]; changes?: AnyRec[] }>(s.serverUrl,
-            { action: 'shared_put', partner, record: next, base, ...(of ? { copy_of: of.id } : {}), ...(documents ? { note_documents: 1 } : {}) }, s.token);
+            { action: 'shared_put', partner, record: next, base, knows: KNOWS, ...(of ? { copy_of: of.id } : {}), ...(documents ? { note_documents: 1 } : {}) }, s.token);
           const theirs = reply.unseen?.includes(record.id) ? reply.changes?.find((r) => r.id === record.id) : undefined;
           return theirs && documents && !theirs.deleted ? hydrateDocumentNote(snapKey(snapshotOwner(s)), s, theirs, partner) : theirs;
         },
@@ -564,7 +564,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (!s) throw new Error('signed out');
           const documents = await noteDocumentsAvailable(s);
           const response = await apiPost<{ partners: PartnerBadge[]; partner: string | null; records: AnyRec[] }>(
-            s.serverUrl, { action: 'shared_pull', ...(documents ? { note_documents: 1 } : {}) }, s.token,
+            s.serverUrl, { action: 'shared_pull', merges: 1, ...(documents ? { note_documents: 1 } : {}) }, s.token,
           );
           return documents ? { ...response, records: await Promise.all(response.records.map((record) =>
             hydrateDocumentNote(snapKey(snapshotOwner(s)), s, record, response.partner ?? undefined))) } : response;

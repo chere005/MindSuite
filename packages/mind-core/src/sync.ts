@@ -15,6 +15,7 @@
  * everything up to seq N", so a pull is only ever the tail.
  */
 import { conflictCopy, copyPrefix, covers, mergeRecords, sameRecord, versionKey } from './conflict';
+import { KNOWS, knownKey } from './fields';
 import type { AnyRec } from './types';
 
 /**
@@ -73,7 +74,18 @@ export type Snapshot = {
   /** For the unsent records: the version each was edited from, and the names (versionKey) of the ones sent without an answer. Absent in older snapshots. */
   base?: AnyRec[];
   sent?: Record<string, string[]>;
+  /** The fields the build that wrote it knew (knownKey); absent before builds said. See SyncEngine.refill. */
+  knows?: string;
+  /** Unsent reminders that may lack an end nobody cleared, until the refill has been. See SyncEngine.restore. */
+  bare?: string[];
 };
+
+const KNOWN_NOW = knownKey(KNOWS);
+/** What a snapshot that does not say was written with: spec/protocol.json fieldsBefore, held equal by test/protocolids.test.ts. Never changed. */
+export const KNOWN_BEFORE = 'calendar:color,name,ord;calsub:color,name,ord,password,source,url,username;event:calendarId,date,end,endDate,ord,repeat,text,time;folder:app,color,name,ord,pantry,rideAlong,shopping;habit:frequency,name,ord,sectionId;habitsection:color,name,ord;meetavail:date,off,on;meetreq:date,email,name,status,time;note:body,date,document,folderId,logCards,noteType,ord,recipe,sectionId,title,variants;pref:chefDates,clock24,defaultCalendarId,defaultSectionId,folderModes,hidden,hiddenShared,hiddenSubs,lastView,searchKinds,sharedColors,theme,view;reminder:done,due,end,endDate,endFrom,folderId,indent,ord,repeat,sectionId,text,time;section:folderId,name,ord;tick:date,habitId';
+
+/** The fields CalMind 4.10 and older rebuilt a reminder without. */
+const END_FIELDS = ['end', 'endDate', 'endFrom'];
 
 /** How many times one sync() goes round again because another device changed the same records meanwhile. */
 const MERGE_ROUNDS = 5;
@@ -138,6 +150,8 @@ export class SyncEngine {
   private rejectedIds = new Set<string>();
   private rejectedWhy = new Map<string, RejectReason>();
   private droppedCount = 0;
+  private bare = new Set<string>(); // unsent reminders from a build that dropped an end without knowing it: restore()
+  private known = KNOWN_NOW; // the fields the build that filled this store knew
   private merged = false; // a merge since the last push went out: there is something new to send
 
   /** Live records, the app's read model. */
@@ -307,6 +321,7 @@ export class SyncEngine {
 
   /** One round trip: push everything dirty, take the server's tail, advance. */
   async sync(transport: Transport, validate = protocolFault): Promise<void> {
+    if (this.known !== KNOWN_NOW || this.bare.size) await this.refill(transport);
     // What other devices changed comes first: a push the server takes replaces
     // the whole record there. Once is enough, as every push brings the tail back.
     if ([...this.dirty.keys()].some((id) => this.recs.has(id) && !validate(this.recs.get(id)!))) {
@@ -323,6 +338,32 @@ export class SyncEngine {
       if (more === 'merged' && ++merges > MERGE_ROUNDS) return; // still owed: the next sync goes on from here
       if (!more) return;
     }
+  }
+
+  /**
+   * Everything again, once, after an update that knows more fields. The build before it may have dropped one the server
+   * kept (fields.ts), and was not told: without this, the next edit here would read as clearing that field.
+   */
+  private async refill(transport: Transport): Promise<void> {
+    const all = await transport({ cursor: 0, changes: [] });
+    // An unsent record with nothing to compare it to waits for its own push; the cursor stays, so nothing left out here is passed over.
+    this.take(all.changes.filter((r) => !this.dirty.has(r.id) || this.base.has(r.id)));
+    for (const theirs of all.changes) this.restore(theirs);
+    this.bare.clear();
+    this.known = KNOWN_NOW;
+  }
+
+  /**
+   * An end the build before this one left out of an unsent reminder: not cleared by anybody, so taken from the server's.
+   * Not from another folder, which other people may see: the merge keeps that version beside this one.
+   */
+  private restore(theirs: AnyRec): void {
+    const mine = this.recs.get(theirs.id);
+    if (!mine || !this.bare.has(theirs.id) || !this.dirty.has(theirs.id) || theirs.deleted) return;
+    const [m, t] = [mine, theirs].map((r) => r.payload as unknown as Record<string, unknown>) as [Record<string, unknown>, Record<string, unknown>];
+    if (m.folderId !== t.folderId) return;
+    const left = END_FIELDS.filter((k) => k in t && !(k in m));
+    if (left.length) this.recs.set(mine.id, { ...mine, payload: { ...m, ...Object.fromEntries(left.map((k) => [k, t[k]])) } } as unknown as AnyRec);
   }
 
   /**
@@ -483,6 +524,8 @@ export class SyncEngine {
     return {
       cursor: this.cursor,
       dirty: [...this.dirty.keys()],
+      knows: this.known,
+      ...(this.bare.size ? { bare: [...this.bare] } : {}),
       ...(this.sent.size ? { sent: Object.fromEntries(this.sent) } : {}),
       ...(this.base.size ? { base: [...this.base.values()] } : {}),
       recs: [...this.recs.values()],
@@ -493,9 +536,13 @@ export class SyncEngine {
     const e = new SyncEngine();
     if (!s) return e;
     e.cursor = s.cursor;
+    e.known = s.knows ?? KNOWN_BEFORE;
     for (const r of s.recs) e.recs.set(r.id, r);
     for (const id of s.dirty) e.dirty.set(id, e.recs.get(id)?.updated ?? 0);
     for (const r of s.base ?? []) if (e.dirty.has(r.id)) e.base.set(r.id, r);
+    for (const id of s.bare ?? []) if (e.dirty.has(id)) e.bare.add(id);
+    // Those builds saved neither what they knew nor what an unsent record was edited from.
+    if (s.knows === undefined) for (const id of s.dirty) if (e.recs.get(id)?.type === 'reminder' && !e.base.has(id)) e.bare.add(id);
     for (const [id, keys] of Object.entries(s.sent ?? {})) if (e.dirty.has(id)) e.sent.set(id, keys);
     return e;
   }

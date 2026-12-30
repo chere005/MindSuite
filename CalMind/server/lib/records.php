@@ -75,8 +75,13 @@ interface RecordSet
     public function seq(): int;
     /** The stored row, with its `seq`, or null. */
     public function get(string $id): ?array;
-    /** Store a row under the next sequence number; returns it. The row is rebuilt from the record's fixed keys. */
-    public function put(array $row): int;
+    /**
+     * Store a row under the next sequence number; returns it. The row is rebuilt from the record's fixed keys. $words says
+     * which version its writing dates from ({seq, updated, by}, seq 0: this one) when that is worth saying (keep.php).
+     */
+    public function put(array $row, ?array $words = null): int;
+    /** What put() was told of the stored version's writing; null when it was told nothing. Never part of a row. */
+    public function words(string $id): ?array;
     /** Every row with seq > $cursor, ascending by seq, each with its `seq`. */
     public function since(int $cursor): array;
     /** id => row for every row, tombstones included; one type only when $type is given. */
@@ -90,6 +95,13 @@ function rs_row(array $row, int $seq): array
             'deleted' => !empty($row['deleted']), 'payload' => $row['payload'] ?? null, 'seq' => $seq];
     if (!empty($row['superseded'])) { $out['superseded'] = true; }
     return $out;
+}
+
+/** A kept [for, seq, updated, by] as {seq, updated, by}, when it was said of this very version: a row written since by an older server is not it. */
+function rs_words(?array $kept, ?array $row): ?array
+{
+    if ($kept === null || $row === null || (int) $kept[0] !== (int) ($row['seq'] ?? 0)) { return null; }
+    return ['seq' => (int) $kept[1], 'updated' => (int) $kept[2], 'by' => (string) $kept[3]];
 }
 
 function rs_driver(array $cfg): string
@@ -285,6 +297,7 @@ final class JsonRecordSet implements RecordSet
         private array $recs,
         private bool $exists,
         private bool $plain,
+        private array $words,
     ) {}
 
     public static function open(array $cfg, string $file): self
@@ -299,16 +312,20 @@ final class JsonRecordSet implements RecordSet
         if ($exists && !is_array($db['recs'] ?? null) && is_file($file)) {
             throw new StoreDamaged('records: ' . basename($file) . ' holds no records (damaged)');
         }
-        return new self($cfg, $file, (int) ($db['seq'] ?? 0), $db['recs'] ?? [], $exists, $plain);
+        return new self($cfg, $file, (int) ($db['seq'] ?? 0), $db['recs'] ?? [], $exists, $plain, is_array($db['words'] ?? null) ? $db['words'] : []);
     }
 
     public function missing(): bool { return !$this->exists; }
     public function seq(): int { return $this->seq; }
     public function get(string $id): ?array { return $this->recs[$id] ?? null; }
 
-    public function put(array $row): int
+    public function words(string $id): ?array { return rs_words($this->words[$id] ?? null, $this->recs[$id] ?? null); }
+
+    public function put(array $row, ?array $words = null): int
     {
         $this->recs[(string) $row['id']] = rs_row($row, ++$this->seq);
+        unset($this->words[(string) $row['id']]);
+        if ($words !== null) { $this->words[(string) $row['id']] = [$this->seq, $words['seq'] ?: $this->seq, $words['updated'], $words['by']]; }
         $this->dirty = true;
         return $this->seq;
     }
@@ -330,7 +347,7 @@ final class JsonRecordSet implements RecordSet
     public function commit(): void
     {
         if (!$this->dirty && !$this->plain) { return; }
-        store_write($this->cfg, $this->file, ['seq' => $this->seq, 'recs' => $this->recs]);
+        store_write($this->cfg, $this->file, ['seq' => $this->seq, 'recs' => $this->recs] + ($this->words === [] ? [] : ['words' => $this->words]));
         // After the store, so the probe's hint can lag a commit but never announce one that did not land.
         rs_seq_note($this->file, $this->seq);
         $this->dirty = $this->plain = false;
@@ -386,7 +403,8 @@ function rs_pdo(array $cfg): PDO
 }
 
 /**
- * Two tables. rs_records is one row per record, keyed (space, owner, id);
+ * Three tables. rs_records is one row per record, keyed (space, owner, id);
+ * rs_words is put()'s $words of some of them (a table of its own, so an older server reads the rest unchanged);
  * rs_heads is each store's sequence counter — the row a writer locks, so two
  * syncs of one store queue while different stores proceed side by side.
  * Names and ids are compared byte for byte (ascii_bin on MySQL; SQLite is
@@ -403,6 +421,8 @@ function rs_schema(PDO $pdo, string $kind): void
         . ', id ' . sprintf($key, 64) . ', type ' . sprintf($key, 20)
         . ', updated BIGINT NOT NULL, deleted SMALLINT NOT NULL, superseded SMALLINT NOT NULL DEFAULT 0'
         . ', seq BIGINT NOT NULL, payload ' . $blob . ', PRIMARY KEY (space, owner, id))' . $tail);
+    $pdo->exec('CREATE TABLE IF NOT EXISTS rs_words (space ' . sprintf($key, 16) . ', owner ' . sprintf($key, 64) . ', id ' . sprintf($key, 64)
+        . ', at BIGINT NOT NULL, seq BIGINT NOT NULL, updated BIGINT NOT NULL, writer ' . sprintf($key, 16) . ', PRIMARY KEY (space, owner, id))' . $tail);
     // MySQL has no CREATE INDEX IF NOT EXISTS; the table's own existence is the guard.
     $has = $kind === 'mysql'
         ? (int) $pdo->query("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'rs_records' AND index_name = 'rs_records_seq'")->fetchColumn() > 0
@@ -480,11 +500,24 @@ final class SqlRecordSet implements RecordSet
         return $r === false ? null : $this->decode($r);
     }
 
-    public function put(array $row): int
+    public function put(array $row, ?array $words = null): int
     {
         if (!$this->writable) { throw new LogicException('records: write through a read-only view'); }
         $this->write(rs_row($row, ++$this->seq));
+        if ($words !== null) {
+            $this->pdo->prepare('REPLACE INTO rs_words (space, owner, id, at, seq, updated, writer) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$this->space, $this->owner, (string) $row['id'], $this->seq, $words['seq'] ?: $this->seq, $words['updated'], $words['by']]);
+        }
         return $this->seq;
+    }
+
+    public function words(string $id): ?array
+    {
+        $q = $this->pdo->prepare('SELECT w.at, w.seq, w.updated, w.writer, r.seq AS now FROM rs_words w JOIN rs_records r ON r.space = w.space AND r.owner = w.owner AND r.id = w.id'
+            . ' WHERE w.space = ? AND w.owner = ? AND w.id = ?');
+        $q->execute([$this->space, $this->owner, $id]);
+        $w = $q->fetch();
+        return $w === false ? null : rs_words([$w['at'], $w['seq'], $w['updated'], $w['writer']], ['seq' => $w['now']]);
     }
 
     public function since(int $cursor): array
@@ -516,7 +549,7 @@ final class SqlRecordSet implements RecordSet
 
     public function drop(): void
     {
-        foreach (['rs_records', 'rs_heads'] as $t) {
+        foreach (['rs_records', 'rs_words', 'rs_heads'] as $t) {
             $this->pdo->prepare("DELETE FROM $t WHERE space = ? AND owner = ?")->execute([$this->space, $this->owner]);
         }
         $this->seq = $this->headSeq = 0;

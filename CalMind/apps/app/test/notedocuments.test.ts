@@ -122,6 +122,9 @@ describe('a long Unicode note with a photo', () => {
     const rec = back.recs.find((r) => r.id === 'photo-note') as Rec<'note'>;
     expect(rec.payload.body).toBe(LONG);
     expect(back.dirty).toContain('photo-note');
+    // Every part of a snapshot the engine keeps, whatever is added to it later.
+    const { recs: _r, ...kept } = engine.toSnapshot();
+    expect(back).toMatchObject(kept);
     expect(await nd.loadNoteAttachment(A, rec.payload.document!.attachments[0]!)).toEqual(PHOTO);
   });
 

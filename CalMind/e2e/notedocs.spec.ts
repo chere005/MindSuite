@@ -335,7 +335,8 @@ test('notes from before documents: an old client\'s note and an unsent pre-docum
   // "too long"), stored as a document, and read by a device with documents.
   const OLD_EDIT = 'Edited again on the old build — 旧 ✓';
   const projected = legacy.changes.find((r) => r.id === 'old-client-note')!;
-  const wrote = await oldClient(page, { action: 'sync', cursor: 0, changes: [
+  // (Its cursor is where its pull ended, as every build sends it: a push from 0 would say it had read nothing.)
+  const wrote = await oldClient(page, { action: 'sync', cursor: (legacy as unknown as { cursor: number }).cursor, changes: [
     { ...projected, updated: Date.now() + 1000, payload: { ...projected.payload, body: OLD_EDIT } },
   ] }) as unknown as { rejected: string[] };
   expect(wrote.rejected).toEqual([]);
@@ -347,7 +348,7 @@ test('notes from before documents: an old client\'s note and an unsent pre-docum
   await openNote(other, 'Unsent legacy');
   await expect(other.getByText(UNSENT)).toBeVisible({ timeout: 15_000 });
   await other.getByTestId('note-back').click();
-  await openNote(other, 'From the old build');
+  await openNote(other, 'From the old build'); // one row: an edit of what it had read makes no copy
   await expect(other.getByText(OLD_EDIT)).toBeVisible({ timeout: 15_000 });
   await fresh.close();
 });

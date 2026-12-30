@@ -282,12 +282,27 @@ POST <base>/api/index.php    Authorization: Bearer <token>
 - **`merges: 1`** in the request says this client merges what it pulls. A change to a record whose stored version is
   past the request's `cursor` and says something else is then not written: its id comes back in `unseen` (not a
   refusal), the stored version is in `changes`, and the client sends the merge. Without the field the later `updated`
-  replaces the whole record.
+  stands, and the version it had not seen is kept beside it (below).
 - **Shared writes**: `base` in a `shared_put` is the `updated` of the version the write was made on (`0`: none). When the
   partner's stored version is newer and says something else, nothing is written: the reply is `200` with the id in
   `unseen` and that version in `changes` (a deleted one with a null `payload`), and the client merges and sends again.
-  Without the field the later `updated` replaces the whole record. `copy_of` names the note a new note was copied from:
-  the copy may name the document parts that note names, if the partner shares that note with the caller.
+  Without the field the later `updated` stands, as in a sync without `merges`. `copy_of` names the note a new note was
+  copied from: the copy may name the document parts that note names, if the partner shares that note with the caller.
+- **`knows`** in a sync with changes and in a `shared_put` maps each record type to the payload fields the client knows. A
+  stored field it leaves out and does not name stays with the record, so an app from before a field cannot drop it. A
+  client that names none is taken at `fieldsBefore` ([`spec/protocol.json`](../../packages/mind-core/spec/protocol.json)).
+  A new field goes into core's `fields.ts`, never into `fieldsBefore`; and it has to be a whole new field, not a new key
+  inside an old one.
+- **Older apps** (`lib/keep.php`). One that sends no `merges`, or a `shared_put` with no `base`, cannot merge. When it writes
+  over a version it had not seen, the other version is kept as a record of its own in the same folder, under the id core
+  would give it, unless the one that stands says it all. An earlier copy is brought up to it only when it lies in that
+  same folder. "Seen" is the `cursor` of a sync; for a partner's record it is
+  `seen`, the stamp `shared_pull` puts on each record (not for a client that sends it `merges: 1`), or that device's last
+  pull before the write's own `updated` (`older-<user>.json`). A version that was only moved or ticked since, or that the same device wrote, is not unseen
+  writing: `RecordSet::words` says which version a record's words date from. A delete made without seeing what was written
+  since gives way to it. An app that pulls while a field stands open is taken to have read what it pulled; so
+  is a partner's older item window when that phone's clock runs ahead, or when the answer to its last pull never arrived.
+  Nothing written in one folder is put into another: it is kept beside the record, in the folder it was written in.
 - **`rejected`** lists the ids the server refused, and **`rejectedWhy`** (an
   object, `{}` when empty) gives each one's reason from
   [`spec/protocol.json`](../spec/protocol.json) `rejectReasons`: `bad_id`,
