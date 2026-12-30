@@ -52,10 +52,12 @@ test('the schedule: the line between the two of us is an entry for both, over ou
     await page.keyboard.press('Enter');
     await expect(page.locator('.day-ev:not(.day-editing)', { hasText: 'Dinner out' })).toHaveAttribute('data-c', 'purple');
     await overPair(page, '.day-ev:not(.day-editing):has-text("Dinner out")', box);
+    await page.screenshot({ path: test.info().outputPath('between.png') });
     await expect.poll(async () => (await owner.snapshot()).events.filter((e: { date: string }) => e.date === date).map((e: { owners: string[] }) => [...e.owners].sort())).toEqual([[OWNER, PARTNER].sort()]);
     // A click well inside a lane is still that lane's alone.
+    const later = (await page.locator('.day-slot[data-lane="0"][data-hour="7"]').first().boundingBox())!, y7 = later.y + later.height * 0.25;
     for (const [across, text] of [[0.6, 'Hers'], [0.9, 'The list']] as const) {
-      await page.mouse.click(box.x + box.width * across, y);
+      await page.mouse.click(box.x + box.width * across, y7);
       await expect(page.locator('.day-ev.day-editing')).toBeVisible();
       await page.keyboard.type(text);
       await page.keyboard.press('Enter');

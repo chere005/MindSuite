@@ -248,7 +248,7 @@ test.describe('Day to-do, desktop: thirds in the Both view', () => {
         await expect(ghost(page)).toHaveAttribute('data-c', color);
         await expectColumn(page, box, lane, 3);
       }
-      await expect(page.locator('button[data-both]')).toHaveAttribute('aria-label', `Add to-do for ${OWNER_NAME} and ${PARTNER_NAME}`);
+      await expect(page.locator('button[data-both][aria-label^="Add to-do"]')).toHaveAttribute('aria-label', `Add to-do for ${OWNER_NAME} and ${PARTNER_NAME}`);
       for (const [across, , who] of columns) {
         await page.mouse.click(box.x + box.width * across, box.y + box.height / 2);
         await expect(field(page, `New to-do for ${who}`)).toBeFocused();
