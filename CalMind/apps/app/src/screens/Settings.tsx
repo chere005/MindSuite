@@ -27,6 +27,7 @@ import { CircleBtn, Field, Pill, ErrorLine, Scroll } from '../ui';
 import { applyTheme, currentTheme, themed, T, THEMES, type ThemeName } from '../theme';
 import { ShareModal } from '../components/ShareModal';
 import { LicenseNotices } from '../components/LicenseNotices';
+import { KeptHere } from '../components/KeptHere';
 import { APP_NAME } from '../brand';
 
 export function Settings({ onClose }: { onClose: () => void }) {
@@ -37,7 +38,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const { height: windowHeight } = useWindowDimensions();
 
   const store = useStore();
-  const { session, setSession, signOut, clearDeletedAccount, recs, mutate, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble, localMode, openSignIn } = store;
+  const { session, setSession, signOut, clearDeletedAccount, recs, mutate, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble, kept, localMode, openSignIn } = store;
   const refusedNotes = (store as typeof store & { refusedNotes?: { id: string; label: string }[] }).refusedNotes ?? [];
   // MealMind's space, where this app holds it (CalMind syncs it under the same
   // login; MealMind's own records ARE that space, so it passes none).
@@ -186,8 +187,15 @@ export function Settings({ onClose }: { onClose: () => void }) {
     }
   };
 
+  // What this device alone has: writes a partner's list did not take, and damaged copies. No line without any.
+  const [keptOpen, setKeptOpen] = useState(false);
+  const { look: lookForCopies } = kept;
+  useEffect(() => lookForCopies(), [lookForCopies]);
+  const keptCount = kept.edits.length + kept.copies;
+
   // The suite closes settings before the share window opens — one layer.
   if (shareOpen) return <ShareModal onClose={onClose} />;
+  if (keptOpen) return <KeptHere onClose={() => { setKeptOpen(false); lookForCopies(); }} />;
   if (licensesOpen) return <LicenseNotices app={APP_NAME as 'CalMind' | 'MealMind'}
     colors={{ background: T.surface, text: T.text, muted: T.dim, border: T.line }} onClose={() => setLicensesOpen(false)} />;
 
@@ -211,7 +219,12 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <Text style={s.statusText}>{look.text}</Text>
           </View>
           {!!damagedNote && <Text testID="damaged-note" style={s.statusText}>{damagedNote}</Text>}
-          {sharedTrouble === true && <Pill testID="dismiss-shared-trouble" label="Dismiss" onPress={dismissSharedTrouble} />}
+          {keptCount > 0 && (
+            <Pressable testID="open-kept-here" accessibilityRole="button" style={s.refusedAction} onPress={() => setKeptOpen(true)}>
+              <Text style={s.refusedActionText}>Kept on this device: {keptCount}</Text>
+            </Pressable>
+          )}
+          {(sharedTrouble === true || sharedTrouble === 'kept') && <Pill testID="dismiss-shared-trouble" label="Dismiss" onPress={dismissSharedTrouble} />}
           {refusedNotes[0] && (
             <Pressable
               testID="open-refused-note"

@@ -128,7 +128,7 @@ export function useSharedTick() {
       const back = grace.release(r.id) ?? { ...r.payload, done: false };
       // Only the tick: the rest of the row may be the partner's, written meanwhile.
       // It is made on the ticked row, whichever of the two this tap still held.
-      void sharedPut({ ...r, payload: { ...r.payload, done: back.done } }, { ...r, payload: { ...r.payload, done: !back.done } });
+      void sharedPut({ ...r, payload: { ...r.payload, done: back.done } }, { ...r, payload: { ...r.payload, done: !back.done } }, null);
       return;
     }
     const next = reminderToggle(r.payload, todayStr(), on);
@@ -136,7 +136,7 @@ export function useSharedTick() {
     // never leaves the list and there is nothing to hold — same rule as the
     // owned lists.
     if (next.done) grace.hold(r.id, r.payload);
-    void sharedPut({ ...r, payload: next }, r);
+    void sharedPut({ ...r, payload: next }, r, null); // a tick: nothing in it to keep, though a repeating one moves the day
   }, [sharedPut, grace]);
 
   /** Drawn state: ticked the moment it is tapped, not when the server agrees. */

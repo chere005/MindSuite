@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { beforeEach, expect, test, vi } from 'vitest';
 
-import { forgetMealStorage, readMealStorage } from '../src/storage';
+import { forgetMealStorage, readCachedSnapshot, readMealStorage } from '../src/storage';
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn(), getAllKeys: vi.fn(async () => []) },
@@ -42,4 +42,16 @@ test('clears both copies even when storage only permits overwriting', async () =
   await forgetMealStorage(current);
   expect(values.get(previous)).toBe('null');
   expect(values.get(current)).toBe('null');
+});
+
+test('damaged bytes are kept once however often they are met, and one with an unsent change is never dropped for room', async () => {
+  vi.mocked(AsyncStorage.getAllKeys).mockImplementation(async () => [...values.keys()]);
+  const copies = () => [...values].filter(([k]) => k.startsWith(`${current}.damaged.`)).map(([, v]) => v);
+  for (let i = 0; i < 3; i++) { values.set(current, '{"dirty":["a"],"recs":[{'); await readCachedSnapshot(current); }
+  expect(copies()).toHaveLength(1);
+  for (let i = 0; i < 5; i++) { values.set(current, `{"dirty":["b${i}"],"recs":[{`); await readCachedSnapshot(current); }
+  expect(copies()).toHaveLength(6);
+  for (let i = 0; i < 5; i++) { values.set(current, `{"cursor":${i},"dirty":[],"recs":[{`); await readCachedSnapshot(current); }
+  expect(copies().filter((v) => !v.includes('"dirty":[]')), 'those that owed nothing go instead').toHaveLength(6);
+  expect(copies().length).toBeLessThan(11);
 });

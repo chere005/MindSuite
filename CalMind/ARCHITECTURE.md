@@ -139,6 +139,16 @@ a trailing one; docs/api.md "Push registration"), and the woken app's sync feeds
 iOS still decides delivery: it throttles background pushes and never wakes a force-quit app, so the
 background refresh stays as the floor.
 
+**Nothing written goes silently** (2026-12-29; MealMind has the same files). My own edits are in the saved snapshot until
+the server has them. A write to a PARTNER's list is not: `sharedwrites.ts` holds it in memory, so `keptedits.ts` stores its
+words under `<prefix>.kept.<owner>@<instance>#<id>` as it is made and removes them once it landed or a pulled list says
+all of it. What stays after a refusal, or because the app closed before the answer, is a kept edit: never sent without a
+press. A snapshot that would not parse is copied to `<key>.damaged.<time>` (`damagedcache.ts`), and a copy that may hold
+an unsent edit nobody could read goes only at a press. Both are shown in Settings, "Kept on this device"
+(`components/KeptHere.tsx`, over `usekept.ts`): read, copy, save to their list or as my own note, save the damaged bytes
+as a file, delete. They stay on the device through a sign-out, belong to one account, and go when it is deleted. Sign out
+first names the edits this device could not save, and the partner writes with no answer yet (`signoutwarn.ts`).
+
 **The widget feeds itself** (2026-12-18). Because a force-quit app gets neither, the home-screen widget no
 longer depends on it: each timeline (every ~15 min, as WidgetKit's budget allows) pulls `widget_pull` with
 the session the app shares through the App Group keychain (`modules/watch-bridge/ios/WidgetSession.swift`),

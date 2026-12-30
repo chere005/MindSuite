@@ -44,15 +44,17 @@
  *    cannot settle it; after that partner becomes unreadable the warning lasts until sign-out/reset. No write is sent
  *    again as it was.
  *
- * Nothing here is stored: a write that has not reached the server when the app
- * closes is gone, exactly as it was when the POST was awaited. No outbox.
+ * Nothing here is stored, and nothing is sent again on its own. The WORDS in a write are: keptedits.ts keeps them on the
+ * device from the moment put() is called until it answers that they landed, so a refusal, or the app closed before the
+ * answer, costs none of them. put()'s promise and onPulled's records are what it goes by.
  *
  * Pure of React and of the transport, so the sequencing can be tested with a
  * fake API that controls latency, failure and the order replies arrive in.
  */
 
 export type SharedRec = { id: string; deleted?: boolean; updated?: number };
-export type SharedTrouble = boolean | 'unconfirmed';
+/** 'kept': refused, and what was written is kept on this device (keptedits.ts). */
+export type SharedTrouble = boolean | 'unconfirmed' | 'kept';
 
 export type PullReply<R extends SharedRec, P> = { partners: P[]; partner: string | null; records: R[] };
 
@@ -71,8 +73,8 @@ export type SharedApi<R extends SharedRec, P> = {
 export type SharedHooks<R extends SharedRec, P> = {
   /** What the screens draw: the pulled copy with my unsettled writes over it. */
   onView(records: R[]): void;
-  /** The partner list of an applied pull. */
-  onPulled(meta: { partners: P[]; partner: string | null }): void;
+  /** The partner list of an applied pull, and the records it brought. */
+  onPulled(meta: { partners: P[]; partner: string | null; records: R[] }): void;
   /** A write was refused, or a fresh pull showed that the unconfirmed write is absent, and it was taken back. */
   onTrouble(): void;
   /** The trouble is over: a write was acknowledged, or reset. */
@@ -224,7 +226,7 @@ export class SharedWrites<R extends SharedRec, P = unknown> {
     }
     // A pull sent after an acknowledgement contains that write: it can go.
     this.dropWhere((w) => w.state === 'acked' && w.ackedAt < sent);
-    this.hooks.onPulled({ partners: r.partners, partner: r.partner });
+    this.hooks.onPulled(r);
     this.emit();
     void this.pump();
     return true;

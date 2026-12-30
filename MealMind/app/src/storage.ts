@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseSnapshot, salvageSnapshot, type Snapshot } from '@calmind/core';
-import { damagedKey } from './accountmode';
+import { damagedLine, dropDamaged, owedIn, setAside } from './damagedcache';
 
 /** The rename changed the first word of the app's storage prefix. */
 export const formerMealStorageKey = (key: string): string => key.replace(/^meal(?=mind\.)/, 'chef');
@@ -41,9 +41,10 @@ export async function readMealStorage(key: string): Promise<string | null> {
  * may be fine and may hold edits the server never received, so it comes back
  * `unreadable` and the caller holds every write to that key (snaphold.ts)
  * rather than save the engine it started empty over them; so do damaged bytes
- * that could not be moved.
+ * that could not be moved, and what can be read of those opens just the same
+ * (`raw` says which bytes). `damaged`: the line that tells the person.
  */
-export async function readCachedSnapshot(key: string): Promise<{ snap: Snapshot | null; unreadable: boolean }> {
+export async function readCachedSnapshot(key: string): Promise<{ snap: Snapshot | null; unreadable: boolean; damaged?: string; raw?: string }> {
   let raw: string | null;
   try {
     raw = await readMealStorageOrThrow(key);
@@ -53,13 +54,13 @@ export async function readCachedSnapshot(key: string): Promise<{ snap: Snapshot 
   if (!raw || raw === 'null') return { snap: null, unreadable: false }; // 'null' is what forgetMealStorage leaves
   const parsed = parseSnapshot(raw);
   if (parsed.kind === 'ok') return { snap: parsed.snap, unreadable: false };
-  const moved = await AsyncStorage.setItem(damagedKey(key, Date.now()), raw).then(() => true, () => false);
-  return moved ? { snap: salvageSnapshot(raw), unreadable: false } : { snap: null, unreadable: true };
+  const copied = await setAside(key, raw, AsyncStorage, Date.now()) !== null;
+  const snap = salvageSnapshot(raw);
+  return { snap, unreadable: !copied, damaged: damagedLine(owedIn(raw) ? snap.dirty.length : 0, copied), raw };
 }
 
 export async function forgetMealStorage(key: string): Promise<void> {
-  const aside = (await AsyncStorage.getAllKeys().catch(() => [])).filter((k) => k.startsWith(damagedKey(key, 0).slice(0, -1)));
-  for (const k of aside) await AsyncStorage.removeItem(k).catch(() => {});
+  await dropDamaged(key, AsyncStorage);
   // Clear both keys so a failed migration cannot restore a signed-out session
   // or a deleted account's snapshot on the next launch.
   for (const storedKey of [formerMealStorageKey(key), key]) {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { SESSION_KEY, snapshotKey } from './port';
 import { enroll, expectSignedOut, plantAccount, uniqueUser } from './account';
@@ -131,6 +132,35 @@ test('a copy that may hold an unsent edit nobody could read stays, exactly', asy
   await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(5_000); // the boot's sync, and the look at the copies after it
   expect(await copiesOf(page, u)).toEqual([bytes]);
+});
+
+test('a kept copy says what could not be read out of it, is saved as a file, and goes only at a second press', async ({ page }) => {
+  test.setTimeout(90_000);
+  const u = uniqueUser('cv');
+  const bytes = (await unsentEdit(page, u)).replace('"never sent"', '"never sent');
+  await damage(page, u, bytes);
+  await page.unroute('**/api/index.php');
+  await page.goto('.');
+  await expect(page.getByTestId('tab-reminders')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Settings', { exact: true }).click();
+  await page.getByTestId('open-kept-here').click();
+  const copy = page.getByTestId('kept-copy');
+  await expect(copy).toHaveCount(1);
+  await expect(copy).toContainText(/1 unsent change could not be read/);
+  await expect(copy, 'what could be: the starters').toContainText(/Could be read: .*section/);
+  const file = page.waitForEvent('download');
+  await copy.getByTestId('kept-raw').click();
+  const saved = JSON.parse(readFileSync(await (await file).path(), 'utf8')) as { bytes: string };
+  expect(saved.bytes).toBe(bytes);
+  await copy.getByTestId('kept-delete').click();
+  expect(await copiesOf(page, u), 'one press deletes nothing').toEqual([bytes]);
+  await copy.getByTestId('kept-delete').click();
+  await expect.poll(() => copiesOf(page, u)).toEqual([]);
+  await expect(copy).toHaveCount(0);
+  await page.getByTestId('kept-done').click();
+  await expect(page.getByText('Software licenses')).toBeVisible();
+  await expect(page.getByTestId('open-kept-here'), 'nothing kept, no way in').toHaveCount(0);
 });
 
 test('a damaged copy gives way when it is what fills the storage', async ({ page, context }) => {

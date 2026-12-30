@@ -90,6 +90,9 @@ export function syncLook(
   if (sharedTrouble === 'unconfirmed') {
     return { color: T.gold, text: 'Could not confirm whether a change to your partner’s list was saved.' };
   }
+  if (sharedTrouble === 'kept') {
+    return { color: T.danger, text: 'A change to your partner’s list was not saved. It is kept on this device: see Settings.' };
+  }
   if (sharedTrouble) {
     return { color: T.danger, text: 'A change to your partner’s list was not saved — it is not on their list.' };
   }
@@ -114,7 +117,7 @@ export function syncWord(
   persistFailed: boolean,
   sharedTrouble: SharedTrouble = false,
 ): string {
-  if (persistFailed || syncState === 'refused' || sharedTrouble === true) return 'Not saved';
+  if (persistFailed || syncState === 'refused' || sharedTrouble === true || sharedTrouble === 'kept') return 'Not saved';
   if (sharedTrouble === 'unconfirmed') return 'Unconfirmed';
   if (syncState === 'offline') return 'Offline';
   return syncState === 'syncing' ? 'Saving…' : 'Saved';

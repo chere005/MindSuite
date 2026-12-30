@@ -243,6 +243,46 @@
       "copies": ["MealMind/app/src/sharedwrites.ts"]
     },
     {
+      "id": "app-src-damagedcache-ts",
+      "origin": "CalMind/apps/app/src/damagedcache.ts",
+      "copies": ["MealMind/app/src/damagedcache.ts"]
+    },
+    {
+      "id": "app-src-signoutwarn-ts",
+      "origin": "CalMind/apps/app/src/signoutwarn.ts",
+      "copies": ["MealMind/app/src/signoutwarn.ts"]
+    },
+    {
+      "id": "app-src-keptedits-ts",
+      "origin": "CalMind/apps/app/src/keptedits.ts",
+      "copies": ["MealMind/app/src/keptedits.ts"]
+    },
+    {
+      "id": "app-src-usekept-ts",
+      "origin": "CalMind/apps/app/src/usekept.ts",
+      "copies": ["MealMind/app/src/usekept.ts"]
+    },
+    {
+      "id": "app-src-components-kepthere-tsx",
+      "origin": "CalMind/apps/app/src/components/KeptHere.tsx",
+      "copies": ["MealMind/app/src/components/KeptHere.tsx"]
+    },
+    {
+      "id": "app-test-damagedcache-test-ts",
+      "origin": "CalMind/apps/app/test/damagedcache.test.ts",
+      "copies": ["MealMind/app/test/damagedcache.test.ts"]
+    },
+    {
+      "id": "app-test-signoutwarn-test-ts",
+      "origin": "CalMind/apps/app/test/signoutwarn.test.ts",
+      "copies": ["MealMind/app/test/signoutwarn.test.ts"]
+    },
+    {
+      "id": "app-test-keptedits-test-ts",
+      "origin": "CalMind/apps/app/test/keptedits.test.ts",
+      "copies": ["MealMind/app/test/keptedits.test.ts"]
+    },
+    {
       "id": "app-src-savefile-ts",
       "origin": "CalMind/apps/app/src/savefile.ts",
       "copies": ["MealMind/app/src/savefile.ts"]

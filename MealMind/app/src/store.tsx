@@ -9,14 +9,17 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetMealStorage, readMealStorage } from './storage';
-import { openAccountCache, persistAccount, writeAccountSnapshot, type AccountHold } from './snaphold';
+import { openAccountCache, persistAccount, savedFrom, saveMakingRoom, writeAccountSnapshot, type AccountHold } from './snaphold';
 import { watchForUpdate } from './update';
-import { SyncEngine, KNOWS, LOCAL_USER, adoptLocalStore, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, salvageSnapshot, shareOf, sharedEdit, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
+import { SyncEngine, KNOWS, LOCAL_USER, adoptLocalStore, adoptedInto, foldAdopted, lastDeleted, normalize, parseSnapshot, prefsOf, folderApp, recLabel, salvageSnapshot, shareOf, sharedEdit, undeleted, type AnyRec, type Rec, type Shared, type Snapshot } from '@calmind/core';
 import { apiPost, SYNC_SPACE, type Session, syncTransport, ApiError, restoreWebSession } from './api';
 import { applyTheme, type ThemeName } from './theme';
 import { defaultServerUrl } from './config';
 import { SharedWrites, type SharedTrouble } from './sharedwrites';
-import { accountOptional, damagedKey, localSnapshotKey, snapshotKey, snapshotOwner } from './accountmode';
+import { accountOptional, localSnapshotKey, snapshotKey, snapshotOwner } from './accountmode';
+import { DAMAGED_OVER, damagedLine, dropSpent, setAside } from './damagedcache';
+import { owedName, signOutLine, wasWarned } from './signoutwarn';
+import { useKept, type Kept, type SharedWords } from './usekept';
 
 /**
  * Storage is per-INSTANCE, because on the web it is per-ORIGIN and prod, test
@@ -108,11 +111,15 @@ type Store = {
   syncState: SyncState;
   /** This device could not write its local copy — a reload would lose work. */
   persistFailed: boolean;
+  /** Saved lists on this device were damaged and moved aside: the line saying so, for this launch. */
+  damagedNote: string | null;
+  /** Edits a sign-out would lose, in one line (null: none, or just said: go ahead). Tries to save and send them first. */
+  beforeSignOut: () => Promise<string | null>;
   /** Names of records the server refused, so a warning can name them. */
   refusedLabels: string[];
   /** Why: too long (the user's to fix) or malformed (the app's bug). */
   refusedWhy: 'too_large' | 'invalid';
-  /** A known refusal, or a lost reply awaiting reconciliation; see sharedwrites.ts. */
+  /** A known refusal (with what was written kept here, or not), or a lost reply awaiting reconciliation; see sharedwrites.ts. */
   sharedTrouble: SharedTrouble;
   dismissSharedTrouble: () => void;
   signIn: (s: Session) => Promise<void>;
@@ -136,7 +143,10 @@ type Store = {
   sharedRecs: AnyRec[];
   /** Those two, for core: `pulled` once the server has answered, until when a shared folder may only be late. */
   shared: Shared;
-  sharedPut: (rec: AnyRec, made?: AnyRec) => Promise<boolean>;
+  /** `words`: what the person wrote in it, kept on this device until their list has it; null for a tick, left out where it is `rec`. */
+  sharedPut: (rec: AnyRec, made?: AnyRec, words?: SharedWords) => Promise<boolean>;
+  /** What is on this device only, and what can be done with it (components/KeptHere.tsx). */
+  kept: Kept;
   /** No-account local mode (account-optional builds only, always false
    *  otherwise): the records live on this device alone, `session` is null so
    *  nothing that needs a server runs, and there is no sync. */
@@ -159,6 +169,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [recs, setRecs] = useState<AnyRec[]>([]);
   const [syncState, setSyncState] = useState<SyncState>('idle');
   const [persistFailed, setPersistFailed] = useState(false);
+  const [damagedNote, setDamagedNote] = useState<string | null>(null);
+  /** The last save of my own snapshot failed (or its key is held): edits still unsent are in memory only. */
+  const mineUnsavedRef = useRef(false);
+  /** This account may still have damaged copies: looked at after a sync, until those left hold something nobody read. */
+  const damagedLeftRef = useRef(false);
+  const signOutToldRef = useRef<{ owed: string; at: number } | null>(null);
   /** The names of records the server refused, for a message that can point. */
   const [refusedLabels, setRefusedLabels] = useState<string[]>([]);
   const [refusedWhy, setRefusedWhy] = useState<'too_large' | 'invalid'>('too_large');
@@ -222,7 +238,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const persistNow = useCallback((user: string) => {
     const local = user === LOCAL_USER;
     const s = sessionRef.current;
-    if (local ? !localRef.current : !s || snapshotOwner(s) !== user) return;
+    if (local ? !localRef.current : !s || snapshotOwner(s) !== user) return persistQueue.current;
     // A failure here used to be swallowed whole. It is the quietest kind of
     // loss there is: everything keeps working, and then a reload comes back
     // to yesterday. Storage refuses for ordinary reasons — a full quota, a
@@ -239,13 +255,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Local bytes this device could not read or move aside are never
         // written over (enterLocal); saying so is the failure below.
         if (local && holdLocalRef.current) throw new Error('local store held');
-        if (local) return AsyncStorage.setItem(localKey(), snapshot);
+        if (local) return saveMakingRoom(localKey(), engine, () => AsyncStorage.setItem(localKey(), snapshot));
         // An account key held for an unread snapshot: try the read again
         // first. Once it reads, its bytes (unsent edits and all) are merged
         // into the engine, the hold lifts and this save writes the union,
         // owed to the server now rather than at the next poll. While it is
         // still held the write is refused, which is persistFailed below.
         await persistAccount(snapKey(user), snapRefusedKey(user), hold, engine, snapshot, () => {
+          if (holdAccountRef.current === hold && hold.damaged) { setDamagedNote(hold.damaged); damagedLeftRef.current = true; }
           refresh();
           syncSoonRef.current();
         });
@@ -253,13 +270,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     persistQueue.current = write
       .then(async () => {
         setPersistFailed(false);
+        if (engineRef.current === engine) mineUnsavedRef.current = false;
         // Signed in from local mode and the merged snapshot did not reach
         // disk then: this one holds the merge, so the local copy may go now.
         if (!local && pendingLocalClearRef.current) {
           await AsyncStorage.removeItem(localKey()).then(() => { pendingLocalClearRef.current = false; }, () => {});
         }
       })
-      .catch(() => setPersistFailed(true));
+      .catch(() => {
+        setPersistFailed(true);
+        if (engineRef.current === engine) mineUnsavedRef.current = true;
+      });
+    return persistQueue.current;
   }, [refresh]);
 
   // The partner's lists: the pulled copy with my unsettled writes laid over it
@@ -287,20 +309,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       {
         onView: setSharedRaw,
-        onPulled: ({ partners: p, partner }) => {
+        onPulled: ({ partners: p, partner, records }) => {
+          keptHere.pulled(partner, records);
           setPartners(p);
           setSharedPartner(partner);
           setSharedPulled(true);
         },
         // Partner writes are not retried. Known refusals can be dismissed; lost replies await a later pull.
         onTrouble: () => setSharedTrouble(true),
-        onRecovered: () => setSharedTrouble(false),
+        onRecovered: () => { setSharedTrouble(false); keptHere.recovered(); },
         onUnconfirmed: () => setSharedTrouble('unconfirmed'),
       },
     );
   }
 
   const pullShared = useCallback(() => sharedWrites.current!.pull(), []);
+
+  // Writes to the partner's lists nobody has yet, and the damaged copies: both only on this device (usekept.ts).
+  const { api: keptHere, kept, trouble: keptTrouble, unsaved: keptUnsaved } = useKept<PartnerBadge>({
+    prefix: 'mealmind', tag: instanceTag(),
+    signedIn: () => sessionRef.current !== null,
+    writes: () => sharedWrites.current!,
+    places: () => {
+      const s = sessionRef.current;
+      if (s) return [{ key: snapKey(snapshotOwner(s)), what: 'own', salvage: salvageSnapshot }];
+      return localRef.current ? [{ key: localKey(), what: 'local', salvage: salvageSnapshot }] : [];
+    },
+    recs: () => engineRef.current.all(),
+    putOwn: async (rec) => {
+      const engine = engineRef.current;
+      mutateRef.current?.((e) => e.put(rec));
+      await persistQueue.current;
+      return engineRef.current === engine && !mineUnsavedRef.current;
+    },
+  });
 
   /**
    * Everything that has to let go when there is no longer a session — whether
@@ -311,8 +353,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * and contradicted the line that says it always renders midnight.
    */
   const clearSession = useCallback(() => {
+    keptHere.close(); // what it kept stays on disk for this account's next sign-in
     engineRef.current = new SyncEngine();
     hydratedRef.current = false;
+    mineUnsavedRef.current = false;
+    damagedLeftRef.current = false;
+    signOutToldRef.current = null;
+    setDamagedNote(null);
     holdAccountRef.current = { held: false };
     setSessionState(null);
     setRecs([]);
@@ -324,7 +371,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     pendingFoldRef.current = null;
     pendingLocalClearRef.current = false;
     applyTheme('midnight'); // the login page always renders midnight
-  }, []);
+  }, [keptHere]);
 
   /**
    * Open the LOCAL store (account-optional builds only): at launch with no
@@ -347,9 +394,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const parsed = unreadable ? ({ kind: 'damaged' } as const) : parseSnapshot(raw);
     holdLocalRef.current = false;
     if (parsed.kind === 'damaged') {
-      const moved = !unreadable && raw !== null
-        && await AsyncStorage.setItem(damagedKey(key, Date.now()), raw).then(() => true, () => false);
-      if (!moved) holdLocalRef.current = true;
+      if (unreadable || raw === null || !(await setAside(key, raw, AsyncStorage, Date.now()))) holdLocalRef.current = true;
+      if (raw !== null) setDamagedNote(damagedLine(0, !holdLocalRef.current));
     }
     engineRef.current = SyncEngine.fromSnapshot(parsed.kind === 'ok' ? parsed.snap : raw === null ? null : salvageSnapshot(raw));
     hydratedRef.current = true; // nothing to pull: starters are safe to seed now
@@ -431,6 +477,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setRefusedWhy(tooLong.length > 0 || refusals.length === 0 ? 'too_large' : 'invalid');
       setSyncState(refusals.length > 0 ? 'refused' : 'idle');
       void pullShared();
+      // A sync that left nothing to send: the damaged copies whose every unsent change came out of them are spent.
+      if (damagedLeftRef.current && !holdAccountRef.current.held && !engine.hasPending()) {
+        damagedLeftRef.current = false;
+        const { left } = await dropSpent(snapKey(snapshotOwner(s)), AsyncStorage, savedFrom(engine));
+        if (OPTIONAL) await dropSpent(localKey(), AsyncStorage, async (raw) => adoptedInto(salvageSnapshot(raw).recs, engine.toSnapshot().recs));
+        if (sessionRef.current !== s) return;
+        if (left === 0) setDamagedNote((was) => (was ? DAMAGED_OVER : was));
+      }
     } catch (e) {
       if (sessionRef.current !== s) return;
       // Offline is normal for a local-first app; a dead token is not.
@@ -443,6 +497,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // syncNow()`) AND left the dead session on disk to be restored on the
         // next launch. Clearing memory is what actually signs you out; the
         // disk copy is a cache.
+        // Edits storage refused so far exist in this engine alone: one more try to save them for the next sign-in.
+        if (mineUnsavedRef.current && engine.toSnapshot().dirty.length > 0) await persistNow(snapshotOwner(s));
         await forgetSession();
         clearSession();
         setSessionEnded(true);
@@ -470,12 +526,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // is drawn at once and sent in order; a refusal (sharing ending a moment
   // earlier is a 403, a dead token a 401) takes back that change and every write
   // still queued for the partner and says it was not saved. A lost reply pauses and re-pulls before deciding; the re-read drops rows that are no longer
-  // ours to touch. No retry and nothing stored: see sharedwrites.ts.
+  // ours to touch. No retry (sharedwrites.ts); what was WRITTEN is on this device until their list has it (usekept.ts).
   // `made`: the version it was made on, where that is not the one drawn now. Answers whether it landed.
-  const sharedPut = useCallback(async (rec: AnyRec, made?: AnyRec) => {
-    if (!sessionRef.current || !sharedPartner) return false;
-    return sharedWrites.current!.put(sharedPartner, rec, made);
-  }, [sharedPartner]);
+  const sharedPut = useCallback((rec: AnyRec, made?: AnyRec, words?: SharedWords) => keptHere.put(rec, made, words), [keptHere]);
 
   const syncSoon = useCallback(() => {
     clearTimeout(timers.current.sync);
@@ -543,6 +596,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
     const onStorage = (ev: StorageEvent) => {
       const s = sessionRef.current;
+      if (keptHere.otherTab(ev.key, ev.newValue)) return;
       // Local mode is a store of its own, on the same terms.
       const user = s ? snapshotOwner(s) : localRef.current ? LOCAL_USER : null;
       if (!user || ev.key !== (s ? snapKey(user) : localKey()) || !ev.newValue) return;
@@ -561,7 +615,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [refresh, persistNow, syncSoon]);
+  }, [refresh, persistNow, syncSoon, keptHere]);
+
+  /** The account's cached lists into a fresh engine, and what it kept, at sign-in and launch (snaphold.ts, usekept.ts). */
+  const openAccount = useCallback(async (owner: string) => {
+    const hold = holdAccountRef.current;
+    engineRef.current = await openAccountCache(snapKey(owner), snapRefusedKey(owner), hold);
+    mineUnsavedRef.current = hold.held;
+    damagedLeftRef.current = true;
+    setDamagedNote(hold.damaged ?? null);
+    if (hold.held) setPersistFailed(true);
+    await keptHere.open(owner);
+  }, [keptHere]);
 
   /**
    * The local store, into the account engine now in engineRef
@@ -623,8 +688,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // time, forever, because the bad bytes are still on disk. You could
       // never sign in on that device again. It is a cache; drop it
       // (readCachedSnapshot). A REFUSED read is held, not dropped.
-      engineRef.current = await openAccountCache(snapKey(owner), snapRefusedKey(owner), holdAccountRef.current);
-      if (holdAccountRef.current.held) setPersistFailed(true);
+      await openAccount(owner);
       if (OPTIONAL) await adoptLocal(owner, localSnap, keepLocal);
       hydratedRef.current = engineRef.current.toSnapshot().cursor > 0;
       } catch (e) {
@@ -649,7 +713,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       refresh();
       void syncNow();
     },
-    [refresh, syncNow, adoptLocal, persistNow],
+    [refresh, syncNow, adoptLocal, persistNow, openAccount],
   );
 
   // The suite's folder_shared_color(): the viewer's own recolour override
@@ -686,7 +750,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [recs]);
 
 
+  /**
+   * What a sign-out would lose, asked BEFORE the token is revoked: edits this device could not save (saved and sent if that
+   * works now), and writes to a partner's list with no answer yet, whose words stay here. CalMind's store has the reasoning.
+   */
+  const beforeSignOut = useCallback(async (): Promise<string | null> => {
+    const s = sessionRef.current;
+    const owed = () => (mineUnsavedRef.current ? engineRef.current.toSnapshot().dirty.length : 0);
+    const waiting = () => sharedWrites.current!.unsettled();
+    const name = (unstored: number) => `${owed() ? owedName(engineRef.current.toSnapshot()) : ''}|${unstored}|${waiting()}`;
+    if (!s) return null;
+    let unstored = await keptHere.saveAgain();
+    if (owed() + unstored + waiting() === 0 || wasWarned(signOutToldRef.current, name(unstored), Date.now())) return null;
+    const until = Date.now() + 8_000;
+    void syncNow();
+    while ((syncing.current || waiting() > 0) && sessionRef.current === s && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    // The server ended the session meanwhile: what could be saved was.
+    if (sessionRef.current !== s) return null;
+    await persistNow(snapshotOwner(s));
+    unstored = await keptHere.saveAgain();
+    if (sessionRef.current !== s) return null;
+    const line = signOutLine(owed() + unstored, waiting());
+    if (line) signOutToldRef.current = { owed: name(unstored), at: Date.now() };
+    return line;
+  }, [syncNow, persistNow, keptHere]);
+
   const signOut = useCallback(async () => {
+    if (!sessionRef.current) return; // already ended, by the server
     setSessionEnded(false);
     // Same rule as the 401 path, and this one matters more because it is the
     // deliberate act: pressing Sign out with storage refusing used to throw
@@ -707,17 +797,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     clearTimeout(timers.current.persist);
     clearTimeout(timers.current.sync);
     syncAgain.current = false;
+    keptHere.close();
     if (user) {
       await persistQueue.current;
       // The account is gone on the server; its local cache must not survive
       // sign-out or be restored if the same username is later registered.
       await forgetMealStorage(snapKey(user));
+      await keptHere.forget(user);
       await AsyncStorage.removeItem(snapRefusedKey(user)).catch(() => {});
     }
     await forgetSession();
     clearSession();
     await afterAccount();
-  }, [clearSession, afterAccount]);
+  }, [clearSession, afterAccount, keptHere]);
 
   const setSession = useCallback(async (s: Session) => {
     // Same rule: a refreshed token must reach memory even if the disk will
@@ -767,8 +859,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           // The snapshot is a CACHE of what the server holds. Losing it
           // costs a resync, which the sync below does anyway; one storage
           // refused to read is held instead (snaphold.ts).
-          engineRef.current = await openAccountCache(snapKey(owner), snapRefusedKey(owner), holdAccountRef.current);
-          if (holdAccountRef.current.held) setPersistFailed(true);
+          await openAccount(owner);
           // A local store still on disk beside a session: a sign-in from
           // local mode that did not finish. Finish it (a no-op if it had).
           if (OPTIONAL) await adoptLocal(owner, null, false);
@@ -785,7 +876,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setReady(true);
       }
     })();
-  }, [refresh, syncNow, adoptLocal, enterLocal]);
+  }, [refresh, syncNow, adoptLocal, enterLocal, openAccount]);
 
   // The revive rule, native edition: sync when the app comes back, and every 30s.
   useEffect(() => {
@@ -820,11 +911,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return watchForUpdate(() => engineRef.current.toSnapshot().dirty.length);
   }, [localMode]);
 
+  const partnerTrouble: SharedTrouble = sharedTrouble !== 'unconfirmed' && keptTrouble ? 'kept' : sharedTrouble;
+  const dismissSharedTrouble = useCallback(() => { sharedWrites.current?.dismissTrouble(); keptHere.dismiss(); }, [keptHere]);
+  const saveFailed = persistFailed || keptUnsaved > 0;
+
   // One identity per actual change: a fresh object on every provider render
   // re-rendered every screen that reads the store for state it did not use.
   const value = useMemo<Store>(
-    () => ({ ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, localMode, signInOpen, openSignIn, closeSignIn }),
-    [ready, session, recs, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, localMode, signInOpen, openSignIn, closeSignIn],
+    () => ({ ready, session, recs, syncState, persistFailed: saveFailed, damagedNote, beforeSignOut, refusedLabels, refusedWhy, sharedTrouble: partnerTrouble, dismissSharedTrouble, signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, kept, localMode, signInOpen, openSignIn, closeSignIn }),
+    [ready, session, recs, syncState, saveFailed, damagedNote, beforeSignOut, refusedLabels, refusedWhy, partnerTrouble, dismissSharedTrouble, signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, kept, localMode, signInOpen, openSignIn, closeSignIn],
   );
   return (
     <Ctx.Provider value={value}>

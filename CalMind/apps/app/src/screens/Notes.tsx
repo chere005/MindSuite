@@ -42,6 +42,8 @@ import { NoteAttachments } from '../components/NoteAttachments';
 import { useNotesPane } from '../components/NotesPane';
 import { useListNav, type ListNav } from '../components/listnav';
 import { FROM_CHEF } from '../components/WideListNav';
+import { KeptLine } from '../components/KeptHere';
+import { useSaveOnLeave } from '../usekept';
 import { useWide } from '../components/WideFrame';
 
 // Half, as written, and double — the three a cook actually asks for.
@@ -2094,19 +2096,28 @@ function SharedNotes({ viewKey, partner, openShared, setOpenShared, nav }: {
     if (openShared && live && live !== openShared && !typing && unsent.current?.id !== openShared.id && live.updated >= openShared.updated) setOpenShared(live);
   }, [openShared, live, typing, setOpenShared]);
 
+  const held = () => (unsent.current && unsent.current.id === openShared?.id ? unsent.current : null);
+  /** What the partner changed since `from` is merged with `next`, never written over; a version both wrote stands beside it. `seen`: what the screen showed. */
+  const send = (next: Rec<'note'>, from: Rec<'note'>, seen: Rec<'note'>, left = false) => {
+    if (!left) setOpenShared(next);
+    const at = visit.current;
+    void Promise.all(sharedEdit(next, from, live).map((r) => sharedPut(r, live, r.id === next.id ? { rec: next, from, over: seen, partner } : null))).then((landed) => {
+      if (left || at !== visit.current) return;
+      if (!landed.every(Boolean)) unsent.current = held() ?? from;
+      else if (held()) unsent.current = null;
+    });
+  };
+  // Left with words typed and not saved, by another way than the field: they are saved over the version they were typed into.
+  const before = held();
+  useSaveOnLeave(openShared?.id ?? null, !!openShared && ((sharedBodyEdit && draft !== openShared.payload.body) || !!titleDraft?.trim()), (left) => {
+    if (!openShared) return;
+    const next = { ...openShared, payload: { ...openShared.payload, ...(sharedBodyEdit ? { body: draft } : {}), title: titleDraft?.trim() || openShared.payload.title } };
+    if (JSON.stringify(next) !== JSON.stringify(openShared)) send(next, before ?? (live && live.updated < openShared.updated ? live : openShared), openShared, left);
+  });
+
   if (openShared) {
-    /** What the partner changed since `seen` is merged with `next`, never written over; a version both wrote stands beside it. */
-    const held = () => (unsent.current?.id === openShared.id ? unsent.current : null);
-    const put = (next: Rec<'note'>, seen: Rec<'note'>) => {
-      setOpenShared(next);
-      // Older in the list than here: what shows is my own write, taken back since. It is still to save, over what the list has.
-      const from = held() ?? (live && live.updated < openShared.updated ? live : seen), at = visit.current;
-      void Promise.all(sharedEdit(next, from, live).map((r) => sharedPut(r, live))).then((landed) => {
-        if (at !== visit.current) return;
-        if (!landed.every(Boolean)) unsent.current = held() ?? from;
-        else if (held()) unsent.current = null;
-      });
-    };
+    // Older in the list than here: what shows is my own write, taken back since. It is still to save, over what the list has.
+    const put = (next: Rec<'note'>, seen: Rec<'note'>) => send(next, held() ?? (live && live.updated < openShared.updated ? live : seen), seen);
     const commitBody = () => {
       setSharedBodyEdit(false);
       if (draft !== openShared.payload.body) put({ ...openShared, payload: { ...openShared.payload, body: draft } }, openShared);
@@ -2137,6 +2148,7 @@ function SharedNotes({ viewKey, partner, openShared, setOpenShared, nav }: {
             onSubmitEditing={commitTitle}
           />
           {openShared.payload.date && <Text style={s.sharedDate}>{openShared.payload.date}</Text>}
+          <KeptLine partner={partner} id={openShared.id} />
           {isRecipeNote(openShared.payload) && (
             <View testID="shared-scale-row" style={s.scaleRow}>
               {SCALES.map(([f, label, id]) => (

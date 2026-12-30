@@ -44,6 +44,7 @@ npm run test:deploy     # breaks copies of deploy.sh; no network/SSH/deploy.conf
 npm run test:round      # after export:web: every screen at every display scale, no pixelated rounded corner (-- --quick; needs Playwright, -- --playwright <dir>; AGENTSUITE_DIR; port 8800)
 npm run test:phone      # after export:web: every phone screen at 320/390/430 has no text under 13, cut or overlapping, and 1280 keeps its sizes (-- --shots <dir>; port 8800)
 npm run test:devices    # after export:web: two devices on one account lose nothing, and the Recipe page leaves a note alone; deploy.sh runs it (port 8800)
+npm run test:kept       # after export:web: Sign out names unsaved changes, a refused edit of a partner's recipe and a damaged copy stay on the device until a press (port 8800)
 npm run test:dblclick   # after export:web: a real, held double click on a section's name opens it for renaming (-- --playwright <dir>; port 8800)
 npm -w @calmind/core run test -- --run test/shopping.test.ts
 npm -w @calmind/core run test -- --run -t 'pantry'

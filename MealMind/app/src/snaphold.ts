@@ -23,10 +23,12 @@
  *    bytes, and the retry could merge one account's bytes into the next one's.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SyncEngine } from '@calmind/core';
+import { SyncEngine, salvageSnapshot } from '@calmind/core';
+import { dropSpent, makeRoom } from './damagedcache';
 import { readCachedSnapshot } from './storage';
 
-export type AccountHold = { held: boolean };
+/** `damaged`: the line about damaged bytes met here. `opened`: held damaged bytes whose readable part this engine started from, so it is not merged in twice. */
+export type AccountHold = { held: boolean; damaged?: string; opened?: string };
 
 export const HELD_ERROR = 'held: unread snapshot';
 
@@ -38,6 +40,8 @@ export async function openAccountCache(
 ): Promise<SyncEngine> {
   const read = await readCachedSnapshot(key);
   hold.held = read.unreadable;
+  hold.damaged = read.damaged;
+  hold.opened = read.unreadable ? read.raw : undefined;
   if (read.unreadable) {
     const prior = Number(await AsyncStorage.getItem(refusedKey).catch(() => null)) || 0;
     const count = prior + 1;
@@ -54,14 +58,29 @@ export async function retryHeld(key: string, refusedKey: string, hold: AccountHo
   if (!hold.held) return false;
   const read = await readCachedSnapshot(key);
   if (read.unreadable) return false;
-  if (read.snap) engine.recover(read.snap);
+  if (read.snap && !(read.raw !== undefined && read.raw === hold.opened)) engine.recover(read.snap);
   hold.held = false;
+  hold.damaged = read.damaged ?? hold.damaged;
   await AsyncStorage.removeItem(refusedKey).catch(() => {});
   return true;
 }
 
 export function writeAccountSnapshot(key: string, json: string, hold: AccountHold): Promise<void> {
   return hold.held ? Promise.reject(new Error(HELD_ERROR)) : AsyncStorage.setItem(key, json);
+}
+
+/** The records read out of damaged bytes that `engine` holds, as new or newer. */
+export const savedFrom = (engine: SyncEngine) => async (raw: string): Promise<Set<string>> => {
+  const here = new Map(engine.toSnapshot().recs.map((r) => [r.id, r.updated]));
+  return new Set(salvageSnapshot(raw).recs.filter((r) => (here.get(r.id) ?? -1) >= r.updated).map((r) => r.id));
+};
+
+/** `save`, and once more without the damaged copies nothing is left in when storage refuses it. Rejects as `save` does. */
+export async function saveMakingRoom(key: string, engine: SyncEngine, save: () => Promise<void>): Promise<void> {
+  await save().catch(async (e: unknown) => {
+    const room = await makeRoom(async () => (await dropSpent(key, AsyncStorage, savedFrom(engine))).gone, () => save().then(() => true, () => false), AsyncStorage);
+    if (!room) throw e;
+  });
 }
 
 /**
@@ -85,6 +104,7 @@ export async function persistAccount(
     json = JSON.stringify(engine.toSnapshot());
     onMerged();
   }
-  await writeAccountSnapshot(key, json, hold);
+  if (hold.held) throw new Error(HELD_ERROR);
+  await saveMakingRoom(key, engine, () => writeAccountSnapshot(key, json, hold));
   return { merged };
 }

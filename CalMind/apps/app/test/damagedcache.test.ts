@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { AnyRec } from '@calmind/core';
 import { damagedKey } from '../src/accountmode';
-import { DAMAGED_KEPT, damagedCopies, damagedLine, dropDamaged, dropSpent, isSpent, makeRoom, owedIn, setAside, type Kv } from '../src/damagedcache';
+import { DAMAGED_KEPT, damagedCopies, damagedLine, dropDamaged, dropSpent, isSpent, kindCounts, makeRoom, owedIn, readCopies, setAside, unreadLine, type Kv } from '../src/damagedcache';
 
 const KEY = 'calmind.snapshot.sam@x';
 
@@ -25,13 +26,20 @@ describe('setAside', () => {
     expect(at.size).toBe(1);
   });
 
-  it('is bounded, and drops the oldest only once a newer copy is on disk', async () => {
+  it('is bounded only by the copies that owed nothing, and drops those only once a newer copy is on disk', async () => {
     const { at, kv, refuse } = memory();
-    for (let i = 0; i < DAMAGED_KEPT + 2; i++) await setAside(KEY, `bad ${i}`, kv, 100 + i);
-    expect([...at.values()]).toEqual(Array.from({ length: DAMAGED_KEPT }, (_, i) => `bad ${i + 2}`));
+    const spent = (i: number) => `{"cursor":${i},"dirty":[],"recs":[{{{`;
+    for (let i = 0; i < DAMAGED_KEPT + 2; i++) await setAside(KEY, spent(i), kv, 100 + i);
+    expect([...at.values()]).toEqual(Array.from({ length: DAMAGED_KEPT }, (_, i) => spent(i + 2)));
     refuse.set = true;
     expect(await setAside(KEY, 'one more', kv, 999)).toBeNull();
-    expect(at.size, 'a copy that could not be written costs none of the others').toBe(DAMAGED_KEPT);
+  });
+
+  it('never drops one that may hold an edit nobody read, however many there are', async () => {
+    const { at, kv } = memory();
+    const all = Array.from({ length: DAMAGED_KEPT + 3 }, (_, i) => (i % 2 ? `bad ${i}` : `{"dirty":["r${i}"],"recs":[{{{`));
+    for (const [i, raw] of all.entries()) await setAside(KEY, raw, kv, 100 + i);
+    expect([...at.values()]).toEqual(all);
   });
 
   it('never writes two over each other in one millisecond, and leaves other accounts alone', async () => {
@@ -120,4 +128,25 @@ it('the line says what came back', () => {
   expect(damagedLine()).toBe('The lists saved on this device were damaged. A copy was kept.');
   expect(damagedLine(1)).toContain('1 unsent change was brought back.');
   expect(damagedLine(2)).toContain('2 unsent changes were brought back.');
+});
+
+describe('what a kept copy says', () => {
+  const rec = (id: string, type = 'reminder') => ({ id, type, updated: 1, payload: { text: id } }) as unknown as AnyRec;
+  const salvage = (recs: AnyRec[]) => async () => ({ cursor: 0, recs, dirty: [] });
+  it('names what was unsent, counts what could not be read, and shows the same bytes once', async () => {
+    const { at, kv } = memory();
+    for (const [i, raw] of [owing('a', 'b', 'c'), owing('a', 'b', 'c'), owing(), '{"recs":[{{{'].entries()) at.set(damagedKey(KEY, 10 + i), raw);
+    const got = await readCopies(KEY, kv, salvage([rec('a'), rec('b', 'note'), rec('sent')]));
+    expect(got.map((c) => [c.at, c.keys.length, c.unsent.map((r) => r.id), c.unread])).toEqual([[13, 1, [], null], [12, 1, [], 0], [10, 2, ['a', 'b'], 1]]);
+    expect(got[2]!.raw).toBe(owing('a', 'b', 'c'));
+    expect((await readCopies(KEY, kv, salvage([]), true)).every((c) => c.unread === 0 && c.unsent.length === 0), 'lists this app only reads').toBe(true);
+  });
+  it('in plain words', () => {
+    expect(kindCounts([rec('a'), rec('b'), rec('c', 'note'), rec('d', 'pref'), { ...rec('e'), deleted: true }])).toBe('2 reminders, 1 note, 1 setting');
+    expect(kindCounts([])).toBeNull();
+    expect(unreadLine({ unread: 0 })).toBeNull();
+    expect(unreadLine({ unread: 1 })).toBe('1 unsent change could not be read. It is only in this copy.');
+    expect(unreadLine({ unread: 2 })).toContain('2 unsent changes could not be read');
+    expect(unreadLine({ unread: null })).toContain('could not be read');
+  });
 });

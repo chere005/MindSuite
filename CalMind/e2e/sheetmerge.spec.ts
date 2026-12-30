@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { bearer, enroll, uniqueUser } from './account';
+import { bearer, enroll, expectSignedOut, uniqueUser } from './account';
 import { doubleClick } from './clock';
 import { elsewhere, partnerOf, sync } from './partner';
 import { API, snapshotKey } from './port';
@@ -176,7 +176,17 @@ test("words a partner's list refused stay in the open note whatever they write n
   await expect.poll(theirs, { timeout: 20_000 }).toEqual([['plans (other version)', 'THEIRS'], ['plans', 'MINE again']]);
 });
 
-test("a partner's note left after a refused save starts afresh: opened again it can be deleted, or follows them", async ({ page, browser }) => {
+const no = { status: 403, contentType: 'application/json', body: '{"ok":false,"error":"not sharing"}' };
+/** Settings' line about what is kept, pressed: the window with it. */
+async function openKept(page: Page) {
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Settings', { exact: true }).click();
+  await page.getByTestId('open-kept-here').click();
+  await expect(page.getByTestId('kept-here')).toBeVisible();
+}
+const keptKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('calmind.kept.')));
+
+test("a partner's note left after a refused save starts afresh, and what was typed is kept on this device until it is deleted", async ({ page, browser }) => {
   test.setTimeout(180_000);
   const { token, id, theirs } = await openTheirs(page, browser);
   await page.route(api, (route) => (doing('shared_put')(route.request()) ? route.fulfill({ status: 403, contentType: 'application/json', body: '{"ok":false,"error":"not sharing"}' }) : route.fallback()));
@@ -192,6 +202,7 @@ test("a partner's note left after a refused save starts afresh: opened again it 
   await expect.poll(async () => { await nudge(page); return row.count(); }, { timeout: 45_000, intervals: [1_000] }).toBe(1);
   await row.click();
   await expect(page.getByTestId('shared-note-body')).toContainText('THEIRS');
+  await expect(page.getByTestId('shared-note-kept')).toBeVisible();
   // It follows them again…
   await elsewhere(page, token, id, { body: 'THEIRS, longer' });
   await expect.poll(async () => { await nudge(page); return page.getByTestId('shared-note-body').innerText(); }, { timeout: 45_000, intervals: [1_000] }).toContain('longer');
@@ -199,6 +210,119 @@ test("a partner's note left after a refused save starts afresh: opened again it 
   await page.getByText('Delete', { exact: true }).click();
   await page.getByText('Delete', { exact: true }).click();
   await expect.poll(theirs, { timeout: 20_000 }).toEqual([]);
+  // The words are still here, through a restart, and nothing sends them.
+  await page.reload();
+  await openKept(page);
+  await expect(page.getByTestId('kept-edit')).toContainText('MINE');
+  await page.getByTestId('kept-delete').click();
+  await expect(page.getByTestId('kept-edit')).toHaveCount(1);
+  await page.getByTestId('kept-delete').click();
+  await expect(page.getByTestId('kept-edit')).toHaveCount(0);
+  await expect.poll(() => keptKeys(page)).toEqual([]);
+  expect(await theirs()).toEqual([]);
+});
+
+test('a kept edit is saved to their list at a press, beside what they wrote meanwhile', async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const { token, id, theirs } = await openTheirs(page, browser);
+  await page.route(api, (route) => (doing('shared_put')(route.request()) ? route.fulfill(no) : route.fallback()));
+  await page.getByTestId('shared-note-body').click();
+  await page.getByTestId('shared-note-edit').fill('MINE');
+  const refused = page.waitForResponse((r) => r.status() === 403 && doing('shared_put')(r.request()), { timeout: 15_000 });
+  await page.getByTestId('shared-note-edit').blur();
+  await refused;
+  await page.getByText(/← @/).click();
+  await expect(page.getByTestId('topbar-sync')).toHaveAccessibleName(/partner.*not saved.*kept on this device/i);
+  await page.unroute(api);
+  await elsewhere(page, token, id, { title: 'plans for May', body: 'THEIRS' });
+  const row = page.getByTestId('shared-note-row').filter({ hasText: 'plans for May' });
+  await expect.poll(async () => { await nudge(page); return row.count(); }, { timeout: 45_000, intervals: [1_000] }).toBe(1);
+  await row.click();
+  await page.getByTestId('shared-note-kept').click();
+  await expect(page.getByTestId('kept-edit')).toContainText('MINE');
+  await page.getByTestId('kept-again').click();
+  await expect.poll(theirs, { timeout: 20_000 }).toEqual([['plans for May (other version)', 'THEIRS'], ['plans for May', 'MINE']]);
+  await expect(page.getByTestId('kept-edit')).toHaveCount(0);
+  await expect.poll(() => keptKeys(page)).toEqual([]);
+});
+
+test("the app closed before a partner's list answered: what was typed is kept, and gone once their list has it", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const { theirs } = await openTheirs(page, browser);
+  let reaches = false;
+  await page.route(api, async (route) => {
+    if (!doing('shared_put')(route.request())) return route.fallback();
+    if (reaches) await route.fetch().catch(() => {}); // the server has it; the answer never comes
+  });
+  await page.getByTestId('shared-note-body').click();
+  await page.getByTestId('shared-note-edit').fill('MINE, never answered');
+  // Not even left: the page is closed with the cursor in the words.
+  await page.reload();
+  await openKept(page);
+  await expect(page.getByTestId('kept-edit')).toContainText('MINE, never answered');
+  expect((await theirs()).map((r) => r[1])).toEqual(['first']);
+  // As a note of my own.
+  await page.getByTestId('kept-own').click();
+  await expect(page.getByTestId('kept-edit')).toHaveCount(0);
+  await expect.poll(() => keptKeys(page)).toEqual([]);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('calmind.snapshot.') && v.includes('"plans"')))).toBe(true);
+
+  // The same again, but the server took it in: their list says it, so nothing is kept.
+  await page.getByTestId('tab-notes').click();
+  await page.getByTestId('pick-notes').click();
+  await page.getByTestId(/^pick-shared-/).first().click();
+  await page.getByTestId('shared-note-row').filter({ hasText: 'plans' }).click();
+  reaches = true;
+  await page.getByTestId('shared-note-body').click();
+  await page.getByTestId('shared-note-edit').fill('MINE, taken in');
+  await page.getByTestId('shared-note-edit').blur();
+  await expect.poll(async () => (await theirs()).map((r) => r[1]), { timeout: 20_000 }).toEqual(['MINE, taken in']);
+  expect(await keptKeys(page)).toHaveLength(1);
+  await page.reload();
+  await expect.poll(() => keptKeys(page), { timeout: 20_000 }).toEqual([]);
+});
+
+test('another account on this device never sees what was kept', async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  await openTheirs(page, browser);
+  await page.route(api, (route) => (doing('shared_put')(route.request()) ? route.fulfill(no) : route.fallback()));
+  await page.getByTestId('shared-note-body').click();
+  await page.getByTestId('shared-note-edit').fill('MINE');
+  await page.getByTestId('shared-note-edit').blur();
+  await expect(page.getByTestId('shared-note-kept')).toBeVisible({ timeout: 15_000 });
+  await page.getByText(/← @/).click();
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Sign out', { exact: true }).click();
+  await expectSignedOut(page);
+  expect(await keptKeys(page)).toHaveLength(1);
+  await enroll(page, uniqueUser('sv'));
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Settings', { exact: true }).click();
+  await expect(page.getByTestId('theme-midnight')).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(page.getByTestId('open-kept-here')).toHaveCount(0);
+  await expect(page.getByTestId('topbar-sync')).not.toHaveAccessibleName(/partner/i);
+  expect(await keptKeys(page)).toHaveLength(1);
+});
+
+test("Sign out says when a partner's list has not answered, and what was written stays for the next sign-in", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  await openTheirs(page, browser);
+  await page.route(api, async (route) => { if (!doing('shared_put')(route.request())) await route.fallback(); }); // never answered
+  await page.getByTestId('shared-note-body').click();
+  await page.getByTestId('shared-note-edit').fill('MINE, still out');
+  await page.getByTestId('shared-note-edit').blur();
+  await expect.poll(() => keptKeys(page)).toHaveLength(1);
+  await page.getByText(/← @/).click();
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Sign out', { exact: true }).click();
+  await expect(page.getByTestId('toast')).toHaveText(/^1 change to your partner’s list has no answer yet\. What you wrote is kept on this device/, { timeout: 20_000 });
+  await expect(page.getByTestId('topbar-sync'), 'still signed in').toBeVisible();
+  await page.getByTestId('topbar-sync').click();
+  await page.getByText('Sign out', { exact: true }).click();
+  await expectSignedOut(page);
+  expect(await keptKeys(page)).toHaveLength(1);
 });
 
 test("words whose save is refused only after a partner's note was opened again are still saved with the next change", async ({ page, browser }) => {

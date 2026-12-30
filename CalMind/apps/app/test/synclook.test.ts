@@ -69,3 +69,10 @@ test('a full note storage says so in its own words: no "too long", no 64 KB, no 
   // It never outranks a device that cannot save its own copy.
   expect(syncLook('refused', true, ['Trip photos'], 'storage_full').text).toMatch(/cannot save its copy/);
 });
+
+test('a refused change that is kept on this device says so and where, and is still not saved', () => {
+  const look = syncLook('idle', false, [], 'too_large', 'kept');
+  expect(look.color).toBe('danger');
+  expect(look.text).toMatch(/partner.*not saved.*kept on this device.*Settings/i);
+  expect(syncWord('idle', false, 'kept')).toBe('Not saved');
+});

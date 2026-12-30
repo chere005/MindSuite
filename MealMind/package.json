@@ -21,7 +21,8 @@
     "test:phone": "node tools/phone-text.mjs",
     "test:layout": "node tools/list-layout.mjs",
     "test:dblclick": "node tools/double-click.mjs",
-    "test:devices": "node tools/two-devices.mjs"
+    "test:devices": "node tools/two-devices.mjs",
+    "test:kept": "node tools/kept-edits.mjs"
   },
   "devDependencies": {
     "typescript": "~6.0.3"

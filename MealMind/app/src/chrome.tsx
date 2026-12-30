@@ -8,6 +8,7 @@ import { logout, sharedAccount } from './api';
 import { signInFacts } from './appsignin';
 import { openAccountPage } from './appsignin-browser';
 import { AccountMenu, TopBarFrame, TopBarIconButton, useBarTitleSize, type AccountMenuItem } from './components/SuiteTopBar';
+import { DAMAGED_OVER } from './damagedcache';
 import { useStore } from './store';
 import { T } from './theme';
 import { DrawnGlyph } from './ui';
@@ -34,6 +35,9 @@ function WrappedTitle({ title }: { title: string }) {
   return <Text step={barSize ? 'keep' : undefined} numberOfLines={2} adjustsFontSizeToFit={!barSize || fontScale > 1} maxFontSizeMultiplier={barSize && title.includes(' ') ? Math.max(1, TWO_LINES / (2 * 1.26 * barSize)) : undefined} style={{ color: T.text, fontSize: barSize ?? (width < 350 ? 16 : 24), lineHeight: barSize ? undefined : width < 350 ? 19 : 26, fontWeight: '600' }}>{title}</Text>;
 }
 
+/** The damaged-lists line already shown: every tab has its own top bar. */
+let damagedTold: string | null = null;
+
 export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showCompleted, onToggleCompleted }: {
   title: string;
   wrapTitle?: boolean;
@@ -46,7 +50,7 @@ export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showC
 }) {
   const nav = useNav();
   const { wide } = useWide();
-  const { session, signOut, undoLastDelete, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, localMode, openSignIn } = useStore();
+  const { session, signOut, beforeSignOut, damagedNote, undoLastDelete, syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, localMode, openSignIn } = useStore();
   const publicAccount = session?.publicAccount === true;
   const [sharedSeen, setSharedSeen] = useState(false);
   const shared = !publicAccount && (sharedSeen || sharedAccount(session?.token) || session?.suite === true);
@@ -58,6 +62,13 @@ export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showC
   }, [session?.serverUrl, shared, publicAccount]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const toast = useToast();
+  // Said once when it happens or grows; Settings keeps it on screen, and says there when it is over.
+  useEffect(() => {
+    if (!damagedNote) damagedTold = null;
+    if (!damagedNote || damagedNote === damagedTold || damagedNote === DAMAGED_OVER) return;
+    damagedTold = damagedNote;
+    toast(damagedNote, 6_000);
+  }, [damagedNote, toast]);
   const look = syncLook(syncState, persistFailed, refusedLabels, refusedWhy, sharedTrouble, localMode);
   const colors = { background: T.bg, surface: T.surface, line: T.line, text: T.text, dim: T.dim, accent: T.accent };
   const accountItems: AccountMenuItem[] = [
@@ -74,7 +85,13 @@ export function TopBar({ title, wrapTitle, controls, picker, copyMarkdown, showC
       void Clipboard.setStringAsync(copyMarkdown()).then(() => toast('Copied as Markdown')).catch(() => toast('Could not copy'));
     } }] : []),
     ...(onToggleCompleted ? [{ key: 'completed', label: 'Show completed', testID: 'menu-completed', checked: !!showCompleted, onPress: onToggleCompleted }] : []),
-    { key: 'signout', label: SIGN_OUT, onPress: async () => { if (session) void logout(session); await signOut(); } },
+    { key: 'signout', label: SIGN_OUT, onPress: async () => {
+      // Edits only this window holds are named first; pressed again soon after, it leaves without them.
+      const lost = await beforeSignOut();
+      if (lost) { toast(lost, 6_000); return; }
+      if (session) void logout(session);
+      await signOut();
+    } },
   ];
   // Local mode (account-optional builds, no account): no account page and no
   // sign-out; Sign in instead.

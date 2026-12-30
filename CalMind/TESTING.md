@@ -1045,6 +1045,19 @@ that date's reply, replies for a date no longer selected ignored in any order, a
 are drawn inside the delay and reach the owner, a forced 403 is taken back and the dot says the partner's change was not saved. A lost write reply (including a 5xx after applying it) pauses dependent writes and stays unconfirmed until a pull sent after the loss lands: a confirmed row resumes the queue without retrying, an absent write takes it back, and a failed pull or ended share cannot claim it was not saved. After a partner becomes unreadable, writes acknowledged or refused for another partner cannot settle the original lost reply; that warning lasts until sign-out/reset (two timing cases, before and after the loss). The browser case applies a real partner write then drops its response and checks that no false refusal or retry appears; a separate outage of both partner routes remains unconfirmed through own-list sync. Own-note status ignores partner failures, and refused-note status has space beside the section chip at 320 and 390 pixels. The retry case of
 `e2e/meetavail.spec.ts` fails a day's `meetreq_day` read, asserts the hours stay empty and that tapping the day reads again.
 
+## apps/app — what is kept on this device (`keptedits.test.ts`, `damagedcache.test.ts`, `signoutwarn.test.ts`; `e2e/sheetmerge.spec.ts`, `e2e/corruptboot.spec.ts`, `e2e/signout.spec.ts`; MealMind's `tools/kept-edits.mjs`)
+
+The unit files (the same bytes in both apps) hold the store of a partner's unsaved writes to: written, and nothing else,
+is kept; on disk before `made()` returns; gone once it landed or their list says it; one entry for several edits, with
+the latest words and the earliest version, and another for words typed into the note opened afresh; entries of a later
+version neither shown nor deleted; another account's never seen; two tabs never dropping each other's; storage that
+refuses said, and tried again. In a browser: a refused edit left behind is read again after a reload and goes only at a
+second press; saved again, it stands beside what the partner wrote meanwhile; the page closed with the cursor in the
+words keeps them, and keeps nothing when the server had taken them in; the next account signed in here sees none of it.
+A damaged copy says how many unsent changes could not be read, is saved as a file with the exact bytes, and is deleted at
+the second press. `kept-edits.mjs` does the same for MealMind, with its sign-out warning and the last save before a
+session the server ended is dropped.
+
 ## server/ — the API contract (PHP over real HTTP)
 
 `server/tools/test.php` checks all seven days of meeting starts, rejection

@@ -6,8 +6,12 @@
  * still be read of them opens (core's salvageSnapshot), and when they cannot be kept the caller holds every write to
  * that key, exactly as for a read storage refused.
  *
+ * A copy goes on its own only when nothing in it is still owed (isSpent). One that may hold an edit nobody read goes at
+ * the person's press, in the window that says what it holds (readCopies, KeptHere.tsx).
+ *
  * Storage is passed in, so all of it is tested without a device.
  */
+import type { AnyRec, Snapshot } from '@calmind/core';
 import { damagedKey } from './accountmode';
 
 export type Kv = {
@@ -17,7 +21,7 @@ export type Kv = {
   getAllKeys: () => Promise<readonly string[]>;
 };
 
-/** How many damaged copies of one key are kept. The oldest goes only after a newer one is written, never the last. */
+/** Past this many copies of one key, those that owed nothing go, the oldest first and only after a newer one is written. */
 export const DAMAGED_KEPT = 3;
 
 /** The damaged copies of $key, oldest first. */
@@ -56,9 +60,7 @@ export async function setAside(key: string, raw: string, kv: Kv, now: number): P
       for (const k of spent) await kv.removeItem(k);
       await kv.setItem(copy, raw);
     });
-    // One that owed nothing goes before one that did.
-    const oldest = [...spent, ...had.filter((k) => !spent.includes(k))];
-    for (const old of oldest.slice(0, Math.max(0, had.length + 1 - DAMAGED_KEPT))) await kv.removeItem(old).catch(() => {});
+    for (const old of spent.slice(0, Math.max(0, had.length + 1 - DAMAGED_KEPT))) await kv.removeItem(old).catch(() => {});
     return copy;
   } catch {
     return null;
@@ -106,6 +108,49 @@ export async function makeRoom(drop: () => Promise<[key: string, raw: string][]>
   if (await save()) return true;
   for (const [k, raw] of gone) await kv.setItem(k, raw).catch(() => {});
   return false;
+}
+
+/** A damaged copy as the window shows it. */
+export type CopyRead = {
+  /** Its key, and those of any other copy of the same bytes. */
+  keys: string[];
+  at: number;
+  raw: string;
+  recs: AnyRec[];
+  /** What was not sent when the bytes were damaged and could be read: it is back in the lists. */
+  unsent: AnyRec[];
+  /** How many unsent records could not be read; null where which they were cannot be read either. */
+  unread: number | null;
+};
+
+/** The copies of $key, newest first. `readOnly`: this app never writes in those lists, so nothing in them was unsent. Rejects when storage does. */
+export async function readCopies(key: string, kv: Kv, salvage: (raw: string) => Promise<Snapshot> | Snapshot, readOnly = false): Promise<CopyRead[]> {
+  const out: CopyRead[] = [];
+  for (const k of await damagedCopies(key, kv)) {
+    const raw = await kv.getItem(k);
+    if (raw === null) continue;
+    const same = out.find((c) => c.raw === raw);
+    if (same) { same.keys.push(k); continue; }
+    const { recs } = await salvage(raw), owed = readOnly ? [] : owedIn(raw);
+    const unsent = recs.filter((r) => owed?.includes(r.id));
+    out.push({ keys: [k], at: Number(k.slice(k.lastIndexOf('.') + 1)), raw, recs, unsent, unread: owed && new Set(owed).size - unsent.length });
+  }
+  return out.reverse();
+}
+
+const KINDS: Partial<Record<AnyRec['type'], string>> = { reminder: 'reminder', note: 'note', event: 'event', habit: 'habit', folder: 'folder', section: 'section', calendar: 'calendar' };
+/** What a copy holds, by kind: "3 reminders, 1 note". Null when nothing could be read. */
+export function kindCounts(recs: AnyRec[]): string | null {
+  const n = new Map<string, number>();
+  for (const r of recs) if (!r.deleted) n.set(KINDS[r.type] ?? 'setting', (n.get(KINDS[r.type] ?? 'setting') ?? 0) + 1);
+  return n.size ? [...n].sort(([a], [b]) => +(a === 'setting') - +(b === 'setting')).map(([kind, count]) => `${count} ${kind}${count === 1 ? '' : 's'}`).join(', ') : null;
+}
+
+/** The plain answer to "may I delete it": what in it could not be read. Null when nothing was missed. */
+export function unreadLine({ unread }: Pick<CopyRead, 'unread'>): string | null {
+  if (unread === 0) return null;
+  if (unread === null) return 'Which changes were not sent could not be read. Some may be only in this copy.';
+  return `${unread} unsent change${unread === 1 ? '' : 's'} could not be read. ${unread === 1 ? 'It is' : 'They are'} only in this copy.`;
 }
 
 /** Every damaged copy of $key: for an account that is gone. */

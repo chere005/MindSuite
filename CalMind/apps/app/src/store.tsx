@@ -23,7 +23,8 @@ import { accountOptional, localSnapshotKey, snapshotKey, snapshotOwner } from '.
 import { checkDocumentNote, checkInlineNote, copyNoteAttachments, decodeNoteSnapshot, documentNoteForSync, documentSyncTransport, exportNoteAttachments, hydrateDocumentNote, NoteSnapshotHeld, noteDocumentsAvailable, repairRestoredNote, saveNoteSnapshot, type ExportedAttachment } from './noteDocuments';
 import { deleteNoteParts } from './notePartCache';
 import { DAMAGED_OVER, damagedCopies, damagedLine, dropDamaged, dropSpent, isSpent, makeRoom, owedIn, setAside } from './damagedcache';
-import { owedName, wasWarned } from './signoutwarn';
+import { owedName, signOutLine, wasWarned } from './signoutwarn';
+import { useKept, type Kept, type SharedWords } from './usekept';
 
 /**
  * Storage is per-INSTANCE, because on the web it is per-ORIGIN and prod, test
@@ -263,7 +264,7 @@ type Store = {
   refusedWhy: RefusalKind;
   /** Notes refused because the account's note storage is full (not too long): the editor says so where the note is. */
   storageFullIds: string[];
-  /** A known refusal, or a lost reply still awaiting reconciliation; see sharedwrites.ts. */
+  /** A known refusal (with what was written kept here, or not), or a lost reply still awaiting reconciliation; see sharedwrites.ts. */
   sharedTrouble: SharedTrouble;
   dismissSharedTrouble: () => void;
   signIn: (s: Session) => Promise<void>;
@@ -287,7 +288,10 @@ type Store = {
   sharedRecs: AnyRec[];
   /** Those two, for core: `pulled` once the server has answered, until when a shared folder may only be late. */
   shared: Shared;
-  sharedPut: (rec: AnyRec, made?: AnyRec) => Promise<boolean>;
+  /** `words`: what the person wrote in it, kept on this device until their list has it; null for a tick, left out where it is `rec`. */
+  sharedPut: (rec: AnyRec, made?: AnyRec, words?: SharedWords) => Promise<boolean>;
+  /** What is on this device only, and what can be done with it (components/KeptHere.tsx). */
+  kept: Kept;
   /** MealMind's records — the same account's `chef` space, see CHEF_SPACE.
    *  Drawn by Notes under the chef's hat, READ-ONLY: there is no write path
    *  into that space from here (the owner, 2026-09-15: "disable editing MealMind
@@ -572,7 +576,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       {
         onView: setSharedRaw,
-        onPulled: ({ partners: p, partner }) => {
+        onPulled: ({ partners: p, partner, records }) => {
+          keptHere.pulled(partner, records);
           setPartners(p);
           setSharedPartner(partner);
           setSharedPulled(true);
@@ -580,13 +585,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Partner writes are never retried. A known refusal is kept until dismissed, a later acknowledgement or reset;
         // a lost reply stays unconfirmed until a later pull can determine whether the write landed.
         onTrouble: () => setSharedTrouble(true),
-        onRecovered: () => setSharedTrouble(false),
+        onRecovered: () => { setSharedTrouble(false); keptHere.recovered(); },
         onUnconfirmed: () => setSharedTrouble('unconfirmed'),
       },
     );
   }
 
   const pullShared = useCallback(() => sharedWrites.current!.pull(), []);
+
+  // Writes to the partner's lists nobody has yet, and the damaged copies: both only on this device (usekept.ts).
+  const { api: keptHere, kept, trouble: keptTrouble, unsaved: keptUnsaved } = useKept<PartnerBadge>({
+    prefix: 'calmind', tag: instanceTag(),
+    signedIn: () => sessionRef.current !== null,
+    writes: () => sharedWrites.current!,
+    places: () => {
+      const user = ownerRef.current;
+      if (user === null) return [];
+      if (user === LOCAL_USER) return [{ key: localKey(), what: 'local', salvage: (raw) => salvaged(localKey(), raw) }];
+      return [{ key: snapKey(user), what: 'own', salvage: (raw) => salvaged(snapKey(user), raw) }, { key: chefSnapKey(user), what: 'recipes', salvage: salvageSnapshot }];
+    },
+    recs: () => engineRef.current.all(),
+    putOwn: async (rec) => {
+      const user = ownerRef.current;
+      if (user === null) return false;
+      mutateRef.current?.((e) => e.put(rec));
+      await persistNow(user);
+      return ownerRef.current === user && !mineUnsavedRef.current;
+    },
+  });
 
   /**
    * Everything that has to let go when there is no longer a session — whether
@@ -613,12 +639,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPartners([]);
     setSharedPartner(null);
     setSharedPulled(false);
+    keptHere.close(); // what it kept stays on disk for this account's next sign-in
     sharedWrites.current?.reset();
     // Whatever a sign-in from local mode left to finish belonged to that account.
     pendingFoldRef.current = null;
     pendingLocalClearRef.current = false;
     applyTheme('midnight'); // the login page always renders midnight
-  }, []);
+  }, [keptHere]);
 
   /**
    * Open the LOCAL store (account-optional builds only): at launch with no
@@ -845,12 +872,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // earlier is a 403, a dead token a 401) takes back that change and every write
   // still queued for the partner and says it was not saved. A lost reply pauses the queue and re-pulls before deciding.
   // The re-read also drops rows that are no longer
-  // ours to touch. No retry and nothing stored: see sharedwrites.ts.
+  // ours to touch. No retry (sharedwrites.ts); what was WRITTEN is on this device until their list has it (usekept.ts).
   // `made`: the version it was made on, where that is not the one drawn now. Answers whether it landed.
-  const sharedPut = useCallback(async (rec: AnyRec, made?: AnyRec) => {
-    if (!sessionRef.current || !sharedPartner) return false;
-    return sharedWrites.current!.put(sharedPartner, rec, made);
-  }, [sharedPartner]);
+  const sharedPut = useCallback((rec: AnyRec, made?: AnyRec, words?: SharedWords) => keptHere.put(rec, made, words), [keptHere]);
 
   const syncSoon = useCallback(() => {
     clearTimeout(timers.current.sync);
@@ -988,6 +1012,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
     const onStorage = async (ev: StorageEvent) => {
       const s = sessionRef.current;
+      if (keptHere.otherTab(ev.key, ev.newValue)) return;
       // Local mode is a store of its own, on the same terms (no MealMind space).
       // TODO(local mode): a second tab still in local mode after this one
       // signed in writes the local key back; the next sign-in merges it again
@@ -1018,7 +1043,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [refresh, persistNow, syncSoon]);
+  }, [refresh, persistNow, syncSoon, keptHere]);
 
   /**
    * The account's cached snapshots into fresh engines, at sign-in and launch.
@@ -1046,9 +1071,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     damagedLeftRef.current = true;
     mineUnsavedRef.current = mine.unreadable;
     setDamagedNote(mine.damaged ?? chef.damaged);
+    await keptHere.open(owner);
     // The cache is as fresh as the sync that last landed for this account, in any earlier launch.
     syncedAtRef.current = Number(await AsyncStorage.getItem(syncedAtKey(owner)).catch(() => null)) || null;
-  }, []);
+  }, [keptHere]);
 
   /**
    * The local store, into the account engine now in engineRef
@@ -1172,23 +1198,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * and the sign-out ends them: save and send them if that works now, and say
    * how many are left if not. Asked BEFORE the token is revoked. Pressed again
    * soon after being told, with nothing changed, it goes ahead (signoutwarn.ts).
+   *
+   * Writes to a partner's list are waited for the same way, and those still
+   * without an answer named: their words stay on this device (usekept.ts). One
+   * this device could not store is lost like an edit it could not save.
    */
   const beforeSignOut = useCallback(async (): Promise<string | null> => {
     const s = sessionRef.current;
-    const owed = () => engineRef.current.toSnapshot().dirty.length;
-    const told = () => wasWarned(signOutToldRef.current, owedName(engineRef.current.toSnapshot()), Date.now());
-    if (!s || !mineUnsavedRef.current || owed() === 0 || told()) return null;
+    const owed = () => (mineUnsavedRef.current ? engineRef.current.toSnapshot().dirty.length : 0);
+    const waiting = () => sharedWrites.current!.unsettled();
+    const name = (unstored: number) => `${owed() ? owedName(engineRef.current.toSnapshot()) : ''}|${unstored}|${waiting()}`;
+    if (!s) return null;
+    let unstored = await keptHere.saveAgain();
+    if (owed() + unstored + waiting() === 0 || wasWarned(signOutToldRef.current, name(unstored), Date.now())) return null;
     const until = Date.now() + 8_000;
     void syncNow(); // or one already on its way, which this asks to run once more
-    while (syncing.current && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    while ((syncing.current || waiting() > 0) && sessionRef.current === s && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
     // The server ended the session meanwhile: what could be saved was, and the engine here now is an empty one.
     if (sessionRef.current !== s) return null;
     await persistNow(snapshotOwner(s));
-    const n = owed();
-    if (sessionRef.current !== s || !mineUnsavedRef.current || n === 0) return null;
-    signOutToldRef.current = { owed: owedName(engineRef.current.toSnapshot()), at: Date.now() };
-    return `${n} change${n === 1 ? ' is' : 's are'} not saved or sent. Sign out again to lose ${n === 1 ? 'it' : 'them'}.`;
-  }, [syncNow, persistNow]);
+    unstored = await keptHere.saveAgain();
+    if (sessionRef.current !== s) return null;
+    const line = signOutLine(owed() + unstored, waiting());
+    if (line) signOutToldRef.current = { owed: name(unstored), at: Date.now() };
+    return line;
+  }, [syncNow, persistNow, keptHere]);
 
   const signOut = useCallback(async () => {
     if (!sessionRef.current) return; // already ended, by the server
@@ -1221,6 +1255,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     sessionRef.current = null;
     clearTimeout(timers.current.persist);
     clearTimeout(timers.current.sync);
+    keptHere.close();
     if (user) {
       await persistQueue.current;
       // These are this account's local caches. The caller invokes this only
@@ -1231,13 +1266,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         AsyncStorage.removeItem(chefSnapKey(user)).catch(() => {}),
         dropDamaged(snapKey(user), AsyncStorage),
         dropDamaged(chefSnapKey(user), AsyncStorage),
+        keptHere.forget(user),
         AsyncStorage.removeItem(snapRefusedKey(user)).catch(() => {}),
       ]);
     }
     await forgetSession();
     clearSession();
     await afterAccount();
-  }, [clearSession, afterAccount]);
+  }, [clearSession, afterAccount, keptHere]);
 
   const setSession = useCallback(async (s: Session) => {
     // Same rule: a refreshed token must reach memory even if the disk will
@@ -1523,8 +1559,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     pushWatchList(engineRef.current.all(), sharedForWatch.current);
   }, [sharedRecs, sharedPartner, sharedPartnerLabel]);
 
+  const partnerTrouble: SharedTrouble = sharedTrouble !== 'unconfirmed' && keptTrouble ? 'kept' : sharedTrouble;
+  const dismissSharedTrouble = useCallback(() => { sharedWrites.current?.dismissTrouble(); keptHere.dismiss(); }, [keptHere]);
+
   return (
-    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed, damagedNote, beforeSignOut, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble, dismissSharedTrouble: () => sharedWrites.current?.dismissTrouble(), signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
+    <Ctx.Provider value={{ ready, hydrated, session, recs, syncState, persistFailed: persistFailed || keptUnsaved > 0, damagedNote, beforeSignOut, refusedLabels, refusedNotes, refusedWhy, storageFullIds, sharedTrouble: partnerTrouble, dismissSharedTrouble, signIn, signOut, sessionEnded, clearDeletedAccount, setSession, mutate, syncNow, undoLastDelete, partners, sharedPartner, sharedPartnerLabel, sharedRecs, shared, sharedPut, kept, chefRecs, localMode, signInOpen, openSignIn, closeSignIn, noteDocumentScope: session ? snapKey(snapshotOwner(session)) : localKey(), exportAttachments: () => exportNoteAttachments(session ? snapKey(snapshotOwner(session)) : localKey(), recs, session ?? undefined) }}>
       {children}
     </Ctx.Provider>
   );

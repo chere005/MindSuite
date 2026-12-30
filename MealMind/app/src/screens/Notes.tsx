@@ -17,6 +17,8 @@ import { Text, TextInput, usePhoneText } from '../Typography';
 import { CheckMark } from '../components/CheckMark';
 import { LONG_PRESS_MS, defaultNoteTitle, looksLikeDefaultNoteTitle, deleteSection, renameSection, byRecOrd, findVariant, ingredientParts, isRecipeNote, joinRecipeBody, liveSections, recipeSections, richLines, scaleRecipeBody, splitRecipeBody, variantBody, duplicateItem, prefsPut, moveNote, moveSection, moveSectionEmptyingFolder, newId, nowStr, ordBetween, parseWhenFromText, todayStr, type Rec, type RecipeVariant, recipeStillToBuy, sharedEdit } from '@calmind/core';
 import * as Clipboard from 'expo-clipboard';
+import { KeptLine } from '../components/KeptHere';
+import { useSaveOnLeave } from '../usekept';
 import { useStore } from '../store';
 import { UnitBadge } from '../components/IngredientBadge';
 import { RichText } from '../components/RichText';
@@ -1860,23 +1862,29 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
   const visit = useRef(0), opened = useRef<string | null>(null);
   if (opened.current !== (openShared?.id ?? null)) { opened.current = openShared?.id ?? null; unsent.current = null; visit.current++; }
 
+  const live = openShared ? sharedRecs.find((r): r is Rec<'note'> => r.type === 'note' && r.id === openShared.id) : undefined;
+  const held = () => (unsent.current && unsent.current.id === openShared?.id ? unsent.current : null);
+  const before = held();
+  /** Save what is typed. What the partner changed since it was opened is merged with it, never written over; a version both wrote stands beside it. */
+  const saveBody = (left = false) => {
+    if (!openShared || draft === openShared.payload.body) return;
+    const next = { ...openShared, payload: { ...openShared.payload, body: draft } };
+    if (!left) setOpenShared(next);
+    // Older in the list than here: what shows is my own write, taken back since. It is still to save, over what the list has.
+    const from = (left ? before : held()) ?? (live && live.updated < openShared.updated ? live : openShared), at = visit.current;
+    void Promise.all(sharedEdit(next, from, live).map((r) => sharedPut(r, live, r.id === next.id ? { rec: next, from, over: openShared, partner } : null))).then((landed) => {
+      if (left || at !== visit.current) return;
+      if (!landed.every(Boolean)) unsent.current = held() ?? from;
+      else if (held()) unsent.current = null;
+    });
+  };
+  // Left with words typed and not saved, by another way than the field: they are saved over the version they were typed into.
+  useSaveOnLeave(openShared?.id ?? null, !!openShared && sharedBodyEdit && draft !== openShared.payload.body, saveBody);
+
   if (openShared) {
     const commitBody = () => {
       setSharedBodyEdit(false);
-      if (draft !== openShared.payload.body) {
-        const next = { ...openShared, payload: { ...openShared.payload, body: draft } };
-        setOpenShared(next);
-        // What the partner changed since it was opened is merged with it, never written over; a version both wrote stands beside it.
-        const live = sharedRecs.find((r): r is Rec<'note'> => r.type === 'note' && r.id === next.id);
-        const held = () => (unsent.current?.id === next.id ? unsent.current : null);
-        // Older in the list than here: what shows is my own write, taken back since. It is still to save, over what the list has.
-        const from = held() ?? (live && live.updated < openShared.updated ? live : openShared), at = visit.current;
-        void Promise.all(sharedEdit(next, from, live).map((r) => sharedPut(r, live))).then((landed) => {
-          if (at !== visit.current) return;
-          if (!landed.every(Boolean)) unsent.current = held() ?? from;
-          else if (held()) unsent.current = null;
-        });
-      }
+      saveBody();
     };
     return (
       <View style={s.page}>
@@ -1888,6 +1896,7 @@ function SharedNotes({ viewKey, partner }: { viewKey: string; partner: string })
         <Scroll contentContainerStyle={s.editor}>
           <Text style={s.sharedTitle}>{openShared.payload.title}</Text>
           {openShared.payload.date && <Text style={s.sharedDate}>{openShared.payload.date}</Text>}
+          <KeptLine partner={partner} id={openShared.id} />
           {isRecipeNote(openShared.payload) && (
             <View testID="shared-scale-row" style={s.scaleRow}>
               {SCALES.map(([f, label, id]) => (

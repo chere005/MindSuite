@@ -535,7 +535,11 @@ export function ItemEditor({
         };
       }
     }
-    if (toShared) sharedEdit(out, live ? began(out, live) : out, sharedRec ? live : undefined).forEach((r) => void sharedPut(r, live));
+    if (toShared) {
+      const seen = live ? began(out, live) : undefined;
+      // The words are what this form says; a copy made of the partner's version is theirs still.
+      sharedEdit(out, seen ?? out, sharedRec ? live : undefined).forEach((r) => void sharedPut(r, live, r.id === out.id ? { rec: out, from: sharedRec ? seen : undefined } : null));
+    }
     else mutate((e) => { if (live) e.edit(out, began(out, live)); else e.put(out); });
     onSaved?.(id, kind);
     onClose();
