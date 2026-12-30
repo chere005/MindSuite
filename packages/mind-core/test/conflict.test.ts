@@ -365,6 +365,19 @@ describe('a snapshot read late (SyncEngine.recover)', () => {
     await settle(sv, late, b);
     expect(notes(b).map((n) => n.payload.body).sort()).toEqual(['from B', 'm', 'unsent on A']);
   });
+
+  it('an unsent delete in it, whatever its stamp, does not take what was written since', async () => {
+    const { sv, a, b } = await pair(note('n'));
+    a.put({ ...a.get('n')!, deleted: true } as AnyRec, 9000);
+    const held = a.toSnapshot();
+    change<'note'>(b, 'n', { body: 'from B' }, 5000);
+    await b.sync(sv.sync);
+    const late = new SyncEngine();
+    await late.sync(sv.sync);
+    late.recover(held);
+    await settle(sv, late, b);
+    for (const e of [late, b]) expect(notes(e).map((n) => n.payload.body)).toEqual(['from B']);
+  });
 });
 
 describe('two tabs of one browser, and a phone', () => {

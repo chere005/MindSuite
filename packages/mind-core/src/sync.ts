@@ -495,10 +495,10 @@ export class SyncEngine {
   /**
    * A snapshot of this account that could not be read at launch, read at last. This engine has synced and been used
    * meanwhile, so an unsent edit in there is not simply older than what is here: it is merged as another device's
-   * would be. The rest folds in as mergeSnapshot has it.
+   * would be. The rest folds in as mergeSnapshot has it, never one merged here: its stamp may be the later one.
    */
   recover(s: Snapshot): void {
-    const unsent = new Set(s.dirty);
+    const unsent = new Set(s.dirty), merged = new Set<string>();
     const bases = new Map((s.base ?? []).map((r) => [r.id, r]));
     for (const held of s.recs) {
       const cur = this.recs.get(held.id);
@@ -510,8 +510,9 @@ export class SyncEngine {
       const { rec, lost } = mergeRecords(bases.get(held.id), held, cur);
       if (lost) this.keep(lost, rec);
       if (!sameRecord(rec, cur)) this.put(rec);
+      merged.add(held.id);
     }
-    this.mergeSnapshot(s);
+    this.mergeSnapshot({ ...s, recs: s.recs.filter((r) => !merged.has(r.id)) });
   }
 
   toSnapshot(): Snapshot {
