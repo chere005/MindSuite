@@ -4,7 +4,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useStat
 import { Keyboard, ScrollView, View, type GestureResponderEvent } from 'react-native';
 import { TextInput } from '../../Typography';
 import {
-  CAPS, SCHEDULE_ROWS, alldayCells, alldayStrip, blankThirds, calmindCells, counter, dayView, eventCells, findEventOverlap, fitNewEntry, freeSpanNear, itemColor, moveAim, moveEvent,
+  CAPS, SCHEDULE_ROWS, alldayCells, alldayStrip, blankAim, blankThirds, calmindCells, counter, dayView, eventCells, findEventOverlap, fitNewEntry, freeSpanNear, itemColor, moveAim, moveEvent,
   newOwners, resizeBoundary, resizeEvent, shiftPeriod, slotStart, stepAim, stepEvent, textLimit, todoEntry,
   type BoundaryResize, type EventCell, type HandleEdge, type Lane, type Owners, type ScheduleEvent,
 } from '@planmind/core';
@@ -365,15 +365,15 @@ export function ScheduleSection() {
   }
   /**
    * Where a tap on a slot starts a new entry: the precise hit time (core slotStart) and the half-hour placement core gives an entry there. With
-   * two lanes and the Both view, the width is cut in thirds: the outer ones are the lanes, the middle one an entry for both of us.
+   * the Both view, the width of the two people's lanes is cut in thirds (core blankAim, as a blank to-do line): the outer ones are the lanes,
+   * the middle one an entry for both of us. A list on top has its own lane beside them.
    */
   function landing(laneIndex: number, hour: number, x: number, y: number) {
     const lane = ctx.lanes[laneIndex];
     const grid = lanesRect.get();
     if (!lane || !grid || !size.height) { return null; }
-    const wide = ctx.lanes.length === 2 && newOwners(ctx.selection, ctx.lists, ctx.settings).owners.length === 2;
     const across = grid.width ? (x - grid.left) / grid.width : 0;
-    const linked = wide && across >= 1 / 3 && across < 2 / 3;
+    const linked = blankAim(ctx.selection, ctx.lists, ctx.settings, ctx.lanes, across).side === 'both';
     const { owners, color } = linked ? newOwners(ctx.selection, ctx.lists, ctx.settings) : newOwners(ctx.selection, ctx.lists, ctx.settings, lane.listId);
     const hourH = grid.height / HOURS, row = (CAPS.eventStartMin + hour * 60 - win.from) / 60;
     const fraction = hourH ? (y - (grid.top + row * hourH)) / hourH : 0;

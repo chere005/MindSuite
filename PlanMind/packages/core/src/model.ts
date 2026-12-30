@@ -447,7 +447,7 @@ export type ListCaps = { todosOpen: Counter };
 export type NewOwners = { owners: Owners; color: ColorKey };
 /**
  * What a pointer on a blank line (a to-do slot) would make. `side` is the third it is in when the Both view cuts the line in thirds
- * (`left` the left lane's, `both` one linked item, `right` the right lane's); `only` where there are no thirds (one list shown, or more
+ * (`left` the left lane's, `both` one linked item over the first two columns, `right` the right lane's); `only` where there are no thirds (one list shown, or more
  * lanes than the two people) and the line is for whoever the top picker says. With two or more lanes that are not the Both thirds
  * the line is cut into one equal column per lane (`lane`: the column, `lanes`: how many).
  */
@@ -550,11 +550,18 @@ export interface CoreFunctions {
    */
   blankThirds(sel: Selection, lists: readonly ListRecord[], settings: Settings, lanes: readonly Lane[]): boolean;
   /**
+   * Whether a pointer can make something for both people: the Both view, whose first two lanes are the two people, with or without
+   * lists on top. The two people's columns are cut in thirds, whatever else is shown beside them (the owner,
+   * 2026-12-30: the line in between must still make something for both when a third planner is showing).
+   */
+  blankBoth(sel: Selection, lists: readonly ListRecord[], settings: Settings, lanes: readonly Lane[]): boolean;
+  /**
    * Whom a pointer `across` a blank to-do line (0 at its left edge, 1 at its right) makes a to-do for, the one decision the click and the
    * hover ghost both ask. With thirds: the left third is the left lane (the signed-in person), the middle third one linked to-do for both
    * (settings.bothColor), the right third the right lane; `both` forces the middle (Shift on a click, the hidden button). Without thirds
    * it is newOwners alone, whatever `across` is, except that two or more lanes (not the thirds) are equal columns, `lane` = floor(across * lanes)
-   * clamped, the lane's own list; no position (NaN) is newOwners alone.
+   * clamped, the lane's own list; no position (NaN) is newOwners alone. Both with a list on top (blankBoth) is such columns too, but the
+   * middle third of the two people's pair of columns is `both`, and `both` forces that anywhere on the pair.
    */
   blankAim(sel: Selection, lists: readonly ListRecord[], settings: Settings, lanes: readonly Lane[], across: number, both?: boolean): BlankAim;
   /**

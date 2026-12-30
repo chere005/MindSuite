@@ -1,7 +1,7 @@
 import { RING } from '../ring';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { blankAim, blankThirds, newOwners, type BlankAim, type ColorKey } from '@planmind/core';
+import { blankAim, blankBoth, newOwners, type BlankAim, type ColorKey } from '@planmind/core';
 import { tone } from '../colors';
 import type { PanelContext } from '../store';
 import { themed } from '../theme';
@@ -14,7 +14,7 @@ import { shellStyles } from '../shell/Shell';
  * (the signed-in one), the middle third one linked to-do for both, the right third the right lane's person. A pointer sees the cell a click
  * will make, in that owner's color (the hover ghost, `.day-cell.day-newcell.todo-newcell`); a finger has no hover and just taps. Where one
  * list is shown there are no thirds: the line is that list's. Two or more lanes that are not the thirds (a list on top) cut it into one
- * equal column per lane, each that lane's list. The click and the ghost both ask core `blankAim`, so they cannot disagree.
+ * equal column per lane, each that lane's list, and in Both the middle third of the two people's columns is still for both. The click and the ghost both ask core `blankAim`, so they cannot disagree.
  *
  * Use (the Day's TodoSection; the Week's and Month's lists the same way):
  *   const blanks = useBlanks(ctx, { typed, focusAdd, open });
@@ -81,7 +81,7 @@ export function BlankLine({ blanks, slot, add, className, data, style, hidden, c
   const width = useRef(0);
   const pointable = () => !(add && spec.typed());
   const shown = ghost && ghost.slot === slot ? ghost.aim : null;
-  const ghostEl = shown ? <GhostCell aim={shown} className={ghostClass} /> : null;
+  const ghostEl = shown ? <GhostCell aim={shown} lanes={ctx.lanes.length} className={ghostClass} /> : null;
   if (!isWeb) {
     return (
       <Pressable role="listitem" style={style} onLayout={e => { width.current = e.nativeEvent.layout.width; }}
@@ -122,12 +122,14 @@ export function BlankLine({ blanks, slot, add, className, data, style, hidden, c
   );
 }
 
-/** The hover's cell, over the part of the line a click would make: the whole line, its left or right half, or one lane's column. */
-function GhostCell({ aim, className }: { aim: BlankAim; className: string }) {
+/** The hover's cell, over the part of the line a click would make: the whole line, the two people's columns, its left or right half, or one lane's column. */
+function GhostCell({ aim, lanes, className }: { aim: BlankAim; lanes: number; className: string }) {
   const t = tone(aim.color);
   const place: ViewStyle = aim.side === 'left' ? { left: 0, right: web('calc(50% + 2px)', '50%') }
     : aim.side === 'right' ? { left: web('calc(50% + 2px)', '50%'), right: 0 }
     : aim.side === 'lane' ? { left: web(`calc(${aim.lane} * (100% + 4px) / ${aim.lanes})`, `${(aim.lane * 100) / aim.lanes}%`), right: web(`calc(${aim.lanes - 1 - aim.lane} * (100% + 4px) / ${aim.lanes})`, `${((aim.lanes - 1 - aim.lane) * 100) / aim.lanes}%`) }
+    // For both: over the two people's columns, which are the whole line when nobody else's is shown.
+    : aim.side === 'both' && lanes > 2 ? { left: 0, right: web(`calc(${lanes - 2} * (100% + 4px) / ${lanes})`, `${((lanes - 2) * 100) / lanes}%`) }
     : { left: 0, right: 0 };
   return <Box className={className} aria-hidden data={{ c: aim.color, side: aim.side, lane: aim.side === 'lane' ? aim.lane : null }}
     style={[ls.ghost, { backgroundColor: t.bg, borderColor: t.line }, place]} />;
@@ -136,11 +138,11 @@ const web = (css: string, native: string) => (Platform.OS === 'web' ? css : nati
 
 /**
  * A screen reader's way to a to-do for both of us (the middle third is a pointer's): a hidden button, not in the tab order. It is in the add
- * field's line only (the other blank lines are paper a screen reader skips), and only where the line is cut in thirds.
+ * field's line only (the other blank lines are paper a screen reader skips), and only where such a third is.
  */
 export function BothButton({ blanks, slot }: { blanks: Blanks; slot: number }) {
   const { ctx } = blanks;
-  if (!blankThirds(ctx.selection, ctx.lists, ctx.settings, ctx.lanes)) { return null; }
+  if (!blankBoth(ctx.selection, ctx.lists, ctx.settings, ctx.lanes)) { return null; }
   return <Btn className="sr-only" data={{ both: true }} tabIndex={-1} label={`Add to-do for ${forNames(ctx, newOwners(ctx.selection, ctx.lists, ctx.settings).owners)}`}
     style={shellStyles.srOnly} onPress={() => blanks.spec.open(aimAt(ctx, Number.NaN, true), slot, true)} />;
 }

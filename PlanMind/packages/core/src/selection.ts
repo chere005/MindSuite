@@ -99,12 +99,18 @@ export const newOwners: CoreFunctions['newOwners'] = (sel, lists, settings, lane
 export const blankThirds: CoreFunctions['blankThirds'] = (sel, lists, settings, lanes) =>
   lanes.length === 2 && newOwners(sel, lists, settings).owners.length === 2;
 
+export const blankBoth: CoreFunctions['blankBoth'] = (sel, lists, settings, lanes) =>
+  lanes.length >= 2 && newOwners(sel, lists, settings).owners.length === 2;
+
 export const blankAim: CoreFunctions['blankAim'] = (sel, lists, settings, lanes, across, both = false) => {
   const whole = newOwners(sel, lists, settings);
   if (!blankThirds(sel, lists, settings, lanes)) {
     // Two or more lanes that are not the Both thirds (Both or a person with a list on top, a list with overlays): the line is cut into
     // one equal column per lane across the whole line, so every lane is reachable. No position (a keyboard) is the picker's base.
     if (lanes.length < 2 || !Number.isFinite(across)) return { side: 'only', ...whole };
+    // Where between the two people the pointer is, 0 to 1 over their two columns: the middle third is for both, as with those two alone.
+    const pair = (across * lanes.length) / 2;
+    if (blankBoth(sel, lists, settings, lanes) && pair < 1 && (both || (pair >= 1 / 3 && pair < 2 / 3))) return { side: 'both', ...whole };
     const lane = Math.min(lanes.length - 1, Math.max(0, Math.floor(across * lanes.length)));
     return { side: 'lane', lane, lanes: lanes.length, ...newOwners(sel, lists, settings, lanes[lane].listId) };
   }

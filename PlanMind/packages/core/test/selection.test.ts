@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CAPS, canonicalOwners, resolveSelection, selectOnly, switchBase, toggleOverlay, pickerRows, pickerColors, resolveLanes, newOwners, blankAim, blankThirds, listDeleteImpact,
+  CAPS, canonicalOwners, resolveSelection, selectOnly, switchBase, toggleOverlay, pickerRows, pickerColors, resolveLanes, newOwners, blankAim, blankBoth, blankThirds, listDeleteImpact,
   type ListRecord, type Selection, type Settings,
 } from '../src/planner';
 
@@ -294,20 +294,40 @@ describe('blankAim: the thirds of a blank to-do line (the click and the hover gh
       expect(aim(sel(CAMP), across)).toEqual({ side: 'only', owners: [CAMP], color: 'blue' });
     }
   });
-  it('a custom list with an overlay, and Both with an overlay (three lanes), have no thirds: one equal column per lane across the whole line', () => {
+  it('a custom list with an overlay is one equal column per lane; Both with an overlay (three lanes) too, but for the line between the two people', () => {
     expect(blankThirds(sel(CAMP, HOME), lists, settings, lanesOf(sel(CAMP, HOME)))).toBe(false);
     expect(aim(sel(CAMP, HOME), 0.1)).toEqual({ side: 'lane', lane: 0, lanes: 2, owners: [CAMP], color: 'blue' });
     expect(aim(sel(CAMP, HOME), 0.9)).toEqual({ side: 'lane', lane: 1, lanes: 2, owners: [HOME], color: 'orange' });
     expect(blankThirds(sel('both', HOME), lists, settings, lanesOf(sel('both', HOME)))).toBe(false);
     expect(aim(sel('both', HOME), 0.1)).toEqual({ side: 'lane', lane: 0, lanes: 3, owners: ['alex'], color: 'green' });
+    expect(aim(sel('both', HOME), 1 / 3)).toEqual({ side: 'both', owners: ['alex', 'sam'], color: 'purple' });
     expect(aim(sel('both', HOME), 0.5)).toEqual({ side: 'lane', lane: 1, lanes: 3, owners: ['sam'], color: 'yellow' });
     expect(aim(sel('both', HOME), 0.9)).toEqual({ side: 'lane', lane: 2, lanes: 3, owners: [HOME], color: 'orange' });
     expect(blankThirds(sel('both'), lists, settings, lanesOf(sel('both')))).toBe(true);
+    for (const [s, can] of [[sel('both'), true], [sel('both', HOME), true], [sel('both', HOME, GIFT), true], [sel('alex', HOME), false], [sel(CAMP, HOME), false], [sel('alex'), false]] as const) {
+      expect(blankBoth(s, lists, settings, lanesOf(s))).toBe(can);
+    }
+  });
+  it('the middle third of the two people\'s columns is both, however many lists are on top, for either person', () => {
+    for (const [s, n] of [[sel('both', HOME), 3], [sel('both', HOME, GIFT), 4]] as const) {
+      const at = (pair: number, both = false, me: 'alex' | 'sam' = 'alex') => aim(s, (pair * 2) / n, both, me);
+      expect(at(1 / 3 - 0.001)).toMatchObject({ side: 'lane', lane: 0 });
+      expect(at(1 / 3 + 0.001).side).toBe('both');
+      expect(at(0.5).side).toBe('both');
+      expect(at(0.5, false, 'sam')).toEqual({ side: 'both', owners: ['alex', 'sam'], color: 'purple' });
+      expect(at(2 / 3 - 0.001).side).toBe('both');
+      expect(at(2 / 3 + 0.001)).toMatchObject({ side: 'lane', lane: 1 });
+      // Shift means both on either person's column, never on a list's.
+      expect(at(0.05, true).side).toBe('both');
+      expect(at(1.01, true)).toMatchObject({ side: 'lane', lane: 2 });
+    }
+    // One person's list with a list on top has no both in between.
+    expect(aim(sel('alex', HOME), 0.5)).toMatchObject({ side: 'lane', lane: 1 });
   });
   it('the columns start at 1/N, the ends and stray positions clamp, and no position is the picker\'s base', () => {
     const three = sel('both', HOME);
-    expect(aim(three, 1 / 3 - 0.001)).toMatchObject({ lane: 0 });
-    expect(aim(three, 1 / 3)).toMatchObject({ lane: 1 });
+    expect(aim(three, 2 / 9 - 0.001)).toMatchObject({ lane: 0 });
+    expect(aim(three, 4 / 9 + 0.001)).toMatchObject({ lane: 1 });
     expect(aim(three, 2 / 3 - 0.001)).toMatchObject({ lane: 1 });
     expect(aim(three, 2 / 3)).toMatchObject({ lane: 2 });
     expect(aim(three, 1)).toMatchObject({ lane: 2 });

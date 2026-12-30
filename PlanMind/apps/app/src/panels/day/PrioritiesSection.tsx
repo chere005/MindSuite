@@ -3,7 +3,7 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import {
-  CAPS, arrangePriorities, counter, newOwners, pickSlots, suggestSlots, textLimit,
+  CAPS, arrangePriorities, blankAim, blankBoth, counter, newOwners, pickSlots, suggestSlots, textLimit,
   type ColorKey, type Lane, type ListId, type Priority, type PriorityCell,
 } from '@planmind/core';
 import { tone } from '../../colors';
@@ -20,7 +20,7 @@ import { GUT, LaneHead, ks, type Kit } from './kit';
 /**
  * The Day's Priorities (the DOM app's day/PrioritiesSection.ts): five lines, a cell per lane (a priority for both of us on the same line in
  * both lists spans the two lanes). A blank cell is a place to type: a tap makes a priority for that lane's list on that line (the middle
- * third of a row of two blanks, in the Both view, one for both). A pointer sees the cell a tap would make (the hover ghost). A cell is
+ * third of the two people's blanks, in the Both view, one for both). A pointer sees the cell a tap would make (the hover ghost). A cell is
  * edited where it stands, with Move up and Move down (one line in this list only), Alt+Up and Alt+Down, and the two-press Delete; a
  * stored cell is dragged to another line of its list (#135).
  */
@@ -52,7 +52,7 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
     document.addEventListener('scroll', hide, { capture: true, passive: true });
     return () => document.removeEventListener('scroll', hide, { capture: true });
   }, [ghost]);
-  const bothNew = () => view.lanes.length === 2 && ctx.lanes.length === 2 && newOwners(ctx.selection, ctx.lists, ctx.settings).owners.length === 2;
+  const bothNew = () => blankBoth(ctx.selection, ctx.lists, ctx.settings, ctx.lanes) && view.lanes.length === ctx.lanes.length;
   const colorOf = (at: Aim) => (at.span === 2 ? newOwners(ctx.selection, ctx.lists, ctx.settings).color : ctx.lanes[at.lane]!.color);
 
   /** Opens a new priority: for the lane tapped, or for both of us from the middle third. Its id is made once, so a retried add is the same add. */
@@ -74,17 +74,20 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
   };
 
   /**
-   * What a pointer at `clientX` over a row's cells would make, or null. Two blank cells in the Both view are cut in thirds; anywhere else a
+   * What a pointer at `clientX` over a row's cells would make, or null. The two people's cells, both blank, in the Both view are cut in thirds
+   * (core blankAim, as a blank to-do line), with or without a list's cell beside them; anywhere else a
    * blank cell is its own lane (a keyboard activation has no position, so it is the cell's own lane). The click and the hover both ask here.
    */
   function aim(cells: HTMLElement, target: HTMLElement, clientX: number, line: number): (Aim & { from: HTMLElement; to: HTMLElement }) | null {
     const blanks = Array.from(cells.querySelectorAll<HTMLElement>(':scope > * > button.day-blank'));
     if (!blanks.length) { return null; }
-    const both = blanks.length === 2 && bothNew();
+    const pair = blanks.filter(b => Number(b.dataset.lane) < 2);
+    const both = pair.length === 2 && bothNew();
     const box = cells.getBoundingClientRect(), across = box.width ? (clientX - box.left) / box.width : 0;
-    if (both && across >= 1 / 3 && across < 2 / 3) { return { lane: 0, span: 2, line, from: blanks[0]!, to: blanks[1]! }; }
+    const whose = both ? blankAim(ctx.selection, ctx.lists, ctx.settings, ctx.lanes, across) : null;
+    if (whose?.side === 'both') { return { lane: 0, span: 2, line, from: pair[0]!, to: pair[1]! }; }
     // The gap between the two cells belongs to the lane on the side the pointer is on.
-    const own = target.closest<HTMLElement>('button.day-blank') ?? (both ? blanks[across < 0.5 ? 0 : 1]! : null);
+    const own = target.closest<HTMLElement>('button.day-blank') ?? (both && ctx.lanes.length === 2 ? pair[across < 0.5 ? 0 : 1]! : null);
     const lane = own ? Number(own.dataset.lane) : -1;
     return own && ctx.lanes[lane] ? { lane, span: 1, line, from: own, to: own } : null;
   }
@@ -114,7 +117,8 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
     // Shift on a blank cell is the keyboard's way to a priority for both of us; a keyboard activation has no position, so it is the cell's own lane.
     const keyboard = !(e.nativeEvent?.detail > 0);
     if (keyboard) { at = { lane: laneIndex, span: 1, line }; }
-    if (cells && (e.nativeEvent?.shiftKey || e.shiftKey) && at && at.span === 1 && cells.querySelectorAll(':scope > * > button.day-blank').length === 2 && bothNew()) { at = { lane: 0, span: 2, line }; }
+    if (cells && (e.nativeEvent?.shiftKey || e.shiftKey) && at && at.span === 1 && at.lane < 2 && bothNew()
+      && Array.from(cells.querySelectorAll<HTMLElement>(':scope > * > button.day-blank')).filter(b => Number(b.dataset.lane) < 2).length === 2) { at = { lane: 0, span: 2, line }; }
     if (at) { openNew(at); }
   };
 
@@ -134,6 +138,7 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
   });
   const places = view.priorities.map(row => `line${row.line}`);
 
+  const pairNames = view.lanes.slice(0, 2).map(l => l.name).join(' and ');
   const rows = view.priorities.map(row => {
     const covered = new Set<number>();
     const cells: { lane: number; el: React.ReactNode; flex: number }[] = [];
@@ -149,14 +154,16 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
     }
     // A new priority for both of us (the middle third of a row, in the Both view) is one edit over both blanks. It is kept under the
     // left lane's blank key, so the keyboard comes back to that blank when it is left.
-    const wide = view.lanes.length === 2 && covered.size === 0;
+    const wide = view.lanes.length >= 2 && !covered.has(0) && !covered.has(1);
     const linkedKey = wide ? blankKey(view.lanes[0]!.listId, row.line) : '';
     let both = false;
     if (wide && open?.key === linkedKey && open.meta.kind === 'priority' && open.meta.owners.length > 1) {
       const color = newOwners(ctx.selection, ctx.lists, ctx.settings).color;
-      cells.push({ lane: 0, flex: 2, el: <PriorityEditor key={`n:${linkedKey}`} kit={kit} s={open} lane={0} span={2} line={row.line} color={color} item={null} name={`New priority ${row.line} for ${view.lanes.map(l => l.name).join(' and ')}`} /> });
+      cells.push({ lane: 0, flex: 2, el: <PriorityEditor key={`n:${linkedKey}`} kit={kit} s={open} lane={0} span={2} line={row.line} color={color} item={null} name={`New priority ${row.line} for ${pairNames}`} /> });
       editingWide = true;
-    } else {
+      covered.add(0); covered.add(1);
+    }
+    {
       let plain = 0;
       view.lanes.forEach((lane, i) => {
         if (covered.has(i)) { return; }
@@ -166,12 +173,12 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
           cells.push({ lane: i, flex: 1, el: <PriorityEditor key={`n:${key}`} kit={kit} s={open} lane={i} span={1} line={row.line} color={lane.color} item={null} name={`New priority ${row.line} for ${lane.name}`} /> });
           if (view.lanes.length > 1 || phone) { editingWide = true; }
         } else {
-          plain++;
+          if (i < 2) { plain++; }
           cells.push({ lane: i, flex: 1, el: <BlankCell key={`b:${key}`} lane={lane} index={i} line={row.line} onPress={blankPress(row.line, i)} /> });
         }
       });
       // A screen reader's way to a priority for both of us (the middle third is a pointer's): hidden, and not in the tab order.
-      both = plain === 2 && view.lanes.length === 2 && newOwners(ctx.selection, ctx.lists, ctx.settings).owners.length === 2;
+      both = plain === 2 && bothNew();
     }
     cells.sort((a, b) => a.lane - b.lane);
     const ghostHere = ghost && ghost.line === row.line ? ghost : null;
@@ -184,7 +191,7 @@ export function PrioritiesSection({ kit }: { kit: Kit }) {
             // Where a cell is too narrow for its field and controls (a phone, a half lane of two, three or four lanes), the cell being edited takes the whole line.
             ? [<Box key="spacer" style={flexOf(c.flex)} />, <Box key="wide" style={ps.wide}>{c.el}</Box>]
             : <Box key={String(c.lane)} style={[flexOf(c.flex), ps.slot]}>{c.el}</Box>))}
-          {both ? <Btn className="sr-only" tabIndex={-1} data={{ both: true }} style={shellStyles.srOnly} label={`Add priority ${row.line} for ${view.lanes.map(l => l.name).join(' and ')}`} onPress={() => openNew({ lane: 0, span: 2, line: row.line })} /> : null}
+          {both ? <Btn className="sr-only" tabIndex={-1} data={{ both: true }} style={shellStyles.srOnly} label={`Add priority ${row.line} for ${pairNames}`} onPress={() => openNew({ lane: 0, span: 2, line: row.line })} /> : null}
           {ghostHere ? <Box className="day-cell day-newcell" aria-hidden data={{ c: ghostHere.color }} style={[ps.ghost, { left: ghostHere.left, top: ghostHere.top, width: ghostHere.width, height: ghostHere.height, backgroundColor: tone(ghostHere.color).bg, borderColor: tone(ghostHere.color).line }]} /> : null}
         </Box>
       </Box>

@@ -234,7 +234,7 @@ test.describe('Day to-do, desktop: thirds in the Both view', () => {
     } finally { await clearDay(owner, date); await owner.dispose(); }
   });
 
-  test('Both with a custom list on top has three lanes: the whole line is three equal columns, each its own list', async ({ page, baseURL }) => {
+  test('Both with a custom list on top has three lanes: three equal columns, each its own list (the line between the two people is in line-between.spec.ts)', async ({ page, baseURL }) => {
     const owner = await apiLogin(baseURL!, OWNER), date = farDate(344), name = unique('Camp'), id = crypto.randomUUID();
     expect((await owner.post({ action: 'saveList', id, name, color: 'blue', revision: 0 })).status()).toBe(200);
     try {
@@ -248,7 +248,7 @@ test.describe('Day to-do, desktop: thirds in the Both view', () => {
         await expect(ghost(page)).toHaveAttribute('data-c', color);
         await expectColumn(page, box, lane, 3);
       }
-      await expect(page.locator('button[data-both]')).toHaveCount(0);
+      await expect(page.locator('button[data-both]')).toHaveAttribute('aria-label', `Add to-do for ${OWNER_NAME} and ${PARTNER_NAME}`);
       for (const [across, , who] of columns) {
         await page.mouse.click(box.x + box.width * across, box.y + box.height / 2);
         await expect(field(page, `New to-do for ${who}`)).toBeFocused();
