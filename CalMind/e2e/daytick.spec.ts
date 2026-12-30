@@ -6,17 +6,19 @@
  * from 22 to 18 — "is now huge". The suite draws the day panel's check at
  * 17px OUTER (.dp-check, calendar/index.php — a native checkbox whose glyph
  * sits inside that box) against the main list's 18: the panel is the SMALL
- * scale. Since 2026-12-23 each circle is as tall as the capitals beside it:
- * on a phone layout (this viewport) 13 beside 18px words, in the day list and
- * in Reminders alike; still pinned, because a size that drifts once drifts
- * again (listlayout.spec.ts measures the computer's 11).
+ * scale. Since 2026-12-30 every list's circle is the suite's one size
+ * (packages/mind-core/src/checkcircle.json, read here, never typed).
  *
  * "Off" is the other half: the circle must sit centred on its row's text,
  * measured as two independent boxes — an offset from the circle's own edge
  * would land inside it whatever its size (CLAUDE.md's rule).
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { enroll } from './account';
+
+/** The suite's check circle: its one definition, which the app draws from too. */
+const CIRCLE = JSON.parse(readFileSync('../packages/mind-core/src/checkcircle.json', 'utf8')) as { size: number };
 
 async function signup(page: Page) {
   const user = `dt${Date.now()}${Math.floor(Math.random() * 999)}`;
@@ -73,8 +75,8 @@ test('the day-panel tick is the small scale, and level with its words', async ({
   const tick = page.getByTestId('day-tick').first();
   await expect(tick).toBeVisible({ timeout: 10_000 });
   const t = (await tick.boundingBox())!;
-  expect(Math.round(t.width), 'as tall as the capitals beside it').toBe(13);
-  expect(Math.round(t.height)).toBe(13);
+  expect(Math.round(t.width), "the suite's circle").toBe(CIRCLE.size);
+  expect(Math.round(t.height)).toBe(CIRCLE.size);
 
   // Level: the circle's centre and the row text's centre agree within a
   // pixel of rounding — two boxes, compared to each other.
@@ -86,9 +88,9 @@ test('the day-panel tick is the small scale, and level with its words', async ({
 
   await checkStroke(tick);
 
-  // The main reminders list, beside words of the same phone size.
+  // The main reminders list.
   await page.getByTestId('tab-reminders').click();
   const listTick = page.getByTestId('tick').first();
-  expect(Math.round((await listTick.boundingBox())!.width)).toBe(13);
+  expect(Math.round((await listTick.boundingBox())!.width)).toBe(CIRCLE.size);
   await checkStroke(listTick);
 });

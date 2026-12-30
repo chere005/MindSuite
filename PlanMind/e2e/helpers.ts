@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, request, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { COLOR_HUES, COLOR_KEYS, tint, todayIn } from '../packages/core/src/planner';
 import { THEMES, type ThemeName } from '../apps/app/src/theme';
@@ -7,6 +8,8 @@ import { OWNER, PARTNER } from './people';
  *  create what they need under unique names or far-away dates and remove it again. PASSWORD is every account's in the preview's scratch
  *  shared store (tools/fixture.mjs). */
 export const PASSWORD = 'planmind-test-only';
+/** The suite's check circle: its one definition, which the app draws from too. */
+export const CIRCLE = JSON.parse(readFileSync('../packages/mind-core/src/checkcircle.json', 'utf8')) as { size: number };
 export const API = '/PlanMind/api.php';
 /** The fixture's configured timezone (tools/fixture.mjs). */
 export const TIMEZONE = 'America/Chicago';

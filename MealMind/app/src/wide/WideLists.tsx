@@ -11,13 +11,12 @@ import { RING, ringPad } from '../ring';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, type PressableStateCallbackType, View, type ViewStyle } from 'react-native';
 import { Text } from '../Typography';
-import { CheckMark } from '../components/CheckMark';
 import { newId, ordBetween, pantryHas, pantryItemsFromPages, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
 import { Field, Pill, Scroll } from '../ui';
 import { PickBar } from '../components/PickBar';
-import { TickBox } from '../components/chefui';
+import { PickCircle, TickBox } from '../components/chefui';
 import { useListText, useMark } from '../listlayout';
 import { useToast } from '../components/Toast';
 import { OCR_UNSUPPORTED, ocrImages, ocrSupported, pickPhotoUris } from '../components/ocr';
@@ -272,7 +271,7 @@ export function WidePantry({ openItemId, onOpenItem }: { openItemId: string | nu
               {scanned.map((x, i) => (
                 <Pressable key={`${i}-${x.name}`} testID="pantry-scan-row" accessibilityRole="checkbox" accessibilityState={{ checked: x.on }} accessibilityLabel={x.name}
                   onPress={() => setScanned((cur) => cur && cur.map((y, j) => (j === i ? { ...y, on: !y.on } : y)))} style={s.propRow}>
-                  <View style={[s.box, x.on && s.boxOn]}>{x.on && <CheckMark size={12} color={T.accentInk} />}</View>
+                  <PickCircle on={x.on} room={20} />
                   <Text style={[s.propText, !x.on && s.propOff]}>{x.name}</Text>
                 </Pressable>
               ))}
@@ -343,8 +342,6 @@ const s = themed(() => StyleSheet.create({
   propText: { color: T.text, fontSize: 15 },
   propOff: { color: T.muted, textDecorationLine: 'line-through' },
   propBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 10 },
-  box: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: T.muted, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: T.accent, borderColor: T.accent },
   detailBody: { paddingHorizontal: 16, paddingTop: 8 },
   detailField: { marginTop: 4 },
   detailNote: { color: T.dim, fontSize: 13, lineHeight: 18, marginTop: 12, paddingHorizontal: 0 },

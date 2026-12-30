@@ -12,7 +12,7 @@
  * bundle's fontScale) and every drawn size and line is multiplied by it. The server and the account are round-check.mjs's
  * (MEALMIND_ROUND_PORT, CALMIND_REPO); nothing reaches a real server.
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { API, APP, loadPlaywright, routeApi, signup, startServer, useTheme } from './round-check.mjs';
 import { yieldToQuiet } from '../../tools/quiet-time.cjs';
@@ -55,6 +55,8 @@ async function all(page, selector) {
   return found;
 }
 
+/** The suite's check circle: its one definition, which the app draws from too. */
+const CIRCLE = JSON.parse(readFileSync('../packages/mind-core/src/checkcircle.json', 'utf8'));
 /** What a phone's text setting does to a size (Typography's fittedSize, then the setting). */
 const drawn = (wide, onPhone, phone, scale) => {
   if (!phone) return wide * scale;
@@ -226,7 +228,7 @@ async function phonePages(page, scale, stop) {
     await namesAndPills(page, '[data-testid^="head-sec-"]', 'planning', 0);
     const F = await headings('[data-testid^="head-sec-"] > div[dir]');
     const picks = '[data-testid^="recipe-pick-"] > div:last-child';
-    await marks(page, picks, '[data-testid="note-row"] > div > div[dir]:first-child', F + 9, across(13, item, 18, 28), 'circle');
+    await marks(page, picks, '[data-testid="note-row"] > div > div[dir]:first-child', F + 9, across(CIRCLE.size, item, 18, 28), 'circle');
     await words(page, '[data-testid="note-row"] > div > div[dir]:first-child', F + 27, item, 'recipe name', 0.5);
   }
 
@@ -242,7 +244,7 @@ async function phonePages(page, scale, stop) {
     await page.getByTestId('shopping-all').click();
     await page.getByTestId('shopping-pick').first().waitFor();
     await stop('shopping-picking');
-    if (!LOOK) await marks(page, '[data-testid="shopping-pick"] > div:last-child', '[data-testid="shopping-row"] > div[dir]', null, 15, 'selection circle', 38); // edit mode: the grip's 22 first, as before
+    if (!LOOK) await marks(page, '[data-testid="shopping-pick"] > div:last-child', '[data-testid="shopping-row"] > div[dir]', null, CIRCLE.size, 'selection circle', 38 - (CIRCLE.size - 15) / 2); // edit mode: the grip's 22 first, as before
   }
 }
 
@@ -273,7 +275,7 @@ async function widePages(page, scale, stop) {
   await stop('planning');
   if (!LOOK) {
     const F = await table(true);
-    await marks(page, '[data-testid^="wide-pick-"] > div:last-child', '[data-testid="recipe-cell-name"]', F + 9, across(12, item, 17, 28), 'circle');
+    await marks(page, '[data-testid^="wide-pick-"] > div:last-child', '[data-testid="recipe-cell-name"]', F + 9, across(CIRCLE.size, item, 17, 28), 'circle');
   }
   await open(page, 'side-shopping', 'shopping-row', scale);
   await stop('shopping');

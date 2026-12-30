@@ -6,6 +6,7 @@
  * Positions are in CSS px at the usual text setting and do not move with it; text, circles and boxes do.
  */
 import { Platform, useWindowDimensions } from 'react-native';
+import { capitalsRaise, checkCircle } from '@mind/core/checkcircle';
 import { fittedSize, usePhoneText } from './Typography';
 
 /** The drawn box of a collapse arrow, and the place a recipe's circle is centred in. */
@@ -46,21 +47,22 @@ export function useListText() {
 
 export type Mark = {
   size: number;
+  /** Its outline, and the box its tick is drawn in. */
+  ring: number;
+  tick: number;
   /** Lifts the mark from the middle of the line box to the middle of the capitals. */
   raise: number;
 };
 
 /**
- * A recipe's circle (12 by 17px text, 13 by 18) or a shopping line's box (15 beside its text), growing with the text. A
- * circle stands in a place of its own, so it stops growing before it reaches the words; a box pushes them along.
+ * A recipe's circle (the suite's, @mind/core/checkcircle) or a shopping line's box (15 beside its text), growing with the
+ * text. A circle stands in a place of its own, so it stops growing before it reaches the words; a box pushes them along.
  */
 export function useMark(kind: 'circle' | 'box'): Mark {
   const { phone, scale, item, line } = useListText();
   const text = kind === 'box' ? line : item;
-  const base = kind === 'box' ? { mark: 15, text: phone ? 18 : 16 } : { mark: phone ? 13 : 12, text: phone ? 18 : 17 };
-  const size = Math.min(Math.round(base.mark * (text.fontSize * scale) / base.text), kind === 'box' ? 34 : 28);
-  // The capitals' middle above the line's: a browser's measure, and on iOS 0.08 of the size the text is drawn at
-  // (simulator screenshots, 2026-12-23), since iOS sets the capitals higher in the line.
-  const raise = Platform.OS === 'ios' ? -0.08 * text.fontSize * scale : -(0.4 + 0.018 * text.fontSize * scale);
-  return { size, raise };
+  const grown = (text.fontSize * scale) / (phone ? 18 : kind === 'box' ? 16 : 17);
+  const box = Math.min(Math.round(15 * grown), 34);
+  const mark = kind === 'box' ? { size: box, ring: 2, tick: box - 3 } : checkCircle(grown);
+  return { ...mark, raise: capitalsRaise(text.fontSize * scale, Platform.OS === 'ios') };
 }

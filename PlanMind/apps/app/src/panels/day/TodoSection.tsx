@@ -1,3 +1,4 @@
+import { CIRCLE_STROKE } from '@mind/core/checkcircle';
 import { RING, ringPad } from '../../ring';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -285,7 +286,7 @@ function Check({ color, checked, label, inert, onToggle }: { color: ColorKey; ch
   if (!isWeb) {
     return <Pressable role="checkbox" aria-checked={checked} aria-label={label} aria-disabled={inert} onPress={onToggle}
       style={[ts.circle, shape.circle, { borderColor: t.line }, checked && { backgroundColor: t.line }]} hitSlop={shape.hitSlop}>
-      {checked ? <CheckMark size={shape.tick} color={onLine()} /> : null}
+      {checked ? <CheckMark size={shape.tick} stroke={CIRCLE_STROKE} color={onLine()} /> : null}
     </Pressable>;
   }
   // aria-disabled is set by hand: react-native-web would turn it into a disabled input, which takes no click and leaves the reading order.
@@ -525,7 +526,7 @@ const ts = themed(() => StyleSheet.create({
   lineWide: { flexGrow: 1, flexShrink: 1, flexBasis: 28, maxHeight: 44 },
   linePhone: { flexGrow: 1, flexShrink: 1, flexBasis: 34, minHeight: 30, maxHeight: 40 },
   task: {},
-  ghost: { flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderColor: T.line, borderRadius: 9, opacity: 0.8 },
+  ghost: { flexShrink: 0, borderColor: T.line, opacity: 0.8 },
   add: { flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 0 },
   addTitle: {
     flexGrow: 1, flexShrink: 1, minWidth: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 15,
@@ -538,7 +539,7 @@ const ts = themed(() => StyleSheet.create({
   goOff: { opacity: 0.5 },
   goText: { color: T.accentInk, fontSize: 12, fontWeight: '600' },
   gone: { display: 'none' },
-  circle: { position: 'relative', flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  circle: { position: 'relative', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   titleBtn: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingVertical: 3, alignItems: 'flex-start', justifyContent: 'center' },
   title: { fontSize: 14, lineHeight: 18, color: T.text, maxWidth: '100%', ...ellipsis },
   titleDone: { color: T.dim, textDecorationLine: 'line-through' },

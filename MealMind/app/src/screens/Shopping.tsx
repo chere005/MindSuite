@@ -27,7 +27,6 @@ import { RING, ringPad } from '../ring';
 import { memo, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, type PanResponderInstance } from 'react-native';
 import { Text } from '../Typography';
-import { CheckMark } from '../components/CheckMark';
 import { AISLES, byRecOrd, duplicateItem, ingredientAisle, ingredientParts, newId, ordBetween, pantryHas, pantryItemsFromPages, type Aisle, type Rec } from '@calmind/core';
 import { useStore } from '../store';
 import { themed, T } from '../theme';
@@ -40,7 +39,7 @@ import { useToast } from '../components/Toast';
 import { OCR_UNSUPPORTED, ocrImages, ocrSupported, pickPhotoUris } from '../components/ocr';
 import { CircleBtn, ConfirmDelete, Field, Pill, Scroll, WebHitSlop } from '../ui';
 import { useNav } from '../nav';
-import { PhoneSheet, TickBox } from '../components/chefui';
+import { PhoneSheet, PickCircle, TickBox } from '../components/chefui';
 import { useListText, useMark } from '../listlayout';
 import { DoneShopping } from '../components/DoneShopping';
 import { PantryItem } from '../components/PantryItem';
@@ -477,9 +476,7 @@ function FlagList({ kind }: { kind: Kind }) {
                     onPress={() => setScanned((cur) => cur && cur.map((y, j) => (j === i ? { ...y, on: !y.on } : y)))}
                     style={s.scanRow}
                   >
-                    <View style={[s.box, s.boxCircle, x.on && s.boxOn]}>
-                      {x.on && <CheckMark size={12} color={T.accentInk} />}
-                    </View>
+                    <PickCircle on={x.on} room={20} />
                     <Text style={[s.rowText, !x.on && s.scanOff]}>{x.name}</Text>
                   </Pressable>
                 ))}
@@ -610,6 +607,7 @@ const ShopRow = memo(function ShopRow({ r, idx, prefix, kind, selectMode, pageEd
           <WebHitSlop slop={6} />
           <Text style={s.gripText}>≡</Text>
         </View>
+        {/* ROUND in edit mode, square out of it: a checkbox is a thing you tick as you shop, a circle a thing you select. */}
         {selectMode ? (
           <Pressable
             testID={`${prefix}-pick`}
@@ -625,10 +623,7 @@ const ShopRow = memo(function ShopRow({ r, idx, prefix, kind, selectMode, pageEd
             {!shop ? <WebHitSlop slop={8} /> : Platform.OS === 'web' && (
               <View style={{ position: 'absolute', top: -slop.top, bottom: -slop.bottom, left: -slop.left, right: -slop.right }} />
             )}
-            <View style={[s.box, s.boxCircle, picked && s.boxOn,
-              shop && { width: box.size, height: box.size, borderRadius: box.size / 2, transform: [{ translateY: box.raise }] }]}>
-              {picked && <CheckMark size={shop ? box.size - 3 : 12} color={T.accentInk} />}
-            </View>
+            <PickCircle on={picked} room={shop ? box.size : 20} raise={shop ? box.raise : 0} />
           </Pressable>
         ) : kind === 'shopping' ? (
           // A tick here means "in my cart" (sets `done`). The pantry has none:
@@ -702,17 +697,6 @@ const s = themed(() => StyleSheet.create({
   shopWrap: { paddingRight: 9 },
   // As Typography does for a phone: at its sizes a heading is read, not shouted.
   aislePlain: { textTransform: 'none', letterSpacing: 0 },
-  box: {
-    width: 20, height: 20, borderRadius: 6,
-    borderWidth: 2, borderColor: T.muted,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  // ROUND in edit mode, square out of it. A checkbox is a thing you tick as
-  // you shop; a circle is a thing you select. The shape is the only signal
-  // that the control's meaning has changed, so it has to be unmistakable at a
-  // glance — 20pt of it, at arm's length, in a shop.
-  boxCircle: { borderRadius: 10 },
-  boxOn: { backgroundColor: T.accent, borderColor: T.accent },
   rowBody: { flex: 1, paddingVertical: 2 },
   rowText: { color: T.text, fontSize: 16 },
   // Struck through and dimmed, kept in place: a bought item that JUMPS to the

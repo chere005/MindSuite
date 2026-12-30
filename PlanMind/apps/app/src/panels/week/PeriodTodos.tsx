@@ -1,3 +1,4 @@
+import { CIRCLE_STROKE } from '@mind/core/checkcircle';
 import { RING, ringPad } from '../../ring';
 import { randomUUID } from 'expo-crypto';
 import { useLayoutEffect, useRef } from 'react';
@@ -220,7 +221,7 @@ function Check({ row }: { row: TodoRow }) {
   if (!isWeb) {
     return <Pressable role="checkbox" aria-checked={live.done} aria-label={label} onPress={toggle} hitSlop={mark.hitSlop}
       style={[ts.check, mark.circle, { borderColor: t.line }, live.done && { backgroundColor: t.line }]}>
-      {live.done ? <CheckMark size={mark.tick} color={onLine()} /> : null}
+      {live.done ? <CheckMark size={mark.tick} stroke={CIRCLE_STROKE} color={onLine()} /> : null}
     </Pressable>;
   }
   return <Dom tag="input" type="checkbox" aria-label={label} checked={live.done} onChange={toggle}
@@ -374,7 +375,7 @@ const ts = themed(() => StyleSheet.create({
   list: { position: 'relative', margin: 0, padding: 0, flexDirection: 'column' },
   line: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: T.line, flexShrink: 0 },
   linePhone: { minHeight: 40 },
-  ghost: { flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderColor: T.line, borderRadius: 9, opacity: 0.8 },
+  ghost: { flexShrink: 0, borderColor: T.line, opacity: 0.8 },
   add: { display: 'flex', flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, margin: 0 } as ViewStyle,
   addTitle: {
     flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 0, height: '100%', padding: 0, color: T.text, fontFamily: FONT, fontSize: 15,
@@ -387,7 +388,7 @@ const ts = themed(() => StyleSheet.create({
   goPhone: { height: 'auto', minHeight: 28 },
   goText: { color: T.accentInk, fontSize: 12, fontWeight: '600' },
   gone: { display: 'none' },
-  check: { position: 'relative', flexShrink: 0, width: 18, height: 18, marginHorizontal: 2, borderWidth: 2, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  check: { position: 'relative', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   titleBtn: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingVertical: 6, alignItems: 'flex-start', justifyContent: 'center' },
   title: { fontSize: 14, lineHeight: 19.6, color: T.text, textAlign: 'left', ...Platform.select({ web: { overflowWrap: 'anywhere' } as object, default: {} }) },
   titleDone: { color: T.dim, textDecorationLine: 'line-through' },

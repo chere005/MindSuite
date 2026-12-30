@@ -1,7 +1,7 @@
-/** The to-do lists' layout (2026-12-23): the circle's middle is the capitals' middle, it is as small as they are, and the words sit 17 past it. */
+/** The to-do lists' layout (2026-12-23): the circle's middle is the capitals' middle, it is the suite's one circle, and the words sit 17 past it. */
 import { expect, test, type Page } from '@playwright/test';
 import { periodStart } from '../packages/core/src/planner';
-import { apiLogin, isPhone, login, todo, today } from './helpers';
+import { CIRCLE, apiLogin, isPhone, login, todo, today } from './helpers';
 import { OWNER } from './people';
 
 const TITLE = 'Layout check HIKE';
@@ -65,7 +65,7 @@ test('a to-do circle is centred on its capitals in Day, Week and Month', async (
     await page.getByRole('checkbox', { name: `Complete ${TITLE}`, exact: true }).filter({ visible: true }).first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     const got = view === 'Day' ? await measure(page, '.day-task', '.day-circle', '.day-task-title') : await measure(page, '.wm-todo', '.wm-check', '.wm-todo-title');
-    expect(got.size, view).toBe(phone ? 12 : 11);
+    expect(got.size, view).toBe(CIRCLE.size);
     expect(got.font, view).toBe(phone ? '16px' : '15px');
     expect(Math.abs(got.off), `${view}: circle middle against capitals middle`).toBeLessThanOrEqual(0.5);
     expect(got.gap, view).toBeCloseTo(17, 0);

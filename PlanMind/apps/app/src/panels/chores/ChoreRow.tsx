@@ -1,6 +1,7 @@
 import { RING, ringPad } from '../../ring';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
+import { CIRCLE_STROKE, checkCircle } from '@mind/core/checkcircle';
 import { StyleSheet, View, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { choreMark, choreTurns, isSolo, type ChoreRow, type ChoreRowKind, type ChoreSection, type ChoreTap } from '@planmind/core';
 import { tone, type Tone, onLine } from '../../colors';
@@ -74,27 +75,29 @@ export function Reach({ v, h }: { v: number; h: number }) {
   return <View style={[s.reach, { top: -v, bottom: -v, left: -h, right: -h }]} />;
 }
 
-const CIRCLE: Record<RowSize, number> = { desk: 18, dayPhone: 18, big: 18, cell: 14 };
-const CIRCLE_REACH: Record<RowSize, [number, number]> = { desk: [6, 14], dayPhone: [8, 15], big: [15, 15], cell: [4, 4] };
+/** The suite's check circle, in every row: what a row decides is the room it stands in and how tall and wide its target is. */
+const CIRCLE = checkCircle();
+const CIRCLE_TARGET: Record<RowSize, [number, number]> = { desk: [30, 46], dayPhone: [34, 48], big: [48, 48], cell: [22, 22] };
+const circleBox = (size: RowSize) => ({ width: CIRCLE.size, height: CIRCLE.size, borderRadius: CIRCLE.size / 2, borderWidth: CIRCLE.ring, marginHorizontal: ((size === 'cell' ? 14 : 22) - CIRCLE.size) / 2 });
 const BTN_REACH: Record<RowSize, [number, number]> = { desk: [3, 6], dayPhone: [3, 6], big: [8, 4], cell: [3, 6] };
 const CHIP_REACH: Record<RowSize, [number, number]> = { desk: [6, 4], dayPhone: [6, 4], big: [8, 4], cell: [6, 4] };
 
 /** The circle: a checkbox in the owner's colour (on a chip, the chip's text colour), filled with a tick once done. */
 function Circle({ row, size, chip, t, onPress }: { row: ChoreRow; size: RowSize; chip: boolean; t: Tone; onPress: () => void }) {
-  const cs = CIRCLE[size], [v, h] = CIRCLE_REACH[size];
+  const [v, h] = CIRCLE_TARGET[size].map(target => (target - CIRCLE.size) / 2) as [number, number];
   const ring = chip ? t.fg : t.line, fill = ring, tick = chip ? t.bg : onLine();
   const label = `${row.done ? 'Reopen' : 'Complete'} ${row.title}`;
   if (isWeb) {
     // On the web the page's own checkbox, as the Day's to-do circle is (app.css draws it: round, its reach and its tick from these variables).
     return <Dom tag="input" type="checkbox" aria-label={label} checked={row.done} onChange={onPress}
-      style={[cls('ch-circle'), { width: cs, height: cs, marginLeft: size === 'cell' ? 0 : 2, marginRight: size === 'cell' ? 0 : 2, borderColor: ring, backgroundColor: row.done ? fill : 'transparent',
-        '--circle-fg': tick, '--reach-v': `${v}px`, '--reach-h': `${h}px`, '--tick': `${Math.round(cs * 0.62)}px` }]} />;
+      style={[cls('ch-circle'), circleBox(size), { borderColor: ring, backgroundColor: row.done ? fill : 'transparent',
+        '--circle-fg': tick, '--reach-v': `${v}px`, '--reach-h': `${h}px`, '--tick': `${CIRCLE.tick}px` }]} />;
   }
   return (
     <Btn className="ch-circle" role="checkbox" aria={{ checked: String(row.done) }} label={`${row.done ? 'Reopen' : 'Complete'} ${row.title}`}
       hitSlop={{ top: v, bottom: v, left: h, right: h }} onPress={onPress}
-      style={[s.circle, { width: cs, height: cs, borderRadius: cs / 2, borderColor: ring, marginHorizontal: size === 'cell' ? 0 : 2 }, row.done && { backgroundColor: fill }]}>
-      {row.done ? <CheckMark size={Math.round(cs * 0.62)} color={tick} /> : null}
+      style={[s.circle, circleBox(size), { borderColor: ring }, row.done && { backgroundColor: fill }]}>
+      {row.done ? <CheckMark size={CIRCLE.tick} stroke={CIRCLE_STROKE} color={tick} /> : null}
       {isWeb ? <Reach v={v} h={h} /> : null}
     </Btn>
   );
@@ -167,7 +170,7 @@ export function ChoreRowView({ row, ctx, options = {} }: { row: ChoreRow; ctx: P
     const moved = row.kind === 'moved';
     return (
       <Box ref={box} role="listitem" className={className} data={data} style={rowStyle}>
-        <View aria-hidden style={[s.ghost, { width: CIRCLE[size], height: CIRCLE[size], borderRadius: CIRCLE[size] / 2, borderColor: chip ? t.fg : t.line, marginHorizontal: cell ? 0 : 2 }]} />
+        <View aria-hidden style={[s.ghost, circleBox(size), { borderColor: chip ? t.fg : t.line }]} />
         <Txt className="ch-title" numberOfLines={phone ? 2 : 1}
           style={[s.title, s.titlePlain, cell && s.titleCell, cell && s.titleWrapCell, titleText]}>{row.title}</Txt>
         {chips}
@@ -232,8 +235,8 @@ const s = themed(() => StyleSheet.create({
   rowList: { minHeight: 46, paddingLeft: 8, paddingRight: 10 },
   rowCell: { flexShrink: 0, gap: 4, minHeight: 18, paddingHorizontal: 5 },
   rowWrap: { flexWrap: 'wrap', rowGap: 0 },
-  circle: { position: 'relative', zIndex: 1, flexShrink: 0, borderWidth: 2, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 0 },
-  ghost: { flexShrink: 0, borderWidth: 2, opacity: 0.45 },
+  circle: { position: 'relative', zIndex: 1, flexShrink: 0, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 0 },
+  ghost: { flexShrink: 0, opacity: 0.45 },
   title: { flex: 1, minWidth: 0, paddingVertical: 3 },
   titlePlain: {},
   titleBtn: { alignItems: 'flex-start', justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0 },

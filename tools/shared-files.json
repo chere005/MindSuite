@@ -729,6 +729,13 @@
       "note": "Disposable fake SMTP server for the mail tests."
     },
     {
+      "id": "site-lib-checkcircle-json",
+      "origin": "packages/mind-core/src/checkcircle.json",
+      "repo": "seancheren-site",
+      "path": "lib/checkcircle.json",
+      "note": "The suite's check circle, read by the site's lib/taskmind-ui.php (tm_circle_css) for TaskMind's page."
+    },
+    {
       "id": "site-lib-mindsuite-apps-json",
       "origin": "packages/mind-server/assets/mindsuite-apps.json",
       "repo": "seancheren-site",

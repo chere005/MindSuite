@@ -8,6 +8,7 @@
  * calendar is denser and has one level, so it has its own two sizes.
  */
 import { Platform, useWindowDimensions } from 'react-native';
+import { capitalsRaise, checkCircle } from '@mind/core/checkcircle';
 import { fittedSize, usePhoneText } from './Typography';
 
 /** The drawn box of a collapse arrow, and the place every item's circle is centred in. */
@@ -51,24 +52,20 @@ export function useListText() {
 export type CircleKind = 'list' | 'day';
 
 /**
- * A done circle: as tall as the capitals beside it (11 by 16px text, 13 by 18), growing with the text. `raise`
- * lifts it from the middle of the line box to the middle of the capitals: measured on each platform's own drawing, since
- * iOS sets the capitals higher in the line than a browser does.
+ * A done circle: the suite's (its size is @mind/core/checkcircle's), growing with the text. `raise` lifts it from the
+ * middle of the line box to the middle of the capitals.
  */
 export function useCircle(kind: CircleKind) {
   const { phone, scale, item, dayItem } = useListText();
   const text = kind === 'day' ? dayItem : item;
-  const base = phone ? { circle: 13, text: 18 } : { circle: 11, text: 16 };
   // How far the circle's center stands from its words, and the target it had.
   const [target, room] = kind === 'day' ? [32, 16] : [40, 18];
   // Never so wide that it reaches the words: past about twice the usual text it stops growing, 4 short of them.
-  const size = Math.min(Math.round(base.circle * (text.fontSize * scale) / base.text), 2 * (room - (kind === 'day' ? 3 : 4)));
+  const { size, ring, tick } = checkCircle((text.fontSize * scale) / (phone ? 18 : 16), 2 * (room - (kind === 'day' ? 3 : 4)));
   // The same reach on every side, unless that runs into the words (the browser's take-over child starts inside the 2px
   // outline, so 2 past them here is level with them there); then the other side makes up the whole target.
   const rest = Math.max(0, (target - size) / 2);
   const right = Math.max(0, Math.min(rest, room + 2 - size / 2));
-  // The capitals' middle is a shade above the line's. In a browser: by the font's own measure, and up to a pixel more as
-  // a baseline lands on whole pixels. On iOS: 0.08 of the size the text is drawn at (simulator screenshots, 2026-12-23).
-  const raise = Platform.OS === 'ios' ? -0.08 * text.fontSize * scale : -(0.4 + 0.018 * text.fontSize * scale);
-  return { size, raise, slop: { top: rest, bottom: rest, left: Math.max(0, target - size - right), right } };
+  const raise = capitalsRaise(text.fontSize * scale, Platform.OS === 'ios');
+  return { size, ring, tick, raise, slop: { top: rest, bottom: rest, left: Math.max(0, target - size - right), right } };
 }

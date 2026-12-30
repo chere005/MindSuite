@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { periodStart } from '../packages/core/src/planner';
-import { apiLogin, browserStorage, farDate, field, leaveField, login, noWindow, pickList, removeTodos, resetPrefs, todo, unique, type Api, type User } from './helpers';
+import { CIRCLE, apiLogin, browserStorage, farDate, field, leaveField, login, noWindow, pickList, removeTodos, resetPrefs, todo, unique, type Api, type User } from './helpers';
 import { OWNER, PARTNER, OWNER_NAME, PARTNER_NAME } from './people';
 
 // Week and Month panels. The disposable server and its data are shared by every spec of a run, so each test works in
@@ -394,8 +394,8 @@ test.describe('Week', () => {
     await expect(ownerMark).toHaveClass(/\bsr-only\b/);
     expect((await right(ownerMark)).width).toBeLessThanOrEqual(1);
     await expect(circle).toBeVisible();
-    await expect(circle).toHaveCSS('width', '11px');
-    await expect(circle).toHaveCSS('height', '11px');
+    await expect(circle).toHaveCSS('width', `${CIRCLE.size}px`);
+    await expect(circle).toHaveCSS('height', `${CIRCLE.size}px`);
     expect(await page.evaluate(([row, ghost]) => getComputedStyle(document.querySelector(row)!).borderTopColor !== getComputedStyle(document.querySelector(ghost)!).borderTopColor, ['.wm-todo input.wm-check', '.wm-free .wm-ghost'])).toBe(true);
     expect(await browserStorage(page)).toEqual({ local: 0, session: 0, indexedDB: 0, caches: 0 });
   });

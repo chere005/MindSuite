@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { bearer, enroll, uniqueUser } from './account';
@@ -121,8 +121,10 @@ const drawn = (wide: number, onPhone: number, phone: boolean, scale: number) => 
   if (!phone) return wide * scale;
   return scale <= 1.2 ? onPhone * scale : Math.max(onPhone * 1.2, wide * scale);
 };
-/** A circle: as tall as the capitals beside it, never so wide that it reaches the words. */
-const across = (base: number, text: number, baseText: number, room: number) => Math.min(Math.round(base * text / baseText), 2 * room);
+/** The suite's check circle: its one definition, which the app draws from too. */
+const CIRCLE = JSON.parse(readFileSync('../packages/mind-core/src/checkcircle.json', 'utf8')) as { size: number };
+/** The circle, grown with its words, never so wide that it reaches them. */
+const across = (text: number, baseText: number, room: number) => Math.min(Math.round(CIRCLE.size * text / baseText), 2 * room);
 
 /** Section heads: the name keeps to two lines and to the left of the + and ×, which stay on the screen. */
 const heads = (page: Page, selector: string) => page.evaluate((sel) => {
@@ -203,7 +205,7 @@ async function namesAndPills(page: Page, head: string, what: string, wantButtons
 
 async function pages(page: Page, phone: boolean, scale: number, stop: (name: string) => Promise<void>) {
   const folderSize = drawn(19, 20, phone, scale), sectionSize = drawn(18, 19, phone, scale), itemSize = drawn(phone ? 17 : 16, 18, phone, scale);
-  const listCircle = across(phone ? 13 : 11, itemSize, phone ? 18 : 16, 14);
+  const listCircle = across(itemSize, phone ? 18 : 16, 14);
   const headings = async (fold: string, sec: string, secName: string) => {
     const folder = await one(page, `[data-testid^="${fold}"] svg`);
     const arrows = await measure(page, sec), names = await measure(page, secName);
@@ -361,7 +363,7 @@ async function pages(page: Page, phone: boolean, scale: number, stop: (name: str
       near(c.center, arrow.center, 'day circle under the arrow');
       near(words[i]!.text, name.text + 6, 'day reminder words');
       near(c.middle, words[i]!.caps, 'day circle level with the capitals');
-      near(c.right - c.left, across(phone ? 13 : 11, itemText, phone ? 18 : 16, 13), "day circle's size", 0.6);
+      near(c.right - c.left, across(itemText, phone ? 18 : 16, 13), "day circle's size", 0.6);
     });
   }
 }
