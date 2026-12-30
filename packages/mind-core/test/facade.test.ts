@@ -69,8 +69,8 @@ describe('src bodies are a closed set', () => {
       const target = resolve(dirname(path), spec);
       const inside = relative(SRC, target).replace(/\\/g, '/');
       expect(inside.startsWith('..'), `${file} imports '${spec}', which leaves packages/mind-core/src`).toBe(false);
-      const real = [target, `${target}.ts`].find((p) => existsSync(p) && p.endsWith('.ts'));
-      expect(real, `${file} imports '${spec}', which does not resolve to a src/*.ts file`).toBeDefined();
+      const real = [target, `${target}.ts`].find((p) => existsSync(p) && /\.(?:ts|json)$/.test(p));
+      expect(real, `${file} imports '${spec}', which does not resolve to a src/*.ts or *.json file`).toBeDefined();
     }
   });
 });
