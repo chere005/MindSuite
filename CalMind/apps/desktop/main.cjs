@@ -56,6 +56,8 @@ function start() {
   const fixture = process.env.CALMIND_SMOKE_ROOT;
   const testing = Boolean(fixture);
   if (testing) {
+    // An uncaught error ends the test with its message. Electron's own answer is an error box, with a ding, that waits for a click.
+    process.on('uncaughtException', error => { console.error(error); app.exit(1); });
     mkdirSync(join(fixture, 'profile'), { recursive: true });
     app.setPath('userData', join(fixture, 'profile'));
     if (isMac) app.setActivationPolicy('accessory');
@@ -101,6 +103,7 @@ function start() {
       }
     });
     if (!existsSync(join(web, 'index.html'))) {
+      if (testing) { console.error('CalMind: its bundled app is missing'); app.exit(1); return; }
       void dialog.showMessageBox({ type: 'error', message: 'This copy of CalMind is incomplete', detail: 'Its bundled app is missing. Install CalMind again.', buttons: ['Quit'] })
         .then(() => app.quit());
       return;

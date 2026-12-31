@@ -13,6 +13,8 @@ if (!process.versions.electron) {
 }
 
 const { app, BrowserWindow, session, powerSaveBlocker, shell } = require('electron');
+// An uncaught error ends the test with its message. Electron's own answer is an error box, with a ding, that waits for a click.
+process.on('uncaughtException', error => { console.error(error); app.exit(1); });
 const http = require('node:http');
 const { quiet } = require('../../tools/quiet-time.cjs');
 

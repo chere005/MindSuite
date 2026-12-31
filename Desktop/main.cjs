@@ -62,6 +62,8 @@ function start() {
   const fixture = process.env.MINDSUITE_SMOKE_ROOT;
   const testing = Boolean(fixture);
   if (testing) {
+    // An uncaught error ends the test with its message. Electron's own answer is an error box, with a ding, that waits for a click.
+    process.on('uncaughtException', error => { console.error(error); app.exit(1); });
     for (const name of ['profile', 'documents']) mkdirSync(join(fixture, name), { recursive: true });
     app.setPath('userData', join(fixture, 'profile'));
     app.setPath('documents', join(fixture, 'documents'));
