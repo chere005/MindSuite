@@ -94,7 +94,7 @@ SH
 chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" CALLS="$tmp/calls"
 export MIND_STAPLE_WAIT=0 MIND_QUIT_WAIT=2
-unset APPLE_TEAM_ID MIND_SIGN_IDENTITY MIND_NOTARY_PROFILE NOTARY_PROFILE MAC_SIGN_IDENTITY MIND_NO_SWAP
+unset APPLE_TEAM_ID MIND_SIGN_IDENTITY MIND_NOTARY_PROFILE NOTARY_PROFILE MAC_SIGN_IDENTITY MIND_NO_SWAP ASC_KEY_ID ASC_ISSUER_ID
 export MIND_MACHINE_ENV="$tmp/machine.env"
 printf 'APPLE_TEAM_ID=TEAMID0000\n' > "$tmp/machine.env"
 
@@ -274,6 +274,11 @@ reset; expect_fail 'identity of another team' env "APPLE_TEAM_ID=$OTHER_TEAM" ba
 reset; printf 'MAC_SIGN_IDENTITY="%s"\nNOTARY_PROFILE=Other\n' "$FULL" > "$tmp/machine2.env"
 env MIND_MACHINE_ENV="$tmp/machine2.env" bash "$SCRIPT" --no-install --out "$tmp/out-dir" "$tmp/in/Example.app" > "$tmp/out" 2>&1 || fail 'machine.env identity failed'
 grep -q -- '--keychain-profile Other' "$CALLS" || fail 'NOTARY_PROFILE from machine.env was ignored'
+for s in "$SCRIPT" CalMind/apps/desktop/tools/mac-sign-install.sh; do
+  reset; env ASC_KEY_ID=KEY123 ASC_ISSUER_ID=issuer-1 MIND_MACHINE_ENV="$tmp/machine2.env" bash "$s" --no-install --out "$tmp/out-dir" "$tmp/in/Example.app" > "$tmp/out" 2>&1 || fail "the App Store Connect key failed ($s)"
+  grep 'notarytool submit' "$CALLS" | grep -q -- '--key .*/AuthKey_KEY123.p8 --key-id KEY123 --issuer issuer-1' || fail "the App Store Connect key was ignored ($s)"
+  grep -q -- '--keychain-profile' "$CALLS" && fail "the keychain profile was used despite the key ($s)"
+done
 
 # 7. --verify-only
 reset; run --no-install --out "$tmp/out-dir" >/dev/null 2>&1

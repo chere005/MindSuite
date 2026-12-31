@@ -107,6 +107,15 @@ if [ -f "$ROOT/tools/machine-env.sh" ]; then
   fi
 fi
 PROFILE=${PROFILE:-DisplayMind}
+# Runs notarytool with the App Store Connect key when ASC_KEY_ID and ASC_ISSUER_ID are set, else with the keychain
+# profile, which cannot be read while the screen is locked.
+notarytool() {
+  if [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER_ID:-}" ]; then
+    xcrun notarytool "$@" --key "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
+  else
+    xcrun notarytool "$@" --keychain-profile "$PROFILE"
+  fi
+}
 
 if [ -z "$IDENTITY" ]; then
   [ -n "$TEAM" ] || die "no signing identity: pass --identity, set MIND_SIGN_IDENTITY, or put MAC_SIGN_IDENTITY (or APPLE_TEAM_ID) in .local/machine.env"
@@ -279,11 +288,11 @@ grep -q '^Timestamp=' <<<"$INFO" || die 'the result has no secure timestamp; ref
 # ---------------------------------------------------------------------------------------------------------
 # Notarize and staple
 # ---------------------------------------------------------------------------------------------------------
-say "notarizing with the keychain profile '$PROFILE' (this waits for Apple)"
+say "notarizing (this waits for Apple)"
 ZIP="$WORK/notarize.zip"
 ditto -c -k --keepParent "$APP" "$ZIP"
 RESULT="$WORK/notary.json"
-if ! xcrun notarytool submit "$ZIP" --keychain-profile "$PROFILE" --wait --timeout "$NOTARY_TIMEOUT" --output-format json > "$RESULT" 2> "$WORK/notary.err"; then
+if ! notarytool submit "$ZIP" --wait --timeout "$NOTARY_TIMEOUT" --output-format json > "$RESULT" 2> "$WORK/notary.err"; then
   sed 's/^/  /' "$WORK/notary.err" >&2 || true
   die 'notarytool submit failed'
 fi
@@ -291,7 +300,7 @@ STATUS=$(plutil -extract status raw -o - "$RESULT" 2>/dev/null || echo unknown)
 SUB_ID=$(plutil -extract id raw -o - "$RESULT" 2>/dev/null || echo unknown)
 if [ "$STATUS" != Accepted ]; then
   say "Apple answered '$STATUS' for submission $SUB_ID; its log:"
-  xcrun notarytool log "$SUB_ID" --keychain-profile "$PROFILE" 2>&1 | sed 's/^/  /' >&2 || true
+  notarytool log "$SUB_ID" 2>&1 | sed 's/^/  /' >&2 || true
   die 'notarization was not accepted'
 fi
 say "notarization accepted ($SUB_ID); stapling"

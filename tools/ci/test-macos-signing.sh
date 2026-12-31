@@ -123,11 +123,16 @@ must_fail TEST_APP_VERIFY=0
 export SIGN_CALLS="$tmp/sign-calls"; : > "$SIGN_CALLS"
 touch "$tmp/example.dmg"
 export APPLE_ID=example APPLE_PASSWORD=notary APPLE_TEAM_ID=TEAMID0000 MIND_STAPLE_WAIT=0
+unset ASC_KEY_ID ASC_ISSUER_ID
 bash tools/ci/notarize-dmg.sh "$tmp/example.dmg" >/dev/null
 grep -q -- '--apple-id example' "$SIGN_CALLS" && grep -q '^staple' "$SIGN_CALLS" || { echo 'notarize-dmg did not submit and staple' >&2; exit 1; }
 : > "$SIGN_CALLS"
 (unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; bash tools/ci/notarize-dmg.sh --profile DisplayMind "$tmp/example.dmg" >/dev/null)
 grep -q -- '--keychain-profile DisplayMind' "$SIGN_CALLS" || { echo 'notarize-dmg ignored --profile' >&2; exit 1; }
+for s in tools/ci/notarize-dmg.sh CalMind/apps/desktop/tools/notarize-dmg.sh; do
+  : > "$SIGN_CALLS"; ASC_KEY_ID=KEY123 ASC_ISSUER_ID=issuer-1 bash "$s" --profile DisplayMind "$tmp/example.dmg" >/dev/null
+  grep -q -- '--key .*/AuthKey_KEY123.p8 --key-id KEY123 --issuer issuer-1' "$SIGN_CALLS" && ! grep -q -- '--keychain-profile' "$SIGN_CALLS" || { echo "$s ignored the App Store Connect key" >&2; exit 1; }
+done
 if (unset APPLE_ID; TEST_NOTARY_STATUS=Invalid bash tools/ci/notarize-dmg.sh "$tmp/example.dmg") >/dev/null 2>&1; then echo 'notarize-dmg without credentials was accepted' >&2; exit 1; fi
 if TEST_NOTARY_STATUS=Invalid bash tools/ci/notarize-dmg.sh "$tmp/example.dmg" >/dev/null 2>&1; then echo 'a rejected dmg was accepted' >&2; exit 1; fi
 if (unset APPLE_SIGNING_IDENTITY; TEST_DMG_SIGNED=0 bash tools/ci/notarize-dmg.sh "$tmp/example.dmg") >/dev/null 2>&1; then echo 'an unsigned dmg was notarized' >&2; exit 1; fi

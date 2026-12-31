@@ -292,7 +292,8 @@ then PlanMind and TaskMind). Both current Mac apps support Apple silicon and Int
 The identity is never in a tracked file. `.local/machine.env` (shape: `tools/machine.env.sample`) may hold
 `MAC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)"` and `NOTARY_PROFILE`; without `MAC_SIGN_IDENTITY` the script takes the
 single Developer ID Application identity of `APPLE_TEAM_ID` and passes its full name on (it never picks among several, and
-never accepts a partial name or a hash). `--identity`, `MIND_SIGN_IDENTITY`, `--notary-profile` and `MIND_NOTARY_PROFILE` override.
+never accepts a partial name or a hash). `--identity`, `MIND_SIGN_IDENTITY`, `--notary-profile` and `MIND_NOTARY_PROFILE` override. When `ASC_KEY_ID` and `ASC_ISSUER_ID` are both set, notarizing uses that
+App Store Connect key (`~/.appstoreconnect/private_keys/AuthKey_<id>.p8`) instead of any profile: it also works while the screen is locked.
 
 MindSuite Desktop's `release-mac.cjs` runs `notarize-dmg.sh` before `verify-macos-dmg.sh`; a new release path keeps both steps.
 

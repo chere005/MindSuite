@@ -2,7 +2,8 @@
 # Notarize and staple a built dmg (the wrapper itself; Tauri notarizes only the app inside it). Run it between the
 # build and tools/ci/verify-macos-dmg.sh, which refuses a dmg that is not stapled.
 #   CI:    APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID  (the release workflows' secrets)
-#   local: NOTARY_PROFILE=DisplayMind (or --profile NAME)  -- the notarytool keychain profile
+#   local: ASC_KEY_ID and ASC_ISSUER_ID  -- the App Store Connect key ~/.appstoreconnect/private_keys/AuthKey_<id>.p8,
+#          else NOTARY_PROFILE=DisplayMind (or --profile NAME)  -- the keychain profile, hidden while the screen is locked
 #   bash tools/ci/notarize-dmg.sh [--profile NAME] <dmg>
 # The dmg must already carry the team's Developer ID signature (Tauri signs it when APPLE_SIGNING_IDENTITY is set);
 # an unsigned one is signed here only when APPLE_SIGNING_IDENTITY names the identity in full.
@@ -12,7 +13,9 @@ profile=${NOTARY_PROFILE:-}
 if [[ ${1:-} = --profile ]]; then profile=${2:?}; shift 2; fi
 dmg=${1:?dmg required}
 [[ -f $dmg ]] || fail "no such file: $dmg"
-if [[ -n $profile ]]; then
+if [[ -n ${ASC_KEY_ID:-} && -n ${ASC_ISSUER_ID:-} ]]; then
+  auth=(--key "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+elif [[ -n $profile ]]; then
   auth=(--keychain-profile "$profile")
 else
   for key in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do [[ -n ${!key:-} ]] || fail "missing $key (or pass --profile)"; done
