@@ -97,7 +97,7 @@ function notaryProfile() {
 }
 const profile = notaryProfile();
 if (!/^[A-Za-z0-9._ -]+$/.test(profile)) die('the notary profile name has unexpected characters');
-say(`notarizing with the keychain profile '${profile}'`);
+say(process.env.ASC_KEY_ID && process.env.ASC_ISSUER_ID ? 'notarizing with the App Store Connect key' : `notarizing with the keychain profile '${profile}'`);
 
 // 3. sign (hardened runtime, every nested Mach-O), notarize, staple, verify
 run('plutil', ['-lint', path.join(root, 'entitlements.mac.plist')], { capture: true });
